@@ -1308,6 +1308,8 @@ pub enum StaticEffect {
     /// "If an opponent would gain life, that player loses that much life
     /// instead."). Consulted in `adjust_life` for positive deltas before the
     /// gain applies; the redirected loss is itself final (not re-replaced).
+    /// `EachPlayer` is Rain of Gore's: only what a player's own spell or ability
+    /// would make them gain.
     LifeGainBecomesLoss { target: PlayerStaticTarget },
     /// CR 614 — life-gain bonus replacement: while active, when a targeted
     /// player *would* gain life, they gain that much plus `amount` instead

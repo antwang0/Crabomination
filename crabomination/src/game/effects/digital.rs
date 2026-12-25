@@ -977,7 +977,7 @@ impl GameState {
         let p = ctx.controller;
         let mut have: Vec<(usize, crate::mana::Color)> = crate::mana::Color::ALL
             .iter()
-            .map(|&c| (self.players[p].hand.iter().filter(|h| h.definition.printed_colors().contains(&c)).count(), c))
+            .map(|&c| (self.players[p].hand.iter().filter(|h| self.colors_here(h).contains(&c)).count(), c))
             .filter(|(n, _)| *n > 0)
             .collect();
         have.sort_by_key(|(n, _)| std::cmp::Reverse(*n));

@@ -239,7 +239,7 @@ pub fn agent_of_the_shadow_thieves() -> CardDefinition {
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has more life than that player, put a +1/+1 counter on this creature. It gains deathtouch and indestructible until end of turn.\"",
             StaticEffect::GrantTriggeredAbility {
                 filter: R::Creature.and(R::IsCommander).and(R::OwnedByYou),
-                ability: Box::new(ability),
+                ability: Box::new(crate::effect::shortcut::recheck_if(ability)),
             },
         )],
         ..Default::default()

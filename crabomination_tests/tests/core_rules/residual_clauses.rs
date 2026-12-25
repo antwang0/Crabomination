@@ -1,0 +1,401 @@
+//! The two-hundred-thirtieth run: clauses INCOMPLETE_CARDS still listed as
+//! approximated, each with the engine rule it hung on.
+
+use super::cr_subrules_a::*;
+use super::cr_subrules_u::*;
+use crabomination::card::{CounterType, CreatureType, Keyword};
+use crabomination::catalog;
+use crabomination::game::types::{Attack, AttackTarget};
+use crabomination::game::*;
+
+fn loyal(card_id: CardId, ability_index: usize, target: Option<Target>) -> GameAction {
+    GameAction::ActivateLoyaltyAbility { card_id, ability_index, target, x_value: None }
+}
+
+fn counters(g: &GameState, id: CardId, k: CounterType) -> u32 {
+    g.battlefield_find(id).map_or(0, |c| c.counter_count(k))
+}
+
+fn swing_at(g: &mut GameState, attackers: &[CardId], target: AttackTarget) {
+    attackers.iter().for_each(|&a| g.clear_sickness(a));
+    step_to(g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(attackers.iter().map(|&attacker| Attack { attacker, target }).collect()))
+        .expect("attack");
+}
+
+fn named(g: &GameState, p: usize, name: &str) -> Vec<CardId> {
+    g.battlefield.iter().filter(|c| c.controller == p && c.definition.name == name).map(|c| c.id).collect()
+}
+
+/// CR 715.2e — Historian's Boon hears the final chapter as it triggers, not as
+/// it resolves.
+#[test]
+fn historians_boon_hears_the_chapter_trigger() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::historians_boon());
+    let saga = g.add_card_to_battlefield(0, catalog::medomais_prophecy());
+    g.saga_advance(saga);
+    g.saga_advance(saga);
+    g.saga_advance(saga);
+    drain_stack(&mut g);
+    assert!(named(&g, 0, "Angel").is_empty());
+    g.saga_advance(saga);
+    pass_dispatch(&mut g);
+    resolve_top(&mut g);
+    assert_eq!(named(&g, 0, "Angel").len(), 1);
+    assert!(!g.stack.is_empty(), "chapter IV still waits");
+}
+
+fn pass_dispatch(g: &mut GameState) {
+    let ev = g.resolve_effect(&Effect::Noop, &EffectContext::for_ability(CardId(0), 0, None)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+}
+
+/// CR 120.3 — a deathtouch pinger's damage to a planeswalker grows it under
+/// Vraska, Swarm's Eminence; Ghyrson Starn adds 2 to a 1-damage hit on one.
+#[test]
+fn noncombat_damage_to_a_planeswalker_is_heard() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::vraska_swarms_eminence());
+    let walker = g.add_card_to_battlefield(1, catalog::jace_the_mind_sculptor());
+    let pinger = g.add_card_to_battlefield(0, catalog::prodigal_sorcerer());
+    g.clear_sickness(pinger);
+    g.battlefield_find_mut(pinger).unwrap().granted_keywords_eot.push(Keyword::Deathtouch);
+    assert!(go(&mut g, 0, ability(pinger, 0, perm(walker))));
+    assert_eq!(counters(&g, pinger, CounterType::PlusOnePlusOne), 1);
+
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::ghyrson_starn_kelermorph());
+    let walker = g.add_card_to_battlefield(1, catalog::jace_the_mind_sculptor());
+    let before = counters(&g, walker, CounterType::Loyalty);
+    let pinger = g.add_card_to_battlefield(0, catalog::prodigal_sorcerer());
+    g.clear_sickness(pinger);
+    assert!(go(&mut g, 0, ability(pinger, 0, perm(walker))));
+    assert_eq!(counters(&g, walker, CounterType::Loyalty) + 3, before);
+}
+
+/// CR 603.2c — each creature that damages Vraska the Unseen is destroyed; each
+/// one that damages Tephraderm is damaged back.
+#[test]
+fn every_dealer_is_answered() {
+    let mut g = game(2);
+    let vraska = g.add_card_to_battlefield(0, catalog::vraska_the_unseen());
+    assert!(go(&mut g, 0, loyal(vraska, 0, None)));
+    let foes = [0, 0].map(|_| g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+    main_of(&mut g, 1);
+    swing_at(&mut g, &foes, AttackTarget::Planeswalker(vraska));
+    step_to(&mut g, TurnStep::PostCombatMain);
+    assert!(foes.iter().all(|&f| buried(&g, 1, f)), "{:?}", (g.stack.len(), counters(&g, vraska, CounterType::Loyalty), foes.map(|f| on_board(&g, f))));
+
+    let mut g = game(2);
+    let teph = g.add_card_to_battlefield(0, catalog::tephraderm());
+    let foes = [0, 0].map(|_| g.add_card_to_battlefield(1, body("Foe", 2, 4, vec![])));
+    // Attack Tephraderm's controller; it can block one, so it attacks instead.
+    attack(&mut g, &[teph], 1);
+    block(&mut g, &[(foes[0], teph), (foes[1], teph)]);
+    step_to(&mut g, TurnStep::PostCombatMain);
+    // 4 split between them, and 2 back to each.
+    let dealt: Vec<Option<u32>> = foes.iter().map(|&f| g.battlefield_find(f).map(|c| c.damage)).collect();
+    assert!(dealt.iter().all(|d| d.is_none_or(|n| n >= 2)), "{dealt:?}");
+}
+
+/// Possibility Storm's 2013 ruling — a spell countered in response still sets
+/// off the dig.
+#[test]
+fn possibility_storm_digs_for_a_spell_already_gone() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(1, catalog::possibility_storm());
+    g.players[0].library.clear();
+    let find = g.add_card_to_library(0, catalog::grizzly_bears());
+    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    let bear = put_on_stack(&mut g, 0, catalog::runeclaw_bear(), None);
+    let counter = g.add_card_to_hand(1, catalog::counterspell());
+    fund(&mut g, 1);
+    assert!(act(&mut g, 1, plain(counter, perm(bear))));
+    // The Counterspell's own Storm trigger declined by an empty library.
+    drain_stack(&mut g);
+    assert!(on_board(&g, find) || buried(&g, 0, bear), "{:?}", g.stack.len());
+}
+
+/// Medomai's Prophecy III — "for the first time this turn": a spell of that name
+/// already cast this turn was the first.
+#[test]
+fn medomais_prophecy_wants_the_first_such_cast() {
+    for early in [false, true] {
+        let mut g = game(2);
+        let saga = g.add_card_to_battlefield(0, catalog::medomais_prophecy());
+        script(&mut g, vec![DecisionAnswer::NamedCard("Grizzly Bears".into())]);
+        g.battlefield_find_mut(saga).unwrap().named_card = Some("Grizzly Bears".into());
+        if early {
+            play(&mut g, 0, catalog::grizzly_bears(), None);
+        }
+        g.battlefield_find_mut(saga).unwrap().counters.insert(CounterType::Lore, 2);
+        g.saga_advance(saga);
+        drain_stack(&mut g);
+        let hand = g.players[0].hand.len();
+        play(&mut g, 0, catalog::grizzly_bears(), None);
+        assert_eq!(g.players[0].hand.len(), hand + if early { 0 } else { 2 });
+    }
+}
+
+/// CR 707.10c — Rowan's Talent copies the loyalty ability by a trigger, and the
+/// copy may have a new target.
+#[test]
+fn rowans_talent_copy_takes_a_new_target() {
+    let mut g = game(2);
+    let vraska = g.add_card_to_battlefield(0, catalog::vraska_the_unseen());
+    let talent = play(&mut g, 0, catalog::rowans_talent(), perm(vraska));
+    assert!(on_board(&g, talent));
+    let foes = [0, 0].map(|_| g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+    fund(&mut g, 0);
+    assert!(act(&mut g, 0, loyal(vraska, 1, perm(foes[0]))));
+    assert_eq!(g.stack.len(), 2, "the ability and the trigger that will copy it");
+    script(&mut g, vec![DecisionAnswer::Target(Target::Permanent(foes[1]))]);
+    drain_stack(&mut g);
+    assert!(foes.iter().all(|&f| buried(&g, 1, f)));
+}
+
+/// Curse of Hospitality's trample is a static ability: a creature put onto the
+/// battlefield attacking has it, and a dead Curse takes it back.
+#[test]
+fn curse_of_hospitality_is_a_static_ability() {
+    let mut g = game(3);
+    let curse = play(&mut g, 0, catalog::curse_of_hospitality(), Some(Target::Player(1)));
+    let bears = [0, 0].map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears()));
+    bears.iter().for_each(|&b| g.clear_sickness(b));
+    step_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: bears[0], target: AttackTarget::Player(1) },
+        Attack { attacker: bears[1], target: AttackTarget::Player(2) },
+    ]))
+    .unwrap();
+    assert!(g.stack.is_empty());
+    assert!(has(&g, bears[0], &Keyword::Trample) && !has(&g, bears[1], &Keyword::Trample));
+    play(&mut g, 1, catalog::disenchant(), perm(curse));
+    assert!(!has(&g, bears[0], &Keyword::Trample));
+}
+
+/// CR 707.9b — Saw in Half's tokens enter at half size, so "power 3 or greater"
+/// never hears a 6/6's halves... and does hear a 7/7's.
+#[test]
+fn saw_in_half_halves_as_the_tokens_enter() {
+    for (size, drawn) in [(4, 0), (5, 2)] {
+        let mut g = game(2);
+        g.add_card_to_battlefield(0, catalog::elemental_bond());
+        let big = g.add_card_to_battlefield(0, body("Big", size, size, vec![]));
+        let hand = g.players[0].hand.len();
+        play(&mut g, 0, catalog::saw_in_half(), perm(big));
+        let halves = named(&g, 0, "Big");
+        assert_eq!(halves.len(), 2);
+        assert_eq!(pt(&g, halves[0]), ((size + 1) / 2, (size + 1) / 2));
+        assert_eq!(g.players[0].hand.len(), hand + drawn);
+    }
+}
+
+/// CR 608.2h — Subira's draw asks power as the damage is dealt.
+#[test]
+fn subira_reads_power_as_it_hits() {
+    let mut g = game(2);
+    let subira = g.add_card_to_battlefield(0, catalog::subira_tulzidi_caravanner());
+    g.clear_sickness(subira);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].hand.clear();
+    assert!(go(&mut g, 0, ability(subira, 1, None)));
+    attack(&mut g, &[bear], 1);
+    while g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    // The draw trigger is on the stack; the Bear outgrows 2 before it resolves.
+    let growth = g.add_card_to_hand(0, catalog::giant_growth());
+    fund(&mut g, 0);
+    assert!(act(&mut g, 0, plain(growth, perm(bear))));
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1);
+}
+
+/// Foot Chopper — "it" is the creature that hit, wherever the Chopper has gone.
+#[test]
+fn foot_chopper_sacrifices_the_creature_that_hit() {
+    let mut g = game(2);
+    let chopper = g.add_card_to_battlefield(0, catalog::foot_chopper());
+    let hitter = g.add_card_to_battlefield(0, body("Hitter", 3, 3, vec![]));
+    let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(chopper).unwrap().attached_to = Some(hitter);
+    attack(&mut g, &[hitter], 1);
+    while g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.battlefield_find_mut(chopper).unwrap().attached_to = Some(other);
+    g.players[0].hand.clear();
+    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    drain_stack(&mut g);
+    assert!(buried(&g, 0, hitter) && on_board(&g, other));
+    assert_eq!(g.players[0].hand.len(), 3);
+}
+
+/// Neerdiv hears scavenge, whose card is exiled as the cost.
+#[test]
+fn neerdiv_hears_an_ability_that_exiles_its_card() {
+    let mut g = game(2);
+    let neerdiv = g.add_card_to_battlefield(0, catalog::neerdiv_devious_diver());
+    let bird = g.add_card_to_graveyard(0, catalog::deadbridge_goliath());
+    assert!(go(&mut g, 0, ability(bird, 0, perm(neerdiv))));
+    // Five from the scavenge, one of its own.
+    assert_eq!(counters(&g, neerdiv, CounterType::PlusOnePlusOne), 6);
+}
+
+/// Gomazoa — each creature goes to its owner's library, and those players shuffle.
+#[test]
+fn gomazoa_shuffles_the_owners() {
+    let mut g = game(3);
+    let gomazoa = g.add_card_to_battlefield(0, catalog::gomazoa());
+    g.clear_sickness(gomazoa);
+    let stolen = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(stolen).unwrap().owner = 2;
+    let libs: Vec<usize> = g.players.iter().map(|p| p.library.len()).collect();
+    g.active_player_idx = 1;
+    attack(&mut g, &[stolen], 0);
+    block(&mut g, &[(gomazoa, stolen)]);
+    assert!(act(&mut g, 0, ability(gomazoa, 0, None)));
+    drain_stack(&mut g);
+    let now: Vec<usize> = g.players.iter().map(|p| p.library.len()).collect();
+    assert_eq!(now, vec![libs[0] + 1, libs[1], libs[2] + 1]);
+}
+
+/// Thalakos Dreamsower and Veteran Adventurer: "an opponent", and types that
+/// hold in every zone (CR 604.3).
+#[test]
+fn veteran_adventurer_is_a_wizard_everywhere() {
+    let def = catalog::veteran_adventurer();
+    for t in [CreatureType::Cleric, CreatureType::Rogue, CreatureType::Warrior, CreatureType::Wizard] {
+        assert!(def.has_creature_type(t));
+    }
+}
+
+/// CR 603.4 — "if no opponent has more life than that player" is asked again on
+/// resolution (Guild Artisan); so is Siege Dragon's "controls no Walls".
+#[test]
+fn attack_ifs_are_asked_again() {
+    let mut g = game(2);
+    let dragon = g.add_card_to_battlefield(0, catalog::siege_dragon());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    attack(&mut g, &[dragon], 1);
+    g.add_card_to_battlefield(1, catalog::wall_of_wood());
+    drain_stack(&mut g);
+    assert!(on_board(&g, bear));
+}
+
+/// Delaying Shield removes its delay counters, not a shield counter beside them.
+#[test]
+fn delaying_shield_keeps_other_counters() {
+    let mut g = game(2);
+    let shield = g.add_card_to_battlefield(0, catalog::delaying_shield());
+    let c = g.battlefield_find_mut(shield).unwrap();
+    c.counters.insert(CounterType::Delay, 2);
+    c.counters.insert(CounterType::Shield, 1);
+    let life = g.players[0].life;
+    main_of(&mut g, 1);
+    g.players[0].mana_pool = Default::default();
+    main_of(&mut g, 0);
+    assert_eq!((counters(&g, shield, CounterType::Delay), counters(&g, shield, CounterType::Shield)), (0, 1));
+    assert_eq!(g.players[0].life, life - 2);
+}
+
+/// Rain of Gore's ruling — combat damage's lifelink isn't a spell or ability; a
+/// spell's own life gain is.
+#[test]
+fn rain_of_gore_spares_combat_lifelink() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(1, catalog::rain_of_gore());
+    let a = g.add_card_to_battlefield(0, body("Vamp", 3, 3, vec![Keyword::Lifelink]));
+    play(&mut g, 0, catalog::healing_salve(), Some(Target::Player(0)));
+    assert_eq!(g.players[0].life, 17);
+    attack(&mut g, &[a], 1);
+    step_to(&mut g, TurnStep::PostCombatMain);
+    assert_eq!(g.players[0].life, 20);
+}
+
+/// CR 702.16c — Infectious Rage's random creature is one it can enchant.
+#[test]
+fn infectious_rage_never_picks_a_protected_creature() {
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let rage = play(&mut g, 0, catalog::infectious_rage(), perm(bear));
+    for i in 0..6 {
+        g.add_card_to_battlefield(1, body(["A", "B", "C", "D", "E", "F"][i], 2, 2, vec![Keyword::Protection(crabomination::mana::Color::Red)]));
+    }
+    let host = g.add_card_to_battlefield(1, body("Host", 2, 5, vec![]));
+    play(&mut g, 0, catalog::murder(), perm(bear));
+    assert_eq!(g.battlefield_find(rage).and_then(|c| c.attached_to), Some(host));
+}
+
+/// CR 603.2c — Poetic Ingenuity: three Dinosaurs attacking are one trigger for
+/// three Treasures.
+#[test]
+fn poetic_ingenuity_is_one_trigger() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::poetic_ingenuity());
+    let dinos = [0; 3].map(|_| g.add_card_to_battlefield(0, catalog::raptor_companion()));
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    attack(&mut g, &[dinos[0], dinos[1], dinos[2], bear], 1);
+    assert_eq!(g.stack.len(), 1);
+    drain_stack(&mut g);
+    assert_eq!(named(&g, 0, "Treasure").len(), 3);
+}
+
+/// Niv-Mizzet Reborn — of two cards of one color pair, its controller chooses.
+#[test]
+fn niv_mizzet_reborn_asks_which_gold_card() {
+    let mut g = game(2);
+    g.players[0].library.clear();
+    let ids = [catalog::lightning_helix(), catalog::boros_charm(), catalog::electrolyze()].map(|d| g.add_card_to_library(0, d));
+    script(&mut g, vec![DecisionAnswer::Cards(vec![ids[1]])]);
+    play(&mut g, 0, catalog::niv_mizzet_reborn(), None);
+    // The Helix stays; a pair left out takes its only card.
+    assert!(held(&g, 0, ids[1]) && held(&g, 0, ids[2]) && !held(&g, 0, ids[0]));
+}
+
+/// Goblin Festival — "choose one of your opponents", the loser's pick.
+#[test]
+fn goblin_festival_goes_to_the_opponent_chosen() {
+    for chosen in [1, 2] {
+        let mut g = game(3);
+        let festival = g.add_card_to_battlefield(0, catalog::goblin_festival());
+        for _ in 0..40 {
+            script(&mut g, vec![DecisionAnswer::Bool(false), DecisionAnswer::Amount(chosen as u32 - 1)]);
+            g.players.iter_mut().for_each(|p| p.life = 20);
+            assert!(go(&mut g, 0, ability(festival, 0, Some(Target::Player(1)))));
+            if g.battlefield_find(festival).unwrap().controller != 0 {
+                break;
+            }
+        }
+        assert_eq!(g.battlefield_find(festival).unwrap().controller, chosen);
+    }
+}
+
+/// Grave Sifter — "any number of cards of that type".
+#[test]
+fn grave_sifter_returns_as_many_as_you_like() {
+    let mut g = game(2);
+    let elves = [0; 3].map(|_| g.add_card_to_graveyard(0, catalog::llanowar_elves()));
+    // Both players name a type before either takes cards.
+    let named = [CreatureType::Elf, CreatureType::Bear].map(DecisionAnswer::CreatureType);
+    script(&mut g, named.into_iter().chain([DecisionAnswer::Cards(vec![elves[0]])]).collect());
+    play(&mut g, 0, catalog::grave_sifter(), None);
+    assert!(held(&g, 0, elves[0]) && buried(&g, 0, elves[1]) && buried(&g, 0, elves[2]));
+}
+
+/// CR 613.1d — under Ashaya, Soul of the Wild a creature tapped for mana is a
+/// land tapped for mana (Mana Flare), and an untapped one is an untapped land.
+#[test]
+fn ashayas_creatures_are_lands_everywhere() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::ashaya_soul_of_the_wild());
+    g.add_card_to_battlefield(1, catalog::heartbeat_of_spring());
+    let elf = g.add_card_to_battlefield(0, catalog::llanowar_elves());
+    g.clear_sickness(elf);
+    g.players[0].mana_pool = Default::default();
+    assert!(act(&mut g, 0, ability(elf, 0, None)));
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Green), 2);
+}

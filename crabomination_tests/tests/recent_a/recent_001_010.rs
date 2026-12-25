@@ -9466,6 +9466,7 @@ mod recent4 {
         let rock = g.add_card_to_library(0, catalog::darksteel_ingot()); // MV 3 artifact
         g.add_card_to_library(0, catalog::sol_ring()); // MV 1 — should be ineligible
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Bool(true),
             crabomination::decision::DecisionAnswer::Search(Some(rock)),
         ]));
         g.move_card_to_battlefield_for_test(0, catalog::trophy_mage());

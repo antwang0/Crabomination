@@ -188,12 +188,16 @@ pub fn grave_sifter() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::etb(
             Effect::EachPlayerChoosesCreatureTypeThen {
-                then: Box::new(Effect::Move {
-                    what: Selector::CardsInZone {
+                // "Any number of cards of that type".
+                then: Box::new(Effect::MoveChosen {
+                    from: Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Graveyard,
                         filter: R::IsTypeChosenThisWay,
                     },
+                    filter: None,
+                    count: Value::Const(100),
+                    up_to: true,
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
                 per_player: true,

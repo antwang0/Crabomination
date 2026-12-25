@@ -36335,10 +36335,13 @@ pub fn trinket_mage() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::Search {
-            who: PlayerRef::You,
-            filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueAtMost(1)),
-            to: ZoneDest::Hand(PlayerRef::You),
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Search your library for an artifact card?".into(),
+            body: Box::new(Effect::Search {
+                who: PlayerRef::You,
+                filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueAtMost(1)),
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
         })],
         ..Default::default()
     }

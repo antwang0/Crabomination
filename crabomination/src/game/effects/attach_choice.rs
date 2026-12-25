@@ -56,7 +56,7 @@ impl GameState {
                 !pl.is_alive()
                     || pl.protected_from_everything
                     || pl.protected_from_seat(a.controller)
-                    || a.definition.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c))
+                    || self.colors_here(a).iter().any(|c| pl.protection_colors_eot.contains(c))
             }),
         }
     }

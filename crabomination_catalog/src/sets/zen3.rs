@@ -826,7 +826,7 @@ pub fn timbermaw_larva() -> CardDefinition {
 fn gomazoa_tuck(what: Selector) -> Effect {
     Effect::Move {
         what,
-        to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Top },
+        to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Shuffled },
     }
 }
 
@@ -838,20 +838,10 @@ pub fn gomazoa() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             // "…on top of their owners' libraries, then those players shuffle."
-            // A blocked creature's owner is the attacking (active) player.
-            effect: Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::This, filter: R::IsBlocking },
-                then: Box::new(Effect::Seq(vec![
-                    gomazoa_tuck(Selector::EachPermanent(R::Creature.and(R::InCombatWithSource))),
-                    gomazoa_tuck(Selector::This),
-                    Effect::ShuffleLibrary { who: PlayerRef::You },
-                    Effect::ShuffleLibrary { who: PlayerRef::ActivePlayer },
-                ])),
-                else_: Box::new(Effect::Seq(vec![
-                    gomazoa_tuck(Selector::This),
-                    Effect::ShuffleLibrary { who: PlayerRef::You },
-                ])),
-            },
+            effect: Effect::Seq(vec![
+                gomazoa_tuck(Selector::EachPermanent(R::Creature.and(R::InCombatWithSource))),
+                gomazoa_tuck(Selector::This),
+            ]),
             ..Default::default()
         }],
         ..creature("Gomazoa", cost(&[generic(2), u()]), vec![CreatureType::Jellyfish], 0, 3)

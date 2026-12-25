@@ -2222,6 +2222,8 @@ fn grave_sifter_returns_each_players_own_type() {
     g.decider = Box::new(ScriptedDecider::new([
         DecisionAnswer::CreatureType(CreatureType::Elf),
         DecisionAnswer::CreatureType(CreatureType::Bear),
+        DecisionAnswer::Cards(vec![e1, e2]),
+        DecisionAnswer::Cards(vec![b1]),
     ]));
     etb(&mut g, catalog::grave_sifter());
     let in_hand = |g: &GameState, p: usize, id| g.players[p].hand.iter().any(|c| c.id == id);

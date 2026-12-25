@@ -57,7 +57,8 @@ def sites():
 # 146: the `SE::` / `S::` aliases are read too (2026-12-25): `zone.rs`'s lane
 # predicates and their kin over-approximate a definition, the off-battlefield
 # type grants apply in layer 4 (CR 613.6), the rest are `#[cfg(test)]` walks.
-FLOOR = 146
+# 147: Saw in Half's halved token drops the copied CDA from its own definition.
+FLOOR = 147
 
 
 def main():

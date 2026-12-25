@@ -1739,6 +1739,9 @@ pub struct TurnRegistries {
     /// `discard_card`.
     #[serde(default)]
     pub(crate) last_discarded_colors: Vec<crate::mana::Color>,
+    /// The last card discarded was every creature type (changeling, Maskwood Nexus).
+    #[serde(default)]
+    pub(crate) last_discarded_every_type: bool,
     /// CR 509.1b — creatures barred from blocking at all this turn
     /// (Concussive Bolt). Cleared at cleanup.
     #[serde(default)]
@@ -5537,7 +5540,7 @@ impl GameState {
     pub(crate) fn colors_exiled_with(&self, source: CardId) -> crate::mana::ColorSet {
         let mut set = crate::mana::ColorSet::empty();
         for c in self.exile.iter().filter(|c| c.exiled_with == Some(source)) {
-            for col in c.definition.printed_color_set().iter() {
+            for col in self.color_set_here(c).iter() {
                 set.insert(col);
             }
         }
@@ -6450,7 +6453,7 @@ impl GameState {
                         }
                         StaticEffect::OneNonPhyrexianSpellPerTurn => {
                             !cast_card.is_some_and(|c| {
-                                c.definition.subtypes.creature_types.contains(&crate::card::CreatureType::Phyrexian)
+                                self.card_off_battlefield_has_creature_type(c, crate::card::CreatureType::Phyrexian)
                             }) && pl.non_phyrexian_spells_cast_this_game_turn >= 1
                         }
                         _ => false,
@@ -6484,10 +6487,7 @@ impl GameState {
                     })
                 })
                 && cast_card.is_some_and(|c| {
-                    c.definition
-                        .printed_colors()
-                        .iter()
-                        .any(|k| self.last_cast_spell_colors.contains(k))
+                    self.color_set_here(c).iter().any(|k| self.last_cast_spell_colors.contains(k))
                 })
             {
                 return Some(GameError::SpellLimitReached);
@@ -9902,7 +9902,7 @@ impl GameState {
             let candidates: Vec<(CardId, String)> = self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == p && c.definition.is_land())
+                .filter(|c| c.controller == p && self.is_land_now(c))
                 .map(|c| (c.id, c.definition.name.to_string()))
                 .collect();
             if candidates.is_empty() {
@@ -9925,7 +9925,7 @@ impl GameState {
             let pick = pick.filter(|id| candidates.iter().any(|(c, _)| c == id)).or_else(|| {
                 self.battlefield
                     .iter()
-                    .filter(|c| c.controller == p && c.definition.is_land())
+                    .filter(|c| c.controller == p && self.is_land_now(c))
                     .min_by_key(|c| (c.definition.cost.cmc(), c.id.0))
                     .map(|c| c.id)
             });
@@ -10708,7 +10708,7 @@ impl GameState {
                         Some((*caster, colors.clone()))
                     }
                     _ => self.resolving_ability_controller(s).zip(
-                        self.resolving_ability_card(s).map(|c| c.definition.printed_colors()),
+                        self.resolving_ability_card(s).map(|c| self.colors_here(c)),
                     ),
                 })
                 .map(|(seat, colors)| if self.ghostly_source(s) { (seat, Vec::new()) } else { (seat, colors) })
@@ -11276,7 +11276,7 @@ impl GameState {
                     let applies = (!opponents_only || !self.same_team(c.controller, owner))
                         && (!own_only || c.controller == owner)
                         && colors.as_ref().is_none_or(|cs| {
-                            card.definition.printed_colors().iter().any(|c| cs.contains(c))
+                            self.colors_here(card).iter().any(|c| cs.contains(c))
                         })
                         && card_types.as_ref().is_none_or(|ts| {
                             card.definition.card_types.iter().any(|t| ts.contains(t))
@@ -13139,7 +13139,13 @@ impl GameState {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
                         PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
-                        PlayerStaticTarget::EachPlayer => true,
+                        // "A spell or ability would cause its controller": not
+                        // combat damage's lifelink (Rain of Gore's ruling).
+                        PlayerStaticTarget::EachPlayer if self.resolution_depth > 0 => self.resolution_causer == Some(seat),
+                        PlayerStaticTarget::EachPlayer => {
+                            use crate::game::types::TurnStep;
+                            !matches!(self.step, TurnStep::FirstStrikeDamage | TurnStep::CombatDamage)
+                        }
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
                         }
@@ -19338,7 +19344,7 @@ impl GameState {
             _ => {
                 let caster = self.stack_spell_caster(src)?;
                 let card = self.find_card_anywhere(src)?;
-                (caster, card.definition.printed_colors(), card.definition.card_types.clone())
+                (caster, self.colors_here(card), card.definition.card_types.clone())
             }
         };
         if caster == p
@@ -19592,6 +19598,7 @@ impl GameState {
             .map(|c| c.colors)
             // CR 105.2c / 702.114a — the printed colors (devoid, an indicator),
             // not the cost's pips.
+            .or_else(|| src_printed.map(|c| self.color_set_here(c)))
             .unwrap_or_else(|| src_def.map(|d| d.printed_color_set()).unwrap_or_default());
         let src_colors = if colorless { Default::default() } else { src_colors };
         let src_is_creature = src_cp
@@ -19679,7 +19686,9 @@ impl GameState {
                 && (c.definition.keywords.has_kw(&Keyword::UmbraArmor)
                     || (c.definition.keywords.has_kw(&Keyword::UmbraArmorWhileHostIsYours)
                         && host_controller == Some(c.controller))
-                    || (granted && c.definition.is_aura())))
+                    || (granted && c.definition.is_aura()))
+                // CR 113.10b.
+                && !self.lost_all_abilities(c.id))
             .then_some(c.id)
         }) else {
             return false;
@@ -22420,15 +22429,16 @@ impl GameState {
             self.players[p].cards_discarded_this_turn.saturating_add(1);
         self.players[p].discarded_this_turn.insert(card_id);
         self.cards_discarded_this_resolution += 1;
-        self.last_discarded_mana_value = Some(card.definition.cost.cmc());
+        self.last_discarded_mana_value = Some(self.zone_mana_value(&card));
         self.greatest_discarded_mv_this_resolution =
-            self.greatest_discarded_mv_this_resolution.max(card.definition.cost.cmc());
+            self.greatest_discarded_mv_this_resolution.max(self.zone_mana_value(&card));
         self.last_discarded_card_types = card.definition.card_types.len() as u32;
-        self.last_discarded_creature_types =
-            card.definition.subtypes.creature_types.clone();
+        let (every_type, types) = self.creature_types_now(&card);
+        self.last_discarded_creature_types = types.to_vec();
+        self.turn.last_discarded_every_type = every_type;
         // CR 105.2 — the card's colors (an indicator, devoid), not its pips.
-        self.last_discarded_was_multicolored = Some(card.printed_color_set().len() >= 2);
-        self.turn.last_discarded_colors = card.definition.printed_colors();
+        self.last_discarded_was_multicolored = Some(self.color_set_here(&card).len() >= 2);
+        self.turn.last_discarded_colors = self.colors_here(&card);
         *self
             .scratch.cards_discarded_per_player_this_resolution
             .entry_or_default(p) += 1;
@@ -25396,6 +25406,7 @@ impl GameState {
             power_up: false,
             embalm: false,
             treasure: ninjutsu_treasure,
+            from_graveyard: false,
             boast: false,
             outlast: false,
         });
@@ -25594,7 +25605,7 @@ impl GameState {
                 // `ManaValueLessThanEventAmount` (Rushed Rebirth).
                 let mv = self
                     .find_card_anywhere(cid)
-                    .map(|c| c.definition.cost.cmc())
+                    .map(|c| self.zone_mana_value(c))
                     .unwrap_or(0);
                 // CR 603.7c — a delayed trigger chooses targets as it goes on the stack.
                 // These three kinds register with `target: None` (nothing to capture), so a
@@ -26913,7 +26924,8 @@ impl GameState {
                 // once each turn" and "one or more" override it: a single
                 // batch of simultaneous events mints one trigger, not one
                 // per event.
-                let fanout = crate::game::effects::events::event_kind_fans_out(&ta.event.kind)
+                let fanout = (ta.event.per_damage_source
+                    || crate::game::effects::events::event_kind_fans_out(&ta.event.kind))
                     && !ta.event.once_per_turn
                     && !ta.event.once_per_batch;
                 // CR 509.3a/509.3c — "whenever this creature blocks" / "becomes blocked"
@@ -26973,7 +26985,7 @@ impl GameState {
                     {
                         continue;
                     }
-                    let subject = crate::game::effects::event_subject(ev, &ta.event.kind);
+                    let subject = self.trigger_subject(ev, &ta.event);
                     if matches!(
                         ta.event.kind,
                         crate::effect::EventKind::Blocks
@@ -27322,7 +27334,7 @@ impl GameState {
                             effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, all_events),
                             controller: snap.controller,
                             filter: ta.event.filter.clone(),
-                            subject: crate::game::effects::event_subject(ev, &ta.event.kind),
+                            subject: self.trigger_subject(ev, &ta.event),
                             event_amount,
                             triggered_by_leave: crate::game::leave_subject(ev),
                             triggered_by_etb: false,
@@ -28405,7 +28417,7 @@ impl GameState {
                     // the land doubler's extra fires as well.
                     let land_extra = match subject {
                         Some(crate::game::effects::EntityRef::Permanent(id))
-                            if self.battlefield_find(id).is_some_and(|c| c.definition.is_land()) =>
+                            if self.battlefield_find(id).is_some_and(|c| self.is_land_now(c)) =>
                         {
                             self.land_entry_trigger_extra_fires(controller)
                         }
@@ -29485,7 +29497,7 @@ impl GameState {
         if let Effect::ApplyToTargets { filter, .. } = eff {
             let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
             let mv = |t: &Target| match t {
-                Target::Permanent(id) => self.find_card_anywhere(*id).map_or(0, |c| c.definition.cost.cmc()),
+                Target::Permanent(id) => self.find_card_anywhere(*id).map_or(0, |c| self.zone_mana_value(c)),
                 Target::Player(_) => 0,
             };
             let power = |t: &Target| self.slot_power(t);
@@ -30151,6 +30163,7 @@ impl GameState {
                 power_up: false,
                 embalm: false,
                 treasure: false,
+                from_graveyard: false,
                 boast: false,
             outlast: false,
             },
@@ -32026,7 +32039,7 @@ impl GameState {
                             // among milled creature cards.
                             if gain_life_greatest_power_rest && card.definition.is_creature() {
                                 greatest_milled_power =
-                                    Some(greatest_milled_power.unwrap_or(0).max(card.definition.power));
+                                    Some(greatest_milled_power.unwrap_or(0).max(self.pt_here(&card, true)));
                             }
                             // CR 614.6 — honor graveyard-hate redirects.
                             self.route_to_graveyard(card, &mut events);
@@ -33188,10 +33201,11 @@ impl GameState {
             // Stamp the resolving spell's identity so source-aware damage
             // replacements (Torbran) can read its controller/colors while the
             // card is in no visible zone.
+            let spell_colors = self.colors_here(&card);
             let prev_src = self.scratch.resolving_source.replace((
                 card.id,
                 caster,
-                card.definition.printed_colors(),
+                spell_colors,
                 card.definition.card_types.clone(),
             ));
             // A continuation (`override_effect`) is the same resolution as the
@@ -34038,6 +34052,27 @@ impl GameState {
         }
     }
 
+    /// The subject a printed trigger binds as `TriggerSource`: the event's own,
+    /// or for "whenever a source deals damage to this" that source.
+    pub(crate) fn trigger_subject(
+        &self,
+        ev: &GameEvent,
+        spec: &crate::effect::EventSpec,
+    ) -> Option<crate::game::effects::EntityRef> {
+        use crate::game::effects::EntityRef;
+        if spec.per_damage_source
+            && spec.scope == crate::effect::EventScope::SelfSource
+            && let GameEvent::DamageDealt { from_card: Some(dealer), .. } = ev
+        {
+            return Some(if self.battlefield_find(*dealer).is_some() {
+                EntityRef::Permanent(*dealer)
+            } else {
+                EntityRef::Card(*dealer)
+            });
+        }
+        crate::game::effects::event_subject(ev, &spec.kind)
+    }
+
     /// CR 603.2c / 510.2 — `event_amount_in`, with one combat step's damage to
     /// a permanent taken as the one event "whenever this is dealt damage"
     /// hears: `None` for all but its first dealer, the total for that one.
@@ -34333,6 +34368,40 @@ impl GameState {
         if recolored { self.card_colors_anywhere(c.id) } else { c.definition.printed_colors() }
     }
 
+    /// The colours of the resolving spell `id`, as painted when it began to resolve.
+    pub(crate) fn resolving_spell_colors(&self, id: CardId) -> Option<Vec<crate::mana::Color>> {
+        match &self.scratch.resolving_source {
+            Some((src, _, colors, _)) if *src == id => Some(colors.clone()),
+            _ => self.resolving_spell_def(id).map(|d| d.printed_colors()),
+        }
+    }
+
+    /// CR 105.2 / 613.1e — `c`'s colours wherever it is, for a caller that holds the
+    /// card (it may be in no zone): computed on the battlefield, printed and
+    /// painted (Painter's Servant, Mycosynth Lattice) off it.
+    pub(crate) fn colors_here(&self, c: &CardInstance) -> Vec<crate::mana::Color> {
+        if !self.card_color_change_unscoped() && !c.has_face_view() {
+            return c.definition.printed_colors();
+        }
+        self.color_set_here(c).to_vec()
+    }
+
+    /// [`Self::colors_here`] as a set.
+    pub(crate) fn color_set_here(&self, c: &CardInstance) -> crate::mana::ColorSet {
+        // A split card has both halves' colours (CR 709.4b), an Adventure spell
+        // its own (CR 715.3b).
+        let recolored = self.card_color_change_unscoped();
+        if !recolored && !c.has_face_view() {
+            return c.definition.printed_color_set();
+        }
+        if let Some(cp) = self.battlefield_find(c.id).and_then(|_| self.computed_permanent(c.id)) {
+            return cp.colors;
+        }
+        let face = if c.has_face_view() { self.face_view_of(c) } else { None };
+        let base = face.as_ref().unwrap_or(c).definition.printed_color_set();
+        if recolored { self.painted(c, base) } else { base }
+    }
+
     pub fn card_colors_anywhere(&self, id: CardId) -> Vec<crate::mana::Color> {
         if let Some(cp) = self.computed_permanent(id) {
             return cp.colors.to_vec();
@@ -34342,7 +34411,7 @@ impl GameState {
             // CR 609.7b — a resolving spell is out of every zone; its
             // colours are its snapshot's (a blue spell's damage met a red
             // shield as colourless).
-            None => self.resolving_spell_def(id).map(|d| d.printed_colors()).unwrap_or_default(),
+            None => self.resolving_spell_colors(id).unwrap_or_default(),
         }
     }
 
@@ -34465,7 +34534,7 @@ impl GameState {
         let mut names: Vec<&str> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == seat && c.definition.is_land())
+            .filter(|c| c.controller == seat && self.is_land_now(c))
             .map(|c| c.definition.name)
             .collect();
         names.sort_unstable();

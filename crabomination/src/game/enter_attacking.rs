@@ -254,11 +254,12 @@ impl GameState {
         self.attacking.iter().any(|a| a.attacker == id && a.target == AttackTarget::Player(seat))
     }
 
-    /// `id` attacks the player `source` last chose (its `chosen_player`).
+    /// `id` attacks the player `source` last chose (its `chosen_player`), or
+    /// the one it enchants (Curse of Hospitality).
     pub(crate) fn attacking_chosen_player_of(&self, id: CardId, source: Option<CardId>) -> bool {
         source
             .and_then(|s| self.battlefield_find(s))
-            .and_then(|c| c.chosen_player)
+            .and_then(|c| c.chosen_player.or(c.attached_to_player))
             .is_some_and(|p| self.creature_is_attacking_seat(id, p))
     }
 

@@ -217,7 +217,7 @@ impl GameState {
                 let Some(from) = next_by(ctx.controller, step) else { return 0 };
                 self.battlefield
                     .iter()
-                    .filter(|c| c.controller == from && Some(c.id) != ctx.source && !c.definition.is_land())
+                    .filter(|c| c.controller == from && Some(c.id) != ctx.source && !self.is_land_now(c))
                     .map(|c| c.printed_cmc())
                     .sum()
             };
@@ -238,7 +238,7 @@ impl GameState {
         let moves: Vec<(CardId, usize)> = self
             .battlefield
             .iter()
-            .filter(|c| Some(c.id) != ctx.source && !c.definition.is_land())
+            .filter(|c| Some(c.id) != ctx.source && !self.is_land_now(c))
             .filter_map(|c| {
                 let giver = c.controller;
                 // The receiver is the seat whose "next player" is `giver`.

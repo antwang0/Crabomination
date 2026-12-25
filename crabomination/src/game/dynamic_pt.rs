@@ -622,7 +622,7 @@ impl GameState {
                     .exile
                     .iter()
                     .filter(|c| c.exiled_with == Some(card.id))
-                    .fold(0i32, |acc, c| acc.saturating_add(c.definition.power));
+                    .fold(0i32, |acc, c| acc.saturating_add(self.pt_here(c, true)));
                 match formula {
                     crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { base_t } => (pw, base_t),
                     _ => (pw, pw),
@@ -636,8 +636,8 @@ impl GameState {
                 // Sutured Ghoul — the pile exiled as it entered.
                 let (mut pw, mut tf) = (0, 0);
                 for c in self.exile.iter().filter(|c| c.exiled_with == Some(card.id)) {
-                    pw += c.definition.power;
-                    tf += c.definition.toughness;
+                    pw += self.pt_here(c, true);
+                    tf += self.pt_here(c, false);
                 }
                 (pw, tf)
             }

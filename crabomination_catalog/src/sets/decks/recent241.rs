@@ -691,6 +691,7 @@ pub fn mistway_spy() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),
             effect: Effect::CreaturesYouControlDealingCombatDamageThisTurn {
+                filter: None,
                 body: Box::new(investigate(1)),
             },
         }],

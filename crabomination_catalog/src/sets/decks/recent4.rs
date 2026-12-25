@@ -593,11 +593,13 @@ fn artifact_tutor_mage(name: &'static str, mv: u32) -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
-                who: PlayerRef::You,
-                filter: SelectionRequirement::Artifact
-                    .and(SelectionRequirement::ManaValueExactly(mv)),
-                to: ZoneDest::Hand(PlayerRef::You),
+            effect: Effect::MayDo {
+                description: "Search your library for an artifact card?".into(),
+                body: Box::new(Effect::Search {
+                    who: PlayerRef::You,
+                    filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueExactly(mv)),
+                    to: ZoneDest::Hand(PlayerRef::You),
+                }),
             },
         }],
         ..Default::default()

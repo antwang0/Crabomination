@@ -1417,7 +1417,7 @@ pub fn siege_dragon() -> CardDefinition {
                     R::HasCreatureType(CreatureType::Wall).and(R::ControlledByOpponent),
                 ),
             }),
-            sweep,
+            crate::effect::shortcut::recheck_if(sweep),
         ],
         ..creature(
             "Siege Dragon",

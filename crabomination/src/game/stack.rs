@@ -902,7 +902,7 @@ impl GameState {
                 self.untapped_lands_at_turn_start = self
                     .battlefield
                     .iter()
-                    .filter(|c| team.has(c.controller) && !c.tapped && c.definition.is_land())
+                    .filter(|c| team.has(c.controller) && !c.tapped && self.is_land_now(c))
                     .count()
                     .min(usize::from(u16::MAX)) as u16;
                 // CR 800.4m — "any continuous effects with durations that last
@@ -2413,6 +2413,11 @@ impl GameState {
                 // First, so the mana value is the Saga's before the chapter
                 // can exile or flip it (Esper Terra's IV returns as Terra).
                 effect = Effect::Seq(vec![Effect::SagaFinalChapterResolved, effect]);
+                self.scratch.pending_cost_events.push(GameEvent::Acted {
+                    act: crate::effect::KeywordAct::FinalChapterTriggered,
+                    player: controller,
+                    card_id,
+                });
             }
             let mode = self.pick_trigger_mode(&effect, card_id, controller);
             queue.push(PendingTriggerPush {
@@ -3304,10 +3309,13 @@ impl GameState {
                     let sunbursts = if converged_value == 0 {
                         0
                     } else {
-                        // CR 702.44d — each instance works separately.
-                        self.battlefield_find(card_id).map_or(0, |c| {
-                            c.definition.keywords.iter().filter(|k| **k == crate::card::Keyword::Sunburst).count()
-                        })
+                        // CR 702.44d — each instance works separately; none under
+                        // Humility (CR 113.10b).
+                        self.battlefield_find(card_id)
+                            .map_or(0, |c| {
+                                c.definition.keywords.iter().filter(|k| **k == crate::card::Keyword::Sunburst).count()
+                            })
+                            * usize::from(!self.lost_all_abilities(card_id))
                     };
                     if sunbursts > 0 {
                         let kind = if is_creature_resolve {
@@ -4929,7 +4937,7 @@ impl GameState {
             // Bontu's Last Reckoning — block the active player's lands.
             if active_lands_skip_untap {
                 for c in &self.battlefield {
-                    if c.controller == p && c.definition.is_land() {
+                    if c.controller == p && self.is_land_now(c) {
                         blocked.insert(c.id);
                     }
                 }
@@ -4981,7 +4989,7 @@ impl GameState {
                 .filter(|id| {
                     self.battlefield_find(*id).is_some_and(|c| {
                         c.definition.keywords.has_kw(&crate::card::Keyword::MayChooseNotToUntap)
-                    })
+                    }) && !self.lost_all_abilities(*id)
                 })
                 .collect()
         };
@@ -5056,6 +5064,7 @@ impl GameState {
                 if c.tapped
                     && untappers.contains(&c.controller)
                     && c.definition.keywords.has_kw(&crate::card::Keyword::MayChooseNotToUntap)
+                    && !self.lost_all_abilities(c.id)
                 {
                     asking.push((c.id, c.controller, c.definition.name));
                 }
@@ -6387,7 +6396,7 @@ impl GameState {
                         | crate::game::types::DelayedKind::MatchingCreatureEntersThisTurn(_)
                         | crate::game::types::DelayedKind::CreatureYouControlDiesThisTurn
                         | crate::game::types::DelayedKind::MatchingCreatureDiesThisTurn(_)
-                        | crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn
+                        | crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn(_)
                         | crate::game::types::DelayedKind::MatchingCreaturesDealCombatDamageBatchThisTurn(_)
                         | crate::game::types::DelayedKind::NamedCreatureDealsCombatDamageToPlayerThisTurn(_)
                         | crate::game::types::DelayedKind::YourNextSpellCastThisTurn
@@ -9424,7 +9433,7 @@ impl GameState {
                     let shed = !pl.is_alive()
                         || pl.protected_from_everything
                         || pl.protected_from_seat(c.controller)
-                        || c.definition.printed_colors().iter().any(|col| pl.protection_colors_eot.contains(col));
+                        || self.colors_here(c).iter().any(|col| pl.protection_colors_eot.contains(col));
                     return shed.then_some(c.id);
                 }
                 let host = c.attached_to?;

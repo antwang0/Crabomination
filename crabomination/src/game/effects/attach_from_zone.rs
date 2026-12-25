@@ -87,7 +87,7 @@ impl GameState {
                     let pl = &self.players[s];
                     !(pl.protected_from_everything
                         || pl.protected_from_seat(p)
-                        || def.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c)))
+                        || self.colors_here(inst).iter().any(|c| pl.protection_colors_eot.contains(c)))
                 })
                 .filter(|&s| self.evaluate_requirement_static(f, &Target::Player(s), p, Some(card)))
                 .collect();

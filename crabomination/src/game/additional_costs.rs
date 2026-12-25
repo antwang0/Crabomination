@@ -247,7 +247,7 @@ impl GameState {
                 card.cast_discarded_mana_value = if discarded.is_empty() {
                     self.last_discarded_mana_value
                 } else {
-                    Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| c.definition.cost.cmc()).sum())
+                    Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| self.zone_mana_value(c)).sum())
                 };
                 let def = card.definition_make_mut();
                 def.effect = Effect::WithCastDiscards {
