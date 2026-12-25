@@ -48,14 +48,14 @@ pub fn romulan_bird_of_prey() -> CardDefinition {
                 inner: Box::new(StaticEffect::GrantKeyword { applies_to: Selector::This, keyword: Keyword::Hexproof }),
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: noncreature_cast().with_filter(Predicate::All(vec![
                 Predicate::CastSpellMatches(R::Noncreature),
                 // CR 603.4 — "if it isn't a creature", by computed types.
                 Predicate::Not(Box::new(Predicate::SourceIsCreature)),
             ])),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::Const(2) },
-        }],
+        })],
         activated_abilities: vec![station()],
         station: vec![StationBand { min: 8, keywords: vec![Keyword::Flying], pt: Some((4, 4)), ..Default::default() }],
         ..Default::default()

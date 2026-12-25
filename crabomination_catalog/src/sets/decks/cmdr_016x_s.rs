@@ -298,7 +298,7 @@ pub fn herald_of_hadar() -> CardDefinition {
                 vec![
                     (1, 9, drain()),
                     (10, 19, Effect::Seq(vec![drain(), gain()])),
-                    (20, 20, Effect::Seq(vec![drain(), gain(), treasure(), treasure()])),
+                    (20, 20, Effect::Seq(vec![drain(), gain(), crate::effect::shortcut::create_n(2, treasure())])),
                 ],
             ),
             ..Default::default()

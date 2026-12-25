@@ -1593,6 +1593,7 @@ pub fn phial_of_galadriel() -> CardDefinition {
 /// your creatures with flying, deathtouch and/or lifelink get +1/+0.
 pub fn henrika_domnathi() -> CardDefinition {
     let seer = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Henrika, Infernal Seer",
         keywords: vec![Keyword::Flying, Keyword::Deathtouch, Keyword::Lifelink],
         activated_abilities: vec![ActivatedAbility {
@@ -1636,6 +1637,7 @@ pub fn henrika_domnathi() -> CardDefinition {
 pub fn the_restoration_of_eiganjo() -> CardDefinition {
     let spirit = || make(Value::ONE, token("Spirit", 1, 1, vec![], vec![CreatureType::Spirit]));
     let architect = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![
@@ -1982,9 +1984,12 @@ pub fn rigo_streetwise_mentor() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::Shield, Value::ONE)),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::SelectorExists(
-                Selector::EachPermanent(yours(R::IsAttacking.and(R::PowerAtMost(1)))),
-            )),
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::PowerAtMost(1).and(R::IsAttackingBattle.negate()),
+                })
+                .once_per_batch_per_defender(),
             effect: draw(1),
         }],
         ..legend(
@@ -2293,6 +2298,7 @@ pub fn owlbear_cub() -> CardDefinition {
 /// control get +1/+1 and have trample and haste.
 pub fn ulvenwald_oddity() -> CardDefinition {
     let behemoth = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         keywords: vec![Keyword::Trample, Keyword::Haste],
         static_abilities: vec![static_ab(
             "Other creatures you control get +1/+1 and have trample and haste.",
@@ -2358,6 +2364,7 @@ pub fn brigid_clachans_heart() -> CardDefinition {
         ..Default::default()
     };
     let minds = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         activated_abilities: vec![x_of(Color::Green), x_of(Color::White)],
         triggered_abilities: vec![main(cost(&[w()]))],
         ..legend("Brigid, Doun's Mind", ManaCost::default(), vec![CreatureType::Kithkin, CreatureType::Soldier], 3, 2)
@@ -2486,7 +2493,8 @@ pub fn doors_of_durin() -> CardDefinition {
                                 what: top_card(),
                                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                             },
-                            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                             rider(CreatureType::Dwarf, Keyword::Trample),
                             rider(CreatureType::Elf, Keyword::Hexproof),
                         ])),
@@ -2525,9 +2533,9 @@ pub fn battlefield_improvisation() -> CardDefinition {
             eot_pump(target_filtered(R::Creature), 2, 2),
             Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsAttacking },
-                then: Box::new(Effect::ForEach {
-                    selector: Selector::EachPermanent(yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
-                    body: Box::new(Effect::Attach { what: Selector::TriggerSource, to: Selector::Target(0) }),
+                then: Box::new(Effect::AttachAnyNumberTo {
+                    what: Selector::EachPermanent(yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
+                    to: Selector::Target(0),
                 }),
                 else_: Box::new(Effect::Noop),
             },
@@ -2759,7 +2767,7 @@ pub fn mazzy_truesword_paladin() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer)
                     .with_filter(trigger_is(R::IsEnchanted.and(R::IsAttackingOpponentPlayer))),
                 effect: Effect::Seq(vec![
                     eot_pump(Selector::TriggerSource, 2, 0),
@@ -3016,6 +3024,7 @@ pub fn sheoldred() -> CardDefinition {
     let threat = || R::Creature.or(R::Planeswalker);
     let opps = || Selector::Player(PlayerRef::EachOpponent);
     let scriptures = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -3066,7 +3075,7 @@ pub fn sheoldred() -> CardDefinition {
                 Value::GreatestGraveyardSizeAmong(PlayerRef::EachOpponent),
                 Value::Const(8),
             )),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(scriptures)),
@@ -3101,6 +3110,7 @@ pub fn unseal_the_necropolis() -> CardDefinition {
 pub fn boseiju_reaches_skyward() -> CardDefinition {
     let lands = || Value::count(Selector::EachPermanent(yours(R::Land)));
     let branch = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Reach],
         static_abilities: vec![static_ab(
@@ -3243,7 +3253,7 @@ pub fn grafted_butcher() -> CardDefinition {
 /// to destroy all artifacts, creatures and enchantments.
 pub fn nevinyrral_urborg_tyrant() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::HexproofFromArtifactsCreaturesEnchantments],
+        keywords: vec![Keyword::HexproofFromCardTypes(vec![CardType::Artifact, CardType::Creature, CardType::Enchantment])],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 make(
@@ -3935,6 +3945,7 @@ pub fn poppet_stitcher() -> CardDefinition {
     };
     let tokens = || Selector::EachPermanent(yours(R::Creature.and(R::IsToken)));
     let factory = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         static_abilities: vec![
             static_ab(
                 "Creature tokens you control lose all abilities …",
@@ -4117,6 +4128,7 @@ pub fn taskmaster_mercenary_mimic() -> CardDefinition {
 pub fn huatli_poet_of_unity() -> CardDefinition {
     let dinos = || Selector::EachPermanent(yours(R::Creature.and(R::HasCreatureType(CreatureType::Dinosaur))));
     let roar = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Red, crate::mana::Color::Green],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         static_abilities: vec![static_ab(
             "Chapter II: creatures you control have \"{T}: Add {R}, {G}, or {W}.\"",
@@ -4160,7 +4172,7 @@ pub fn huatli_poet_of_unity() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), hybrid(Color::Red, Color::White), hybrid(Color::Red, Color::White)]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(roar)),
@@ -4229,12 +4241,15 @@ pub fn nashi_moons_legacy() -> CardDefinition {
                 min_targets: 0,
                 filter: R::HasSupertype(Supertype::Legendary)
                     .or(R::HasCreatureType(CreatureType::Rat))
-                    .and(R::InYourGraveyard)
-                    .and(R::Not(std::sync::Arc::new(R::Land))),
+                    .and(R::InYourGraveyard),
                 effect: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                     Effect::CastWithoutPayingImmediate {
-                        what: Selector::LastMoved,
+                        // A land copy can't be cast.
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::LastMoved),
+                            filter: R::Not(std::sync::Arc::new(R::Land)),
+                        },
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,
                         copy: true,
@@ -4265,6 +4280,7 @@ pub fn elesh_norn() -> CardDefinition {
     };
     let yours_all = || Selector::EachPermanent(yours(R::Creature));
     let etchings = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -4316,7 +4332,7 @@ pub fn elesh_norn() -> CardDefinition {
             mana_cost: cost(&[generic(2), w()]),
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature.and(R::OtherThanSource).and(R::ControlledByYou), 3)),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(etchings)),
@@ -4507,6 +4523,7 @@ pub fn vorinclex() -> CardDefinition {
         ..Default::default()
     };
     let evolution = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (
@@ -4561,7 +4578,7 @@ pub fn vorinclex() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6), g(), g()]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(evolution)),
@@ -4576,6 +4593,7 @@ pub fn vorinclex() -> CardDefinition {
 pub fn jacob_hauken_inspector() -> CardDefinition {
     let linked = || Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Exile, filter: R::ExiledWithSource };
     let insight = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
@@ -4611,7 +4629,25 @@ pub fn jacob_hauken_inspector() -> CardDefinition {
                 Effect::MayPay {
                     description: "Pay {4}{U}{U} to transform Jacob Hauken?".into(),
                     mana_cost: cost(&[generic(4), u(), u()]),
-                    body: Box::new(Effect::Transform { what: Selector::This }),
+                    // "Once during each of your turns", this one included.
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Transform { what: Selector::This },
+                        Effect::If {
+                            cond: Predicate::IsTurnOf(PlayerRef::You),
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::GrantMayPlay {
+                                    what: linked(),
+                                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                                    to_owner: false,
+                                    exile_after: false,
+                                    pay_own_cost: false,
+                                    any_color: false,
+                                },
+                                Effect::OneCastPerTurnAmongGranted { what: linked() },
+                            ])),
+                            else_: Box::new(Effect::Noop),
+                        },
+                    ])),
                     else_: None,
                 },
             ]),

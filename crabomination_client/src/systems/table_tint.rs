@@ -31,11 +31,13 @@ const PRINT_STRENGTH: f32 = 0.42;
 /// The same with high contrast.
 const CONTRAST_PRINT_STRENGTH: f32 = 0.85;
 /// Height of the print: just over the tint.
-const PRINT_Y: f32 = TINT_Y + 0.002;
+const PRINT_Y: f32 = TINT_Y + 0.004;
+/// Height of a playmat with a picture (`crate::looks`): between the two.
+pub(crate) const MAT_Y: f32 = TINT_Y + 0.002;
 /// The board outline's line width and corner radius, and a pile slot's
 /// line width and margin around its card.
 const ZONE_LINE: f32 = 0.07;
-const ZONE_CORNER: f32 = 0.9;
+pub(crate) const ZONE_CORNER: f32 = 0.9;
 const SLOT_LINE: f32 = 0.06;
 const SLOT_MARGIN: f32 = 0.12;
 
@@ -126,7 +128,7 @@ pub fn sync_seat_tints(
             SLOT_LINE,
             4,
         ));
-        let rotation = crate::card::back_face_rotation(seat, viewer, n);
+        let rotation = crate::card::pile_rotation();
         for at in [
             crate::card::deck_position(seat, viewer, n),
             crate::card::graveyard_position(seat, viewer, n, &spread),

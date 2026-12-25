@@ -94,18 +94,17 @@ fn note(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
 pub fn handle_decision_choices(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     buttons: Query<(&Interaction, &DecisionChoice), Changed<Interaction>>,
 ) {
     let Some(cv) = &view.0 else { return };
     let Some(pending) = cv.pending_decision.as_ref().filter(|pd| pd.acting_player == cv.your_seat) else { return };
     let Some(current) = pending.decision.as_ref().and_then(decision_key) else { return };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     let Some((_, choice)) = buttons.iter().find(|(i, c)| **i == Interaction::Pressed && c.key == current) else {
         return;
     };
     outbox.submit(GameAction::SubmitDecision(choice.answer.clone()));
-    state.spawned_for = None;
 }
 
 /// "Choose a color": one painted button per legal colour (keys W U B R G
@@ -136,7 +135,7 @@ pub(super) fn spawn_choose_color_modal(commands: &mut Commands, ui_fonts: &UiFon
 pub fn handle_color_keys(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     keyboard: Res<ButtonInput<KeyCode>>,
     text_input: crate::systems::input_guard::TextInputGuard,
 ) {
@@ -145,7 +144,7 @@ pub fn handle_color_keys(
     else {
         return;
     };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     if text_input.typing() {
         return;
     }
@@ -158,7 +157,6 @@ pub fn handle_color_keys(
     ];
     if let Some((_, c)) = keys.into_iter().find(|(k, c)| keyboard.just_pressed(*k) && legal.contains(c)) {
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::Color(c)));
-        state.spawned_for = None;
     }
 }
 
@@ -321,6 +319,25 @@ pub(super) fn spawn_learn_modal(
     });
 }
 
+/// A button that answers this and what is like it for the rest of the game:
+/// smaller and quieter than the answers for this once.
+pub(super) fn spawn_always_button(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, label: &str, does: impl Bundle) {
+    p.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+            ..default()
+        },
+        BackgroundColor(theme::BUTTON_TERTIARY_BG),
+        HoverTint::new(theme::BUTTON_TERTIARY_BG),
+        does,
+    ))
+    .with_children(|b| {
+        b.spawn((Text::new(label), ui_fonts.tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+    });
+}
+
 /// A yes/no ask (`OptionalTrigger`, and CR 903.9b's commander redirect),
 /// with — where `show_always` — the standing-answer row under it.
 pub(super) fn spawn_optional_modal(
@@ -352,24 +369,11 @@ pub(super) fn spawn_optional_modal(
         if show_always {
             row(p, |r| {
                 for (answer, label) in [(true, "Always Yes"), (false, "Always No")] {
-                    r.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(theme::BUTTON_TERTIARY_BG),
-                        HoverTint::new(theme::BUTTON_TERTIARY_BG),
-                        OptionalAlwaysButton(answer),
-                    ))
-                    .with_children(|b| {
-                        b.spawn((Text::new(label), ui_fonts.tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                    });
+                    spawn_always_button(r, ui_fonts, label, OptionalAlwaysButton(answer));
                 }
             });
             p.spawn((
-                Text::new("Always = auto-answer this prompt for the rest of the game"),
+                Text::new("Always = auto-answer this prompt for the rest of the game (undo it in the Esc menu)"),
                 ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));

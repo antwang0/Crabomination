@@ -447,15 +447,15 @@ pub fn loyal_retainers() -> CardDefinition {
 pub fn mbaku_jabari_chieftain() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                     .with_filter(no_monarch()),
                 effect: Effect::TargetPlayerThen {
                     filter: R::OpponentPlayer,
                     then: Box::new(Effect::BecomeMonarch { who: PlayerRef::Target(0) }),
                 },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 // CR 506.2 — "attacks one of your opponents": a planeswalker
                 // attack doesn't count, whoever wears the crown.
                 event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
@@ -476,7 +476,7 @@ pub fn mbaku_jabari_chieftain() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                 ]),
-            },
+            }),
         ],
         ..legendary(creature(
             "M'Baku, Jabari Chieftain",
@@ -919,13 +919,13 @@ pub fn wkabi_shield_of_the_nation() -> CardDefinition {
     };
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander },
+                Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander.and(R::OwnedByYou) },
                 Predicate::SelectorExists(Selector::EachPermanent(yours(R::Artifact.and(R::ManaValueAtLeast(4))))),
             ])),
             effect: make(Value::ONE, rhino),
-        }],
+        })],
         ..legendary(creature(
             "W'Kabi, Shield of the Nation",
             cost(&[generic(1), g()]),

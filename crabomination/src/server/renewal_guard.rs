@@ -66,6 +66,7 @@ pub(super) fn sacrifices_to_draw_from_empty_library(state: &GameState, seat: usi
 pub(super) fn makes_token_copy(e: &Effect) -> bool {
     match e {
         Effect::CreateTokenCopyOf { .. } => true,
+        Effect::ChooseOneAmong { chosen, .. } => makes_token_copy(chosen),
         Effect::Seq(steps) => steps.iter().any(makes_token_copy),
         Effect::If { then, else_, .. } => makes_token_copy(then) || makes_token_copy(else_),
         // Lucy MacLean's "target player other than its controller creates a copy".
@@ -86,15 +87,67 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
 /// own test, so a copy of a creature tripler is tripled: Cadric's paid copy
 /// of Ojer Taq under Mondrak read 2 copies for 6 (4 seats 32194 game 1444).
 pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
-    let Some((controller, id)) = copied_object(state, body) else { return false };
+    every_copy(state, body, runaway_doubler)
+}
+
+fn runaway_doubler(state: &GameState, controller: usize, id: CardId) -> bool {
     state.battlefield.find_by_id(id).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
         && state.token_copy_is_runaway_doubler(controller, id)
 }
 
-/// The controller of the pending trigger and the permanent `body` copies: its
-/// slot-0 target, or the trigger's subject (Cadric, Soul Kindler copying an
-/// entering Mondrak; Ondu Spiritdancer copying an entering enchantment).
-fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
+/// `runs_away` holds for whatever `body` could copy: the one permanent it
+/// names, or all it leaves to a choice as it resolves
+/// ([`trim_runaway_copy_choice`] keeps that choice off the others).
+fn every_copy(state: &GameState, body: &Effect, runs_away: fn(&GameState, usize, CardId) -> bool) -> bool {
+    copied_objects(state, body)
+        .is_some_and(|(controller, ids)| !ids.is_empty() && ids.iter().all(|id| runs_away(state, controller, *id)))
+}
+
+/// What `e` copies when it asks for the original as it resolves (CR 608.2d):
+/// Calix, Guided by Fate's "a nonlegendary enchantment you control".
+fn copy_choice(e: &Effect) -> Option<&crate::effect::Selector> {
+    use crate::effect::Selector;
+    let (what, chosen) = match e {
+        Effect::ChooseOneAmong { what, chosen, .. } => (what, chosen),
+        Effect::Seq(steps) => return steps.iter().find_map(copy_choice),
+        _ => return None,
+    };
+    chosen
+        .any_nested(&|e| {
+            matches!(
+                e,
+                Effect::CreateTokenCopyOf { source: Selector::SeparatedPile { chosen: true }, .. }
+                    | Effect::CreateTokenCopiesHasteSac { source: Selector::SeparatedPile { chosen: true }, .. }
+            )
+        })
+        .then_some(what)
+}
+
+/// The pick of such a copy drops the permanents whose copies run away while
+/// another remains; the offer itself is declined when none does.
+pub(super) fn trim_runaway_copy_choice(
+    state: &GameState,
+    seat: usize,
+    source: CardId,
+    candidates: &[(CardId, String)],
+) -> Option<Vec<(CardId, String)>> {
+    let def = super::bot::optional_trigger_def(state, source)?;
+    let chooses = |e: &Effect| e.any_nested(&|e| copy_choice(e).is_some());
+    if !chooses(&def.effect) && !def.triggered_abilities.iter().any(|t| chooses(&t.effect)) {
+        return None;
+    }
+    let runs_away = |id| {
+        runaway_doubler(state, seat, id) || runaway_minter(state, seat, id) || crowded_entry_listener(state, seat, id)
+    };
+    let keep: Vec<_> = candidates.iter().filter(|(id, _)| !runs_away(*id)).cloned().collect();
+    (!keep.is_empty() && keep.len() < candidates.len()).then_some(keep)
+}
+
+/// The controller of the pending trigger and the permanents `body` could copy:
+/// its slot-0 target, the trigger's subject (Cadric, Soul Kindler copying an
+/// entering Mondrak; Ondu Spiritdancer copying an entering enchantment), or
+/// those it chooses among as it resolves.
+fn copied_objects(state: &GameState, body: &Effect) -> Option<(usize, Vec<CardId>)> {
     use crate::effect::Selector;
     use crate::game::effects::EntityRef;
     use crate::game::types::{ResumeContext, Target};
@@ -119,19 +172,23 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
             _ => None,
         }
     }
-    let kind = copied(body)?;
     let ResumeContext::Trigger { source, controller, target, trigger_source_ent, .. } =
         &state.pending_decision.as_ref()?.resume
     else {
         return None;
     };
-    let id = match (kind, target, trigger_source_ent) {
+    if let Some(what) = copy_choice(body) {
+        let ctx = crate::game::effects::EffectContext::for_trigger(*source, *controller, target.clone(), 0);
+        let ids = state.resolve_selector(what, &ctx).into_iter().filter_map(|e| e.as_card_id()).collect();
+        return Some((*controller, ids));
+    }
+    let id = match (copied(body)?, target, trigger_source_ent) {
         (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
         (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
         (Copies::Host, _, _) => state.battlefield.find_by_id(*source)?.attached_to?,
         _ => return None,
     };
-    Some((*controller, id))
+    Some((*controller, vec![id]))
 }
 
 /// True when `body`'s token copies of a permanent whose triggers mint would,
@@ -141,9 +198,12 @@ fn copied_object(state: &GameState, body: &Effect) -> Option<(usize, CardId)> {
 /// Tithe under three Doubling Seasons made eight Tithes, 64 Treasures a draw
 /// and a 945-Treasure board cap (7 seats 32139 game 246, `--a dflt`).
 pub(super) fn token_copy_of_runaway_minter(state: &GameState, body: &Effect) -> bool {
+    every_copy(state, body, runaway_minter)
+}
+
+fn runaway_minter(state: &GameState, controller: usize, id: CardId) -> bool {
     use crate::card::EventScope;
     use crate::game::effects::EffectContext;
-    let Some((controller, id)) = copied_object(state, body) else { return false };
     let Some(c) = state.battlefield.find_by_id(id) else { return false };
     let opponents = state.opponents_of(controller).len() as i64;
     let per_round: i64 = c
@@ -171,10 +231,13 @@ pub(super) fn token_copy_of_runaway_minter(state: &GameState, body: &Effect) -> 
 /// landfall — 14 Kodamas over 718 Scute Swarms, 6,703 Kodama asks and an action
 /// cap (8 seats 32271 game 926). Commander games only (the frozen duel pools).
 pub(super) fn token_copy_of_crowded_entry_listener(state: &GameState, body: &Effect) -> bool {
+    every_copy(state, body, crowded_entry_listener)
+}
+
+fn crowded_entry_listener(state: &GameState, controller: usize, id: CardId) -> bool {
     if !state.commander_game() {
         return false;
     }
-    let Some((controller, id)) = copied_object(state, body) else { return false };
     let Some(c) = state.battlefield.find_by_id(id) else { return false };
     GameState::entry_listeners_on(c, controller, controller) > 0
         && state.battlefield.iter().filter(|o| o.definition.name == c.definition.name).count() >= SELF_COPY_CAP
@@ -436,6 +499,14 @@ mod tests {
         assert!(offer(&mut g), "two Seasons: the copies reach 6 doublings");
         g.add_card_to_battlefield(0, catalog::doubling_season());
         assert!(!offer(&mut g), "three Seasons: the copies reach 11 doublings");
+        // The original is chosen as the ability resolves: with something else
+        // to copy the offer is good, and the pick leaves the Seasons alone.
+        let pacifism = g.add_card_to_battlefield(0, catalog::pacifism());
+        assert!(offer(&mut g), "a Pacifism to copy");
+        let named = |id| (id, String::new());
+        let kept = super::trim_runaway_copy_choice(&g, 0, calix, &[named(season), named(pacifism)]);
+        assert_eq!(kept, Some(vec![named(pacifism)]));
+        assert_eq!(super::trim_runaway_copy_choice(&g, 0, calix, &[named(season)]), None, "never down to nothing");
     }
 
     /// A paid token offer is declined on a cluttered board, and finally (the

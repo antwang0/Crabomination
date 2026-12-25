@@ -213,7 +213,10 @@ impl GameState {
         }
         self.clear_answer_log();
         for q in drawers {
-            if self.draw_n(q, 1, events) {
+            // "For each player who does": a skipped or replaced draw is none.
+            let drawn = self.players[q].cards_drawn_this_turn;
+            self.draw_n(q, 1, events);
+            if self.players[q].cards_drawn_this_turn > drawn {
                 self.run_effect(per_draw, ctx, events)?;
             }
         }

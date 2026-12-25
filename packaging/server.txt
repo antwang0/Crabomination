@@ -1,0 +1,17 @@
+Crabomination server @VERSION@ for Linux
+========================================
+
+The game itself can host games, for as long as it is open. This is for a server
+that stays up: friends connect to its address, under Online in the game.
+
+    ./crabomination_server
+
+It listens on TCP port 7777, and on 7778 for the game in a browser. It keeps the
+games being played in saved_matches/, in the folder it is started from, so that
+players can go on after a restart. Those files hold every player's hand and
+library. Nothing is encrypted unless a proxy in front of it does that.
+
+Settings are environment variables; they are listed at the top of
+https://github.com/antwang0/crabomination/blob/main/crabomination_server/src/main.rs
+
+@REST@

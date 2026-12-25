@@ -1265,7 +1265,10 @@ pub fn kitsune_palliator() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::PreventNextDamage {
-                target: Selector::EachPermanent(R::Creature),
+                target: Selector::Both(
+                    std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
+                    std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)),
+                ),
                 amount: Value::ONE,
             },
             ..Default::default()
@@ -1676,6 +1679,11 @@ pub fn disrupting_shoal() -> CardDefinition {
         "Disrupting Shoal",
         cost(&[x(), u(), u()]),
         Color::Blue,
-        Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::ManaValueExactlyXFromCost)) },
+        // Any spell is a legal target; its mana value is asked as this resolves.
+        Effect::If {
+            cond: Predicate::ValueEquals(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::XFromCost),
+            then: Box::new(Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) }),
+            else_: Box::new(Effect::Noop),
+        },
     )
 }

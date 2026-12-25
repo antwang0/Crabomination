@@ -90,6 +90,7 @@ fn disturb_aura_dfc(
 ) -> CardDefinition {
     let aura = CardDefinition {
         name: back_name,
+        color_indicator: front.printed_colors(),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura],
@@ -306,7 +307,7 @@ pub fn wolfkin_outcast() -> CardDefinition {
             },
         }],
     );
-    card.self_cost_reduction_if_control = vec![(wolf_or_werewolf, 2)];
+    card.self_cost_reduction_if_control = vec![(wolf_or_werewolf.and(SelectionRequirement::ControlledByYou), 2)];
     card
 }
 
@@ -314,6 +315,7 @@ pub fn wolfkin_outcast() -> CardDefinition {
 /// into a 2/2 flying Hippogriff Spirit.
 pub fn galedrifter() -> CardDefinition {
     let waildrifter = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Waildrifter",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -547,7 +549,8 @@ pub fn shipwreck_sifters() -> CardDefinition {
 }
 
 /// Gryffwing Cavalry — {3}{W} 2/2 flying Knight with Training. When it attacks,
-/// you may pay {1}{W}; if you do, target creature can't block this turn.
+/// you may pay {1}{W}; if you do, target attacking creature without flying gains
+/// flying.
 pub fn gryffwing_cavalry() -> CardDefinition {
     CardDefinition {
         name: "Gryffwing Cavalry",
@@ -563,11 +566,15 @@ pub fn gryffwing_cavalry() -> CardDefinition {
         triggered_abilities: vec![
             crate::effect::shortcut::training(),
             on_attack(Effect::MayPay {
-                description: "Pay {1}{W}: target creature can't block this turn".into(),
+                description: "Pay {1}{W}: target attacking creature gains flying".into(),
                 mana_cost: cost(&[generic(1), w()]),
                 body: Box::new(Effect::GrantKeyword {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    keyword: Keyword::CantBlock,
+                    what: target_filtered(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::IsAttacking)
+                            .and(SelectionRequirement::HasKeyword(Keyword::Flying).negate()),
+                    ),
+                    keyword: Keyword::Flying,
                     duration: Duration::EndOfTurn,
                 }),
                 else_: None,
@@ -1398,6 +1405,7 @@ pub fn dormant_grove() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::game::types::TurnStep;
     let grovestrider = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Gnarled Grovestrider",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1480,6 +1488,7 @@ pub fn bloodsworn_squire() -> CardDefinition {
         ..Default::default()
     };
     let knight = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodsworn Knight",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1526,6 +1535,7 @@ pub fn catapult_fodder() -> CardDefinition {
     use crate::card::ActivatedAbility;
     use crate::game::types::TurnStep;
     let captain = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Catapult Captain",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1593,6 +1603,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
         definition: std::sync::Arc::new(crabomination_base::tokens::blood_token()),
     };
     let summoner = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodbat Summoner",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1636,10 +1647,10 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
             // "This or another nontoken creature you control dies" → Blood.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::NotToken,
-                    }),
+                    }])),
                 effect: blood(),
             },
             // "Whenever you create a Blood token, if you control five or more
@@ -1677,6 +1688,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
 pub fn daring_sleuth() -> CardDefinition {
     use crate::effect::shortcut::investigate;
     let bearer = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Bearer of Overwhelming Truths",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -1738,6 +1750,7 @@ pub fn restless_bloodseeker() -> CardDefinition {
         },
     };
     let reveler = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Bloodsoaked Reveler",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2905,12 +2918,12 @@ pub fn fateful_absence() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                 ),
             },
+            crate::effect::shortcut::investigate_by(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(1)),
         ]),
         ..Default::default()
     }
@@ -3112,6 +3125,7 @@ pub fn weary_prisoner() -> CardDefinition {
 pub fn lambholt_pacifist() -> CardDefinition {
     use crate::effect::shortcut::{werewolf_day_transform, werewolf_night_transform};
     let butcher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Lambholt Butcher",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {

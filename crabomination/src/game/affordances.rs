@@ -252,6 +252,33 @@ impl GameState {
             })
     }
 
+    /// The targets a dry run names for `eff`: what the engine picks for a bot,
+    /// and where that leaves a slot for a spell or ability on the stack empty
+    /// (the picker looks at the table; bots aim their counterspells
+    /// themselves), one that is there. Without it Counterspell is never
+    /// castable, now that it is refused without a target (CR 601.2c).
+    pub(crate) fn cast_probe_targets(
+        &self,
+        eff: &crate::effect::Effect,
+        seat: usize,
+        mode: Option<usize>,
+        kicked: bool,
+    ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
+        use crate::effect::Effect;
+        let (mut target, extras) = self.auto_targets_for_effect_all_slots_kicked(eff, seat, mode, kicked, None);
+        if target.is_none()
+            && !self.stack.is_empty()
+            && eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked).is_some_and(|f| f.mentions_stack_object())
+        {
+            let body = match (eff, mode) {
+                (Effect::ChooseMode(modes), Some(m)) => modes.get(m).unwrap_or(eff),
+                _ => eff,
+            };
+            target = self.enumerate_legal_targets(body, seat).into_iter().next();
+        }
+        (target, extras)
+    }
+
     /// A clone of `self` used as a reusable dry-run template by the
     /// affordance probes ([`would_accept_on`](Self::would_accept_on)) and the
     /// bot's candidate sweep (`server::bot`).
@@ -314,9 +341,11 @@ impl GameState {
             // uncastable).
             if let (Err(crate::game::GameError::ManualTapRequired { .. }), Some(action)) = (&result, retry) {
                 probe = template.clone();
-                probe.players[acting].manual_mana = false;
+                let smart_tap = probe.players[acting].smart_tap;
+                probe.players[acting].let_the_engine_pay();
                 result = probe.perform_action_inner(action);
                 probe.players[acting].manual_mana = true;
+                probe.players[acting].smart_tap = smart_tap;
             }
             let mut ok = result.is_ok();
             // An "up to N targets" cast suspends for its next optional slot;
@@ -348,7 +377,7 @@ impl GameState {
                 && let Some(action) = auto_retry
             {
                 let mut auto = template.clone();
-                auto.players[acting].manual_mana = false;
+                auto.players[acting].let_the_engine_pay();
                 if auto.perform_action_inner(action).is_err() || auto.settle_target_asks().is_err() {
                     return Probe::Rejected;
                 }
@@ -469,7 +498,7 @@ impl GameState {
                     // Auto-pick targets as the bot does; with no legal target
                     // `target: None` is correctly rejected (CR 601.2c).
                     let (target, additional_targets) = match targeted_effect {
-                        Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, mode),
+                        Some(eff) => self.cast_probe_targets(eff, caster, mode, false),
                         None => (None, Vec::new()),
                     };
                     let after = Self::accept_on(template, GameAction::CastSpell {
@@ -578,7 +607,7 @@ impl GameState {
                     return false;
                 }
                 let target = match targeted {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, seat, None).0,
+                    Some(eff) => self.cast_probe_targets(eff, seat, None, false).0,
                     None => None,
                 };
                 Self::would_accept_on(template, GameAction::ActivateAbility {
@@ -621,7 +650,7 @@ impl GameState {
         probes
             .into_iter()
             .filter(|(id, i, targeted)| {
-                let target = targeted.as_ref().and_then(|eff| self.auto_targets_for_effect_all_slots(eff, seat, None).0);
+                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
                 Self::would_accept_on(template, GameAction::ActivateAbility {
                     card_id: *id,
                     ability_index: *i,
@@ -658,7 +687,7 @@ impl GameState {
         let mut out = Vec::new();
         for (id, abilities) in &walkers {
             for (idx, (targeted, x_cost)) in abilities.iter().enumerate() {
-                let target = targeted.as_ref().and_then(|eff| self.auto_targets_for_effect_all_slots(eff, seat, None).0);
+                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
                 let action = GameAction::ActivateLoyaltyAbility {
                     card_id: *id,
                     ability_index: idx,
@@ -684,6 +713,8 @@ impl GameState {
             // held back (or attacking with vigilance) were still offered
             // after, so the client asked for the attack a second time.
             || !self.attacking().is_empty()
+            // Or a teammate has passed on it (CR 805.10b).
+            || self.attack_is_in()
         {
             return Vec::new();
         }
@@ -956,7 +987,7 @@ impl GameState {
             let (target, additional_targets) = if *needs_target {
                 match effect {
                     Some(eff) => {
-                        self.auto_targets_for_effect_all_slots_kicked(eff, caster, None, true, None)
+                        self.cast_probe_targets(eff, caster, None, true)
                     }
                     None => (None, Vec::new()),
                 }
@@ -1005,7 +1036,7 @@ impl GameState {
         let mut out = Vec::new();
         for (id, opts, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
-                self.auto_targets_for_effect_all_slots_kicked(effect, caster, None, true, None)
+                self.cast_probe_targets(effect, caster, None, true)
             } else {
                 (None, Vec::new())
             };
@@ -1073,7 +1104,7 @@ impl GameState {
         hand.iter()
             .filter(|(id, targeted)| {
                 let (target, additional_targets) = match targeted {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 };
                 Self::would_accept_on(template, GameAction::CastFromZoneWithoutPaying {
@@ -1121,7 +1152,7 @@ impl GameState {
             .iter()
             .filter(|(id, targeted)| {
                 let (target, additional_targets) = match targeted {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 };
                 Self::would_accept_on(template, GameAction::CastFromZoneWithoutPaying {
@@ -1180,7 +1211,7 @@ impl GameState {
         for (id, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1217,7 +1248,7 @@ impl GameState {
         for (id, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1267,7 +1298,7 @@ impl GameState {
             });
             let (target, additional_targets) = match &effect {
                 Some(eff) if eff.requires_target() => {
-                    self.auto_targets_for_effect_all_slots(eff, caster, None)
+                    self.cast_probe_targets(eff, caster, None, false)
                 }
                 _ => (None, Vec::new()),
             };
@@ -1300,7 +1331,7 @@ impl GameState {
         for (id, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1336,7 +1367,7 @@ impl GameState {
         for (id, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1398,7 +1429,7 @@ impl GameState {
             }
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1473,7 +1504,7 @@ impl GameState {
             }
             let (target, additional_targets) = match effect {
                 Some(eff) if *needs_target => {
-                    self.auto_targets_for_effect_all_slots(eff, caster, None)
+                    self.cast_probe_targets(eff, caster, None, false)
                 }
                 _ => (None, Vec::new()),
             };
@@ -1509,7 +1540,7 @@ impl GameState {
         for (id, needs_target, effect) in &hand {
             let (target, additional_targets) = if *needs_target {
                 match effect {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, caster, None),
+                    Some(eff) => self.cast_probe_targets(eff, caster, None, false),
                     None => (None, Vec::new()),
                 }
             } else {
@@ -1755,7 +1786,7 @@ impl GameState {
             .map(|c| c.id)
             .filter(|&id| {
                 let (target, additional_targets) = template
-                    .auto_targets_for_effect_all_slots(
+                    .cast_probe_targets(
                         &template
                             .exile
                             .iter()
@@ -1764,6 +1795,7 @@ impl GameState {
                             .unwrap_or(crate::effect::Effect::Noop),
                         caster,
                         None,
+                        false,
                     );
                 Self::would_accept_on(
                     template,
@@ -1789,7 +1821,7 @@ impl GameState {
                 let adv = c.definition.has_adventure()?;
                 let (target, additional_targets) = if adv.effect.requires_target() {
                     let (t, extras) =
-                        template.auto_targets_for_effect_all_slots(&adv.effect, caster, None);
+                        template.cast_probe_targets(&adv.effect, caster, None, false);
                     t.as_ref()?;
                     (t, extras)
                 } else {
@@ -1820,11 +1852,7 @@ impl GameState {
                         .then_some(id);
                 }
                 let (target, additional_targets) = if c.definition.effect.requires_target() {
-                    let (t, extras) = template.auto_targets_for_effect_all_slots(
-                        &c.definition.effect,
-                        caster,
-                        None,
-                    );
+                    let (t, extras) = template.cast_probe_targets(&c.definition.effect, caster, None, false);
                     t.as_ref()?;
                     (t, extras)
                 } else {
@@ -1851,7 +1879,7 @@ impl GameState {
                 let omen = c.definition.has_omen()?;
                 let (target, additional_targets) = if omen.effect.requires_target() {
                     let (t, extras) =
-                        template.auto_targets_for_effect_all_slots(&omen.effect, caster, None);
+                        template.cast_probe_targets(&omen.effect, caster, None, false);
                     t.as_ref()?;
                     (t, extras)
                 } else {
@@ -1879,7 +1907,7 @@ impl GameState {
                 let split = c.definition.has_split()?;
                 let (target, additional_targets) = if split.right.effect.requires_target() {
                     let (t, extras) = template
-                        .auto_targets_for_effect_all_slots(&split.right.effect, caster, None);
+                        .cast_probe_targets(&split.right.effect, caster, None, false);
                     t.as_ref()?;
                     (t, extras)
                 } else {
@@ -2024,7 +2052,7 @@ impl GameState {
             let def = &card.definition;
             let eff = &def.effect;
             let (target, additional_targets) = if eff.requires_target() {
-                self.auto_targets_for_effect_all_slots(eff, seat, None)
+                self.cast_probe_targets(eff, seat, None, false)
             } else {
                 (None, Vec::new())
             };
@@ -2089,7 +2117,7 @@ impl GameState {
             .into_iter()
             .filter(|(id, targeted)| {
                 let (target, additional_targets) = match targeted {
-                    Some(eff) => self.auto_targets_for_effect_all_slots(eff, seat, None),
+                    Some(eff) => self.cast_probe_targets(eff, seat, None, false),
                     None => (None, Vec::new()),
                 };
                 Self::would_accept_on(template, GameAction::CastFromCommandZone {

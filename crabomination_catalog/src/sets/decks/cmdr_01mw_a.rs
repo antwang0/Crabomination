@@ -506,7 +506,7 @@ pub fn tetsuo_imperial_champion() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Human, CreatureType::Samurai], ..Default::default() },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::IsEquipped }),
             effect: Effect::ChooseMode(vec![
@@ -517,7 +517,7 @@ pub fn tetsuo_imperial_champion() -> CardDefinition {
                     else_: Box::new(Effect::Noop),
                 },
             ]),
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -2078,7 +2078,7 @@ pub fn whirlwind_killer_cyclone() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::EnteredThisTurn.and(R::IsAttackingOpponentPlayer),
                 })
-                .once_per_batch(),
+                .once_per_batch_per_defender(),
             effect: Effect::GrantKeyword {
                 what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ControlledByTriggerSubjectsDefender)),
                 keyword: Keyword::CantBlock,

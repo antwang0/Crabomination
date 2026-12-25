@@ -11,7 +11,7 @@ use crate::card::{
     TriggeredAbility, Value, WardCost, Zone,
 };
 use crate::effect::shortcut::{attach_moved_equipment_to_your_creature, etb, on_attack, on_dies, on_you_attack, target_filtered};
-use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
+use crate::effect::{Duration, Effect, FirstBatchKind, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{cost, g, generic, r, w, Color, ManaCost, SpendRestriction};
 use crate::sets::{tap_add_any_color, tap_add_colorless};
@@ -189,6 +189,7 @@ pub fn acquired_mutation() -> CardDefinition {
             EquipBonus {
                 power: 2,
                 toughness: 2,
+                triggers_on_equipment: true,
                 triggered_abilities: vec![on_attack(rad(PlayerRef::DefendingPlayer, 2))],
                 ..Default::default()
             },
@@ -533,7 +534,7 @@ pub fn grim_reapers_sprint() -> CardDefinition {
             Effect::Untap { what: yours(R::Creature), up_to: None },
             Effect::If {
                 cond: Predicate::YourMainPhase,
-                then: Box::new(Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE }),
+                then: Box::new(Effect::AdditionalCombatPhaseOnly { count: Value::ONE }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],
@@ -899,7 +900,7 @@ pub fn super_mutant_scavenger() -> CardDefinition {
 /// sacrifice an Aura attached to it; a copy of that Aura then goes onto each
 /// other attacking creature of yours.
 pub fn three_dog_galaxy_news_dj() -> CardDefinition {
-    let on_me = || aura_card().and(R::AttachedToSource);
+    let on_me = || aura_card().and(R::AttachedToThisSource);
     CardDefinition {
         triggered_abilities: vec![on_you_attack(Effect::If {
             cond: Predicate::SelectorExists(Selector::EachPermanent(on_me())),
@@ -975,7 +976,10 @@ pub fn veronica_dissident_scribe() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::YourControl)
-                    .with_filter(trigger_is(R::Nonland))
+                    .with_filter(Predicate::All(vec![
+                        trigger_is(R::Nonland),
+                        Predicate::FirstBatchThisTurn { who: PlayerRef::You, kind: FirstBatchKind::NonlandDiscarded },
+                    ]))
                     .once_per_turn(),
                 effect: junk(1),
             },

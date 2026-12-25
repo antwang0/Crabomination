@@ -75,19 +75,28 @@ pub fn miasma_demon() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::DiscardAnyNumber { who: Selector::You, filter: crate::card::SelectionRequirement::Any , max: None},
-            Effect::CapTargetsAt {
-                amount: Value::CardsDiscardedThisEffect,
-                body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 5,
-                    min_targets: 0,
-                    filter: R::Creature,
-                    effect: Box::new(Effect::PumpPT {
-                        what: Selector::Target(0),
-                        power: Value::Const(-2),
-                        toughness: Value::Const(-2),
-                        duration: Duration::EndOfTurn,
+            // "When you do, up to that many target creatures": targeted once the discard is known.
+            Effect::If {
+                cond: crate::effect::Predicate::ValueAtLeast(Value::CardsDiscardedThisEffect, Value::ONE),
+                then: Box::new(Effect::WithX {
+                    x: Value::CardsDiscardedThisEffect,
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::CapTargetsAtX {
+                            body: Box::new(Effect::ApplyToTargets {
+                                max_targets: 20,
+                                min_targets: 0,
+                                filter: R::Creature,
+                                effect: Box::new(Effect::PumpPT {
+                                    what: Selector::Target(0),
+                                    power: Value::Const(-2),
+                                    toughness: Value::Const(-2),
+                                    duration: Duration::EndOfTurn,
+                                }),
+                            }),
+                        }),
                     }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..creature("Miasma Demon", cost(&[generic(4), b(), b()]), vec![CreatureType::Demon], 5, 4)
@@ -367,8 +376,7 @@ pub fn festival_of_embers() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()

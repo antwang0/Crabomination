@@ -92,13 +92,14 @@ pub fn animists_might() -> CardDefinition {
             "Animist's Might",
             cost(&[generic(2), g()]),
             CardType::Sorcery,
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: target_filtered(yours(R::Creature)),
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
                 },
                 amount: Value::Times(
-                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(target_filtered(yours(R::Creature))))),
+                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                     std::sync::Arc::new(Value::Const(2)),
                 ),
             },
@@ -162,7 +163,7 @@ pub fn headliner_scarlett() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-                effect: Effect::ExileTopAndGrantMayPlay {
+                effect: Effect::ExileFaceDown { body: Box::new(Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
@@ -170,7 +171,7 @@ pub fn headliner_scarlett() -> CardDefinition {
                     max_mana_value: None,
                     pay_own_cost: true,
                     uncast_penalty: None,
-                },
+                }) },
             },
         ],
         ..legend("Headliner Scarlett", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Warlock], 3, 3)
@@ -546,6 +547,7 @@ pub fn tales_of_master_seshiro() -> CardDefinition {
         ])
     };
     let legacy = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Vigilance, Keyword::Haste],
         ..creature(

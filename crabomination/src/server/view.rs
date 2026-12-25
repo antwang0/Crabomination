@@ -56,7 +56,13 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
     let computed = state.compute_battlefield();
     // A spectator can't act, so skip the affordance dry-runs entirely (they
     // index `state.players[seat]` and would panic on the sentinel anyway).
-    let affordances = match viewer.filter(|_| plays) {
+    // CR 724.5: whoever controls the player to act has that player's choices,
+    // and the player has none.
+    let actor = super::expected_actor(state, &crate::game::GameAction::PassPriority);
+    let awaited = state.acting_seat_for(actor);
+    let moves_for = if awaited == actor || viewer != Some(awaited) { viewer } else { Some(actor) };
+    let plays = plays && (awaited == actor || viewer != Some(actor));
+    let affordances = match moves_for.filter(|_| plays) {
         Some(seat) => state.compute_hand_affordances(seat),
         None => crate::game::HandAffordances::default(),
     };
@@ -73,7 +79,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         step: state.step,
         turn: state.turn_number,
         extra_phase: is_extra_phase(state),
-        attackable_players: viewer.map(|s| state.attackable_players_for(s)).unwrap_or_default(),
+        attackable_players: moves_for.map(|s| state.attackable_players_for(s)).unwrap_or_default(),
         players: state
             .players
             .iter()
@@ -104,6 +110,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
                         has_initiative: state.initiative == Some(i),
                         commander_damage_taken: commander_damage_taken(state, i),
                         team: state.team_of(i).0,
+                        emperor: p.is_emperor,
                         cannot_gain_life: state.player_cannot_gain_life_now(i),
                         has_hexproof: hexproof,
                         known_top: known_library_top(state, i, viewer_seat),
@@ -144,7 +151,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
             .map(|item| project_stack(item, state, viewer_seat))
             .collect(),
         pending_decision: state.pending_decision.as_ref().map(|pd| {
-            let acting = pd.acting_player();
+            let acting = state.acting_seat_for(pd.acting_player());
             PendingDecisionView {
                 acting_player: acting,
                 // Only the acting player sees decision specifics; spectators
@@ -174,6 +181,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         combat_chooser: state.combat_chooser,
         block_chooser: state.block_chooser(),
         planar: viewer.and_then(|seat| planar_view(state, seat)),
+        archenemy: archenemy_view(state),
         max_attackers_per_combat: state.combat_participation_cap(false),
         max_blockers_per_combat: state.combat_participation_cap(true),
         day_night: state.day_night.map(|dn| dn == crate::game::types::DayNight::Day),
@@ -183,6 +191,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         // for every affordance category, instead of a `GameState` clone per
         // candidate per category. Runs on every accepted action for the
         // priority seat: the projection's hot path.
+        hand_refusals: moves_for.filter(|_| plays).map(|s| state.hand_refusals(s, &affordances)).unwrap_or_default(),
         castable_hand: affordances.castable,
         auto_tap_preview: affordances.auto_tap_sources,
         win_estimate: viewer.and_then(|v| crate::server::net_eval::viewer_win_prob(state, v)),
@@ -223,15 +232,15 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         activatable_graveyard: affordances.activatable_graveyard,
         hand_activatable: affordances.hand_activatable,
         morphable_hand: affordances.morphable,
-        face_down_cast_cost: state.face_down_cast_cost(viewer_seat),
+        face_down_cast_cost: state.face_down_cast_cost(moves_for.unwrap_or(viewer_seat)),
         turn_up_able: affordances.turn_up_able,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
         room_unlockable: affordances.room_unlockable,
-        legal_attackers: viewer.map(|s| state.legal_attackers(s)).unwrap_or_default(),
-        legal_blockers: viewer.map(|s| state.legal_blockers(s)).unwrap_or_default(),
-        legal_block_targets: viewer.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
+        legal_attackers: moves_for.map(|s| state.legal_attackers(s)).unwrap_or_default(),
+        legal_blockers: moves_for.map(|s| state.legal_blockers(s)).unwrap_or_default(),
+        legal_block_targets: moves_for.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
         permanents_to_graveyard_this_turn: state.permanents_to_graveyard_this_turn,
         // CR 702.22h — the bands, so a defender sees which attackers a single
         // block would drag in.
@@ -275,10 +284,25 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
         .sum()
 }
 
+/// Whether `pd` shows cards off the top of a library ("look at the top N"),
+/// asked as a search of them.
+pub(crate) fn looks_from_top(pd: &crate::game::types::PendingDecision) -> bool {
+    use crate::game::types::{PendingEffectState, ResumeContext};
+    match &pd.resume {
+        ResumeContext::Spell { in_progress, .. }
+        | ResumeContext::Trigger { in_progress, .. }
+        | ResumeContext::Ability { in_progress, .. } => matches!(
+            in_progress,
+            PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
+        ),
+        _ => false,
+    }
+}
+
 /// The decision as its player is asked it, with what only the state knows:
 /// where the cards it shows are, or are going.
 fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) -> crate::net::DecisionWire {
-    use crate::game::types::{PendingEffectState, ResumeContext};
+    use crate::game::types::ResumeContext;
     use crate::net::DecisionWire;
     let mut wire = DecisionWire::from(&pd.decision);
     match &mut wire {
@@ -289,16 +313,9 @@ fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) ->
             if let Some((first, _)) = candidates.first() {
                 *library_of = state.players.iter().position(|p| p.library.iter().any(|c| c.id == *first));
             }
-            *from_top = match &pd.resume {
-                ResumeContext::Spell { in_progress, .. }
-                | ResumeContext::Trigger { in_progress, .. }
-                | ResumeContext::Ability { in_progress, .. } => matches!(
-                    in_progress,
-                    PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
-                ),
-                _ => false,
-            };
+            *from_top = looks_from_top(pd);
         }
+        DecisionWire::OrderTriggers { kinds, .. } => *kinds = state.trigger_kinds(&pd.resume),
         _ => {}
     }
     wire
@@ -494,12 +511,12 @@ fn exile_entry(
 /// CR 901 — the viewer's Planechase state, or `None` when no seat brought a
 /// planar deck and nothing is face up.
 fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView> {
-    let face_up: Vec<String> = state
+    let face_up: Vec<_> = state
         .players
         .iter()
         .flat_map(|p| p.command.iter())
         .filter(|c| c.definition.is_plane() || c.definition.is_phenomenon())
-        .map(|c| c.definition.name.to_string())
+        .map(face_up_card)
         .collect();
     let deck_size = state.players[seat].planar_deck.len();
     if deck_size == 0 && face_up.is_empty() {
@@ -517,6 +534,21 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
                 crate::TurnStep::PreCombatMain | crate::TurnStep::PostCombatMain
             ),
         face_up,
+    })
+}
+
+fn face_up_card(card: &CardInstance) -> crate::net::FaceUp {
+    crate::net::FaceUp { id: card.id, name: card.definition.name.to_string() }
+}
+
+/// CR 904 — the archenemy and their schemes, in a game that has one.
+fn archenemy_view(state: &GameState) -> Option<crate::net::ArchenemyView> {
+    let seat = state.archenemy?;
+    let schemes = state.players[seat].command.iter().filter(|c| c.definition.is_scheme());
+    Some(crate::net::ArchenemyView {
+        seat,
+        schemes: schemes.map(face_up_card).collect(),
+        deck_size: state.players[seat].scheme_deck.len(),
     })
 }
 
@@ -605,10 +637,7 @@ pub(crate) fn library_top_known_to(state: &GameState, player_seat: usize, viewer
     let has_static = |pred: &dyn Fn(&StaticEffect) -> bool| {
         state.battlefield.iter().any(|c| {
             c.controller == player_seat
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
-                    StaticEffect::WhileClassLevelAtLeast { n, inner } => c.level() >= *n && pred(inner),
-                    e => pred(e),
-                })
+                && c.definition.static_abilities.iter().any(|sa| state.static_active_is(&sa.effect, c, pred))
         })
     };
     // Lantern of Insight — any permanent with the all-players static
@@ -631,6 +660,9 @@ pub(crate) fn library_top_known_to(state: &GameState, player_seat: usize, viewer
                 | StaticEffect::PlayFromLibraryTopByRemovingCounter { .. }
                 | StaticEffect::MayLookAtOwnLibraryTop))
             || state.players[player_seat].play_from_top_this_turn
+            || state.players[player_seat].library.first().is_some_and(|c| {
+                c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::CastSelfFromLibraryTop))
+            })
             // Glowcap Lantern — the equipped creature's controller may look.
             || state.battlefield.iter().any(|c| {
                 c.definition.equipped_bonus.as_ref().is_some_and(|b| b.library_top_look)
@@ -653,6 +685,7 @@ struct SeatFacts {
     has_initiative: bool,
     commander_damage_taken: Vec<crate::net::CommanderDamageEntry>,
     team: usize,
+    emperor: bool,
     cannot_gain_life: bool,
     has_hexproof: bool,
     known_top: Vec<crate::net::KnownCard>,
@@ -676,6 +709,7 @@ fn project_player(
         has_initiative,
         commander_damage_taken,
         team,
+        emperor,
         cannot_gain_life,
         has_hexproof,
         known_top,
@@ -774,6 +808,7 @@ fn project_player(
     PlayerView {
         seat: player_seat,
         name: player.name.clone(),
+        look: player.look.clone(),
         // CR 810.4/810.5 — under a shared team pool both members read the
         // team's totals, not their untouched per-player fields.
         life: state.effective_life(player_seat),
@@ -960,7 +995,9 @@ fn project_player(
         damage_redirect_to,
         devotion,
         hand_revealed_to_viewer: player_seat != viewer_seat
-            && state.hand_visible_to(viewer_seat, player_seat),
+            && (whole_hand_shown(state, player_seat, viewer_seat)
+                || state.hands_revealed_to.contains(&(viewer_seat, player_seat))
+                    && player.hand.iter().all(|c| hand_card_visible(state, c, player_seat, viewer_seat))),
         is_monarch,
         has_initiative,
         // CR 303.4a — Auras enchanting this player (Curses, Psychic Possession).
@@ -1016,6 +1053,7 @@ fn project_player(
         in_your_range: in_viewer_range,
         commander_damage_taken,
         team,
+        emperor,
         dungeon: state.players[player_seat].dungeon.as_ref().and_then(|(name, room)| {
             let def = crabomination_base::dungeons::dungeon_by_name(name)?;
             Some((name.clone(), def.rooms.get(*room as usize)?.name.to_string()))
@@ -1059,16 +1097,34 @@ fn project_player(
     }
 }
 
+/// Whether `viewer_seat` may see `card` in `owner_seat`'s hand: it is one they
+/// have seen (CR 701.20: a look or a reveal shows the cards there then, not
+/// the ones drawn after it), a live effect shows the whole hand (Telepathy),
+/// or they control its owner (CR 724.4).
+pub(crate) fn hand_card_visible(
+    state: &GameState,
+    card: &CardInstance,
+    owner_seat: usize,
+    viewer_seat: usize,
+) -> bool {
+    viewer_seat == owner_seat
+        || card.known_to & crate::card::seat_bit(viewer_seat) != 0
+        || whole_hand_shown(state, owner_seat, viewer_seat)
+}
+
+/// `owner_seat`'s hand lies open to `viewer_seat`, cards still to be drawn
+/// included.
+fn whole_hand_shown(state: &GameState, owner_seat: usize, viewer_seat: usize) -> bool {
+    state.hand_revealed_by_effect(viewer_seat, owner_seat) || state.acting_seat_for(owner_seat) == viewer_seat
+}
+
 fn project_hand_card(
     card: &CardInstance,
     state: &crate::game::GameState,
     owner_seat: usize,
     viewer_seat: usize,
 ) -> HandCardView {
-    // CR 701.19 — a hand the viewer has looked at stays visible to them
-    // (Wanderguard Sentry, Thought Prison), as is one a live static reveals
-    // (Telepathy).
-    if state.hand_visible_to(viewer_seat, owner_seat) {
+    if hand_card_visible(state, card, owner_seat, viewer_seat) {
         HandCardView::Known(known_card_in(card, Some(state)))
     } else {
         HandCardView::Hidden { id: card.id }
@@ -2429,7 +2485,7 @@ fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
             Effect::MayDo { body, .. }
             | Effect::PayEnergy { then: body, .. }
             | Effect::PayEnergyValue { then: body, .. }
-            | Effect::MayPay { body, .. }
+            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayLife { body, .. } => modal(body),
             _ => None,
         }
@@ -2907,7 +2963,7 @@ fn structural_children(effect: &Effect) -> Vec<&Effect> {
         Effect::MayDoElse { body, else_, .. } => vec![body, else_],
         Effect::MayDo { body, .. }
         | Effect::MayDoBy { body, .. }
-        | Effect::MayPay { body, .. }
+        | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
         | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
         | Effect::CapTargetsAt { body, .. }
         | Effect::CapTargetsAtX { body }
@@ -2942,6 +2998,10 @@ fn ability_effect_text(effect: &Effect) -> String {
         && let Some(label) = mana_payload_label(pool)
     {
         return label;
+    }
+    // Five abilities that differ only in the face.
+    if let Effect::Specialize { into, .. } = effect {
+        return format!("Specialize: {into}");
     }
     let curated = ability_effect_label(effect);
     if !label_is_contentless(curated) {
@@ -3001,7 +3061,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         // MayDo / MayPay wrap an inner effect — surface the inner label
         // so the UI shows what the player gets to do (the "may"
         // prompting goes through the decision panel separately).
-        Effect::MayDo { body, .. } | Effect::MayPay { body, .. } => ability_effect_label(body),
+        Effect::MayDo { body, .. } | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. } => ability_effect_label(body),
         // "You may pay {X}" (Well of Lost Dreams) — surface the paid-for body.
         Effect::MayPayGenericUpTo { body, .. } => ability_effect_label(body),
         // Reflexive / optional-cost wrappers surface the payoff they gate.
@@ -3098,7 +3158,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AddPoison { .. } => "Add poison",
         Effect::RevealUntilFind { .. } => "Reveal until find",
         Effect::Drain { .. } | Effect::DrainLifeLost { .. } => "Drain",
-        Effect::SetNoMaxHandSize { .. } => "No max hand size",
+        Effect::SetNoMaxHandSize { .. } | Effect::NoMaxHandSizeUntilNextTurn { .. } => "No max hand size",
         Effect::FlipCoin { .. } => "Flip coin",
         Effect::Proliferate => "Proliferate",
         Effect::LookAtTop { .. } => "Look at top",
@@ -3114,8 +3174,8 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::ChooseNewTargetsForSpell { .. } | Effect::ChooseNewTargetsForAnyNumber => "Choose new targets",
         Effect::GainControlOfSpell { .. } => "Gain control of spell",
         Effect::GainControl { .. } => "Gain control",
-        Effect::ExileIfWouldDieThisTurn { .. } => "Exile if it would die",
-        Effect::ExileIfLeavesBattlefield { .. } => "Exile if it would leave",
+        Effect::ExileIfWouldDieThisTurn { .. } | Effect::ExileIfWouldDieThisTurnLinked { .. } => "Exile if it would die",
+        Effect::ExileIfLeavesBattlefield { .. } | Effect::ExileIfLeavesBattlefieldThisTurn { .. } => "Exile if it would leave",
         Effect::ExileLinkedTo { .. } => "Exile, linked",
         Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. } => "Choose modes",
         Effect::ResetCreature { .. } => "Reset creature",
@@ -3127,7 +3187,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::NameCreatureTypeAmong { .. } => {
             "Name creature type"
         }
-        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } => "Grant ability",
+        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } | Effect::GainStaticAbility { .. } => "Grant ability",
         Effect::LoseAllAbilities { .. } => "Remove abilities",
         Effect::DiscardAnyNumber { .. } => "Discard any number",
         Effect::SacrificeGreatestMV { .. } => "Sacrifice (highest MV)",
@@ -3240,6 +3300,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::PreventNextDamageFromChosenSource { .. }
         | Effect::PreventNextDamageFromSourceThisTurn { .. }
         | Effect::PreventNextEventFromChosenSourceAnywhere { .. }
+        | Effect::PreventNextFromChosenSourceTo { .. }
         | Effect::PreventNextFromChosenSourceToTeam { .. } => "Prevent damage from a source",
         Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
         | Effect::PreventAllDamageFromChosenColorThisTurn { .. }
@@ -3253,7 +3314,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
         Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner => "Exile, return transformed",
-        Effect::ReturnSelfTransformedTappedToOwner => "Return transformed",
+        Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped => "Return transformed",
         Effect::LookPickToHand { .. } => "Look and take a card",
         Effect::GrantProtectionFromChosenColor { .. }
         | Effect::GrantProtectionFromChosenColorOrColorless { .. }
@@ -3261,7 +3322,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::GrantHexproofAndEvasionFromChosenColor { .. }
         | Effect::BecomeChosenColorWithHexproof { .. }
         | Effect::GrantProtectionFromColorsOf { .. } => "Grant protection",
-        Effect::BecomeChosenCreatureType { .. } => "Change creature type",
+        Effect::BecomeChosenCreatureType { .. } | Effect::GainChosenCreatureType { .. } => "Change creature type",
         Effect::BecomeChosenColor { .. } | Effect::BecomeChosenColors { .. } | Effect::BecomeColor { .. } => {
             "Change colour"
         }
@@ -3272,6 +3333,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::DestroyNoRegen { .. } => "Destroy (no regeneration)",
         Effect::ExileTopAndGrantMayPlay { .. } => "Exile top card, may play it",
         Effect::GainControlWhileSourceTapped { .. }
+        | Effect::GainControlWhileSourceTappedAndMatches { .. }
         | Effect::GainControlWhileYouControlSourceTapped { .. }
         | Effect::GainControlWhileSourceRemains { .. }
         | Effect::GainControlWhileYouControlSource { .. }
@@ -3818,6 +3880,82 @@ mod tests {
         assert_eq!(p0.prevention_next_instances, 1);
         assert_eq!(p0.prevention_source_names, vec!["Shivan Dragon".to_string()]);
         assert_eq!(p0.prevention_source_colors, vec![crate::mana::Color::Red]);
+    }
+
+    /// CR 701.20: a look at a hand shows the cards in it then, not the ones
+    /// drawn after it.
+    #[test]
+    fn a_look_at_a_hand_does_not_show_later_draws() {
+        let mut state = two_player_game();
+        state.add_card_to_hand(1, catalog::grizzly_bears());
+        state.note_hand_seen(0, 1);
+        assert!(project(&state, 0).players[1].hand_revealed_to_viewer);
+        state.add_card_to_library(1, catalog::forest());
+        state.draw_one(1, &mut vec![]);
+        let theirs = &project(&state, 0).players[1];
+        assert!(matches!(&theirs.hand[0], HandCardView::Known(k) if k.name == "Grizzly Bears"));
+        assert!(matches!(theirs.hand[1], HandCardView::Hidden { .. }), "the draw is hidden");
+        assert!(!theirs.hand_revealed_to_viewer);
+    }
+
+    /// A one-shot reveal of a library's top (Aven Windreader) shows that card
+    /// and, once it has gone, not the one under it.
+    #[test]
+    fn a_revealed_top_card_takes_the_reveal_with_it() {
+        let mut state = two_player_game();
+        state.add_card_to_library(1, catalog::forest());
+        state.add_card_to_library(1, catalog::island());
+        // Cards nobody has looked at.
+        state.players[1].library.iter_mut().for_each(|c| c.known_to = 0);
+        state.note_library_top_revealed(1);
+        for viewer in [0, 1] {
+            assert_eq!(project(&state, viewer).players[1].library.known_top.len(), 1);
+        }
+        state.players[1].library.remove(0);
+        for viewer in [0, 1] {
+            assert!(project(&state, viewer).players[1].library.known_top.is_empty());
+        }
+    }
+
+    /// CR 724.4 / 724.5: whoever controls the player to act sees their hand
+    /// and gets their choices; the player gets none.
+    #[test]
+    fn a_controlled_players_choices_go_to_their_controller() {
+        use crate::decision::Decision;
+        let mut state = two_player_game();
+        state.step = crate::game::TurnStep::PreCombatMain;
+        state.active_player_idx = 1;
+        state.priority.player_with_priority = 1;
+        let land = state.add_card_to_hand(1, catalog::forest());
+        let free = state.add_card_to_hand(1, catalog::memnite());
+        assert!(project(&state, 1).castable_hand.contains(&free));
+        state.set_player_controller(1, Some(0));
+        let (boss, player) = (project(&state, 0), project(&state, 1));
+        assert!(boss.castable_hand.contains(&free) && !player.castable_hand.contains(&free));
+        assert!(boss.players[1].hand.iter().any(|c| matches!(c, HandCardView::Known(k) if k.id == land)));
+        // Drawn while controlled: shown too.
+        state.add_card_to_library(1, catalog::island());
+        state.draw_one(1, &mut vec![]);
+        assert!(project(&state, 0).players[1].hand.iter().all(|c| matches!(c, HandCardView::Known(_))));
+
+        state.add_card_to_library(1, catalog::island());
+        let opt = state.add_card_to_hand(1, catalog::opt());
+        state.players[1].mana_pool.add(crate::mana::Color::Blue, 1);
+        state.players[1].wants_ui = true;
+        state
+            .perform_action(crate::game::GameAction::CastSpell {
+                card_id: opt,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("cast Opt");
+        crate::game::drain_stack(&mut state);
+        assert!(matches!(state.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::Scry { .. })));
+        let asked = project(&state, 0).pending_decision.expect("asked");
+        assert!(asked.acting_player == 0 && asked.decision.is_some());
+        assert!(project(&state, 1).pending_decision.expect("someone is").decision.is_none());
     }
 
     /// Telepathy publishes opponents' hands one-way, and the view says so.
@@ -5610,8 +5748,7 @@ mod tests {
             statics: vec![],
             this_turn: false,
             until_your_next_turn: false,
-            source: None,
-        });
+            source: None, boon: None });
         let view = project(&state, 0);
         assert_eq!(view.players[0].emblems, vec!["Professor Dellian Fel".to_string()]);
     }
@@ -5634,8 +5771,7 @@ mod tests {
             }],
             this_turn: false,
             until_your_next_turn: false,
-            source: None,
-        });
+            source: None, boon: None });
         let view = project(&state, 0);
         assert_eq!(
             view.players[0].emblems,

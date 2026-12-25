@@ -199,6 +199,9 @@ fn filter_can_match_land(f: &SelectionRequirement) -> bool {
     }
 }
 
+/// The `exhausted_abilities` slot of `Effect::MarkTriggeredOnce`, past any ability index.
+pub(crate) const TRIGGERED_ONCE: usize = usize::MAX;
+
 impl GameState {
     /// `R::StartedTurnUntapped` — on the battlefield since before this turn
     /// and untapped as it began (`CardInstance::tapped_at_turn_start`).
@@ -2088,6 +2091,13 @@ impl GameState {
     /// `TriggerSource`), Twinning Staff's extra included.
     fn spell_copy_count(&self, seat: usize, effect: &crate::effect::Effect, ctx: &EffectContext) -> i64 {
         use crate::effect::{Effect, Selector, Value};
+        // Thousand-Year Storm's count, settled as its trigger goes on the stack.
+        if let Effect::WithX { x: Value::AsTriggered(v), body } = effect {
+            let this_cast = matches!(&**v, Value::Diff(a, _) if matches!(**a, Value::InstantsOrSorceriesCastThisTurn(_)));
+            let x = self.evaluate_value(v, ctx).max(0) + i32::from(this_cast);
+            let ctx = EffectContext { x_value: x.max(0) as u32, ..ctx.clone() };
+            return self.spell_copy_count(seat, body, &ctx);
+        }
         let copies = std::cell::Cell::new(0i64);
         effect.any_nested(&|e| {
             if let Effect::CopySpell { what: Selector::TriggerSource, count }
@@ -2427,6 +2437,10 @@ impl GameState {
                 .into_iter()
                 .filter(|&o| self.players[o].hand.len() <= *n as usize)
                 .count() as i32,
+            Value::SourceResolutionsThisTurn => ctx
+                .source
+                .and_then(|id| self.ability_resolutions_this_turn.get(&id))
+                .map_or(0, |n| *n as i32),
             Value::SourceActivationsThisTurn => ctx
                 .source
                 .and_then(|s| self.battlefield_find(s))
@@ -2598,6 +2612,14 @@ impl GameState {
                 .map(|&p| self.players[p].combat_damage_taken_this_turn as i32)
                 .max()
                 .unwrap_or(0),
+            Value::AsTriggered(v) => self.evaluate_value(v, ctx),
+            Value::DamageDealtThisTurnTo(s) => self
+                .resolve_selector(s, ctx)
+                .iter()
+                .filter_map(|e| e.as_card_id())
+                .filter_map(|id| self.battlefield_find(id).or_else(|| self.leaves_bf_lki.get(&id)))
+                .map(|c| c.damage_dealt_to_this_turn as i32)
+                .sum(),
             Value::DamageDealtToSourceThisTurn => ctx
                 .source
                 .and_then(|id| {
@@ -2881,6 +2903,18 @@ impl GameState {
                 .map(|c| c.power())
                 .max()
                 .unwrap_or(0),
+            Value::DamageToPlayerBySourceThisTurn(p) => {
+                let (Some(src), Some(p)) = (ctx.source, self.resolve_player(p, ctx)) else { return 0 };
+                self.players[p]
+                    .damage_by_source_this_turn
+                    .iter()
+                    .find(|(s, _)| *s == src)
+                    .map_or(0, |&(_, n)| n as i32)
+            }
+            Value::InstantsCastThisTurn(p) => self.resolve_player(p, ctx).map_or(0, |p| {
+                let pl = &self.players[p];
+                pl.instants_or_sorceries_cast_this_turn.saturating_sub(pl.sorceries_cast_this_turn) as i32
+            }),
             Value::DamageDealtBySourceThisTurn => {
                 let Some(src) = ctx.source else { return 0 };
                 self.turn
@@ -3400,6 +3434,11 @@ impl GameState {
                     .iter()
                     .map(|id| self.commander_cast_count.get(id).copied().unwrap_or(0) as i32)
                     .sum()
+            }
+            Value::HighestCommanderTax(who) => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let casts = |id| self.commander_cast_count.get(id).copied().unwrap_or(0);
+                2 * self.players[p].commanders.iter().map(casts).max().unwrap_or(0) as i32
             }
             Value::CommanderCastsOf(what) => self
                 .resolve_selector(what, ctx)
@@ -4263,7 +4302,7 @@ impl GameState {
                 .resolve_selector(what, ctx)
                 .into_iter()
                 .find_map(|e| e.as_card_id())
-                .and_then(|id| self.find_card_anywhere(id).map(|c| c.definition.power))
+                .and_then(|id| self.find_card_anywhere(id).map(|c| self.base_pt_of(c).0))
                 .unwrap_or(0),
             Value::RadCountersAmong(who) => self
                 .resolve_players(who, ctx)
@@ -4475,6 +4514,33 @@ impl GameState {
                     .flat_map(|p| p.graveyard.iter())
                     .filter(|c| !c.is_token && c.definition.name == name)
                     .count() as i32
+            }
+            Value::SpellsCastFromOutsideDeck(who) => self
+                .resolve_players(who, ctx)
+                .into_iter()
+                .map(|p| self.players[p].spells_cast_from_outside_deck as i32)
+                .sum(),
+            Value::SourceIntensity => ctx.source.map_or(0, |s| self.intensity_of(s) as i32),
+            Value::TimesSourceAttackedThisGame => ctx
+                .source
+                .and_then(|s| self.battlefield_find(s))
+                .map_or(0, |c| i32::from(c.times_attacked_this_game)),
+            Value::IntensityOf(what) => self.selected_cards(what, ctx).first().map_or(0, |&id| self.intensity_of(id) as i32),
+            Value::NoncreatureSpellsSinceLastTurn(who) => self.resolve_player(who, ctx).map_or(0, |p| {
+                let pl = &self.players[p];
+                let mark = pl.noncreature_spells_at_turns[usize::from(!self.on_active_team(p))];
+                (pl.noncreature_spells_cast_this_game - mark) as i32
+            }),
+            Value::LifeGainedThisGame(who) => {
+                self.resolve_player(who, ctx).map_or(0, |p| self.players[p].life_gained_this_game as i32)
+            }
+            Value::TurnsBegunSinceForetold => ctx
+                .source
+                .filter(|id| self.foretold_casts_this_turn.contains(id))
+                .and_then(|id| self.find_card_anywhere(id).or_else(|| self.stack_spell_card(id)))
+                .map_or(0, |c| self.turns_begun_by(c.owner).saturating_sub(c.foretold_at) as i32),
+            Value::StartingDeckSizeOf(who) => {
+                self.resolve_player(who, ctx).map_or(0, |p| self.players[p].starting_deck_size as i32)
             }
             Value::RememberedAmountOfSource => {
                 let Some(src) = ctx.source else { return 0 };
@@ -4760,8 +4826,7 @@ impl GameState {
             Predicate::ExcessDamageDealtThisResolution => self.excess_damage_this_resolution > 0,
             Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx).is_some_and(|p| self.on_active_team(p)),
             Predicate::CanPlayLandNow(pref) => self.resolve_player(pref, ctx).is_some_and(|p| {
-                let pl = &self.players[p];
-                self.on_active_team(p) && pl.lands_played_this_turn <= pl.extra_land_plays
+                self.on_active_team(p) && self.can_player_play_land(p)
             }),
             Predicate::CostReturnedHadNonbasicLandType => self.cost_returned_nonbasic_land_type,
             Predicate::CastForetold => ctx.source.is_some_and(|id| self.foretold_casts_this_turn.contains(&id)),
@@ -4857,6 +4922,10 @@ impl GameState {
                         crate::effect::FirstBatchKind::TokensCreated => pl.token_batches_this_turn == 1,
                         crate::effect::FirstBatchKind::Surveiled => pl.surveil_batches_this_turn == 1,
                         crate::effect::FirstBatchKind::LifeLost => pl.life_loss_batches_this_turn == 1,
+                        crate::effect::FirstBatchKind::LandsToGraveyard => pl.first_batches_this_turn[0] == 1,
+                        crate::effect::FirstBatchKind::NonlandDiscarded => pl.first_batches_this_turn[1] == 1,
+                        // A cast trigger's filter is read before its event is tallied.
+                        crate::effect::FirstBatchKind::TreasureSpellCast => pl.first_batches_this_turn[2] == 0,
                     }
                 })
                 .unwrap_or(false),
@@ -5198,6 +5267,45 @@ impl GameState {
                 ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
             }
             Predicate::IsExtraTurn => self.current_turn_is_extra,
+            Predicate::CastMatchingSpellThisTurn { who, filter } => {
+                self.resolve_players(who, ctx).into_iter().any(|p| {
+                    self.players[p].spell_ids_cast_this_turn.iter().any(|id| {
+                        self.find_card_anywhere(*id).is_some_and(|c| self.evaluate_requirement_on_card(filter, c, p))
+                    })
+                })
+            }
+            Predicate::BoonReady(id) => self
+                .players
+                .iter()
+                .any(|p| p.emblems.iter().any(|e| e.boon.is_some_and(|(b, n)| b == *id && n > 0))),
+            Predicate::ExploredThisTurn { who } => {
+                self.resolve_player(who, ctx).is_some_and(|p| self.players[p].explored_this_turn)
+            }
+            Predicate::AnySharesCreatureTypeWithTriggerSource(sel) => {
+                let Some(EntityRef::Card(id) | EntityRef::Permanent(id)) = ctx.trigger_source else { return false };
+                let Some(subject) = self.find_card_anywhere(id) else { return false };
+                let mine = self.creature_types_now(subject);
+                self.selected_cards(sel, ctx).into_iter().filter_map(|id| self.find_card_anywhere(id)).any(|c| {
+                    Self::types_share(&mine, &self.creature_types_now(c))
+                })
+            }
+            Predicate::HasBoon { who } => self
+                .resolve_player(who, ctx)
+                .is_some_and(|p| self.players[p].emblems.iter().any(|e| e.boon.is_some_and(|(_, n)| n > 0))),
+            Predicate::SourceTriggeredOnce => ctx
+                .source
+                .and_then(|s| self.battlefield_find(s))
+                .is_some_and(|c| c.exhausted_abilities.contains(&TRIGGERED_ONCE)),
+            Predicate::CastSpellNotFromStartingDeck => {
+                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
+                    return false;
+                };
+                self.stack.iter().any(|si| match si {
+                    StackItem::Spell { card, caster, .. } if card.id == cid => self.is_from_outside_deck(card, *caster),
+                    _ => false,
+                })
+            }
+            Predicate::WasStartingPlayer { who } => self.resolve_player(who, ctx) == Some(self.starting_player),
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
             }
@@ -5283,9 +5391,15 @@ impl GameState {
             }
             Predicate::SourceIsCreature => ctx
                 .source
-                .and_then(|cid| self.computed_permanent(cid))
-                .map(|c| c.card_types().contains(&crate::card::CardType::Creature))
-                .unwrap_or(false),
+                .is_some_and(|cid| match self.computed_permanent(cid) {
+                    Some(c) => c.card_types().contains(&crate::card::CardType::Creature),
+                    // CR 603.10a — as it last was (Phyrexian Totem's own death).
+                    None => self
+                        .died_card_snapshots
+                        .get(&cid)
+                        .or_else(|| self.leaves_bf_lki.get(&cid))
+                        .is_some_and(|c| c.definition.is_creature() || c.damage > 0),
+                }),
             Predicate::SourceSaddled => ctx
                 .source
                 .and_then(|cid| self.battlefield.find_by_id(cid))
@@ -5542,6 +5656,10 @@ impl GameState {
                 .resolve_player(who, ctx)
                 .map(|p| self.players[p].spells_cast_from_hand_this_turn == 0)
                 .unwrap_or(false),
+            Predicate::SubjectsFirstCountersThisTurn => ctx
+                .trigger_source
+                .and_then(|e| e.as_card_id())
+                .is_some_and(|id| self.turn.counter_batches.iter().any(|&(c, n)| c == id && n == 1)),
             Predicate::FirstNoncreatureSpellThisTurn => self.noncreature_spells_cast_this_turn == 1,
             Predicate::NoSpellsCastLastTurn => self.spells_cast_last_turn == 0,
             Predicate::TwoOrMoreSpellsCastLastTurn => self.spells_cast_last_turn >= 2,
@@ -5713,6 +5831,12 @@ impl GameState {
                 !host.definition.is_land()
                     && self.opponents_of(ctx.controller).contains(&host.controller)
                     && host.definition.cost.cmc() <= aura.definition.cost.cmc()
+            }
+            Predicate::CastSpellIsOmen => {
+                let Some(EntityRef::Card(cid)) = ctx.trigger_source else { return false };
+                self.stack
+                    .iter()
+                    .any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid && card.omen_casting))
             }
             Predicate::CastSpellIsAdventure => {
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
@@ -5907,9 +6031,10 @@ impl GameState {
                     .map(|cid| self.turn.permanents_gained_counter_this_turn.contains(&cid))
                     .unwrap_or(false)
             }
+            // An exiled or buried card keeps counters of its own (an egg, a flame).
             Predicate::SourceHasCountersAtLeast { counter, n } => ctx
                 .source
-                .and_then(|cid| self.battlefield_find(cid))
+                .and_then(|cid| self.find_card_anywhere(cid))
                 .map(|c| c.counter_count(*counter) >= *n)
                 .unwrap_or(false),
             Predicate::SourceHasKeywordCounter(kw) => ctx
@@ -6175,7 +6300,7 @@ impl GameState {
                 };
                 self.died_card_snapshots
                     .get(&cid)
-                    .is_some_and(|c| !c.counters.is_empty() || !c.keyword_counters.is_empty())
+                    .is_some_and(|c| c.has_any_counter())
             }
             Predicate::TriggerSourceHadCounter(kind) => {
                 let cid = match ctx.trigger_source {
@@ -6243,6 +6368,10 @@ impl GameState {
                         self.battlefield.iter().any(|c| c.controller == p && self.is_commander_instance(c))
                     })
             }
+            Predicate::SourceWasNthSpellThisTurn(n) => ctx.source.is_some_and(|src| {
+                let cast = &self.players[ctx.controller].spell_ids_cast_this_turn;
+                cast.iter().rposition(|id| *id == src) == (*n as usize).checked_sub(1)
+            }),
             Predicate::SpellWasKickedWith(n) => ctx.kicked_options.contains(n),
             Predicate::SpellWasKicked => {
                 // CR 702.32 — true iff the kicker cost was paid at cast
@@ -6256,6 +6385,7 @@ impl GameState {
                 ctx.bargained
             }
             Predicate::SpellWasMadness => ctx.cast_via_madness,
+            Predicate::CastFromOutsideHand => !ctx.cast_from_hand && !ctx.spell_is_copy,
             Predicate::SpellWasCastFromExile => ctx.spell_cast_from_exile,
             Predicate::CastImmediatelyThisResolution => self.scratch.cast_immediately_this_resolution,
             Predicate::SpellWasMayhem => {
@@ -6529,6 +6659,9 @@ impl GameState {
             Predicate::CommittedCrimeThisTurn { who } => self
                 .resolve_player(who, ctx)
                 .is_some_and(|p| self.players[p].committed_crime_this_turn),
+            Predicate::FaceDownEnteredThisTurn { who } => self
+                .resolve_player(who, ctx)
+                .is_some_and(|p| self.players[p].face_down_entered_this_turn),
             Predicate::FaceDownActivityThisTurn { who } => self
                 .resolve_player(who, ctx)
                 .is_some_and(|p| self.players[p].face_down_activity_this_turn),
@@ -7657,6 +7790,7 @@ impl GameState {
             | R::SourceEnchantedPlayer
             | R::TriggerPlayer
             | R::PlayerAttackedThisTurn
+            | R::PlayerLostLifeThisTurn
             | R::PlayerAttackedYouLastTurn => Some(false),
             _ => None,
         }
@@ -7802,6 +7936,9 @@ impl GameState {
             // Fire and Brimstone — "target player who attacked this turn".
             R::PlayerAttackedThisTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_this_turn)
+            }
+            R::PlayerLostLifeThisTurn => {
+                matches!(target, Target::Player(p) if self.players[*p].lost_life_this_turn)
             }
             R::PlayerAttackedYouLastTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_players_this_turn.contains(&controller))
@@ -8563,6 +8700,17 @@ impl GameState {
                     R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
                     R::HasDisturb => card.definition.has_disturb(),
                     R::HasUnearth => card.definition.has_unearth(),
+                    R::HasMarkedDamage => card.damage > 0,
+            R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
+            R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
+            R::DrawnThisTurn => self.arrived_in_hand_this_turn(card.id, true),
+            R::PutIntoHandThisTurn => self.arrived_in_hand_this_turn(card.id, false),
+            R::NamedLikeLastTurnsDamagerOfYou => {
+                self.players[controller].last_turns_damager_names.contains(&card.definition.name)
+            }
+            R::ExiledFromYourGraveyardThisTurn => {
+                self.turn.exiled_from_graveyard_this_turn.contains(&(controller as u8, card.id))
+            }
                     R::HasFlashback => card.definition.has_flashback_ability(),
                     R::HasMadness => {
                         card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
@@ -8612,16 +8760,16 @@ impl GameState {
                         self.computed_is_creature(card)
                             && self.effective_toughness(card) != self.effective_power(card)
                     }
-                    // "…has power greater than its *base* power": the left
-                    // half is the CR 613 answer, the right half is the
-                    // printed line the wording names.
+                    // "…power greater than its base power": what layers 7a/7b
+                    // left (CR 613.4), not the printed box, which reads 0 for
+                    // every `*`.
                     R::PowerGreaterThanBasePower => {
                         self.computed_is_creature(card)
-                            && self.effective_power(card) > card.definition.power
+                            && self.effective_power(card) > self.base_pt_of(card).0
                     }
                     R::PowerDifferentFromBasePower => {
                         self.computed_is_creature(card)
-                            && self.effective_power(card) != card.definition.power
+                            && self.effective_power(card) != self.base_pt_of(card).0
                     }
                     R::PowerPlusToughnessAtMost(n) => {
                         self.computed_is_creature(card)
@@ -8722,6 +8870,11 @@ impl GameState {
                     R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, source),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
                     R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
+                    R::SameNameAsACardInYourGraveyard => {
+                        self.players[controller].graveyard.iter().any(|c| c.definition.name == card.definition.name)
+                    }
+                    R::SharesNameWithAnotherHandCard => self.shares_name_with_another_hand_card(card),
+                    R::SacrificedThisTurn => self.turn.sacrificed_this_turn.contains(&card.id),
                     R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
                     R::HasAwaken => card.definition.alternative_cost.as_ref().is_some_and(|a| a.awaken),
                     R::IsNonbasicLand => card.definition.is_land() && !self.is_basic_card(card),
@@ -8828,6 +8981,7 @@ impl GameState {
                     R::IsEquipped => self.attached_equipment_count(*cid) > 0,
                     R::EquippedByMatching(filter) => self.equipped_by_matching(*cid, filter, controller),
                     R::AttachedByMatching(filter) => self.attached_by_matching(*cid, filter, controller),
+                    R::AttachedToMatching(filter) => self.attached_to_matching(card, filter, controller),
                     // CR 701.60 — suspected.
                     R::IsSuspected => card.suspected,
                     R::IsRenowned => card.renowned,
@@ -8842,11 +8996,7 @@ impl GameState {
                     // CR 700.9 — counters, equipped, or enchanted by an Aura
                     // the permanent's own controller controls.
                     R::IsModified => {
-                        // `values().any(n > 0)`, not `!is_empty()`: a stored
-                        // zero is not a counter (CR 122.1). The accessors keep
-                        // the invariant, this keeps the reader honest if a
-                        // direct `entry()` site ever breaks it again.
-                        card.counters.values().any(|&n| n > 0)
+                        card.has_any_counter()
                             || self.battlefield.iter().any(|o| {
                                 o.attached_to == Some(*cid)
                                     && (self.computed_has_card_type(o, crate::card::CardType::Artifact)
@@ -9744,6 +9894,14 @@ impl GameState {
         self.evaluate_requirement_on_card_walk(req, &scratch, controller)
     }
 
+    /// CR 603.10a — an Equipment rode `card`, which has left the battlefield,
+    /// as it left (Stone Haven Outfitter).
+    fn left_equipped(&self, card: &CardInstance) -> bool {
+        self.auras_at_death.get(&card.id).is_some_and(|riders| {
+            riders.iter().any(|(a, _)| self.find_card_anywhere(*a).is_some_and(|o| o.definition.is_equipment()))
+        })
+    }
+
     /// CR 700.9 + 603.10a — was `card`, which has left the battlefield,
     /// modified by what rode it as it left (`auras_at_death`): an Equipment,
     /// or an Aura its controller controlled. Counters are the caller's half.
@@ -9821,7 +9979,7 @@ impl GameState {
             R::Any => true,
             // No slots in scope: the candidate's own mana value is the floor.
             R::SlotsTotalManaValueAtMost(cap) => card.definition.cost.cmc() <= *cap,
-            R::SlotsTotalPowerAtMost(cap) => card.definition.power.max(0) as u32 <= *cap,
+            R::SlotsTotalPowerAtMost(cap) => self.pt_here(card, true).max(0) as u32 <= *cap,
             R::SlotsTotalManaValueAtMostX => false,
             // No slots in scope: the card alone takes a type it has.
             R::TargetsTakeDistinctTypeSlots(types) => types.iter().any(|t| card.definition.card_types.contains(t)),
@@ -9842,6 +10000,7 @@ impl GameState {
             | R::TriggerPlayer
             | R::OpponentTallyDiffers { .. }
             | R::PlayerAttackedThisTurn
+            | R::PlayerLostLifeThisTurn
             | R::PlayerAttackedYouLastTurn => false,
             // Combinators recurse into the inner walk: the public entry has
             // already decided this card is not a battlefield permanent, and
@@ -9941,6 +10100,17 @@ impl GameState {
             R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
             R::HasDisturb => card.definition.has_disturb(),
             R::HasUnearth => card.definition.has_unearth(),
+            R::HasMarkedDamage => card.damage > 0,
+            R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
+            R::HasExhaustAbility => card.definition.activated_abilities.iter().any(|a| a.exhaust),
+            R::DrawnThisTurn => self.arrived_in_hand_this_turn(card.id, true),
+            R::PutIntoHandThisTurn => self.arrived_in_hand_this_turn(card.id, false),
+            R::NamedLikeLastTurnsDamagerOfYou => {
+                self.players[controller].last_turns_damager_names.contains(&card.definition.name)
+            }
+            R::ExiledFromYourGraveyardThisTurn => {
+                self.turn.exiled_from_graveyard_this_turn.contains(&(controller as u8, card.id))
+            }
             R::HasFlashback => card.definition.has_flashback_ability(),
             R::HasMadness => {
                 card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
@@ -9988,10 +10158,10 @@ impl GameState {
                 self.computed_is_creature(card) && self.pt_here(card, false) != self.pt_here(card, true)
             }
             R::PowerGreaterThanBasePower => {
-                self.computed_is_creature(card) && self.pt_here(card, true) > card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) > self.base_pt_of(card).0
             }
             R::PowerDifferentFromBasePower => {
-                self.computed_is_creature(card) && self.pt_here(card, true) != card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) != self.base_pt_of(card).0
             }
             R::PowerPlusToughnessAtMost(n) => {
                 self.computed_is_creature(card)
@@ -10048,6 +10218,11 @@ impl GameState {
             R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, None),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
             R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
+            R::SameNameAsACardInYourGraveyard => {
+                self.players[controller].graveyard.iter().any(|c| c.definition.name == card.definition.name)
+            }
+            R::SharesNameWithAnotherHandCard => self.shares_name_with_another_hand_card(card),
+            R::SacrificedThisTurn => self.turn.sacrificed_this_turn.contains(&card.id),
             R::HasPhyrexianManaInCost => card.definition.cost.has_phyrexian(),
             R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
             R::IsNonbasicLand => card.definition.is_land() && !self.is_basic_card(card),
@@ -10591,14 +10766,15 @@ impl GameState {
             // counters and what rode it as it left (`auras_at_death`): "a
             // modified creature died this turn" (Intermediate Chirography).
             R::IsModified => {
-                card.counters.values().any(|&n| n > 0) || self.left_modified_by_attachments(card)
+                card.has_any_counter() || self.left_modified_by_attachments(card)
             }
             R::IsCommander => self.is_commander_instance(card),
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
             // tap-an-equipped-creature cost).
-            R::IsEquipped => self.attached_equipment_count(card.id) > 0,
+            R::IsEquipped => self.attached_equipment_count(card.id) > 0 || self.left_equipped(card),
             R::EquippedByMatching(filter) => self.equipped_by_matching(card.id, filter, controller),
             R::AttachedByMatching(filter) => self.attached_by_matching(card.id, filter, controller),
+            R::AttachedToMatching(filter) => self.attached_to_matching(card, filter, controller),
             // Counters live on the instance, so they read in any zone (a
             // library/graveyard card simply has none) — Eluge's flood-counter
             // land scope resolves through this path.
@@ -10701,7 +10877,7 @@ impl GameState {
 
     /// `card`'s power (`power`) or toughness where it sits off the battlefield
     /// — its CDA's (CR 604.3), else the instance's.
-    fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
+    pub(crate) fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
         self.zoned_cda_pt(card, power).unwrap_or_else(|| if power { card.power() } else { card.toughness() })
     }
 
@@ -10719,6 +10895,14 @@ impl GameState {
     }
 
     /// A card in any graveyard shares `card`'s name (Bazaar of Wonders).
+    /// Another card in the hand holding `card` has its name.
+    fn shares_name_with_another_hand_card(&self, card: &CardInstance) -> bool {
+        self.players.iter().any(|pl| {
+            pl.hand.iter().any(|c| c.id == card.id)
+                && pl.hand.iter().any(|c| c.id != card.id && c.definition.name == card.definition.name)
+        })
+    }
+
     fn same_name_as_a_graveyard_card(&self, card: &CardInstance) -> bool {
         self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.definition.name == card.definition.name))
     }

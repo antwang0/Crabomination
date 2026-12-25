@@ -27,6 +27,7 @@ use crate::systems::chat::ChatInputState;
 use crate::systems::debug_console::DebugConsoleState;
 use crate::systems::export_prompt::ExportPromptState;
 use crate::systems::game_over::AutoRematchState;
+use crate::ui_kit::FieldFocus;
 
 /// Bundled read-only access to every keyboard-capturing text surface.
 ///
@@ -39,6 +40,8 @@ pub struct TextInputGuard<'w> {
     console: Res<'w, DebugConsoleState>,
     export_prompt: Res<'w, ExportPromptState>,
     auto_rematch: Res<'w, AutoRematchState>,
+    fields: Option<Res<'w, FieldFocus>>,
+    keymap: Option<Res<'w, crate::systems::keymap_panel::KeymapPanel>>,
 }
 
 impl TextInputGuard<'_> {
@@ -49,7 +52,13 @@ impl TextInputGuard<'_> {
     /// and so checks `state.active` alongside the other two by hand.
     /// True while any text surface is capturing keystrokes.
     pub fn typing(&self) -> bool {
-        self.chat.open || self.console.card_input_focused || self.export_prompt.active || self.auto_rematch.focused
+        self.chat.open
+            || self.console.card_input_focused
+            || self.export_prompt.active
+            || self.auto_rematch.focused
+            || self.fields.as_ref().is_some_and(|f| f.has_keys())
+            // A key pressed for a shortcut is not that shortcut yet.
+            || self.keymap.as_ref().is_some_and(|k| k.open)
     }
 }
 
@@ -61,8 +70,15 @@ pub fn text_input_active(
     console: Res<DebugConsoleState>,
     export_prompt: Res<ExportPromptState>,
     auto_rematch: Res<AutoRematchState>,
+    fields: Option<Res<FieldFocus>>,
+    keymap: Option<Res<crate::systems::keymap_panel::KeymapPanel>>,
 ) -> bool {
-    chat.open || console.card_input_focused || export_prompt.active || auto_rematch.focused
+    chat.open
+        || console.card_input_focused
+        || export_prompt.active
+        || auto_rematch.focused
+        || fields.is_some_and(|f| f.has_keys())
+        || keymap.is_some_and(|k| k.open)
 }
 
 #[cfg(test)]

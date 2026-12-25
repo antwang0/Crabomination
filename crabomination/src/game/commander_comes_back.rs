@@ -79,6 +79,7 @@ impl GameState {
             | Effect::ReturnSelfTransformedAttached
             | Effect::ReturnSelfTransformedAttachedTo { .. }
             | Effect::ReturnSelfAtNextUpkeepTapped
+            | Effect::ReturnSelfTransformedTapped
             | Effect::ExileSelfReturnTransformed
             | Effect::ExileSelfReturnFrontFace => named.source && owners,
             Effect::Move { what, to: ZoneDest::Battlefield { controller, .. } } => {

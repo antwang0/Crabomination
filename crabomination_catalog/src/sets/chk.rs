@@ -328,8 +328,8 @@ pub fn brutal_deceiver() -> CardDefinition {
     }
 }
 
-/// Cruel Deceiver — {1}{B} Spirit 2/1. {2}, reveal-a-land: gains deathtouch
-/// (printed: destroy creatures it damages) until end of turn (once each turn).
+/// Cruel Deceiver — {1}{B} Spirit 2/1. {2}, reveal-a-land: until end of turn it
+/// destroys each creature it damages (once each turn). A trigger, not deathtouch.
 pub fn cruel_deceiver() -> CardDefinition {
     CardDefinition {
         name: "Cruel Deceiver",
@@ -338,9 +338,12 @@ pub fn cruel_deceiver() -> CardDefinition {
         subtypes: spirit(vec![CreatureType::Spirit]),
         power: 2,
         toughness: 1,
-        activated_abilities: deceiver_abilities(Effect::GrantKeyword {
+        activated_abilities: deceiver_abilities(Effect::GrantTriggeredAbility {
             what: Selector::This,
-            keyword: Keyword::Deathtouch,
+            trigger: Box::new(TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
+                effect: Effect::Destroy { what: Selector::Target(0) },
+            }),
             duration: Duration::EndOfTurn,
         }),
         ..Default::default()
@@ -1369,12 +1372,6 @@ pub fn matsu_tribe_sniper() -> CardDefinition {
                             .and(SelectionRequirement::HasKeyword(Keyword::Flying)),
                     ),
                     amount: Value::Const(1),
-                },
-                Effect::Tap {
-                    what: Selector::Target(0),
-                },
-                Effect::SkipNextUntap {
-                    what: Selector::Target(0),
                 },
             ]),
             ..Default::default()
@@ -2546,13 +2543,13 @@ pub fn patron_of_the_nezumi() -> CardDefinition {
         toughness: 6,
         alternative_cost: Some(offering(cost(&[generic(5), b(), b()]), CreatureType::Rat)),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: SelectionRequirement::Permanent,
+                    filter: SelectionRequirement::OwnedByYou.negate(),
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::Triggerer),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -2914,12 +2911,13 @@ pub fn hanabi_blast() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             crate::effect::shortcut::deal(2, crate::effect::shortcut::target_any()),
+            // Back in hand first: the random discard may be the Blast itself.
+            Effect::ReturnResolvingSpellToHand,
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::ONE,
                 random: true,
             },
-            Effect::ReturnResolvingSpellToHand,
         ]),
         ..Default::default()
     }
@@ -4244,7 +4242,9 @@ pub fn akki_lavarunner() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Flip {
                 what: Selector::This,
             },

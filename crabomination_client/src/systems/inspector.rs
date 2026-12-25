@@ -34,6 +34,8 @@ pub enum Tone {
     Ready,
     /// A state worth knowing that isn't a change: tapped, summoning sick.
     Muted,
+    /// Why the card can't be played now (`systems::why_not`).
+    Blocked,
 }
 
 impl Tone {
@@ -44,6 +46,7 @@ impl Tone {
             Tone::Down => theme::text_danger(),
             Tone::Ready => theme::TEXT_INFO,
             Tone::Muted => theme::text_muted(),
+            Tone::Blocked => theme::ACCENT_ORANGE,
         }
     }
 }
@@ -225,13 +228,7 @@ pub(crate) fn override_lines(
         let types = types.join(" ");
         out.push(line(format!("Now {} {types}", crate::text::a_or_an(&types)), Tone::Down));
     }
-    let mut printed_colors = def.cost.colors();
-    for c in &def.color_indicator {
-        if !printed_colors.contains(c) {
-            printed_colors.push(*c);
-        }
-    }
-    if colors != printed_colors.as_slice() {
+    if colors.iter().collect::<crabomination::mana::ColorSet>() != def.printed_color_set() {
         let label = if colors.is_empty() {
             "colorless".to_string()
         } else {
@@ -313,7 +310,7 @@ fn status(out: &mut Vec<NowLine>, cv: &ClientView, pv: &PermanentView) {
     }
     // Sickness only binds on its controller's turn (CR 302.6): an
     // opponent's creature that came in on yours can still block.
-    if pv.summoning_sick && pv.is_creature() && cv.active_player == pv.controller && !pv.keywords.contains(&Keyword::Haste) {
+    if pv.summoning_sick && pv.is_creature() && cv.has_turn(pv.controller) && !pv.keywords.contains(&Keyword::Haste) {
         out.push(line("Summoning sick: can't attack or {T} this turn", Tone::Muted));
     }
     if !pv.goaded_by.is_empty() {
@@ -538,5 +535,15 @@ mod tests {
             &[crabomination::mana::Color::Green],
         );
         assert!(lines.is_empty(), "no notes when nothing diverges");
+    }
+
+    /// Devoid is colourless as printed, not made so.
+    #[test]
+    fn a_devoid_card_is_not_now_colorless() {
+        let devoid = printed_face("Sowing Mycospawn").unwrap();
+        assert!(!devoid.cost.colors().is_empty());
+        assert!(texts(&override_lines(Some(&devoid), false, &[], &[])).is_empty(), "{}", devoid.name);
+        let red = override_lines(Some(&devoid), false, &[], &[crabomination::mana::Color::Red]);
+        assert_eq!(texts(&red), ["Now red"]);
     }
 }

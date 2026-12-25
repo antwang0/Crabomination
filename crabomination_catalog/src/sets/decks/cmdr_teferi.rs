@@ -148,7 +148,7 @@ pub fn crown_of_doom() -> CardDefinition {
 /// nonattacking creatures until end of turn; untap them; they block this turn
 /// if able. Slot 0 is the player, slots 1-3 the optional creatures.
 pub fn domineering_will() -> CardDefinition {
-    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking))) };
+    let creature = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsAttacking))).unlike_slots(1..slot) };
     let each = (1..=3)
         .flat_map(|slot| {
             [
@@ -325,15 +325,22 @@ pub fn stitcher_geralf() -> CardDefinition {
             mana_cost: cost(&[generic(2), u()]),
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(3) },
-                Effect::Move {
+                Effect::ChooseSomeAmong {
+                    // Strongest first: a headless pick takes from the front.
                     what: Selector::TakeGreatestPower {
                         inner: std::sync::Arc::new(Selector::MatchingAmong {
                             inner: std::sync::Arc::new(Selector::LastMoved),
                             filter: R::Creature,
                         }),
-                        count: std::sync::Arc::new(Value::Const(2)),
+                        count: std::sync::Arc::new(Value::Const(99)),
                     },
-                    to: ZoneDest::Exile,
+                    chooser: PlayerRef::You,
+                    count: Value::Const(2),
+                    up_to: true,
+                    chosen: Box::new(Effect::ExileWithSource {
+                        what: Selector::SeparatedPile { chosen: true },
+                    }),
+                    other: Box::new(Effect::Noop),
                 },
                 Effect::CreateToken {
                     who: PlayerRef::You,

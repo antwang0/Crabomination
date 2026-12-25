@@ -114,7 +114,7 @@ pub fn executioners_swing() -> CardDefinition {
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::PumpPT {
-            what: target_filtered(R::Creature.and(R::DealtDamageThisTurn)),
+            what: target_filtered(R::Creature.and(R::DealtDamageThisTurnAsSource)),
             power: Value::Const(-5),
             toughness: Value::Const(-5),
             duration: Duration::EndOfTurn,

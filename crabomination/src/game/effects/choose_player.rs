@@ -297,6 +297,20 @@ impl GameState {
         self.run_opponent_ballot(tied, then, effect, ctx, events)
     }
 
+    /// `Effect::ChoosePlayerWithLowestLifeThen` — the ballot is every living
+    /// player tied for the lowest life total.
+    pub(super) fn choose_player_with_lowest_life_then(
+        &mut self,
+        then: &Effect,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let Some(least) = self.living_seats().map(|p| self.effective_life(p)).min() else { return Ok(()) };
+        let tied = self.living_seats().filter(|&p| self.effective_life(p) == least).collect();
+        self.run_opponent_ballot(tied, then, effect, ctx, events)
+    }
+
     /// Ask the controller to pick one of `opps` (headless: the first), then
     /// run `then` with the pick bound as `ChosenPlayerOfSource`.
     fn run_opponent_ballot(
@@ -312,7 +326,7 @@ impl GameState {
             Some(DecisionAnswer::Amount(n)) => n as usize,
             _ if opps.len() <= 1 => 0,
             _ => {
-                let decision = ballot_decision(ctx.source.unwrap_or(CardId(0)), &opps, "Choose an opponent");
+                let decision = ballot_decision(ctx.source.unwrap_or(CardId(0)), &opps, if opps.contains(&me) { "Choose a player" } else { "Choose an opponent" });
                 if self.seat_suspends(me) {
                     let max = opps.len() as u32 - 1;
                     self.suspend_signal =

@@ -20,6 +20,7 @@ impl GameState {
         &mut self,
         victims: &mut Vec<T>,
         id: impl Fn(&T) -> Option<CardId> + Copy,
+        events: &mut Vec<GameEvent>,
     ) {
         if victims.len() < 2 {
             return;
@@ -29,7 +30,7 @@ impl GameState {
                 let indestructible = self
                     .computed_permanent(cid)
                     .is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::Indestructible));
-                !indestructible && !self.shed_counters_instead_of_destroyed(cid)
+                !indestructible && !self.shed_counters_instead_of_destroyed(cid, events)
             })
         });
         if victims.len() > 1 {
@@ -40,7 +41,7 @@ impl GameState {
 
     /// Destroy `victims` as one event ([`Self::ready_simultaneous_destroy`]).
     pub(crate) fn destroy_together(&mut self, mut victims: Vec<CardId>, no_regen: bool, events: &mut Vec<GameEvent>) {
-        self.ready_simultaneous_destroy(&mut victims, |&c| Some(c));
+        self.ready_simultaneous_destroy(&mut victims, |&c| Some(c), events);
         for id in victims {
             self.destroy_permanent(id, no_regen, events);
         }
@@ -187,7 +188,7 @@ impl GameState {
 
     /// Apply the replacement to `cid` if a source of its controller's offers
     /// it; true when the destruction was replaced.
-    pub(crate) fn shed_counters_instead_of_destroyed(&mut self, cid: CardId) -> bool {
+    pub(crate) fn shed_counters_instead_of_destroyed(&mut self, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
         let Some(c) = self.battlefield_find(cid) else { return false };
         if c.counter_count(CounterType::PlusOnePlusOne) == 0 || !self.computed_is_creature(c) {
             return false;
@@ -204,8 +205,10 @@ impl GameState {
             return false;
         }
         if let Some(c) = self.battlefield_find_mut(cid) {
+            let count = c.counter_count(CounterType::PlusOnePlusOne);
             c.counters.remove(&CounterType::PlusOnePlusOne);
             c.damage = 0;
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::PlusOnePlusOne, count });
         }
         true
     }

@@ -80,8 +80,16 @@ winit = { version = "0.30", default-features = false }
 # `--profile play` / `--release`.
 mimalloc = { version = "0.1.52", default-features = false, optional = true }
 # OS config-dir discovery is native-only; the browser build stores config in
-# localStorage. (The card prefetch's HTTP client is `crabomination_art`'s.)
+# localStorage.
 dirs = "7"
+# Asking which version is the latest (`updates`). `crabomination_art` has it
+# too, for card art.
+ureq = "3.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Files dropped on the window, which winit 0.30 doesn't report on Wayland
+# (`deck_drop::wayland`). winit's own copy of it, so it builds nothing new.
+wayland-client = { version = "0.31", default-features = false, features = ["system"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
@@ -92,8 +100,17 @@ web-sys = { version = "0.3", features = [
 ] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
+# The icon in a Windows program (`build.rs`).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [features]
 default = ["wayland", "audio", "gamepad", "mimalloc"]
+
+# A game to be downloaded (`.github/workflows/downloads.yml`): the bots' nets
+# are in it, what it saves goes in the player's folders and not beside the
+# program, and it looks for new versions (`src/install.rs`, `src/updates.rs`).
+download = ["crabomination/built-in-nets", "crabomination_art/download"]
 
 # The bot's allocator (see the dependency's comment). On by default; the
 # switch exists so the measurement can be repeated rather than believed.
@@ -104,7 +121,7 @@ mimalloc = ["dep:mimalloc"]
 # `--no-default-features`: without them `wayland-sys` / `alsa-sys` /
 # `libudev-sys` panic in their build scripts before any of our code is
 # compiled. All three are on by default — keep them on for a real build.
-wayland = ["bevy/wayland"]
+wayland = ["bevy/wayland", "dep:wayland-client"]
 audio = ["bevy/audio"]
 gamepad = ["bevy/bevy_gilrs"]
 

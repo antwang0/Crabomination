@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 fn parse_or_default(text: &str, label: &str) -> Config {
     toml::from_str(text).unwrap_or_else(|e| {
         eprintln!(
-            "config: {label} is invalid ({e}); using defaults. The file was \
-             left as-is — fix or delete it to persist settings again."
+            "config: {label} is invalid ({e}); using defaults. A copy is kept \
+             beside it, ending in .bad."
         );
         Config::default()
     })
@@ -50,7 +50,12 @@ const CONFIG_STORAGE_KEY: &str = "config.toml";
 #[cfg(target_arch = "wasm32")]
 pub fn load() -> Config {
     match crate::storage::load(CONFIG_STORAGE_KEY) {
-        Some(text) => parse_or_default(&text, CONFIG_STORAGE_KEY),
+        Some(text) => {
+            if toml::from_str::<Config>(&text).is_err() {
+                crate::storage::save(&format!("{CONFIG_STORAGE_KEY}.bad"), &text);
+            }
+            parse_or_default(&text, CONFIG_STORAGE_KEY)
+        }
         None => Config::default(),
     }
 }
@@ -60,9 +65,9 @@ pub fn load() -> Config {
 /// An unreadable or unparseable file falls back to defaults rather than
 /// panicking: this file is meant to be hand-editable, and the game is the
 /// only way most users would fix it — a mistyped key that refuses to launch
-/// leaves them with no route back in. The broken file is deliberately left
-/// on disk (not overwritten with defaults) so the edit can be recovered;
-/// the next settings write is what replaces it.
+/// leaves them with no route back in. The next settings write replaces it,
+/// and one comes almost at once, so a copy is kept as `config.toml.bad` for
+/// the edit to be recovered from.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Config {
     let path = config_path();
@@ -70,8 +75,12 @@ pub fn load() -> Config {
         let Ok(text) = fs::read_to_string(&path).inspect_err(|e| {
             eprintln!("config: cannot read {} ({e}); using defaults", path.display());
         }) else {
+            crate::storage::keep_bad(&path);
             return Config::default();
         };
+        if toml::from_str::<Config>(&text).is_err() {
+            crate::storage::keep_bad(&path);
+        }
         parse_or_default(&text, &path.display().to_string())
     } else {
         let config = Config::default();
@@ -93,9 +102,26 @@ pub struct Config {
     pub paths: PathsConfig,
     pub graphics: GraphicsConfig,
     pub gameplay: GameplayConfig,
+    pub look: LookConfig,
     /// Remapped keyboard shortcuts: action name → key name, only the ones
     /// moved off their default (`crate::keybinds::Keybinds::overrides`).
     pub keybinds: std::collections::BTreeMap<String, String>,
+}
+
+/// The cards on your side of the table (`crate::looks`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LookConfig {
+    #[serde(flatten)]
+    pub mine: crabomination::look::Look,
+    /// Show the playmats and card backs others picked.
+    pub others: bool,
+}
+
+impl Default for LookConfig {
+    fn default() -> Self {
+        LookConfig { mine: Default::default(), others: true }
+    }
 }
 
 /// The live, whole config kept as a resource so settings systems can
@@ -123,12 +149,9 @@ pub fn save(config: &Config) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save(config: &Config) {
     let path = config_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
     match toml::to_string_pretty(config) {
         Ok(text) => {
-            if let Err(e) = fs::write(&path, text) {
+            if let Err(e) = crate::storage::write_whole(&path, &text) {
                 eprintln!("config: write {} failed: {e}", path.display());
             }
         }
@@ -149,6 +172,9 @@ pub struct GameplayConfig {
     /// The server last typed into the menu's join field, or invited to. Empty =
     /// default.
     pub join_addr: String,
+    /// Have the router let players from the internet into a hosted game.
+    /// Default: false.
+    pub host_online: bool,
     /// Last-used decklist path for the menu's "Open File". Empty = default.
     pub deck_path: String,
     /// Play best of three against a bot, not single games. Default: false.
@@ -186,10 +212,25 @@ pub struct GameplayConfig {
     /// Show the value net's read of your win chance in a duel
     /// (`ClientView::win_estimate`). Default: true.
     pub win_meter: bool,
+    /// Cards look like their full art printing, if they have one
+    /// (`crabomination_art::show_full_art`). Default: true.
+    pub full_art: bool,
+    /// Say what the others did when your turn starts (`systems::recap`).
+    /// Default: true.
+    pub turn_recap: bool,
+    /// Whole cards on the table, not their art under a large name
+    /// (`card::table_face`). Default: false.
+    pub whole_cards: bool,
     /// The first-game welcome (`systems::intro`) has been dismissed.
     pub seen_intro: bool,
     /// The guided first game (`lesson`) was offered, and turned down.
     pub lesson_declined: bool,
+    /// A downloaded game asks GitHub for the latest version when it starts
+    /// (`crate::updates`). Default: true.
+    pub look_for_updates: bool,
+    /// The new version that was offered and turned down; the next one is
+    /// offered again.
+    pub skipped_version: String,
 }
 
 impl Default for GameplayConfig {
@@ -200,6 +241,7 @@ impl Default for GameplayConfig {
             join_addr: String::new(),
             deck_path: String::new(),
             best_of_three: false,
+            host_online: false,
             animation_speed: 1.0,
             stops_my: Default::default(),
             stops_opp: Default::default(),
@@ -210,8 +252,13 @@ impl Default for GameplayConfig {
             high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
+            full_art: true,
+            turn_recap: true,
+            whole_cards: false,
             seen_intro: false,
             lesson_declined: false,
+            look_for_updates: true,
+            skipped_version: String::new(),
         }
     }
 }
@@ -255,11 +302,12 @@ impl PathsConfig {
     /// An absolute configured path is returned as-is. A relative path is
     /// anchored so the binary finds its assets regardless of where it is
     /// launched from:
+    /// - **a download** anchors to the player's data folder: its own may be
+    ///   one it can't write card art to (`crate::install::data_dir`);
     /// - **debug builds** anchor to the crate source dir
     ///   (`CARGO_MANIFEST_DIR`), so `cargo run` / `cargo dev` locate
     ///   `crabomination_client/assets` from any working directory;
-    /// - **release builds** anchor to the executable's own directory, so a
-    ///   shipped build just needs an `assets/` folder next to the binary.
+    /// - **release builds** anchor to the executable's own directory.
     pub fn resolved_asset_dir(&self) -> PathBuf {
         let configured = Path::new(&self.asset_dir);
         if configured.is_absolute() {
@@ -270,12 +318,17 @@ impl PathsConfig {
 }
 
 /// Base directory that a relative `asset_dir` is resolved against.
-#[cfg(debug_assertions)]
+#[cfg(all(feature = "download", not(target_arch = "wasm32")))]
+fn asset_base_dir() -> PathBuf {
+    crate::install::data_dir()
+}
+
+#[cfg(all(debug_assertions, not(all(feature = "download", not(target_arch = "wasm32")))))]
 fn asset_base_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-#[cfg(not(debug_assertions))]
+#[cfg(all(not(debug_assertions), not(all(feature = "download", not(target_arch = "wasm32")))))]
 fn asset_base_dir() -> PathBuf {
     // Fall back to "." (current dir) only if the exe path is somehow
     // unavailable — practically never on supported platforms.
@@ -457,5 +510,18 @@ mod tests {
         assert_eq!(back.gameplay.stops_my.get(&TurnStep::End), Some(&StopMode::Always));
         assert_eq!(back.gameplay.stops_opp.get(&TurnStep::Upkeep), Some(&StopMode::Skip));
         assert!((back.gameplay.animation_speed - 1.5).abs() < f32::EPSILON);
+    }
+
+    /// A config that doesn't parse is replaced by the next save; a copy stays.
+    #[test]
+    fn a_broken_config_is_kept_aside() {
+        let path = config_path();
+        crate::storage::write_whole(&path, "window_width = = 9").unwrap();
+        crate::storage::keep_bad(&path);
+        save(&Config::default());
+        assert!(toml::from_str::<Config>(&fs::read_to_string(&path).unwrap()).is_ok());
+        let bad = path.with_extension("toml.bad");
+        assert_eq!(fs::read_to_string(&bad).unwrap(), "window_width = = 9");
+        fs::remove_file(bad).unwrap();
     }
 }

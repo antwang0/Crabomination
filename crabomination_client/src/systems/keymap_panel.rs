@@ -4,8 +4,7 @@
 //! Click a row and press a key to move it there (Esc cancels the capture);
 //! a binding that now fires together with another says so in red. Changes
 //! apply at once and persist to `config.toml`'s `[keybinds]` (only the
-//! bindings moved off their default). Opened from the main menu's Settings
-//! panel; the in-game HUD reads the keys when a game starts.
+//! bindings moved off their default). Opened from the settings.
 
 use bevy::prelude::*;
 
@@ -132,8 +131,8 @@ pub fn sync_keymap_panel(
             },
             BackgroundColor(theme::OVERLAY_BG_HEAVY),
             KeymapPanelRoot,
-            // Over the Settings panel it opens from.
-            GlobalZIndex(theme::layer::TOP_PROMPT + 1),
+            // Over the settings it opens from, of the menu or of a game.
+            GlobalZIndex(theme::layer::ESCAPE_MENU + 1),
         ))
         .with_children(|root| {
             root.spawn((
@@ -209,7 +208,7 @@ pub fn sync_keymap_panel(
                 }
                 });
                 outer.spawn((
-                    Text::new("Click a shortcut, then press its new key (Esc cancels). Saved to config.toml."),
+                    Text::new("Click a shortcut, then press its new key (Esc cancels)"),
                     tf(12.0),
                     TextColor(theme::text_muted()),
                     Node { align_self: AlignSelf::Center, margin: UiRect::top(Val::Px(8.0)), ..default() },

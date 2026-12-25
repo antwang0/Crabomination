@@ -180,10 +180,17 @@ pub fn wall_of_shadows() -> CardDefinition {
     }
 }
 
-/// Wall of Putrid Flesh — {2}{B} 2/4 Wall with protection from white.
+/// Wall of Putrid Flesh — {2}{B} 2/4 Wall with protection from white that
+/// enchanted creatures can't hurt.
 pub fn wall_of_putrid_flesh() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Defender, Keyword::Protection(Color::White)],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Prevent all damage that would be dealt to this creature by enchanted creatures.",
+            effect: crate::effect::StaticEffect::PreventCombatDamageToThisFromMatching {
+                filter: R::Creature.and(R::IsEnchanted),
+            },
+        }],
         ..wall("Wall of Putrid Flesh", cost(&[generic(2), b()]), 2, 4)
     }
 }
@@ -799,7 +806,7 @@ pub fn untamed_wilds() -> CardDefinition {
 /// through.
 pub fn teleport() -> CardDefinition {
     CardDefinition {
-        cast_only_during_combat: true,
+        cast_condition: Some(crate::card::Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareAttackers)),
         ..instant(
             "Teleport",
             cost(&[u(), u(), u()]),
@@ -973,10 +980,11 @@ pub fn spirit_link() -> CardDefinition {
 pub fn spirit_shackle() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::AddCounter {
-                    what: Selector::This,
+                    what: Selector::TriggerSource,
                     kind: CounterType::MinusZeroMinusTwo,
                     amount: Value::ONE,
                 },
@@ -1046,9 +1054,10 @@ pub fn demonic_torment() -> CardDefinition {
 pub fn blight() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::Destroy { what: Selector::This },
+                effect: Effect::Destroy { what: Selector::TriggerSource },
             }],
             ..Default::default()
         }),

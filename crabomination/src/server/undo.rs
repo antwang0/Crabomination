@@ -32,7 +32,8 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use crate::game::{GameAction, GameState, TurnStep};
+use crate::card::CardId;
+use crate::game::{GameAction, GameEvent, GameState, TurnStep};
 use crate::net::{GameEventWire, ServerMsg, UndoPointView};
 use crate::server::mcts::PinnedStreams;
 
@@ -81,16 +82,16 @@ impl UndoHistory {
     }
 
     /// Keep a point for `seat`'s action `label`, taken in `before` (the state
-    /// the action is about to change); returns its id. The oldest go past
-    /// [`MAX_POINTS`].
+    /// the action is about to change); returns its id. The oldest past
+    /// [`MAX_POINTS`] go once the action is accepted ([`evict_before`]): a
+    /// rejected one must not cost anyone theirs.
+    ///
+    /// [`evict_before`]: Self::evict_before
     pub fn record(&mut self, seat: usize, label: String, before: GameState) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
         let point = UndoPoint { id, seat, label, turn: before.turn_number, step: before.step, seen_at: seen_len() };
         self.points.push_back((point, before));
-        while self.points.len() > MAX_POINTS {
-            self.points.pop_front();
-        }
         id
     }
 
@@ -99,11 +100,13 @@ impl UndoHistory {
         self.points.retain(|(p, _)| p.id != id);
     }
 
-    /// Drop the points older than the turn before `turn`; whether any went.
+    /// Drop the points older than the turn before `turn`, and the oldest past
+    /// [`MAX_POINTS`]; whether any went.
     pub fn evict_before(&mut self, turn: u32) -> bool {
         let oldest = turn.saturating_sub(TURNS_KEPT - 1);
         let before = self.points.len();
         self.points.retain(|(p, _)| p.turn >= oldest);
+        self.points.drain(..self.points.len().saturating_sub(MAX_POINTS));
         self.points.len() != before
     }
 
@@ -203,7 +206,9 @@ pub fn action_label(state: &GameState, action: &GameAction) -> String {
     const CARD_FIELDS: [&str; 7] = ["card_id", "creature_id", "source", "card", "equipment", "vehicle", "permanent"];
     let card = fields
         .and_then(|f| f.as_u64().or_else(|| CARD_FIELDS.iter().find_map(|k| f.get(k)?.as_u64())))
-        .and_then(|id| state.find_card_anywhere(crate::card::CardId(id as u32)))
+        .and_then(|id| state.find_card_anywhere(CardId(id as u32)))
+        // The whole table reads it, and these leave the card hidden.
+        .filter(|c| !matches!(variant, "Foretell" | "CastFaceDown") && !c.face_down)
         .map(|c| c.definition.name);
     let verb = match variant {
         "PassPriority" => return "passed priority".to_string(),
@@ -217,7 +222,8 @@ pub fn action_label(state: &GameState, action: &GameAction) -> String {
         v if v.starts_with("PlayLand") => "played",
         v if v.starts_with("Activate") => "activated",
         "Suspend" => "suspended",
-        "Foretell" => "foretold",
+        "Foretell" => "foretold a card",
+        "CastFaceDown" => "cast a face-down card",
         "Plot" => "plotted",
         "Cycle" | "Landcycle" => "cycled",
         "Equip" => "equipped with",
@@ -235,6 +241,7 @@ pub fn action_label(state: &GameState, action: &GameAction) -> String {
     };
     match card {
         Some(name) => format!("{verb} {name}"),
+        None if fields.is_some() && !verb.ends_with("card") => format!("{verb} a face-down card"),
         None => verb.to_string(),
     }
 }
@@ -279,6 +286,11 @@ enum Seen {
     Searched(usize),
     /// A card was revealed to the table.
     Revealed,
+    /// This card was milled, or exiled face up from a library.
+    Milled(CardId),
+    ExiledFromLibrary(CardId),
+    /// `seat` was shown this card in a library by a choice it was asked.
+    InLibrary { seat: usize, card: CardId },
     CoinFlip,
     DieRoll,
     /// `seat` was shown `of`'s hand by a choice it was asked (Thoughtseize).
@@ -330,6 +342,7 @@ pub(crate) fn note_seen(state: &GameState, events: &[GameEventWire]) {
                 }
                 GameEventWire::PlayerSearchedLibrary { player } => journal.push(Seen::Searched(*player)),
                 GameEventWire::TopCardRevealed { .. } => journal.push(Seen::Revealed),
+                GameEventWire::CardMilled { card_id, .. } => journal.push(Seen::Milled(*card_id)),
                 GameEventWire::CoinFlipWon { .. } | GameEventWire::CoinFlipLost { .. } => {
                     journal.push(Seen::CoinFlip)
                 }
@@ -344,13 +357,35 @@ pub(crate) fn note_seen(state: &GameState, events: &[GameEventWire]) {
             let cards = match &pending.decision {
                 Decision::Discard { hand, .. } => hand,
                 Decision::ChooseCards { candidates, .. } => candidates,
+                // Not a search, which has its own event.
+                Decision::SearchLibrary { candidates, .. } if super::view::looks_from_top(pending) => candidates,
                 _ => return,
             };
             let seat = pending.acting_player();
+            let in_library = |id: &CardId| state.players.iter().any(|p| p.library.iter().any(|c| c.id == *id));
+            journal.extend(
+                cards.iter().filter(|(id, _)| in_library(id)).map(|(id, _)| Seen::InLibrary { seat, card: *id }),
+            );
             for (of, p) in state.players.iter().enumerate() {
                 if of != seat && p.hand.iter().any(|c| cards.iter().any(|(id, _)| *id == c.id)) {
                     journal.push(Seen::Hand { seat, of });
                 }
+            }
+        }
+    });
+}
+
+/// Journal the cards `events` exiled face up from a library. The wire's event
+/// for it doesn't say where a card was.
+pub(crate) fn note_exiled(state: &GameState, events: &[GameEvent]) {
+    SEEN.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some(journal) = s.as_mut() else { return };
+        for ev in events {
+            if let GameEvent::CardExiledFrom { card_id, from: crate::effect::exile_from::LIBRARY, .. } = ev
+                && !state.exile.iter().any(|c| c.id == *card_id && c.face_down)
+            {
+                journal.push(Seen::ExiledFromLibrary(*card_id));
             }
         }
     });
@@ -365,6 +400,10 @@ pub fn seen_since(point: &UndoPoint, before: &GameState, now: &GameState) -> Vec
         s.borrow().as_ref().map_or_else(Vec::new, |journal| journal.get(point.seen_at..).unwrap_or_default().to_vec())
     });
     let count = |f: &dyn Fn(&Seen) -> bool| seen.iter().filter(|x| f(x)).count();
+    // Each card once: a choice stays asked over several batches.
+    let cards = |f: &dyn Fn(&Seen) -> Option<CardId>| {
+        seen.iter().filter_map(f).collect::<std::collections::HashSet<_>>().len()
+    };
     let mut out = Vec::new();
     for (n, one, many) in [
         (count(&|x| *x == Seen::Drew(seat)), "1 draw", "draws"),
@@ -372,6 +411,20 @@ pub fn seen_since(point: &UndoPoint, before: &GameState, now: &GameState) -> Vec
         (count(&|x| *x == Seen::Surveiled(seat)), "a surveil", "surveils"),
         (count(&|x| *x == Seen::Searched(seat)), "a library search", "library searches"),
         (count(&|x| *x == Seen::Revealed), "a revealed card", "revealed cards"),
+        (cards(&|x| if let Seen::Milled(id) = x { Some(*id) } else { None }), "a milled card", "milled cards"),
+        (
+            cards(&|x| if let Seen::ExiledFromLibrary(id) = x { Some(*id) } else { None }),
+            "a card exiled from a library",
+            "cards exiled from a library",
+        ),
+        (
+            cards(&|x| match x {
+                Seen::InLibrary { seat: s, card } if *s == seat => Some(*card),
+                _ => None,
+            }),
+            "a card in a library",
+            "cards in a library",
+        ),
         (count(&|x| *x == Seen::CoinFlip), "a coin flip", "coin flips"),
         (count(&|x| *x == Seen::DieRoll), "a die roll", "die rolls"),
     ] {
@@ -448,8 +501,15 @@ mod tests {
         assert_eq!(turns, [3, 4]);
         for _ in 0..(MAX_POINTS + 5) {
             h.record(0, "y".into(), g.clone());
+            h.evict_before(g.turn_number);
         }
         assert_eq!(h.points_for(0).len(), MAX_POINTS);
+        // A rejected action takes nobody's oldest point with it.
+        let kept = h.points_for(0);
+        let rejected = h.record(1, "x".into(), g.clone());
+        h.discard(rejected);
+        h.evict_before(g.turn_number);
+        assert_eq!(h.points_for(0), kept);
     }
 
     /// A rewind restores the state exactly — serialized, it is the snapshot
@@ -619,6 +679,49 @@ mod tests {
         assert_eq!(seen_since(point, before, &g), ["2 draws", "a scry", "a coin flip", "P1's hand"]);
         let (point, before) = h.take(0, None).unwrap();
         assert!(seen_since(&point, &before, &before).is_empty(), "taken back, the stretch is forgotten");
+    }
+
+    /// And the library cards it showed: milled, exiled off the top, and the
+    /// ones a "look at the top N" lists, each once however long it is asked.
+    #[test]
+    fn a_take_back_names_library_cards() {
+        let _journal = SeenJournal::arm();
+        let mut g = two_player_game();
+        g.players[0].wants_ui = true;
+        let deck: Vec<CardId> = (0..5).map(|_| g.add_card_to_library(0, catalog::island())).collect();
+        let anticipate = g.add_card_to_hand(0, catalog::anticipate());
+        g.players[0].mana_pool.add(crate::mana::Color::Blue, 2);
+        let mut h = UndoHistory::default();
+        h.record(0, "cast Anticipate".into(), g.clone());
+        g.perform_action(GameAction::CastSpell {
+            card_id: anticipate,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast Anticipate");
+        crate::game::drain_stack(&mut g);
+        assert!(g.pending_decision.is_some(), "which of the three?");
+        note_seen(&g, &[GameEventWire::CardMilled { player: 1, card_id: CardId(900) }]);
+        note_seen(&g, &[]);
+        let exiled = |id| GameEvent::CardExiledFrom { card_id: id, player: 0, from: crate::effect::exile_from::LIBRARY };
+        note_exiled(&g, &[exiled(deck[0]), exiled(deck[1])]);
+        let (point, before) = h.peek(0, None).unwrap();
+        let saw = seen_since(point, before, &g);
+        assert_eq!(saw, ["a milled card", "2 cards exiled from a library", "3 cards in a library"]);
+    }
+
+    /// The whole table reads the label, so it doesn't name a card that is
+    /// still hidden from them.
+    #[test]
+    fn a_label_does_not_name_a_hidden_card() {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        assert_eq!(action_label(&g, &GameAction::Foretell { card_id: bear }), "foretold a card");
+        assert_eq!(action_label(&g, &GameAction::CastFaceDown { card_id: bear }), "cast a face-down card");
+        g.battlefield_find_mut(bear).unwrap().face_down = true;
+        assert_eq!(action_label(&g, &GameAction::TurnFaceUp { card_id: bear }), "turned face up a face-down card");
     }
 
     /// Actions read as what they did, by the card they did it with.

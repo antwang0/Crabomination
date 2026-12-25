@@ -41,6 +41,7 @@ pub fn chorale_of_the_void() -> CardDefinition {
             to: target_filtered(R::Creature.and(R::ControlledByYou)),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(

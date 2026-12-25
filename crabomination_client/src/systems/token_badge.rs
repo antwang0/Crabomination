@@ -3,8 +3,8 @@
 //! `creature_card_transform` piles identical tokens (same name, P/T,
 //! tapped state) so wide boards stay legible, fanning only the first few
 //! (`layout::TOKEN_PILE_STEPS`); this puts the count on a chip at the pile's
-//! top card, cream with dark print like the counter chips, on its upper-right
-//! corner as seen and swelling as the count changes. Mechanism mirrors
+//! top card, cream with dark print like the counter chips, under the end of
+//! its name and swelling as the count changes. Mechanism mirrors
 //! `pt_label`: a screen-space node reprojected from the card's world
 //! position every frame, reconciled against the engine view.
 
@@ -17,6 +17,7 @@ use crate::MainCamera;
 use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
+use crate::systems::overlay_fit::{Fit, Rank};
 use crate::theme::UiFonts;
 
 /// Renders below default-z (0) UI so popups / tooltips / modals win —
@@ -26,20 +27,9 @@ const BADGE_Z: i32 = crate::theme::layer::CARD_OVERLAY;
 /// their cream face (`coin_mesh::INLAY`).
 const CHIP_INK: Color = Color::srgb(0.12, 0.10, 0.08);
 
-/// The card's corners, in card-local space: top-right, top-left,
-/// bottom-left, bottom-right.
-const CORNERS: [Vec3; 4] = [
-    Vec3::new(CARD_WIDTH / 2.0, CARD_HEIGHT / 2.0, 0.0),
-    Vec3::new(-CARD_WIDTH / 2.0, CARD_HEIGHT / 2.0, 0.0),
-    Vec3::new(-CARD_WIDTH / 2.0, -CARD_HEIGHT / 2.0, 0.0),
-    Vec3::new(CARD_WIDTH / 2.0, -CARD_HEIGHT / 2.0, 0.0),
-];
-
-/// How far up and to the right a point on screen is (UI px, y down): the
-/// corner that scores highest is the upper-right one as seen.
-fn upper_right(at: Vec2) -> f32 {
-    at.x - at.y
-}
+/// Where the count goes, card-local: at the right edge, just under the name
+/// bar.
+const COUNT_AT: Vec3 = Vec3::new(CARD_WIDTH * 0.36, CARD_HEIGHT * 0.27, 0.0);
 
 /// The count's size on a card `card_width` UI px across.
 fn chip_font_size(card_width: f32) -> f32 {
@@ -103,8 +93,7 @@ pub fn sync_token_pile_badges(
     }
 
     // card_id → where the pile's chip goes on screen and its glyph size: the
-    // top card's upper-right corner as seen (an opponent's cards are turned
-    // to face them), unless another card lies over it.
+    // [`COUNT_AT`] of its top card, unless another card lies over that.
     let mut placed: HashMap<CardId, (Vec2, f32)> = HashMap::new();
     for (e, gid, gtf) in &cards {
         if !desired.contains_key(&gid.0) {
@@ -112,17 +101,14 @@ pub fn sync_token_pile_badges(
         }
         let project =
             |local: Vec3| crate::theme::project_to_ui(camera, cam_xform, &ui_scale, gtf.transform_point(local));
-        let Some((corner, at)) = CORNERS
-            .iter()
-            .filter_map(|&c| project(c).map(|at| (c, at)))
-            .max_by(|a, b| upper_right(a.1).total_cmp(&upper_right(b.1)))
+        if cover.hides_local(e, gtf, COUNT_AT) {
+            continue;
+        }
+        let edge = |x: f32| project(Vec3::new(x, 0.0, 0.0));
+        let (Some(at), Some(left), Some(right)) = (project(COUNT_AT), edge(-CARD_WIDTH / 2.0), edge(CARD_WIDTH / 2.0))
         else {
             continue;
         };
-        if cover.hides_local(e, gtf, corner * 0.85) {
-            continue;
-        }
-        let (Some(left), Some(right)) = (project(CORNERS[3]), project(CORNERS[0])) else { continue };
         placed.insert(gid.0, (at, chip_font_size(left.distance(right))));
     }
 
@@ -177,8 +163,7 @@ pub fn sync_token_pile_badges(
                 display: if placed.contains_key(&id) { Display::Flex } else { Display::None },
                 ..default()
             },
-            // Centred on the corner: left/top are the corner.
-            UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
+            Fit::centred(Rank::Count),
             Pickable::IGNORE,
             GlobalZIndex(BADGE_Z),
             InGameRoot,

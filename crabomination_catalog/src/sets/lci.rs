@@ -162,6 +162,7 @@ pub fn goldvein_hydra() -> CardDefinition {
 /// (Artifact; your upkeep: drain 1).
 pub fn tithing_blade() -> CardDefinition {
     let sepulcher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Consuming Sepulcher",
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
@@ -197,6 +198,7 @@ pub fn tithing_blade() -> CardDefinition {
 /// with two creatures {5}{B} → Dread Osseosaur (5/4 Menace; ETB/attack mill 2).
 pub fn visage_of_dread() -> CardDefinition {
     let osseosaur = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         name: "Dread Osseosaur",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -247,6 +249,7 @@ pub fn visage_of_dread() -> CardDefinition {
 /// {3}{W} → Bladewheel Chariot (Artifact Vehicle 5/5, Crew 1).
 pub fn spring_loaded_sawblades() -> CardDefinition {
     let chariot = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Bladewheel Chariot",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -256,6 +259,23 @@ pub fn spring_loaded_sawblades() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Crew(1)],
+        activated_abilities: vec![crate::card::ActivatedAbility {
+            tap_n_filter: Some((
+                SelectionRequirement::Artifact
+                    .and(SelectionRequirement::ControlledByYou)
+                    .and(SelectionRequirement::OtherThanSource),
+                2,
+            )),
+            effect: Effect::BecomeCreature {
+                what: Selector::This,
+                power: Value::Const(5),
+                toughness: Value::Const(5),
+                creature_types: vec![],
+                keywords: vec![],
+                duration: Duration::EndOfTurn,
+            },
+            ..Default::default()
+        }],
         ..Default::default()
     };
     CardDefinition {
@@ -288,6 +308,7 @@ pub fn spring_loaded_sawblades() -> CardDefinition {
 pub fn waterlogged_hulk() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     let gondola = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Watertight Gondola",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -380,6 +401,7 @@ pub fn the_ancient_one() -> CardDefinition {
 /// explores; sorcery-speed).
 pub fn lodestone_needle() -> CardDefinition {
     let compass = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Guidestone Compass",
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
@@ -430,6 +452,7 @@ pub fn lodestone_needle() -> CardDefinition {
 /// tap or untap target artifact or creature).
 pub fn inverted_iceberg() -> CardDefinition {
     let titan = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Iceberg Titan",
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
@@ -475,6 +498,7 @@ pub fn inverted_iceberg() -> CardDefinition {
 /// attacking creature without flying gains flying).
 pub fn oteclan_landmark() -> CardDefinition {
     let levitator = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Oteclan Levitator",
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
@@ -523,6 +547,7 @@ pub fn oteclan_landmark() -> CardDefinition {
 pub fn dire_flail() -> CardDefinition {
     use crate::card::EquipBonus;
     let blunderbuss = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Dire Blunderbuss",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -596,6 +621,7 @@ pub fn clay_fired_bricks() -> CardDefinition {
         ..Default::default()
     };
     let kiln = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White],
         name: "Cosmium Kiln",
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![etb(Effect::CreateToken {
@@ -2904,21 +2930,21 @@ pub fn brazen_blademaster() -> CardDefinition {
 /// Burning Sun Cavalry — {1}{R} 2/2 Human Knight. Whenever it attacks or blocks
 /// while you control a Dinosaur, it gets +1/+1 until end of turn.
 pub fn burning_sun_cavalry() -> CardDefinition {
-    let pump_if_dino = || Effect::If {
-        cond: Predicate::SelectorCountAtLeast {
+    // "While you control a Dinosaur" is the event's, not asked again (ruling).
+    let pump_if_dino = |kind| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::SelfSource).with_filter(Predicate::SelectorCountAtLeast {
             sel: Selector::EachPermanent(
                 SelectionRequirement::HasCreatureType(CreatureType::Dinosaur)
                     .and(SelectionRequirement::ControlledByYou),
             ),
             n: Value::Const(1),
-        },
-        then: Box::new(Effect::PumpPT {
+        }),
+        effect: Effect::PumpPT {
             what: Selector::This,
             power: Value::Const(1),
             toughness: Value::Const(1),
             duration: Duration::EndOfTurn,
-        }),
-        else_: Box::new(Effect::Noop),
+        },
     };
     CardDefinition {
         name: "Burning Sun Cavalry",
@@ -2931,11 +2957,8 @@ pub fn burning_sun_cavalry() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![
-            on_attack(pump_if_dino()),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
-                effect: pump_if_dino(),
-            },
+            pump_if_dino(EventKind::Attacks),
+            pump_if_dino(EventKind::Blocks),
         ],
         ..Default::default()
     }
@@ -4125,6 +4148,7 @@ pub fn reckless_detective() -> CardDefinition {
 pub fn idol_of_the_deep_king() -> CardDefinition {
     use crate::card::EquipBonus;
     let macuahuitl = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Sovereign's Macuahuitl",
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes {
@@ -4753,6 +4777,7 @@ pub fn in_the_presence_of_ages() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::LookPickToHand(Box::new(LookPick {
+                    optional: true,
             who: PlayerRef::You,
             count: Value::Const(4),
             rest_to_graveyard: true,
@@ -4788,7 +4813,9 @@ pub fn council_of_echoes() -> CardDefinition {
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
-                filter: SelectionRequirement::Nonland.and(SelectionRequirement::Permanent),
+                filter: SelectionRequirement::Nonland
+                    .and(SelectionRequirement::Permanent)
+                    .and(SelectionRequirement::OtherThanSource),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -5366,11 +5393,7 @@ pub fn malicious_eclipse() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-                ),
-            },
+            Effect::ExileDyingCreaturesThisTurn { filter: SelectionRequirement::ControlledByOpponent },
             Effect::PumpPT {
                 what: Selector::EachPermanent(SelectionRequirement::Creature),
                 power: Value::Const(-2),
@@ -5384,7 +5407,7 @@ pub fn malicious_eclipse() -> CardDefinition {
 
 /// Sinuous Benthisaur — {5}{U} 4/4 Dinosaur. ETB: look at the top X cards, where
 /// X is Caves you control plus Cave cards in your graveyard; put two into your
-/// hand and the rest into your graveyard.
+/// hand and the rest on the bottom in a random order.
 pub fn sinuous_benthisaur() -> CardDefinition {
     CardDefinition {
         name: "Sinuous Benthisaur",
@@ -5412,7 +5435,6 @@ pub fn sinuous_benthisaur() -> CardDefinition {
                     filter: SelectionRequirement::HasLandType(LandType::Cave),
                 },
             ]),
-            rest_to_graveyard: true,
             take: Some(Value::Const(2)),
     ..Default::default()
 })))],
@@ -5494,18 +5516,22 @@ pub fn sunfire_torch() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
         equipped_bonus: Some(EquipBonus {
             power: 1,
-            triggered_abilities: vec![on_attack(Effect::MaySacrifice {
-                description: "you may sacrifice Sunfire Torch".into(),
-                filter: SelectionRequirement::HasName("Sunfire Torch".into()),
-                count: Value::Const(1),
-                // CR 603.12 — "When you do": the target is chosen after the sacrifice.
-                then: Box::new(Effect::ReflexiveTrigger {
-                    body: Box::new(Effect::DealDamage {
-                        to: target_filtered(SelectionRequirement::any_target()),
-                        amount: Value::Const(2),
-                    }),
-                }),
-                else_: None,
+            triggered_abilities: vec![on_attack(Effect::MayDo {
+                description: "Sacrifice Sunfire Torch to deal 2 damage to any target?".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::SacrificeSelected { what: Selector::AttachmentGranting },
+                    // CR 603.12 — "When you do": the target is chosen after the sacrifice.
+                    Effect::If {
+                        cond: crate::effect::Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                        then: Box::new(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::DealDamage {
+                                to: target_filtered(SelectionRequirement::any_target()),
+                                amount: Value::Const(2),
+                            }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
             })],
             ..Default::default()
         }),
@@ -6400,16 +6426,19 @@ pub fn deepfathom_echo() -> CardDefinition {
                 },
                 Effect::MayDo {
                     description: "have it become a copy of another creature you control".into(),
-                    body: Box::new(Effect::BecomeCopyOfFor {
-                        what: Selector::This,
-                        source: target_filtered(
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::EachPermanent(
                             SelectionRequirement::Creature
                                 .and(SelectionRequirement::ControlledByYou)
                                 .and(SelectionRequirement::OtherThanSource),
                         ),
+                        PlayerRef::You,
+                        Effect::BecomeCopyOfFor {
+                        what: Selector::This,
+                        source: crate::effect::shortcut::chosen_one(),
                         duration: Duration::EndOfTurn,
                         non_legendary: false,
-                    }),
+                    })),
                 },
             ]),
         }],

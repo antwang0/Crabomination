@@ -1,6 +1,6 @@
 //! Combat chips: ⚔ on each attacker and 🛡 on each blocker, at the top edge
-//! of the card as seen — or, when another card lies over that edge, at the
-//! top of the part of the card that shows.
+//! of the card as seen, past the end of its name — or, when another card lies
+//! over that edge, at the top of the part of the card that shows.
 //!
 //! Attackers were marked by crossed swords and blockers by diamonds drawn in
 //! gizmo lines over the middle of the card, across its art, and the block
@@ -25,6 +25,7 @@ use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::game::{AttackingState, BlockingState};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
+use crate::systems::overlay_fit::{Fit, Rank};
 use crate::theme::UiFonts;
 
 /// Over the card's other overlays, under popups and modals.
@@ -80,7 +81,7 @@ pub fn roles(cv: &ClientView, blocking: &BlockingState, plan: &AttackingState) -
     }
     // The viewer's attack plan shows the moment a creature is picked, not
     // only once the attack is in.
-    if cv.step == TurnStep::DeclareAttackers && cv.active_player == cv.your_seat {
+    if cv.step == TurnStep::DeclareAttackers && cv.has_turn(cv.your_seat) {
         for (attacker, _) in &plan.plan {
             roles.insert(*attacker, Role::Attacking);
         }
@@ -156,17 +157,19 @@ fn top_as_seen(projected: [Option<Vec2>; 4]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
-/// Where a card's combat chip sits, in the card's local space: the middle of
-/// its top edge as seen or, when another card lies over that edge, the
-/// first point below it that shows. On the printed bottom edge (an
-/// opponent's card, upside down as seen) it sits toward the printed left,
-/// clear of the P/T badge and the keyword strip that runs from it.
+/// Where a card's combat chip sits, in the card's local space: on its top
+/// edge as seen or, when another card lies over that edge, at the first point
+/// below it that shows. Clear of the name either way: an upright card's
+/// starts at the left end of that edge, a tapped one's at the right.
 /// `project` takes a card-local point to the screen and `covered` says
 /// whether one is under another card. `None` when the card is behind the
 /// camera or covered entirely.
 pub(crate) fn chip_local(project: impl Fn(Vec3) -> Option<Vec2>, covered: impl Fn(Vec3) -> bool) -> Option<Vec3> {
     let top = top_as_seen(EDGES.map(&project))?;
-    let aside = if top == 1 { Vec3::X * -CARD_WIDTH * 0.25 } else { Vec3::ZERO };
+    let aside = match top {
+        0 | 1 => Vec3::X * CARD_WIDTH * 0.36,
+        _ => Vec3::Y * CARD_HEIGHT * -0.12,
+    };
     let (from, to) = (EDGES[top] + aside, EDGES[top ^ 1] + aside);
     (0..PLACE_STEPS)
         .map(|k| from.lerp(to, k as f32 / PLACE_STEPS as f32))
@@ -276,8 +279,8 @@ pub fn sync_combat_chips(
                 display: if placed.contains_key(&card) { Display::Flex } else { Display::None },
                 ..default()
             },
-            // Centred on the edge: left/top are the edge's midpoint.
-            UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
+            // Centred on the edge.
+            Fit::centred(Rank::Combat),
             Pickable::IGNORE,
             GlobalZIndex(CHIP_Z),
             InGameRoot,

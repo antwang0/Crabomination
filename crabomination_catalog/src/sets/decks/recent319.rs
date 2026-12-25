@@ -358,7 +358,10 @@ pub fn disarm() -> CardDefinition {
         cost(&[u()]),
         false,
         Effect::Unattach {
-            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
+            what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
         },
     )
 }
@@ -1064,10 +1067,12 @@ pub fn loxodon_peacekeeper() -> CardDefinition {
                 EventScope::SelfSource,
             )
             .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
-            effect: Effect::GainControl {
-                what: Selector::This,
-                to: Some(PlayerRef::LowestLife),
-                duration: Duration::Permanent,
+            effect: Effect::ChoosePlayerWithLowestLifeThen {
+                then: Box::new(Effect::GainControl {
+                    what: Selector::This,
+                    to: Some(PlayerRef::ChosenPlayerOfSource),
+                    duration: Duration::Permanent,
+                }),
             },
         }],
         ..creature(

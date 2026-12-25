@@ -364,10 +364,9 @@ pub fn predatory_focus() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::MayDo {
             description: "Have your creatures assign combat damage as though unblocked this turn?".into(),
-            body: Box::new(Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            body: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                filter: R::Creature.and(R::ControlledByYou),
                 keyword: Keyword::MustAssignDamageAsThoughUnblocked,
-                duration: Duration::EndOfTurn,
             }),
         },
         ..Default::default()

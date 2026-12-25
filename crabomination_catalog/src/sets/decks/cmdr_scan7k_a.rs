@@ -215,8 +215,9 @@ pub fn greatsword_of_tyr() -> CardDefinition {
         cost(&[generic(1), w()]),
         cost(&[w()]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::Seq(vec![
-                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+                Effect::AddCounter { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::ApplyToTargets {
                     max_targets: 1,
                     min_targets: 0,

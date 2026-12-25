@@ -97,8 +97,8 @@ impl GameState {
         // at least that much life). A headless seat keeps five life back.
         let life_cost = if pay_life {
             let mv = self.find_card_anywhere(card_id).map_or(0, |c| c.definition.cost.cmc());
-            let life = self.players[ctx.controller].life;
-            if life < mv as i32 {
+            let life = self.life_to_pay(ctx.controller);
+            if !self.can_pay_life(ctx.controller, mv) {
                 return Ok(());
             }
             if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
@@ -370,7 +370,7 @@ impl GameState {
             zone == Zone::Exile,
         );
         bill.reduce_generic(discount);
-        crate::game::actions::apply_colored_cost_statics(self, caster, spell, &mut bill);
+        crate::game::actions::apply_colored_cost_statics(self, caster, spell, target, &mut bill);
         bill.reduce_generic(less);
         crate::game::actions::apply_spell_cost_floor(self, &mut bill);
         bill

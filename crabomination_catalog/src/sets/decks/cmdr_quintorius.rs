@@ -291,10 +291,19 @@ pub fn augusta_order_returned() -> CardDefinition {
             Effect::ForEachOpponent {
                 body: Box::new(Effect::ExileFromGraveyard { who: PlayerRef::Triggerer, count: Value::ONE, filter: R::Any }),
             },
-            Effect::AddCounter {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+            Effect::If {
+                cond: Predicate::SelectorExists(Selector::ExiledThisResolution { filter: R::Nonland }),
+                then: Box::new(Effect::WithX {
+                    x: Value::CountOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::AddCounter {
+                            what: target_filtered(R::Creature.and(R::IsAttacking)),
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::XFromCost,
+                        }),
+                    }),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..creature("Augusta, Order Returned", cost(&[generic(2), w()]), vec![CreatureType::Spirit, CreatureType::Advisor], 1, 3)
@@ -407,7 +416,7 @@ pub fn excava_the_risen_past() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying, Keyword::Haste],
         // "Up to one": with no card the trigger has no target and is removed.
-        triggered_abilities: vec![on_attack(Effect::Seq(vec![
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(
                         R::Artifact
@@ -427,7 +436,7 @@ pub fn excava_the_risen_past() -> CardDefinition {
                     keywords: vec![Keyword::Flying],
                     duration: Duration::Permanent,
                 },
-            ]))],
+            ])))],
         ..creature("Excava, the Risen Past", cost(&[generic(2), r(), w()]), vec![CreatureType::Spirit, CreatureType::Horse], 3, 3)
     }
 }
@@ -445,7 +454,7 @@ pub fn fateful_tempest() -> CardDefinition {
                 VoteOption::new(
                     "past",
                     Effect::Seq(vec![
-                        Effect::Mill { who: Selector::You, amount: Value::ONE },
+                        Effect::Mill { who: Selector::You, amount: Value::XFromCost },
                         Effect::DealDamage {
                             to: Selector::Player(PlayerRef::EachOpponent),
                             amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::LastMoved)),
@@ -456,7 +465,7 @@ pub fn fateful_tempest() -> CardDefinition {
                     "present",
                     Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::You,
-                        count: Value::ONE,
+                        count: Value::XFromCost,
                         duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
                         pay_any_color: false,
                         max_mana_value: None,
@@ -465,7 +474,7 @@ pub fn fateful_tempest() -> CardDefinition {
                     },
                 ),
             ],
-            tally: VoteTally::PerVote,
+            tally: VoteTally::EachOnceForX,
         },
         ..Default::default()
     }

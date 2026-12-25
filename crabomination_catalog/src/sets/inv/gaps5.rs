@@ -170,7 +170,7 @@ pub fn barrins_spite() -> CardDefinition {
                 std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature }),
                 std::sync::Arc::new(Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::SameControllerAsTargetSlot(0)),
+                    filter: R::Creature.and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ),
             chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
@@ -261,16 +261,17 @@ pub fn chaotic_strike() -> CardDefinition {
     }
 }
 
-/// Crystal Spray — swap a colour word on a permanent and cantrip.
+/// Crystal Spray — swap a color word or a basic land type on a permanent, and
+/// cantrip. (A spell's text can't be aimed at.)
 pub fn crystal_spray() -> CardDefinition {
     instant(
         "Crystal Spray",
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
-            Effect::ReplaceColorWord {
-                what: target_filtered(R::Permanent),
-                duration: Duration::EndOfTurn,
-            },
+            Effect::ChooseMode(vec![
+                Effect::ReplaceColorWord { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
+                Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
+            ]),
             draw(1),
         ]),
     )
@@ -593,7 +594,7 @@ pub fn desperate_research() -> CardDefinition {
         "Desperate Research",
         cost(&[generic(1), b()]),
         Effect::Seq(vec![
-            Effect::NameCard { what: Selector::This, restrict_to: None },
+            Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(std::sync::Arc::new(R::IsBasicLand))) },
             Effect::RevealTopTakeNamedExileRest { count: Value::Const(7) },
         ]),
     )
@@ -921,12 +922,13 @@ pub fn essence_leak() -> CardDefinition {
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Permanent) },
         triggered_abilities: vec![TriggeredAbility {
-            event: upkeep(EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            // The permanent's own ability: its controller's upkeep, its controller pays.
+            event: upkeep(EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
                 what: Selector::attached_to(Selector::This),
-                filter: R::HasColor(Color::Red).or(R::HasColor(Color::Green)),
+                filter: R::HasColor(Color::Red).or(R::HasColor(Color::Green)).and(R::ControlledByActivePlayer),
             }),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::You,
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(Selector::This))),
                 cost: WardCost::ManaCostOfAttached,
                 then: Box::new(Effect::SacrificeSelected {
                     what: Selector::attached_to(Selector::This),

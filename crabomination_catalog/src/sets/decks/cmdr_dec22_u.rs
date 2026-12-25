@@ -470,7 +470,11 @@ pub fn ninjas_kunai() -> CardDefinition {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
                 sac_attachment_cost: true,
-                ..act(cost(&[generic(1)]), deal(target_any(), Value::Const(3)))
+                ..act(cost(&[generic(1)]), Effect::DealDamageFrom {
+                    source: Selector::SacrificedCard,
+                    to: target_any(),
+                    amount: Value::Const(3),
+                })
             }],
             ..Default::default()
         },
@@ -900,7 +904,8 @@ pub fn chainflail_centipede() -> CardDefinition {
         keywords: vec![Keyword::Reconfigure(cost(&[generic(2)]))],
         triggered_abilities: vec![on_attack(pump(Selector::This, 2, 0))],
         equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![on_attack(pump(Selector::This, 2, 0))],
+            triggers_on_equipment: true,
+            triggered_abilities: vec![on_attack(pump(Selector::TriggerSource, 2, 0))],
             ..Default::default()
         }),
         ..creature("Chainflail Centipede", cost(&[generic(2), b()]), vec![], 2, 2)
@@ -1105,11 +1110,10 @@ pub fn healing_grace() -> CardDefinition {
         cost(&[w()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::PreventNextFromChosenSourceToTeam {
-                amount: Value::Const(3),
-                to: target_any(),
-                one_event: false,
-                gain_life_colors: vec![],
+            Effect::PreventNextFromChosenSourceTo {
+                what: target_any(),
+                amount: Some(Value::Const(3)),
+                reflect_color: None,
             },
             gain(3),
         ]),
@@ -1172,7 +1176,7 @@ pub fn malicious_malfunction() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             pump(each(R::Creature), -2, -2),
-            Effect::ExileIfWouldDieThisTurn { what: each(R::Creature) },
+            Effect::ExileDyingCreaturesThisTurn { filter: crate::card::SelectionRequirement::Creature },
         ]),
     )
 }
@@ -1489,7 +1493,7 @@ pub fn invasive_surgery() -> CardDefinition {
         CardType::Instant,
         Effect::If {
             cond: Predicate::DeliriumActive { who: PlayerRef::You },
-            then: Box::new(Effect::CounterSpellExileSameNamed { what: sorcery() }),
+            then: Box::new(Effect::CounterSpellExileSameNamed { what: sorcery(), draw_for_hand: false }),
             else_: Box::new(Effect::CounterSpell { what: sorcery() }),
         },
     )

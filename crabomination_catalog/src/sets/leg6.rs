@@ -407,7 +407,8 @@ pub fn enchantment_alteration() -> CardDefinition {
         effect: Effect::ReattachTargetAura {
             aura: Selector::TargetFiltered {
                 slot: 0,
-                filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+                filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
+                    .and(R::AttachedToMatching(std::sync::Arc::new(R::Creature.or(R::Land)))),
             },
             to: Selector::TargetFiltered { slot: 1, filter: R::Creature.or(R::Land) },
         },
@@ -482,15 +483,14 @@ pub fn ayesha_tanaka() -> CardDefinition {
     }
 }
 
-/// Cocoon — three turns of sleep, then a flying upgrade. The pupa counters
-/// ride the enchanted creature so the untap lock reads them directly.
+/// Cocoon — three turns of sleep, then a flying upgrade.
 pub fn cocoon() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
-            description: "Enchanted creature doesn't untap while it has a pupa counter.",
-            effect: StaticEffect::GrantKeyword {
-                applies_to: host(),
-                keyword: Keyword::DoesntUntapWhileCounter(CounterType::Pupa),
+            description: "Enchanted creature doesn't untap while this has a pupa counter.",
+            effect: StaticEffect::WhileCondition {
+                condition: Predicate::SourceHasCountersAtLeast { counter: CounterType::Pupa, n: 1 },
+                inner: Box::new(StaticEffect::PreventUntap { applies_to: host() }),
             },
         }],
         triggered_abilities: vec![
@@ -499,7 +499,7 @@ pub fn cocoon() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::Tap { what: host() },
                     Effect::AddCounter {
-                        what: host(),
+                        what: Selector::This,
                         kind: CounterType::Pupa,
                         amount: Value::Const(3),
                     },
@@ -508,12 +508,9 @@ pub fn cocoon() -> CardDefinition {
             TriggeredAbility {
                 event: upkeep(EventScope::YourControl),
                 effect: Effect::If {
-                    cond: Predicate::EntityMatches {
-                        what: host(),
-                        filter: R::WithCounterAtLeast(CounterType::Pupa, 1),
-                    },
+                    cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Pupa, n: 1 },
                     then: Box::new(Effect::RemoveCounter {
-                        what: host(),
+                        what: Selector::This,
                         kind: CounterType::Pupa,
                         amount: Value::Const(1),
                     }),
@@ -644,10 +641,14 @@ pub fn johan() -> CardDefinition {
                         keyword: Keyword::CantAttack,
                         duration: Duration::EndOfCombat,
                     },
-                    Effect::GrantKeyword {
-                        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                        keyword: Keyword::Vigilance,
-                        duration: Duration::EndOfCombat,
+                    Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
+                        then: Box::new(Effect::GrantKeyword {
+                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                            keyword: Keyword::Vigilance,
+                            duration: Duration::EndOfCombat,
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             },
@@ -692,7 +693,7 @@ pub fn gabriel_angelfire() -> CardDefinition {
     }
 }
 
-/// Nova Pentacle — hand the next hit to one of their own creatures.
+/// Nova Pentacle — the next hit lands on target creature of an opponent's choice.
 pub fn nova_pentacle() -> CardDefinition {
     artifact(
         "Nova Pentacle",
@@ -700,17 +701,20 @@ pub fn nova_pentacle() -> CardDefinition {
         vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(3)]),
-            effect: Effect::PreventNextDamageFromChosenSource {
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature,
+                chooser: None,
+                theirs: false,
+                untargeted: false,
+                body: Box::new(Effect::PreventNextDamageFromChosenSource {
                 filter: R::Any,
                 reflect: false,
                 to: None,
                 gain_life: false,
-                redirect_to: Some(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: R::Creature.and(R::ControlledByOpponent),
-                }),
+                redirect_to: Some(Selector::Target(0)),
                 whole_turn: false,
                 exile_top_per_prevented: false,
+                }),
             },
             ..Default::default()
         }],
@@ -723,11 +727,12 @@ pub fn puppet_master() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
+                Effect::ClearLastMoved,
                 Effect::Move {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
-                Effect::MayPay {
+                Effect::If { cond: Predicate::SelectorExists(Selector::LastMoved), then: Box::new(Effect::MayPay {
                     description: "Return Puppet Master to your hand".into(),
                     mana_cost: cost(&[u(), u(), u()]),
                     body: Box::new(Effect::Move {
@@ -735,7 +740,7 @@ pub fn puppet_master() -> CardDefinition {
                         to: ZoneDest::Hand(PlayerRef::You),
                     }),
                     else_: None,
-                },
+                }), else_: Box::new(Effect::Noop) },
             ]),
         }],
         ..aura("Puppet Master", cost(&[u(), u(), u()]), R::Creature)
@@ -813,19 +818,27 @@ pub fn falling_star() -> CardDefinition {
     }
 }
 
-/// Remove Enchantments — take yours back, sweep the rest away.
+/// Remove Enchantments — your enchantments, the Auras on your permanents, and
+/// the Auras on the opposing attackers: yours come back, the rest are destroyed.
 pub fn remove_enchantments() -> CardDefinition {
-    let mine = || R::Enchantment.and(R::ControlledByYou);
+    let aura_on = |host| {
+        R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToMatching(std::sync::Arc::new(host)))
+    };
+    let swept = R::Enchantment
+        .and(R::ControlledByYou)
+        .or(aura_on(R::ControlledByYou))
+        .or(aura_on(R::IsAttacking.and(R::ControlledByOpponent)));
+    // "All enchantments you both own and control": one lent to you is destroyed.
     CardDefinition {
         name: "Remove Enchantments",
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::Move {
-                what: Selector::EachPermanent(mine().and(R::OwnedByYou)),
+                what: Selector::EachPermanent(swept.clone().and(R::OwnedByYou)),
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-            Effect::Destroy { what: Selector::EachPermanent(mine()) },
+            Effect::Destroy { what: Selector::EachPermanent(swept) },
         ]),
         ..Default::default()
     }

@@ -417,7 +417,7 @@ pub fn return_from_extinction() -> CardDefinition {
                 to_hand(target_filtered(R::Creature.and(R::InYourGraveyard))),
                 to_hand(Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)),
+                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ]),
         ]),
@@ -619,12 +619,12 @@ pub fn flitting_guerrilla() -> CardDefinition {
                 description: "Exile Flitting Guerrilla to put a creature or battle card on top of your library?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                    Effect::Reflexive {
+                    Effect::If { cond: crate::effect::Predicate::SelectorExists(Selector::ExiledThisResolution { filter: R::Any }), else_: Box::new(Effect::Noop), then: Box::new(Effect::Reflexive {
                         body: Box::new(Effect::Move {
                             what: target_filtered(R::Creature.or(R::HasCardType(CardType::Battle)).and(R::InYourGraveyard)),
                             to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
                         }),
-                    },
+                    }) },
                 ])),
             },
         ]))],
@@ -778,6 +778,10 @@ pub fn wolf_of_devils_breach() -> CardDefinition {
 /// printed two-trigger wording would exile the lands for good.)
 pub fn realm_razer() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
             what: Selector::EachPermanent(R::Land),
             return_to: crate::card::ExileReturnZone::BattlefieldTapped,
@@ -855,7 +859,8 @@ pub fn throne_of_the_grim_captain() -> CardDefinition {
                             what: Selector::SeparatedPile { chosen: true },
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                         },
-                        Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                        Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                     ])),
                     other: Box::new(Effect::Noop),
                 }),
@@ -1008,12 +1013,10 @@ pub fn minion_reflector() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {2} to copy it?".into(),
                 mana_cost: cost(&[generic(2)]),
-                body: Box::new(Effect::CreateTokenCopiesHasteSac {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    source: Selector::TriggerSource,
-                    exile: false,
-                }),
+                body: Box::new(crate::effect::shortcut::token_copy_haste_until_end_step(
+                    Selector::TriggerSource,
+                    false,
+                )),
                 else_: None,
             },
         }],

@@ -202,11 +202,12 @@ pub fn cleansing_meditation() -> CardDefinition {
     sorcery(
         "Cleansing Meditation",
         cost(&[generic(1), w(), w()]),
-        Effect::Seq(vec![
-            Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },
-            Effect::If {
-                cond: threshold(),
-                then: Box::new(Effect::Move {
+        // Threshold is read before anything is destroyed.
+        Effect::If {
+            cond: threshold(),
+            then: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },
+                Effect::Move {
                     // "all cards in YOUR graveyard destroyed this way"
                     what: Selector::DestroyedThisResolution {
                         filter: R::Enchantment.and(R::OwnedByYou),
@@ -215,10 +216,10 @@ pub fn cleansing_meditation() -> CardDefinition {
                         controller: PlayerRef::OwnerOfMoved,
                         tapped: false,
                     },
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+                },
+            ])),
+            else_: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) }),
+        },
     )
 }
 
@@ -798,7 +799,7 @@ pub fn crippling_fatigue() -> CardDefinition {
     }
 }
 
-/// Dwell on the Past — {G}. Shuffle up to four graveyard cards back in.
+/// Dwell on the Past — {G}. Shuffle up to four cards of one graveyard back in.
 pub fn dwell_on_the_past() -> CardDefinition {
     sorcery(
         "Dwell on the Past",
@@ -806,7 +807,7 @@ pub fn dwell_on_the_past() -> CardDefinition {
         Effect::ApplyToTargets {
             max_targets: 4,
             min_targets: 0,
-            filter: R::InGraveyard,
+            filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
             effect: Box::new(Effect::Move {
                 what: Selector::Target(0),
                 to: ZoneDest::Library {
@@ -947,7 +948,7 @@ pub fn gravegouger() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
             max_targets: 2,
             min_targets: 0,
-            filter: R::InGraveyard,
+            filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
             effect: Box::new(Effect::ExileUntilSourceLeaves {
                 what: Selector::Target(0),
                 return_to: crate::card::ExileReturnZone::Graveyard,
@@ -968,7 +969,7 @@ pub fn grotesque_hybrid() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-            effect: Effect::DestroyNoRegen { what: Selector::TriggerSource },
+            effect: Effect::DestroyNoRegen { what: Selector::Target(0) },
         }],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::Any, 1)),

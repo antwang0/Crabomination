@@ -852,17 +852,8 @@ pub fn molten_hydra() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::Seq(vec![
-                    Effect::DealDamage {
-                        to: target_any(),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                    Effect::RemoveCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    },
-                ]),
+                remove_all_counters_cost: Some(CounterType::PlusOnePlusOne),
+                effect: Effect::DealDamage { to: target_any(), amount: Value::CountersRemovedAsCost },
                 ..Default::default()
             },
         ],
@@ -1435,11 +1426,11 @@ pub fn viashino_heretic() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy { what: target_filtered(R::Artifact) },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
-                Effect::Destroy { what: target_filtered(R::Artifact) },
             ]),
             ..Default::default()
         }],
@@ -1486,13 +1477,9 @@ pub fn tinker() -> CardDefinition {
 /// Viashino Bey — {2}{R}{R} 4/3. Its attack drags the rest of your team in.
 pub fn viashino_bey() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
-            },
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "If this creature attacks, all creatures you control attack if able.",
+            effect: crate::effect::StaticEffect::SideAttacksIfThisAttacks,
         }],
         ..creature("Viashino Bey", cost(&[generic(2), r(), r()]), vec![CreatureType::Lizard], 4, 3)
     }
@@ -1520,9 +1507,12 @@ pub fn pyromancy() -> CardDefinition {
 /// Auras.
 pub fn treefolk_mystic() -> CardDefinition {
     let strip = Effect::Destroy {
-        what: Selector::AttachedToMe(std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(
+        what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(
             Selector::This,
-        )))),
+        ))))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
     };
     CardDefinition {
         triggered_abilities: vec![
@@ -1613,7 +1603,7 @@ fn opal(
             event: {
                 let still_an_enchantment = Predicate::EntityMatches {
                     what: Selector::This,
-                    filter: R::Enchantment.and(R::Noncreature),
+                    filter: R::Enchantment,
                 };
                 let combined = match event.filter.clone() {
                     Some(f) => Predicate::All(vec![f, still_an_enchantment]),
@@ -1621,13 +1611,12 @@ fn opal(
                 };
                 event.with_filter(combined)
             },
-            effect: Effect::BecomeCreature {
+            effect: Effect::BecomeCreatureLosingTypes {
                 what: Selector::This,
                 power: Value::Const(p),
                 toughness: Value::Const(t),
                 creature_types: types,
                 keywords,
-                duration: Duration::Permanent,
             },
         }],
         ..enchantment(name, c)
@@ -1650,16 +1639,23 @@ pub fn no_mercy() -> CardDefinition {
 
 /// Opal Avenger — {2}{W}. At 10 or less life it wakes up as a 3/5 Soldier.
 pub fn opal_avenger() -> CardDefinition {
-    opal(
-        "Opal Avenger",
-        cost(&[generic(2), w()]),
-        EventSpec::new(EventKind::LifeLost, EventScope::YourControl)
-            .with_filter(Predicate::PlayerLifeAtMost { who: PlayerRef::You, life: 10 }),
-        vec![CreatureType::Soldier],
-        3,
-        5,
-        vec![],
-    )
+    CardDefinition {
+        // CR 603.8 — a state trigger: cast at 10 or less, it wakes at once.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::All(vec![
+                Predicate::PlayerLifeAtMost { who: PlayerRef::You, life: 10 },
+                Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
+            ]),
+            effect: Effect::BecomeCreatureLosingTypes {
+                what: Selector::This,
+                power: Value::Const(3),
+                toughness: Value::Const(5),
+                creature_types: vec![CreatureType::Soldier],
+                keywords: vec![],
+            },
+        }),
+        ..enchantment("Opal Avenger", cost(&[generic(2), w()]))
+    }
 }
 
 /// Opal Champion — {2}{W}. An opponent's creature spell wakes it up as a 3/3
@@ -1702,7 +1698,11 @@ pub fn lurking_skirge() -> CardDefinition {
     opal(
         "Lurking Skirge",
         cost(&[generic(1), b()]),
-        EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+        // "An opponent's graveyard": its owner's, whoever controlled it.
+        EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+            what: Selector::TriggerSource,
+            filter: R::OwnedByYou.negate(),
+        }),
         vec![CreatureType::Phyrexian, CreatureType::Imp],
         3,
         2,

@@ -162,10 +162,10 @@ pub fn case_the_joint() -> CardDefinition {
             // scry/surveil/look arm resolves `who` singularly, so a bare
             // `LookAtTop { who: EachPlayer }` peeked at the first living
             // seat's library only.
-            Effect::EachPlayerDoes {
-                who: PlayerRef::EachPlayer,
+            Effect::ForEach {
+                selector: Selector::Player(PlayerRef::EachPlayer),
                 body: Box::new(Effect::LookAtTop {
-                    who: PlayerRef::You,
+                    who: PlayerRef::Triggerer,
                     amount: Value::ONE,
                 }),
             },
@@ -182,14 +182,14 @@ pub fn buy_your_silence() -> CardDefinition {
         cost: cost(&[generic(4), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(R::Nonland),
+                to: ZoneDest::Exile,
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
-            },
-            Effect::Move {
-                what: target_filtered(R::Nonland),
-                to: ZoneDest::Exile,
             },
         ]),
         ..Default::default()

@@ -418,10 +418,10 @@ pub fn maulfist_revolutionary() -> CardDefinition {
 /// strike until end of turn.
 pub fn bull_rush_bruiser() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(filtered(
             this_event(EventKind::Attacks, grant_eot(Selector::This, Keyword::FirstStrike)),
             control(kind(CreatureType::Warrior).and(R::OtherThanSource)),
-        )],
+        ))],
         ..creature(
             "Bull-Rush Bruiser",
             cost(&[generic(3), r()]),
@@ -1779,7 +1779,10 @@ pub fn aleshas_vanguard() -> CardDefinition {
 pub fn arashin_war_beast() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource).once_per_batch(),
+            event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource).once_per_batch().with_filter(
+                // "Blocking creatures": only while it is the attacker.
+                Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
+            ),
             effect: Effect::Manifest {
                 who: PlayerRef::You,
                 amount: Value::ONE,

@@ -813,10 +813,7 @@ pub fn hammer_mage() -> CardDefinition {
             mana_cost: cost(&[x(), r()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::DestroyEachMatchingWithManaValue {
-                filter: R::Artifact,
-                value: Value::XFromCost,
-            },
+            effect: Effect::Destroy { what: Selector::EachPermanent(R::Artifact.and(R::ManaValueAtMostXFromCost)) },
             ..Default::default()
         }],
         ..creature(
@@ -1225,7 +1222,7 @@ pub fn larceny() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl),
             effect: Effect::Discard {
-                who: Selector::Player(PlayerRef::DefendingPlayer),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
                 random: false,
             },
@@ -1620,11 +1617,11 @@ pub fn last_breath() -> CardDefinition {
         "Last Breath",
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::Creature.and(R::PowerAtMost(2))) },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target()))),
                 amount: Value::Const(4),
             },
-            Effect::Exile { what: target_filtered(R::Creature.and(R::PowerAtMost(2))) },
         ]),
     )
 }
@@ -1661,7 +1658,9 @@ pub fn forced_march() -> CardDefinition {
     sorcery(
         "Forced March",
         cost(&[x(), b(), b(), b()]),
-        Effect::DestroyEachCreatureWithManaValue { value: Value::XFromCost },
+        Effect::Destroy {
+            what: crate::effect::Selector::EachPermanent(R::Creature.and(R::ManaValueAtMostXFromCost)),
+        },
     )
 }
 

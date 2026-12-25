@@ -1435,7 +1435,6 @@ pub fn druid_class() -> CardDefinition {
         effect: Effect::AdvanceClassLevel,
         ..Default::default()
     };
-    let extra_land = || Effect::GrantExtraLandPlay { who: PlayerRef::You, count: Value::ONE };
     CardDefinition {
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Class],
@@ -1443,16 +1442,6 @@ pub fn druid_class() -> CardDefinition {
         },
         triggered_abilities: vec![
             landfall(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::ClassLevelReached, EventScope::SelfSource)
-                    .with_filter(Predicate::SourceClassLevelIs(2)),
-                effect: extra_land(),
-            },
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl)
-                    .with_filter(Predicate::SourceClassLevelAtLeast(2)),
-                effect: extra_land(),
-            },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::ClassLevelReached, EventScope::SelfSource)
                     .with_filter(Predicate::SourceClassLevelIs(3)),
@@ -1476,6 +1465,10 @@ pub fn druid_class() -> CardDefinition {
                 ]),
             },
         ],
+        static_abilities: vec![StaticAbility {
+            description: "Level 2: you may play an additional land on each of your turns.",
+            effect: StaticEffect::WhileClassLevelAtLeast { n: 2, inner: Box::new(StaticEffect::ExtraLandPerTurn) },
+        }],
         activated_abilities: vec![
             level_up(cost(&[generic(2), g()]), 1),
             level_up(cost(&[generic(4), g()]), 2),

@@ -4108,7 +4108,12 @@ pub fn blade_splicer() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(crabomination_base::tokens::golem_3_3_token()),
+                definition: std::sync::Arc::new({
+                    let mut t = crabomination_base::tokens::golem_3_3_token();
+                    t.name = "Phyrexian Golem".into();
+                    t.subtypes.creature_types.insert(0, CreatureType::Phyrexian);
+                    t
+                }),
             },
         }],
         static_abilities: vec![StaticAbility {
@@ -4346,7 +4351,7 @@ pub fn phyrexian_obliterator() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
                 count: Value::TriggerEventAmount,
@@ -8528,6 +8533,10 @@ pub fn mesmeric_fiend() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::ExileChosenUntilSourceLeaves {

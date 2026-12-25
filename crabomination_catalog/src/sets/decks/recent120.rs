@@ -27,7 +27,7 @@ pub fn crypt_feaster() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::ThresholdActive {
                     who: PlayerRef::You,
@@ -39,7 +39,7 @@ pub fn crypt_feaster() -> CardDefinition {
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -210,7 +210,10 @@ pub fn cat_collector() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl)
-                    .with_filter(Predicate::IsTurnOf(PlayerRef::You))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::IsTurnOf(PlayerRef::You),
+                        Predicate::FirstLifeGainThisTurn { who: PlayerRef::You },
+                    ]))
                     .once_per_turn(),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
@@ -308,7 +311,7 @@ pub fn divine_resilience() -> CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::Sum(vec![
                 Value::ONE,
-                Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(7))),
+                Value::Times(std::sync::Arc::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), std::sync::Arc::new(Value::Const(19))),
             ]),
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,

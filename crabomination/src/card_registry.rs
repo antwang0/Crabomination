@@ -159,7 +159,7 @@ fn name_index() -> &'static HashMap<&'static str, CardFactory> {
 
 /// The catalog factory that produces the card named `name` (a whole name,
 /// or one half of a `//` name).
-pub(crate) fn factory_by_name(name: &str) -> Option<CardFactory> {
+pub fn factory_by_name(name: &str) -> Option<CardFactory> {
     name_index().get(name).copied()
 }
 

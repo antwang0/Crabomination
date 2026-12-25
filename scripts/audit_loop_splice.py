@@ -79,6 +79,7 @@ LITERAL = re.compile(r"^&Effect::([A-Za-z0-9_]+)")
 # belong here.
 NEVER_ASKS = {
     "AddCounter",
+    "AddKeywordCounter",
     "AddManaAtNextMainPhase",
     "CounterSpell",
     "CreateToken",
@@ -103,6 +104,8 @@ NEVER_ASKS = {
 # when there is none. `argument` is the run call's first argument,
 # whitespace-collapsed.
 ALLOW = {
+    ("gain_random_missing_color", "&paint"):
+        "a fixed BecomeColor over one named object; none asks",
     # ── The split-out effect modules (read 2026-12-22) ────────────────────
     ("assimilate_ids", "&Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::Permanent }"):
         "fixed characteristic changes on one permanent; none asks",

@@ -102,6 +102,7 @@ pub fn old_growth_troll() -> CardDefinition {
         },
     };
     let aura = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Old-Growth Troll",
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
@@ -132,9 +133,11 @@ pub fn old_growth_troll() -> CardDefinition {
         back_face: Some(Box::new(aura)),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::ReturnSelfTransformedAttachedTo {
-                host: Selector::take(Selector::EachPermanent(forest_you_control()), Value::ONE),
-            },
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(forest_you_control()),
+                PlayerRef::You,
+                Effect::ReturnSelfTransformedAttachedTo { host: Selector::SeparatedPile { chosen: true } },
+            ),
         }],
         ..creature("Old-Growth Troll", cost(&[g(), g(), g()]), vec![CreatureType::Troll, CreatureType::Warrior], 4, 4)
     }

@@ -236,7 +236,7 @@ pub fn forbid() -> CardDefinition {
         cost: cost(&[generic(1), u(), u()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(AdditionalCastCost::Discard { filter: None, count: 2 }),
+        buyback_additional_cost: vec![AdditionalCastCost::Discard { filter: None, count: 2 }],
         effect: Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
         ..Default::default()
     }
@@ -249,10 +249,10 @@ pub fn pegasus_stampede() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(AdditionalCastCost::SacrificePermanent {
+        buyback_additional_cost: vec![AdditionalCastCost::SacrificePermanent {
             filter: R::Land,
             count: 1,
-        }),
+        }],
         effect: Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::ONE,
@@ -260,6 +260,7 @@ pub fn pegasus_stampede() -> CardDefinition {
                 name: "Pegasus".to_string(),
                 power: 1,
                 toughness: 1,
+                card_types: vec![CardType::Creature],
                 colors: vec![Color::White],
                 subtypes: Subtypes {
                     creature_types: vec![CreatureType::Pegasus],
@@ -280,10 +281,10 @@ pub fn reaping_the_rewards() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(AdditionalCastCost::SacrificePermanent {
+        buyback_additional_cost: vec![AdditionalCastCost::SacrificePermanent {
             filter: R::Land,
             count: 1,
-        }),
+        }],
         effect: gain_life(2),
         ..Default::default()
     }
@@ -855,6 +856,7 @@ pub fn keeper_of_the_beasts() -> CardDefinition {
             count: Value::ONE,
             definition: std::sync::Arc::new(TokenDefinition {
                 name: "Beast".to_string(),
+                card_types: vec![CardType::Creature],
                 power: 2,
                 toughness: 2,
                 colors: vec![Color::Green],

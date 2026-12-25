@@ -33,7 +33,6 @@ REVIEWED = {
     ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Territorial Kavu", "triggered"): G,
-    ("Power Pack", "triggered"): G + " (chosen at random)",
     ("Atris, Oracle of Half-Truths", "triggered"): "C: the pile-splitting opponent",
     ("Magus of the Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Necrotic Plague", "triggered"): "C: the dying creature's controller picks the host",
@@ -43,7 +42,6 @@ REVIEWED = {
     ("Witch Hunt", "triggered"): "target opponent chosen at random: RandomOpponent",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
-    ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     ("Divergent Equation", "spell"): G,
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",

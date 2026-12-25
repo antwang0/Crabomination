@@ -250,6 +250,16 @@ pub fn named(g: &GameState, name: &str) -> usize {
     g.battlefield.iter().filter(|c| c.definition.name == name).count()
 }
 
+/// `check` holds for one of a few streams: a random creature may well not
+/// outlive its own entry.
+pub fn some_stream(check: impl Fn(&mut GameState) -> bool) {
+    assert!((0..12).any(|seed| {
+        let mut g = pod(2);
+        g.rng.reseed(seed);
+        check(&mut g)
+    }));
+}
+
 /// `def` as the top card of `seat`'s library.
 pub fn on_top(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
     let id = g.add_card_to_library(seat, def);

@@ -263,7 +263,8 @@ pub fn raph_mikey_troublemakers() -> CardDefinition {
                 life_per_revealed: 0,
                 miss_dest: crate::effect::RevealMissDest::BottomRandom,
             },
-            Effect::JoinCombatAttacking { what: Selector::LastMoved },
+            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
         ]))],
         ..legend(
             "Raph & Mikey, Troublemakers",
@@ -954,6 +955,7 @@ pub fn ashling_rekindled() -> CardDefinition {
         else_: None,
     };
     let rimebound = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Ashling, Rimebound",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],

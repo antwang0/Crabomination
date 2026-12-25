@@ -296,11 +296,11 @@ pub fn minion_missile() -> CardDefinition {
             cost(&[generic(1), b()]),
             CardType::Sorcery,
             Effect::Seq(vec![
+                Effect::Destroy { what: target_filtered(R::Creature) },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
                 },
-                Effect::Destroy { what: target_filtered(R::Creature) },
             ]),
         )
     }

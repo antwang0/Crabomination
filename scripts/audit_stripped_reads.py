@@ -28,6 +28,7 @@ SCAN = "a presence gate or mask, over-approximate on purpose"
 CARD = "asks a card that isn't on the battlefield, or one definition"
 LAYER4 = "a type or control change starts before layer 6 (CR 613.6)"
 REVIEWED = {
+    "note_covercast": CARD,
     "attack_static_scan": SCAN,
     "carries_cost_static": SCAN,
     "cast_cost_scan": SCAN,
@@ -36,6 +37,7 @@ REVIEWED = {
     "mint_reads_co_arrivals": SCAN,
     "prevent_static_scan": SCAN,
     "goaders": SCAN,  # `board_goads` asks
+    "stopped_by": SCAN,  # a dry run without them does
     "entry_cost": CARD,
     "has_entry_cost": CARD,
     "off_battlefield_pt": CARD,

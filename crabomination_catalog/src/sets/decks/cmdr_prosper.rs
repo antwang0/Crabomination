@@ -90,7 +90,10 @@ pub fn prosper_tome_bound() -> CardDefinition {
             // onto the battlefield).
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    Predicate::All(vec![
+                        crate::effect::shortcut::land_was_played(),
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                    ]),
                 ),
                 effect: mint_treasures(1),
             },
@@ -204,15 +207,21 @@ pub fn danse_macabre() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::SacrificeAndRemember { who: PlayerRef::You, filter: fodder() },
-            Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), count: Value::ONE, filter: fodder() },
-            Effect::RollDie {
-                sides: 20,
-                count: Value::ONE,
-                modifier: Value::SacrificedToughness,
-                reroll_at_most: 0,
-                ignore_lowest: 0,
-                results: vec![(1, 14, back(1, false)), (15, u8::MAX, back(2, true))],
-                on_doubles: None,
+            // Your creature's toughness, read before the opponents' go.
+            Effect::WithX {
+                x: Value::SacrificedToughness,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), count: Value::ONE, filter: fodder() },
+                    Effect::RollDie {
+                        sides: 20,
+                        count: Value::ONE,
+                        modifier: Value::XFromCost,
+                        reroll_at_most: 0,
+                        ignore_lowest: 0,
+                        results: vec![(1, 14, back(1, false)), (15, u8::MAX, back(2, true))],
+                        on_doubles: None,
+                    },
+                ])),
             },
         ]),
     )

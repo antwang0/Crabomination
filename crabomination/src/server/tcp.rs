@@ -22,7 +22,7 @@ use socket2::{SockRef, TcpKeepalive};
 
 use crate::net::{ClientMsg, ServerMsg};
 
-use super::wire::{self, ClientStream, Compressor, Link, Received, MAX_PAYLOAD, PING_EVERY, SILENCE_LIMIT};
+use super::wire::{self, ClientStream, Compressor, Link, Received, MAX_CLIENT_PAYLOAD, MAX_PAYLOAD, PING_EVERY, SILENCE_LIMIT};
 use super::{ClientChannel, SeatChannel};
 
 /// How many outbound messages may queue for one connection before the
@@ -32,6 +32,17 @@ use super::{ClientChannel, SeatChannel};
 /// a wedged socket piles up distinct `Events`. Bounds per-seat memory to
 /// O(cap) however long a write blocks.
 const MAX_PENDING_OUT: usize = 256;
+
+/// How many messages with nothing to shed among them may queue before the
+/// peer is given up on: it keeps asking and never reads an answer.
+const MAX_UNREAD: usize = 16 * MAX_PENDING_OUT;
+
+/// How many of a client's messages may wait to be handled. Past it the socket
+/// isn't read, which slows the sender down instead of filling our memory.
+pub(super) const MAX_PENDING_IN: usize = 256;
+
+/// How long a peer has to close its end after we ended ours.
+const LINGER: Duration = Duration::from_secs(2);
 
 /// TCP keepalive parameters: the OS reports a peer that stops responding
 /// (killed, crashed, NAT eviction, cable pulled) dead after roughly
@@ -60,7 +71,7 @@ fn keepalive_idle_from_env() -> Duration {
 /// `with_*` fields are silently unsupported on some platforms, so we apply
 /// them through `socket2` which handles that portably. The idle time is
 /// env-tunable via `CRAB_KEEPALIVE_IDLE_SECS`.
-fn enable_keepalive(stream: &TcpStream) -> io::Result<()> {
+pub(super) fn enable_keepalive(stream: &TcpStream) -> io::Result<()> {
     let ka = TcpKeepalive::new()
         .with_time(keepalive_idle_from_env())
         .with_interval(KEEPALIVE_INTERVAL)
@@ -68,12 +79,12 @@ fn enable_keepalive(stream: &TcpStream) -> io::Result<()> {
     SockRef::from(stream).set_tcp_keepalive(&ka)
 }
 
-/// Read one length-prefixed payload.
-fn read_payload(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
+/// Read one length-prefixed payload of at most `max` bytes.
+fn read_payload(stream: &mut TcpStream, max: usize) -> io::Result<Vec<u8>> {
     let mut len_buf = [0u8; 4];
     stream.read_exact(&mut len_buf)?;
     let len = u32::from_be_bytes(len_buf) as usize;
-    if len > MAX_PAYLOAD {
+    if len > max {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "frame too large"));
     }
     let mut payload = vec![0u8; len];
@@ -92,7 +103,7 @@ fn write_payload(stream: &mut TcpStream, payload: &[u8]) -> io::Result<()> {
 
 /// Read one length-prefixed JSON frame and decode it as `T`.
 pub fn read_frame<T: for<'de> Deserialize<'de>>(stream: &mut TcpStream) -> io::Result<T> {
-    let payload = read_payload(stream)?;
+    let payload = read_payload(stream, MAX_PAYLOAD)?;
     serde_json::from_slice(&payload).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
@@ -331,6 +342,12 @@ impl<T: Outboxable> Outbox<T> {
                 Some(idx) => {
                     g.queue.remove(idx);
                 }
+                None if g.queue.len() > MAX_UNREAD => {
+                    g.queue.clear();
+                    g.closed = true;
+                    self.cv.notify_all();
+                    return false;
+                }
                 None => break,
             }
         }
@@ -396,11 +413,15 @@ impl<T: Outboxable> Outbox<T> {
 /// let `out_rx` grow without bound: the coalescer keeps draining + coalescing
 /// into the capped outbox while the writer is parked in a write. The writer
 /// also keeps the heartbeat, on `beat`'s clock.
+///
+/// `linger`: how long after the last message the peer may go on sending
+/// before the whole connection is closed; `None` for as long as it likes.
 fn spawn_coalescing_writer<T>(
     write_stream: TcpStream,
     out_rx: mpsc::Receiver<T>,
     link: Arc<Link>,
     mut beat: Heartbeat,
+    linger: Option<Duration>,
 ) -> Arc<Outbox<T>>
 where
     T: Outboxable + Serialize + Send + 'static,
@@ -459,6 +480,12 @@ where
         // nothing: say so to the peer, or it waits on a connection nobody
         // serves.
         let _ = s.shutdown(if drained { Shutdown::Write } else { Shutdown::Both });
+        // A peer that doesn't close its end in turn would keep the socket and
+        // our reader thread for as long as it liked.
+        if drained && let Some(linger) = linger {
+            thread::sleep(linger);
+            let _ = s.shutdown(Shutdown::Both);
+        }
     });
     outbox
 }
@@ -488,18 +515,18 @@ fn tcp_seat_with(stream: TcpStream, link: Arc<Link>, beat: Heartbeat) -> io::Res
     let read_stream = stream.try_clone()?;
     let write_stream = stream;
 
-    let (in_tx, in_rx) = mpsc::channel::<ClientMsg>();
+    let (in_tx, in_rx) = mpsc::sync_channel::<ClientMsg>(MAX_PENDING_IN);
     let (out_tx, out_rx) = mpsc::channel::<ServerMsg>();
 
     // Writer: out_rx → ServerMsg → bounded coalescing outbox → socket.
-    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat);
+    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat, Some(LINGER));
 
     // Reader: socket → ClientMsg → in_tx
     let reader_link = Arc::clone(&link);
     thread::spawn(move || {
         let mut s = read_stream;
         let mut unreadable = 0;
-        while let Ok(payload) = read_payload(&mut s) {
+        while let Ok(payload) = read_payload(&mut s, MAX_CLIENT_PAYLOAD) {
             reader_link.heard();
             let msg = serde_json::from_slice::<ClientMsg>(&payload);
             if !receive_client_msg(msg, &reader_link, &outbox, &in_tx, &mut unreadable) {
@@ -532,7 +559,7 @@ pub(super) fn receive_client_msg(
     msg: serde_json::Result<ClientMsg>,
     link: &Link,
     outbox: &Outbox<ServerMsg>,
-    in_tx: &mpsc::Sender<ClientMsg>,
+    in_tx: &mpsc::SyncSender<ClientMsg>,
     unreadable: &mut u32,
 ) -> bool {
     match msg {
@@ -584,13 +611,13 @@ fn tcp_client_with(stream: TcpStream, link: Arc<Link>, beat: Heartbeat) -> io::R
     let _ = out_tx.send(wire::hello());
 
     // Writer: out_rx → ClientMsg → bounded coalescing outbox → socket.
-    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat);
+    let outbox = spawn_coalescing_writer(write_stream, out_rx, Arc::clone(&link), beat, None);
 
     // Reader: socket → ServerMsg → in_tx
     thread::spawn(move || {
         let mut s = read_stream;
         let mut stream = ClientStream::default();
-        while let Ok(payload) = read_payload(&mut s) {
+        while let Ok(payload) = read_payload(&mut s, MAX_PAYLOAD) {
             link.heard();
             let (msg, last) = match stream.receive(&payload) {
                 Received::Ping(id) => {
@@ -984,7 +1011,7 @@ mod tests {
         write_frame(&mut near, &wire::hello()).unwrap();
         let mut stream = ClientStream::default();
         let mut next = |plain: bool| loop {
-            let payload = read_payload(&mut near).expect("payload");
+            let payload = read_payload(&mut near, MAX_PAYLOAD).expect("payload");
             assert_eq!(serde_json::from_slice::<ServerMsg>(&payload).is_ok(), plain);
             match stream.receive(&payload) {
                 Received::Ping(_) => {}
@@ -1005,6 +1032,35 @@ mod tests {
     /// A build from before the handshake says nothing about itself: it gets
     /// plain JSON, none of the messages it can't read, and is not expected to
     /// answer pings.
+    /// Dropping a seat closes the connection even if the peer keeps its end
+    /// open, and frees the reader thread that held it.
+    #[test]
+    fn a_dropped_seat_lets_go_of_a_peer_that_stays() {
+        let (near, mut far) = stream_pair();
+        drop(super::tcp_seat(near).expect("seat"));
+        let until = Instant::now() + super::LINGER + Duration::from_secs(5);
+        // Writing fails once the server's end is closed, not just half of it.
+        while write_frame(&mut far, &ClientMsg::Pong { id: 1 }).is_ok() {
+            assert!(Instant::now() < until, "still connected");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// A flood nobody handles stops being read once the queue is full.
+    #[test]
+    fn a_flood_backs_up_to_the_sender() {
+        use std::io::Write;
+        let (near, mut far) = stream_pair();
+        let seat = super::tcp_seat(near).expect("seat");
+        far.set_write_timeout(Some(Duration::from_millis(500))).unwrap();
+        let msg = serde_json::to_vec(&ClientMsg::Chat { text: "x".repeat(100_000) }).unwrap();
+        let mut frame = (msg.len() as u32).to_be_bytes().to_vec();
+        frame.extend(msg);
+        let sent = (0..2_000).take_while(|_| far.write_all(&frame).is_ok()).count();
+        assert!(sent < 2_000, "all 200 MB went in");
+        assert!(seat.rx.try_iter().count() >= super::MAX_PENDING_IN);
+    }
+
     #[test]
     fn a_client_that_never_says_hello_is_served_as_before() {
         let (far, mut near) = stream_pair();
@@ -1089,7 +1145,7 @@ mod tests {
         write_frame(&mut near, &ClientMsg::ListLobbies).unwrap();
         let got: ServerMsg = read_frame(&mut near).expect("the answer arrives");
         assert!(matches!(got, ServerMsg::Welcome { .. }), "{got:?}");
-        assert!(read_payload(&mut near).is_err(), "then the end");
+        assert!(read_payload(&mut near, MAX_PAYLOAD).is_err(), "then the end");
         assert!(disconnected(&seat.rx, Duration::from_secs(3)));
     }
 

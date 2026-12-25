@@ -659,21 +659,9 @@ pub fn phyrexian_scuta() -> CardDefinition {
 /// Mogg Jailer — {1}{R} 2/2 that small untapped blockers keep at home.
 pub fn mogg_jailer() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![StaticAbility {
-            description: "Mogg Jailer can't attack if defending player controls an untapped \
-                          creature with power 2 or less.",
-            effect: StaticEffect::PumpSelfIf {
-                condition: Predicate::SelectorExists(Selector::EachPermanent(
-                    R::Creature
-                        .and(R::ControlledByOpponent)
-                        .and(R::Untapped)
-                        .and(R::PowerAtMost(2)),
-                )),
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::CantAttack],
-            },
-        }],
+        keywords: vec![Keyword::CantAttackIfDefenderControls(std::sync::Arc::new(
+            R::Creature.and(R::Untapped).and(R::PowerAtMost(2)),
+        ))],
         ..creature("Mogg Jailer", cost(&[generic(1), r()]), vec![CreatureType::Goblin], 2, 2)
     }
 }
@@ -1653,10 +1641,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         toughness: Value::ONE,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::CreateToken {
-                        who: PlayerRef::Target(0),
-                        count: Value::ONE,
-                        definition: std::sync::Arc::new(hippo),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::CreateToken {
+                            who: PlayerRef::Target(0),
+                            count: Value::ONE,
+                            definition: std::sync::Arc::new(hippo),
+                        }),
                     },
                 ]),
                 ..Default::default()
@@ -1689,10 +1680,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         keyword: Keyword::Flying,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::MayDoBy {
-                        who: PlayerRef::Target(0),
-                        description: "Draw a card?".into(),
-                        body: Box::new(draw(1)),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::MayDoBy {
+                            who: PlayerRef::Target(0),
+                            description: "Draw a card?".into(),
+                            body: Box::new(draw(1)),
+                        }),
                     },
                 ]),
                 ..Default::default()
@@ -1737,14 +1731,13 @@ pub fn keldon_twilight() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                .with_filter(Predicate::Not(Box::new(Predicate::AttackedWithCountAtLeast {
+                .with_filter(Predicate::Not(Box::new(Predicate::PlayerAttackedThisTurn {
                     who: PlayerRef::ActivePlayer,
-                    at_least: 1,
                 }))),
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::ActivePlayer),
                 count: Value::ONE,
-                filter: R::Creature,
+                filter: R::Creature.and(R::ControlledSinceYourTurnBegan),
             },
         }],
         ..enchantment("Keldon Twilight", cost(&[generic(1), b(), r()]))

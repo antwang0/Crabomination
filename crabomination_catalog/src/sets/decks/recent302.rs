@@ -255,7 +255,7 @@ pub fn slaughterhouse_bouncer() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
                 Predicate::HellbentActive {
                     who: PlayerRef::You,
@@ -267,7 +267,7 @@ pub fn slaughterhouse_bouncer() -> CardDefinition {
                 toughness: Value::Const(-3),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..Default::default()
     }
 }

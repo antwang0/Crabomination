@@ -255,6 +255,10 @@ pub fn inevitable_defeat() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::CantBeCountered],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Nonland),
+                to: ZoneDest::Exile,
+            },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
@@ -262,10 +266,6 @@ pub fn inevitable_defeat() -> CardDefinition {
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(3),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Nonland),
-                to: ZoneDest::Exile,
             },
         ]),
         ..Default::default()
@@ -727,6 +727,10 @@ pub fn severance_priest() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![etb(Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenUntilSourceLeaves {
             from: target_filtered(SelectionRequirement::OpponentPlayer),
             count: Value::Const(1),
@@ -2439,7 +2443,7 @@ pub fn arashin_sunshield() -> CardDefinition {
 }
 
 /// Desperate Measures — {B} Instant. Target creature gets +1/-1 until end of
-/// turn. When it dies this turn, draw two cards.
+/// turn. When it dies under your control this turn, draw two cards.
 pub fn desperate_measures() -> CardDefinition {
     CardDefinition {
         name: "Desperate Measures",
@@ -2453,7 +2457,7 @@ pub fn desperate_measures() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::WhenTargetDiesThisTurn {
-                filter: None,
+                filter: Some(SelectionRequirement::ControlledByYou),
                 body: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::Const(2),
@@ -3154,9 +3158,7 @@ pub fn formation_breaker() -> CardDefinition {
                     sel: Selector::EachPermanent(
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::WithCounter(
-                                CounterType::PlusOnePlusOne,
-                            )),
+                            .and(SelectionRequirement::WithAnyCounter),
                     ),
                     n: Value::Const(1),
                 },
@@ -3322,13 +3324,7 @@ pub fn narsets_rebuke() -> CardDefinition {
         cost: cost(&[generic(4), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            // Stamp the finality counter before the damage so a lethal hit
-            // exiles instead of going to the graveyard.
-            Effect::AddCounter {
-                what: target_filtered(SelectionRequirement::Creature),
-                kind: CounterType::Finality,
-                amount: Value::Const(1),
-            },
+            Effect::ExileIfWouldDieThisTurn { what: target_filtered(SelectionRequirement::Creature) },
             Effect::DealDamage {
                 to: Selector::Target(0),
                 amount: Value::Const(5),

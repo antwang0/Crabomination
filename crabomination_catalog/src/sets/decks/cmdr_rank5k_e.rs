@@ -280,7 +280,7 @@ pub fn quinjet_technician() -> CardDefinition {
 pub fn eomer_of_the_riddermark() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
                 Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::HasGreatestPowerAmongAllCreatures)),
             )),
@@ -296,7 +296,7 @@ pub fn eomer_of_the_riddermark() -> CardDefinition {
                 },
                 ..Default::default()
             }),
-        }],
+        })],
         ..legend(
             "Éomer of the Riddermark",
             cost(&[generic(4), r()]),

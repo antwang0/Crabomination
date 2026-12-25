@@ -764,7 +764,7 @@ pub fn diregraf_scavenger() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Seq(vec![
             Effect::Exile {
                 what: Selector::TargetFiltered {
                     slot: 0,
@@ -788,7 +788,7 @@ pub fn diregraf_scavenger() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        ]))],
+        ])))],
         ..Default::default()
     }
 }
@@ -2288,6 +2288,7 @@ pub fn olivia_crimson_bride() -> CardDefinition {
 pub fn covetous_castaway() -> CardDefinition {
     use crate::effect::shortcut::on_dies;
     let castigator = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue],
         name: "Ghostly Castigator",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2474,13 +2475,6 @@ pub fn slogurk_the_overslime() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(
-                    EventKind::CreatureLeavesBattlefieldNotDying,
-                    EventScope::SelfSource,
-                ),
-                effect: return_lands.clone(),
-            },
-            TriggeredAbility {
-                event: EventSpec::new(
                     EventKind::PermanentLeavesBattlefield,
                     EventScope::SelfSource,
                 ),
@@ -2589,6 +2583,7 @@ pub fn reckless_stormseeker() -> CardDefinition {
         }
     };
     let slasher = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Storm-Charged Slasher",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -2643,6 +2638,7 @@ pub fn tovolars_huntmaster() -> CardDefinition {
         definition: std::sync::Arc::new(wolf()),
     };
     let packleader = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green],
         name: "Tovolar's Packleader",
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -3466,7 +3462,7 @@ pub fn persistent_marshstalker() -> CardDefinition {
                 per_toughness: 0,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::FromYourGraveyard).with_filter(
                 Predicate::All(vec![
                     Predicate::AttackedWithCreatureMatching {
@@ -3495,7 +3491,7 @@ pub fn persistent_marshstalker() -> CardDefinition {
                 ])),
                 else_: None,
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5116,8 +5112,7 @@ pub fn hopeful_vigil() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()
@@ -5157,8 +5152,7 @@ pub fn hopeless_nightmare() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
-            sac_cost: true,
-            effect: Effect::Noop,
+            effect: Effect::SacrificeSource,
             ..Default::default()
         }],
         ..Default::default()
@@ -5838,18 +5832,18 @@ pub fn polliwallop() -> CardDefinition {
             SelectionRequirement::HasCreatureType(CreatureType::Frog)
                 .and(SelectionRequirement::ControlledByYou),
         ),
-        effect: Effect::DealDamage {
+        effect: Effect::DealDamageFrom {
+            source: Selector::TargetFiltered {
+                slot: 0,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+            },
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByOpponent),
             },
             amount: Value::Times(
-                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                }))),
+                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                 std::sync::Arc::new(Value::Const(2)),
             ),
         },
@@ -6734,8 +6728,8 @@ pub fn stormcatch_mentor() -> CardDefinition {
 }
 
 /// Gurmag Drowner — {3}{U} 2/4 Snake Wizard. Exploit; when it exploits a
-/// creature, look at the top four cards, put one into your hand, the rest on
-/// the bottom.
+/// creature, look at the top four cards, put one into your hand, the rest into
+/// your graveyard.
 pub fn gurmag_drowner() -> CardDefinition {
     CardDefinition {
         name: "Gurmag Drowner",
@@ -6750,6 +6744,7 @@ pub fn gurmag_drowner() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::exploit(Effect::LookPickToHand(Box::new(LookPick {
             who: PlayerRef::You,
             count: Value::Const(4),
+            rest_to_graveyard: true,
     ..Default::default()
 })))],
         ..Default::default()
@@ -8754,7 +8749,8 @@ pub fn screaming_nemesis() -> CardDefinition {
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::OtherThanSource)
                             .or(SelectionRequirement::Player)
-                            .or(SelectionRequirement::Planeswalker),
+                            .or(SelectionRequirement::Planeswalker)
+                            .or(SelectionRequirement::HasCardType(CardType::Battle)),
                     ),
                     amount: Value::TriggerEventAmount,
                 },
@@ -11185,7 +11181,7 @@ pub fn lier_disciple_of_the_drowned() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Spells can't be countered.",
-                effect: StaticEffect::SpellsUncounterable {
+                effect: StaticEffect::SpellsCantBeCounteredMatching {
                     filter: SelectionRequirement::Any,
                 },
             },
@@ -11690,7 +11686,7 @@ pub fn millicent_restless_revenant() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: spirit_filter.clone(),
+                        filter: spirit_filter.clone().or(SelectionRequirement::IsSource),
                     }),
                 effect: make_spirit(),
             },
@@ -11701,7 +11697,7 @@ pub fn millicent_restless_revenant() -> CardDefinition {
                 )
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: spirit_filter,
+                    filter: spirit_filter.or(SelectionRequirement::IsSource),
                 }),
                 effect: make_spirit(),
             },
@@ -12003,8 +11999,7 @@ pub fn geralf_visionary_stitcher() -> CardDefinition {
 
 /// Wickerwing Effigy — {3} 1/4 Artifact Creature — Scarecrow. Defender. You
 /// may look at the top card of your library any time; you may cast creature spells
-/// from the top of your library. (The "cast creature becomes a 1/1 flying Bird"
-/// rider is omitted.)
+/// from the top of your library, and each is a black 1/1 flying Bird besides.
 pub fn wickerwing_effigy() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     CardDefinition {
@@ -12018,6 +12013,20 @@ pub fn wickerwing_effigy() -> CardDefinition {
         power: 1,
         toughness: 4,
         keywords: vec![Keyword::Defender],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
+                Predicate::CastSpellMatches(SelectionRequirement::Creature),
+                Predicate::CastSpellFromLibrary,
+            ])),
+            effect: Effect::SpellBecomesCreature {
+                what: Selector::TriggerSource,
+                colors: vec![crate::mana::Color::Black],
+                creature_types: vec![CreatureType::Bird],
+                keywords: vec![Keyword::Flying],
+                power: 1,
+                toughness: 1,
+            },
+        }],
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",

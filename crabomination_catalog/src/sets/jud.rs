@@ -155,11 +155,11 @@ pub fn chastise() -> CardDefinition {
         "Chastise",
         cost(&[generic(3), w()]),
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
-            Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
         ]),
     )
 }
@@ -310,9 +310,8 @@ pub fn envelop() -> CardDefinition {
 pub fn flash_of_insight() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(1), u()]))],
-        flashback_additional_cost: vec![AdditionalCastCost::ExileFromGraveyard {
+        flashback_additional_cost: vec![AdditionalCastCost::ExileFromGraveyardXFromCost {
             filter: R::HasColor(Color::Blue),
-            count: 1,
         }],
         ..instant(
             "Flash of Insight",
@@ -611,6 +610,8 @@ pub fn battlefield_scrounger() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             once_per_turn: true,
+            exile_other_filter: Some((R::Any, 3)),
+            exile_other_to_library_bottom: true,
             condition: Some(threshold()),
             effect: Effect::PumpPT {
                 what: Selector::This,
@@ -1125,7 +1126,9 @@ fn advocate(
         .map(|slot| Effect::Move {
             what: Selector::TargetFiltered {
                 slot,
-                filter: R::InGraveyard.and(R::OwnedByYou.negate()),
+                filter: (0..slot).fold(R::InGraveyard.and(R::OwnedByYou.negate()), |f, k| {
+                    f.and(R::OtherThanTargetSlot(k)).and(R::SameGraveyardAsTargetSlot(k))
+                }),
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         })
@@ -1245,7 +1248,7 @@ pub fn laquatuss_disdain() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(R::IsSpellOnStack.and(R::SpellNotCastFromHand)),
+                what: target_filtered(R::IsSpellOnStack.and(R::WasCastFromGraveyard)),
             },
             draw(1),
         ]),
@@ -1310,10 +1313,7 @@ pub fn mirror_wall() -> CardDefinition {
         keywords: vec![Keyword::Defender],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
-            effect: Effect::LoseKeyword { duration: Duration::EndOfTurn,
-                what: Selector::This,
-                keyword: Keyword::Defender,
-            },
+            effect: Effect::AttackDespiteDefenderThisTurn { what: Selector::This },
             ..Default::default()
         }],
         ..creature("Mirror Wall", cost(&[generic(3), u()]), vec![CreatureType::Wall], 3, 4)
@@ -1382,15 +1382,17 @@ pub fn nomad_mythmaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             tap_cost: true,
-            effect: Effect::AttachAuraFromGraveyardTo {
-                aura: target_filtered(
-                    R::InGraveyard.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
-                ),
-                host: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: R::Creature.and(R::ControlledByYou),
+            // The host is chosen as it resolves, not targeted.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AttachAuraFromGraveyardTo {
+                    aura: target_filtered(
+                        R::InGraveyard.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
+                    ),
+                    host: crate::effect::shortcut::chosen_one(),
                 },
-            },
+            ),
             ..Default::default()
         }],
         ..creature(
@@ -1445,14 +1447,14 @@ pub fn serene_sunset() -> CardDefinition {
     instant(
         "Serene Sunset",
         cost(&[x(), g()]),
-        Effect::ApplyToTargets {
-            max_targets: 8,
+        Effect::TargetsExactlyX { body: Box::new(Effect::ApplyToTargets {
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature,
             effect: Box::new(Effect::PreventCombatDamageByTargetThisTurn {
                 target: Selector::Target(0),
             }),
-        },
+        }) },
     )
 }
 
@@ -2177,7 +2179,8 @@ pub fn selfless_exorcist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },

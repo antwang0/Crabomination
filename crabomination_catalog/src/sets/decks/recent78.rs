@@ -242,7 +242,7 @@ pub fn dwarven_soldier() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::EntityMatchesAny {
                         what: Selector::BlockingCreatures,
                         filter: R::HasCreatureType(CreatureType::Orc),
                     }),
@@ -411,7 +411,7 @@ pub fn instill_energy() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::Haste],
+            keywords: vec![Keyword::AttacksAsThoughHaste],
             ..Default::default()
         }),
         activated_abilities: vec![ActivatedAbility {

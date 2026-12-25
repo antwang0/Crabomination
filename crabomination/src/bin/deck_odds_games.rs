@@ -5,6 +5,7 @@
 //! deck_odds_games --kind pod|duel --games 20000 --seed 1 --out DIR
 //! ```
 //!
+//! (`--upgraded 60`: that many percent of the decks after some upgrades, below)
 //! writes `DIR/cards.tsv` (name, land or not, descriptor tokens) and appends to
 //! `DIR/<kind>-<seed>.tsv`: what was played, the winning seat, and per seat the
 //! deck: its commanders, the other cards (`row*copies`) and its
@@ -15,6 +16,14 @@
 //! lands changed (what somebody brings is seldom a tuned list); for duels cube
 //! and college decks as they are dealt, Sealed and drafted ones, and sixty
 //! cards of one to three colors with up to four of each.
+//!
+//! ```text
+//! deck_odds_games --kind pod|duel --upgrades 8 --games 4000 --seed 1
+//! ```
+//!
+//! plays such decks against the same after that many
+//! [`crabomination::deck_upgrade`]s, and writes nothing: it says how many games
+//! the upgraded ones won, and how many the model gave them.
 
 use std::io::Write;
 use std::sync::Mutex;
@@ -23,6 +32,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use crabomination::card::CardType;
 use crabomination::cube::{CardFactory, card_def, cube_deck, random_color_pair};
 use crabomination::deck_odds;
+use crabomination::deck_upgrade::best_upgrade;
 use crabomination::draft::{DraftPod, DraftPool, PickAction, basic_land_factory, bot_pick};
 use crabomination::fra_mode::SealedSet;
 use crabomination::fxhash::HashMap;
@@ -245,6 +255,99 @@ fn duel(cards: &Cards, rng: &mut StdRng, drafts: &mut Vec<(&'static str, Deck, D
     }
 }
 
+/// `deck` after so many upgrades, or as many as there are.
+fn upgraded(cards: &Cards, deck: &Deck, times: u32) -> Deck {
+    let leads = if deck.commanders.is_empty() { &deck.main } else { &deck.commanders };
+    let spells = leads.iter().filter(|make| !card_def(**make).is_land());
+    let colors = spells.fold(0, |all, make| all | mask(crabomination::color_identity::color_identity(card_def(*make))));
+    let offered: Vec<CardFactory> = cards.spells.iter().filter(|(_, id, _)| id & !colors == 0).map(|(make, ..)| *make).collect();
+    let mut deck = Deck { commanders: deck.commanders.clone(), main: deck.main.clone() };
+    let most = if deck.commanders.is_empty() { 4 } else { 1 };
+    for _ in 0..times {
+        let has = |make: CardFactory| {
+            let named = |other: &&CardFactory| card_def(**other).name == card_def(make).name;
+            deck.commanders.iter().chain(&deck.main).filter(named).count()
+        };
+        let room = |make| most - has(make).min(most);
+        let Some(up) = best_upgrade(&deck.commanders, &deck.main, &offered, room, |_| true) else { break };
+        let mut left = up.copies;
+        for make in &mut deck.main {
+            if left > 0 && card_def(*make).name == card_def(up.out).name {
+                (*make, left) = (up.into, left - 1);
+            }
+        }
+    }
+    deck
+}
+
+/// Whether `ours`, in one of the seats, won against `others`.
+fn pod_won(ours: &Deck, others: &[Deck], seat: usize, seed: u64) -> Option<bool> {
+    let mut decks: Vec<&Deck> = others.iter().collect();
+    decks.insert(seat, ours);
+    let seated: Vec<SeatDeck<'_>> = decks.iter().map(|d| SeatDeck { commanders: &d.commanders, main: &d.main }).collect();
+    let game = play_one_pod_game(&build_pod_template_from(&seated), &vec![Pilot::default(); decks.len()], 4000, seed);
+    game.winner.map(|winner| winner == seat)
+}
+
+/// Decks against themselves after `times` upgrades. In a pod both meet the same
+/// others, a game each; in a duel they meet each other.
+fn try_upgrades(cards: &Cards, stock: &[crabomination::pod::PodDeck], pods: bool, times: u32, games: u32, seed: u64, threads: u32) {
+    let next = AtomicU32::new(0);
+    // Games, those won as it was and upgraded, and the wins each was given.
+    let sum = Mutex::new([0f64; 5]);
+    let play = || {
+        loop {
+            let game = next.fetch_add(1, Ordering::Relaxed);
+            if game >= games {
+                break;
+            }
+            let own = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(game).wrapping_mul(0xD1B5_4A32_D192_ED03);
+            let mut rng = StdRng::seed_from_u64(own);
+            let deck = if pods { commander_deck(cards, stock, &mut rng) } else { constructed(cards, &mut rng) };
+            let better = upgraded(cards, &deck, times);
+            if game < 3 {
+                let names = |deck: &Deck| deck.main.iter().map(|f| card_def(*f).name).collect::<Vec<_>>();
+                let (was, is) = (names(&deck), names(&better));
+                let lead: Vec<_> = deck.commanders.iter().map(|f| card_def(*f).name).collect();
+                let swaps: Vec<_> = was.iter().zip(&is).filter(|(a, b)| a != b).collect();
+                println!("{lead:?} {was:?}\n  {swaps:?}");
+            }
+            let defs = |deck: &[CardFactory]| deck.iter().map(|f| card_def(*f)).collect::<Vec<_>>();
+            let score = |deck: &Deck| match pods {
+                true => deck_odds::pod_score(defs(&deck.commanders), defs(&deck.main)),
+                false => deck_odds::duel_score(defs(&deck.main)),
+            };
+            let (seat, played) = (rng.random_range(0..if pods { 4 } else { 2usize }), rng.random());
+            let row = if pods {
+                let others: Vec<Deck> = (0..3).map(|_| commander_deck(cards, stock, &mut rng)).collect();
+                let table: Vec<f32> = others.iter().map(score).collect();
+                let given = |deck: &Deck| f64::from(deck_odds::odds(&[&[score(deck)], &table[..]].concat())[0]);
+                let (was, is) = (pod_won(&deck, &others, seat, played), pod_won(&better, &others, seat, played));
+                was.zip(is).map(|(was, is)| [f64::from(was), f64::from(is), given(&deck), given(&better)])
+            } else {
+                let (a, b) = if seat == 0 { (&deck, &better) } else { (&better, &deck) };
+                let tally = simulate_match_games_piloted(&a.main, &b.main, 1, [Pilot::default(); 2], 5000, Some(played));
+                let given = deck_odds::odds(&[score(&deck), score(&better)]);
+                let won = if seat == 0 { tally.wins_b } else { tally.wins_a };
+                (tally.wins_a + tally.wins_b == 1)
+                    .then(|| [f64::from(1 - won), f64::from(won), f64::from(given[0]), f64::from(given[1])])
+            };
+            let mut sum = sum.lock().expect("no worker panics");
+            for (all, this) in sum.iter_mut().zip([1.0].into_iter().chain(row.into_iter().flatten())) {
+                *all += if row.is_some() { this } else { 0.0 };
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            std::thread::Builder::new().stack_size(32 << 20).spawn_scoped(scope, play).expect("a thread");
+        }
+    });
+    let [n, rest @ ..] = sum.into_inner().expect("no worker panics");
+    let [was, is, given_was, given_is] = rest.map(|wins| 100.0 * wins / n);
+    println!("{n} games, {times} upgrades: won {was:.1} % and {is:.1} % upgraded; the model gave {given_was:.1} % and {given_is:.1} %");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
@@ -257,9 +360,13 @@ fn main() {
     };
     let (games, seed) = (number("--games", 1000), u64::from(number("--seed", 1)));
     let threads = number("--threads", std::thread::available_parallelism().map_or(1, |n| n.get() as u32));
+    let cards = Cards::new();
+    if let Some(times) = arg("--upgrades") {
+        let times = times.parse().expect("--upgrades wants a number");
+        return try_upgrades(&cards, &target_decks(), pods, times, games, seed, threads);
+    }
     let dir = std::path::PathBuf::from(arg("--out").expect("--out DIR"));
     std::fs::create_dir_all(&dir).expect("--out");
-    let cards = Cards::new();
     let rows: String = cards
         .all
         .iter()
@@ -275,6 +382,13 @@ fn main() {
     let out = Mutex::new(out.expect("the games' file"));
     let stock = target_decks();
     println!("{} cards, {} stock decks, {games} games on {threads} threads", cards.all.len(), stock.len());
+    // Decks that were changed until the model liked them are the ones it is the
+    // most wrong about, unless it has seen how those do.
+    let share = number("--upgraded", 0);
+    let some_upgraded = |deck: Deck, rng: &mut StdRng| match share > rng.random_range(0..100) {
+        true => upgraded(&cards, &deck, rng.random_range(1..=if pods { 16 } else { 6 })),
+        false => deck,
+    };
     let (next, undecided) = (AtomicU32::new(0), AtomicU32::new(0));
     let began = std::time::Instant::now();
     std::thread::scope(|scope| {
@@ -290,7 +404,12 @@ fn main() {
                     let mut rng = StdRng::seed_from_u64(own);
                     let (from, winner, decks) = if pods {
                         let seats = [2, 2, 3, 3, 4, 4, 4, 4, 4, 4][rng.random_range(0..10)];
-                        let decks: Vec<Deck> = (0..seats).map(|_| commander_deck(&cards, &stock, &mut rng)).collect();
+                        let decks: Vec<Deck> = (0..seats)
+                            .map(|_| {
+                                let deck = commander_deck(&cards, &stock, &mut rng);
+                                some_upgraded(deck, &mut rng)
+                            })
+                            .collect();
                         let seated: Vec<SeatDeck<'_>> =
                             decks.iter().map(|d| SeatDeck { commanders: &d.commanders, main: &d.main }).collect();
                         let game = play_one_pod_game(
@@ -302,6 +421,7 @@ fn main() {
                         ("pod", game.winner, decks)
                     } else {
                         let (from, a, b) = duel(&cards, &mut rng, &mut drafts);
+                        let [a, b] = [a, b].map(|deck| if from == "modern" { some_upgraded(deck, &mut rng) } else { deck });
                         let tally =
                             simulate_match_games_piloted(&a.main, &b.main, 1, [Pilot::default(); 2], 5000, Some(rng.random()));
                         let winner = match (tally.wins_a, tally.wins_b) {

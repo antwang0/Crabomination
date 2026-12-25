@@ -209,7 +209,7 @@ pub fn restore_the_peace() -> CardDefinition {
         cost: cost(&[generic(1), w(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::DealtDamageThisTurn)),
+            what: Selector::EachPermanent(R::Creature.and(R::DealtDamageThisTurnAsSource)),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()
@@ -375,17 +375,16 @@ pub fn bred_for_the_hunt() -> CardDefinition {
 /// attacks or blocks, its controller loses 2 life.
 pub fn sinister_possession() -> CardDefinition {
     use crate::card::EquipBonus;
-    // Granted to the host, so `Attacks`/`Blocks` on SelfSource read the enchanted
-    // creature and `Selector::You` resolves to its controller (as in Nettling Curse).
     let lose2 = |kind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::You,
+            who: Selector::Player(crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             amount: Value::Const(2),
         },
     };
     let mut c = aura("Sinister Possession", cost(&[b()]), R::Creature);
     c.equipped_bonus = Some(EquipBonus {
+        triggers_on_equipment: true,
         triggered_abilities: vec![lose2(EventKind::Attacks), lose2(EventKind::Blocks)],
         ..Default::default()
     });

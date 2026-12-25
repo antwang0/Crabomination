@@ -9,7 +9,7 @@ use crate::card::{
 use crate::game::TurnStep;
 use crate::effect::shortcut::{etb, target_any, target_filtered};
 use crate::effect::{
-    CounteredSpellZone, DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, Selector,
+    CounteredSpellZone, DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector,
     StaticEffect, Value, ZoneDest,
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
@@ -235,7 +235,7 @@ pub fn tithe() -> CardDefinition {
     instant(
         "Tithe",
         cost(&[w()]),
-        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasLandType(LandType::Plains),
@@ -265,7 +265,7 @@ pub fn tithe() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ])),
+        ]))),
     )
 }
 
@@ -500,7 +500,9 @@ pub fn juju_bubble() -> CardDefinition {
         triggered_abilities: vec![
             pop(),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    // 0: put onto the battlefield, not played (CR 305.4).
+                    .with_filter(Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::ONE)),
                 effect: Effect::Sacrifice {
                     who: Selector::You,
                     count: Value::Const(1),
@@ -841,17 +843,19 @@ pub fn dream_tides() -> CardDefinition {
                     who: PlayerRef::You,
                     description: "Pay {2} to untap a tapped nongreen creature?".into(),
                     mana_cost: cost(&[generic(2)]),
-                    body: Box::new(Effect::Untap {
-                        what: Selector::Take {
-                            inner: std::sync::Arc::new(Selector::EachPermanent(
-                                R::Creature
-                                    .and(R::ControlledByYou)
-                                    .and(R::Tapped)
-                                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Green)))),
-                            )),
-                            count: std::sync::Arc::new(Value::Const(1)),
-                        },
-                        up_to: None,
+                    body: Box::new(Effect::ChooseOneAmong {
+                        what: Selector::EachPermanent(
+                            R::Creature
+                                .and(R::ControlledByYou)
+                                .and(R::Tapped)
+                                .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Green)))),
+                        ),
+                        chooser: PlayerRef::You,
+                        other: Box::new(Effect::Noop),
+                        chosen: Box::new(Effect::Untap {
+                            what: Selector::SeparatedPile { chosen: true },
+                            up_to: None,
+                        }),
                     }),
                 }),
             },
@@ -866,14 +870,19 @@ pub fn three_wishes() -> CardDefinition {
         "Three Wishes",
         cost(&[u(), u(), generic(1)]),
         Effect::Seq(vec![
-            Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::Const(3),
-                duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
-                pay_any_color: false,
-                max_mana_value: None,
+            Effect::ExileTopOfLibrary {
+                who: Selector::You,
+                amount: Value::Const(3),
+                link_to_source: true,
+                face_down: true,
+            },
+            Effect::GrantMayPlay {
+                what: Selector::CardExiledWithSource,
+                duration: crate::card::MayPlayDuration::UntilSeatsNextTurn { seat: 0 },
+                to_owner: false,
+                exile_after: false,
                 pay_own_cost: true,
-                uncast_penalty: None,
+                any_color: false,
             },
             Effect::DelayUntil {
                 kind: DelayedTriggerKind::YourNextUpkeep,
@@ -989,10 +998,13 @@ pub fn desolation() -> CardDefinition {
                             filter: R::Land,
                         },
                         Effect::If {
-                            cond: crate::effect::Predicate::EntityMatches {
-                                what: Selector::SacrificedCard,
-                                filter: R::HasLandType(LandType::Plains),
-                            },
+                            cond: crate::effect::Predicate::All(vec![
+                                crate::effect::Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                                crate::effect::Predicate::EntityMatches {
+                                    what: Selector::SacrificedCard,
+                                    filter: R::HasLandType(LandType::Plains),
+                                },
+                            ]),
                             then: Box::new(Effect::DealDamage {
                                 to: Selector::You,
                                 amount: Value::Const(2),

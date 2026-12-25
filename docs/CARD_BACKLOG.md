@@ -22,6 +22,8 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 | Set / topic | Status | Lines |
 | --- | --- | --- |
+| [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 199 in, next candidates listed | 25 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -141,6 +143,53 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 
 # Open
 
+
+
+## Arena's own cards (`decks/alchemy_*`)
+
+Opened 2026-12-24 (two-hundred-sixteenth): every paper card but the un-sets' physical ones is in, so this is the frontier.
+`scripts/digital_gaps.py` lists what is missing (`--mechanic` counts, `--book "<card>"` prints a spellbook). Legal in no
+paper format (`all_factories::is_digital_only`, `DeckError::DigitalOnlyCard`); pods deal them only under
+`CRAB_POD_SALT=n CRAB_POD_SALT_NAMES="A|B"`.
+
+**In:** seek (`Effect::Seek`, CR 701.52; `KeywordAct::Sought`), conjure (`Effect::Conjure` over `Conjured`: named, spellbook
+draft / choice / random, a random catalog card by filter, a duplicate; `KeywordAct::Conjured`, `GameState::is_conjured`),
+"perpetually" (`Effect::Perpetually` over `Perpetual`, written into the definition with the old one kept in
+`CardDefinition::unmodified`), double team (`Effect::DoubleTeam`), boons (`Effect::GetBoon`), intensity
+(`CardDefinition::intensity`, `Value::SourceIntensity`), "the starting player" (`Predicate::WasStartingPlayer`), "triggers
+only once" (`Effect::MarkTriggeredOnce`). `alchemy_kit.rs` has the shorthand.
+
+Specialize (`Effect::Specialize`, one discard-gated ability a color; the faces are cards of their own marked
+`CardDefinition::specialized`, which no deck may hold), heist (`Effect::Heist`), prismatic (`Keyword::Prismatic`),
+incorporate (`Perpetual::incorporate`), actualize (`Predicate::CastSpellNotFromStartingDeck`,
+`Value::SpellsCastFromOutsideDeck`), the most prevalent creature type (`Effect::SeekPrevalentType` / `NotePrevalentTypes`),
+seeking among the top N (`Effect::SeekAmongTop`), a boon with a noted number (`Effect::GetBoonNoting`), a mode not chosen in your last combat
+(`Effect::ChooseModeNotLastCombat`), a trigger that works in exile (`TriggerZone::WhileExiled`).
+
+The last ones (two-hundred-eighteenth) are in `alchemy_{k,l,m}.rs`; what they needed is in ENGINE_BACKLOG.
+
+**Approximations:** Celestial Vault's cards are exiled face up; a "random" card with the greatest mana value (Fuel Tank
+Feaster) is the first of them; two uses of one boon on the stack at once both resolve;
+Nantuko Slicer's kicked half and Karlach's return are triggers of their own; Quintorius lets planeswalkers act twice for the
+rest of the turn he entered, on the battlefield or not. Dragonsoul Prodigy triggers once each turn, not strictly on the
+first Omen; Traverse Valley's forage announces no forage; Territorial Strike names the beheld Dragon as it resolves; Priest of Possibility learns color protections only; Dunbarrow Revivalist's Role goes
+on the first entrant; Covercast is read in the hand, the graveyard and on the stack (its zones are undocumented).
+
+## Playtest and un-set cards (`decks/playtest_*`), and the last paper gaps
+
+Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
+no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
+
+**In:** 199 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
+booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
+each: a target bounded by a devotion (Devoted Sultai, Devoted Jeskai), last strike (Extremely Slow Zombie, Three-Headed Goblin,
+Garbage Elemental), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why).
+
+**The last paper gaps, closed:** the banned and restricted cards that every earlier list skipped (`decks/restricted.rs`: Balance,
+Fastbond, Paradox Engine, Time Vault, Jeweled Lotus, Hullbreacher), ten new Arena cards (`decks/alchemy_p.rs`), and Hall of
+Mirrors, Haunted House, Down for Repairs, Blorbian Buddy, Ticket Turbotubes (`unf.rs`). Still out: Chaos Orb and Falling Star
+(dexterity), Storybook Ride, Drop Tower, Ferris Wheel and Tunnel of Love (Attractions, each with a clause of its own).
 
 ## The COMMANDER top-1000 gap — eight cards, and the two leads that were already shipped
 
@@ -5606,7 +5655,8 @@ Remaining known approximations (each noted on its factory doc):
 
 ## Planechase — shipped, with the corners left open
 
-CR 311 / 312 / 901 ship (`sets::ohop`, 15 cards). Deliberately not modelled:
+CR 311 / 312 / 901 ship (`sets::ohop`, 41 cards), and the menu plays them
+(`crabomination::variant`). Deliberately not modelled:
 
 - **Grand Melee multi-plane** (CR 901.14) — `planeswalk` assumes at most one
   face-up plane per planar controller.

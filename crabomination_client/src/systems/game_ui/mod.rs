@@ -27,7 +27,7 @@ mod life_graph;
 pub mod life_ticker;
 mod log;
 mod phase;
-mod player_stats;
+pub(crate) mod player_stats;
 mod popups;
 mod stack_panel;
 pub mod table_awareness;
@@ -44,7 +44,7 @@ pub use stack_panel::*;
 pub use visual_sync::*;
 pub use buttons::{
     handle_audit_buttons, handle_auto_pass_toggle, handle_export_keypress,
-    handle_planar_die_keypress, handle_reveal_conspiracy_keypress,
+    handle_planar_die_keypress, handle_reveal_conspiracy_keypress, update_roll_button,
     handle_surrender_button,
     poll_action_buttons, poll_player_chip_clicks, pulse_urgent_pass_button, sync_audit_buttons,
     update_attack_all_visibility, update_attack_button_label, update_pass_button, update_turn_buttons,
@@ -81,7 +81,7 @@ use crate::card::{
     CardController, CardMeshAssets, CardOwner, DECK_CARD_Y_STEP, DeckPile, DrawCardAnimation,
     GameCardId, GraveyardPile, HandCard, HandSlideAnimation, OpponentHandCard,
     PlayCardAnimation, PlayerTargetZone, SendToGraveyardAnimation,
-    StackCard, TapAnimation, TapState, back_face_rotation, bf_card_transform,
+    StackCard, TapAnimation, TapState, pile_rotation, bf_card_transform,
     card_back_face_material, card_front_material, deck_position, graveyard_position,
     creature_card_transform, hand_card_transform, back_row_card_transform, in_back_row, spawn_single_card,
 };

@@ -34,7 +34,7 @@ pub fn tips(binds: &Keybinds) -> Vec<(String, String)> {
         ),
         (
             "Pass".into(),
-            format!("{} passes priority. Click a step in the phase chart (left) to choose where the game stops for you.", k(Action::Pass)),
+            format!("{} passes priority. Click a step under the turn (top left) to choose where the game stops for you.", k(Action::Pass)),
         ),
         (
             "Attack".into(),
@@ -97,7 +97,8 @@ pub fn show_intro_once(
             BackgroundColor(theme::OVERLAY_BG_HEAVY),
             IntroPanel,
             crate::systems::game_ui::InGameRoot,
-            GlobalZIndex(theme::layer::MODAL),
+            // Over the mulligan, which is up at the same time.
+            GlobalZIndex(theme::layer::MODAL + 1),
         ))
         .with_children(|root| {
             root.spawn((

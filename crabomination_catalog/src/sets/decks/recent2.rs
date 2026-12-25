@@ -602,7 +602,7 @@ pub fn charforger() -> CardDefinition {
             etb(Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(goblin.clone()),
+                definition: std::sync::Arc::new(goblin),
             }),
             TriggeredAbility {
                 event: EventSpec::new(
@@ -618,10 +618,14 @@ pub fn charforger() -> CardDefinition {
         ],
         activated_abilities: vec![crate::effect::ActivatedAbility {
             remove_counter_cost: Some((crate::card::CounterType::Oil, 3)),
-            effect: Effect::CreateToken {
+            effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
-                count: Value::Const(1),
-                definition: std::sync::Arc::new(goblin),
+                count: Value::ONE,
+                duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                pay_any_color: false,
+                max_mana_value: None,
+                pay_own_cost: true,
+                uncast_penalty: None,
             },
             ..Default::default()
         }],
@@ -924,6 +928,7 @@ pub fn tarrians_soulcleaver() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Vigilance],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches {
@@ -935,7 +940,7 @@ pub fn tarrians_soulcleaver() -> CardDefinition {
                         .and(SelectionRequirement::OtherThanSource),
                     }),
                 effect: Effect::AddCounter {
-                    what: Selector::This,
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::Const(1),
                 },
@@ -1014,14 +1019,14 @@ pub fn lord_skitter_sewer_king() -> CardDefinition {
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Rat)
                             .and(SelectionRequirement::OtherThanSource),
                     }),
-                effect: Effect::Move {
+                effect: crate::effect::shortcut::up_to_one(Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 0,
                         filter: SelectionRequirement::InGraveyard
                             .and(SelectionRequirement::ControlledByOpponent),
                     },
                     to: ZoneDest::Exile,
-                },
+                }),
             },
             TriggeredAbility {
                 event: EventSpec::new(
@@ -1214,7 +1219,7 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
 
 /// Gathering Throng — {2}{W} 3/1 Human Citizen. When it enters, you may search
 /// your library for any number of cards named Gathering Throng, reveal them,
-/// put them into your hand, then shuffle. (Modeled as "up to three".)
+/// put them into your hand, then shuffle.
 pub fn gathering_throng() -> CardDefinition {
     CardDefinition {
         name: "Gathering Throng",
@@ -1230,7 +1235,11 @@ pub fn gathering_throng() -> CardDefinition {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasName("Gathering Throng".into()),
             to: ZoneDest::Hand(PlayerRef::You),
-            count: Value::Const(3),
+            count: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
+                who: PlayerRef::You,
+                zone: crate::card::Zone::Library,
+                filter: SelectionRequirement::HasName("Gathering Throng".into()),
+            })),
         })],
         ..Default::default()
     }
@@ -1311,7 +1320,7 @@ pub fn fear_of_missing_out() -> CardDefinition {
                     amount: Value::Const(1),
                 },
             ])),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 // The first attack each turn spends it even without delirium.
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
                     Predicate::SourceFirstAttackThisTurn,
@@ -1326,7 +1335,7 @@ pub fn fear_of_missing_out() -> CardDefinition {
                         count: Value::Const(1),
                     },
                 ]),
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -1403,7 +1412,7 @@ pub fn splashy_spellcaster() -> CardDefinition {
         },
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![magecraft(Effect::CreateTokenAttachedTo {
+        triggered_abilities: vec![magecraft(crate::effect::shortcut::up_to_one(Effect::CreateTokenAttachedTo {
             target: Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Creature
@@ -1411,7 +1420,7 @@ pub fn splashy_spellcaster() -> CardDefinition {
                     .and(SelectionRequirement::OtherThanSource),
             },
             definition: std::sync::Arc::new(sorcerer_role),
-        })],
+        }))],
         ..Default::default()
     }
 }

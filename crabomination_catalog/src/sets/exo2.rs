@@ -726,7 +726,7 @@ pub fn shattering_pulse() -> CardDefinition {
 pub fn slaughter() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Buyback(ManaCost::default())],
-        buyback_additional_cost: Some(AdditionalCastCost::PayLife { amount: 4 }),
+        buyback_additional_cost: vec![AdditionalCastCost::PayLife { amount: 4 }],
         ..instant(
             "Slaughter",
             cost(&[generic(2), b(), b()]),
@@ -742,7 +742,10 @@ pub fn flowstone_flood() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Buyback(ManaCost::default())],
-        buyback_additional_cost: Some(AdditionalCastCost::PayLife { amount: 3 }),
+        buyback_additional_cost: vec![
+            AdditionalCastCost::PayLife { amount: 3 },
+            AdditionalCastCost::DiscardRandom { count: 1 },
+        ],
         ..instant(
             "Flowstone Flood",
             cost(&[generic(3), r()]),
@@ -779,11 +782,11 @@ pub fn necrologia() -> CardDefinition {
 pub fn aether_tide() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Sorcery],
-        additional_cast_cost: vec![AdditionalCastCost::DiscardXFromCost],
+        additional_cast_cost: vec![AdditionalCastCost::DiscardXMatchingFromCost { filter: R::Creature }],
         ..instant(
             "Aether Tide",
             cost(&[x(), u()]),
-            Effect::CapTargetsAtX {
+            Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,
@@ -967,7 +970,9 @@ pub fn oath_of_scholars() -> CardDefinition {
 pub fn avenging_druid() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::MayDo {
                 description: "Reveal cards from the top of your library until you reveal a land card?".to_string(),
                 body: Box::new(Effect::RevealUntilFind {
@@ -1031,7 +1036,11 @@ pub fn cunning() -> CardDefinition {
             .into_iter()
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::EnchantedBySource),
-                effect: Effect::SacrificeAtNextEndStep { what: Selector::This },
+                // The cleanup step, so the bonus outlasts the end step.
+                effect: Effect::DelayUntil {
+                    kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
+                    body: Box::new(Effect::SacrificeSource),
+                },
             })
             .collect(),
         ..aura(
@@ -1092,7 +1101,7 @@ pub fn skyshroud_war_beast() -> CardDefinition {
 pub fn limited_resources() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::EachPlayerKeepsNSacrificesRest { keep: Value::Const(5), filter: None, destroy: false },
+            Effect::EachPlayerKeepsNSacrificesRest { keep: Value::Const(5), filter: Some(R::Land), destroy: false },
         )],
         static_abilities: vec![StaticAbility {
             description: "Players can't play lands as long as ten or more lands are on the battlefield.",

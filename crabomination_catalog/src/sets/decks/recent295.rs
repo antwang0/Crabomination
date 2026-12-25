@@ -72,7 +72,7 @@ pub fn feral_animist() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -139,7 +139,7 @@ pub fn twinstrike() -> CardDefinition {
     };
     let t1 = || Selector::TargetFiltered {
         slot: 1,
-        filter: R::Creature,
+        filter: R::Creature.and(R::OtherThanTargetSlot(0)),
     };
     CardDefinition {
         name: "Twinstrike",

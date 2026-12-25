@@ -21,12 +21,18 @@ fn enchantment(name: &'static str, c: ManaCost) -> CardDefinition {
 pub fn parallax_wave() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Fading(5)],
+        // Two linked abilities (CR 607.2a): what is exiled after the Wave left
+        // stays exiled.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+            effect: Effect::Move {
+                what: Selector::CardExiledWithSource,
+                to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
+            },
+        }],
         activated_abilities: vec![ActivatedAbility {
             remove_counter_cost: Some((CounterType::Fade, 1)),
-            effect: Effect::ExileUntilSourceLeaves {
-                what: target_filtered(R::Creature),
-                return_to: crate::card::ExileReturnZone::Battlefield,
-            },
+            effect: Effect::ExileWithSource { what: target_filtered(R::Creature) },
             ..Default::default()
         }],
         ..enchantment("Parallax Wave", cost(&[generic(2), w(), w()]))
@@ -119,9 +125,11 @@ pub fn rising_waters() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-            effect: Effect::Untap {
-                what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Land },
-                up_to: Some(Value::ONE),
+            effect: Effect::ChooseOneAmong {
+                what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Land.and(R::Tapped) },
+                chooser: PlayerRef::ActivePlayer,
+                chosen: Box::new(Effect::Untap { what: Selector::SeparatedPile { chosen: true }, up_to: None }),
+                other: Box::new(Effect::Noop),
             },
         }],
         ..enchantment("Rising Waters", cost(&[generic(3), u()]))

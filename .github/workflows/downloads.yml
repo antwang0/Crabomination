@@ -1,0 +1,249 @@
+# The game as people download it, for Windows, Mac and Linux, and the server
+# for Linux. Each is tried on a machine that didn't build it.
+#
+# To release a version: set it in `crabomination_client/Cargo.toml` and
+# `crabomination_server/Cargo.toml`, and push the tag `v<version>`. That leaves
+# a draft on the repository's Releases page. Publishing it there puts it up for
+# download, and tells everyone who has an older one.
+#
+# A push that changes how downloads are made builds them too, to see whether
+# that works; what it makes is under the run's Artifacts for two weeks.
+name: Downloads
+
+on:
+  push:
+    tags: ["v*"]
+    branches: ["**"]
+    paths: ["packaging/**", ".github/workflows/downloads.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: downloads-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  BUILD: cargo build --locked --profile download --features download
+
+jobs:
+  version:
+    name: The tag is the version
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for crate in client server; do
+            grep -qx "version = \"${GITHUB_REF_NAME#v}\"" "crabomination_$crate/Cargo.toml" ||
+              { echo "::error::crabomination_$crate/Cargo.toml has another version than $GITHUB_REF_NAME"; exit 1; }
+          done
+
+  linux:
+    name: Linux
+    needs: version
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    # Programs built here run on any system with this glibc or a newer one.
+    container: ubuntu:22.04
+    timeout-minutes: 180
+    steps:
+      - name: Install what it takes to build
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential clang lld \
+            pkg-config python3 libwayland-dev libasound2-dev libudev-dev libxkbcommon-dev
+          curl -sSLf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: $BUILD -p crabomination_client -p crabomination_server
+      - run: >
+          python3 packaging/package.py linux --game target/download/crabomination_client
+          --server target/download/crabomination_server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: downloads/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  windows:
+    name: Windows
+    needs: version
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 240
+    env:
+      # Not everyone has the Visual C++ runtime.
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: $BUILD -p crabomination_client
+      - run: python packaging/package.py windows --game target/download/crabomination_client.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: downloads/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  mac-programs:
+    name: Mac (${{ matrix.arch }})
+    needs: version
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, target: aarch64-apple-darwin }
+          - { arch: x86_64, target: x86_64-apple-darwin }
+    # Both on Intel: those have twice the memory, and GitHub is often short of
+    # the others.
+    runs-on: macos-15-intel
+    timeout-minutes: 300
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - run: $BUILD -p crabomination_client --target ${{ matrix.target }}
+      - run: mkdir ${{ matrix.arch }} && mv target/${{ matrix.target }}/download/crabomination_client ${{ matrix.arch }}/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program-${{ matrix.arch }}
+          path: ${{ matrix.arch }}/crabomination_client
+          if-no-files-found: error
+          retention-days: 1
+
+  mac:
+    name: Mac
+    needs: mac-programs
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: program-*
+      - run: >
+          python3 packaging/package.py mac --game program-arm64/crabomination_client
+          --game program-x86_64/crabomination_client
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: downloads/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  try-linux:
+    name: Try it on Linux
+    needs: linux
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 40
+    steps:
+      - name: Install what a desktop has
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 xvfb xauth \
+            mesa-vulkan-drivers libasound2t64 libudev1 libwayland-client0 libxkbcommon-x11-0 \
+            libx11-6 libx11-xcb1 libxcursor1 libxi6 libxrandr2
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: downloads
+      - run: >
+          xvfb-run -a -s "-screen 0 1600x900x24"
+          python3 packaging/try.py downloads/crabomination-linux.tar.gz --pictures pictures
+      - run: |
+          mkdir server && tar xzf downloads/crabomination-server-linux.tar.gz -C server
+          server/crabomination_server/crabomination_server --version
+          (cd server && timeout 20 crabomination_server/crabomination_server > ../server.log 2>&1) || true
+          cat server.log
+          grep -q "value net loaded" server.log
+          grep -q "listening on" server.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-linux
+          path: pictures/*
+          retention-days: 14
+
+  try-windows:
+    name: Try it on Windows
+    needs: windows
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: downloads
+      - run: python packaging/try.py downloads/crabomination-windows.zip --pictures pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-windows
+          path: pictures/*
+          retention-days: 14
+
+  try-mac:
+    name: Try it on ${{ matrix.on }}
+    needs: mac
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: Apple silicon, runner: macos-latest }
+          - { on: an Intel Mac, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac
+          path: downloads
+      - run: python3 packaging/try.py downloads/crabomination-mac.zip --pictures pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.runner }}
+          path: pictures/*
+          retention-days: 14
+
+  release:
+    name: Draft the release
+    needs: [try-linux, try-windows, try-mac]
+    if: ${{ startsWith(github.ref, 'refs/tags/') && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "{linux,windows,mac}"
+          path: downloads
+          merge-multiple: true
+      - run: >
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag
+          --title "Crabomination ${GITHUB_REF_NAME#v}" --notes-file packaging/release.md downloads/*
+        env:
+          GH_TOKEN: ${{ github.token }}

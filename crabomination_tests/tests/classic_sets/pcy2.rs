@@ -466,5 +466,5 @@ fn mirror_strike_sends_the_damage_home() {
     g.resolve_effect(&strike, &ctx).unwrap();
     let mut ev = Vec::new();
     g.deal_damage_to_from(crabomination::game::effects::EntityRef::Player(0), 2, Some(bear), &mut ev);
-    assert_eq!((g.players[0].life, g.players[1].life), (20, 18));
+    assert_eq!((g.players[0].life, g.players[1].life), (18, 20), "combat damage alone");
 }

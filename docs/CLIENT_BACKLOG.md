@@ -43,9 +43,10 @@ residual; bodies are otherwise verbatim.
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
-- A debug state that fails to load silently becomes a bot game.
-- The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
-- Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
+- winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
+  after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
+- A pod's Medium and Hard are the same bot. In a duel Medium beats Easy 87 % (FRA) and 72 % (SOS) of the time, and Hard beats
+  Medium 76 % and 68 % (ML_NOTES x77, 2026-12-25).
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
 
@@ -95,7 +96,8 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   peek and a draft-pack zoom (`draft::update_draft_sideways_zoom`, beside
   the hovered tile) to landscape (`ui::spawn_card_image`). Aftermath cards
   stay upright: their first half reads that way.
-- **The draft pack's empty bands are geometry, not scaling.** First filed
+- ✅ **The draft pack's empty bands are geometry, not scaling** (2026-12-25, the
+  picks beside the pack). First filed
   as "uses half the screen"; read: `compute_pack_card_width` already sizes
   the tiles to the window, and at 8 columns the width binds, so the
   ~200 px above and below is what's left. The fix is the D list's "picks
@@ -106,7 +108,8 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   symbol and the dark tag beside it shows the quantity and type together.
   Checked Walking Ballista’s “11× +1/+1” in the 1920×1080 duel fixture
   with `--stack-depth 5`.
-- **The hand sits on the land row.** Seen: in a duel at 1080p the fan covers
+- ✅ **The hand sits on the land row** (2026-12-25: the table is drawn larger and
+  the rows sit clear of the fan). Seen: in a duel at 1080p the fan covers
   the lower third of the viewer's land / artifact row. Sink the hand below
   the edge until hovered (rises on hover), which also frees room for the
   camera fit. Not taken in the 12-13 batch: it moves the camera fit, which
@@ -135,7 +138,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   screenshot scripts and a shipped binary don't. Fix: `thread::Builder::
   new().stack_size(ENGINE_STACK_BYTES)` at those sites.
 
-- **Counterspell is "castable" with nothing to counter.** Seen: its green
+- ✅ **Counterspell is "castable" with nothing to counter** (2026-12-24, see
+  "Clarity at the table"). As filed: its green
   ring on an empty stack in the plain duel fixture. Run (a throwaway test,
   not kept): two Islands, Counterspell in hand, empty stack, own main phase →
   `castable_hand_cards` contains it (a Bolt with no red source is correctly
@@ -176,10 +180,10 @@ screenshot, "read" = in the code; nothing here was played by hand.
   `decision_ui` / `modal_keys`). Hold a key to fade the modal. Same family:
   the discard / put-back banner sits over the viewer's creature row while the
   pick is in the hand below — dock it above the hand.
-- **Library search: filter and group.** Read: `card_pick` scrolls a flat
+- ✅ **Library search: filter and group** (2026-12-25). Read: `card_pick` scrolls a flat
   grid. A 99-card search wants a type-to-filter box and choosable cards
   first (unchoosable ones folded away, not dimmed in place).
-- **Scry / surveil / order by drag.** Seen: per-tile ← → buttons and a
+- ✅ **Scry / surveil / order by drag** (2026-12-25). Seen: per-tile ← → buttons and a
   click-to-toggle "Top" caption. Two rows (top, bottom) and drag between.
 - **Remember a trigger order.** No "always this order" for the same set of
   sources (grep: nothing stores one).
@@ -195,14 +199,14 @@ screenshot, "read" = in the code; nothing here was played by hand.
   zone, life and vitals chips. Harness: `--hover-tip TEXT`. As filed: "⬯7/7 ▤60 ↟4 ⌧2 ☣3/10";
   F1 legends the six colours, not the glyphs. `player_stats.rs` has no
   tooltip. One line each ("Hand 7, maximum 7").
-- **"Why not?" on a hand card with no ring.** Hover says what the card is,
+- ✅ **"Why not?" on a hand card with no ring** (2026-12-25). Hover says what the card is,
   not why it can't be cast now (short {U}, sorcery timing, no legal target).
   The engine's rejection of the same cast carries the reason; today it only
   reaches the log, raw, after a click.
-- **Far-side cards upright (option).** Seen: every opponent permanent is
+- ✅ **Far-side cards upright** (2026-12-24, for everyone, not an option). Seen: every opponent permanent is
   drawn rotated 180°, so its name and text are upside down until hovered.
   A "cards face me" setting, as Arena does; table realism stays the default.
-- **What happened on their turn.** No recap anywhere (grep): at the start
+- ✅ **What happened on their turn** (2026-12-25). No recap anywhere (grep): at the start
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
@@ -224,31 +228,28 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Opponent strength.** Read (`menu/bots.rs`): one pilot, env vars only.
   Random, heuristic and the net search all exist; the menu needs the
   dial (TODO's "Multiple Difficulty Levels" predates the bots).
-- **Deck picker rows.** Seen: text only, "(GU)" where the client has mana
+- ✅ **Deck picker rows** (2026-12-25: tiles, without the side pane). Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
-- **Drop a decklist on the window.** The import is a typed path field (C
-  above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
-- **Continue.** Leaving a local game loses it. The state export / load the
-  dev row has ("Load Latest Debug State") as an autosave + "Continue".
+- ✅ **Drop a decklist on the window** (2026-12-24, "Dropped decklists").
+- ✅ **Continue** (2026-12-25, "Fourteen at once", 12).
 - ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
   the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
-- **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
-  benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
-  written titles, groups by theme (lethal, hold the answer, blocks).
+- ✅ **Puzzles keep score**: solved ticks, Next / Try Again, written titles, and
+  groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
 - **Spectate controls.** A bots-only match follows the Settings speed slider
   (`systems::watching`); it still has no pause or step. Its replay has both.
-- **Log: copy / save / search.** None; with the event filter ⏳.
-- **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
+- ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
+- ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
   chip, a picks column by mana value beside the pack, bars for the curve.
 
 **E. Polish**
-- **One settings panel.** Seen: the in-game Esc panel has speed, quality,
+- ✅ **One settings panel** (2026-12-25). Seen: the in-game Esc panel has speed, quality,
   UI size, colors, take-backs; sound volume, reduced motion, the win meter and the
   shortcuts list are main-menu only.
 - ✅ **Body text** — see "Text font" below.
@@ -421,8 +422,8 @@ art, which this container can't download.
   deck list; a draft's Save goes to the same place.
 - ✅ `oracle.tsv` was a third short of the catalog: 22,144 names, now 29,513.
   The hover text shows for those cards everywhere.
-- ⏳ **Modern is a ban list.** `Format::Modern` doesn't know what sets a card is
-  in, so the builder offers Black Lotus.
+- ✅ **Each format has its own cards** (2026-12-24, `crabomination::printings`):
+  Black Lotus isn't offered for Modern.
 - ✅ **Sealed pools and the deck net** (2026-12-23, `net.rs`,
   `crabomination::deck_helper`). Open a Sealed Pool (menu or builder) deals six
   packs of Secrets of Strixhaven or Reality Fracture as the deck's sideboard;
@@ -432,10 +433,21 @@ art, which this container can't download.
   the cards that are in, Improve makes its best single swap. With a pool it
   also rates the deck against its own build of the same pool, in words: its
   percentages are too sure of themselves (ML_NOTES 2026-12-23).
-- ⏳ The net has no say in cube or constructed decks, nor in a draft's own
+- ✅ **Better cards for Commander and 60-card decks** (2026-12-24): Improve makes
+  one swap at a time, by how bots do with such decks
+  (`crabomination::deck_upgrade`), in the deck's colors, format and bracket. What
+  Undo takes back isn't offered again.
+- ⏳ The net has no say in cube decks, nor in a draft's own
   deckbuilding screen beyond its suggestion. It thinks on a thread (about 6 s
   for a pool in a debug build); in a browser it stalls the page instead.
-- ⏳ No query syntax, no sets or rarities, no printing choice, no drag and drop.
+- ✅ **Searches like Scryfall's** (2026-12-24, `query.rs`): `t:goblin pow>2`, with
+  Tips beside the field to show how, and what it can't read said under it. Filters
+  for set and rarity.
+- ✅ **A card's art** (2026-12-24, `art.rs`): **Art** on a card, or a middle-click,
+  shows its printings from Scryfall to pick from. It takes the place of the card's
+  picture everywhere. Not in a browser, whose pictures are the server's.
+- ⏳ No drag and drop. The art is one for a card, not for each copy or deck, and
+  others don't see it.
 
 `--deck-builder [PATH]` opens it from the command line, on the list at PATH.
 
@@ -480,12 +492,146 @@ card, or one between browsers.
 - ✅ Fixed: a second game with the same seats had a bare table, without the
   players' colours and the outlines of their boards; and the dark cover over
   whoever was out stayed on the table behind the menu.
-- ⏳ The bot doesn't sideboard. History lists games, not matches. Leaving in
-  the middle forgets the match.
+- ✅ **The bot sideboards** too (2026-12-24, `crabomination::sideboard`), by what it
+  has seen of your deck, and History has the match as one.
 - ⏳ A client from before protocol 3 can host a match and
   start its next games, but as a guest can't say it's ready. Dropping while in
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
+
+## Clarity at the table (2026-12-24) — shipped, with residuals
+
+Built beside "Fourteen at once" on the same branch. Where both had made the same
+thing there is one of it now, described there (5, 6, 7, 12 and 13).
+
+- ✅ **The order of your triggers** is remembered for the same set of abilities in
+  the same game, and "Always use this order" stops asking. "Ask me again" in the Esc
+  menu undoes that and every other "always".
+- ✅ **A spell that targets a spell needs one** (CR 601.2c): Counterspell was offered
+  over an empty stack.
+- ✅ **A person's payment is routed with care**: {B}{G}{G} off an Overgrown Tomb, a
+  Swamp and a Forest was refused if the Tomb had come down first.
+- ✅ **Low windows** (1024x640, 1280x720): the end screen's review scrolls and its
+  buttons stay in sight, and the deck builder's search hint is whole.
+- Q and O: read again after the change to Inter, "Hint (Q)" is plainly a Q.
+
+## Downloads (2026-12-24) — shipped, with residuals
+
+What a download is and how it is made: `packaging/`, the `download` feature and
+profile, `.github/workflows/downloads.yml` (its header says how to release).
+`src/install.rs` is where such a build differs: its files go in the player's data
+folder, a crash leaves `crash.txt` there and says so in a box (Windows, Mac), and
+Windows opens no terminal. `src/updates.rs` asks where GitHub's "latest release"
+leads, once per start, without saying who asks; `CRAB_RELEASES` points it at a
+stand-in.
+
+- Its headings are in Unbounded. Mirano's file says that it may not be copied or
+  distributed, and no other terms of the "Freebie" could be found; a build from
+  source still has it, and so does whatever `web/build.sh` makes. With a license
+  that allows it, drop the `download` feature of `crabomination_art` and the `cfg`
+  on `theme::TITLE_FONT_PATH`.
+- 🟡 Nothing is signed, so Windows and macOS warn at the first start. That takes a
+  certificate (Windows) and a paid Apple developer account (Mac).
+- 🟡 No installer, menu entry or automatic update; no ARM build for Windows or
+  Linux; no Flatpak.
+- 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
+- 🟡 Two builds that can't play together say which is too old, not which versions
+  they are: the handshake has only the protocol's number.
+
+## Fourteen at once (2026-12-25) — shipped, with residuals
+
+Seen under Xvfb at 1600x900 and 1024x640, in fixtures and in games clicked
+through; 14 with two clients at a table online.
+
+At the table:
+
+- ✅ **1. Cards you can read.** A permanent is its art under a large name
+  (`card/table_face.rs`, drawn into an asset path that says what is on it and
+  served by `scryfall::CardPlaceholderReader`), its power and toughness are always
+  on it (`systems/pt_label.rs`). Hovering shows the whole card, and **Cards on the
+  table** in the settings has whole cards back.
+- ✅ **2. Opponents' cards face you.**
+- ✅ **3. Larger cards.** The steps run along the top under the turn line. What you
+  act with is one column at the lower right: the stack's text, how the combat
+  stands, the prompt, your life and mana, the turn buttons. The camera fits the
+  table to what is left (`card/framing.rs`).
+- ✅ **4. Nothing written over a card covers something else written there**
+  (`card/cover.rs`): stats, counters, combat chips, counts and keywords are fitted
+  onto their card, clear of its neighbours and of cards lying over it.
+- ✅ **5. Why a hand card can't be played**, over its text (`systems/why_not.rs`):
+  "Needs {1}{G} more", "No legal target", "Stopped by Rule of Law", or whose move it
+  waits for. The server asks the engine by a dry run and puts its answer in words
+  (`game/refusals.rs`, `ClientView::hand_refusals`; an older server sends none). What
+  it can't be sure of it leaves unsaid.
+- ✅ **6. A recap** of the others' turns as yours begins (`systems/recap.rs`). B shows
+  and closes it, and the settings can stop it coming up by itself.
+- ✅ **7. Choices**: drag cards to order them or to the other pile, and a library
+  search has a field that takes the deck builder's queries, with the cards you may
+  take first.
+- ✅ **8. Every setting during a game too**: one list for both
+  (`systems/settings_menu.rs`). **Card pictures** is new, full art or usual frames.
+
+Around it:
+
+- ✅ **9. Decks as tiles** with their commander's art and colors (`deck_tile.rs`).
+- ✅ **10. Draft**: the picks beside the pack by mana value, and larger cards.
+- ✅ **11. The lobby** has your deck, and the button for another, in your seat.
+- ✅ **12. Continue** (`unfinished.rs`): every local game against bots keeps its
+  journal, and the menu offers the last one that wasn't finished, after a crash as
+  well. The log, the stats and the replay come back with the board.
+- ✅ **13. Puzzles** are grouped by what they are about and remember which you
+  solved. The verdict has its own buttons: the next one, the same again, the list.
+- ✅ **14. Your Look** (`looks/`): the art of any card as your portrait, playmat or
+  card back. Only the cards' names are sent (`crabomination::look`,
+  `ClientMsg::SetLook`, protocol 11), so nobody can show anyone a picture of their
+  own. **Others' looks** hides their playmats and backs. Backs are drawn like the
+  faces (`card/back.rs`): the usual one, with the art in its oval. Harness:
+  `--looks` gives every seat one, `--menu --your-look` opens the page.
+
+Left:
+
+- ⏳ A chosen printing of a card (**Art** in the deck builder) shows in your look for
+  you only; others see the picture they have of it.
+- ⏳ Bots have no looks.
+- ⏳ The reason speaks of casting a card the ordinary way. A card whose other half or
+  other cost could still be paid for says nothing.
+- ⏳ A browser keeps no unfinished games: the journal is a file.
+- ⏳ A player's look is read when the match starts: change it during one and only you
+  see it until the next.
+
+## Twelve at once (2026-12-24) — shipped, with residuals
+
+- ✅ **Cards** in the menu, the deck builder and a lobby's rules: Standard, Pioneer,
+  Modern, Legacy, Vintage, Pauper or any (`format::CardPool`), with decks of the
+  game's own for each. `scripts/printings.py` makes the table again after a set.
+- ✅ **Variant**: Planechase, Archenemy (the leader is you, a bot or anyone) and
+  Emperor, against bots and at a table (`crabomination::variant`). The plane and
+  the archenemy's schemes are chips at a seat that show their card, the planar die
+  is a button, and the log says what came up. The archenemy's opponents take one
+  turn together (CR 805: `ClientView::has_turn` asks whose it is, never
+  `active_player == your_seat`), and a person in the team, not a bot, declares its
+  attack (`primary_player`).
+- ✅ **Your own cube** (`cubes.rs`): paste a list, keep it, draft it.
+- ✅ **The game log** has tabs for kinds of events, a search and Copy, and a chat
+  scrolls back (`systems/game_ui/log.rs`, `systems/scroll.rs`).
+- ✅ **Open to: The Internet** when hosting (`crabomination::server::port_map`): the
+  lobby says where it can be reached, or why not. Checked against a router written
+  for the test, not a real one.
+- ✅ **Brackets and the table's odds in the deck picker**.
+- ✅ Fixed on the way: a picture that landed late stayed a placeholder on the
+  table's cards (`card/mipmap.rs`: a material keeps the texture it was made with),
+  planes and schemes had none, a neighbour's hand lay on your board with five or six
+  seats, and a host's rules pushed the lobby's chat out of the window (each column
+  scrolls by itself now).
+- ✅ Fixed on the way: a pass sent while the bots were still thinking counted for the
+  player's next window, so Next Turn pressed at the wrong moment ended their main
+  phase before it began (`server/mod.rs`, `bots_moved`: a pass or an answer from
+  before the bots moved is dropped). Between games of a match the deck was listed in
+  the order it had been shuffled in.
+- ⏳ Behind a provider's shared address nobody can host: that takes a relay.
+- ⏳ Bots don't go by a plane or a scheme, only by the board.
+- ⏳ A token that is there before its picture keeps its drawn face; the next one has
+  the picture (`visual_sync.rs` `battlefield_face_path`).
 
 ## Brackets, win odds, and matches that survive (2026-12-24) — shipped, with residuals
 
@@ -517,8 +663,30 @@ and a Modern match whose host closed the game in game one and again before game 
 - ⏳ A deck can't say that it is meant for bracket 1, nor that it is stronger than its
   list looks. Combos of three cards don't count, nor does a card that only finds
   the other half.
-- ⏳ The odds know neither who plays nor who goes first. The menu's own deck picker
-  shows its power tiers, not brackets.
+- ⏳ The odds know neither who plays nor who goes first.
+
+## Full art by default (2026-12-24) — shipped, with residuals
+
+`crabomination_art/src/full_art.rs` and `full_art.txt`, `scripts/full_art.py`. Seen
+under Xvfb on a new install (69 pictures, none refused) and on an old one, whose
+pictures were replaced once.
+
+- ✅ **6,316 cards look like their full art printing**: borderless and full art, a
+  set's own frames, Secret Lair's borderless ones, or art to the left and right
+  edges, in that order. The other 29,000 have none. Contact sheets of about 100
+  settled what is left out, since the first rule took jokes and posters nobody can
+  read: Secret Lair's joke set and full art ones, film posters, newspaper and
+  "wanted" frames, numbered copies, cards without their text.
+- ✅ The list has each printing's id, and Scryfall's image host files pictures by it,
+  so these need no lookup. Only cards that aren't in it count toward the bulk file.
+- ✅ Older pictures of these cards are fetched again when a match needs them, chosen
+  ones as they were chosen. **Usual Art** in the deck builder is the full art.
+- ⏳ Tokens look as before: another printing can be another token.
+- ⏳ New sets need the script run again. Until then their cards look as usual.
+- ✅ **Card pictures** in the settings, at the menu or during a game: full art or
+  usual frames. The pictures of the other kind are kept in `cards/usual` and
+  `cards/full_art`, so that turning it back downloads nothing. A browser has no
+  such switch: it shows the pictures it is sent.
 
 ## Without Universes Beyond (2026-12-24) — shipped, with residuals
 
@@ -539,9 +707,9 @@ through the bulk file. Not checked live: a Cube or Commander table with the ban
   a Cube draft. The others are told by a line in the rules and in the list of
   games. Turning it on takes back the decks that have such cards, and says which
   cards those are. Strixhaven and Sealed packs have none, so there is no switch.
-- ✅ **A card's picture** is of Magic's own world if it has been printed there:
-  the newest printing that looks like most, before promos, showcases and
-  Arena's. Older pictures of the cards that have both, and of all tokens, are
+- ✅ **A card's picture** is of Magic's own world if it has been printed there: a
+  full art one (above), or else the newest printing that looks like most, before
+  promos, showcases and Arena's. Older pictures of the cards that have both, and of all tokens, are
   fetched again the first time a match needs them.
 - ⏳ New sets need the script run again. Until then their cards aren't banned.
 
@@ -942,8 +1110,8 @@ banner). Card names and text on drawn faces are Inter too.
   Cyrillic, and the symbols the source uses that Inter has. The rest still come
   from the Noto subsets.
 - The F1 list scrolls in a window too short for it.
-- ⏳ In a window 640 high, the hint under the buttons runs off the bottom (it did
-  before).
+- ✅ In a window 640 high the prompt under the buttons ran off the bottom (2026-12-25:
+  the steps are along the top now).
 
 Found on the way and fixed: **Medium quality, the default, quit at the first
 frame on a driver without 2x MSAA** (a software renderer; browsers promise only
@@ -964,7 +1132,8 @@ pool-building screen with the rated builder's 40 is not built. Harness:
 
 Main menu → **Puzzles** (`systems::puzzles`) lists the blunder benchmark's
 items (`server::blunder::items`) as challenges; picking one starts a local
-match from its position with you in seat 0. The banner asks the question
+match from its position with you in seat 0. The list and the verdict's buttons
+are under "Fourteen at once". The banner asks the question
 (the prompt's "situation" half — the "— answer" half is the benchmark
 report's, and shows only once judged); when the item's turn window closes
 it says solved, or which checks the right play needed. Judged from the
@@ -972,15 +1141,29 @@ match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
 
+Since 2026-12-25 each has a title (`systems/puzzles/titles.rs`, by the
+benchmark's id; a new item without one fails a test), and the list has them by
+what they are about, with a tick on the solved ones (`puzzles_solved` in the
+storage, by id). The verdict offers "Next Puzzle" (the next one not solved yet),
+"Try Again" and "All Puzzles". The Game Over screen stays away from a puzzle.
+
+## Dropped decklists (2026-12-24) — shipped
+
+`deck_drop`: a decklist dropped on the menu opens in the deck builder, in the
+deck builder it takes the place of the deck there, at a table it is the deck to
+play; in a match a drop does nothing. winit 0.30 reports no drops on Wayland,
+so `deck_drop/wayland.rs` listens for them on winit's own connection. It can go
+once winit does.
+
 ## Opponent strength (2026-12-23) — shipped
 
 The menu's "Opponent: Easy / Medium / Hard" button (`menu::BotStrength`,
 saved as `gameplay.bot_strength`, default Hard) picks the bots of a local
 game: Hard is the search pilot, Medium the rule-based bot with the FRA
 fixes, Easy the same bot on `EvalWeights::baseline`. No bot searches in a
-pod, so Medium and Hard are one bot there and the button says so. Hints,
-spectated bot games and a LAN host's bot seats don't read it. The gaps
-between the three have not been measured.
+pod, so Medium and Hard are one bot there (the rule-based one with the
+same fixes, since 2026-12-25) and the button says so. Hints,
+spectated bot games and a LAN host's bot seats don't read it.
 
 ## Post-game turning points (2026-11-15) — shipped
 
@@ -1017,6 +1200,9 @@ registers none and answers that hints are off. ⏳ Next: the search's
 per-move win rates beside the pick (the menu search has them).
 
 ## Match history (2026-11-15) — shipped
+
+Since 2026-12-24 a game keeps the deck it was played with, and **Decks** has a win
+rate for each beside what the odds model gave it. A best-of-three match is one row.
 
 `systems::match_history`: each game you finish (not a spectated bot game)
 is kept — format, opponents, result, turns, finishing place in a pod — in

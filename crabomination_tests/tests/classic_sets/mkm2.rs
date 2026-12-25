@@ -782,8 +782,13 @@ fn kyloxs_voltstrider_animates_then_casts_one() {
         inst.exiled_with = Some(vehicle);
         g.exile.push(inst);
     }
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![g.exile[0].id]), DecisionAnswer::Bool(true)]));
     g.resolve_effect(&def.triggered_abilities[0].effect, &ctx).expect("attack trigger");
-    assert_eq!(g.stack.len(), 1, "the cap is one spell per attack");
+    assert_eq!((g.stack.len(), g.players[0].mana_pool.total()), (1, 1), "one spell an attack, at its own cost");
+    let library = g.players[0].library.len();
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].graveyard.len(), g.players[0].library.len()), (0, library + 1), "bottomed, not binned");
 }
 
 /// Reenact the Crime copies a card that hit a graveyard this turn and casts

@@ -45,6 +45,7 @@ pub mod keyword_label;
 pub mod legal_target_filter;
 pub mod log_links;
 pub mod lobby_ui;
+pub mod overlay_fit;
 pub mod phase_bar;
 pub mod pt_label;
 pub mod agenda_badge;
@@ -62,7 +63,9 @@ pub mod takeback;
 pub mod thinking;
 pub mod ui;
 pub mod ui_card_hover;
+pub mod recap;
 pub mod watching;
+pub mod why_not;
 pub mod win_swings;
 
 /// The sound cues (`sound`) where the client is built with audio; nothing

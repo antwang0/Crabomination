@@ -1162,11 +1162,12 @@ pub fn squees_embrace() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 2,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
+                    what: Selector::TriggerSource,
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
             }],
             ..Default::default()
@@ -1509,7 +1510,7 @@ pub fn brass_herald() -> CardDefinition {
                 toughness: 1,
                 exclude_source: false,
                 opponents: false,
-                all_players: false,
+                all_players: true,
                 per_counter: None,
             },
         }],
@@ -1563,7 +1564,9 @@ pub fn fungal_shambler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Seq(vec![
                 draw(1),
                 Effect::Discard {

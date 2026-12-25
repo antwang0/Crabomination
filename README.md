@@ -5,21 +5,24 @@
 ![A two-player game in the Crabomination client](docs/media/duel.jpg)
 
 Crabomination is a from-scratch implementation of the Comprehensive Rules,
-with a hand-written catalog of over 32,000 cards, a Bevy client that plays
+with a hand-written catalog of about 29,000 printed cards, a Bevy client that plays
 duels and four-player Commander pods, and bots trained by self-play.
 
 - **Rules engine:** the stack, priority, state-based actions, the layer system,
   replacement effects, combat and multiplayer Commander. It is pure Rust with no
   rendering dependencies. 3,074 conformance tests are named after the 147
   Comprehensive Rules sections they cover ([coverage](docs/CR_COVERAGE.md)).
-- **Card catalog:** 32,867 card definitions, each a Rust factory function,
-  checked against Scryfall's oracle data by audit scripts and about 30,000 tests.
+- **Card catalog:** 32,867 card definitions, each a Rust factory function:
+  about 29,100 printed cards, checked against Scryfall's oracle data by audit
+  scripts and about 30,000 tests, and about 3,700 invented Strixhaven-style
+  ones, which have no oracle text to be checked against.
 - **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
   Reality Fracture) and Draft, both against bots or online with friends, and
   Commander for 2 to 4 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, a guided first game (menu →
-  Learn to Play), puzzles, and a deck importer. Settings has color blind
+  Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
+  backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
@@ -35,11 +38,11 @@ duels and four-player Commander pods, and bots trained by self-play.
 | | |
 | --- | --- |
 | ![Four-player Commander pod](docs/media/pod4.jpg) | ![Casting Lightning Bolt at a creature, with a targeting arrow](docs/media/target.jpg) |
-| A four-player Commander pod | Targeting: Lightning Bolt aimed at a Serra Angel |
+| A four-player Commander pod, with playmats and card backs the players picked | Targeting: Lightning Bolt aimed at a Serra Angel |
 | ![Three spells on the stack](docs/media/stack.jpg) | ![Attackers and blocks in a pod](docs/media/podcombat.jpg) |
 | Responding to a three-deep stack | Combat across a pod: three seats attacked at once |
 | ![The scry decision modal](docs/media/scry.jpg) | ![Planning blocks](docs/media/blocks.jpg) |
-| Decisions (here a scry) open as modals over the board | Planning blocks against an incoming attack |
+| Decisions open over the board: here a scry, whose cards you drag where you want them | Planning blocks against an incoming attack |
 
 Combat damage, deaths and mana, animated:
 
@@ -47,7 +50,29 @@ Combat damage, deaths and mana, animated:
 
 <img src="docs/media/menu.jpg" alt="The main menu" width="480" align="right">
 
-## Quick start
+## Download
+
+| | |
+| --- | --- |
+| **Windows** 10 and 11 | [crabomination-windows.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-windows.zip) |
+| **Mac**, Apple silicon and Intel, from macOS 11 | [crabomination-mac.zip](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-mac.zip) |
+| **Linux**, x86-64, from 2022 or later | [crabomination-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-linux.tar.gz) |
+
+Unpack it and start the game; there is nothing to install. It needs a graphics
+card with current drivers. The program isn't signed, so the first time:
+
+- **Windows** says "Windows protected your PC": **More info**, then **Run anyway**.
+- **macOS** says it can't check the app: **Done**, then **Open Anyway** in System
+  Settings, under Privacy & Security.
+
+Decks, settings and card pictures are kept in your own folders, which `README.txt`
+in the download names, so a new version finds them. The game says in the menu when
+one is out (it asks GitHub at each start; **Settings** turns that off).
+
+For a server of your own there is
+[crabomination-server-linux.tar.gz](https://github.com/antwang0/crabomination/releases/latest/download/crabomination-server-linux.tar.gz).
+
+## From source
 
 ```sh
 cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
@@ -63,6 +88,12 @@ listed in [`docs/CLIENT_BACKLOG.md`](docs/CLIENT_BACKLOG.md).
 On the menu's **Play** page, pick a format and press **Play vs Bots**,
 **Draft a Deck First** or **Watch Bots Play**. **Online** is for hosting and
 joining games.
+
+- **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
+  Vintage, Pauper, or any card there is.
+- **Variant** adds planes with rules of their own (**Planechase**), one player
+  against all the others (**Archenemy**), or two teams of three (**Emperor**).
+- **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">
 
@@ -114,18 +145,35 @@ joining games.
   talk for two minutes after the game too. While you draft or build a deck,
   **Chat** at the bottom left has all of that. **Mute**, in the same menus and
   beside each player in the lobby, hides what a player says.
-- **Over the internet** the host must forward TCP port 7777 (and 7778 for
-  browsers) to their machine, and start the client with their public address
-  in `CRAB_PUBLIC_ADDR`, such as `CRAB_PUBLIC_ADDR=203.0.113.7`, so the invite
-  carries it. Nothing is encrypted unless a proxy adds it (`wss://`).
+- **Over the internet**: under **Host a Game**, set **Open to** to **The
+  Internet**. The game asks your router to let players in (UPnP), and the invite
+  carries your public address once it has. The lobby says so if the router
+  refuses, or if it is behind another one, as with some providers. You can then
+  forward TCP port 7777 (and 7778 for browsers) to your machine yourself, and
+  start the client with your public address in `CRAB_PUBLIC_ADDR`, such as
+  `CRAB_PUBLIC_ADDR=203.0.113.7`. Behind a provider's router only a server
+  somewhere else helps. Nothing is encrypted unless a proxy adds it (`wss://`).
 
-A server that outlives your client is `cargo run -p crabomination_server`. It
+A server that outlives your client is `cargo run -p crabomination_server`, or the
+one to download above. It
 keeps running matches, and tables with a draft, decks being built or a
 best-of-three match, in `saved_matches/` (`CRAB_SAVE_DIR`), so players can rejoin
 them after a restart. The
 files hold every player's hand and library: anyone who can read them can cheat. The
 other options are at the top of
 [`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
+
+## Your look
+
+**Your Look** in the menu picks the cards whose art is your portrait, your playmat
+and the backs of your cards. The players you meet online see them too. They are
+told only which cards it is, so nobody can send you a picture of their own, and
+**Others' looks** hides their playmats and card backs.
+
+## Coming back to a game
+
+A game against bots is kept when you leave it, or if the program closes: the menu
+offers **Continue**, with the log and the replay from its first turn.
 
 ## Watching a game again
 
@@ -155,15 +203,25 @@ For a Commander deck it says which **bracket** it is in, and **Why, and Win Odds
 lists the cards behind that, with the deck's estimated chance to win against three
 of the game's own decks.
 
+For Commander and 60-card decks **Improve** swaps in a better card, one at a time,
+by how bots do with it; **Undo** takes it back, and it tries another.
+
+The search takes plain words, or terms like Scryfall's: `t:goblin pow>2`,
+`o:"draw a card" c:u`, `s:mh2 r:m`. **Tips** beside it has them all.
+
+**Art** on a card (or a middle-click) shows its printings, to pick the one it looks
+like. The pictures come from [Scryfall](https://scryfall.com).
+
 **Best of Three** plays a match with the same decks, with a stop at your
-sideboard between games. It's in the menu for a match against a bot, and in the
+sideboard between games; a bot changes its deck too, by what it has seen of yours.
+It's in the menu for a match against a bot, and in the
 lobby's rules for one online.
 
 Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
 card names are reported, not silently dropped. Load one with **Paste a
 Decklist**, **Open File** or **Your Decks** in the menu (a Commander lobby has
-them too), or skip the menu:
+them too), drop the file on the window, or skip the menu:
 
 ```sh
 CRAB_SEALED_DECK=/path/to/mydeck.txt cargo play -- --play sealed
@@ -195,6 +253,18 @@ to a material-count evaluation and says so.
 | [`crabomination_art`](crabomination_art) | Card art lookup and caching. |
 | [`crabomination_tests`](crabomination_tests) | The integration test suite, grouped into eight binaries. |
 
+## Tests and releases
+
+GitHub runs the tests, lints and the browser build on every push that touches
+code ([`tests.yml`](.github/workflows/tests.yml)).
+
+To release a version, set it in `crabomination_client/Cargo.toml` and
+`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`), then push the
+tag `v` and that version. GitHub builds the downloads, starts each on a machine
+that didn't build it, and leaves a draft on the Releases page
+([`downloads.yml`](.github/workflows/downloads.yml)). Players are told about it
+once the draft is published.
+
 ## Documentation
 
 - [**ML design and results**](docs/paper/ml_design.pdf) ([LaTeX source](docs/paper/ml_design.tex)):
@@ -223,5 +293,6 @@ Crabomination is unofficial Fan Content permitted under the
 [Wizards of the Coast Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
 It is not approved or endorsed by Wizards. Portions of the materials used are
 property of Wizards of the Coast. ©Wizards of the Coast LLC. Card images are
-fetched from Scryfall at runtime. A card that has been printed in Magic's own world
-is shown that way, not as its Universes Beyond printing.
+fetched from Scryfall at runtime. A card is shown in full art if it has been printed
+that way, and not as its Universes Beyond printing if it has been printed in Magic's
+own world.

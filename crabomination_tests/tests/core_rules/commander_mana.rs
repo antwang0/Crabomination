@@ -704,7 +704,8 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | SpellsOnly | TypeSpellOrItsAbility(_) | ColorlessTypeSpellOrItsAbility(_) | KickedSpellsOnly | PowerUpOnly | NotSpellsFromHand
                 | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker
                 | EnchantmentDoorOrFaceUp | InstantSorceryOrDisturb
-                | FlashbackSpellFromGraveyard | OnlyCard(_) => {}
+                | FlashbackSpellFromGraveyard | OnlyCard(_)
+                | CreatureSpellOfColor(_) | NotFromStartingDeck => {}
             }
         }
         use SpendRestriction::*;
@@ -723,6 +724,8 @@ fn cr_106_6_every_rider_allows_every_payment() {
             ElementalOrChandraPlaneswalker,
             FlashbackSpellFromGraveyard,
             OnlyCard(1),
+            CreatureSpellOfColor(Color::Red),
+            NotFromStartingDeck,
             ArtifactOnly,
             ArtifactSpellsOnly,
             ArtifactAbilitiesOnly,

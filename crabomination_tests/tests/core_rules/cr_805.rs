@@ -311,6 +311,38 @@ fn cr_805_10b_the_bot_attacks_with_the_whole_team() {
     g.perform_action(GameAction::DeclareAttackers(a)).unwrap();
 }
 
+/// CR 805.2 — a person is the primary player of the team they share with a bot,
+/// whoever sits first or was given the turn: the bot sent their creatures to
+/// attack.
+#[test]
+fn cr_805_2_a_person_decides_for_a_team_with_bots() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for extra in [false, true] {
+        let mut g = giants();
+        g.players[1].manual_mana = true;
+        if extra {
+            g.players[0].extra_turns = 1;
+        } else {
+            next_turn(&mut g);
+            assert_eq!(g.active_player_idx, 2, "bots alone play in the order they sit");
+        }
+        let mine = ready(&mut g, 1, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::grizzly_bears());
+        next_turn(&mut g);
+        assert_eq!((g.active_player_idx, g.active_team_members().to_vec()), (1, vec![0, 1]));
+        to_attackers(&mut g);
+        assert_eq!(g.player_with_priority(), 1);
+        g.perform_action(GameAction::DeclareAttackers(vec![at(mine, 2)])).unwrap();
+        // With the person gone, the bot's word counts.
+        next_turn(&mut g);
+        g.players[1].manual_mana = false;
+        next_turn(&mut g);
+        to_attackers(&mut g);
+        let attack = HeuristicBot::new().next_action(&g, g.active_player_idx);
+        assert!(matches!(attack, Some(GameAction::DeclareAttackers(_))), "{attack:?}");
+    }
+}
+
 /// CR 810.9a — a member's life total is the team's, wherever it is read: life
 /// lost by one shows on both, and a cost is judged by the pool.
 #[test]

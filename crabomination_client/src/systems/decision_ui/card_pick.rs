@@ -31,6 +31,9 @@ pub struct CardPick {
     /// Every candidate is a card in the viewer's own hand, so it is picked
     /// there, in the 3-D hand.
     pub in_hand: bool,
+    /// Show the cards by name, those of one name as one: they are out of a
+    /// whole library, and one is taken.
+    pub by_name: bool,
     /// What Confirm says with cards picked.
     pub verb: &'static str,
     /// What it says with none picked, where none is an answer.
@@ -124,6 +127,7 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
                 min: 0,
                 max: 1,
                 in_hand: own,
+                by_name: library_of.is_some() && !from_top,
                 verb: "Take",
                 none: if library_of.is_some() && !from_top { "Find nothing" } else { "Take nothing" },
             }
@@ -139,6 +143,7 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
                 min: *count,
                 max: *count,
                 in_hand: in_hand(hand),
+                by_name: false,
                 verb,
                 none: verb,
             }
@@ -154,6 +159,7 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
                 min: n,
                 max: n,
                 in_hand: own,
+                by_name: false,
                 verb: "Discard",
                 none: "Discard",
             }
@@ -165,6 +171,7 @@ pub fn card_pick(cv: &ClientView, wire: &DecisionWire) -> Option<CardPick> {
             min: *min as usize,
             max: *max as usize,
             in_hand: in_hand(candidates),
+            by_name: false,
             verb: "Choose",
             none: "Choose none",
         },
@@ -207,6 +214,18 @@ fn pending_pick(cv: &ClientView) -> Option<(CardPick, &DecisionWire)> {
 pub struct CardPickTile {
     pub card_id: CardId,
 }
+
+/// The name of the cards a cell of the grid shows, which a search goes by.
+#[derive(Component)]
+pub struct PickCell(String);
+
+/// What is typed over a grid of many cards, to be shown fewer.
+#[derive(Component)]
+pub struct PickSearch;
+
+/// How many of them it leaves.
+#[derive(Component)]
+pub struct PickSearchCount;
 
 /// The running "N / M chosen" line.
 #[derive(Component)]
@@ -288,6 +307,26 @@ fn spawn_hand_banner(commands: &mut Commands, ui_fonts: &UiFonts, pick: &CardPic
 const COMPACT_PAST: usize = 10;
 const COMPACT_W: f32 = 110.0;
 
+/// What the grid shows: each candidate in a cell, and how many there are of
+/// it. A search of a library takes one card, so its twenty Forests are one
+/// cell, and the cells go by name, those it can take first; anything else
+/// shows its cards as they come.
+fn cells(pick: &CardPick) -> Vec<(CardId, &str, usize)> {
+    if !pick.by_name {
+        return pick.candidates.iter().map(|(id, name)| (*id, name.as_str(), 1)).collect();
+    }
+    let mut cells: Vec<(bool, &str, CardId, usize)> = Vec::new();
+    for (id, name) in &pick.candidates {
+        let barred = !pick.can_pick(*id);
+        match cells.iter_mut().find(|(b, n, ..)| (*b, *n) == (barred, name.as_str())) {
+            Some((.., copies)) => *copies += 1,
+            None => cells.push((barred, name, *id, 1)),
+        }
+    }
+    cells.sort_by_key(|(barred, name, ..)| (*barred, *name));
+    cells.into_iter().map(|(_, name, id, copies)| (id, name, copies)).collect()
+}
+
 /// The grid of tiles for cards outside the viewer's hand.
 fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &UiFonts, pick: &CardPick, cancellable: bool) {
     let root = commands
@@ -328,9 +367,20 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
         .id();
     commands.entity(root).add_child(panel);
 
-    let (tile_w, text) = if pick.candidates.len() > COMPACT_PAST { (COMPACT_W, 10.0) } else { (CARD_W, 12.0) };
+    let cells = cells(pick);
+    let many = cells.len() > COMPACT_PAST;
+    let (tile_w, text) = if many { (COMPACT_W, 10.0) } else { (CARD_W, 12.0) };
     commands.entity(panel).with_children(|panel| {
         panel.spawn((Text::new(pick.prompt.clone()), ui_fonts.tf(16.0), TextColor(theme::TEXT_PRIMARY)));
+        if many {
+            let row = Node { width: Val::Px(560.0), max_width: Val::Percent(100.0), column_gap: Val::Px(12.0), align_items: AlignItems::Center, ..default() };
+            panel.spawn(row).with_children(|row| {
+                let hint = "Type to search: a name, a word, t:creature, mv<=2";
+                let field = crate::ui_kit::TextField { text: String::new(), hint, max: 60, accepts: |c| !c.is_control() };
+                crate::ui_kit::text_field(row, ui_fonts, field, PickSearch);
+                row.spawn((Text::default(), ui_fonts.tf(13.0), TextColor(theme::text_secondary()), PickSearchCount));
+            });
+        }
         // Scrollable: a bounded height, `Overflow::scroll_y` and the
         // `ScrollArea` marker that drives `ScrollPosition`. Without
         // `min_height: 0` flexbox's default `min-height: auto` outranks
@@ -355,8 +405,9 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                 bevy::ui_widgets::ScrollArea,
             ))
             .with_children(|grid| {
-                for (card_id, name) in &pick.candidates {
+                for (card_id, name, copies) in &cells {
                     let legal = pick.can_pick(*card_id);
+                    let label = if *copies > 1 { format!("{name} ×{copies}") } else { name.to_string() };
                     let texture: Handle<Image> = asset_server.load(scryfall::card_asset_path(name));
                     // Every tile previews (an unpickable one shows why it
                     // isn't); only a pickable one carries the tile marker, so
@@ -373,6 +424,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                             ..default()
                         },
                         BackgroundColor(if legal { MODAL_TILE_BG } else { theme::PANEL_BG_SUNKEN }),
+                        PickCell(name.to_string()),
                     ));
                     if legal {
                         tile.insert(CardPickTile { card_id: *card_id });
@@ -392,7 +444,7 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
                             Pickable::IGNORE,
                         ));
                         t.spawn((
-                            Text::new(if legal { name.clone() } else { format!("{name}  (can't choose)") }),
+                            Text::new(if legal { label } else { format!("{label}  (can't choose)") }),
                             ui_fonts.tf(text),
                             TextColor(if legal { theme::TEXT_PRIMARY } else { theme::text_muted() }),
                             Pickable::IGNORE,
@@ -402,6 +454,66 @@ fn spawn_grid(commands: &mut Commands, asset_server: &AssetServer, ui_fonts: &Ui
             });
         spawn_footer(panel, ui_fonts, pick, cancellable);
     });
+}
+
+/// Typing over a grid of many cards leaves those it is about. The field has
+/// the keys as the grid opens; Enter picks the first card left and puts the
+/// ring on Confirm, and an arrow or Tab goes on to the cards.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn search_card_pick(
+    view: Res<CurrentView>,
+    mut state: ResMut<DecisionUiState>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut focus: ResMut<crate::ui_kit::FieldFocus>,
+    mut ring: ResMut<crate::systems::modal_keys::ModalFocus>,
+    mut entered: MessageReader<crate::ui_kit::FieldEntered>,
+    fields: Query<(Entity, Ref<crate::ui_kit::TextField>), With<PickSearch>>,
+    mut grid: Query<(&PickCell, Option<&CardPickTile>, &mut Node, &bevy::ui::UiGlobalTransform)>,
+    confirm: Query<Entity, With<DecisionConfirmButton>>,
+    mut count: Query<&mut Text, With<PickSearchCount>>,
+    mut knew: Local<bool>,
+) {
+    let Ok((entity, field)) = fields.single() else { return };
+    if field.is_added() {
+        focus.0 = Some(entity);
+    }
+    if focus.0 == Some(entity) && keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowUp, KeyCode::Tab]) {
+        focus.0 = None;
+    }
+    let knows = crate::deck_builder::cards_ready();
+    if field.is_changed() || knows != *knew {
+        *knew = knows;
+        let finds = crate::deck_builder::search_cards(&field.text);
+        let (mut shown, mut all) = (0, 0);
+        for (cell, _, mut node, _) in &mut grid {
+            let found = field.text.trim().is_empty() || finds(&cell.0);
+            let display = if found { Display::Flex } else { Display::None };
+            if node.display != display {
+                node.display = display;
+            }
+            shown += found as usize;
+            all += 1;
+        }
+        for mut text in &mut count {
+            text.0 = match shown {
+                _ if shown == all => String::new(),
+                0 => "None of them".into(),
+                n => format!("{n} of {all}"),
+            };
+        }
+    }
+    if entered.read().any(|e| e.0 == entity) && !field.text.trim().is_empty() {
+        let Some((pick, _)) = view.0.as_ref().and_then(pending_pick) else { return };
+        // As they are read, which a query doesn't go by.
+        let shown = grid.iter().filter(|(_, _, node, _)| node.display != Display::None).filter_map(|(_, tile, _, at)| Some((tile?, at.translation)));
+        let first = shown.min_by_key(|(_, at)| (at.y.round() as i32, at.x.round() as i32)).map(|(tile, _)| tile);
+        if let (Some(tile), Ok(confirm)) = (first, confirm.single()) {
+            if !state.picked.contains(&tile.card_id) {
+                toggle(&mut state.picked, tile.card_id, pick.max);
+            }
+            ring.put_on(confirm);
+        }
+    }
 }
 
 /// A click on a grid tile picks or unpicks its card.

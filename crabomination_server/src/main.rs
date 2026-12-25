@@ -12,7 +12,10 @@
 //!   The files hold every hand and library. `0` = matches end with the server.
 //! - `CRAB_DISCOVERY=0` — lobby mode: don't answer clients looking for servers
 //!   on this network (UDP 7779-7782). `CRAB_SERVER_NAME` is what they see.
-//! - `CRAB_BOT=1` — seat each client against a `HeuristicBot` instead of
+//! - `CRAB_UPNP=1` — have the router let players in from the internet, if it
+//!   does UPnP: it passes these ports on to this machine while the server runs.
+//!   The address to give them is printed.
+//! - `CRAB_BOT=1` — seat each client against the lobby's bot instead of
 //!   pairing two clients.
 //! - `CRAB_FORMAT` — what is played without lobbies: `cube`, `sos`, `commander`
 //!   or `sealed`, with decks dealt or built for both; anything else → the BRG /
@@ -56,11 +59,11 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crabomination::net::{LobbyFormat, TableSettings};
-use crabomination::server::lobby::LobbyActivity;
+use crabomination::net::{BotKind, LobbyFormat, TableSettings};
+use crabomination::server::lobby::{LobbyActivity, build_bot};
 use crabomination::server::net_eval;
 use crabomination::server::{
-    discovery, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, HeuristicBot, LobbyOptions,
+    discovery, port_map, run_match_with, spawn_lobbies, tcp_seat, ws_seat, ConnId, LobbyOptions,
     MatchOptions, MatchOutcome, SeatOccupant, SnapshotSink,
 };
 
@@ -79,6 +82,10 @@ use slots::{SlotGuard, SlotManager};
 use stats::{format_duration, format_match_stats, match_stats};
 
 fn main() {
+    if env::args().skip(1).any(|a| a == "--version") {
+        println!("crabomination_server {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let bind = env::var("CRAB_BIND").unwrap_or_else(|_| "0.0.0.0:7777".to_string());
     let bot_mode = env::var("CRAB_BOT").ok().as_deref() == Some("1");
     // Lobby mode is the default non-bot path (clients create/join lobbies and
@@ -92,8 +99,8 @@ fn main() {
     // net leaf. `CRAB_NET` overrides the path. A missing file means heuristic
     // bots; a *bad* file is a boot error rather than a silent strength drop.
     let net_path =
-        env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
-    if std::path::Path::new(&net_path).exists() {
+        env::var("CRAB_NET").unwrap_or_else(|_| net_eval::CHAMPION_NET.to_string());
+    if net_eval::net_exists(&net_path) {
         net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&net_path))
             .unwrap_or_else(|e| panic!("value net {net_path}: {e}"));
         println!("value net loaded from {net_path}; lobby bots use MCTS-net");
@@ -101,15 +108,15 @@ fn main() {
     // The policy net, same rule: lobby duels, but for Commander's, search every
     // legal move on its priors (`lobby::default_bot`).
     let policy_path =
-        env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
-    if std::path::Path::new(&policy_path).exists() {
+        env::var("CRAB_POLICY_NET").unwrap_or_else(|_| net_eval::POLICY_NET.to_string());
+    if net_eval::net_exists(&policy_path) {
         net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&policy_path))
             .unwrap_or_else(|e| panic!("policy net {policy_path}: {e}"));
         println!("policy net loaded from {policy_path}; two-seat lobby bots search every legal move");
     }
     // The Reality Fracture nets, same rule: a Sealed table can open its packs.
     let fra_path = env::var("CRAB_FRA_NET").unwrap_or_else(|_| net_eval::FRA_NET.to_string());
-    if fra_path.split(',').all(|p| p.starts_with("kappa=") || std::path::Path::new(p).exists()) {
+    if net_eval::net_exists(&fra_path) {
         net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&fra_path))
             .unwrap_or_else(|e| panic!("Reality Fracture net {fra_path}: {e}"));
         println!("Reality Fracture net loaded from {fra_path}; bots play that set on it");
@@ -149,6 +156,9 @@ fn main() {
         slots.per_ip_cap,
     );
 
+    if !lobby_mode {
+        open_router(&listener, None);
+    }
     if lobby_mode {
         // WebSocket listener for browser clients: `CRAB_WS_BIND` (default port
         // 7778); "0"/"off" disables it. A bind failure is non-fatal.
@@ -174,6 +184,7 @@ fn main() {
             "lobby bot seats: server runs them={}, players may run them={}",
             bots.server, bots.volunteers
         );
+        open_router(&listener, ws_listener.as_ref());
         run_lobby_server(&listener, ws_listener, &slots);
     } else if bot_mode {
         loop {
@@ -276,6 +287,45 @@ fn main() {
             if spawned.is_err() {
                 eprintln!("match {a_peer} ↔ {b_peer}: could not spawn match thread");
             }
+        }
+    }
+}
+
+/// With `CRAB_UPNP=1`, have the router send players on the internet here, for
+/// as long as this runs.
+fn open_router(listener: &TcpListener, browsers: Option<&TcpListener>) {
+    if env::var("CRAB_UPNP").ok().as_deref() != Some("1") {
+        return;
+    }
+    let port = |listener: &TcpListener| listener.local_addr().map(|a| a.port()).ok();
+    let (port, browsers) = (port(listener), browsers.and_then(port));
+    // A browser looks for the port after the other one.
+    let next_to = browsers.is_some() && browsers == port.and_then(|port| port.checked_add(1));
+    let separate = browsers.filter(|_| !next_to).map(|port| (port, 1, "browsers"));
+    let ports = port.map(|port| (port, if next_to { 2 } else { 1 }, "players"));
+    for (port, count, who) in ports.into_iter().chain(separate) {
+        let keep_open = move || {
+            let opened = match port_map::open(port, count) {
+                Ok(opened) => opened,
+                Err(e) => return eprintln!("warning: can't ask the router for port {port}: {e}"),
+            };
+            loop {
+                match opened.state() {
+                    port_map::State::Asking => thread::sleep(Duration::from_millis(200)),
+                    port_map::State::Open(at) => {
+                        eprintln!("{who} on the internet can connect to {at}");
+                        break;
+                    }
+                    port_map::State::Refused(why) => return eprintln!("warning: nobody on the internet can connect. {why}"),
+                }
+            }
+            // The router closes the port when `opened` goes.
+            loop {
+                thread::park();
+            }
+        };
+        if let Err(e) = thread::Builder::new().name("crab-router-wait".into()).spawn(keep_open) {
+            eprintln!("warning: can't ask the router for port {port}: {e}");
         }
     }
 }
@@ -451,13 +501,14 @@ fn refuse_ws_handshake(stream: &TcpStream, reason: slots::SlotRefusal) {
 /// Admit one connection: acquire a slot, run the transport handshake into a
 /// `SeatChannel`, hand it to the lobby driver. `false` only when the driver has
 /// exited; refusals and failed handshakes drop the connection and return
-/// `true`.
+/// `true`. A browser's handshake waits for the browser, so it has a thread of
+/// its own and always returns `true`: the TCP loop notices the driver's exit.
 fn admit_lobby_conn(
     stream: TcpStream,
     peer: std::net::SocketAddr,
     slots: &SlotManager,
     conn_tx: &mpsc::Sender<(ConnId, crabomination::server::SeatChannel, SlotGuard)>,
-    next_id: &std::sync::atomic::AtomicU64,
+    next_id: &Arc<std::sync::atomic::AtomicU64>,
     transport: Transport,
 ) -> bool {
     let label = match transport {
@@ -483,20 +534,30 @@ fn admit_lobby_conn(
             return true;
         }
     };
-    let seat = match transport {
-        Transport::Tcp => tcp_seat(stream),
-        Transport::Ws => ws_seat(stream),
+    let (conn_tx, next_id) = (conn_tx.clone(), Arc::clone(next_id));
+    let hand_over = move |seat: std::io::Result<crabomination::server::SeatChannel>| {
+        let seat = match seat {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{label}_seat failed for {peer}: {e}");
+                return true; // dropping `guard` frees the slot
+            }
+        };
+        let id = ConnId(next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        eprintln!("client {peer} ({label}) → lobby (conn {})", id.0);
+        conn_tx.send((id, seat, guard)).is_ok()
     };
-    let seat = match seat {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("{label}_seat failed for {peer}: {e}");
-            return true; // dropping `guard` frees the slot
+    match transport {
+        Transport::Tcp => hand_over(tcp_seat(stream)),
+        Transport::Ws => {
+            // The handshake alone: no engine code runs here.
+            let handshake = thread::Builder::new().stack_size(512 * 1024);
+            if let Err(e) = handshake.spawn(move || hand_over(ws_seat(stream))) {
+                eprintln!("no thread for a handshake: {e}");
+            }
+            true
         }
-    };
-    let id = ConnId(next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-    eprintln!("client {peer} ({label}) → lobby (conn {})", id.0);
-    conn_tx.send((id, seat, guard)).is_ok()
+    }
 }
 
 /// Run a match, catching a panic so it logs with context and the thread
@@ -552,12 +613,12 @@ fn run_bot_match(stream: TcpStream, peer: std::net::SocketAddr, format: Format) 
         Err(e) => { eprintln!("tcp_seat failed for {peer}: {e}"); return; }
     };
     let started = Instant::now();
+    let state = format.build();
+    let bot = || SeatOccupant::Bot(build_bot(BotKind::Standard, &state, format.to_lobby()));
+    let bots: Vec<SeatOccupant> = (1..state.players.len()).map(|_| bot()).collect();
     let Some(outcome) = run_match_caught(
-        format.build(),
-        vec![
-            SeatOccupant::Human(seat),
-            SeatOccupant::Bot(Box::new(HeuristicBot::new())),
-        ],
+        state,
+        std::iter::once(SeatOccupant::Human(seat)).chain(bots).collect(),
         None,
         &format!("bot match {peer}, format={}", format.label()),
     ) else {

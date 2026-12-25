@@ -55,6 +55,8 @@ def main() -> None:
         "",
     ]
     per_set: list[tuple[str, list[str]]] = []
+    digital: list[str] = []
+    playtest: list[str] = []
     entries = sorted(SETS.iterdir(), key=lambda p: p.name)
     for entry in entries:
         name = entry.name.removesuffix(".rs")
@@ -64,6 +66,14 @@ def main() -> None:
             fns: list[str] = []
             for f in sorted(entry.glob("*.rs")):
                 if f.stem == "mod":
+                    continue
+                # Arena's own cards are a set of their own (`is_digital_only`).
+                if f.stem.startswith("alchemy_"):
+                    digital.extend(factories_in(f))
+                    continue
+                # So are the playtest and un-set cards (`is_playtest`).
+                if f.stem.startswith("playtest_"):
+                    playtest.extend(factories_in(f))
                     continue
                 fns.extend(factories_in(f))
             mod_rs = entry / "mod.rs"
@@ -75,11 +85,15 @@ def main() -> None:
             continue
         if fns:
             per_set.append((name, fns))
+    per_set.append(("alchemy", digital))
+    per_set.append(("playtest", playtest))
+    per_set.sort()
     total = 0
     for name, fns in per_set:
         out.append(f"static {name.upper()}: &[Factory] = &[")
         for fn in fns:
-            out.append(f"    super::{name}::{fn},")
+            module = "decks" if name in ("alchemy", "playtest") else name
+            out.append(f"    super::{module}::{fn},")
         out.append("];")
         total += len(fns)
     out += [
@@ -99,6 +113,20 @@ def main() -> None:
         "/// Every zero-arg card factory exposed under `sets::*`.",
         "pub fn all_catalog_card_factories() -> impl Iterator<Item = Factory> {",
         "    per_set_card_factories().iter().flat_map(|(_, fs)| fs.iter().copied())",
+        "}",
+        "",
+        "/// Whether `name` is one of Magic: The Gathering Arena's own cards, printed on",
+        "/// no paper (`decks/alchemy_*.rs`): legal in no paper format.",
+        "pub fn is_digital_only(name: &str) -> bool {",
+        "    static NAMES: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();",
+        "    NAMES.get_or_init(|| ALCHEMY.iter().map(|f| f().name).collect()).contains(name)",
+        "}",
+        "",
+        "/// Whether `name` is a playtest or un-set card (`decks/playtest_*.rs`): legal in no format, like",
+        "/// [`is_digital_only`]'s.",
+        "pub fn is_playtest(name: &str) -> bool {",
+        "    static NAMES: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();",
+        "    NAMES.get_or_init(|| PLAYTEST.iter().map(|f| f().name).collect()).contains(name)",
         "}",
         "",
     ]

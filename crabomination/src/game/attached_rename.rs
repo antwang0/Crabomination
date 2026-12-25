@@ -65,15 +65,7 @@ impl GameState {
             return;
         }
         // A re-attach to the same host replaces the earlier rename.
-        if let Some(pos) =
-            self.temporary_copies.iter().position(|tc| tc.card == host && tc.source == Some(equipment))
-            && let Some(def) = self.temporary_copies[pos].original.clone()
-        {
-            self.temporary_copies.remove(pos);
-            if let Some(h) = self.battlefield.find_by_id_mut(host) {
-                h.set_definition(def);
-            }
-        }
+        self.revert_temporary_copies_where(|tc| tc.card == host && tc.source == Some(equipment));
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
         let original = h.copiable_definition();
         let mut def = (*original).clone();

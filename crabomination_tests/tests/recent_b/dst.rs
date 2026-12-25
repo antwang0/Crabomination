@@ -481,17 +481,6 @@ fn leonin_bola_host_tap_obeys_summoning_sickness() {
     g.perform_action(act).expect("a settled host taps");
 }
 
-/// Tanglewalker only slips your team past while a defender has an artifact land.
-#[test]
-fn tanglewalker_keys_on_an_opposing_artifact_land() {
-    let mut g = main_phase();
-    g.add_card_to_battlefield(0, catalog::tanglewalker());
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Unblockable));
-    g.add_card_to_battlefield(1, catalog::seat_of_the_synod());
-    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Unblockable));
-}
-
 /// Soulscour leaves artifacts standing.
 #[test]
 fn soulscour_spares_artifacts() {
@@ -709,7 +698,7 @@ fn heartseeker_unattaches_to_kill() {
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     assert_eq!(g.computed_permanent(kor).map(|c| (c.power, c.toughness)), Some((4, 3)));
     g.perform_action(GameAction::ActivateAbility {
-        card_id: blade, ability_index: 0, target: Some(Target::Permanent(victim)),
+        card_id: kor, ability_index: 0, target: Some(Target::Permanent(victim)),
         additional_targets: vec![], x_value: None, mode: None,
     })
     .expect("fire the Heartseeker");

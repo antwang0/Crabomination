@@ -624,7 +624,7 @@ pub fn undercellar_sweep() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
             etb(Effect::TakeInitiative { who: PlayerRef::You }),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource).with_filter(initiative),
                 effect: Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
@@ -633,7 +633,7 @@ pub fn undercellar_sweep() -> CardDefinition {
                     cleanup: Default::default(),
                     defender: Some(PlayerRef::EachPlayerYouAreAttacking),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -1323,11 +1323,11 @@ pub fn arcum_dagsson() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::SacrificePermanent { what: target_filtered(R::Artifact.and(R::Creature)) },
-                Effect::Search {
-                    who: them(),
+                Effect::MayDoBy { who: them(), description: "Search for a noncreature artifact card?".into(), body: Box::new(Effect::Search {
+                    who: PlayerRef::You,
                     filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
-                    to: ZoneDest::Battlefield { controller: them(), tapped: false },
-                },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }) },
             ]),
             ..Default::default()
         }],
@@ -1545,7 +1545,7 @@ pub fn invert_invent() -> CardDefinition {
             right: SplitHalf {
                 cost: cost(&[generic(4), u(), r()]),
                 card_types: vec![CardType::Instant],
-                effect: Effect::Seq(vec![tutor(R::HasCardType(CardType::Instant)), tutor(R::HasCardType(CardType::Sorcery))]),
+                effect: crate::effect::shortcut::one_search(Effect::Seq(vec![tutor(R::HasCardType(CardType::Instant)), tutor(R::HasCardType(CardType::Sorcery))])),
             },
             fuse: false,
             aftermath: false,
@@ -1912,7 +1912,8 @@ pub fn grim_reaper_lethal_legionnaire() -> CardDefinition {
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
                     Effect::AddCounter { what: Selector::LastMoved, kind: CounterType::Finality, amount: Value::ONE },
-                    Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                    Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastMoved },
                 ])),
             }),
             else_: None,
@@ -2300,10 +2301,10 @@ pub fn sethron_hurloon_general() -> CardDefinition {
     let mine = || Selector::EachPermanent(yours(R::Creature.and(minotaur())));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: minotaur().and(R::Not(std::sync::Arc::new(R::IsToken))),
-            }),
+            }])),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(token) },
         }],
         activated_abilities: vec![ActivatedAbility {

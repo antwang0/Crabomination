@@ -667,10 +667,10 @@ pub fn dagger_of_the_worthy() -> CardDefinition {
 /// Locked in the Cemetery — {1}{U} Aura. ETB with five cards in your graveyard: tap the creature. It doesn't untap.
 pub fn locked_in_the_cemetery() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![intervening_if(filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(intervening_if(filtered(
             etb(Effect::Tap { what: enchanted() }),
             Predicate::ValueAtLeast(Value::GraveyardSizeOf(PlayerRef::You), Value::Const(5)),
-        ))],
+        )))],
         static_abilities: ab(
             "Enchanted creature doesn't untap during its controller's untap step.",
             StaticEffect::PreventUntap { applies_to: enchanted() },
@@ -934,7 +934,7 @@ pub fn dismal_failure() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::CounteredSpellController),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -1461,7 +1461,7 @@ pub fn warden_of_the_wall() -> CardDefinition {
             crate::sets::enters_tapped(),
             static_ab(
                 "During turns other than yours, this artifact is a 2/3 Gargoyle artifact creature with flying.",
-                StaticEffect::SelfIsCreatureIf { condition: off_turn(), creature_types: vec![CreatureType::Gargoyle] },
+                StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false, condition: off_turn(), creature_types: vec![CreatureType::Gargoyle] },
             ),
             static_ab(
                 "During turns other than yours, this artifact is 2/3.",
@@ -1962,10 +1962,10 @@ pub fn favor_of_the_woods() -> CardDefinition {
 /// Karplusan Hound — {3}{R} 3/3. Attacks beside your Chandra: 2 damage to any target.
 pub fn karplusan_hound() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![intervening_if(filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(intervening_if(filtered(
             on_attack(deal(target_any(), Value::Const(2))),
             Predicate::SelectorExists(each(yours(R::HasPlaneswalkerType(PlaneswalkerSubtype::Chandra)))),
-        ))],
+        )))],
         ..creature("Karplusan Hound", cost(&[generic(3), r()]), vec![CreatureType::Dog], 3, 3)
     }
 }

@@ -37,6 +37,7 @@ pub fn radiant_grace() -> CardDefinition {
             },
         )],
         back_face: Some(Box::new(CardDefinition {
+            color_indicator: vec![crate::mana::Color::White],
             static_abilities: vec![stat(
                 "Creatures enchanted player controls enter tapped.",
                 StaticEffect::EntersTapped {
@@ -100,7 +101,7 @@ pub fn hidetsugu_consumes_all() -> CardDefinition {
                     EventKind::DealsDamageToPlayer,
                     when(
                         Predicate::ValueAtLeast(
-                            counters_on(Selector::This, CounterType::PlusOnePlusOne),
+                            Value::DamageToPlayerBySourceThisTurn(PlayerRef::TriggerEventPlayer),
                             n(10),
                         ),
                         Effect::LoseGame {
@@ -263,14 +264,14 @@ pub fn burning_of_xinye() -> CardDefinition {
             pick_four(
                 Selector::ControlledBy {
                     who: PlayerRef::You,
-                    filter: R::Land,
+                    filter: R::Land.and(R::HasKeyword(Keyword::Indestructible).negate()),
                 },
                 PlayerRef::You,
             ),
             pick_four(
                 Selector::ControlledBy {
                     who: PlayerRef::Target(0),
-                    filter: R::Land,
+                    filter: R::Land.and(R::HasKeyword(Keyword::Indestructible).negate()),
                 },
                 PlayerRef::Target(0),
             ),
@@ -452,9 +453,14 @@ pub fn auriok_replica() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_act(
             cost(&[w()]),
-            Effect::PreventAllDamageFromChosenSourceThisTurn {
+            Effect::PreventNextDamageFromChosenSource {
                 filter: R::Any,
-                gain_life_from_colors: vec![],
+                reflect: false,
+                to: None,
+                gain_life: false,
+                redirect_to: None,
+                whole_turn: true,
+                exile_top_per_prevented: false,
             },
         )],
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -573,7 +579,7 @@ pub fn haphazard_bombardment() -> CardDefinition {
                 other: Box::new(Effect::Noop),
             }),
             filtered(
-                end_step(destroy(Selector::RandomAmong(aimed()))),
+                end_step(destroy(Selector::RandomAmong(aimed().and(R::HasKeyword(Keyword::Indestructible).negate())))),
                 Predicate::ValueAtLeast(how_many(aimed()), n(2)),
             ),
         ],
@@ -1498,13 +1504,14 @@ pub fn martyr_of_ashes() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_act(
             cost(&[generic(2)]),
-            dmg(
-                each(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
-                Value::CardsInHandMatching {
-                    who: PlayerRef::You,
-                    filter: color(Color::Red),
-                },
-            ),
+            // "Reveal X red cards": as many as you like.
+            Effect::RevealAnyNumberFromHand {
+                filter: color(Color::Red),
+                then: Box::new(dmg(
+                    each(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
+                    Value::CardsRevealedThisEffect,
+                )),
+            },
         )],
         ..creature(
             "Martyr of Ashes",
@@ -1558,6 +1565,10 @@ pub fn diviners_lockbox() -> CardDefinition {
 /// the exiled card to the battlefield under its owner's control.
 pub fn icy_prison() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![
             etb(Effect::ExileUntilSourceLeaves {
                 what: tgt(R::Creature),

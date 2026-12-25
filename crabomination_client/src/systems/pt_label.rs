@@ -2,17 +2,17 @@
 //! creatures, a loyalty badge for planeswalkers, and a defense badge for
 //! Battles.
 //!
-//! Whenever a creature's *computed* power/toughness (after counters,
-//! auras, and other layer effects) differs from its *printed* base, or it
-//! has damage marked, we float a small `P/T` text badge over the card's
-//! printed P/T box, sized with the card on screen, so the
-//! player can read the real fighting stats at a glance. Each stat is
+//! A creature on the table has a dark strip where its card prints power and
+//! toughness (`card::table_face`), and a small `P/T` text badge says them
+//! there as they are now, sized with the card on screen. With whole cards on
+//! the table (`GameplayConfig::whole_cards`) it is over the printed box, and
+//! only where the *computed* power/toughness (after counters, auras, and
+//! other layer effects) differs from that, or there is damage. Each stat is
 //! coloured on its own: green above the printed value, red below, so a pump
 //! reads apart from a debuff, and a +2/−1 says which half went which way.
 //! Marked damage comes off the toughness shown, in red, as MTG Arena shows
-//! it: a damaged 4/4 reads "4/2", the damage it can still take. Unmodified,
-//! undamaged creatures show nothing (their printed P/T is already on the
-//! card art). Planeswalkers always carry a `◆N` badge in the same corner:
+//! it: a damaged 4/4 reads "4/2", the damage it can still take.
+//! Planeswalkers always carry a `◆N` badge in the same corner:
 //! their loyalty has no other on-card readout.
 //!
 //! Mechanism mirrors `game_ui::crest`'s floating life numeral: a
@@ -33,6 +33,7 @@ use crate::card::{BattlefieldCard, CARD_HEIGHT, CARD_WIDTH, GameCardId};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
 use crate::colors::Tone;
+use crate::systems::overlay_fit::{Fit, Rank};
 use crate::theme::UiFonts;
 
 /// Renders below default-z (0) UI so popups / tooltips / modals win.
@@ -68,10 +69,17 @@ fn stat_tone(base: i32, now: i32) -> Color {
 /// toughness. A loyalty or defense badge is all lead.
 type BadgeRuns = [(String, Color); 3];
 
-/// The P/T badge for a creature, or `None` when its printed box already
-/// says it all. Damage comes off the toughness shown, in red.
-fn pt_runs(base_power: i32, base_toughness: i32, power: i32, toughness: i32, damage: u32) -> Option<BadgeRuns> {
-    if power == base_power && toughness == base_toughness && damage == 0 {
+/// The P/T badge for a creature, or `None` when its card's `printed` box
+/// already says it all. Damage comes off the toughness shown, in red.
+fn pt_runs(
+    base_power: i32,
+    base_toughness: i32,
+    power: i32,
+    toughness: i32,
+    damage: u32,
+    printed: bool,
+) -> Option<BadgeRuns> {
+    if printed && power == base_power && toughness == base_toughness && damage == 0 {
         return None;
     }
     let left = toughness - damage as i32;
@@ -113,7 +121,7 @@ pub fn sync_pt_labels(
     cards: Query<(Entity, &GameCardId, &GlobalTransform), With<BattlefieldCard>>,
     cover_cards: crate::card::cover::CoverQuery,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
-    ui_scale: Res<UiScale>,
+    (ui_scale, gameplay): (Res<UiScale>, Res<crate::config::GameplayConfig>),
     mut labels: Query<(Entity, &PtLabel, &mut Node, &mut Text, &mut TextColor, &mut TextFont, &Children)>,
     mut spans: Query<(&mut TextSpan, &mut TextColor, &mut TextFont), Without<PtLabel>>,
 ) {
@@ -160,7 +168,9 @@ pub fn sync_pt_labels(
             continue;
         }
         if p.is_creature() {
-            let mut runs = pt_runs(p.base_power, p.base_toughness, p.power, p.toughness, p.damage);
+            // A face-down card is its back, which says nothing either.
+            let printed = gameplay.whole_cards && !p.face_down;
+            let mut runs = pt_runs(p.base_power, p.base_toughness, p.power, p.toughness, p.damage, printed);
             if let Some(cp) = &cv.combat_preview {
                 let incoming = cp.damage_to_creatures.iter().find(|(id, _)| *id == p.id).map_or(0, |(_, n)| *n);
                 runs = forecast(p.power, p.toughness - p.damage as i32, incoming, cp.dying_creatures.contains(&p.id), runs);
@@ -270,7 +280,7 @@ pub fn sync_pt_labels(
                     ..default()
                 },
                 // Centred on the printed box: left/top are its centre.
-                UiTransform::from_translation(Val2::percent(-50.0, -50.0)),
+                Fit::centred(Rank::Stats),
                 Pickable::IGNORE,
                 GlobalZIndex(PT_Z),
                 InGameRoot,
@@ -295,15 +305,18 @@ mod tests {
     #[test]
     fn each_stat_is_toned_against_its_printed_value() {
         let text = |r: &BadgeRuns| r.iter().map(|(s, _)| s.as_str()).collect::<String>();
-        let pumped = pt_runs(2, 2, 3, 3, 0).unwrap();
+        let pumped = pt_runs(2, 2, 3, 3, 0, true).unwrap();
         assert_eq!((text(&pumped).as_str(), tones(&pumped)), ("3/3", (Tone::Raised.color(), Tone::Raised.color())));
-        let shrunk = pt_runs(2, 2, 1, 1, 0).unwrap();
+        let shrunk = pt_runs(2, 2, 1, 1, 0, true).unwrap();
         assert_eq!(tones(&shrunk), (Tone::Lowered.color(), Tone::Lowered.color()));
         // A swap says which half went which way.
-        assert_eq!(tones(&pt_runs(2, 2, 3, 1, 0).unwrap()), (Tone::Raised.color(), Tone::Lowered.color()));
-        assert_eq!(tones(&pt_runs(2, 2, 4, 2, 0).unwrap()), (Tone::Raised.color(), NEUTRAL));
+        assert_eq!(tones(&pt_runs(2, 2, 3, 1, 0, true).unwrap()), (Tone::Raised.color(), Tone::Lowered.color()));
+        assert_eq!(tones(&pt_runs(2, 2, 4, 2, 0, true).unwrap()), (Tone::Raised.color(), NEUTRAL));
         // As printed and unhurt: the card's own box says it.
-        assert!(pt_runs(2, 2, 2, 2, 0).is_none());
+        assert!(pt_runs(2, 2, 2, 2, 0, true).is_none());
+        // A card shown by its art has none.
+        let plain = pt_runs(2, 2, 2, 2, 0, false).unwrap();
+        assert_eq!((text(&plain).as_str(), tones(&plain)), ("2/2", (NEUTRAL, NEUTRAL)));
     }
 
     #[test]
@@ -315,11 +328,11 @@ mod tests {
 
     #[test]
     fn damage_comes_off_the_toughness_shown_in_red() {
-        let hurt = pt_runs(4, 4, 4, 4, 2).unwrap();
+        let hurt = pt_runs(4, 4, 4, 4, 2, true).unwrap();
         assert_eq!(format!("{}{}{}", hurt[0].0, hurt[1].0, hurt[2].0), "4/2");
         assert_eq!(tones(&hurt), (NEUTRAL, Tone::Lowered.color()));
         // Pumped and hurt: the power still reads the pump.
-        let both = pt_runs(3, 3, 5, 5, 1).unwrap();
+        let both = pt_runs(3, 3, 5, 5, 1, true).unwrap();
         assert_eq!(both[2].0, "4");
         assert_eq!(tones(&both), (Tone::Raised.color(), Tone::Lowered.color()));
     }

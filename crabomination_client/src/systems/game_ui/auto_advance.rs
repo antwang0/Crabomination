@@ -161,7 +161,7 @@ pub fn auto_advance_p0(
     use crate::systems::phase_bar::StopMode;
     let guided = lesson.as_ref().and_then(|lesson| lesson.stop_mode(cv.step));
     let stop_mode = guided
-        .or_else(|| Some(stops.as_ref()?.mode(cv.active_player == your_seat, cv.step)))
+        .or_else(|| Some(stops.as_ref()?.mode(cv.has_turn(your_seat), cv.step)))
         .unwrap_or_default();
     if stop_mode == StopMode::Always && !ff.armed() {
         return;
@@ -176,7 +176,7 @@ pub fn auto_advance_p0(
     if ff.end_turn.is_some_and(|turn| turn != cv.turn) {
         ff.end_turn = None;
     }
-    if ff.next_turn_arrived(cv.turn, cv.step, cv.active_player == your_seat) {
+    if ff.next_turn_arrived(cv.turn, cv.step, cv.has_turn(your_seat)) {
         ff.next_turn = None;
         return;
     }
@@ -190,7 +190,7 @@ pub fn auto_advance_p0(
     // override the hold so the player can still skip the response
     // window when they don't care.
     if cv.step == TurnStep::DeclareAttackers
-        && cv.active_player != your_seat
+        && !cv.has_turn(your_seat)
         && cv.battlefield.iter().any(|c| c.attacking)
         && !ff.armed()
         && stop_mode != StopMode::Skip
@@ -336,7 +336,7 @@ pub fn auto_advance_p0(
     // On an opponent's turn a play in hand isn't reason enough on its own:
     // only the windows [`opponent_window_worth_a_stop`] keeps hold (the
     // phase chart's Always still stops anywhere; it returned above).
-    let opponent_turn_pass = cv.active_player != your_seat
+    let opponent_turn_pass = !cv.has_turn(your_seat)
         && stop_mode == StopMode::Auto
         && !opponent_window_worth_a_stop(cv.step, cv.battlefield.iter().any(|c| c.attacking), cv.stack.is_empty());
     let should_advance = ff.armed()
@@ -344,7 +344,7 @@ pub fn auto_advance_p0(
         || stack_is_own_triggers_only
         || stop_mode == StopMode::Skip
         || opponent_turn_pass
-        || ((bookkeeping_step || cv.active_player != your_seat) && !has_instant_play);
+        || ((bookkeeping_step || !cv.has_turn(your_seat)) && !has_instant_play);
 
     if should_advance {
         outbox.submit_auto(GameAction::PassPriority);

@@ -12567,12 +12567,14 @@ The deck value net above is for Sealed and too sure of itself, so this is a
 model of its own, for Commander pods and for duels, judged by its calibration.
 
 **Data.** `deck_odds_games` plays the default heuristic bot (no search) in
-every seat: 20,252 pods of 2 to 4 and 33,959 duels, about an hour on 4
+every seat: 21,601 pods of 2 to 4 and 36,458 duels, a good hour on 4
 threads. Pods: the stock Commander decks, as they are and with some cards and
 lands changed. Duels: cube and college decks as dealt, Sealed (SOS, FRA),
 drafts (cube, SOS), and 60-card decks of one to three colors. In the later part
 of them (8,800 pods, 10,000 duels) one changed deck in ten has far too many
-lands or too few.
+lands or too few. In the last 1,349 pods and 2,499 duels six decks in ten had
+been through some of the model's own upgrades (`--upgraded 60`, below; seeds
+3001-3003 and 3001).
 
 **Model.** One score a deck, whoever it meets; the chances are the softmax over
 the table. The score is linear: a weight per card name and per word of the
@@ -12587,23 +12589,23 @@ chance won):
 | | loss | first |
 |---|---|---|
 | pods: a coin | 1.189 | 31.7 % |
-| `dense` alone | 1.139 | 42.6 % |
-| + names, no words | 1.086 | 46.6 % |
-| **all** | **1.054** | **49.0 %** |
+| `dense` alone | 1.138 | 42.8 % |
+| + names, no words | 1.082 | 47.1 % |
+| **all** | **1.056** | **48.6 %** |
 | duels: a coin | 0.693 | 50.0 % |
-| `dense` alone | 0.662 | 59.3 % |
-| + names, no words | 0.657 | 60.7 % |
+| `dense` alone | 0.660 | 59.5 % |
+| + names, no words | 0.656 | 61.4 % |
 | **all** | **0.642** | **63.4 %** |
 
-By kind of duel: 60-card 65.3, cube 62.8, drafts 62.4 / 69.1, college 61.5,
-Sealed 60.4 (SOS) / 58.2 (FRA). With a tenth of the stock *commanders* held
-out, with every game they are in, pods read 47.8 % against 29.6 %: most of it
-carries over to decks it hasn't seen.
+By kind of duel: 60-card 65.4, cube 62.1, drafts 60.7 / 66.2, college 61.2,
+Sealed 61.7 (SOS) / 59.8 (FRA). With a tenth of the stock *commanders* held
+out, with every game they are in, pods read 47.8 % against 29.6 % (in the fit
+before those last games): most of it carries over to decks it hasn't seen.
 
-Calibration, in ten bins: pods say 6.6 / 11.7 / 15.4 / 19.2 / 23.2 / 27.8 /
-33.0 / 39.4 / 49.4 / 68.6 % and did 6.7 / 11.8 / 16.2 / 20.9 / 22.3 / 29.7 /
-35.7 / 35.9 / 49.2 / 65.9 %. Duels are a little too sure at the ends (says 18.5,
-did 22.6; says 81.5, did 77.4).
+Calibration, in ten bins: pods say 6.5 / 11.6 / 15.5 / 19.3 / 23.3 / 27.9 /
+33.1 / 39.4 / 49.3 / 68.4 % and did 6.4 / 12.1 / 16.9 / 20.5 / 23.9 / 27.2 /
+36.2 / 37.9 / 47.5 / 65.6 %. Duels are a little too sure at the ends (says 17.9,
+did 22.3; says 82.1, did 77.7).
 
 **Against a measurement of its own:** the 183 stock decks with a win share from
 six-seat pods (`pod::power_table`) come in much the same order, rank
@@ -12623,6 +12625,24 @@ play out are worth what their cards are, and Ancient Tomb reads as a bad card
 (the bot takes the damage; Sol Ring is the best). It knows nothing of who goes
 first, of synergy beyond the sum, or of who plays.
 
+**Picking cards by it** (`crabomination::deck_upgrade`, the deck builder's
+Improve): the trade after which the score is highest, with a bonus for cards that
+share the words a deck is built around. Measured by `--upgrades N`: a deck as it
+was and after N trades, in the same seat of the same pods, or against each other.
+
+| decks as they were / after N trades | games | won | the model gave |
+|---|---|---|---|
+| pods, 8 trades (seeds 1, 21-23) | 1,599 | 26.5 / 32.3 % | 25.4 / 42.5 % |
+| 60 cards, 1 trade of up to 4 copies (21) | 1,196 | 30.2 / 69.8 % | 29.7 / 70.3 % |
+| 60 cards, 4 trades (21) | 399 | 17.5 / 82.5 % | 7.7 / 92.3 % |
+
+The trades help, but in pods by a third of what the model says: it is sure of
+exactly the cards it likes too much. The fit before those last games, with none of
+its own picks among the decks, gave 25.5 / 47.8 % on 400 pods that went 25.5 /
+34.8 %; so one round of playing its picks took about a quarter off the claim, and
+more rounds should take more. Until then Improve gives no number for a Commander
+deck and says that the odds overstate it. A trade's gain varies: these are averages.
+
 To fit it again, after a change to the bot or a lot of new cards:
 
 ```sh
@@ -12632,10 +12652,8 @@ target/release-fast/deck_odds_games --kind duel --games 5000 --seed 1 --out DIR
 python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                    # numpy, scipy
 ```
 
-One pod game in about 20,000 blows up into a board of tokens so big that each
-decision of the bot takes seconds (`lost_all_abilities` asked per permanent,
-each a walk over the board once it is past the 64 the dispatch lane holds).
-Kill the run then: the finished games are written.
+One pod game in about 20,000 blows up into a board of hundreds of tokens. Such a
+game took 18 minutes and more; since PERF `(-384)` it is about one.
 
 ## x74b: this branch's leftover fixes on the app's bot, one match; REGISTERED (2026-12-24)
 
@@ -12660,3 +12678,162 @@ answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the pla
 `-cr2` does next to nothing in the client: `tapplan` and `lategift` repeat `-pf` fixes, the search picks its land drops itself (x67b), and
 `fivelands` acts on opening hands, which these samples do not hold. It joins by the rule (under 10 changed answers), as harmless, not as a gain.
 The scored bot plays out both seats here, so the gains are what that bot makes of the changed answer; the match is what counts.
+
+## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
+
+- **x75, training.** Four FRA nets on one shared stream of 250,000 games (0.137 steps a game, seeds 43 / 97 / 151 / 199), then against the client's
+  leaf EV9: FRA sealed 120 x 12 paired, seeds 7603 / 7727, the client's pilot on both sides. The 125,000-game nets missed that bar (x60: 49.35), EV9
+  saw 250,000 a net. No loss at 49.5 pooled with no cell under 48.5; a swap is proposed only if the interval is wholly above 50.
+- **x76, the search's worst moves.** `-vf<N>`: before the search overrules the rule bot, both moves are played out in N shared worlds by the scored
+  bot, main phases included (`MctsConfig::verify`); `-vp` also checks combat picks that fell inside the margin. And `play_fixes::TEAM_TRICK`
+  (`+pf:team`): a boost of the whole side after blocks. Each priced first at the 600 recorded games' decisions (`corpus_regret`), then what gains goes
+  into one match.
+- **x77, a measurement:** how far apart Easy, Medium and Hard are. Medium has the adopted play fixes since today.
+- **x78, Commander:** the duel bots' fixes in one seat of four, new decks every deal (`--commander --a X --b dflt --pod-random`).
+- **x79, Commander:** may Hard search in a pod? Round 80 read 1.25x to 1.35x its share; what was never read is the time a move takes.
+- **x80, no gate:** 200 recorded games each of SOS sealed and Cube with the client's pilot, read for bad moves as FRA's were.
+
+The ladder now prints how many decided games the player who goes first won, so every match above also answers whether the search
+really does worse going first (45-48 % in two readings of 600 games, x67).
+
+**x82, who should go first: REGISTERED (12-24 20:50, x75's match running and unread).** The 1,200 recorded FRA games of the client's
+pilot against itself: the first player won 45.0 +- 4.0 (x65's 600) and 48.2 +- 4.0 (the corpus). Seat 0 always went first there, so
+the seat and the turn are one. Where it comes from, first player minus second after the same number of turns each:
+
+| after turn | life | cards in hand | power on the table | creatures | lands |
+|---|---|---|---|---|---|
+| 4 | +0.2 | -1.1 | +0.1 | 0.0 | 0.0 |
+| 8 | +1.2 | -0.8 | -0.4 | -0.1 | -0.1 |
+| 12 | +1.5 | -0.4 | -1.5 | -0.4 | -0.2 |
+| 16 | -0.3 | -0.2 | -2.7 | -0.8 | 0.0 |
+
+The turn ahead buys 1.5 life by turn 12, and the card not drawn costs 1.5 power by then and 3 by turn 20; the median game lasts 21
+turns. The two corpora agree row for row. No play stands out as wrong: it is what a slow format does. The bots, though, always choose to
+go first when a match of three lets them (`Between::first`, `series`). Rule: let a bot choose to draw in a format iff the first player's
+win rate over search-against-search games there, a pair of games the unit, is wholly below 50 on games these two readings don't
+hold: x75's match for FRA; x80's games and x77's Hard cells for SOS and Cube.
+
+**x77, the first four cells (12-24, 744 pairs each).** Medium with today's play fixes against yesterday's Medium: FRA 51.2 +- 1.0,
+SOS 50.5 +- 0.8. Medium against Easy: FRA 87.0 +- 1.6, SOS 72.3 +- 1.9. The Hard cells are still to be played.
+
+**November's leftovers, looked for again (x65's 600 FRA games of the client's pilot).** Of the misplays listed on 2026-11-29 none is left
+in numbers: no card of the list is held unused, and of 1,336 targeted plays of those cards none is aimed at the wrong side (Tethermage's
+Advantage 239 of 239 and Academic Ascent 225 of 226 on our own creatures; Coursework, Extended Absence, Adept and Reception only on
+theirs). Archive Arbiter's mode follows the board now (24 removals, 12 times 4 life, 5 not asked). Tethermage's Advantage after combat, 13 of the
+239 and mostly on an untapped creature, is what x67's rider bit has stopped since. What is left is Ferocity of the Hunt, a flash Aura that
+is never cast in combat (59 of 61 casts in our own main phase): no picker casts an Aura at instant speed; it is one card, so it is left alone.
+
+**Games that wouldn't load.** `GameState::search_batch` became a byte on 12-24 and every record and save made before it was refused, the
+corpora too; records from before October 18 were refused already (`copier_repeat`, then an `Option`). Both read their old shapes now, and
+`a_record_from_an_earlier_build_loads` holds a cut-down record of 12-22 against the next such change.
+
+**x76, priced at the recorded decisions (12-24).** `-vf16` (3,005 spots, 143 moves changed): +2.26 +- 1.57 points where it changes the
+move, +0.108 +- 0.076 a decision; creatures cast in the first main phase +4.4 +- 3.0 (40), passes and loyalty nothing. The judge is the
+scored bot and so is the check, so this flatters it. `+pf:team` on the client's pilot: 0 of 405 decisions with Charge the Sanctum in hand
+changed. On the scored bot, where it is reached (exploratory, 24 FRA decks, 2,400 pairs a seed): seeds 6723 / 6735 / 6741 won 20 / 0 / 7
+pairs and lost 35 / 0 / 15, 49.7 +- 0.3 and 49.8 +- 0.2. **The team boost after blocks stays off:** one combat reads better with it, but
+the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be adopted without a price on the card.
+`-vf16-vp`, which checks close combat picks too: 194 of the same 3,005 changed, +1.95 +- 1.25 each, **+0.126 +- 0.082 a decision**
+against +0.108, so by `.ladder/x76/match.sh` (written before this price was read) it is the one that plays the match: attacks +1.6 +- 2.3
+(46), blocks -0.8 +- 3.7 (18).
+
+**x78: the duel fixes help in Commander (12-24).** One seat of the table with the fixes, the others on `dflt`, four new decks a deal:
+
+| hero | seats | games | share of what is due |
+|---|---|---|---|
+| `dflt+pf:adopted` | 4 | 4,000 | 0.99x [0.98, 1.01] |
+| `fra-fixes+pf:adopted` | 4 | 4,000 | 1.09x [1.05, 1.13] |
+| `fra-fixes` | 4 | 4,000 | 1.10x [1.05, 1.14] |
+| **`fra-fixes`, gate** | 4 | 12,000 | **1.08x [1.06, 1.11]** |
+| **`fra-fixes`, gate** | 6 | 6,000 | **1.06x [1.01, 1.10]** |
+
+**PROPOSED**, by the rule: every pod seat on `with_fra_fixes`. It changes what "Medium" is in a pod, the lobby's pod bots and the Commander
+goldens, so it is the user's call. The play fixes do nothing in a pod: most of them return at more than two players.
+A whole table of them plays like a table of `dflt` (1,000 pods each, seed 7853: 43.4 turns and 2,269 actions a game against 43.0 and
+2,202, none undecided) at 3.8 times the CPU, about 1 ms an action.
+
+**x81: the learner's card lookup is a lookup again (12-24), -12 % a step with four learners.** `embed()` has multiplied a one-hot matrix
+by the card table since 2026-12-01, for the sake of the gradient, whose own kernel is serial. The product's autograd also built a
+gradient for the one-hot that nothing read. Now the forward is `index_select` and only the backward is the product (`LookupBwd`). One
+binary, `CRAB_EMB_MATMUL=1` the old way, by turns, 1,500 steps of batch 256 on fixed rows:
+
+| | lookup | matmul |
+|---|---|---|
+| four learners at once, 5 rounds (ms a step) | **13.7** (13.4 to 13.9) | 15.6 (15.1 to 16.0) |
+| the one round with the GPU to itself | 13.6 | 15.1 |
+| one learner alone, median | 4.1 | 4.7 |
+
+Faster in every round of four. Loss and holdout AUC agree to four digits (0.2145, 0.8000). An earlier try of four rounds showed nothing
+at 19 to 25 ms a step: another job had the GPU then. No training run has used it yet.
+
+**x80, first readings (12-25).** 200 SOS sealed and 200 Cube games of the client's pilot, all replayable (`.ladder/x80`).
+
+- ⚠ `corpus_regret` left the asked player's own library in its real order at every pending question but a scry, so the alternatives of a
+  mulligan, a bottomed card or a discard were played out with the real next draws. It made mulligan bottoms look like the worst leak of
+  both formats (+5.1 +- 3.7 a choice in SOS, +6.7 +- 4.3 in Cube, one Plains for a creature "worth" 52 points). Fixed: the library is
+  redealt unless the question names a card of it. **Any `ask:` row priced before 2026-12-25 is hindsight; the other classes never were.**
+- A payable card held at the end of the turn is mostly a decided game: of the SOS turns read, every choice, casting included, won or lost
+  alike (0.5 % of playouts at one that looked worst). `mistakes`' `mana-unused` and `died-holding` count those too.
+- `into-deathtouch` in SOS, 54 of 125: 14 won the game that turn, 14 attackers lived, 18 of the 26 trades were in games won.
+- Going first won 53.0 +- 6.9 (SOS) and 51.0 +- 6.9 (Cube): no case for drawing outside FRA (x82).
+
+**x80, read (12-25): no kind of decision leaks outside FRA.** `corpus_regret` over both sets, 60 spots a class (the `ask:` classes again
+with the fixed tool, up to 100): the played move against the best alternative found by scripted playouts.
+
+- The common ones are as good or better than their alternatives in both: attacks -2.6 +- 2.5 (SOS) and -2.4 +- 2.0 (Cube), blocks -4.1
+  +- 2.9 and -2.4 +- 2.1, land drops -1.7 +- 2.0 and -1.9 +- 1.8, passes in the second main phase -0.8 +- 2.0 and -1.5 +- 2.7. Creatures
+  in the first main phase +1.3 +- 2.1 and +0.7 +- 1.1. The judge being the scripted bot, a small minus is not a proof of good play.
+- Above zero: `instant main1, stack` in SOS, +2.4 +- 2.0 at 0.3 a game (Cube 0). One of 78 classes, not followed up.
+- What a mulligan puts on the bottom, SOS +2.9 +- 2.1, Cube -0.2 +- 1.8. With four lands the bot always sends back a spell and the playouts
+  a land (15 of 18). The rule that does it, `bottom` (`RF_BOTTOM`, 49.2 in FRA on 12-02), against the bot: SOS +2.0 +- 2.6, Cube -2.3 +-
+  2.2, FRA +0.6 +- 1.8. **Stays off.**
+- Single places worth a look, gain in points: Cube g0068 @855 and @926 (Howl from Beyond held, +39 and +40), g0066 @347 to @421 (the
+  Equipment on the other creature, +25 to +36), SOS g0043 @661 (Titan's Grave not activated, +41).
+
+**x75, read (12-25): a tie, the client keeps EV9.** The four nets off one shared stream of 250,000 games against the client's leaf, FRA sealed,
+1,440 paired games a cell: g7603 50.6 +- 1.9, g7727 50.2 +- 1.9, pooled 50.40. No loss (bar 49.5, no cell under 48.5), so 250,000 shared games is
+a recipe that makes nets as strong as the shipped ones; no gain, so no swap is proposed. The holdout had said slightly worse (late AUC 0.9754
+against 0.9771) and the gate cannot tell. The four took 2,977 s to train.
+
+**x82, FRA half, not settled (12-25).** Counted by pairs, the first player won 46.6 +- 3.1 (g7603) and 49.0 +- 3.1 (g7727), together 47.8 +- 2.2,
+upper end 49.97: the rule is met by 0.03 of a point. `match.sh` had said, before x75 was read, that x76's FRA games count here too, and the first
+of them reads 52.1 +- 4.5; the three together 48.5 +- 2.0, not below 50. So, written before fra-7627 is known: **the reading is x75 and
+both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is wholly below 50.** Until then nothing changes.
+
+**x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
+`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
+
+**x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
+`with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
+`baseline`. Two-player Commander, which the lobby also gives the rule bot, was read first: 54.8 and 54.5 % of 8,000 games each (seeds 7857 /
+7867), 1.09x. Not measured: the lobby's `Search` bot, which has the fixes in its rollouts now too. The golden traces and the pod tables don't move:
+they play `EvalWeights::default()`, which is as it was, and so do the pods the precon power table was made from.
+
+**The audit's training rows (12-25).** What the trainers do differently; nothing was trained or re-read for it, and no recorded verdict
+is changed.
+
+- `selfplay_train` and `table_train` go on where they stopped: `run_state.json` beside `latest.safetensors` has the step, the next game,
+  the best metric and the stale count. **`--steps` and `--games` are the whole run's now**, so going on past a finished run needs a higher
+  number, not the same one. Before, a resume played its first games again, restarted the cosine and could overwrite `best`. The optimizer's
+  moments still start over. A run without the file starts from 0 and its old best is kept as `best-before-resume.safetensors`;
+  `table_train` refuses, as it would write over the `step<N>` files.
+- **`table_train`'s belief loss is a mean over the batch's belief slots.** It was the sum of one mean a pool, about 4x the weight in the
+  default mix, so losses and belief reads from before and after don't compare.
+- `table_train --games N` stops when the games are played and the reuse cap is reached. It went on to `--steps` over the final window.
+- The four builder gates read one pool-level t-interval (`run::pool_verdict`) over `CRAB_GATE_POOLS` pools. Wilson's is printed and labelled.
+- `--ema` averages from the loaded weights, and the last checkpoint has the average too. `--pg-only` refuses `--ema` and `--reset-unseen`.
+- `--holdout-file` with `--record-decisions` drops the value rows of the games whose decisions are held out: `--holdout` of them fewer to
+  train on. `val_policy` read a little high in such a run before.
+- `--reset-unseen` counts a loaded row that isn't the unknown row as seen.
+- `--distill-gen` writes whole pools of 8 in order and skips those the file has; `--distill-train` holds out every tenth pool. A label file
+  from before has no such order: generate it again before reading its holdout.
+- `deck_policy_train --expert-iter` exports the last generation, not the net from before the first, and saves each one's raw weights.
+- A loss or a weight that isn't finite ends the run before anything is saved.
+
+**x77, read (12-25): Hard against Medium** (240 games a cell, both seats of every pairing): **FRA 76.2 +- 4.6, SOS 68.3 +- 5.0.** With Medium over
+Easy at 87.0 and 72.3, the three settings are three clear steps in both formats. Going first won 45.0 % of the SOS games and 52.1 % of the
+FRA ones; with x80's 200 games SOS reads 48.6 +- 4.7, so by x82's rule no bot chooses to draw in SOS (Cube, 51.0 +- 6.9: neither).
+
+**An unchosen-mode question had no modes in a bot's game (12-25, engine).** "Choose one that hasn't been chosen" from the trigger queue took
+`num_modes` from the length of its text list, which `set_prompt_text(false)` empties: every `bot_ladder` game. The bots answered mode 0 to
+it always, and once answers were bounds-checked (12-25) the game stopped. It counts the modes now.

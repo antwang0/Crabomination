@@ -99,7 +99,7 @@ struct Args {
     race_value_sos: Option<std::path::PathBuf>,
     race_samples: usize,
     value_top: usize,
-    /// Start step 3 from these raw weights (`*_gen0.safetensors`), skipping
+    /// Start step 3 from these raw weights (`*_genN.safetensors`), skipping
     /// the step-2b recipe.
     init_vars: Option<std::path::PathBuf>,
 }
@@ -1098,8 +1098,7 @@ fn main() -> CResult<()> {
         let p0 = best.clone().expect("evaluated at step 0");
         report(0, &p0);
         let stem = args.export.with_extension("");
-        let named: HashMap<String, Tensor> = best_vars.iter().enumerate().map(|(k, t)| (format!("v{k}"), t.clone())).collect();
-        candle_core::safetensors::save(&named, format!("{}_gen0.safetensors", stem.display()))?;
+        save_vars(&best_vars, format!("{}_gen0.safetensors", stem.display()))?;
         p0.save(&std::path::PathBuf::from(format!("{}_gen0.json", stem.display()))).unwrap_or_else(|e| panic!("{e}"));
         if let Some(path) = &args.load_best {
             eprintln!("loaded {} replaced decks from {}", load_best(path, &train, &cards), path.display());
@@ -1194,6 +1193,11 @@ fn main() -> CResult<()> {
             );
             report(g, &p);
             p.save(&std::path::PathBuf::from(format!("{}_gen{g}.json", stem.display()))).unwrap_or_else(|e| panic!("{e}"));
+            // The last generation is what `--export` gets and the final reads
+            // are of; each one's raw weights are there for `--init-vars`.
+            best = Some(p);
+            best_vars = model.vars().iter().map(|v| v.as_tensor().copy()).collect::<CResult<_>>()?;
+            save_vars(&best_vars, format!("{}_gen{g}.safetensors", stem.display()))?;
         }
     }
 
@@ -1202,8 +1206,7 @@ fn main() -> CResult<()> {
         None => {
             best.expect("evaluated at step 0").save(&args.export).unwrap_or_else(|e| panic!("{e}"));
             if !best_vars.is_empty() {
-                let named: HashMap<String, Tensor> = best_vars.iter().enumerate().map(|(k, t)| (format!("v{k}"), t.clone())).collect();
-                candle_core::safetensors::save(&named, args.export.with_extension("safetensors"))?;
+                save_vars(&best_vars, args.export.with_extension("safetensors"))?;
             }
             DeckPolicy::load(&args.export).unwrap_or_else(|e| panic!("{e}"))
         }
@@ -1287,11 +1290,18 @@ fn main() -> CResult<()> {
         );
     }
     println!(
-        "best checkpoint at step {best_step} (held-out loss {best_loss:.4}{}); exported to {}",
+        "best checkpoint at step {best_step} (held-out loss {best_loss:.4}{}); {} exported to {}",
         if args.dagger { format!(", greedy overlap {best_overlap:.4}") } else { String::new() },
+        if args.expert_iter > 0 { format!("generation {}", args.expert_iter) } else { "it is".into() },
         args.export.display()
     );
     Ok(())
+}
+
+/// A model's raw weights, as `--init-vars` reads them.
+fn save_vars(vars: &[Tensor], path: impl AsRef<std::path::Path>) -> CResult<()> {
+    let named: HashMap<String, Tensor> = vars.iter().enumerate().map(|(k, t)| (format!("v{k}"), t.clone())).collect();
+    candle_core::safetensors::save(&named, path)
 }
 
 /// A trainable model that computes exactly what `policy` does: its card

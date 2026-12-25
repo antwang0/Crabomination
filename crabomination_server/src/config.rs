@@ -107,11 +107,21 @@ impl Format {
             Self::Sealed => "sealed",
         }
     }
+    /// The lobby's format with the same games: which bot plays them.
+    pub(crate) fn to_lobby(self) -> LobbyFormat {
+        match self {
+            Self::Demo => LobbyFormat::Constructed,
+            Self::Cube => LobbyFormat::Cube,
+            Self::Sos => LobbyFormat::Sos,
+            Self::Commander => LobbyFormat::Commander,
+            Self::Sealed => LobbyFormat::Sealed,
+        }
+    }
     /// Map a wire `LobbyFormat` onto the local stats bucket. Modern (the
     /// client label for the demo decklists) folds into `Demo`.
     pub(crate) fn from_lobby(f: LobbyFormat) -> Self {
         match f {
-            LobbyFormat::Modern => Self::Demo,
+            LobbyFormat::Constructed => Self::Demo,
             LobbyFormat::Cube => Self::Cube,
             LobbyFormat::Sos => Self::Sos,
             LobbyFormat::Commander => Self::Commander,
@@ -159,8 +169,7 @@ pub(crate) fn parse_deck_format(raw: Option<&str>) -> crabomination::format::For
         Some(_) => {
             eprintln!(
                 "warning: CRAB_DECK_FORMAT={:?} not recognized — falling back to modern. \
-                 Valid: standard | pioneer | modern | legacy | vintage | pauper | commander | \
-                 freeform.",
+                 Valid: standard | pioneer | modern | legacy | vintage | pauper | freeform.",
                 raw.unwrap_or_default()
             );
             F::Modern
@@ -168,11 +177,25 @@ pub(crate) fn parse_deck_format(raw: Option<&str>) -> crabomination::format::For
     }
 }
 
+/// Why the demo match, two players at 20 life with no command zone, can't
+/// play a deck built for `format`.
+fn refused_deck_format(format: crabomination::format::Format) -> Option<&'static str> {
+    (format == crabomination::format::Format::Commander).then_some(
+        "CRAB_DECK_FORMAT=commander isn't supported: these decks are for the two-player demo match. \
+         Bring a Commander list to a Commander table in the lobby instead.",
+    )
+}
+
 /// Read, parse and validate the decklist at `$key` against
 /// `CRAB_DECK_FORMAT`. Exits on a bad list rather than silently serve the
 /// wrong deck.
 pub(crate) fn load_deck_env(key: &str) -> Option<Vec<crabomination::cube::CardFactory>> {
     let path = env::var(key).ok()?;
+    let format = deck_format_from_env();
+    if let Some(why) = refused_deck_format(format) {
+        eprintln!("{key}: {why}");
+        std::process::exit(1);
+    }
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         eprintln!("{key}: can't read {path}: {e}");
         std::process::exit(1);
@@ -185,15 +208,14 @@ pub(crate) fn load_deck_env(key: &str) -> Option<Vec<crabomination::cube::CardFa
         }
         std::process::exit(1);
     }
-    // CR 100.2a / 100.4a / 702.139c: main-deck legality, sideboard size,
-    // combined four-of count and companion restriction in one pass, so every
+    // CR 100.2a / 100.4a: main-deck legality, sideboard size,
+    // combined four-of count and card lists in one pass, so every
     // reason is reported at once.
     let deck = crabomination::format::Deck {
         main: parsed.main.iter().map(|f| f()).collect(),
         commanders: Vec::new(),
         sideboard: parsed.sideboard.iter().map(|f| f()).collect(),
     };
-    let format = deck_format_from_env();
     if let Err(errs) = crabomination::format::validate_full_deck(&deck, format) {
         eprintln!("{key}: deck is not {format:?}-legal:");
         for e in &errs {
@@ -341,7 +363,7 @@ pub(crate) fn parse_pairing_timeout(raw: Option<&str>) -> Duration {
 mod tests {
     use super::{
         parse_deck_format, parse_pairing_timeout, parse_usize_clamped, parse_usize_min,
-        parse_usize_or, Format, DEFAULT_PAIRING_TIMEOUT, MAX_PAIRING_TIMEOUT,
+        parse_usize_or, refused_deck_format, Format, DEFAULT_PAIRING_TIMEOUT, MAX_PAIRING_TIMEOUT,
     };
 
     #[test]
@@ -349,6 +371,9 @@ mod tests {
         use crabomination::format::Format as F;
         assert!(matches!(parse_deck_format(Some(" Legacy ")), F::Legacy));
         assert!(matches!(parse_deck_format(Some("EDH")), F::Commander));
+        // Known, so that it is refused and not read as Modern.
+        assert!(refused_deck_format(F::Commander).is_some());
+        assert!(refused_deck_format(F::Legacy).is_none());
         assert!(matches!(parse_deck_format(Some("freeform")), F::Freeform));
         // Unset, empty and garbage all land on the historical Modern default.
         assert!(matches!(parse_deck_format(None), F::Modern));

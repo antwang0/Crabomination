@@ -283,10 +283,10 @@ pub fn troop_of_ponies() -> CardDefinition {
             tap_cost: true,
             sac_cost: true,
             mana_cost: cost(&[generic(2)]),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
                 search_basic(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true }),
                 search_basic(ZoneDest::Hand(PlayerRef::You)),
-            ]),
+            ])),
             ..Default::default()
         }],
         ..creature("Troop of Ponies", cost(&[generic(2)]), vec![CreatureType::Horse], 2, 1)
@@ -1541,7 +1541,7 @@ pub fn thieves_tools() -> CardDefinition {
 /// opponent sacrifices a creature or planeswalker.
 pub fn eradicator_valkyrie() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Flying, Keyword::Lifelink, Keyword::HexproofFromPlaneswalkers],
+        keywords: vec![Keyword::Flying, Keyword::Lifelink, Keyword::HexproofFromCardTypes(vec![CardType::Planeswalker])],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((yours(), 1)),
             sac_other_may_be_source: true,
@@ -1574,15 +1574,10 @@ pub fn sentinel_tower() -> CardDefinition {
                 Predicate::CastSpellMatches(instant_or_sorcery()),
                 Predicate::IsTurnOf(PlayerRef::You),
             ])),
-            effect: Effect::DealDamage {
-                to: target_any(),
-                amount: Value::Sum(vec![
-                    Value::ONE,
-                    Value::Diff(
-                        std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::EachPlayer)),
-                        std::sync::Arc::new(Value::ONE),
-                    ),
-                ]),
+            // "1 plus the number cast before it": every one so far, itself in the 1's place.
+            effect: Effect::WithX {
+                x: Value::AsTriggered(std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::EachPlayer))),
+                body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
             },
         }],
         ..spell("Sentinel Tower", cost(&[generic(4)]), CardType::Artifact, Effect::Noop)
@@ -1852,10 +1847,10 @@ pub fn the_ghoul_gunslinger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: zombie_or_mutant.and(R::Not(std::sync::Arc::new(R::IsToken))),
-            }),
+            }])),
             effect: Effect::TargetPlayerThen {
                 filter: R::Player,
                 then: Box::new(Effect::Seq(vec![
@@ -2482,11 +2477,11 @@ pub fn huatli_warrior_poet() -> CardDefinition {
         max_targets: 20,
         retaliate_to_source: false,
     }];
-    minus_x.extend((0..5).map(|n| Effect::GrantKeyword {
-        what: Selector::Target(n),
+    minus_x.push(Effect::GrantKeyword {
+        what: Selector::DamagedThisResolution { filter: R::Creature },
         keyword: Keyword::CantBlock,
         duration: Duration::EndOfTurn,
-    }));
+    });
     walker(
         "Huatli, Warrior Poet",
         cost(&[generic(3), r(), w()]),
@@ -2815,7 +2810,7 @@ fn ayara_furnace_queen() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![at_your(
             TurnStep::BeginCombat,
-            Effect::Seq(vec![
+            crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::Move {
                     what: target_filtered(
                         R::InGraveyard.and(R::OwnedByYou).and(R::Artifact.or(R::Creature)),
@@ -2824,7 +2819,7 @@ fn ayara_furnace_queen() -> CardDefinition {
                 },
                 Effect::GrantKeyword { what: Selector::LastMoved, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
                 Effect::ExileAtNextEndStep { what: Selector::LastMoved },
-            ]),
+            ])),
         )],
         // CR 712.6d — a transforming back face has no mana cost.
         color_indicator: vec![Color::Black, Color::Red],

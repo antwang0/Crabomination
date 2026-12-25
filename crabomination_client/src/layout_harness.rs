@@ -29,6 +29,7 @@
 //! mana AGE seconds before the shot ([`fire_impacts_for_screenshot`]);
 //! `--life-change` swings every seat's life total a
 //! moment before the screenshot, catching the life feedback in flight;
+//! `--recap` shows the recap of a made-up round of the others' turns;
 //! `--game-over` ends the fixture game, client-side, with a win-chance
 //! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
@@ -43,7 +44,7 @@
 //!         --layout-fixture 4 --window 1920x1080 --screenshot /tmp/pod.png
 
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use crabomination::card::CounterType;
 use crabomination::game::{GameState, TurnStep};
 
@@ -57,7 +58,7 @@ pub struct HarnessArgs {
     /// Forced window size (logical px); skips `maximize_window`.
     pub window: Option<(u32, u32)>,
     /// `--settings-open`: open the Esc menu once the view is up, so a
-    /// screenshot can show it.
+    /// screenshot can show it; with `--menu`, the menu's Settings.
     pub settings_open: bool,
     /// `--shortcut-help`: open the F1 shortcut overlay once the view is up.
     pub shortcut_help: bool,
@@ -94,6 +95,8 @@ pub struct HarnessArgs {
     pub lesson: bool,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
+    /// `--draft N`: with N cards picked already, as a bot would (45: all).
+    pub draft_picks: usize,
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
@@ -108,12 +111,19 @@ pub struct HarnessArgs {
     /// (`crate::colors`).
     pub color_blind: bool,
     pub high_contrast: bool,
+    /// `--your-look`: "Your Look" is open on the menu.
+    pub your_look: bool,
+    /// `--looks`: every seat has a portrait, a playmat and card backs of its
+    /// own, for this run ([`sample_look`]).
+    pub looks: bool,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
     /// `--demo-damage`: a batch of damage events, client-side only, a moment
     /// before the screenshot.
     pub demo_damage: bool,
+    /// `--recap`: what the others did since our last turn.
+    pub recap: bool,
     /// `--stack`: the viewer has cast two spells and holds priority;
     /// `--stack-depth N`, N of them.
     pub stack: Option<usize>,
@@ -203,6 +213,8 @@ impl HarnessArgs {
             hold_seat: value("--hold-seat").and_then(|v| v.parse().ok()),
             deck_picker: args.iter().any(|a| a == "--deck-picker"),
             saved_decks: args.iter().any(|a| a == "--saved-decks"),
+            your_look: args.iter().any(|a| a == "--your-look"),
+            looks: args.iter().any(|a| a == "--looks"),
             deck_builder: args
                 .iter()
                 .any(|a| a == "--deck-builder")
@@ -213,6 +225,7 @@ impl HarnessArgs {
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
             lesson: args.iter().any(|a| a == "--lesson"),
             draft: args.iter().any(|a| a == "--draft"),
+            draft_picks: value("--draft").and_then(|v| v.parse().ok()).unwrap_or(0),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
             host_lobby: args.iter().any(|a| a == "--host-lobby"),
@@ -223,6 +236,7 @@ impl HarnessArgs {
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
+            recap: args.iter().any(|a| a == "--recap"),
             stack: value("--stack-depth")
                 .and_then(|v| v.parse().ok())
                 .or(args.iter().any(|a| a == "--stack").then_some(2)),
@@ -383,6 +397,18 @@ pub fn fixture_state(seats: usize, partners: bool, viewer_hand: Option<usize>) -
     g
 }
 
+/// The look `seat` has with `--looks`.
+pub fn sample_look(seat: usize) -> crabomination::look::Look {
+    let [portrait, mat, back] = [
+        ["Ruin Crab", "Misty Rainforest", "Brainstorm"],
+        ["Goblin Guide", "Mountain", "Lightning Bolt"],
+        ["Serra Angel", "Plains", "Swords to Plowshares"],
+        ["Dark Confidant", "Swamp", "Damnation"],
+    ][seat % 4]
+        .map(String::from);
+    crabomination::look::Look { portrait, mat, back }
+}
+
 /// `--stack`: seat 0 casts Lightning Bolt at seat 1's Serra Angel and, holding
 /// priority, Giant Growth on its own Luminarch Aspirant — two items on the
 /// stack, the pump on top, with the match waiting on the viewer.
@@ -470,6 +496,7 @@ pub fn open_deck_picker_for_screenshot(
     mut page: ResMut<crate::menu::MenuPage>,
     mut picker: ResMut<crate::deck_picker::DeckPicker>,
     mut saved: ResMut<crate::saved_decks::SavedDecksPanel>,
+    mut look: ResMut<crate::looks::page::LookPage>,
     mut done: Local<bool>,
 ) {
     if *done {
@@ -478,7 +505,7 @@ pub fn open_deck_picker_for_screenshot(
     *done = true;
     if args.deck_picker {
         fields.format = crate::menu::MatchFormat::Commander;
-        picker.open();
+        picker.open(crate::dealing::DeckKind::Pod);
         return;
     }
     if let Some(format) = args.menu_format {
@@ -489,6 +516,9 @@ pub fn open_deck_picker_for_screenshot(
     }
     if args.saved_decks {
         saved.open();
+    }
+    if args.your_look {
+        look.open();
     }
 }
 
@@ -566,6 +596,14 @@ pub fn start_draft_for_screenshot(
     }
 }
 
+/// `--draft N`: make its first N picks.
+pub fn draft_picks_for_screenshot(mut args: ResMut<HarnessArgs>, mut session: ResMut<crate::systems::draft::DraftSession>) {
+    for _ in 0..std::mem::take(&mut args.draft_picks) {
+        let pick = crabomination::draft::bot_pick(session.user_pack(), session.user_picks()).unwrap_or(0);
+        session.process_user_pick(pick);
+    }
+}
+
 /// `--host-lobby` / `--join INVITE`: go online from the menu, once.
 pub fn go_online_for_screenshot(
     args: Res<HarnessArgs>,
@@ -605,9 +643,9 @@ pub fn open_keymap_for_screenshot(
     mut keymap: ResMut<crate::systems::keymap_panel::KeymapPanel>,
     mut done: Local<bool>,
 ) {
-    if args.keymap && !*done {
+    if (args.keymap || args.menu && args.settings_open) && !*done {
         settings.0 = true;
-        keymap.open = true;
+        keymap.open = args.keymap;
         *done = true;
     }
 }
@@ -655,6 +693,31 @@ const DEMO_HITS: &[(usize, &str, u32)] = &[
     (0, "Luminarch Aspirant", 1),
     (0, "Hangarback Walker", 4),
 ];
+
+/// `--recap`: a round of the others' turns before ours, once.
+pub fn inject_recap_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    names: Res<crate::game::CardNames>,
+    mut events: ResMut<crate::net_plugin::LatestServerEvents>,
+    mut done: Local<bool>,
+) {
+    use crabomination::net::GameEventWire as E;
+    let Some(cv) = view.0.as_ref().filter(|_| args.recap && !*done && !names.by_id.is_empty()) else { return };
+    *done = true;
+    let theirs = |seat: usize, name: &str| {
+        cv.battlefield.iter().find(|p| p.controller == seat && p.name == name).map(|p| p.id).expect("on the fixture's board")
+    };
+    for seat in 1..cv.players.len() {
+        events.0.push(E::TurnStarted { player: seat, turn: 1 + seat as u32 });
+        events.0.push(E::LandPlayed { player: seat, card_id: theirs(seat, "Island"), played: true });
+        for name in ["Serra Angel", "Oblivion Ring"] {
+            events.0.push(E::SpellCast { player: seat, card_id: theirs(seat, name), face: Default::default() });
+        }
+        events.0.push(E::AttackerDeclared(theirs(seat, "Tarmogoyf")));
+    }
+    events.0.push(E::TurnStarted { player: cv.your_seat, turn: cv.turn });
+}
 
 /// `--demo-damage`: add [`DEMO_HITS`] to the event batch once, a third of a
 /// second before the screenshot — the view itself is untouched, so only the
@@ -1333,7 +1396,7 @@ pub fn stage_combat_for_screenshot(
 
 /// `--decision`: put a decision of that kind up for the viewer, in the view
 /// only (the paused match asks nothing), over the cards in their hand — a
-/// scry of three, a search of all of them with every other one ineligible,
+/// scry of three, a search of them and the table's with the Islands ineligible,
 /// or a discard of one. Re-staged whenever a fresh view replaces it.
 pub fn stage_decision_for_screenshot(
     args: Res<HarnessArgs>,
@@ -1362,13 +1425,13 @@ pub fn stage_decision_for_screenshot(
     let source_name = cv.players[player].graveyard.first().map(|c| c.name.clone());
     let decision = match kind {
         HarnessDecision::Scry => DecisionWire::Scry { player, cards: cards.into_iter().take(3).collect(), mode: Default::default() },
-        HarnessDecision::Search => DecisionWire::SearchLibrary {
-            player,
-            eligible: Some(cards.iter().step_by(2).map(|(id, _)| *id).collect()),
-            candidates: cards,
-            library_of: Some(player),
-            from_top: false,
-        },
+        HarnessDecision::Search => {
+            // A library's worth: what is on the table too.
+            let board = cv.battlefield.iter().filter(|p| p.controller == player).map(|p| (p.id, p.name.clone()));
+            let candidates: Vec<_> = cards.into_iter().chain(board).collect();
+            let eligible = candidates.iter().filter(|(_, name)| name != "Island").map(|(id, _)| *id).collect();
+            DecisionWire::SearchLibrary { player, eligible: Some(eligible), candidates, library_of: Some(player), from_top: false }
+        }
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
         HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
         HarnessDecision::Color => {
@@ -1376,7 +1439,11 @@ pub fn stage_decision_for_screenshot(
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];
             DecisionWire::ChooseColor { source: cards[0].0, legal }
         }
-        HarnessDecision::Triggers => DecisionWire::OrderTriggers { player, triggers: cards.into_iter().take(3).collect() },
+        HarnessDecision::Triggers => DecisionWire::OrderTriggers {
+            player,
+            triggers: cards.into_iter().take(3).collect(),
+            kinds: vec![1, 2, 3],
+        },
         // Exile two from your graveyard, a land not among the choices.
         HarnessDecision::Choose => {
             let graveyard: Vec<_> = cv.players[player].graveyard.iter().map(|c| (c.id, c.name.clone())).collect();
@@ -1411,11 +1478,13 @@ pub fn ignore_mouse_for_screenshot(
 pub struct ScreenshotClock {
     since_view: Option<f32>,
     taken_at: Option<f32>,
+    saved: bool,
 }
 
 /// Save the primary window to `--screenshot` once the view has been up for
-/// the delay, then exit a moment later (the capture lands a frame or two
-/// after the request).
+/// the delay, then exit when the file is there: a frame or two after the
+/// request, or many without a graphics card (Windows' own software renderer,
+/// 2026-12-24, needed more than the two seconds this used to wait).
 pub fn capture_screenshot(
     mut commands: Commands,
     args: Res<HarnessArgs>,
@@ -1434,11 +1503,21 @@ pub fn capture_screenshot(
     let now = *t;
     match clock.taken_at {
         None if now >= args.screenshot_delay => {
-            commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path.clone()));
+            let mut save = save_to_disk(path.clone());
+            commands.spawn(Screenshot::primary_window()).observe(
+                move |shot: On<ScreenshotCaptured>, mut clock: ResMut<ScreenshotClock>| {
+                    save(shot);
+                    clock.saved = true;
+                },
+            );
             clock.taken_at = Some(now);
         }
-        Some(at) if now - at > 2.0 => {
+        Some(_) if clock.saved => {
             exit.write(AppExit::Success);
+        }
+        Some(at) if now - at > 60.0 => {
+            eprintln!("no picture of the window after a minute");
+            exit.write(AppExit::error());
         }
         _ => {}
     }

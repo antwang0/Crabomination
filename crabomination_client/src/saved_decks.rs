@@ -22,10 +22,13 @@ use crabomination::cube::CardFactory;
 
 use crate::deck_builder::ToBuild;
 use crate::deck_import::{ImportReport, import_deck};
-use crate::menu::{AppState, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
+use crate::deck_tile::{DeckFace, colors_of, deck_tile};
+use crate::menu::{AppState, ImportedDeck, MenuFields, MenuRoot, MenuStatus, NetMode, PendingNetMode};
 use crate::theme::{
-    self, BUTTON_DANGER_BG, BUTTON_INFO_BG, BUTTON_NEUTRAL_BG, BUTTON_PRIMARY_BG, FIELD_BG, HoverTint, RADIUS_BUTTON, RADIUS_PANEL, UiFonts,
+    self, BUTTON_DANGER_BG, BUTTON_INFO_BG, BUTTON_NEUTRAL_BG, BUTTON_PRIMARY_BG, HoverTint, RADIUS_BUTTON, RADIUS_PANEL, UiFonts,
 };
+use crate::systems::hover_tip::HoverTip;
+use crate::ui_kit::{column, row, text};
 
 /// One saved decklist.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,22 +39,26 @@ pub(crate) struct SavedDeck {
 }
 
 impl SavedDeck {
-    /// The row's detail: "Atraxa, Praetors' Voice · 100 cards", "60 cards",
-    /// "60 cards · 2 not in the catalog" — the commanders only when the
-    /// deck isn't already named for them.
-    pub(crate) fn summary(&self) -> String {
+    /// The deck as "Your Decks" shows it.
+    fn listed(self) -> ListedDeck {
         let parsed = crabomination::decklist::parse_decklist(&self.text);
         let cards = parsed.main.len() + parsed.commanders.len();
-        let mut parts = Vec::new();
-        let commanders = parsed.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
-        if !commanders.is_empty() && commanders != self.name {
-            parts.push(commanders);
-        }
-        parts.push(crate::ui_kit::count(cards, "card"));
+        let mut about = crate::ui_kit::count(cards, "card");
         if !parsed.unknown.is_empty() {
-            parts.push(format!("{} not in the catalog", parsed.unknown.len()));
+            about = format!("{about}, {} unknown", parsed.unknown.len());
         }
-        parts.join(" · ")
+        let commanders = led_by(&parsed);
+        ListedDeck {
+            face: DeckFace::of(&parsed.commanders, &parsed.main, Some(colors_of(&parsed.commanders, &parsed.main))),
+            about,
+            led_by: (!commanders.is_empty() && commanders != self.name).then_some(commanders),
+            deck: self,
+        }
+    }
+
+    /// Its commanders, as a table names the deck: "Krark, the Thumbless + …".
+    pub(crate) fn commanders(&self) -> String {
+        led_by(&crabomination::decklist::parse_decklist(&self.text))
     }
 
     /// The deck as a Commander pod seat — `(commanders, main)` — when it is
@@ -65,21 +72,38 @@ impl SavedDeck {
     }
 }
 
-/// Where the decks are kept: `<config>/crabomination/decks`.
+/// A saved deck, as the panel shows it.
+struct ListedDeck {
+    deck: SavedDeck,
+    face: DeckFace,
+    /// "60 cards", "60 cards, 2 unknown".
+    about: String,
+    /// Its commanders, if it isn't named for them.
+    led_by: Option<String>,
+}
+
+fn led_by(deck: &crabomination::decklist::DecklistParse) -> String {
+    deck.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ")
+}
+
+/// Where decks are kept, `<config>/crabomination/decks`, or cubes
+/// (`crate::cubes`), in the same way.
 #[cfg(not(target_arch = "wasm32"))]
-struct Shelf(std::path::PathBuf);
+pub(crate) struct Shelf(std::path::PathBuf);
+
+const DECKS: &str = "decks";
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Shelf {
     #[cfg(not(test))]
-    fn open() -> Option<Shelf> {
-        Some(Shelf(dirs::config_dir()?.join("crabomination").join("decks")))
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(dirs::config_dir()?.join("crabomination").join(what)))
     }
 
     /// The real one is the player's.
     #[cfg(test)]
-    fn open() -> Option<Shelf> {
-        Some(Shelf(std::env::temp_dir().join(format!("crab-decks-{}", std::process::id()))))
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(std::env::temp_dir().join(format!("crab-{what}-{}", std::process::id()))))
     }
 
     fn file(&self, name: &str) -> std::path::PathBuf {
@@ -87,7 +111,7 @@ impl Shelf {
     }
 
     /// Every deck, in no order.
-    fn read(&self) -> Vec<SavedDeck> {
+    pub(crate) fn read(&self) -> Vec<SavedDeck> {
         let Ok(entries) = std::fs::read_dir(&self.0) else { return Vec::new() };
         entries
             .flatten()
@@ -103,7 +127,7 @@ impl Shelf {
 
     /// Written whole and then renamed, so a crash mid-write can't leave half
     /// a list.
-    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+    pub(crate) fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.0)?;
         let part = self.0.join(format!("{name}.txt.part"));
         std::fs::write(&part, text)?;
@@ -114,12 +138,12 @@ impl Shelf {
         std::fs::rename(self.file(from), self.file(to))
     }
 
-    fn remove(&self, name: &str) -> std::io::Result<()> {
+    pub(crate) fn remove(&self, name: &str) -> std::io::Result<()> {
         std::fs::remove_file(self.file(name))
     }
 
     /// For the panel to say.
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         self.0.display().to_string()
     }
 }
@@ -139,34 +163,34 @@ impl TestShelf {
 #[cfg(test)]
 impl Drop for TestShelf {
     fn drop(&mut self) {
-        let _ = Shelf::open().map(|shelf| std::fs::remove_dir_all(shelf.0));
+        for shelf in [DECKS, crate::cubes::CUBES].into_iter().filter_map(Shelf::open) {
+            let _ = std::fs::remove_dir_all(shelf.0);
+        }
     }
 }
 
 /// The browser's storage, an entry a deck.
 #[cfg(target_arch = "wasm32")]
-struct Shelf;
+pub(crate) struct Shelf(String);
 
 #[cfg(target_arch = "wasm32")]
 impl Shelf {
-    const PREFIX: &str = "decks/";
-
-    fn open() -> Option<Shelf> {
-        Some(Shelf)
+    pub(crate) fn open(what: &str) -> Option<Shelf> {
+        Some(Shelf(format!("{what}/")))
     }
 
-    fn read(&self) -> Vec<SavedDeck> {
-        crate::storage::keys(Self::PREFIX)
+    pub(crate) fn read(&self) -> Vec<SavedDeck> {
+        crate::storage::keys(&self.0)
             .into_iter()
             .filter_map(|key| {
                 let text = crate::storage::load(&key)?;
-                Some(SavedDeck { name: key[Self::PREFIX.len()..].to_string(), text })
+                Some(SavedDeck { name: key[self.0.len()..].to_string(), text })
             })
             .collect()
     }
 
-    fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
-        if crate::storage::save(&format!("{}{name}", Self::PREFIX), text) {
+    pub(crate) fn write(&self, name: &str, text: &str) -> std::io::Result<()> {
+        if crate::storage::save(&format!("{}{name}", self.0), text) {
             Ok(())
         } else {
             Err(std::io::Error::other("the browser won't keep it"))
@@ -174,29 +198,29 @@ impl Shelf {
     }
 
     fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
-        let from = format!("{}{from}", Self::PREFIX);
+        let from = format!("{}{from}", self.0);
         self.write(to, &crate::storage::load(&from).unwrap_or_default())?;
         crate::storage::remove(&from);
         Ok(())
     }
 
-    fn remove(&self, name: &str) -> std::io::Result<()> {
-        crate::storage::remove(&format!("{}{name}", Self::PREFIX));
+    pub(crate) fn remove(&self, name: &str) -> std::io::Result<()> {
+        crate::storage::remove(&format!("{}{name}", self.0));
         Ok(())
     }
 
-    fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         "Kept in this browser".into()
     }
 }
 
 fn shelf() -> std::io::Result<Shelf> {
-    Shelf::open().ok_or_else(|| std::io::Error::other("no config directory"))
+    Shelf::open(DECKS).ok_or_else(|| std::io::Error::other("no config directory"))
 }
 
 /// Every saved deck, by name in any case.
 pub(crate) fn load_all() -> Vec<SavedDeck> {
-    let mut decks = Shelf::open().map(|s| s.read()).unwrap_or_default();
+    let mut decks = Shelf::open(DECKS).map(|s| s.read()).unwrap_or_default();
     decks.sort_by_key(|d| d.name.to_lowercase());
     decks
 }
@@ -276,15 +300,14 @@ pub(crate) fn delete(deck: &SavedDeck) -> std::io::Result<()> {
     shelf()?.remove(&deck.name)
 }
 
-/// The cards a list names, commanders marked, in a fixed order — two lists
-/// with the same key are the same deck however they were written.
-fn card_key(text: &str) -> Vec<(bool, &'static str)> {
+/// The cards a list names, each with the board it is on, in a fixed order —
+/// two lists with the same key are the same deck however they were written.
+fn card_key(text: &str) -> Vec<(usize, &'static str)> {
     let parsed = crabomination::decklist::parse_decklist(text);
-    let mut key: Vec<(bool, &'static str)> = parsed
-        .commanders
-        .iter()
-        .map(|f| (true, f().name))
-        .chain(parsed.main.iter().chain(&parsed.sideboard).map(|f| (false, f().name)))
+    let mut key: Vec<(usize, &'static str)> = [&parsed.commanders, &parsed.main, &parsed.sideboard]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(board, cards)| cards.iter().map(move |f| (board, f().name)))
         .collect();
     key.sort_unstable();
     key
@@ -332,7 +355,7 @@ pub(crate) fn suggested_name(text: &str, file: Option<&Path>) -> String {
 
 /// `name` as a file name every desktop accepts: no path separators or
 /// reserved characters, no leading dot, not empty, not too long.
-fn file_safe(name: &str) -> String {
+pub(crate) fn file_safe(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
@@ -353,7 +376,7 @@ pub(crate) struct SavedDecksButton;
 #[derive(Resource, Default)]
 pub(crate) struct SavedDecksPanel {
     open: bool,
-    decks: Vec<SavedDeck>,
+    decks: Vec<ListedDeck>,
     confirm_delete: Option<usize>,
 }
 
@@ -379,7 +402,13 @@ pub(crate) struct CloseDecksButton;
 impl SavedDecksPanel {
     /// Open over the decks on disk now.
     pub(crate) fn open(&mut self) {
-        *self = SavedDecksPanel { open: true, decks: load_all(), confirm_delete: None };
+        *self = SavedDecksPanel { open: true, ..default() };
+        self.list();
+    }
+
+    fn list(&mut self) {
+        self.decks = load_all().into_iter().map(SavedDeck::listed).collect();
+        self.confirm_delete = None;
     }
 }
 
@@ -417,6 +446,10 @@ pub(crate) fn sync_saved_decks(
     }
 }
 
+const COLUMNS: f32 = 4.0;
+const TILE: f32 = 200.0;
+const GAP: f32 = 10.0;
+
 fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPanel, format: &str) {
     let tf = &|size: f32| ui_fonts.tf(size);
     commands
@@ -440,7 +473,6 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(10.0),
                     padding: UiRect::all(Val::Px(20.0)),
-                    width: Val::Px(620.0),
                     border: UiRect::all(Val::Px(2.0)),
                     border_radius: BorderRadius::all(RADIUS_PANEL),
                     ..default()
@@ -455,14 +487,17 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 } else if PLAYS {
                     format!("Click a deck to play it as {format}.")
                 } else {
-                    "Click a deck to change it. You can play them online, in Modern and Commander.".to_string()
+                    "Click a deck to change it. You can play them online, in Constructed and Commander.".to_string()
                 };
                 p.spawn((Text::new(note), tf(13.0), TextColor(theme::text_body())));
                 p.spawn((
                     Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(2.0),
-                        max_height: Val::Px(420.0),
+                        width: Val::Px(COLUMNS * TILE + (COLUMNS - 1.0) * GAP),
+                        flex_wrap: FlexWrap::Wrap,
+                        align_content: AlignContent::FlexStart,
+                        column_gap: Val::Px(GAP),
+                        row_gap: Val::Px(GAP),
+                        max_height: Val::Px(440.0),
                         min_height: Val::Px(0.0),
                         overflow: Overflow::scroll_y(),
                         ..default()
@@ -471,7 +506,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                 ))
                 .with_children(|list| {
                     for (i, deck) in panel.decks.iter().enumerate() {
-                        deck_row(list, tf, i, deck, panel.confirm_delete == Some(i));
+                        saved_tile(list, ui_fonts, i, deck, panel.confirm_delete == Some(i));
                     }
                 });
                 p.spawn(Node {
@@ -482,7 +517,7 @@ fn spawn_panel(commands: &mut Commands, ui_fonts: &UiFonts, panel: &SavedDecksPa
                     ..default()
                 })
                 .with_children(|row| {
-                    let place = Shelf::open().map(|s| s.place()).unwrap_or_default();
+                    let place = Shelf::open(DECKS).map(|s| s.place()).unwrap_or_default();
                     row.spawn((
                         Text::new(format!("{place} · Esc closes")),
                         tf(12.0),
@@ -518,46 +553,33 @@ fn panel_button(
     ));
 }
 
-/// A deck's row: its name and summary to click and play, an Edit, and a
-/// Delete that asks once.
-fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usize, deck: &SavedDeck, confirming: bool) {
-    l.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(6.0), flex_shrink: 0.0, ..default() })
-        .with_children(|row| {
-            row.spawn((
-                Button,
-                Node {
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(12.0),
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                    border_radius: BorderRadius::all(RADIUS_BUTTON),
-                    ..default()
-                },
-                BackgroundColor(FIELD_BG),
-                HoverTint::new(FIELD_BG),
-                PlayDeckRow(i),
-            ))
-            .with_children(|b| {
-                b.spawn((Text::new(deck.name.clone()), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                b.spawn((Text::new(deck.summary()), tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
-            });
+/// A deck's tile, to press and play, with an Edit under it and a Delete that
+/// asks once.
+fn saved_tile(l: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, listed: &ListedDeck, confirming: bool) {
+    l.spawn(Node { width: Val::Px(TILE), flex_shrink: 0.0, ..column(4.0) }).with_children(|cell| {
+        let name = &listed.deck.name;
+        let mut tile = deck_tile(cell, f, TILE, &listed.face, name, &listed.about, None);
+        tile.insert(PlayDeckRow(i));
+        // The name may be cut short.
+        tile.insert(HoverTip::new(match &listed.led_by {
+            Some(commanders) => format!("{name}: {commanders}"),
+            None => name.clone(),
+        }));
+        cell.spawn(row(4.0)).with_children(|r| {
             let mut side = |label: &str, bg: Color, marker: EditOrDelete| {
-                let mut button = row.spawn((
+                let mut button = r.spawn((
                     Button,
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                        padding: UiRect::vertical(Val::Px(4.0)),
                         border_radius: BorderRadius::all(RADIUS_BUTTON),
                         justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        width: Val::Px(68.0),
-                        flex_shrink: 0.0,
+                        flex_grow: 1.0,
+                        flex_basis: Val::Px(0.0),
                         ..default()
                     },
                     BackgroundColor(bg),
                     HoverTint::new(bg),
-                    children![(Text::new(label), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE)],
+                    children![text(f, label, 12.0, theme::TEXT_PRIMARY)],
                 ));
                 match marker {
                     EditOrDelete::Edit => button.insert(EditDeckButton(i)),
@@ -568,6 +590,7 @@ fn deck_row(l: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, i: usiz
             let (label, bg) = if confirming { ("Delete?", BUTTON_DANGER_BG) } else { ("Delete", BUTTON_NEUTRAL_BG) };
             side(label, bg, EditOrDelete::Delete);
         });
+    });
 }
 
 enum EditOrDelete {
@@ -615,14 +638,13 @@ pub(crate) fn handle_saved_decks(
             panel.confirm_delete = Some(del.0);
             continue;
         }
-        if let Some(deck) = panel.decks.get(del.0) {
+        if let Some(ListedDeck { deck, .. }) = panel.decks.get(del.0) {
             match delete(deck) {
                 Ok(()) => status.0 = format!("Deleted \"{}\".", deck.name),
                 Err(e) => status.0 = format!("Can't delete \"{}\": {e}", deck.name),
             }
         }
-        panel.decks = load_all();
-        panel.confirm_delete = None;
+        panel.list();
     }
     if new_q.iter().any(|i| *i == Interaction::Pressed) {
         *build = ToBuild::New;
@@ -631,7 +653,7 @@ pub(crate) fn handle_saved_decks(
     }
     let edit = edit_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
     let play = play_q.iter().find(|(i, _)| **i == Interaction::Pressed).map(|(_, row)| row.0);
-    let Some(deck) = edit.or(play).and_then(|i| panel.decks.get(i)).cloned() else { return };
+    let Some(deck) = edit.or(play).and_then(|i| panel.decks.get(i)).map(|d| d.deck.clone()) else { return };
     if edit.is_some() || !PLAYS {
         *build = ToBuild::Saved(deck);
         next_state.set(AppState::DeckBuilder);
@@ -640,7 +662,7 @@ pub(crate) fn handle_saved_decks(
     match import_deck(&deck.text, fields.format) {
         Ok(imported) => {
             status.0.clear();
-            commands.insert_resource(imported);
+            commands.insert_resource(ImportedDeck { name: deck.name, ..imported });
             pending.0 = Some((NetMode::LocalBot, fields.format));
             next_state.set(AppState::InGame);
         }
@@ -678,6 +700,10 @@ mod tests {
         // A different list whose best name is taken.
         let more = format!("{BURN}4 Lightning Bolt\n");
         assert_eq!(save(&more, None).unwrap(), "Lightning Bolt deck (2)");
+        // The same cards with some moved to the sideboard are another deck.
+        let moved = BURN.replace("4 Lava Spike\n", "") + "\nSideboard\n4 Lava Spike\n";
+        assert_eq!(save(&moved, None).unwrap(), "Lightning Bolt deck (3)");
+        delete(&find("Lightning Bolt deck (3)").unwrap()).unwrap();
         // A file's own name; the menu's default deck.txt says nothing.
         let mono = "40 Forest\n";
         assert_eq!(save(mono, Some(Path::new("/tmp/Green Stompy.txt"))).unwrap(), "Green Stompy");
@@ -735,11 +761,15 @@ mod tests {
         let (commanders, main) = deck.commander_seat().expect("a legal list");
         assert_eq!(commanders.len(), 2);
         assert_eq!(commanders.len() + main.len(), 100);
-        assert_eq!(deck.summary(), "Krark, the Thumbless + Rograkh, Son of Rohgahh · 100 cards");
-        deck.name = "Krark, the Thumbless + Rograkh, Son of Rohgahh".into();
-        assert_eq!(deck.summary(), "100 cards", "not the name twice");
+        let both = "Krark, the Thumbless + Rograkh, Son of Rohgahh";
+        let listed = deck.clone().listed();
+        assert_eq!((listed.about.as_str(), listed.led_by.as_deref()), ("100 cards", Some(both)));
+        assert_eq!((listed.face.card, listed.face.symbols()), (Some("Krark, the Thumbless"), "{R}".into()));
+        deck.name = both.into();
+        assert_eq!(deck.listed().led_by, None, "not the name twice");
         let burn = SavedDeck { name: "Burn".into(), text: BURN.into() };
         assert!(burn.commander_seat().is_none());
-        assert_eq!(burn.summary(), "36 cards");
+        let listed = burn.listed();
+        assert_eq!((listed.about.as_str(), listed.face.card), ("36 cards", Some("Lightning Bolt")));
     }
 }

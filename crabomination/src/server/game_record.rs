@@ -226,6 +226,19 @@ impl Journal {
     pub fn new(path: PathBuf, table: TableRecord) -> Self {
         Self { path, start: JournalStart::New(table) }
     }
+
+    /// What is in the file of a match that goes on: its start line, without
+    /// the table (its tokens are nobody else's business), and the lines after
+    /// it that still stand.
+    fn so_far(&self) -> Option<(String, String)> {
+        let JournalStart::Continue { lines } = self.start else { return None };
+        let text = std::fs::read_to_string(&self.path).ok()?;
+        let (first, rest) = text.split_once('\n')?;
+        let mut first: serde_json::Value = serde_json::from_str(first).ok()?;
+        first.get_mut("start")?.as_object_mut()?.remove("table");
+        let rest = rest.split_inclusive('\n').take(lines).collect();
+        Some((first.to_string(), rest))
+    }
 }
 
 /// RAII guard for one match's record, armed on the match thread like
@@ -249,11 +262,17 @@ impl GameRecord {
         let mut files = Vec::new();
         let mut written = 0;
         let mut path = None;
-        if let Some((dir, keep, _)) = in_dir
-            && let Some((file, at)) = start_line(None).and_then(|line| create_in(&dir, keep, &line))
-        {
-            files.push(file);
-            path = Some(at);
+        if let Some((dir, keep, _)) = in_dir {
+            // A match that goes on has its whole record: a replay begins at
+            // its beginning, and the lines count from there.
+            let so_far = journal.as_ref().and_then(Journal::so_far);
+            let (first, rest) = so_far.map_or((start_line(None), String::new()), |(first, rest)| (Some(first), rest));
+            if let Some((mut file, at)) = first.and_then(|line| create_in(&dir, keep, &line))
+                && file.write_all(rest.as_bytes()).is_ok()
+            {
+                files.push(file);
+                path = Some(at);
+            }
         }
         if let Some(Journal { path: at, start }) = journal {
             let file = match start {
@@ -333,7 +352,7 @@ fn create_in(dir: &Path, keep: usize, start_line: &str) -> Option<(BufWriter<Fil
 }
 
 /// A file name nothing has had: names sort by the time they were given.
-pub(super) fn new_name(prefix: &str, suffix: &str) -> String {
+pub fn new_name(prefix: &str, suffix: &str) -> String {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -345,7 +364,7 @@ pub(super) fn new_name(prefix: &str, suffix: &str) -> String {
 
 /// Create (or empty) a file only this user can read: a journal holds every
 /// hand and the tokens that claim its seats.
-pub(super) fn private_file(path: &Path) -> std::io::Result<File> {
+pub fn private_file(path: &Path) -> std::io::Result<File> {
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -645,6 +664,58 @@ pub(super) fn apply_line(rec: &Recording, i: usize, line: &Line, state: &mut Gam
     Ok(events)
 }
 
+/// How far a record's match had come, from a look at its lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Glance {
+    pub turn: u32,
+    /// Whether a person had done anything in it yet.
+    pub played: bool,
+}
+
+/// Look at the record at `path` without playing it. `None` if it isn't one.
+pub fn glance(path: &Path) -> Option<Glance> {
+    #[derive(Deserialize)]
+    struct By {
+        seat: usize,
+    }
+    #[derive(Deserialize)]
+    struct Turn {
+        turn: u32,
+    }
+    #[derive(Deserialize)]
+    struct Back {
+        to: usize,
+    }
+    #[derive(Deserialize)]
+    struct Look {
+        action: Option<By>,
+        turn: Option<Turn>,
+        rewind: Option<Back>,
+    }
+    #[derive(Deserialize)]
+    struct Start {
+        human_seats: Vec<usize>,
+    }
+    #[derive(Deserialize)]
+    struct Head {
+        start: Start,
+    }
+    let mut lines = BufReader::new(File::open(path).ok()?).lines();
+    let head: Head = serde_json::from_str(&lines.next()?.ok()?).ok()?;
+    let mut glance = Glance { turn: 1, played: false };
+    let mut turn_at = Vec::new();
+    for line in lines {
+        // The last one may be cut short.
+        let Some(look) = line.ok().and_then(|l| serde_json::from_str::<Look>(&l).ok()) else { break };
+        turn_at.push(glance.turn);
+        glance.played |= look.action.is_some_and(|by| head.start.human_seats.contains(&by.seat));
+        if let Some(turn) = look.turn.map(|t| t.turn).or(look.rewind.and_then(|back| turn_at.get(back.to).copied())) {
+            glance.turn = turn;
+        }
+    }
+    Some(glance)
+}
+
 // ── After a server restart ──────────────────────────────────────────────
 
 /// A match read back from its [`Journal`], ready to run again.
@@ -662,15 +733,20 @@ pub struct Restored {
     pub drifted: Option<String>,
 }
 
-/// How often a match is picked up without a single action played before it
-/// is given up: one that crashes the server as it resumes must not keep the
-/// server from starting.
-const MAX_IDLE_RESTORES: usize = 3;
+/// How often a server picks a match up without a single action played before
+/// it gives it up: one that crashes it as it resumes must not keep it from
+/// starting.
+pub(super) const MAX_IDLE_RESTORES: usize = 3;
 
 /// Read the journal at `path` and replay it. `Err` for one that isn't a
-/// journal, can't be read, is over, or keeps being picked up without getting
-/// anywhere ([`MAX_IDLE_RESTORES`]).
-pub fn restore(path: &Path) -> Result<Restored, String> {
+/// journal, can't be read, is over, or was picked up `max_idle` times without
+/// getting anywhere. `heard` gets what happened, action by action, and the
+/// state after it, but for what was taken back.
+pub fn restore(
+    path: &Path,
+    max_idle: usize,
+    mut heard: impl FnMut(&GameState, &[GameEvent]),
+) -> Result<Restored, String> {
     let mut rec = load(path)?;
     let table = rec.table.take().ok_or("not a journal: no table")?;
     if table.seats.len() != rec.start.players.len() {
@@ -683,7 +759,7 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
         .take_while(|l| !matches!(l, Line::Action { .. }))
         .filter(|l| matches!(l, Line::Restored {}))
         .count();
-    if idle >= MAX_IDLE_RESTORES {
+    if idle >= max_idle {
         return Err(format!("picked up {idle} times without an action since"));
     }
     // Noted before the replay, which may be what takes the server down (an
@@ -694,14 +770,24 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
     };
     note(rec.lines.len())?;
     let mut state = rec.start.clone();
+    let mut stands = vec![true; rec.lines.len()];
+    for (i, line) in rec.lines.iter().enumerate() {
+        if let Line::Rewind { to, .. } = line {
+            stands[(*to).min(i)..i].fill(false);
+        }
+    }
     let mut drifted = None;
     let mut lines = 0;
     for (i, line) in rec.lines.iter().enumerate() {
         let before = state.clone();
-        if let Err(e) = apply_line(&rec, i, line, &mut state) {
-            state = before;
-            drifted = Some(e);
-            break;
+        match apply_line(&rec, i, line, &mut state) {
+            Ok(events) if stands[i] && !events.is_empty() => heard(&state, &events),
+            Ok(_) => {}
+            Err(e) => {
+                state = before;
+                drifted = Some(e);
+                break;
+            }
         }
         lines = i + 1;
     }
@@ -735,6 +821,7 @@ pub fn restore(path: &Path) -> Result<Restored, String> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::card::CardId;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
     /// A whole bot-vs-bot match as its file has it, and the sizes of the
@@ -807,6 +894,32 @@ pub(crate) mod tests {
                 .unwrap_or_else(|e| panic!("taken back from {m} to {k}: {e}"));
             assert_eq!(Fingerprint::of(&end2), Fingerprint::of(&end), "taken back from {m} to {k}");
         }
+    }
+
+    /// A record from an earlier build still loads. On 2026-12-24 one field of
+    /// `GameState` changed from a name to a number, and every game recorded or
+    /// saved until then was refused. The file is the first line of one, its
+    /// libraries and hands cut short: a field that is added needs a default,
+    /// and one that changes shape has to read its old shape too.
+    #[test]
+    fn a_record_from_an_earlier_build_loads() {
+        let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/server/game_record/start_2026_12_22.jsonl");
+        let rec = load(&old).unwrap_or_else(|e| panic!("{e}"));
+        let cards: Vec<usize> = rec.start.players.iter().map(|p| p.library.len() + p.hand.len()).collect();
+        assert_eq!(cards, [3, 3]);
+        let again: GameState = serde_json::from_str(&serde_json::to_string(&rec.start).unwrap()).unwrap();
+        assert_eq!(Fingerprint::of(&again), Fingerprint::of(&rec.start));
+
+        // October's: this list was an `Option`.
+        let text = std::fs::read_to_string(&old).unwrap();
+        let start = |held: &str| {
+            let october = text.replacen("\"copier_repeat\":[]", &format!("\"copier_repeat\":{held}"), 1);
+            assert_ne!(october, text);
+            let head: serde_json::Value = serde_json::from_str(&october).unwrap();
+            serde_json::from_value::<GameState>(head["start"]["state"].clone()).unwrap().copier_repeat.clone()
+        };
+        assert_eq!(start("null"), []);
+        assert_eq!(start("[3,7,9,2]"), [(3, CardId(7), CardId(9), 2)]);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.

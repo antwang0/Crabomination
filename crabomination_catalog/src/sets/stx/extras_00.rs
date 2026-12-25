@@ -424,7 +424,7 @@ pub fn snow_day() -> CardDefinition {
                 Effect::Tap {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: SelectionRequirement::Creature,
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
                     },
                 },
                 Effect::SkipNextUntap {
@@ -820,7 +820,7 @@ pub fn hofri_ghostforge() -> CardDefinition {
             effect: Effect::If {
                 cond: Predicate::SelectorExists(Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::TriggerSource),
-                    filter: SelectionRequirement::InYourGraveyard,
+                    filter: SelectionRequirement::InGraveyard,
                 }),
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move {
@@ -1716,7 +1716,7 @@ pub fn verdant_mastery() -> CardDefinition {
     // Base: put two basics onto the battlefield tapped under your control and
     // the rest (up to two) into your hand.
     let base = || {
-        Effect::Seq(vec![
+        crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: basic(),
@@ -1737,11 +1737,11 @@ pub fn verdant_mastery() -> CardDefinition {
                 filter: basic(),
                 to: to_hand(),
             },
-        ])
+        ]))
     };
     // Alt ({3}{G} paid): one basic goes onto the battlefield tapped under an
     // opponent's control, two under yours, the rest into your hand.
-    let alt = Effect::Seq(vec![
+    let alt = crate::effect::shortcut::one_search(Effect::Seq(vec![
         // "under an opponent's control": your choice of opponent (CR 115.10 —
         // not a target), not the first one in seat order.
         Effect::ChooseOpponentThen {
@@ -1766,7 +1766,7 @@ pub fn verdant_mastery() -> CardDefinition {
             filter: basic(),
             to: to_hand(),
         },
-    ]);
+    ]));
     CardDefinition {
         name: "Verdant Mastery",
         cost: cost(&[generic(5), g()]),
@@ -1839,15 +1839,10 @@ pub fn codespell_cleric() -> CardDefinition {
         // "When this creature enters, if it was the second spell you cast this
         // turn, put a +1/+1 counter on target creature." The whole ability was
         // absent — a body-only stub, and one of the six the audit's docstring
-        // spot-checked. The intervening-if is `ValueEquals(spells cast this
-        // turn, 2)`: the Cleric's own cast is already counted by the time its
-        // ETB trigger resolves, so "the second spell" is exactly two.
+        // spot-checked.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::ValueEquals(
-                    Value::SpellsCastThisTurn(PlayerRef::You),
-                    Value::Const(2),
-                )),
+                .with_filter(Predicate::SourceWasNthSpellThisTurn(2)),
             effect: Effect::AddCounter {
                 what: target_filtered(SelectionRequirement::Creature),
                 kind: CounterType::PlusOnePlusOne,
@@ -2506,11 +2501,11 @@ pub fn fervent_mastery() -> CardDefinition {
         name: "Fervent Mastery",
         cost: cost(&[generic(3), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(base()),
+        effect: crate::effect::shortcut::one_search(Effect::Seq(base())),
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(2), r(), r()]),
-            effect_override: Some(Effect::Seq(alt_effect)),
+            effect_override: Some(crate::effect::shortcut::one_search(Effect::Seq(alt_effect))),
             ..Default::default()
         }),
         ..Default::default()

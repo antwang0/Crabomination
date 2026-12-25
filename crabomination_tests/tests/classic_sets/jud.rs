@@ -469,14 +469,18 @@ fn miraris_wake_anthems_and_doubles_mana() {
     assert_eq!(g.players[0].mana_pool.amount(Color::Green), 2, "the Wake doubled it");
 }
 
-/// Mirror Wall buys its way out of Defender for a turn.
+/// Mirror Wall attacks as though it had no defender, and keeps it.
 #[test]
 fn mirror_wall_can_be_let_off_the_leash() {
     let mut g = main_phase();
     let wall = g.add_card_to_battlefield(0, catalog::mirror_wall());
     assert!(g.computed_permanent(wall).unwrap().keywords().contains(&Keyword::Defender));
     activate(&mut g, 0, wall, 0, None);
-    assert!(!g.computed_permanent(wall).unwrap().keywords().contains(&Keyword::Defender));
+    assert!(g.computed_permanent(wall).unwrap().keywords().contains(&Keyword::Defender));
+    g.clear_sickness(wall);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: wall, target: AttackTarget::Player(1) }]))
+        .expect("as though it didn't have defender");
 }
 
 /// Nantuko Monastery only animates past Threshold.
@@ -824,16 +828,17 @@ fn seedtime_needs_a_blue_spell() {
     let spell = g.add_card_to_hand(0, catalog::seedtime());
     cast(&mut g, 0, spell, None);
     assert_eq!(g.players[0].extra_turns, 0, "no blue, no turn");
-    let counter = g.add_card_to_hand(1, catalog::envelop());
+    let blue = g.add_card_to_hand(1, catalog::high_tide());
     mana(&mut g, 1);
     g.priority.player_with_priority = 1;
-    let _ = g.perform_action(GameAction::CastSpell {
-        card_id: counter,
+    g.perform_action(GameAction::CastSpell {
+        card_id: blue,
         target: None,
         additional_targets: vec![],
         mode: None,
         x_value: None,
-    });
+    })
+    .expect("a blue spell");
     let again = g.add_card_to_hand(0, catalog::seedtime());
     cast(&mut g, 0, again, None);
     assert_eq!(g.players[0].extra_turns, 1);

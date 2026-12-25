@@ -189,20 +189,17 @@ pub fn sync_hint_banner(
 }
 
 /// The Hint button in the action column.
-pub fn spawn_hint_button(p: &mut ChildSpawnerCommands, tf: &impl Fn(f32) -> TextFont, key: &str) {
+pub fn spawn_hint_button(p: &mut ChildSpawnerCommands, node: Node, tf: &impl Fn(f32) -> TextFont, key: &str) {
     p.spawn((
-        Node {
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
-            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-            ..default()
-        },
+        node,
         BackgroundColor(theme::BUTTON_NEUTRAL_BG),
         theme::HoverTint::new(theme::BUTTON_NEUTRAL_BG),
         Button,
         HintButton,
+        crate::systems::hover_tip::HoverTip::new("What the bot would do now if it were you"),
     ))
     .with_children(|b| {
-        b.spawn((Text::new(format!("Hint ({key})")), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+        b.spawn((Text::new(format!("Hint ({key})")), tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
     });
 }
 

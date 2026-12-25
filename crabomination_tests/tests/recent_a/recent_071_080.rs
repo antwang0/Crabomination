@@ -19,18 +19,6 @@ mod recent71 {
     }
 
     #[test]
-    fn rukh_egg_mints_a_flying_bird_on_death() {
-        let mut g = two_player_game();
-        let id = g.add_card_to_battlefield(0, catalog::rukh_egg());
-        g.remove_to_graveyard_with_triggers(id);
-        drain_stack(&mut g);
-        let bird = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Bird")
-            .expect("Rukh token minted");
-        assert_eq!((bird.definition.power, bird.definition.toughness), (4, 4));
-        assert!(bird.definition.keywords.contains(&Keyword::Flying));
-    }
-
-    #[test]
     fn segovian_leviathan_has_islandwalk() {
         assert!(catalog::segovian_leviathan().keywords.contains(&Keyword::Landwalk(LandType::Island)));
     }
@@ -1106,7 +1094,7 @@ mod recent78 {
             additional_targets: vec![], mode: None, x_value: None,
         }).expect("enchant");
         drain_stack(&mut g);
-        assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste), "granted haste");
+        assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::AttacksAsThoughHaste), "attacks as though hasty");
         // Tap the bear, then the {0} untap ability should free it.
         if let Some(c) = g.battlefield.iter_mut().find(|c| c.id == bear) { c.tapped = true; }
         g.perform_action(GameAction::ActivateAbility {

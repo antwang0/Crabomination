@@ -256,7 +256,11 @@ pub fn stone_idol_trap() -> crate::card::CardDefinition {
                     ..Default::default()
                 }),
             },
-            Effect::ExileLastCreatedTokensAtNextEndStep,
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
+                capture: Selector::LastCreatedToken,
+                body: Box::new(Effect::Exile { what: Selector::Target(0) }),
+            },
         ]),
         ..Default::default()
     }
@@ -438,7 +442,7 @@ pub fn strength_of_the_tajuru() -> crate::card::CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::Sum(vec![Value::Const(1), Value::TimesKicked]),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 5,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature,
                 effect: Box::new(Effect::AddCounter {
@@ -563,9 +567,7 @@ pub fn tomb_hex() -> crate::card::CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
-                R::Land.and(R::ControlledByYou).and(R::EnteredThisTurn),
-            )),
+            cond: Predicate::LandsEnteredThisTurnAtLeast { who: PlayerRef::You, at_least: 1 },
             then: Box::new(Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Const(-4),
@@ -652,7 +654,7 @@ pub fn mordant_dragon() -> crate::card::CardDefinition {
 /// control an Island.
 pub fn shoreline_salvager() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasLandType(LandType::Island).and(R::ControlledByYou),
@@ -661,7 +663,7 @@ pub fn shoreline_salvager() -> crate::card::CardDefinition {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
             },
-        }],
+        })],
         ..creature("Shoreline Salvager", cost(&[generic(3), b()]), vec![CreatureType::Surrakar], 3, 3)
     }
 }
@@ -670,7 +672,7 @@ pub fn shoreline_salvager() -> crate::card::CardDefinition {
 /// discard if you control a Swamp.
 pub fn slavering_nulls() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasLandType(LandType::Swamp).and(R::ControlledByYou),
@@ -683,7 +685,7 @@ pub fn slavering_nulls() -> crate::card::CardDefinition {
                     random: false,
                 }),
             },
-        }],
+        })],
         ..creature("Slavering Nulls", cost(&[generic(1), r()]), vec![CreatureType::Goblin, CreatureType::Zombie], 2, 1)
     }
 }
@@ -756,7 +758,7 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::MayDo {
             description: "Put that creature card on top of your library".into(),
-            body: Box::new(Effect::Seq(vec![
+            body: Box::new(Effect::If { cond: crate::effect::Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard }, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
@@ -768,7 +770,7 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
                         pos: crate::effect::LibraryPosition::Top,
                     },
                 },
-            ])),
+            ])) }),
         },
         ..Default::default()
     }
@@ -1026,6 +1028,7 @@ pub fn razor_boomerang() -> crate::card::CardDefinition {
         equipped_bonus: Some(EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
+                unattach_cost: true,
                 effect: Effect::Seq(vec![
                     Effect::DealDamage { to: target_any(), amount: Value::Const(1) },
                     Effect::Move {

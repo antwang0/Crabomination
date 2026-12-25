@@ -237,6 +237,7 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 use super::bot::{Bot, EvalWeights, HeuristicBot};
+use super::policy_pilot::{combat_step_of, CombatStep};
 
 thread_local! {
     /// This thread's pinned search stream: when set, each rollout's
@@ -542,6 +543,17 @@ pub struct MctsConfig {
     /// (`play_fixes::overrule_needs_more`). Ladder suffix `-ar`; on with
     /// [`MctsConfig::with_small_margin`].
     pub menu_anchor_rules: bool,
+    /// Before the search overrules the rule bot, both moves are played out in
+    /// this many shared worlds with the scored bot in every seat, and the
+    /// rule bot's stands if it reads better there. In main phases too, where
+    /// no margin holds the pick to it. The uniform rollouts misread what a
+    /// player would follow up with: of 2,110 recorded decisions the 35 worst
+    /// cost 21 points each, 23 of them repeated at 8 times the budget
+    /// (ML_NOTES x67). 0 (default) is off; ladder suffix `-vf<N>`.
+    pub verify: u32,
+    /// Under [`Self::verify`], a combat pick that fell inside the margin is
+    /// checked as well, and taken if it reads better (ladder `-vp`).
+    pub verify_close: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -804,6 +816,8 @@ impl Default for MctsConfig {
             menu_anchor: -1.0,
             menu_anchor_material: false,
             menu_anchor_rules: false,
+            verify: 0,
+            verify_close: false,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -983,7 +997,8 @@ impl MctsConfig {
 /// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND); `-pf` puts the play fixes of
 /// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
 /// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
-/// [`MctsConfig::menu_anchor_rules`].
+/// [`MctsConfig::menu_anchor_rules`], `-vf<N>` [`MctsConfig::verify`] and
+/// `-vp` `verify_close`.
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -1018,6 +1033,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut cheap_attacks_from = None;
     // 2026-12-23: `ar` the exceptions to a small anchor margin.
     let mut anchor_rules = false;
+    let (mut verify, mut verify_close) = (0u32, false);
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -1041,6 +1057,12 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             extra_slots = true;
         } else if p == "ar" {
             anchor_rules = true;
+        } else if p == "vp" {
+            verify_close = true;
+        } else if let Some(n) = p.strip_prefix("vf")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            verify = n;
         } else if let Some(n) = p.strip_prefix("pf")
             && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ADOPTED) } else { n.parse::<u32>().ok() }
         {
@@ -1192,6 +1214,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_anchor: anchor,
         menu_anchor_material: anchor_material,
         menu_anchor_rules: anchor_rules,
+        verify,
+        verify_close,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -1338,7 +1362,7 @@ fn reply_due(g: &GameState, seat: usize) -> bool {
 }
 
 /// An attack or block declaration.
-fn is_declaration(a: &GameAction) -> bool {
+pub(super) fn is_declaration(a: &GameAction) -> bool {
     matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_))
 }
 
@@ -1917,12 +1941,12 @@ const CARRY_WIN_NOW: f64 = 0.995;
 pub struct MctsBot {
     cfg: MctsConfig,
     fallback: HeuristicBot,
-    /// The (turn, step) a menu window last declared in — an empty
+    /// The combat step a menu window last declared in — an empty
     /// declaration leaves the step where it was (see `policy_pilot`).
-    menu_declared: Option<(u32, TurnStep)>,
-    /// Picks that were not a declaration in the (turn, step) combat window
+    menu_declared: Option<CombatStep>,
+    /// Picks that were not a declaration in the combat window
     /// still open ([`MctsConfig::menu_declare_fix`]).
-    menu_predeclared: Option<((u32, TurnStep), u8)>,
+    menu_predeclared: Option<(CombatStep, u8)>,
     /// [`MctsConfig::policy_prompts`]: prompts the policy has answered this
     /// turn. Past [`POLICY_PROMPT_CAP`] the fallback answers, so a prompt
     /// the policy's answer re-opens (an optional cost it can't stop paying,
@@ -2097,7 +2121,7 @@ impl MctsBot {
             })
             .collect();
         if let Some(turn) = hold {
-            let inner = std::mem::replace(&mut policy[seat], Box::new(self.uniform_rollout_bot()));
+            let inner = std::mem::replace(&mut policy[seat], Box::new(HeuristicBot::new()));
             policy[seat] = Box::new(HoldCasts { inner, turn, all: self.cfg.hold_all_casts });
         }
         // 400 at the profile's own horizon; a lap horizon buys fuel in
@@ -2817,7 +2841,7 @@ impl MctsBot {
         // `window` match below (`menu_class` mirrors `menu_with`'s kind).
         let early_window = {
             use super::decision_menu::MenuClass;
-            let here = (state.turn_number, state.step);
+            let here = combat_step_of(state);
             let window = match super::decision_menu::menu_class(state, seat)? {
                 MenuClass::Prompt => MENU_PROMPT,
                 MenuClass::Declare if self.menu_declared != Some(here) => MENU_COMBAT,
@@ -2842,7 +2866,7 @@ impl MctsBot {
         let keying = self.keying();
         let key = |a: &GameAction| super::decision_menu::key_with(state, seat, a, keying);
         let mut m = super::decision_menu::menu_with(state, seat, &self.cfg.weights, keying)?;
-        let here = (state.turn_number, state.step);
+        let here = combat_step_of(state);
         let declaring = matches!(m.kind, Kind::Attack | Kind::Block);
         let attacking = m.kind == Kind::Attack;
         if declaring && self.menu_declared == Some(here) {
@@ -2933,7 +2957,10 @@ impl MctsBot {
             if self.cfg.menu_anchor_material && !replying { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
         let instant_anchor = replying || (self.cfg.menu_instant_anchor && window == MENU_INSTANT);
         let full_margin = if replying { self.cfg.reply_margin } else { self.cfg.menu_anchor };
-        let anchor_key: Option<String> = (self.cfg.menu_anchor >= 0.0 && (open || instant_anchor))
+        // `verify` asks for the rule bot's move in main phases too, a pass
+        // included; no margin holds the pick to it there.
+        let checked_main = self.cfg.verify > 0 && window == MENU_MAIN && !replying;
+        let anchor_key: Option<String> = ((self.cfg.menu_anchor >= 0.0 && (open || instant_anchor)) || checked_main)
             .then(|| match HeuristicBot::with_weights(anchor_weights).next_action(state, seat) {
                 // `declare_only`: the rule's block, not the spell it would
                 // cast first.
@@ -2946,7 +2973,7 @@ impl MctsBot {
                 a => a,
             })
             .flatten()
-            .filter(|a| instant_anchor || !matches!(a, GameAction::PassPriority))
+            .filter(|a| instant_anchor || checked_main || !matches!(a, GameAction::PassPriority))
             // The fresh bot never saw a declaration this step's search made;
             // outside an open combat window its declaration is a repeat (an
             // empty one leaves `attacking` empty and the engine takes it
@@ -2996,7 +3023,8 @@ impl MctsBot {
                 g.push(0.0);
             }
         }
-        let anchor = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
+        let rule = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
+        let anchor = rule.filter(|_| !checked_main);
         // `hold_carry`: this turn's earlier main window chose to hold.
         let carried = hold.filter(|_| self.cfg.hold_carry > 0.0 && self.menu_held == Some(state.turn_number));
         let mut pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
@@ -3021,6 +3049,18 @@ impl MctsBot {
                     if gap.is_nan() || gap <= margin { a } else { st.best }
                 }
                 _ => st.best,
+            };
+            // `verify`: the overruling pick against the rule bot's move, by
+            // better players. A tie leaves the search's choice as it was.
+            let best = match rule {
+                Some(r) if self.cfg.verify > 0 && !replying && st.best != r && (best != r || self.cfg.verify_close) => {
+                    match self.overrule_gap(state, seat, &arms, hold, st.best, r) {
+                        Some(gap) if gap > 0.0 => st.best,
+                        Some(gap) if gap < 0.0 => r,
+                        _ => best,
+                    }
+                }
+                _ => best,
             };
             // `hold_margin`: a hold that doesn't clear the best cast arm by
             // the margin gives the pick to that cast.
@@ -3139,6 +3179,39 @@ impl MctsBot {
         let w = &self.cfg.weights;
         let land = self.cfg.land_on_pass.then(|| super::bot::land_drop(state, seat, w)).flatten();
         land.or_else(|| self.cfg.walker_on_pass.then(|| super::bot::pick_loyalty_ability(state, seat, w)).flatten())
+    }
+
+    /// [`MctsConfig::verify`]: how much better `pick` reads than the rule
+    /// bot's move `rule` when both are played out in the same worlds by the
+    /// scored bot in every seat. `None` when either has no playout.
+    fn overrule_gap(
+        &self,
+        state: &GameState,
+        seat: usize,
+        arms: &[GameAction],
+        hold: Option<usize>,
+        pick: usize,
+        rule: usize,
+    ) -> Option<f64> {
+        use rand::RngExt;
+        let judge = MctsBot::new(MctsConfig { heuristic_rollouts: true, ..self.cfg });
+        let two = [arms[pick].clone(), arms[rule].clone()];
+        let holding = hold.filter(|&h| h == pick).map(|_| 0);
+        let base = draw_rng().random::<u64>();
+        let jobs: Vec<usize> = (0..self.cfg.verify).flat_map(|_| [0, 1]).collect();
+        let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|k| [crn_seed(base, k); 2]).collect();
+        let (mut sum, mut n) = ([0.0; 2], [0u32; 2]);
+        for (i, r) in judge.arm_rollouts_seeded(state, seat, &two, holding, &jobs, Some(&seeds)) {
+            if let Some(r) = r {
+                sum[i] += r;
+                n[i] += 1;
+            }
+        }
+        let gap = (n[0] > 0 && n[1] > 0).then(|| sum[0] / f64::from(n[0]) - sum[1] / f64::from(n[1]));
+        if root_log() {
+            eprintln!("overrule T{} {:?} p{seat}: {:?} over {:?} reads {gap:+.3?}", state.turn_number, state.step, two[0], two[1]);
+        }
+        gap
     }
 
     /// How far above the anchor's mean the search's pick has to be under
@@ -3623,6 +3696,7 @@ impl Bot for MctsBot {
         self.fallback.rewound();
         self.menu_declared = None;
         self.menu_predeclared = None;
+        self.menu_held = None;
     }
 
     /// Only the player-slot polarity flag: the search's candidates come from
@@ -3664,7 +3738,7 @@ impl MctsBot {
         // to the fallback, and an attack with nothing leaves the state as it
         // was, so the menu would declare again (CR 508.1 is once a combat).
         if is_declaration(&a) {
-            self.menu_declared = Some((state.turn_number, state.step));
+            self.menu_declared = Some(combat_step_of(state));
         }
         if !self.cfg.search_guards {
             return Some(a);
@@ -3897,6 +3971,34 @@ mod tests {
         assert!(!reply_due(&end, 0));
         end.step = TurnStep::End;
         assert!(reply_due(&end, 0) && !reply_due(&end, 1), "their end step, not ours");
+    }
+
+    /// `-vf`: two moves are played out in the same worlds, so a move reads the
+    /// same against itself, and the one that wins on the spot beats the one
+    /// that shoots our own creature, whichever of them the search picked.
+    #[test]
+    fn the_check_before_overruling_compares_moves_in_shared_worlds() {
+        use crate::game::Target;
+        let mut g = crate::game::two_player_game();
+        for seat in 0..2 {
+            for _ in 0..10 {
+                g.add_card_to_library(seat, crate::catalog::forest());
+            }
+        }
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.add_card_to_battlefield(0, crate::catalog::mountain());
+        let bolt = g.add_card_to_hand(0, crate::catalog::lightning_bolt());
+        g.players[1].life = 3;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let at = |target| GameAction::CastSpell { card_id: bolt, target: Some(target), additional_targets: vec![], mode: None, x_value: None };
+        let arms = [at(Target::Player(1)), at(Target::Permanent(bear)), at(Target::Player(1))];
+        let mut bot = MctsBot::new(MctsConfig { iterations: 32, menu_windows: MENU_MAIN, verify: 4, verify_close: true, ..MctsConfig::default() });
+        let gap = |pick, rule| bot.overrule_gap(&g, 0, &arms, None, pick, rule).expect("both have playouts");
+        assert_eq!(gap(0, 2), 0.0);
+        assert!(gap(0, 1) > 0.0 && gap(1, 0) < 0.0, "{} {}", gap(0, 1), gap(1, 0));
+        // Waiting wins as surely, so only the bad one is ruled out.
+        assert!(bot.menu_window(&g, 0).is_some_and(|a| a != arms[1]));
     }
 
     /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
@@ -4393,6 +4495,9 @@ mod tests {
         assert!(ruled.menu_anchor_rules && (ruled.menu_anchor - 0.05).abs() < 1e-9 && ruled.menu_arms == 8);
         assert_eq!(ruled.weights.play_fixes, super::super::bot::play_fixes::ADOPTED, "the ones gated, not every one there is");
         assert_eq!(menu_profile("mcts-net67-menu-mc-df-pf4").unwrap().weights.play_fixes, 4);
+        assert_eq!((ruled.verify, ruled.verify_close), (0, false), "off by default");
+        let checked = menu_profile("mcts-net67-menu-mc-df-anm5-ar-pf-vf12-vp").unwrap();
+        assert_eq!((checked.verify, checked.verify_close, checked.menu_arms), (12, true, 8));
         let all = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-ts-nn-ks").expect("the 2026-11-12 flags");
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);

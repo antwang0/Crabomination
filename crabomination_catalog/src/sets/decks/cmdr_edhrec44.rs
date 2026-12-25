@@ -46,14 +46,14 @@ fn gale_trigger(cast: CardType, other: CardType) -> TriggeredAbility {
             Predicate::CastSpellMatches(R::HasCardType(cast)),
             Predicate::CastSpellFromHand,
         ])),
-        effect: Effect::CastWithoutPayingImmediate {
+        effect: crate::effect::shortcut::up_to_one(Effect::CastWithoutPayingImmediate {
             what: target_filtered(R::HasCardType(other).and(R::InYourGraveyard)),
             source_zone: Zone::Graveyard,
             exile_after: true,
             copy: false,
             reduce_generic: 0,
             pay_own_cost: true,
-        },
+        }),
     }
 }
 

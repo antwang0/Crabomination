@@ -333,7 +333,16 @@ fn superior_numbers_scales_with_the_board() {
     let victim = ready(&mut g, 1, catalog::sunweb());
     let spell = g.add_card_to_hand(0, catalog::superior_numbers());
     g.players[0].mana_pool.add(Color::Green, 2);
-    cast(&mut g, spell, Some(Target::Permanent(victim))).expect("cast");
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![Target::Permanent(victim)],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast at an opponent's count and a creature");
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(victim).unwrap().damage, 2, "3 mine minus 1 theirs");
 }
@@ -2085,7 +2094,8 @@ fn basalt_golem_trades_its_blocker_for_a_wall() {
 
     let mut g = two_player_game();
     let golem = ready(&mut g, 0, catalog::basalt_golem());
-    let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    // One that lives through the damage: a dead blocker isn't sacrificed, and leaves no Wall.
+    let blocker = g.add_card_to_battlefield(1, catalog::wall_of_stone());
     try_block(&mut g, golem, blocker).expect("block");
     while g.step != TurnStep::End {
         g.perform_action(GameAction::PassPriority).expect("pass");

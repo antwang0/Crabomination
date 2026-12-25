@@ -1,0 +1,18 @@
+Crabomination @VERSION@ for Windows
+===================================
+
+Unpack the whole zip first, then open Crabomination.exe.
+
+Windows shows "Windows protected your PC" the first time, because the program
+isn't signed. Choose "More info", then "Run anyway".
+
+Windows also asks about its firewall when you host a game: allow it if you want
+others to join.
+
+It needs Windows 10 or 11 and a graphics card with up-to-date drivers. Card
+pictures are downloaded from Scryfall as you see the cards.
+
+@REST@
+Saved decks and settings:  %APPDATA%\crabomination
+Card pictures and crash.txt, if the game ever closes by itself:
+                           %LOCALAPPDATA%\crabomination

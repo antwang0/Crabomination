@@ -41,7 +41,7 @@ impl Plugin for TableAwarenessPlugin {
                 (
                     handle_opponent_zone_chips,
                     update_attack_summary_panel,
-                    place_attack_panels_above_hand,
+                    place_attack_summary_above_hand,
                     sync_attack_target_labels,
                 )
                     .run_if(in_state(AppState::InGame)),
@@ -309,9 +309,13 @@ fn spawn_text_chip(
 }
 
 /// "Team A", "Team B", … for `seat` in a team format (Two-Headed Giant,
-/// Star): teammates share the label. `None` in free-for-all, where every
-/// team is one seat and a label would only repeat the seat.
+/// Star, Emperor): teammates share the label. `None` in free-for-all, where
+/// every team is one seat and a label would only repeat the seat. There is
+/// just one archenemy, whom everyone else is against.
 pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
+    if let Some(archenemy) = &cv.archenemy {
+        return (archenemy.seat == seat).then(|| "Archenemy".to_string());
+    }
     let mut teams: Vec<usize> = cv.players.iter().map(|p| p.team).collect();
     teams.sort_unstable();
     let shared = teams.windows(2).any(|w| w[0] == w[1]);
@@ -319,41 +323,60 @@ pub(crate) fn team_label(cv: &ClientView, seat: usize) -> Option<String> {
     if !shared {
         return None;
     }
-    let team = cv.players.iter().find(|p| p.seat == seat)?.team;
-    let index = teams.iter().position(|&t| t == team)?;
-    Some(format!("Team {}", (b'A' + (index % 26) as u8) as char))
+    let player = cv.players.iter().find(|p| p.seat == seat)?;
+    let index = teams.iter().position(|&t| t == player.team)?;
+    let emperor = if player.emperor { " emperor" } else { "" };
+    Some(format!("Team {}{emperor}", (b'A' + (index % 26) as u8) as char))
 }
 
-fn spawn_seat_avatar(
+/// Spawn a player's badge, `size` wide: the portrait they picked in an edge of
+/// their seat's colour, or else their initial on that colour. It leads their
+/// row, so that they are known at a glance.
+pub(super) fn spawn_avatar(
     parent: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     seat: usize,
     name: &str,
-    dim: bool,
+    portrait: Option<&ImageNode>,
+    size: f32,
 ) {
-    let initial = name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?');
-    let bg = if dim { Color::srgba(0.25, 0.25, 0.28, 0.9) } else { seat_color(seat) };
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(28.0),
-                height: Val::Px(28.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(5.0)),
-                ..default()
-            },
-            BackgroundColor(bg),
+    let initial = name.chars().next().map_or('?', |c| c.to_ascii_uppercase());
+    let mut badge = spawn_badge(parent, ui_fonts, seat_color(seat), portrait.is_none().then_some(initial), size);
+    if let Some(portrait) = portrait {
+        badge.insert((portrait.clone(), BorderColor::all(seat_color(seat))));
+    }
+}
+
+fn spawn_badge<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    ui_fonts: &UiFonts,
+    bg: Color,
+    sign: Option<char>,
+    size: f32,
+) -> EntityCommands<'a> {
+    let mut badge = parent.spawn((
+        Node {
+            width: Val::Px(size),
+            height: Val::Px(size),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border: UiRect::all(Val::Px(1.5)),
+            border_radius: BorderRadius::all(Val::Px(5.0)),
+            ..default()
+        },
+        BackgroundColor(bg),
+        Pickable::IGNORE,
+    ));
+    if let Some(sign) = sign {
+        badge.with_child((
+            Text::new(sign.to_string()),
+            ui_fonts.tf(16.0),
+            TextColor(Color::srgb(0.08, 0.08, 0.10)),
             Pickable::IGNORE,
-        ))
-        .with_children(|a| {
-            a.spawn((
-                Text::new(if dim { "☠".to_string() } else { initial.to_string() }),
-                ui_fonts.tf(16.0),
-                TextColor(Color::srgb(0.08, 0.08, 0.10)),
-                Pickable::IGNORE,
-            ));
-        });
+        ));
+    }
+    badge
 }
 
 fn spawn_zone_chip(
@@ -405,11 +428,12 @@ pub(super) fn spawn_opponent_summary(
     row: &mut ChildSpawnerCommands,
     ui_fonts: &UiFonts,
     ticker: &super::life_ticker::LifeTicker,
+    portraits: &crate::looks::Portraits,
     p: &PlayerView,
     cv: &ClientView,
 ) -> bool {
     if p.eliminated {
-        spawn_seat_avatar(row, ui_fonts, p.seat, &p.name, true);
+        _ = spawn_badge(row, ui_fonts, Color::srgba(0.25, 0.25, 0.28, 0.9), Some('☠'), 28.0);
         spawn_text_chip(
             row,
             ui_fonts,
@@ -428,8 +452,8 @@ pub(super) fn spawn_opponent_summary(
         );
         return true;
     }
-    spawn_seat_avatar(row, ui_fonts, p.seat, &p.name, false);
-    let active = cv.active_player == p.seat;
+    spawn_avatar(row, ui_fonts, p.seat, &p.name, portraits.of(p.seat), 32.0);
+    let active = cv.has_turn(p.seat);
     let (name_bg, name_fg) = if active {
         (Color::srgba(0.36, 0.28, 0.10, 1.0), theme::ACCENT_GOLD)
     } else {
@@ -586,16 +610,15 @@ pub struct AttackSummaryPanel;
 #[derive(Component)]
 pub struct AttackSummaryRows;
 
-/// Bottom-centre panel just above the Attack All / Confirm Attack button
-/// (`ATTACK_BUTTON_BOTTOM`, lifted clear of the hand by
-/// [`place_attack_panels_above_hand`]). Hidden until the plan has an
+/// Bottom-centre panel over the hand
+/// ([`place_attack_summary_above_hand`]). Hidden until the plan has an
 /// attacker.
 pub fn setup_attack_summary_panel(mut commands: Commands) {
     commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: Val::Px(ATTACK_BUTTON_BOTTOM + SUMMARY_ABOVE_BUTTON),
+                bottom: Val::Px(SUMMARY_BOTTOM),
                 left: Val::Px(0.0),
                 right: Val::Px(0.0),
                 justify_content: JustifyContent::Center,
@@ -684,38 +707,34 @@ pub fn update_attack_summary_panel(
     });
 }
 
-/// The Attack All / Confirm Attack button's `bottom` with no hand to clear.
-pub const ATTACK_BUTTON_BOTTOM: f32 = 140.0;
-/// The attack summary sits this far above the button's bottom edge.
-const SUMMARY_ABOVE_BUTTON: f32 = 46.0;
-/// Gap between the hand's top edge and the attack button.
+/// The attack summary's `bottom` with no hand to clear.
+const SUMMARY_BOTTOM: f32 = 140.0;
+/// Gap between the hand's top edge and the attack summary.
 const ABOVE_HAND_GAP: f32 = 10.0;
 
-/// The attack button's `bottom` (UI px) that clears a hand whose highest
+/// The attack summary's `bottom` (UI px) that clears a hand whose highest
 /// resting point is at `hand_top` (UI px from the top of a `window_h`-tall
-/// window): never lower than [`ATTACK_BUTTON_BOTTOM`], never past the
-/// middle of the window.
-fn attack_button_bottom(hand_top: Option<f32>, window_h: f32) -> f32 {
+/// window): never lower than [`SUMMARY_BOTTOM`], never past the middle of the
+/// window.
+fn summary_bottom(hand_top: Option<f32>, window_h: f32) -> f32 {
     let above_hand = hand_top.map_or(0.0, |top| window_h - top + ABOVE_HAND_GAP);
-    above_hand.max(ATTACK_BUTTON_BOTTOM).min((window_h * 0.5).max(ATTACK_BUTTON_BOTTOM))
+    above_hand.max(SUMMARY_BOTTOM).min((window_h * 0.5).max(SUMMARY_BOTTOM))
 }
 
-/// Keep the Attack button and the "Attacking: …" summary above the hand.
-/// Both sat at a fixed `bottom` (140 / 186 px), which is above the hand at
-/// 1280x720 but inside it at 1920x1080, where the summary's seat-coloured
-/// text ran over the card art. The hand's top is measured from the cards'
-/// resting poses — a hovered card is lifted and is left out, so pointing
-/// at the hand doesn't move the button.
+/// Keep the "Attacking: …" summary above the hand. It sat at a fixed `bottom`,
+/// which is above the hand at 1280x720 but inside it at 1920x1080, where its
+/// seat-coloured text ran over the card art. The hand's top is measured from
+/// the cards' resting poses — a hovered card is lifted and is left out, so
+/// pointing at the hand doesn't move the panel.
 #[allow(clippy::type_complexity)]
-pub fn place_attack_panels_above_hand(
+pub fn place_attack_summary_above_hand(
     hand: Query<(&GlobalTransform, Has<crate::card::CardHovered>), (With<crate::card::HandCard>, Without<crate::card::StackCard>)>,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
     ui_scale: Res<UiScale>,
-    mut button: Query<&mut Node, (With<super::AttackAllPanel>, Without<AttackSummaryPanel>)>,
-    mut summary: Query<&mut Node, (With<AttackSummaryPanel>, Without<super::AttackAllPanel>)>,
+    mut summary: Query<&mut Node, With<AttackSummaryPanel>>,
 ) {
-    let (Ok(mut button), Ok(mut summary)) = (button.single_mut(), summary.single_mut()) else { return };
-    if button.display == Display::None && summary.display == Display::None {
+    let Ok(mut summary) = summary.single_mut() else { return };
+    if summary.display == Display::None {
         return;
     }
     let Ok((camera, cam_xform)) = camera_q.single() else { return };
@@ -729,13 +748,11 @@ pub fn place_attack_panels_above_hand(
         .filter_map(|world| theme::project_to_ui(camera, cam_xform, &ui_scale, world))
         .map(|v| v.y)
         .reduce(f32::min);
-    // Whole pixels, so a card settling doesn't relay the panels out every
+    // Whole pixels, so a card settling doesn't relay the panel out every
     // frame for a sub-pixel move.
-    let bottom = attack_button_bottom(hand_top, window_h).round();
-    for (node, want) in [(&mut button, bottom), (&mut summary, bottom + SUMMARY_ABOVE_BUTTON)] {
-        if node.bottom != Val::Px(want) {
-            node.bottom = Val::Px(want);
-        }
+    let bottom = Val::Px(summary_bottom(hand_top, window_h).round());
+    if summary.bottom != bottom {
+        summary.bottom = bottom;
     }
 }
 
@@ -859,10 +876,10 @@ mod tests {
     /// below a short one (or none), and never climbs past mid-window.
     #[test]
     fn the_attack_button_clears_the_hand() {
-        assert_eq!(attack_button_bottom(None, 1080.0), ATTACK_BUTTON_BOTTOM);
-        assert_eq!(attack_button_bottom(Some(1000.0), 1080.0), ATTACK_BUTTON_BOTTOM, "a low hand");
-        assert_eq!(attack_button_bottom(Some(820.0), 1080.0), 1080.0 - 820.0 + ABOVE_HAND_GAP);
-        assert_eq!(attack_button_bottom(Some(100.0), 1080.0), 540.0, "capped at mid-window");
+        assert_eq!(summary_bottom(None, 1080.0), SUMMARY_BOTTOM);
+        assert_eq!(summary_bottom(Some(1000.0), 1080.0), SUMMARY_BOTTOM, "a low hand");
+        assert_eq!(summary_bottom(Some(820.0), 1080.0), 1080.0 - 820.0 + ABOVE_HAND_GAP);
+        assert_eq!(summary_bottom(Some(100.0), 1080.0), 540.0, "capped at mid-window");
     }
 
     /// Free-for-all seats get no team label; in a team format teammates

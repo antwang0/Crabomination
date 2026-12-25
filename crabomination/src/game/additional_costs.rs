@@ -3,7 +3,7 @@
 //! cast an effect makes (cascade, discover, "you may cast it without paying its
 //! mana cost": CR 118.9d still owes them).
 
-use super::{GameEvent, GameState, Target};
+use super::{GameError, GameEvent, GameState, Target};
 use crate::card::{AdditionalCastCost, CardId, CardInstance};
 use crate::effect::Effect;
 
@@ -74,6 +74,12 @@ impl GameState {
                         filter: None,
                     };
                 }
+                crate::card::AdditionalCastCost::DiscardXMatchingFromCost { filter } => {
+                    *c = crate::card::AdditionalCastCost::Discard {
+                        count: x_value.unwrap_or(0),
+                        filter: Some(filter.clone()),
+                    };
+                }
                 // The spell itself has left the hand by now.
                 crate::card::AdditionalCastCost::DiscardHand => {
                     let count = self.players[p].hand.len() as u32;
@@ -130,6 +136,31 @@ impl GameState {
         let mut costs = c.definition.additional_cast_cost.clone();
         self.settle_additional_costs(p, &mut costs, x_value, named);
         self.additional_costs_payable(p, &costs)
+    }
+
+    /// CR 118.9d / 601.2f — the card's own additional costs on a cast from the
+    /// graveyard or exile, settled; an `Err` refuses a cast that can't pay them.
+    pub(crate) fn zone_cast_costs(
+        &mut self,
+        p: usize,
+        card: &CardInstance,
+        x_value: Option<u32>,
+        named: usize,
+    ) -> Result<Vec<AdditionalCastCost>, GameError> {
+        let mut costs = card.definition.additional_cast_cost.clone();
+        costs.extend(self.static_sacrifice_cast_cost(&card.definition.cost));
+        if costs.is_empty() {
+            return Ok(costs);
+        }
+        self.settle_additional_costs(p, &mut costs, x_value, named);
+        // The spell can't pay for itself.
+        let at = self.players[p].graveyard.iter().position(|c| c.id == card.id);
+        let lifted = at.map(|i| self.players[p].graveyard.remove(i));
+        let payable = self.additional_costs_payable(p, &costs);
+        if let (Some(i), Some(c)) = (at, lifted) {
+            self.players[p].graveyard.insert(i, c);
+        }
+        if payable { Ok(costs) } else { Err(GameError::SelectionRequirementViolated) }
     }
 
     /// CR 601.2h — pay `costs` for `card`, which leaves with what its text reads
@@ -203,6 +234,7 @@ impl GameState {
                     crate::card::AdditionalCastCost::Discard { .. }
                         | crate::card::AdditionalCastCost::DiscardRandom { .. }
                         | crate::card::AdditionalCastCost::DiscardXFromCost
+                        | crate::card::AdditionalCastCost::DiscardXMatchingFromCost { .. }
                         | crate::card::AdditionalCastCost::DiscardXRandomFromCost
                         | crate::card::AdditionalCastCost::DiscardHand
                 )

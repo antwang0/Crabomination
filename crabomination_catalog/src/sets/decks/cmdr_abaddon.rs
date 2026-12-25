@@ -194,7 +194,7 @@ pub fn belakor_the_dark_master() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: demon() }),
                 effect: Effect::DealDamageEqualToPower {
                     source: Selector::TriggerSource,
-                    target: target_filtered(R::Any),
+                    target: target_filtered(R::any_target()),
                 },
             },
         ],
@@ -504,10 +504,13 @@ pub fn kharn_the_betrayer() -> CardDefinition {
             description: "If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your choice gains control of it.",
             effect: StaticEffect::PreventDamageToSelfOpponentGainsControl,
         }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LostControl { yours: false }, EventScope::SelfSource),
-            effect: draw(Value::Const(2)),
-        }],
+        // Leaving the battlefield is losing control of it too (ruling).
+        triggered_abilities: [EventKind::LostControl { yours: false }, EventKind::PermanentLeavesBattlefield]
+            .map(|kind| TriggeredAbility {
+                event: EventSpec::new(kind, EventScope::SelfSource),
+                effect: draw(Value::Const(2)),
+            })
+            .into(),
         ..legend(
             "Khârn the Betrayer",
             cost(&[generic(3), r()]),

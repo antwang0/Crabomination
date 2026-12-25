@@ -52,8 +52,6 @@ fn opponent_attacked() -> EventSpec {
     EventSpec::new(EventKind::Attacks, EventScope::OpponentOfYoursAttacked)
 }
 
-/// A goad renewed at each beginning of combat on the attached creature —
-/// the "equipped / enchanted creature is goaded" static, approximated.
 fn your_end_step() -> EventSpec {
     EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::ActivePlayer)
 }
@@ -170,21 +168,23 @@ pub fn boreas_charger() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(gap.clone(), Value::ONE),
-                then: Box::new(Effect::Seq(vec![
-                    // To hand first: the gap is re-read per step, and the
-                    // Plains onto the battlefield would close it by one.
-                    Effect::SearchUpToN {
-                        who: PlayerRef::You,
-                        filter: plains.clone(),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                        count: Value::Diff(std::sync::Arc::new(gap), std::sync::Arc::new(Value::ONE)),
-                    },
-                    Effect::Search {
-                        who: PlayerRef::You,
-                        filter: plains,
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                    },
-                ])),
+                // One enters, the rest go to hand; the gap is read before it closes by one.
+                then: Box::new(Effect::WithX {
+                    x: gap,
+                    body: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
+                        Effect::Search {
+                            who: PlayerRef::You,
+                            filter: plains.clone(),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                        },
+                        Effect::SearchUpToN {
+                            who: PlayerRef::You,
+                            filter: plains,
+                            to: ZoneDest::Hand(PlayerRef::You),
+                            count: Value::Diff(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::ONE)),
+                        },
+                    ]))),
+                }),
                 else_: Box::new(Effect::Noop),
             },
         }],
@@ -259,9 +259,13 @@ pub fn deathbringer_liege() -> CardDefinition {
                 Color::Black,
                 Effect::MayDo {
                     description: "Destroy target creature if it's tapped?".into(),
-                    // A tapped creature as the target: the untapped one the
-                    // printed text could also target would do nothing.
-                    body: Box::new(Effect::Destroy { what: target_filtered(R::Creature.and(R::Tapped)) }),
+                    // "If it's tapped" is read as this resolves: the white
+                    // trigger may have tapped it since.
+                    body: Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: target_filtered(R::Creature), filter: R::Tapped },
+                        then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             ),
         ],

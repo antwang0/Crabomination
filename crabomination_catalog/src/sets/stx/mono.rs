@@ -319,6 +319,7 @@ pub fn test_of_talents() -> CardDefinition {
                         .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
                 ),
             ),
+            draw_for_hand: true,
         },
         ..Default::default()
     }
@@ -808,15 +809,15 @@ pub fn excavation_technique() -> CardDefinition {
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                count: Value::Const(2),
-                definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
-            },
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                 ),
+            },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                count: Value::Const(2),
+                definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],
@@ -922,9 +923,18 @@ pub fn creative_technique() -> CardDefinition {
             Effect::ShuffleLibrary {
                 who: PlayerRef::You,
             },
-            Effect::Cascade {
-                max_mv: Value::Const(99),
-                filter: None,
+            // The hit is exiled, and stays there uncast: not a cascade.
+            Effect::ExileTopUntilNonland { who: PlayerRef::You },
+            Effect::BottomInRandomOrder {
+                what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Land },
+            },
+            Effect::CastWithoutPayingImmediate {
+                what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Nonland },
+                source_zone: crate::card::Zone::Exile,
+                exile_after: false,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],

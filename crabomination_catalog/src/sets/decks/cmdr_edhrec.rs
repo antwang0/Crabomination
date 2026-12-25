@@ -727,7 +727,7 @@ pub fn conflux() -> CardDefinition {
         name: "Conflux",
         cost: cost(&[generic(3), w(), u(), b(), r(), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(
+        effect: crate::effect::shortcut::one_search(Effect::Seq(
             [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
                 .into_iter()
                 .map(|c| Effect::Search {
@@ -736,7 +736,7 @@ pub fn conflux() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 })
                 .collect(),
-        ),
+        )),
         ..Default::default()
     }
 }
@@ -2065,7 +2065,7 @@ pub fn see_the_truth() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
-            cond: Predicate::CastFromHand,
+            cond: Predicate::Not(Box::new(Predicate::CastFromOutsideHand)),
             then: Box::new(Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
                 count: Value::Const(3),
@@ -2637,8 +2637,7 @@ pub fn zur_eternal_schemer() -> CardDefinition {
 /// Karn, Legacy Reforged — {5} */* legendary artifact Golem, P/T = the
 /// greatest mana value among artifacts you control. Your upkeep adds {C}
 /// per artifact you control, kept through the turn's steps and phases and
-/// spendable on artifacts (`ArtifactOnly` — the card also allows other
-/// abilities; it only forbids nonartifact spells).
+/// not spendable on nonartifact spells.
 pub fn karn_legacy_reforged() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::mana::SpendRestriction;
@@ -2663,7 +2662,7 @@ pub fn karn_legacy_reforged() -> CardDefinition {
             effect: Effect::AddColorlessKeptThisTurn {
                 who: PlayerRef::You,
                 amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)))),
-                restriction: Some(SpendRestriction::ArtifactOnly),
+                restriction: Some(SpendRestriction::NoNonartifactSpells),
             },
         }],
         ..Default::default()
@@ -2869,6 +2868,15 @@ pub fn tinybones_bauble_burglar() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Skeleton, CreatureType::Rogue]),
         power: 1,
         toughness: 3,
+        // Cards stashed before it (re)entered are playable right away.
+        as_enters_effect: Some(Effect::If {
+            cond: Predicate::IsTurnOf(PlayerRef::You),
+            then: Box::new(grant(Selector::EachMatching {
+                zone: ZoneRef::Exile,
+                filter: R::WithCounter(CounterType::Stash).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
+            })),
+            else_: Box::new(Effect::Noop),
+        }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl),
@@ -2915,6 +2923,18 @@ pub fn grolnok_the_omnivore() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Frog]),
         power: 3,
         toughness: 3,
+        // The permission is on the counter, not on the Grolnok that put it there.
+        as_enters_effect: Some(Effect::GrantMayPlay {
+            what: Selector::EachMatching {
+                zone: crate::effect::ZoneRef::Exile,
+                filter: R::WithCounter(CounterType::Croak).and(R::OwnedByYou),
+            },
+            duration: MayPlayDuration::WhileSourceOnBattlefield { source: crate::card::CardId(0), one_spell_a_turn: false, follows_control: false, counts_lands: false },
+            to_owner: false,
+            exile_after: false,
+            pay_own_cost: true,
+            any_color: false,
+        }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::EntityMatches {
@@ -2989,6 +3009,7 @@ pub fn rona_herald_of_invasion() -> CardDefinition {
     let may = |description: &str, body: Effect| Effect::MayDo { description: description.into(), body: Box::new(body) };
     let damager = PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This));
     let back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
         name: "Rona, Tolarian Obliterator",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Creature],
@@ -3333,8 +3354,7 @@ pub fn welcome_to() -> CardDefinition {
 /// artifact creatures and/or Vehicles you control: create Mechtitan, a
 /// legendary all-colors 10/10 Construct with flying, vigilance, trample,
 /// lifelink and haste; when it leaves, the others return tapped under their
-/// owners' control (the Core stays exiled). The four are exiled as the ability
-/// resolves, gated on four being there (INCOMPLETE_CARDS).
+/// owners' control (the Core stays exiled).
 pub fn mechtitan_core() -> CardDefinition {
     use crate::card::ArtifactSubtype;
     let fuel = || R::Artifact.and(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))
@@ -3362,24 +3382,8 @@ pub fn mechtitan_core() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(5)]),
             exile_self_cost: true,
-            condition: Some(Predicate::ValueAtLeast(
-                Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(fuel()))),
-                Value::Const(4),
-            )),
+            exile_permanent_cost: Some((fuel(), 4)),
             effect: Effect::Seq(vec![
-                // The four are the activator's pick (chosen on resolution; the
-                // printed cost is approximated by the `condition`).
-                crate::effect::shortcut::choose_some_then(
-                    Selector::EachPermanent(
-                        R::Artifact
-                            .and(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))
-                            .and(R::ControlledByYou),
-                    ),
-                    PlayerRef::You,
-                    Value::Const(4),
-                    false,
-                    Effect::ExileLinked { what: crate::effect::shortcut::chosen_one() },
-                ),
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(mechtitan) },
                 Effect::WhenLastCreatedTokenLeaves {
                     body: Box::new(Effect::Move {
@@ -3968,7 +3972,14 @@ pub fn hobgoblin_bandit_lord() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::any_target()),
-                amount: Value::OtherCreaturesOfTypeEnteredThisTurn(CreatureType::Goblin),
+                // The Lord counts itself the turn it enters (with haste).
+                amount: Value::Sum(vec![
+                    Value::OtherCreaturesOfTypeEnteredThisTurn(CreatureType::Goblin),
+                    Value::OneIf(Box::new(Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: R::EnteredThisTurn.and(R::HasCreatureType(CreatureType::Goblin)),
+                    })),
+                ]),
             },
             ..Default::default()
         }],
@@ -4808,6 +4819,7 @@ pub fn azula_cunning_usurper() -> CardDefinition {
                 pay_own_cost: true,
                 any_color: true,
             },
+            Effect::RestrictMayPlayToCasting { what: Selector::CardExiledWithSource },
         ]))],
         ..Default::default()
     }
@@ -5509,6 +5521,7 @@ pub fn ingenuity_engine() -> CardDefinition {
         cost: cost(&[generic(7)]),
         card_types: vec![CardType::Artifact],
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(7)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             tap_cost: true,
@@ -5563,6 +5576,7 @@ pub fn maelstrom_colossus() -> CardDefinition {
         power: 7,
         toughness: 7,
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(8)],
         ..Default::default()
     }
 }
@@ -7026,11 +7040,11 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
-                .with_filter(Predicate::AttackedWithCreatureMatching {
-                    who: PlayerRef::You,
-                    // "Attack a PLAYER with … equipped creatures" (CR 506.2).
-                    filter: R::IsEquipped.and(R::IsAttackingOpponentPlayer),
+            event: EventSpec::new(EventKind::Attacks, EventScope::YouAttackedPlayer)
+                // Once per player attacked (CR 506.2), by an equipped creature.
+                .with_filter(Predicate::PlayerAttackedByMatching {
+                    player: PlayerRef::Triggerer,
+                    filter: R::IsEquipped,
                 }),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
         }],
@@ -7040,7 +7054,7 @@ pub fn akiri_fearless_voyager() -> CardDefinition {
                 description: "Unattach an Equipment to tap its creature and make it indestructible?".into(),
                 body: Box::new(Effect::ChooseOneAmong {
                     what: Selector::EachPermanent(
-                        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToCreature).and(R::ControlledByYou),
+                        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToCreatureYouControl),
                     ),
                     chooser: PlayerRef::You,
                     chosen: Box::new(Effect::Seq(vec![
@@ -7541,16 +7555,15 @@ pub fn vesuvan_duplimancy() -> CardDefinition {
 /// or triggered ability, and its controller draws a card; or destroy another
 /// target creature or planeswalker, and its controller draws a card.
 pub fn ertai_resurrected() -> CardDefinition {
-    // The draw reads the target's controller before the counter or the
-    // destruction moves it; a declined target is the "none" mode.
+    // A declined target is the "none" mode.
     let then_its_controller_draws = |body: Effect| Effect::OptionalTargets {
         min: 0,
         body: Box::new(Effect::Seq(vec![
+            body,
             Effect::Draw {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
             },
-            body,
         ])),
     };
     CardDefinition {
@@ -7706,14 +7719,17 @@ pub fn orvar_the_all_form() -> CardDefinition {
         keywords: vec![Keyword::Changeling],
         triggered_abilities: vec![
             TriggeredAbility {
-                // "One of those" is the priciest of them.
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         crate::effect::shortcut::cast_is_instant_or_sorcery(),
                         Predicate::SelectorExists(yours()),
                     ]),
                 ),
-                effect: copy_of(Selector::TakeGreatestManaValue { inner: std::sync::Arc::new(yours()), count: std::sync::Arc::new(Value::ONE) }),
+                effect: crate::effect::shortcut::choose_one_then(
+                    yours(),
+                    PlayerRef::You,
+                    copy_of(crate::effect::shortcut::chosen_one()),
+                ),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource),
@@ -7831,7 +7847,7 @@ pub fn wizards_lightning() -> CardDefinition {
         name: "Wizard's Lightning",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
-        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard), 2)],
+        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard).and(R::ControlledByYou), 2)],
         effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(3) },
         ..Default::default()
     }
@@ -8082,6 +8098,7 @@ pub fn beamtown_beatstick() -> CardDefinition {
         cost(&[r()]),
         cost(&[generic(2)]),
         EquipBonus {
+            triggers_on_equipment: true,
             power: 1,
             keywords: vec![Keyword::Menace],
             triggered_abilities: vec![TriggeredAbility {

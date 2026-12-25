@@ -267,14 +267,12 @@ pub fn oreskos_explorer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Repeat {
-                count: Value::PlayersWithGreaterTally(PlayerTally::LandsControlled),
-                body: Box::new(Effect::Search {
+            effect: Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::HasLandType(LandType::Plains),
                     to: ZoneDest::Hand(PlayerRef::You),
-                }),
-            },
+count: Value::PlayersWithGreaterTally(PlayerTally::LandsControlled),
+},
         }],
         ..creature("Oreskos Explorer", cost(&[generic(1), w()]), vec![CreatureType::Cat, CreatureType::Scout], 2, 2)
     }

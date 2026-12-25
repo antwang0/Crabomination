@@ -101,7 +101,7 @@ pub fn workshop_assistant() -> CardDefinition {
 /// target spell.
 pub fn wizards_retort() -> CardDefinition {
     CardDefinition {
-        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard), 1)],
+        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard).and(R::ControlledByYou), 1)],
         ..spell(
             "Wizard's Retort",
             cost(&[generic(1), u(), u()]),
@@ -160,12 +160,12 @@ pub fn angelic_ascension() -> CardDefinition {
         cost(&[generic(1), w()]),
         CardType::Instant,
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::Creature.or(R::Planeswalker)) },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::ONE,
                 definition: Arc::new(angel),
             },
-            Effect::Exile { what: target_filtered(R::Creature.or(R::Planeswalker)) },
         ]),
     )
 }
@@ -683,7 +683,10 @@ pub fn tatsunari_toad_rider() -> CardDefinition {
     let elusive = || Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: enchantment_cast().with_filter(no_keimi.clone()),
+            event: enchantment_cast().with_filter(Predicate::All(vec![
+                Predicate::CastSpellMatches(R::HasCardType(CardType::Enchantment)),
+                no_keimi.clone(),
+            ])),
             effect: Effect::If { cond: no_keimi, then: Box::new(make(1, keimi)), else_: Box::new(Effect::Noop) },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -1442,7 +1445,14 @@ pub fn frog_butler() -> CardDefinition {
 pub fn arni_metalbrow() -> CardDefinition {
     let deploy = || Effect::WithX {
         x: Value::Diff(std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))), std::sync::Arc::new(Value::ONE)),
-        body: Box::new(Effect::MayPay {
+        body: Box::new(Effect::If {
+            // Nothing is cheaper than a mana value of 0.
+            cond: Predicate::ValueAtLeast(
+                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                Value::ONE,
+            ),
+            else_: Box::new(Effect::Noop),
+            then: Box::new(Effect::MayPay {
             description: "Pay {1}{R} to put a cheaper creature card onto the battlefield attacking?".into(),
             mana_cost: cost(&[generic(1), r()]),
             body: Box::new(Effect::DeployCreatureFromHandAttacking {
@@ -1450,7 +1460,7 @@ pub fn arni_metalbrow() -> CardDefinition {
                 return_to_hand_eot: false, same_defender: false,
             }),
             else_: None,
-        }),
+        }) }),
     };
     CardDefinition {
         triggered_abilities: vec![

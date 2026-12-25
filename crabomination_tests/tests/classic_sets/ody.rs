@@ -198,18 +198,11 @@ fn ghastly_demise_needs_a_full_graveyard() {
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let demise = g.add_card_to_hand(0, catalog::ghastly_demise());
     mana(&mut g, 0);
-    assert!(
-        g.perform_action(GameAction::CastSpell {
-            card_id: demise,
-            target: Some(Target::Permanent(bear)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "an empty graveyard covers nothing"
-    );
+    cast(&mut g, 0, demise, Some(Target::Permanent(bear)));
+    assert!(g.battlefield_find(bear).is_some(), "asked on resolution: an empty graveyard covers nothing");
     fill_graveyard(&mut g, 0);
+    let demise = g.add_card_to_hand(0, catalog::ghastly_demise());
+    mana(&mut g, 0);
     cast(&mut g, 0, demise, Some(Target::Permanent(bear)));
     assert!(g.battlefield_find(bear).is_none(), "toughness 2 ≤ 7 cards");
 }
@@ -607,7 +600,8 @@ fn whipkeeper_doubles_marked_damage() {
     let keeper = g.add_card_to_battlefield(0, catalog::whipkeeper());
     g.battlefield_find_mut(keeper).unwrap().summoning_sick = false;
     let victim = g.add_card_to_battlefield(1, catalog::colossal_dreadmaw());
-    g.battlefield_find_mut(victim).unwrap().damage = 2;
+    let hurt = g.battlefield_find_mut(victim).unwrap();
+    (hurt.damage, hurt.damage_dealt_to_this_turn) = (2, 2);
     activate(&mut g, 0, keeper, 0, Some(Target::Permanent(victim)));
     assert_eq!(g.battlefield_find(victim).unwrap().damage, 4);
 }
@@ -1868,12 +1862,20 @@ fn karmic_justice_answers_noncreature_removal() {
 /// Liquid Fire splits its five points.
 #[test]
 fn liquid_fire_splits_five_damage() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = main_phase();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::liquid_fire());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
-    cast(&mut g, 0, spell, Some(Target::Permanent(bear)));
+    // The split is the spell's mode, chosen as it is cast.
+    mana(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: Some(2),
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "2 damage killed the 2/2");
     assert_eq!(g.players[1].life, 17, "the other 3 went to the face");
 }

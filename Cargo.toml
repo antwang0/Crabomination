@@ -42,9 +42,10 @@ codegen-units = 1
 # Do a second optimization pass over the entire program, including dependencies.
 # Slows compile times, marginal improvements.
 lto = "thin"
-# No unwinding in any optimized profile (every one below inherits this).
-# Nothing in the tree calls `catch_unwind`, so a panic already ended a run;
-# what this removes is the landing-pad and drop-flag code the unwinder never
+# No unwinding in any optimized profile but `server` (every one below inherits
+# this). In a benchmark, a simulator or the client a panic ends the run either
+# way; the match server, which loses one match to it, builds under `server`.
+# What this removes is the landing-pad and drop-flag code the unwinder never
 # ran, and the calls LLVM could not mark `nounwind`. PERF `(-250)`, measured
 # on `release-fast` `bot_ladder`: paired `--bench` wall clock **+4.45 % /
 # +5.51 %** median over two 16-pair runs, cachegrind Ir -3.47 %, I1 misses
@@ -78,6 +79,22 @@ split-debuginfo = "unpacked"
 inherits = "release"
 codegen-units = 16
 lto = false
+
+# The match server as it is deployed (`web/README.md`). `release-fast`, but a
+# panic unwinds: an engine bug then costs the match it happened in, which is
+# caught, reported and cleaned up, and not every match on the server.
+#
+#   cargo build --profile server -p crabomination_server
+[profile.server]
+inherits = "release-fast"
+panic = "unwind"
+
+# What people download (`.github/workflows/downloads.yml`), always with
+# `--features download`. Not `release`: that needs ~6 GB for the engine alone,
+# more than a small build machine has, and takes several times as long.
+[profile.download]
+inherits = "release-fast"
+strip = true
 
 # `release-fast` plus debuginfo: what line-level callgrind attribution wants.
 # `profiling` inherits `release` (cgu 1 + thin LTO) and so costs a ~24-minute

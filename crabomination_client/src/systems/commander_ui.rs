@@ -289,8 +289,7 @@ pub fn sync_command_zone_cost_badges(
             }
         }
     }
-    // The chip's centre, just past that end on screen — below a near seat's
-    // card, above a far seat's, whose bottom faces up the screen.
+    // The chip's centre, just past that end on screen.
     let anchor_of: HashMap<CardId, Vec2> = cards
         .iter()
         .filter(|(gid, _)| desired.contains_key(&gid.0))

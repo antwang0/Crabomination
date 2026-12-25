@@ -1150,7 +1150,7 @@ pub fn the_war_doctor() -> CardDefinition {
     }
 }
 
-/// The Wedding of River Song — draw two; you, then target opponent, may exile
+/// The Wedding of River Song — you, then target opponent, draw two and may exile
 /// a nonland card from hand with its mana value in time counters and
 /// suspend; time travel.
 pub fn the_wedding_of_river_song() -> CardDefinition {
@@ -1161,7 +1161,8 @@ pub fn the_wedding_of_river_song() -> CardDefinition {
         Effect::Seq(vec![
             draw(2),
             Effect::MayExileFromHandSuspended { who: PlayerRef::You, filter: R::Nonland },
-            Effect::LoseLife { who: target_filtered(R::OpponentPlayer), amount: Value::ZERO },
+            // "Does the same": the two cards, too.
+            Effect::Draw { who: target_filtered(R::OpponentPlayer), amount: Value::Const(2) },
             Effect::MayExileFromHandSuspended { who: PlayerRef::Target(0), filter: R::Nonland },
             time_travel(),
         ]),

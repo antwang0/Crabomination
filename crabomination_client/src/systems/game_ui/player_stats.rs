@@ -16,7 +16,7 @@ use crate::theme::{self, UiFonts};
 
 use super::{
     ManaPipRow, OpponentStatsContainer, OpponentStatusPanel, PlayerHudPanel,
-    PlayerStatsRow,
+    PlayerStatsRow, ViewerNameRow,
 };
 
 // ── Stat chips ───────────────────────────────────────────────────────────────
@@ -187,8 +187,7 @@ pub(super) enum StatChipKind {
     /// CR 506.2 / 509.1b — "no more than N creatures can attack/block each
     /// combat" (Silent Arbiter).
     CombatCap,
-    /// CR 901 — the Planechase planar die: the face-up plane and what the next
-    /// roll would cost.
+    /// CR 901 / 904 — the plane that a Planechase game is on, or a scheme.
     Planar,
     TopCard,
     RevealedHand,
@@ -251,7 +250,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     use StatChipKind as K;
     Some(match kind {
         K::Name => return None,
-        K::Team => "This player's team",
+        K::Team => "Whose side this player is on. Emperor: their team is out when they are. Archenemy: alone against all the others, who share their life",
         K::PlayOrder => "On the play: took the game's first turn, without its draw. On the draw: went after",
         K::Priority => "The game is waiting for this player to act or pass",
         K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
@@ -282,7 +281,7 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
         K::NoLifegain => "This player can't gain life",
         K::Fog => "Combat damage is prevented this turn",
         K::CombatCap => "A limit on how many creatures can attack or block each combat",
-        K::Planar => "Planechase: the face-up plane and what the next planar die roll costs",
+        K::Planar => "Archenemy: one is set in motion each turn",
         K::TopCard => "The top card of this library is revealed",
         K::RevealedHand => "This player's hand is revealed",
         K::Controlled => "Another player controls this player's turn",
@@ -313,10 +312,20 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     })
 }
 
+/// Cards under the top of a library that its chip names; more are counted. A
+/// puzzle shows its whole library, and the chip once read "Island, then
+/// Island, Island, …" over half the screen.
+const BELOW_TOP: usize = 3;
+
 /// ", then B, C": the rest of a library top the viewer has looked at.
 fn below_top(known: &[crabomination::net::KnownCard]) -> String {
     let rest: Vec<&str> = known.iter().skip(1).map(|c| c.name.as_str()).collect();
-    if rest.is_empty() { String::new() } else { format!(", then {}", rest.join(", ")) }
+    if rest.is_empty() {
+        return String::new();
+    }
+    let more = rest.len().saturating_sub(BELOW_TOP);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    format!(", then {}{more}", rest[..rest.len().min(BELOW_TOP)].join(", "))
 }
 
 /// "open 4 {U}{R}": the untapped mana sources `seat` controls and the
@@ -614,8 +623,10 @@ pub(super) fn spawn_stat_chip(
             padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            // The row wraps by the chips' own widths (`fit_player_hud_width`).
+            // The row wraps by the chips' own widths (they are never
+            // squeezed), and one longer than the row wraps in itself.
             flex_shrink: 0.0,
+            max_width: Val::Percent(100.0),
             border_radius: BorderRadius::all(Val::Px(3.0)),
             ..default()
         },
@@ -640,6 +651,25 @@ pub(super) fn spawn_stat_chip(
         });
 }
 
+/// A chip that names a card, which shows it on hover: a plane or a scheme has
+/// rules of its own, and lies nowhere on the table.
+fn spawn_card_chip(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, kind: StatChipKind, text: String, card: &str) {
+    let (bg, fg) = stat_chip_style(kind);
+    parent
+        .spawn((
+            crate::ui_button::Button,
+            Node {
+                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+                flex_shrink: 0.0,
+                border_radius: BorderRadius::all(Val::Px(3.0)),
+                ..default()
+            },
+            BackgroundColor(bg),
+            crate::systems::ui_card_hover::UiCardHover::card(card, None),
+        ))
+        .with_child((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
+}
+
 // ── Avatar + prominent life ───────────────────────────────────────────────────
 
 /// Stable per-seat identity colour. Indexed by seat so each player keeps
@@ -648,39 +678,6 @@ pub(super) fn spawn_stat_chip(
 /// identity in the HUD now that the 3-D coloured disc is gone.
 pub(crate) fn seat_color(seat: usize) -> Color {
     Tone::SEATS[seat % Tone::SEATS.len()].color()
-}
-
-/// Spawn a small square avatar badge — the seat's identity colour with
-/// the player's first initial. Leads each player row so the player is
-/// recognisable at a glance without reading the name.
-fn spawn_avatar(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, seat: usize, name: &str) {
-    let initial = name
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase())
-        .unwrap_or('?');
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(24.0),
-                height: Val::Px(24.0),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(5.0)),
-                ..default()
-            },
-            BackgroundColor(seat_color(seat)),
-            Pickable::IGNORE,
-        ))
-        .with_children(|a| {
-            a.spawn((
-                Text::new(initial.to_string()),
-                ui_fonts.tf(15.0),
-                TextColor(Color::srgb(0.08, 0.08, 0.10)),
-                Pickable::IGNORE,
-            ));
-        });
 }
 
 /// Threshold-graded `(background, text)` colours for the life badge,
@@ -727,7 +724,7 @@ fn spawn_life_badge(
             crate::systems::hover_tip::HoverTip(format!("Life {life} (started at {starting_life})")),
         ))
         .with_children(|chip| {
-            chip.spawn(super::life_ticker::readout_text(ticker, readout, life, ui_fonts, 18.0));
+            chip.spawn(super::life_ticker::readout_text(ticker, readout, life, ui_fonts, 24.0));
         });
 }
 
@@ -1030,7 +1027,7 @@ pub fn update_player_chip_target_outline(
             // Priority outranks the turn marker: it is the seat everyone
             // else is waiting on, and it moves several times a turn.
             PLAYER_PANEL_PRIORITY.color()
-        } else if panel.seat == cv.active_player {
+        } else if cv.has_turn(panel.seat) {
             PLAYER_PANEL_ACTIVE.color()
         } else {
             PLAYER_CHIP_BORDER_IDLE
@@ -1065,36 +1062,49 @@ fn spawn_link_chips(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &S
     }
 }
 
-/// Rebuild the viewer's stat chip row whenever the view changes.
-/// Sibling system to `update_mana_pips` — same visual vocabulary, so
-/// the entire HUD-strip reads as a single chip-based status bar.
+/// Rebuild the viewer's panel, their name and life over a row of chips,
+/// whenever the view changes. Sibling system to `update_mana_pips` — same
+/// visual vocabulary.
+#[allow(clippy::too_many_arguments)]
 pub fn update_player_stats_chips(
     mut commands: Commands,
     view: Res<CurrentView>,
     ui_fonts: Res<UiFonts>,
     row_q: Query<Entity, With<PlayerStatsRow>>,
+    name_q: Query<Entity, With<ViewerNameRow>>,
     ticker: Res<super::life_ticker::LifeTicker>,
     gameplay: Res<crate::config::GameplayConfig>,
-    link: Res<ServerLink>,
+    (link, portraits): (Res<ServerLink>, Res<crate::looks::Portraits>),
     mut checked: Local<CheckedConditions>,
 ) {
-    if !view.is_changed() && !link.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !portraits.is_changed() {
         return;
     }
-    let Ok(row) = row_q.single() else { return };
+    let (Ok(row), Ok(top)) = (row_q.single(), name_q.single()) else { return };
     let Some(cv) = &view.0 else { return };
     let Some(p) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return };
     let checked = checked.of(cv, p);
     let checks = |c: Condition| checked & c.bit() != 0;
     commands.entity(row).despawn_children();
-    commands.entity(row).with_children(|row| {
-        // Out of a pod that goes on: the dimmed "☠ OUT · cause" summary an
-        // opponent's row collapses to, not a live-looking status bar.
-        if p.eliminated && super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
+    commands.entity(top).despawn_children();
+    // Out of a pod that goes on: the dimmed "☠ OUT · cause" summary an
+    // opponent's row collapses to, not a live-looking status bar.
+    let mut out = false;
+    commands.entity(top).with_children(|top| {
+        out = p.eliminated && super::table_awareness::spawn_opponent_summary(top, &ui_fonts, &ticker, &portraits, p, cv);
+        if out {
             return;
         }
-        spawn_avatar(row, &ui_fonts, p.seat, &p.name);
-        spawn_stat_chip(row, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
+        super::table_awareness::spawn_avatar(top, &ui_fonts, p.seat, &p.name, portraits.of(p.seat), 34.0);
+        spawn_stat_chip(top, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
+        // The life total at the other end.
+        top.spawn((Node { flex_grow: 1.0, ..default() }, Pickable::IGNORE));
+        spawn_life_badge(top, &ui_fonts, &ticker, p.seat, p.life, p.starting_life);
+    });
+    if out {
+        return;
+    }
+    commands.entity(row).with_children(|row| {
         if let Some(team) = super::table_awareness::team_label(cv, p.seat) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, team);
         }
@@ -1105,7 +1115,6 @@ pub fn update_player_stats_chips(
         if link.table.is_some_and(|t| t.allow_cheats) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
-        spawn_life_badge(row, &ui_fonts, &ticker, p.seat, p.life, p.starting_life);
         // CR 903.10a commander damage taken — surfaced right next to life
         // since 21 from a single commander is its own loss condition. Only
         // present in Commander games (the vec is empty otherwise).
@@ -1185,7 +1194,7 @@ pub fn update_player_stats_chips(
         }
         // CR 305.2 — the land drop, only when it's off-baseline, and only on
         // the viewer's own turn: it counts what they can't do on another's.
-        if p.seat == cv.active_player && let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn) {
+        if cv.has_turn(p.seat) && let Some(label) = land_drop_chip_body(p.land_plays_remaining, p.lands_played_this_turn) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::LandDrop, label);
         }
         // CR 606.3 — loyalty activations The Chain Veil banked for this turn.
@@ -1499,13 +1508,14 @@ pub fn update_player_stats_chips(
         );
         // CR 117.1 — say plainly who the game is waiting on. The turn
         // marker alone was read as "it's their move", which is wrong for
-        // every response window on the active player's own turn.
-        if p.seat == cv.priority {
+        // every response window on the active player's own turn. When it is on
+        // us the Pass button beside this says so.
+        if p.seat == cv.priority && p.seat != cv.your_seat {
             spawn_stat_chip(
                 row,
                 &ui_fonts,
                 StatChipKind::Priority,
-                if p.seat == cv.your_seat { "→ your priority".to_string() } else { "→ priority".to_string() },
+                "→ priority".to_string(),
             );
         }
         if p.seat == cv.active_player {
@@ -1522,18 +1532,23 @@ pub fn update_player_stats_chips(
                 spawn_stat_chip(row, &ui_fonts, StatChipKind::CombatCap, label);
             }
         }
-        // CR 901 — the Planechase state, on the viewer's own row: which plane
-        // is out and what the next planar-die roll would cost them.
+        // CR 901 — which plane the game is on, on the viewer's own row. The
+        // die has a button of its own ([`super::buttons::RollButton`]).
         if p.seat == cv.your_seat
             && let Some(planar) = &cv.planar
         {
-            let plane = planar.face_up.first().map(String::as_str).unwrap_or("no plane");
-            let label = if planar.can_roll {
-                format!("🎲 {plane} · roll {{{}}}", planar.roll_cost)
-            } else {
-                format!("🎲 {plane}")
-            };
-            spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, label);
+            for plane in &planar.face_up {
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {}", plane.name), &plane.name);
+            }
+        }
+        // CR 904 — the archenemy's face-up schemes: the ongoing ones and the
+        // last one set in motion.
+        if let Some(them) = cv.archenemy.as_ref().filter(|them| them.seat == p.seat) {
+            for scheme in &them.schemes {
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("★ {}", scheme.name), &scheme.name);
+            }
+            let left = crate::ui_kit::count(them.deck_size, "scheme");
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::Planar, format!("{left} left"));
         }
         // CR 508.1 / 509.1d — a turn-scoped symmetric combat toll; surface it
         // once, on the active player's row, so neither seat plans a
@@ -1581,7 +1596,7 @@ pub fn update_player_stats_chips(
         }
         // CR 702.18 — shroud binds you too, so the chip says *nobody* can aim
         // at this seat (Ivory Mask, Gilded Light).
-        if p.untargetable && !p.has_hexproof {
+        if p.untargetable && !p.has_hexproof && p.in_your_range {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ shroud".to_string());
         }
         // CR 500 — turns this player will skip (Lethal Vapors, Chronatog).
@@ -1809,8 +1824,9 @@ pub fn update_opponent_stats_rows(
     ticker: Res<super::life_ticker::LifeTicker>,
     link: Res<ServerLink>,
     muted: Res<crate::systems::reactions::Muted>,
+    portraits: Res<crate::looks::Portraits>,
 ) {
-    if !view.is_changed() && !link.is_changed() && !muted.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !muted.is_changed() && !portraits.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1850,7 +1866,7 @@ pub fn update_opponent_stats_rows(
                 // Avatar, name, large life, hand/library, clickable
                 // graveyard/exile — or a dimmed "☠ OUT" for a dead seat,
                 // whose remaining chips no longer matter.
-                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
+                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, &portraits, p, cv) {
                     return;
                 }
                 spawn_link_chips(row, &ui_fonts, &link, muted.is(p.seat, &p.name), p.seat);
@@ -1958,8 +1974,11 @@ pub fn update_opponent_stats_rows(
                 if p.has_hexproof {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ hexproof".to_string());
                 }
-                // CR 702.18 — an untargetable opponent your removal can't aim at.
-                if p.untargetable && !p.has_hexproof {
+                // CR 801.2 — one you can't reach at all (the other emperor), or
+                // CR 702.18 — an untargetable one your removal can't aim at.
+                if !p.in_your_range {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "⊘ out of range".to_string());
+                } else if p.untargetable && !p.has_hexproof {
                     spawn_stat_chip(row, &ui_fonts, StatChipKind::PlayerHexproof, "◈ shroud".to_string());
                 }
                 if p.skip_turns > 0 {

@@ -226,7 +226,7 @@ pub fn whiplash_vengeful_engineer() -> CardDefinition {
                 applies_to: Selector::This,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::SourceIsEquipped),
             effect: Effect::Drain {
@@ -237,7 +237,7 @@ pub fn whiplash_vengeful_engineer() -> CardDefinition {
                     filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 },
             },
-        }],
+        })],
         ..creature(
             "Whiplash, Vengeful Engineer",
             cost(&[b()]),
@@ -373,7 +373,8 @@ pub fn bereaved_survivor() -> CardDefinition {
                     tapped: true,
                 },
             },
-            Effect::JoinCombatAttacking {
+            Effect::JoinCombatAttackingChosen {
+                            cleanup: crate::effect::AttackingTokenCleanup::None,
                 what: Selector::LastMoved,
             },
         ]))],

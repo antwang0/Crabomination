@@ -438,7 +438,7 @@ fn gaeas_might_scales_with_domain() {
 #[test]
 fn gainsay_counters_a_blue_spell() {
     let mut g = main_phase();
-    let spell = g.add_card_to_hand(1, catalog::counterspell());
+    let spell = g.add_card_to_hand(1, catalog::high_tide());
     mana(&mut g, 1);
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::CastSpell {

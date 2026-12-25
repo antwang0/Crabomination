@@ -61,7 +61,7 @@ fn cr_609_7b_shield_rechecks_source_color_and_survives_a_miss() {
 fn cr_610_3b_exile_doesnt_happen_when_the_source_already_left() {
     let mut g = main_phase();
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let hunter = g.add_card_to_hand(0, catalog::fiend_hunter());
+    let hunter = g.add_card_to_hand(0, catalog::banisher_priest());
     g.players[0].mana_pool.add_colorless(1);
     g.players[0].mana_pool.add(Color::White, 2);
     g.perform_action(GameAction::CastSpell {
@@ -77,7 +77,7 @@ fn cr_610_3b_exile_doesnt_happen_when_the_source_already_left() {
         g.perform_action(GameAction::PassPriority).unwrap();
     }
     assert_eq!(g.stack.len(), 1, "the ETB trigger is still waiting");
-    // Kill the Hunter in response to its own trigger.
+    // Kill the Priest in response to its own trigger.
     g.destroy_permanent(hunter, false, &mut Vec::new());
     drain_stack(&mut g);
     assert!(g.battlefield_find(victim).is_some(), "victim never left the battlefield");

@@ -519,6 +519,7 @@ pub fn crimson_hellkite() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[crate::mana::x()]),
             tap_cost: true,
+            x_mana_color: Some(Color::Red),
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
                 amount: Value::XFromCost,
@@ -560,14 +561,14 @@ pub fn abyssal_hunter() -> CardDefinition {
     }
 }
 
-/// Barbed-Back Wurm — {4}{B} 4/3 that shrinks a green blocker.
+/// Barbed-Back Wurm — {4}{B} 4/3 that shrinks a green creature blocking it.
 pub fn barbed_back_wurm() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             effect: Effect::PumpPT {
                 what: target_filtered(
-                    R::Creature.and(R::HasColor(Color::Green)).and(R::IsBlocking),
+                    R::Creature.and(R::HasColor(Color::Green)).and(R::InCombatWithSource).and(R::IsBlocking),
                 ),
                 power: Value::Const(-1),
                 toughness: Value::Const(-1),
@@ -683,6 +684,17 @@ pub fn urborg_panther() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockedSourceThisTurn)),
             },
             ..Default::default()
+        },
+        // Feral Shadow, Breathstealer and this, for the Spirit of the Night.
+        ActivatedAbility {
+            sac_cost: true,
+            sac_other_each: ["Feral Shadow", "Breathstealer"].map(|n| R::Creature.and(R::HasName(n.into()))).to_vec(),
+            effect: Effect::Search {
+                who: PlayerRef::You,
+                filter: R::HasName("Spirit of the Night".into()),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+            ..Default::default()
         }],
         ..creature(
             "Urborg Panther",
@@ -781,10 +793,14 @@ pub fn cinder_cloud() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Destroy { what: target_filtered(R::Creature) },
             Effect::If {
-                cond: Predicate::EntityMatchesAny {
-                    what: Selector::Target(0),
-                    filter: R::HasColor(Color::White),
-                },
+                cond: Predicate::All(vec![
+                    Predicate::EntityMatchesAny {
+                        what: Selector::Target(0),
+                        filter: R::HasColor(Color::White),
+                    },
+                    // "Dies this way": not one that lived.
+                    Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                ]),
                 then: Box::new(Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
@@ -801,7 +817,6 @@ pub fn bone_harvest() -> CardDefinition {
         "Bone Harvest",
         cost(&[generic(2), b()]),
         Effect::Seq(vec![
-            // "any number of target creature cards" (capped at 8).
             Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
@@ -972,14 +987,13 @@ pub fn sirocco() -> CardDefinition {
     )
 }
 
-/// Builder's Bane — {X}{X}{R}: X artifacts die and their owners burn for them.
+/// Builder's Bane — {X}{X}{R}: X artifacts die and each player burns for the ones they controlled.
 pub fn builders_bane() -> CardDefinition {
     sorcery(
         "Builder's Bane",
         cost(&[crate::mana::x(), crate::mana::x(), r()]),
         Effect::Seq(vec![
-            // The slot ceiling is static; `CapTargetsAtX` trims it to the paid X.
-            Effect::CapTargetsAtX {
+            Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     max_targets: 20,
                     min_targets: 0,
@@ -987,9 +1001,12 @@ pub fn builders_bane() -> CardDefinition {
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
                 }),
             },
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::EachPlayer),
-                amount: Value::ArtifactsToGraveyardFromBattlefieldThisTurn,
+            Effect::ForEach {
+                selector: Selector::Player(PlayerRef::EachPlayer),
+                body: Box::new(Effect::DealDamage {
+                    to: Selector::Player(PlayerRef::Triggerer),
+                    amount: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::Triggerer),
+                }),
             },
         ]),
     )
@@ -1088,15 +1105,15 @@ pub fn circle_of_despair() -> CardDefinition {
     }
 }
 
-/// Favorable Destiny — {1}{W} Aura: bigger while white, hidden while you have
-/// a friend.
+/// Favorable Destiny — {1}{W} Aura: bigger while white, hidden while its
+/// controller has another creature.
 pub fn favorable_destiny() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Enchanted creature gets +1/+2 as long as it's white.",
                 effect: StaticEffect::AnthemForFilterIf {
-                    filter: R::AttachedToSource.and(R::HasColor(Color::White)),
+                    filter: R::IsHostOfSource.and(R::HasColor(Color::White)),
                     power: 1,
                     toughness: 2,
                     keywords: vec![],
@@ -1107,16 +1124,15 @@ pub fn favorable_destiny() -> CardDefinition {
             StaticAbility {
                 description: "Enchanted creature has shroud as long as its controller controls another creature.",
                 effect: StaticEffect::AnthemForFilterIf {
-                    filter: R::AttachedToSource,
+                    filter: R::IsHostOfSource,
                     power: 0,
                     toughness: 0,
                     keywords: vec![Keyword::Shroud],
                     condition: Predicate::SelectorCountAtLeast {
-                        sel: Selector::EachPermanent(
-                            R::Creature.and(R::ControlledByYou).and(R::Not(std::sync::Arc::new(
-                                R::AttachedToSource,
-                            ))),
-                        ),
+                        sel: Selector::ControlledBy {
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(Selector::This))),
+                            filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsHostOfSource))),
+                        },
                         n: Value::ONE,
                     },
                     all_players: true,

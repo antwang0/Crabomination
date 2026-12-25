@@ -145,9 +145,8 @@ pub fn bishops_soldier() -> CardDefinition {
     }
 }
 
-/// Affectionate Indrik — {5}{G} Beast 4/4. ETB: it fights target creature you
-/// don't control. (Printed "you may" is auto-resolved to fight when a legal
-/// target exists.)
+/// Affectionate Indrik — {5}{G} Beast 4/4. ETB: you may have it fight target
+/// creature you don't control.
 pub fn affectionate_indrik() -> CardDefinition {
     CardDefinition {
         name: "Affectionate Indrik",
@@ -159,12 +158,14 @@ pub fn affectionate_indrik() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Fight {
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Fight target creature you don't control?".into(),
+            body: Box::new(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-        })],
+        }) })],
         ..Default::default()
     }
 }
@@ -563,7 +564,7 @@ pub fn feral_throwback() -> CardDefinition {
         toughness: 3,
         enters_with_counters: amplify(2, CreatureType::Beast),
         // Provoke — the card's second keyword, shipped missing.
-        triggered_abilities: vec![crate::effect::shortcut::provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..Default::default()
     }
 }

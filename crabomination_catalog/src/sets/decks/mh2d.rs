@@ -159,14 +159,14 @@ pub fn flay_essence() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(R::Creature.or(R::Planeswalker)),
+            },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::TotalCountersOn {
                     what: std::sync::Arc::new(Selector::Target(0)),
                 },
-            },
-            Effect::Exile {
-                what: target_filtered(R::Creature.or(R::Planeswalker)),
             },
         ]),
         ..Default::default()
@@ -297,7 +297,7 @@ pub fn gouged_zealot() -> CardDefinition {
         power: 4,
         toughness: 3,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::DeliriumActive {
                     who: PlayerRef::You,
@@ -310,7 +310,7 @@ pub fn gouged_zealot() -> CardDefinition {
                     filter: R::Creature,
                 },
             },
-        }],
+        })],
         ..Default::default()
     }
 }

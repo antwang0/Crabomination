@@ -934,7 +934,14 @@ pub fn chimeric_sphere() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
-                effect: body(3, 2, vec![]),
+                effect: Effect::Seq(vec![
+                    body(3, 2, vec![]),
+                    Effect::LoseKeyword {
+                        what: Selector::This,
+                        keyword: Keyword::Flying,
+                        duration: Duration::EndOfTurn,
+                    },
+                ]),
                 ..Default::default()
             },
         ],
@@ -1017,7 +1024,7 @@ pub fn well_of_knowledge() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             any_player: true,
-            condition: Some(Predicate::CurrentStepIs(TurnStep::Draw)),
+            condition: Some(Predicate::All(vec![Predicate::CurrentStepIs(TurnStep::Draw), Predicate::IsTurnOf(PlayerRef::You)])),
             effect: draw(1),
             ..Default::default()
         }],
@@ -1572,8 +1579,11 @@ pub fn liege_of_the_hollows() -> CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
             body: Box::new(Effect::MayPayGenericUpTo {
-                max: Value::Const(10),
-                body: Box::new(crate::effect::shortcut::mint_token(
+                max: Value::Const(99),
+                body: Box::new(Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::TriggerEventAmount,
+                    definition: std::sync::Arc::new(
                     crate::card::TokenDefinition {
                         name: "Squirrel".into(),
                         power: 1,
@@ -1585,9 +1595,8 @@ pub fn liege_of_the_hollows() -> CardDefinition {
                             ..Default::default()
                         },
                         ..Default::default()
-                    },
-                    1,
-                )),
+                    }),
+                }),
             }),
         })],
         ..creature(
@@ -1755,14 +1764,12 @@ pub fn ertais_familiar() -> CardDefinition {
                 effect: Effect::Mill { who: Selector::You, amount: Value::Const(3) },
             },
         ],
-        // Losing Phasing until the next untap step is exactly "can't phase out
-        // until your next upkeep" — phasing is checked at untap.
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::LoseKeyword {
+            effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::Phasing,
-                duration: Duration::UntilYourNextUntap,
+                keyword: Keyword::CantPhaseOut,
+                duration: Duration::UntilYourNextUpkeep,
             },
             ..Default::default()
         }],
@@ -1836,7 +1843,7 @@ pub fn heart_of_bogardan() -> CardDefinition {
                 },
                 Effect::DealDamage {
                     to: Selector::ControlledBy {
-                        who: PlayerRef::Target(0),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::Creature,
                     },
                     amount: x(),

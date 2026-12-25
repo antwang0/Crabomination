@@ -57,7 +57,7 @@ fn instant(name: &'static str, c: ManaCost, effect: Effect) -> CardDefinition {
 /// "Unless any player pays {n}, [then]" — the Rhystic tax shape.
 fn unless_anyone_pays(n: u32, then: Effect) -> Effect {
     Effect::UnlessPlayerPays {
-        who: PlayerRef::EachOpponent,
+        who: PlayerRef::EachPlayer,
         cost: WardCost::Mana(cost(&[generic(n)])),
         then: Box::new(then),
         if_paid: None,
@@ -160,7 +160,7 @@ pub fn rhystic_scrying() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::Const(3) },
             Effect::UnlessPlayerPays {
-                who: PlayerRef::EachOpponent,
+                who: PlayerRef::EachPlayer,
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::Noop),
                 if_paid: Some(Box::new(Effect::Discard {
@@ -242,7 +242,7 @@ pub fn soul_strings() -> CardDefinition {
         cost: cost(&[x(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::UnlessPlayerPays {
-            who: PlayerRef::EachOpponent,
+            who: PlayerRef::EachPlayer,
             cost: WardCost::GenericXFromCost,
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 2,
@@ -516,7 +516,11 @@ fn informer(
     bottoms: CreatureType,
 ) -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::HexproofFromColor(safe_from)],
+        // Any player's, its own controller's too: shroud from a color, not hexproof.
+        keywords: vec![
+            Keyword::CantBeTargetedBySpellsMatching(std::sync::Arc::new(R::HasColor(safe_from))),
+            Keyword::CantBeTargetedByAbilitiesFromMatching(std::sync::Arc::new(R::HasColor(safe_from))),
+        ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ability_cost,
             effect: Effect::Move {
@@ -537,7 +541,7 @@ fn informer(
 /// Reveille Squad — {2}{W}{W} 3/3. Untaps your whole board on their attack.
 pub fn reveille_squad() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::Attacks,
                 EventScope::ControllerAttackedDirectlyByOpponent,
@@ -557,7 +561,7 @@ pub fn reveille_squad() -> CardDefinition {
                     up_to: None,
                 }),
             },
-        }],
+        })],
         ..creature(
             "Reveille Squad",
             cost(&[generic(2), w(), w()]),

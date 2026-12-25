@@ -693,12 +693,12 @@ pub fn ghastly_demise() -> CardDefinition {
     instant(
         "Ghastly Demise",
         cost(&[b()]),
-        Effect::Destroy {
-            what: target_filtered(
-                R::Creature
-                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))
-                    .and(R::ToughnessAtMostGraveyardCount),
-            ),
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ToughnessAtMostGraveyardCount },
+            then: Box::new(Effect::Destroy {
+                what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
+            }),
+            else_: Box::new(Effect::Noop),
         },
     )
 }
@@ -954,14 +954,12 @@ pub fn rites_of_spring() -> CardDefinition {
         cost(&[generic(1), g()]),
         Effect::Seq(vec![
             Effect::DiscardAnyNumber { who: Selector::You, filter: crate::card::SelectionRequirement::Any , max: None},
-            Effect::Repeat {
-                count: Value::CardsDiscardedThisEffect,
-                body: Box::new(Effect::Search {
+            Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::IsBasicLand,
                     to: ZoneDest::Hand(PlayerRef::You),
-                }),
-            },
+count: Value::CardsDiscardedThisEffect,
+},
         ]),
     )
 }

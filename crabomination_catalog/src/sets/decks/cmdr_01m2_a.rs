@@ -1744,7 +1744,7 @@ fn shu(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32, t: 
 fn when_attacked() -> Predicate {
     Predicate::All(vec![
         Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareAttackers),
-        Predicate::SelectorExists(Selector::EachPermanent(R::IsAttackingYouOrYourPlaneswalker)),
+        Predicate::SelectorExists(Selector::EachPermanent(R::IsAttackingYou)),
     ])
 }
 

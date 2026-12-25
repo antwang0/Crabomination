@@ -12,7 +12,7 @@ use crate::effect::shortcut::{
     spectacle, target_any, target_filtered,
 };
 use crate::effect::{LookPick, 
-    Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, RevealMissDest, Selector,
+    Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, Selector,
     StaticEffect, ZoneDest, ZoneRef,
 };
 use crate::mana::{Color, b, cost, g, generic, hybrid, r, u, w, x};
@@ -650,7 +650,7 @@ pub fn rakdos_roustabout() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::DefendingPlayer),
+                to: Selector::AttackedBySource,
                 amount: Value::ONE,
             },
         }],
@@ -673,12 +673,12 @@ pub fn consign_to_the_pit() -> CardDefinition {
         cost: cost(&[generic(5), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Creature),
+            },
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Creature),
             },
         ]),
         ..Default::default()
@@ -1065,12 +1065,12 @@ pub fn cindervines() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             sac_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Destroy {
+                    what: target_filtered(R::Artifact.or(R::Enchantment)),
+                },
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Const(2),
-                },
-                Effect::Destroy {
-                    what: target_filtered(R::Artifact.or(R::Enchantment)),
                 },
             ]),
             ..Default::default()
@@ -1999,16 +1999,11 @@ pub fn tenth_district_veteran() -> CardDefinition {
 /// library. Put the rest on the bottom in a random order.
 pub fn silhana_wayfinder() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::RevealUntilFind {
+        triggered_abilities: vec![etb(Effect::LookTopKeepMatchingOnTop {
             who: PlayerRef::You,
-            find: R::Creature.or(R::Land),
-            to: ZoneDest::Library {
-                who: PlayerRef::You,
-                pos: LibraryPosition::Top,
-            },
-            cap: Value::Const(4),
-            life_per_revealed: 0,
-            miss_dest: RevealMissDest::BottomRandom,
+            count: Value::Const(4),
+            take: Value::ONE,
+            filter: R::Creature.or(R::Land),
         })],
         ..body(
             "Silhana Wayfinder",
@@ -3494,7 +3489,7 @@ pub fn clan_guildmage() -> CardDefinition {
                     what: target_filtered(R::Land.and(R::ControlledByYou)),
                     power: Value::Const(4),
                     toughness: Value::Const(4),
-                    creature_types: vec![CreatureType::Human, CreatureType::Shaman],
+                    creature_types: vec![CreatureType::Elemental],
                     keywords: vec![Keyword::Haste],
                     duration: Duration::EndOfTurn,
                 },
@@ -3677,7 +3672,6 @@ pub fn bedeck_bedazzle() -> CardDefinition {
                         what: Selector::TargetFiltered {
                             slot: 0,
                             filter: R::Land
-                                .and(R::NotToken)
                                 .and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
                         },
                     },
@@ -4222,7 +4216,7 @@ pub fn cry_of_the_carnarium() -> CardDefinition {
                     filter: R::Creature.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
                 },
             },
-            Effect::ExileIfWouldDieThisTurn { what: Selector::EachPermanent(R::Creature) },
+            Effect::ExileDyingCreaturesThisTurn { filter: R::Creature },
         ]),
         ..Default::default()
     }
@@ -4373,18 +4367,11 @@ pub fn mesmerizing_benthid() -> CardDefinition {
         ..Default::default()
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(illusion()),
-            },
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(illusion()),
-            },
-        ]))],
+        triggered_abilities: vec![etb(Effect::CreateToken {
+            who: PlayerRef::You,
+            count: Value::Const(2),
+            definition: std::sync::Arc::new(illusion()),
+        })],
         static_abilities: vec![StaticAbility {
             description: "This creature has hexproof as long as you control an Illusion.",
             effect: StaticEffect::SelfHasKeywordWhilePredicate {
@@ -5267,7 +5254,7 @@ pub fn angel_of_grace() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::CantLoseThisTurn { damage_floor: true })],
+        triggered_abilities: vec![etb(Effect::DamageFloorThisTurn)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), w(), w()]),
             from_graveyard: true,

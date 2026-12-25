@@ -56,19 +56,19 @@ pub fn kalamax_the_stormsire() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
                     Predicate::CastSpellFirstMatchingThisTurn(R::HasCardType(CardType::Instant)),
                     Predicate::EntityMatches { what: Selector::This, filter: R::Tapped },
                 ])),
-                effect: Effect::CopySpell { what: Selector::TriggerSource, count: Value::ONE },
-            },
-            TriggeredAbility {
+                effect: Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE },
+            }),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCopied, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasCardType(CardType::Instant) },
                 ),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-            },
+            }),
         ],
         ..creature(
             "Kalamax, the Stormsire",
@@ -412,7 +412,7 @@ pub fn twinning_staff() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(7)]),
-            effect: Effect::CopySpell {
+            effect: Effect::CopySpellMayChooseTargets {
                 what: target_filtered(
                     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::ControlledByYou),
                 ),
@@ -443,7 +443,7 @@ pub fn whiplash_trap() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::Move {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                 },
             ]),

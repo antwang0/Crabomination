@@ -297,7 +297,7 @@ pub fn swinging_ship() -> CardDefinition {
         "Swinging Ship",
         &[2, 6],
         Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+            Effect::AdditionalCombatPhase { count: Value::ONE },
             Effect::AtEachCombatThisTurn {
                 body: Box::new(Effect::Untap {
                     what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
@@ -533,4 +533,110 @@ pub fn complaints_clerk() -> CardDefinition {
         },
     });
     def
+}
+
+/// Hall of Mirrors — Visit: your other creatures become copies of target creature you control until end of turn, not
+/// legendary.
+pub fn hall_of_mirrors() -> CardDefinition {
+    attraction(
+        "Hall of Mirrors",
+        &[2, 6],
+        Effect::WithTargets {
+            what: target_filtered(R::Creature.and(R::ControlledByYou)),
+            body: Box::new(Effect::BecomeCopyOfFor {
+                what: Selector::EachPermanentExceptTargets(R::Creature.and(R::ControlledByYou)),
+                source: Selector::Target(0),
+                duration: Duration::EndOfTurn,
+                non_legendary: true,
+            }),
+        },
+    )
+}
+
+/// Haunted House — Visit: return target creature card from your graveyard to the battlefield, hasty, exiled at your next end
+/// step.
+pub fn haunted_house() -> CardDefinition {
+    attraction(
+        "Haunted House",
+        &[3, 6],
+        Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+            Effect::GrantKeyword {
+                what: Selector::Target(0),
+                keyword: Keyword::Haste,
+                duration: Duration::Permanent,
+            },
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
+                capture: Selector::Target(0),
+                body: Box::new(Effect::Exile { what: Selector::Target(0) }),
+            },
+        ]),
+    )
+}
+
+/// "{cost}, {T}: You get {TK}."
+fn ticket_tap(mana_cost: crate::mana::ManaCost) -> crate::card::ActivatedAbility {
+    crate::card::ActivatedAbility {
+        tap_cost: true,
+        mana_cost,
+        effect: Effect::GainTickets { who: PlayerRef::You, amount: 1 },
+        ..Default::default()
+    }
+}
+
+/// Blorbian Buddy — {G} 1/1 trample. {G}, {T}: a ticket counter.
+pub fn blorbian_buddy() -> CardDefinition {
+    CardDefinition {
+        name: "Blorbian Buddy",
+        cost: cost(&[g()]),
+        card_types: vec![CardType::Creature],
+        subtypes: Subtypes { creature_types: vec![CreatureType::Alien, CreatureType::Guest], ..Default::default() },
+        power: 1,
+        toughness: 1,
+        keywords: vec![Keyword::Trample],
+        activated_abilities: vec![ticket_tap(cost(&[g()]))],
+        ..Default::default()
+    }
+}
+
+/// Ticket Turbotubes — {3}. {T}: one mana of any color. {3}, {T}: a ticket counter.
+pub fn ticket_turbotubes() -> CardDefinition {
+    CardDefinition {
+        name: "Ticket Turbotubes",
+        cost: cost(&[generic(3)]),
+        card_types: vec![CardType::Artifact],
+        activated_abilities: vec![crate::sets::tap_add_any_color(), ticket_tap(cost(&[generic(3)]))],
+        ..Default::default()
+    }
+}
+
+/// Down for Repairs — {2}{B} Sorcery. Target opponent discards a nonland card you choose; destroy up to one target Attraction
+/// they control.
+pub fn down_for_repairs() -> CardDefinition {
+    CardDefinition {
+        name: "Down for Repairs",
+        cost: cost(&[generic(2), b()]),
+        card_types: vec![CardType::Sorcery],
+        effect: Effect::OptionalTargets {
+            min: 1,
+            body: Box::new(Effect::Seq(vec![
+                Effect::DiscardChosen {
+                    from: target_filtered(R::OpponentPlayer),
+                    count: Value::ONE,
+                    filter: R::Nonland,
+                },
+                Effect::Destroy {
+                    what: Selector::TargetFiltered {
+                        slot: 1,
+                        filter: R::HasArtifactSubtype(ArtifactSubtype::Attraction).and(R::SameControllerAsTargetSlot(0)),
+                    },
+                },
+            ])),
+        },
+        ..Default::default()
+    }
 }

@@ -266,7 +266,7 @@ pub fn wildfire_howl() -> CardDefinition {
             gifted_effect: Effect::Seq(vec![
                 opponent_draws_one(),
                 Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(1),
                 },
                 sweep(),
@@ -322,7 +322,7 @@ pub fn peerless_recycling() -> CardDefinition {
     let ret = |slot| Effect::Move {
         what: Selector::TargetFiltered {
             slot,
-            filter: SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Permanent),
+            filter: SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Permanent).unlike_slots(0..slot),
         },
         to: ZoneDest::Hand(PlayerRef::You),
     };

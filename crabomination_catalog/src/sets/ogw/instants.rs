@@ -581,9 +581,7 @@ pub fn flaying_tendrils() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Devoid],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(SelectionRequirement::Creature),
-            },
+            Effect::ExileDyingCreaturesThisTurn { filter: crate::card::SelectionRequirement::Creature },
             Effect::ForEach {
                 selector: Selector::EachPermanent(SelectionRequirement::Creature),
                 body: Box::new(Effect::PumpPT {

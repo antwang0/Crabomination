@@ -9,10 +9,10 @@ use crate::effect::Effect;
 
 impl GameState {
     /// Whether an instant, sorcery or Aura (CR 303.4a) cast with **no** targets
-    /// requires a slot-0 target. Slots the card marks optional ("up to one") never count, nor
-    /// do stack-object filters (the board walk can't see spells or
-    /// abilities) or a filter only a kicker or mode it wasn't cast with asks
-    /// for.
+    /// requires a slot-0 target: a spell on the stack counts like a permanent
+    /// (Counterspell over an empty stack is no cast). Slots the card marks
+    /// optional ("up to one") never count, nor does a filter only a kicker or
+    /// mode it wasn't cast with asks for.
     pub(crate) fn required_target_missing(
         &self,
         card: &CardInstance,
@@ -62,13 +62,10 @@ pub(crate) fn spell_has_no_target_slot(spell: &CardInstance) -> bool {
 }
 
 /// Whether `effect` requires a slot-0 target (CR 601.2c, and CR 602.2b for
-/// an activated ability): declared, not optional, not a stack-object filter,
-/// and not behind a mode chosen later.
+/// an activated ability): declared, not optional, and not behind a mode chosen
+/// later.
 pub(crate) fn slot0_required(effect: &Effect, mode: Option<usize>, kicked: bool, x: u32) -> bool {
-    let Some(filter) = effect.target_filter_for_slot_in_mode_kicked(0, mode, kicked) else {
-        return false;
-    };
-    if filter.mentions_stack_object()
+    if effect.target_filter_for_slot_in_mode_kicked(0, mode, kicked).is_none()
         || effect.target_slot_optional_x(0, mode, x)
         || effect.slot_owner(0, mode).is_some_and(deferred)
         || under_may(effect)
@@ -96,7 +93,7 @@ pub(super) fn has_mode_choice(e: &Effect) -> bool {
             | Effect::ChooseModesCast { .. }
             | Effect::ChooseModesByPoints { .. }
             | Effect::ChooseUnchosenMode { .. }
-            | Effect::ChooseUnchosenModeThisTurn { .. }
+            | Effect::ChooseUnchosenModeThisTurn { .. } | Effect::ChooseModeNotLastCombat { .. }
             | Effect::ChooseOneAmong { .. }
             | Effect::ChooseSomeAmong { .. }
             | Effect::ChoosePerManaValue { .. }
@@ -158,7 +155,7 @@ fn under_may(e: &Effect) -> bool {
         Effect::Seq(v) => v.iter().find(|x| declares(x)).is_some_and(under_may),
         Effect::MayDo { body, .. }
         | Effect::MayDoBy { body, .. }
-        | Effect::MayPay { body, .. }
+        | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
         | Effect::MayPayBy { body, .. }
         | Effect::MayPayLife { body, .. }
         | Effect::MaySacrifice { then: body, .. }

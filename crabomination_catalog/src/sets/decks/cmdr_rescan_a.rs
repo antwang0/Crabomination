@@ -9,7 +9,7 @@ use crate::card::{
     TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{add_colorless, add_mana, draw, lose_life, mint_token, target_filtered};
-use crate::effect::{DelayedTriggerKind, Duration, Effect, PlayerRef, Selector};
+use crate::effect::{Duration, Effect, PlayerRef, Selector};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
 
@@ -431,20 +431,10 @@ pub fn hydro_man_fluid_felon() -> CardDefinition {
                         card_types: vec![CardType::Land],
                         duration: Duration::UntilNextTurn,
                     },
-                    // CR 611.2c — the gained ability is his until your next
-                    // turn; your next upkeep is the first point a delayed
-                    // trigger reaches (Song of Freyalise's shape).
                     Effect::GrantActivatedAbilityToMatching {
                         filter: R::IsSource,
-                        ability: Box::new(tap_blue.clone()),
-                        duration: Duration::Permanent,
-                    },
-                    Effect::DelayUntil {
-                        kind: DelayedTriggerKind::YourNextUpkeep,
-                        body: Box::new(Effect::RevokeGrantedActivatedAbility {
-                            filter: R::IsSource,
-                            ability: Box::new(tap_blue),
-                        }),
+                        ability: Box::new(tap_blue),
+                        duration: Duration::UntilNextTurn,
                     },
                 ]),
             },

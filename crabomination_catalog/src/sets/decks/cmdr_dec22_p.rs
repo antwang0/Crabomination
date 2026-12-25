@@ -917,13 +917,23 @@ fn spent(color: Color) -> Predicate {
 
 /// Dawnglow Infusion — {X}{G/W} sorcery. Gain X if {G} was spent, and X if {W} was.
 pub fn dawnglow_infusion() -> CardDefinition {
-    let x_life = || Effect::GainLife { who: Selector::You, amount: Value::XFromCost };
     card(
         "Dawnglow Infusion",
         cost(&[x(), hybrid(Color::Green, Color::White)]),
         CardType::Sorcery,
-        // One life-gain event when both were spent (ruling 2008-08-01 — the two clauses are separate, so two events).
-        Effect::Seq(vec![when(spent(Color::Green), x_life()), when(spent(Color::White), x_life())]),
+        // X + X with both spent, as one event (ruling 2008-08-01).
+        Effect::GainLife {
+            who: Selector::You,
+            amount: Value::Sum(
+                [Color::Green, Color::White]
+                    .map(|c| Value::IfPred {
+                        pred: Box::new(spent(c)),
+                        then: Arc::new(Value::XFromCost),
+                        else_: Arc::new(Value::ZERO),
+                    })
+                    .to_vec(),
+            ),
+        },
     )
 }
 
@@ -2355,7 +2365,7 @@ pub fn deflection() -> CardDefinition {
         "Deflection",
         cost(&[generic(3), u()]),
         CardType::Instant,
-        Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+        Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)) },
     )
 }
 

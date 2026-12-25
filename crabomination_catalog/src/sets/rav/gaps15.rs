@@ -5,12 +5,11 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,
     StaticAbility, Subtypes, Value,
 };
-use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect};
 use crate::mana::{Color, cost, generic, r};
 
-/// Grifter's Blade — {3} Equipment with flash. As it enters, attach it to a
-/// creature you control. Equipped creature gets +1/+1. Equip {1}.
+/// Grifter's Blade — {3} Equipment with flash. As it enters, choose a creature
+/// you control: it enters attached (untargeted, CR 614.12). Equipped creature gets +1/+1. Equip {1}.
 pub fn grifters_blade() -> CardDefinition {
     CardDefinition {
         name: "Grifter's Blade",
@@ -26,10 +25,11 @@ pub fn grifters_blade() -> CardDefinition {
             toughness: 1,
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::Attach {
-            what: Selector::This,
-            to: target_filtered(R::Creature.and(R::ControlledByYou)),
-        })],
+        as_enters_effect: Some(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            PlayerRef::You,
+            Effect::Attach { what: Selector::This, to: crate::effect::shortcut::chosen_one() },
+        )),
         ..Default::default()
     }
 }
@@ -76,8 +76,7 @@ pub fn spectral_searchlight() -> CardDefinition {
 }
 
 /// Molten Sentry — {3}{R} */* Elemental. As it enters, flip a coin: heads → a
-/// 5/2 with haste; tails → a 2/5 with defender. (Modeled as a printed 2/5 whose
-/// ETB coin flip animates it to 5/2 haste on heads and grants defender on tails.)
+/// 5/2 with haste; tails → a 2/5 with defender (CR 614.12).
 pub fn molten_sentry() -> CardDefinition {
     CardDefinition {
         name: "Molten Sentry",
@@ -87,9 +86,7 @@ pub fn molten_sentry() -> CardDefinition {
             creature_types: vec![CreatureType::Elemental],
             ..Default::default()
         },
-        power: 2,
-        toughness: 5,
-        triggered_abilities: vec![etb(Effect::FlipCoin {
+        as_enters_effect: Some(Effect::FlipCoin {
             count: Value::ONE,
             on_heads: Box::new(Effect::Seq(vec![
                 Effect::SetBasePT {
@@ -104,12 +101,20 @@ pub fn molten_sentry() -> CardDefinition {
                     duration: Duration::Permanent,
                 },
             ])),
-            on_tails: Box::new(Effect::GrantKeyword {
-                what: Selector::This,
-                keyword: Keyword::Defender,
-                duration: Duration::Permanent,
-            }),
-        })],
+            on_tails: Box::new(Effect::Seq(vec![
+                Effect::SetBasePT {
+                    what: Selector::This,
+                    power: Value::Const(2),
+                    toughness: Value::Const(5),
+                    duration: Duration::Permanent,
+                },
+                Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Defender,
+                    duration: Duration::Permanent,
+                },
+            ])),
+        }),
         ..Default::default()
     }
 }

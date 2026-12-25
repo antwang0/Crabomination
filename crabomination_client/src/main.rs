@@ -1,4 +1,6 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
+// No terminal window behind a downloaded game.
+#![cfg_attr(all(windows, feature = "download"), windows_subsystem = "windows")]
 
 // The bot seat runs the engine's search (`MctsBot`, 256 iterations), so this
 // program allocates like the simulator binaries do and takes their allocator
@@ -26,14 +28,21 @@ mod bot_runner;
 mod card;
 mod colors;
 mod config;
+mod cubes;
+mod dealing;
 mod debug_export;
 mod deck_builder;
+#[cfg(not(target_arch = "wasm32"))]
+mod deck_drop;
 mod deck_import;
 mod deck_picker;
+mod deck_tile;
 mod game;
+mod install;
 mod keybinds;
 mod layout_harness;
 mod lesson;
+mod looks;
 mod mana_text;
 mod menu;
 mod net_plugin;
@@ -51,6 +60,8 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod unfinished;
+mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
 use net_plugin::SinglePlayerPlugin;
@@ -91,8 +102,8 @@ use systems::game_ui::{
     animate_phase_banner, trigger_phase_banner, PhaseBannerTracker,
     record_life_history, sync_life_graph, toggle_life_graph, LifeHistory,
     update_combat_preview_panel,
-    fit_player_hud_width, position_left_column_below_hud, position_log_below_opponents,
-    update_log_text, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
+    fit_log_height, position_log_below_opponents,
+    draw_log, draw_log_bar, press_log_buttons, update_mana_pips, update_opponent_panel_tint, update_opponent_stats_rows,
     update_hint, update_pass_button, update_phase_chart, update_player_chip_target_outline,
     update_player_stats_chips, update_stack_panel,
     update_turn_text,
@@ -103,10 +114,8 @@ use systems::gizmos::{
     draw_block_arrows, draw_legal_target_rings, draw_stack_arrows, draw_target_arrow,
 };
 use systems::quality::{
-    close_settings_on_esc, handle_leave_game_button, handle_quality_buttons, handle_speed_slider,
-    handle_ui_size_button,
-    open_settings_on_esc, setup_quality_panel, sync_settings_visibility,
-    update_speed_slider_visuals, SettingsOpen,
+    close_settings_on_esc, handle_ask_again, handle_leave_game_button, open_settings_on_esc, say_what_leaving_does,
+    setup_quality_panel, sync_settings_visibility, SettingsOpen,
 };
 use systems::ui::{
     exile_browser, graveyard_browser, graveyard_card_hover_name, graveyard_recast_click,
@@ -114,7 +123,7 @@ use systems::ui::{
     toggle_shortcut_help, update_castable_highlights, update_dying_highlights,
     update_activatable_highlights, peek_popup, pile_tooltip, reveal_popup, RevealPopupState,
 };
-use systems::decision_ui::{spawn_decision_ui, handle_scry_toggles, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, handle_card_pick_hand_click, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
+use systems::decision_ui::{spawn_decision_ui, drag_order_cards, handle_order_moves, handle_damage_assign_buttons, handle_card_pick_tiles, search_card_pick, handle_card_pick_hand_click, update_card_pick_readout, update_card_pick_highlights, handle_decision_choices, handle_color_keys, handle_confirm, handle_decision_cancel, handle_mulligan_buttons, spawn_mode_pick_ui, handle_mode_pick_buttons, handle_optional_always, handle_choose_modes_toggle, handle_amount_buttons, handle_divide_damage_buttons, handle_creature_type_buttons, handle_randomizer_buttons, DecisionUiState};
 
 /// Marks the decorative ground plane so quality changes can update its mesh.
 #[derive(Component)]
@@ -125,6 +134,12 @@ struct GroundPlane;
 pub struct MainCamera;
 
 fn main() {
+    if std::env::args().skip(1).any(|a| a == "--version") {
+        println!("Crabomination {}", install::VERSION);
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    install::set_up();
     let cfg = config::load();
 
     // CLI: `--load-state <path>` boots straight into inspection mode on
@@ -175,6 +190,11 @@ fn main() {
     // `CardPlaceholderReader`) and hot-swap to real art as downloads land
     // (`reload_completed_images`); the menu shows live progress.
     let image_prefetch = scryfall::ImagePrefetch::default();
+    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
+    #[cfg(not(target_arch = "wasm32"))]
+    if harness.screenshot.is_some() || harness.fixture_seats.is_some() {
+        storage::keep_apart();
+    }
     // Every game you play is kept, replayable action by action, under
     // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
     // attach one to a bug report and it replays exactly
@@ -186,6 +206,7 @@ fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        crabomination_art::show_full_art(cfg.gameplay.full_art);
         let progress = image_prefetch.clone();
         let dir = asset_dir.clone();
         std::thread::spawn(move || {
@@ -221,6 +242,7 @@ fn main() {
         paths: cfg.paths.clone(),
         graphics: gfx.clone(),
         gameplay: gameplay.clone(),
+        look: cfg.look.clone(),
         keybinds: cfg.keybinds.clone(),
     });
     let keybinds = keybinds::Keybinds::from_overrides(&cfg.keybinds);
@@ -232,11 +254,13 @@ fn main() {
     };
     let initial_anim_speed = AnimationSpeed(gameplay.animation_speed.clamp(0.25, 4.0));
     let cfg_window_mode = gfx.window_mode;
-    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
     // `--ui-size N` for this run only; nothing saves it unless a setting
     // is changed.
     if let Some(percent) = harness.ui_size {
         cfg_store.0.graphics.ui_size = percent;
+    }
+    if harness.looks {
+        cfg_store.0.look.mine = layout_harness::sample_look(0);
     }
     // `--color-blind` and `--high-contrast` likewise.
     gameplay.color_blind |= harness.color_blind;
@@ -348,6 +372,8 @@ fn main() {
             systems::draft::DraftPlugin,
             deck_builder::DeckBuilderPlugin,
             series::SeriesPlugin,
+            cubes::CubesPlugin,
+            looks::LooksPlugin,
             systems::lobby_ui::LobbyUiPlugin,
             systems::game_ui::TableAwarenessPlugin,
         ))
@@ -392,6 +418,7 @@ fn main() {
         .insert_resource(audit::load_audited_cards())
         .insert_resource(DecisionUiState::default())
         .init_resource::<systems::decision_ui::AutoOptionalAnswers>()
+        .init_resource::<systems::decision_ui::TriggerOrders>()
         .init_resource::<systems::commander_ui::CommanderDamageFlash>()
         .insert_resource(systems::debug_console::DebugConsoleState::default())
         .init_resource::<game::AbilityMenuState>()
@@ -425,6 +452,10 @@ fn main() {
                 layout_harness::open_keymap_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_puzzle_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_draft_for_screenshot.run_if(in_state(AppState::Menu)),
+                layout_harness::draft_picks_for_screenshot
+                    .run_if(|args: Res<layout_harness::HarnessArgs>, session: Option<Res<systems::draft::DraftSession>>| {
+                        args.draft_picks > 0 && session.is_some()
+                    }),
                 layout_harness::go_online_for_screenshot
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
@@ -446,6 +477,7 @@ fn main() {
             PreUpdate,
             (
                 layout_harness::inject_damage_for_screenshot,
+                layout_harness::inject_recap_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_combat_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::stage_decision_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::swing_life_for_screenshot.run_if(in_state(AppState::InGame)),
@@ -455,7 +487,6 @@ fn main() {
                 .after(crate::net_plugin::poll_net),
         )
         // The stack panel sits beside the 3-D stack lane.
-        .add_systems(Update, crate::systems::game_ui::place_stack_panel.run_if(in_state(AppState::InGame)))
         // Mana symbols in UI text, in every state (the draft shows costs too).
         // After `Update`, whose systems despawn the nodes it rebuilds (a
         // tooltip closing), and before the UI lays the new rows out.
@@ -508,6 +539,7 @@ fn main() {
         .init_resource::<systems::keymap_panel::KeymapPanel>()
         .insert_resource(systems::match_history::MatchHistory::load())
         .init_resource::<systems::match_history::HistoryOpen>()
+        .init_resource::<systems::match_history::HistoryPage>()
         .add_systems(
             Update,
             (
@@ -521,16 +553,17 @@ fn main() {
         .add_systems(
             Update,
             (
-                systems::settings_menu::handle_settings_open,
+                (systems::settings_menu::handle_settings_open, systems::settings_menu::sync_settings_panel)
+                    .chain()
+                    .run_if(in_state(AppState::Menu)),
                 systems::settings_menu::handle_setting_rows,
-                systems::settings_menu::sync_settings_panel,
-                systems::settings_menu::update_setting_labels,
-                // After the Settings panel's Esc, which defers to this one.
-                systems::keymap_panel::handle_keymap_input,
+                systems::settings_menu::update_setting_values,
+                // After the settings' Esc, which defers to this one.
+                systems::keymap_panel::handle_keymap_input.after(close_settings_on_esc),
                 systems::keymap_panel::sync_keymap_panel,
             )
                 .chain()
-                .run_if(in_state(AppState::Menu)),
+                .run_if(|state: Res<State<AppState>>| matches!(state.get(), AppState::InGame | AppState::Menu)),
         )
         // Settings persistence: mirror stop/animation-speed changes into
         // config.toml (each system early-outs on no change).
@@ -539,7 +572,7 @@ fn main() {
             (config::persist_stops, config::persist_animation_speed),
         )
         // Hot-swap freshly downloaded card art over its placeholder.
-        .add_systems(Update, scryfall::reload_completed_images)
+        .add_systems(Update, (scryfall::reload_completed_images, scryfall::round_card_corners, deck_tile::show_card_art))
         // Audit-mode card picker.
         .add_systems(OnEnter(AppState::Audit), audit::spawn_audit_picker)
         .add_systems(OnExit(AppState::Audit), audit::despawn_audit_picker)
@@ -733,15 +766,11 @@ fn main() {
                 update_mana_pips,
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
-                (
-                    position_log_below_opponents,
-                    position_left_column_below_hud,
-                    crate::systems::game_ui::toggle_game_log,
-                ),
-                fit_player_hud_width,
+                (systems::recap::toggle_recap, systems::recap::sync_recap).chain().after(systems::recap::follow_the_others),
+                (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
-                update_log_text,
+                (press_log_buttons, draw_log_bar, draw_log).chain(),
                 update_stack_panel,
                 update_combat_preview_panel,
                 update_pass_button,
@@ -912,6 +941,19 @@ fn main() {
             crate::systems::lock_badge::sync_lock_badges
                 .run_if(in_state(AppState::InGame)),
         )
+        // Once all of those are placed: none over another.
+        .add_systems(
+            Update,
+            crate::systems::overlay_fit::fit_overlays
+                .after(crate::systems::counter_coins::sync_counter_labels)
+                .after(crate::systems::pt_label::sync_pt_labels)
+                .after(crate::systems::token_badge::sync_token_pile_badges)
+                .after(crate::systems::regen_badge::sync_regen_badges)
+                .after(crate::systems::lock_badge::sync_lock_badges)
+                .after(crate::systems::keyword_label::sync_keyword_labels)
+                .after(crate::systems::combat_badge::sync_combat_chips)
+                .run_if(in_state(AppState::InGame)),
+        )
         // Clarity batch: pulsing ring on the pending decision's source, and
         // the low-life danger frame.
         .add_systems(
@@ -996,7 +1038,7 @@ fn main() {
             Update,
             (
                 handle_export_keypress,
-                handle_planar_die_keypress,
+                (handle_planar_die_keypress, systems::game_ui::update_roll_button).chain(),
                 handle_reveal_conspiracy_keypress,
                 (handle_auto_pass_toggle, systems::game_ui::update_turn_buttons),
                 systems::export_prompt::handle_export_prompt_input,
@@ -1044,6 +1086,7 @@ fn main() {
         .init_resource::<systems::animate::ReducedMotion>()
         .add_systems(PreUpdate, systems::animate::sync_reduced_motion)
         .init_resource::<systems::game_ui::GameLogCollapsed>()
+        .init_resource::<systems::game_ui::LogView>()
         .init_resource::<systems::log_links::BoardPing>()
         .init_resource::<systems::log_links::LogFocus>()
         .init_resource::<systems::hint_button::SuggestedMove>()
@@ -1060,6 +1103,8 @@ fn main() {
         .init_resource::<systems::puzzles::PuzzleRun>()
         .init_resource::<systems::puzzles::PuzzlesOpen>()
         .init_resource::<systems::puzzles::PickedPuzzle>()
+        .init_resource::<systems::puzzles::ShownKind>()
+        .init_resource::<systems::puzzles::Solved>()
         .add_systems(
             Update,
             (systems::puzzles::handle_puzzles_panel, systems::puzzles::sync_puzzles_panel)
@@ -1068,7 +1113,7 @@ fn main() {
         )
         .add_systems(
             Update,
-            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner)
+            (systems::puzzles::track_puzzle, systems::puzzles::sync_puzzle_banner, systems::puzzles::press_verdict)
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         )
@@ -1087,7 +1132,7 @@ fn main() {
                 }),
                 (
                     systems::modal_keys::peek_under_decision_modals,
-                    systems::decision_ui::add_decision_source_header,
+                    systems::decision_ui::add_decision_source_header.after(spawn_decision_ui),
                 )
                     .run_if(in_state(AppState::InGame)),
             ),
@@ -1113,6 +1158,7 @@ fn main() {
         // every InGame frame. `start_net_session_from_menu` (re)sets it, but
         // init it too so no entry path can leave it missing.
         .init_resource::<systems::game_over::ActiveMatchFormat>()
+        .init_resource::<systems::recap::Recap>()
         .init_resource::<systems::camera_zoom::CameraZoom>()
         .init_resource::<systems::camera_zoom::CameraHome>()
         .init_resource::<systems::camera_zoom::CameraFocusSeat>()
@@ -1122,6 +1168,7 @@ fn main() {
                 systems::match_stats::track_match_stats,
                 systems::match_history::record_finished_match,
                 systems::win_swings::record_win_swings,
+                systems::recap::follow_the_others,
                 game::clear_attack_plan_on_step_change,
                 (series::follow_game, systems::game_over::sync_game_over_modal).chain(),
                 systems::game_over::handle_auto_rematch_focus,
@@ -1162,14 +1209,13 @@ fn main() {
         .add_systems(
             Update,
             (
-                spawn_decision_ui,
-                // Every ordered modal (scry, trigger order, damage order).
-                handle_scry_toggles,
-                handle_order_moves,
+                // Every ordered modal (scry, trigger order, damage order):
+                // one that changes is back in the same frame.
+                ((drag_order_cards, handle_order_moves), spawn_decision_ui).chain(),
                 handle_damage_assign_buttons,
                 // Every card pick (search, put-on-library, discard, choose
                 // cards): grid tiles, 3-D hand clicks, the readout, the rings.
-                handle_card_pick_tiles,
+                (search_card_pick.after(ui_kit::TypingSet), handle_card_pick_tiles).chain(),
                 handle_card_pick_hand_click,
                 update_card_pick_readout,
                 update_card_pick_highlights,
@@ -1259,27 +1305,10 @@ fn main() {
                 .after(handle_game_input)
                 .run_if(in_state(AppState::InGame)),
         )
-        // Quality menu: buttons send event, system applies all quality changes
-        .add_systems(
-            Update,
-            (handle_quality_buttons, apply_render_quality_change)
-                .chain()
-                .run_if(in_state(AppState::InGame)),
-        )
-        // "Leave Game" button in the settings menu → back to main menu; the
-        // UI size button beside the quality row.
-        .add_systems(
-            Update,
-            (handle_leave_game_button, handle_ui_size_button, systems::quality::handle_takebacks_button, systems::quality::handle_color_toggles)
-                .run_if(in_state(AppState::InGame)),
-        )
-        // Animation-speed slider: drag to set, label/fill mirror state.
-        .add_systems(
-            Update,
-            (handle_speed_slider, update_speed_slider_visuals)
-                .chain()
-                .run_if(in_state(AppState::InGame)),
-        )
+        // "Leave Game" in the menu of a game → back to the main menu.
+        .add_systems(Update, (say_what_leaving_does, handle_leave_game_button, handle_ask_again).run_if(in_state(AppState::InGame)))
+        // The settings' row for it is in both menus.
+        .add_systems(Update, apply_render_quality_change)
         .run();
 }
 

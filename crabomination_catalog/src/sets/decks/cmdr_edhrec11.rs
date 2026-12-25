@@ -842,10 +842,10 @@ pub fn temporal_trespass() -> CardDefinition {
 pub fn walk_the_aeons() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(crate::card::AdditionalCastCost::SacrificePermanent {
+        buyback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
             filter: R::HasLandType(LandType::Island),
             count: 3,
-        }),
+        }],
         ..spell(
             "Walk the Aeons",
             cost(&[generic(4), u(), u()]),
@@ -909,9 +909,10 @@ pub fn icebreaker_kraken() -> CardDefinition {
         affinity_filter: Some(snow_land().and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::SkipNextUntap {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
-            }),
+            then: Box::new(Effect::Seq(vec![
+                Effect::ArtifactsDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+                Effect::CreaturesDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+            ])),
         })],
         activated_abilities: vec![ActivatedAbility {
             bounce_other_filter: Some((snow_land(), 3)),
@@ -1544,9 +1545,17 @@ pub fn nahiri_heir_of_the_ancients() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::Seq(vec![
                     make(1, token("Kor Warrior", 1, 1, Color::White, vec![CreatureType::Kor, CreatureType::Warrior])),
-                    Effect::OptionalTargets {
-                        min: 0,
-                        body: Box::new(Effect::Attach { what: target_filtered(equipment()), to: Selector::LastCreatedToken }),
+                    // Untargeted: picked as the ability resolves.
+                    Effect::ChooseSomeAmong {
+                        what: Selector::EachPermanent(equipment()),
+                        chooser: PlayerRef::You,
+                        count: Value::ONE,
+                        up_to: true,
+                        chosen: Box::new(Effect::Attach {
+                            what: Selector::SeparatedPile { chosen: true },
+                            to: Selector::LastCreatedToken,
+                        }),
+                        other: Box::new(Effect::Noop),
                     },
                 ]),
                 ..Default::default()

@@ -83,6 +83,7 @@ macro_rules! rest {
 }
 
 rest! {
+    loyalty_extra_this_turn: u8,
     damaged_by_this_turn: CopyVec<[CardId; 4]>,
     damage_by_source_this_turn: CopyVec<[(CardId, u32); 2]>,
     cast_converted: bool,
@@ -119,6 +120,7 @@ rest! {
     tapped_to_pay_this_turn: Vec<CardId>,
     second_land_type: Option<crate::card::LandType>,
     skip_next_untap: bool,
+    untap_skips_after_next: u8,
     untap_locked_while_present: Option<CardId>,
     untap_lock_controller: Option<u8>,
     attack_ban: AttackBan,
@@ -137,6 +139,9 @@ rest! {
     attacked_this_turn: bool,
     attacked_own_turn: bool,
     times_attacked_this_turn: u8,
+    times_attacked_this_game: u16,
+    turn_up_discount: u8,
+    foretold_at: u32,
     attacked_players: u16,
     attacked_last_turn: bool,
     blocked_this_turn: bool,

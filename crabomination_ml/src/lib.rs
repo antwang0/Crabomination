@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 pub mod table;
 pub mod counterfactual;
+pub mod run;
 
 use candle_core::{DType, Device, Result as CResult, Tensor};
 use candle_nn::{
@@ -555,13 +556,12 @@ pub fn make_state_batch(states: &[&EncodedState], dev: &Device) -> CResult<Batch
 /// and loops over every id serially, so the card table's gradient (width
 /// 32) ran on 32 GPU threads, and a learner step was linear in batch size
 /// (25.5 / 50.1 / 111.6 ms at batch 256 / 512 / 1024, 2026-12-01,
-/// `--bench-learner`). A one-hot `[J, V] x [V, E]` matmul gives the same
-/// forward bit for bit (one product of 1.0, the rest 0.0) and a parallel
-/// backward. The one-hot is a `scatter` into zeros, whose kernel runs in
-/// parallel over the ids (a `broadcast_eq` + cast over `[J, V]` cost 17 % of
-/// the step). Only inside a [`TrainScope`]: inference has no backward, and
-/// `index_select` is the cheaper forward there. `CRAB_EMB_INDEX=1`
-/// restores `index_select` everywhere for an A/B.
+/// `--bench-learner`). [`LookupBwd`] keeps the lookup and takes the gradient
+/// as a one-hot `[V, J] x [J, E]` matmul, which is parallel. Until 2026-12-24
+/// the forward was that matmul too (the same numbers), and its autograd also
+/// built a `[J, V]` gradient for the one-hot that nothing read. Only inside a
+/// [`TrainScope`]: inference has no backward. `CRAB_EMB_INDEX=1` restores
+/// `index_select` everywhere for an A/B, `CRAB_EMB_MATMUL=1` the matmul.
 fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
     static INDEX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !TRAINING.with(std::cell::Cell::get)
@@ -569,16 +569,67 @@ fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
     {
         return emb.forward(ids);
     }
+    static MATMUL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let w = emb.embeddings(); // [V, E]
     let (v, e) = w.dims2()?;
     let mut shape = ids.dims().to_vec();
-    let idx = ids.flatten_all()?.to_dtype(DType::U32)?.unsqueeze(1)?; // [J, 1]
-    let j = idx.dim(0)?;
-    let ones = Tensor::ones((j, 1), w.dtype(), ids.device())?;
-    let onehot = Tensor::zeros((j, v), w.dtype(), ids.device())?;
-    onehot.scatter_set(&idx, &ones, 1)?; // [J, V]
     shape.push(e);
-    onehot.matmul(w)?.reshape(shape)
+    let idx = ids.flatten_all()?.to_dtype(DType::U32)?; // [J]
+    if *MATMUL.get_or_init(|| std::env::var_os("CRAB_EMB_MATMUL").is_some()) {
+        return one_hot(&idx, v, w.dtype())?.matmul(w)?.reshape(shape);
+    }
+    let y = w.detach().index_select(&idx, 0)?; // [J, E]
+    w.apply_op2(&y, LookupBwd(idx))?.reshape(shape)
+}
+
+/// `[J, V]`, a 1 per row at `idx`. A `scatter` into zeros, whose kernel runs in
+/// parallel over the ids (a `broadcast_eq` + cast over `[J, V]` cost 17 % of
+/// the step).
+fn one_hot(idx: &Tensor, v: usize, dtype: DType) -> CResult<Tensor> {
+    let idx = idx.unsqueeze(1)?;
+    let j = idx.dim(0)?;
+    let ones = Tensor::ones((j, 1), dtype, idx.device())?;
+    let hot = Tensor::zeros((j, v), dtype, idx.device())?;
+    hot.scatter_set(&idx, &ones, 1)?;
+    Ok(hot)
+}
+
+/// Returns its second argument (rows of the first, looked up by these ids)
+/// unchanged, and sends each row's gradient to where it came from.
+struct LookupBwd(Tensor);
+
+impl candle_core::CustomOp2 for LookupBwd {
+    fn name(&self) -> &'static str {
+        "lookup-bwd"
+    }
+
+    fn cpu_fwd(
+        &self,
+        _w: &candle_core::CpuStorage,
+        _lw: &candle_core::Layout,
+        y: &candle_core::CpuStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CpuStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    #[cfg(feature = "cuda")]
+    fn cuda_fwd(
+        &self,
+        _w: &candle_core::CudaStorage,
+        _lw: &candle_core::Layout,
+        y: &candle_core::CudaStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CudaStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    fn bwd(&self, w: &Tensor, _y: &Tensor, _res: &Tensor, g: &Tensor) -> CResult<(Option<Tensor>, Option<Tensor>)> {
+        let hot = one_hot(&self.0, w.dim(0)?, w.dtype())?;
+        Ok((Some(hot.t()?.matmul(g)?), None))
+    }
 }
 
 thread_local! {
@@ -1901,6 +1952,16 @@ pub fn prepare_pg_batch(rows: &[&DecisionRow]) -> PgBatch {
     }
 }
 
+/// Whether every variable of `varmap` is finite throughout.
+pub(crate) fn vars_finite(varmap: &VarMap) -> CResult<bool> {
+    for v in varmap.all_vars() {
+        if !v.as_tensor().abs()?.sum_all()?.to_dtype(DType::F32)?.to_scalar::<f32>()?.is_finite() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Binary cross-entropy against a soft target in [0, 1].
 ///
 /// MSE through a sigmoid has gradient `(p − y)·p·(1 − p)`, which vanishes
@@ -2465,7 +2526,8 @@ impl Trainer {
             };
             Self::set_padded(name, var, src, &self.dev)?;
         }
-        Ok(())
+        drop(data);
+        self.mark_loaded_seen()
     }
 
     /// The chance rate a `policy_top1` number has to be read against:
@@ -2700,6 +2762,12 @@ impl Trainer {
         Ok((wins, pols))
     }
 
+    /// Whether every weight is a finite number. A diverged run's aren't, and
+    /// must not be saved over its last good checkpoint.
+    pub fn weights_finite(&self) -> CResult<bool> {
+        vars_finite(&self.varmap)
+    }
+
     /// Export weights as safetensors — the file `PlayNet::load` reads.
     pub fn save(&self, path: &std::path::Path) -> CResult<()> {
         let Some(seen) = &self.seen_cards else { return self.varmap.save(path) };
@@ -2725,6 +2793,21 @@ impl Trainer {
     /// writes every unseen embedding row as the unknown row (`--reset-unseen`).
     pub fn track_seen_cards(&mut self, vocab: usize) {
         self.seen_cards = Some(vec![false; vocab]);
+    }
+
+    /// After a load: every card whose row isn't the unknown one counts as seen.
+    /// A `--reset-unseen` file has its untrained rows equal to row 0, so this
+    /// is what that run had seen; without it the first save after a resume or
+    /// `--init-from` wrote trained rows over with the unknown row.
+    fn mark_loaded_seen(&mut self) -> CResult<()> {
+        let Some(seen) = &mut self.seen_cards else { return Ok(()) };
+        let data = self.varmap.data().lock().unwrap();
+        let Some(emb) = data.get("emb.weight") else { return Ok(()) };
+        let rows: Vec<Vec<f32>> = emb.to_vec2()?;
+        for (s, row) in seen.iter_mut().zip(&rows) {
+            *s |= *row != rows[0];
+        }
+        Ok(())
     }
 
     fn mark_seen<'a>(&mut self, rows: impl Iterator<Item = &'a TrainRow>) {
@@ -2782,7 +2865,8 @@ impl Trainer {
             })?;
             Self::set_padded(name, var, src, &self.dev)?;
         }
-        Ok(())
+        drop(data);
+        self.mark_loaded_seen()
     }
 
     /// Set `var` from `src`, zero-padding the one axis a legacy tensor is
@@ -5508,6 +5592,41 @@ mod tests {
             }
         }
         assert!(correct >= 85, "only {correct}/100 fresh decks classified");
+    }
+
+    /// A resume under `--reset-unseen` keeps what was trained: the rows of a
+    /// loaded file that aren't its unknown row were seen, and saved as they are
+    /// before a single step.
+    #[test]
+    fn a_resumed_reset_unseen_run_keeps_its_trained_rows() {
+        let cfg = small_cfg();
+        let dir = std::env::temp_dir().join(format!("crab-seen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (first, second) = (dir.join("first.safetensors"), dir.join("second.safetensors"));
+        let table = |path: &std::path::Path| -> Vec<Vec<f32>> {
+            candle_core::safetensors::load(path, &Device::Cpu).unwrap()["emb.weight"].to_vec2().unwrap()
+        };
+        let mut t = Trainer::new(&cfg, 1e-3).unwrap();
+        t.track_seen_cards(cfg.vocab);
+        t.seen_cards.as_mut().unwrap()[5] = true;
+        t.save(&first).unwrap();
+        let mut t = Trainer::new(&cfg, 1e-3).unwrap();
+        t.track_seen_cards(cfg.vocab);
+        t.load(&first).unwrap();
+        t.save(&second).unwrap();
+        assert_ne!(table(&first)[5], table(&first)[0]);
+        assert_eq!(table(&first), table(&second));
+        assert_eq!(t.seen_cards.as_ref().unwrap().iter().filter(|s| **s).count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_diverged_nets_weights_are_told_apart() {
+        let t = Trainer::new(&small_cfg(), 1e-3).unwrap();
+        assert!(t.weights_finite().unwrap());
+        let vars = t.varmap.all_vars();
+        vars[0].set(&vars[0].as_tensor().affine(f64::NAN, 0.0).unwrap()).unwrap();
+        assert!(!t.weights_finite().unwrap());
     }
 
     #[test]

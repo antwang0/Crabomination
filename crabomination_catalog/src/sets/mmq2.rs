@@ -9,7 +9,7 @@ use crate::card::{
 };
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
-    shortcut::{etb, target, target_any, target_filtered},
+    shortcut::{etb, target_any, target_filtered},
 };
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w, x};
@@ -169,7 +169,7 @@ pub fn thwart() -> CardDefinition {
         ..instant(
             "Thwart",
             cost(&[generic(2), u(), u()]),
-            Effect::CounterSpell { what: target() },
+            Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
         )
     }
 }
@@ -999,7 +999,7 @@ pub fn moment_of_silence() -> CardDefinition {
     instant(
         "Moment of Silence",
         cost(&[w()]),
-        Effect::SkipNextCombatPhase { who: PlayerRef::Target(0) },
+        Effect::SkipNextCombatPhase { who: PlayerRef::Target(0), this_turn: true },
     )
 }
 

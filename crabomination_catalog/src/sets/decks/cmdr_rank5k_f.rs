@@ -413,7 +413,7 @@ pub fn friendly_neighborhood() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Land) },
-        triggered_abilities: vec![etb(Effect::Seq(vec![citizen(), citizen(), citizen()]))],
+        triggered_abilities: vec![etb(crate::effect::shortcut::create_n(3, citizen()))],
         equipped_bonus: Some(EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),

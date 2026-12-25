@@ -693,7 +693,7 @@ pub fn forgestoker_dragon() -> CardDefinition {
                 Effect::GrantKeyword {
                     what: Selector::Target(0),
                     keyword: Keyword::CantBlock,
-                    duration: Duration::EndOfTurn,
+                    duration: Duration::EndOfCombat,
                 },
             ]),
             ..Default::default()

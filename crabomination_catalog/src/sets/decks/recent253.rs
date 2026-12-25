@@ -131,7 +131,7 @@ pub fn agrus_kos_spirit_of_justice() -> CardDefinition {
         triggered_abilities: vec![
             etb(interrogate.clone()),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource),
+                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: interrogate,
             },
         ],

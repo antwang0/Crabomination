@@ -86,10 +86,10 @@ pub fn stalwart_successor() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::Creature,
-                })
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+                    Predicate::SubjectsFirstCountersThisTurn,
+                ]))
                 .with_per_subject_cap(1),
             effect: Effect::AddCounter {
                 what: Selector::TriggerSource,

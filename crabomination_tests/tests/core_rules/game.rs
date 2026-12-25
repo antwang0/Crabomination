@@ -553,6 +553,128 @@ fn castable_hand_cards_reflects_mana_timing_and_lands() {
     );
 }
 
+/// What each card of a hand says about why it can't be played.
+fn why_not(g: &GameState, card: crabomination::card::CardId) -> Option<String> {
+    let ways = g.compute_hand_affordances(0);
+    g.hand_refusals(0, &ways).into_iter().find(|(id, _)| *id == card).map(|(_, why)| why)
+}
+
+/// The view says why a hand card can't be cast: the mana it is short of, by
+/// color where the table leaves no choice, the timing, the target that isn't
+/// there, the land already played. A card that can be cast says nothing, and
+/// so does every card off priority.
+#[test]
+fn an_uncastable_hand_card_says_why() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    let counterspell = g.add_card_to_hand(0, catalog::counterspell());
+    let forest = g.add_card_to_hand(0, catalog::forest());
+    assert_eq!(why_not(&g, bears).as_deref(), Some("Needs {1}{G} more"));
+    assert_eq!(why_not(&g, counterspell).as_deref(), Some("No legal target"), "nothing on the stack");
+    assert_eq!(why_not(&g, murder).as_deref(), Some("No legal target"), "no creature");
+    assert_eq!(why_not(&g, forest), None, "playable");
+
+    // One Swamp pays the generic half, two pay nothing more of a {G}.
+    g.add_card_to_battlefield(0, catalog::swamp());
+    g.add_card_to_battlefield(0, catalog::swamp());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert_eq!(why_not(&g, bears).as_deref(), Some("Needs {G} more"));
+    assert_eq!(why_not(&g, murder).as_deref(), Some("Needs {1} more"));
+    // A hand-paying seat reads the same.
+    g.players[0].manual_mana = true;
+    assert_eq!(why_not(&g, bears).as_deref(), Some("Needs {G} more"));
+    g.players[0].manual_mana = false;
+    g.perform_action(GameAction::PlayLand(forest)).expect("a land drop");
+    assert_eq!(why_not(&g, bears), None);
+    let second = g.add_card_to_hand(0, catalog::forest());
+    assert_eq!(why_not(&g, second).as_deref(), Some("You already played a land this turn"));
+
+    // Timing, before the mana.
+    g.step = TurnStep::BeginCombat;
+    assert_eq!(why_not(&g, bears).as_deref(), Some("Only in your main phase"));
+    assert_eq!(why_not(&g, second).as_deref(), Some("Only in your main phase"));
+    g.active_player_idx = 1;
+    assert_eq!(why_not(&g, bears).as_deref(), Some("Only on your turn"));
+    g.priority.player_with_priority = 1;
+    assert_eq!(why_not(&g, bears), None, "off priority");
+}
+
+/// The table's mana may leave the missing color open: a Bayou with a {B}{G}
+/// spell lacks one mana, of either.
+#[test]
+fn a_missing_color_is_named_only_when_it_is_one_color() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let decay = g.add_card_to_hand(0, catalog::abrupt_decay());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::overgrown_tomb());
+    assert_eq!(why_not(&g, decay).as_deref(), Some("Needs 1 more mana"));
+    g.add_card_to_battlefield(0, catalog::swamp());
+    assert_eq!(why_not(&g, decay), None);
+}
+
+/// CR 601.2g — a player's payment keeps a two-color land for the color little
+/// else makes, whatever order the lands came down in: {B}{G}{G} off an
+/// Overgrown Tomb, a Swamp and a Forest was refused with the Tomb first. With
+/// a second Swamp there is a choice of lands, and the card is still castable.
+#[test]
+fn a_hand_paying_seat_pays_whatever_the_order_of_its_lands() {
+    use crabomination::mana::{b, cost, g as green};
+    let lands = [catalog::overgrown_tomb, catalog::swamp, catalog::forest];
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].manual_mana = true;
+        let mut spell = catalog::grizzly_bears();
+        spell.cost = cost(&[b(), green(), green()]);
+        let spell = g.add_card_to_hand(0, spell);
+        for i in order {
+            g.add_card_to_battlefield(0, lands[i]());
+        }
+        let mut choice = g.clone();
+        choice.add_card_to_battlefield(0, catalog::swamp());
+        assert!(choice.castable_hand_cards(0).contains(&spell), "{order:?} and a Swamp");
+        assert!(g.castable_hand_cards(0).contains(&spell), "{order:?}");
+        cast(&mut g, spell);
+        assert!(g.battlefield_find(spell).is_some(), "{order:?}");
+    }
+}
+
+/// A static ability that forbids the cast is named, whichever permanent it is
+/// on, and a card with a second half says only what holds for both.
+#[test]
+fn a_forbidden_hand_card_names_what_forbids_it() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    let forest = g.add_card_to_hand(0, catalog::forest());
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::mountain());
+    }
+    g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    assert_eq!(why_not(&g, bolt), None);
+    g.add_card_to_battlefield(1, catalog::rule_of_law());
+    let first = g.add_card_to_hand(0, catalog::lightning_bolt());
+    cast_at(&mut g, first, Target::Player(1));
+    assert_eq!(why_not(&g, bolt).as_deref(), Some("Stopped by Rule of Law"));
+    drain_stack(&mut g);
+    assert_eq!(why_not(&g, bolt).as_deref(), Some("Stopped by Rule of Law"));
+    g.add_card_to_battlefield(0, catalog::aggressive_mining());
+    assert_eq!(why_not(&g, forest).as_deref(), Some("Stopped by Aggressive Mining"));
+
+    // An instant kept to sorcery timing.
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.active_player_idx = 1;
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.add_card_to_battlefield(0, catalog::mountain());
+    assert_eq!(why_not(&g, bolt), None);
+    g.add_card_to_battlefield(1, catalog::teferi_time_raveler());
+    assert_eq!(why_not(&g, bolt).as_deref(), Some("Stopped by Teferi, Time Raveler"));
+}
+
 /// CR 601.2g — a hand-paying seat (`manual_mana`, every human at the
 /// client) whose cost has more than one set of sources to pay it gets
 /// `ManualTapRequired` back from the cast: pick what taps. That is a cast
@@ -1798,14 +1920,29 @@ fn pass_until_game_over_or(g: &mut GameState, max: usize) {
     }
 }
 
+/// A spell of the opponent's on the stack, for a counterspell to target (CR
+/// 601.2c), with priority back at seat 0.
+fn their_spell(g: &mut GameState) -> Target {
+    let spell = g.add_card_to_hand(1, catalog::high_tide());
+    g.players[1].mana_pool.add(Color::Blue, 1);
+    let priority = std::mem::replace(&mut g.priority.player_with_priority, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("their spell");
+    g.priority.player_with_priority = priority;
+    Target::Permanent(spell)
+}
+
 #[test]
 fn pact_of_negation_eliminates_caster_if_unpaid_on_next_upkeep() {
     // Resolve a Pact, pass to next upkeep with no mana — engine should
     // auto-fail the pay-or-lose and eliminate the caster.
     let mut g = two_player_game();
     let pact = g.add_card_to_hand(0, catalog::pact_of_negation());
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpell {
-        card_id: pact, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: pact, target, additional_targets: vec![], mode: None, x_value: None,
     })
     .unwrap();
     drain_stack(&mut g);
@@ -1824,8 +1961,9 @@ fn pact_of_negation_eliminates_caster_if_unpaid_on_next_upkeep() {
 fn pact_of_negation_lets_caster_live_when_they_can_pay() {
     let mut g = two_player_game();
     let pact = g.add_card_to_hand(0, catalog::pact_of_negation());
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpell {
-        card_id: pact, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: pact, target, additional_targets: vec![], mode: None, x_value: None,
     })
     .unwrap();
     drain_stack(&mut g);
@@ -1906,10 +2044,11 @@ fn force_of_will_pitches_a_blue_card_to_counter_a_spell() {
     let pitch = g.add_card_to_hand(0, catalog::counterspell()); // blue card to exile
     let life_before = g.players[0].life;
 
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fow,
         pitch_card: Some(pitch),
-        target: None,
+        target,
         additional_targets: vec![],
         mode: None,
         x_value: None,
@@ -1991,10 +2130,11 @@ fn force_of_will_alt_cost_accepted_at_one_life_per_cr_119_4() {
     let fow = g.add_card_to_hand(0, catalog::force_of_will());
     let pitch = g.add_card_to_hand(0, catalog::brainstorm());
 
+    let target = Some(their_spell(&mut g));
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fow,
         pitch_card: Some(pitch),
-        target: None,
+        target,
         additional_targets: vec![],
         mode: None,
         x_value: None,
@@ -6387,6 +6527,7 @@ fn effect_untap_removes_stun_counter_instead_of_untapping() {
         cast_via_mayhem: false,
         cast_via_madness: false,
         spell_cast_from_exile: false,
+        spell_is_copy: false,
         cast_via_waterbend: false,
         cast_collected_evidence: false,
         entwined: false,
@@ -6678,6 +6819,7 @@ fn cr_121_2b_draw_cap_truncates_draws() {
         cast_via_mayhem: false,
         cast_via_madness: false,
         spell_cast_from_exile: false,
+        spell_is_copy: false,
         cast_via_waterbend: false,
         cast_collected_evidence: false,
         entwined: false,
@@ -7466,9 +7608,8 @@ fn soul_conduit_activation_exchanges_life_totals() {
     assert_eq!((g.players[0].life, g.players[1].life, g.players[2].life), (28, 9, 4), "seats 1 and 2 swapped");
 }
 
-/// CR 119.7 — exchanging life totals routes through the life funnel, so a
-/// "can't gain life" lock on the player who *would* gain blocks their half of
-/// the swap while the other player still loses.
+/// CR 119.7 — a player who can't gain life can't make an exchange that would
+/// raise their total: the exchange won't happen, for either side.
 #[test]
 fn cr_119_7_exchange_life_totals_respects_cant_gain_life() {
     use crabomination::effect::{Effect, Selector};
@@ -7484,8 +7625,7 @@ fn cr_119_7_exchange_life_totals_respects_cant_gain_life() {
         &Effect::ExchangeLifeTotals { a: Selector::You, b: Selector::Target(0) },
         &ctx,
     ).unwrap();
-    assert_eq!(g.players[0].life, 5, "P0 takes P1's previous total (a loss — allowed)");
-    assert_eq!(g.players[1].life, 5, "P1 can't gain life — its half of the swap is blocked");
+    assert_eq!((g.players[0].life, g.players[1].life), (30, 5));
 }
 
 #[test]
@@ -7671,6 +7811,7 @@ fn cr_700_4_morbid_total_predicate_counts_deaths_across_players() {
         cast_via_mayhem: false,
         cast_via_madness: false,
         spell_cast_from_exile: false,
+        spell_is_copy: false,
         cast_via_waterbend: false,
         cast_collected_evidence: false,
         entwined: false,

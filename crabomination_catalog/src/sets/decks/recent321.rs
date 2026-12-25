@@ -58,7 +58,9 @@ pub fn quicksilver_fountain() -> CardDefinition {
                 ),
                 // CR 305.7 / 611.2b — the land is an Island (its other land
                 // types gone) while the counter stays, Fountain or not.
-                effect: Effect::Seq(vec![
+                effect: Effect::AsPlayer {
+                    who: crate::effect::PlayerRef::ActivePlayer,
+                    body: Box::new(Effect::Seq(vec![
                     Effect::AddCounter {
                         what: Selector::TargetFiltered {
                             slot: 0,
@@ -75,7 +77,8 @@ pub fn quicksilver_fountain() -> CardDefinition {
                         land_type: LandType::Island,
                         duration: crate::effect::Duration::WhileHasCounter(CounterType::Flood),
                     },
-                ]),
+                ])),
+                },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)

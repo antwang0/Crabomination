@@ -1253,7 +1253,7 @@ pub fn voracious_cobra() -> CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-            effect: Effect::Destroy { what: Selector::TriggerSource },
+            effect: Effect::Destroy { what: Selector::Target(0) },
         }],
         ..creature("Voracious Cobra", cost(&[generic(2), r(), g()]), vec![CreatureType::Snake], 2, 2)
     }
@@ -1522,7 +1522,7 @@ pub fn recoil() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Move { what: target_filtered(R::Permanent), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },

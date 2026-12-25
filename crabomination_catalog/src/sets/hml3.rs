@@ -47,7 +47,7 @@ pub fn autumn_willow() -> CardDefinition {
 
 /// Broken Visage — kill an attacker and take its body for the turn.
 pub fn broken_visage() -> CardDefinition {
-    let dead = || std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Creature });
+    let dead = || std::sync::Arc::new(Selector::Target(0));
     CardDefinition {
         name: "Broken Visage",
         cost: cost(&[generic(4), b()]),
@@ -385,7 +385,7 @@ pub fn retribution() -> CardDefinition {
                     slot: 1,
                     filter: R::Creature
                         .and(R::ControlledByOpponent)
-                        .and(R::SameControllerAsTargetSlot(0)),
+                        .and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ),
             chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
@@ -413,7 +413,7 @@ pub fn rysorian_badger() -> CardDefinition {
                 Effect::ApplyToTargets {
                     max_targets: 2,
                     min_targets: 0,
-                    filter: R::Creature.and(R::InOpponentGraveyard),
+                    filter: R::Creature.and(R::InGraveyard).and(R::OwnedByDefendingPlayer),
                     effect: Box::new(Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Exile,

@@ -357,23 +357,19 @@ pub fn replicating_ring() -> CardDefinition {
 /// Spectral Deluge — return each opponent's creature with toughness at most
 /// your Island count to its owner's hand. Foretell {1}{U}{U}.
 pub fn spectral_deluge() -> CardDefinition {
-    let islands = Value::CountOf(std::sync::Arc::new(yours(R::HasLandType(LandType::Island))));
+    let islands = R::HasLandType(LandType::Island).and(R::ControlledByYou);
     CardDefinition {
         foretell_cost: Some(cost(&[generic(1), u(), u()])),
         ..spell(
             "Spectral Deluge",
             cost(&[generic(4), u(), u()]),
             CardType::Sorcery,
-            Effect::ForEach {
-                selector: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
-                body: Box::new(Effect::If {
-                    cond: Predicate::ValueAtLeast(islands, Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource))),
-                    then: Box::new(Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
-                    }),
-                    else_: Box::new(Effect::Noop),
-                }),
+            // One set, fixed before any of them goes.
+            Effect::Move {
+                what: Selector::EachPermanent(
+                    R::Creature.and(R::ControlledByOpponent).and(R::ToughnessAtMostYourCount(std::sync::Arc::new(islands))),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
         )
     }

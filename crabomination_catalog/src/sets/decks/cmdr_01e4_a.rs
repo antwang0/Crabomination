@@ -646,7 +646,7 @@ pub fn arashin_sovereign() -> CardDefinition {
             description: "Put Arashin Sovereign on the top or bottom of its owner's library?".into(),
             body: Box::new(Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::OwnerChoice },
+                to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::YourChoice },
             }),
         })],
         ..creature("Arashin Sovereign", cost(&[generic(5), g(), w()]), vec![CreatureType::Dragon], 6, 6)
@@ -1142,14 +1142,14 @@ pub fn ajanis_comrade() -> CardDefinition {
 /// team controls another Warrior, tap target creature.
 pub fn aurora_champion() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
                 Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Warrior).and(R::ControlledByYou).and(R::OtherThanSource),
                 ),
             )),
             effect: Effect::Tap { what: target_filtered(R::Creature) },
-        }],
+        })],
         ..creature("Aurora Champion", cost(&[generic(2), w()]), vec![CreatureType::Elf, CreatureType::Warrior], 3, 2)
     }
 }
@@ -2001,10 +2001,10 @@ pub fn wandering_wolf() -> CardDefinition {
 /// Cycling {2}{U}.
 pub fn esper_sojourners() -> CardDefinition {
     let tap_or_untap = || {
-        Effect::ChooseMode(vec![
-            Effect::Tap { what: target_filtered(R::Permanent) },
-            Effect::Untap { what: target_filtered(R::Permanent), up_to: None },
-        ])
+        Effect::MayDo {
+            description: "Tap or untap target permanent?".into(),
+            body: Box::new(Effect::TapOrUntap { what: target_filtered(R::Permanent) }),
+        }
     };
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -2057,16 +2057,17 @@ pub fn bestial_fury() -> CardDefinition {
             "Bestial Fury",
             cost(&[generic(2), r()]),
             Some(EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                     effect: Effect::Seq(vec![
                         Effect::PumpPT {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             power: Value::Const(4),
                             toughness: Value::Const(0),
                             duration: Duration::EndOfTurn,
                         },
-                        Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Trample, duration: Duration::EndOfTurn },
+                        Effect::GrantKeyword { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
                     ]),
                 }],
                 ..Default::default()
@@ -3294,7 +3295,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
         loyalty_abilities: vec![
             loyalty(
                 1,
-                Effect::Seq(vec![
+                crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::DistributeCounters {
                         total: Value::Const(2),
                         counter: CounterType::PlusOnePlusOne,
@@ -3303,7 +3304,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
                     },
                     trample(0),
                     trample(1),
-                ]),
+                ])),
             ),
             loyalty(
                 -3,
@@ -3849,8 +3850,8 @@ pub fn infernal_reckoning() -> CardDefinition {
         cost(&[b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move { what: target_filtered(R::Creature.and(R::Colorless)), to: ZoneDest::Exile },
+            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))) },
         ]),
     )
 }
@@ -4884,9 +4885,17 @@ pub fn solitary_camel() -> CardDefinition {
 
 /// Black Hole — {3}{B} sorcery. Destroy target creature and up to X other
 /// target creatures, where X is the number of Attractions you've visited
-/// this turn. The engine has no Attractions, so X is always 0.
+/// this turn (CR 718.5).
 pub fn black_hole() -> CardDefinition {
-    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::Destroy { what: target_filtered(R::Creature) })
+    spell("Black Hole", cost(&[generic(3), b()]), CardType::Sorcery, Effect::CapTargetsAt {
+        amount: Value::Sum(vec![Value::ONE, Value::AttractionsVisitedThisTurn(PlayerRef::You)]),
+        body: Box::new(Effect::ApplyToTargets {
+            max_targets: 20,
+            min_targets: 1,
+            filter: R::Creature,
+            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        }),
+    })
 }
 
 /// Harvesttide Infiltrator // Harvesttide Assailant — {2}{R} 3/2 trampling
@@ -5326,6 +5335,7 @@ pub fn harvest_pyre() -> CardDefinition {
 /// craft it at random; you may cast it without paying its mana cost.
 pub fn ore_rich_stalactite() -> CardDefinition {
     let catalyst = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Red],
         name: "Cosmium Catalyst",
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
@@ -5458,6 +5468,7 @@ pub fn invasion_of_new_phyrexia() -> CardDefinition {
         ..token("Knight", 2, 2, vec![Color::White, Color::Blue], vec![CreatureType::Knight])
     };
     let teferi = CardDefinition {
+        color_indicator: vec![crate::mana::Color::White, crate::mana::Color::Blue],
         name: "Teferi Akosa of Zhalfir",
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Planeswalker],
@@ -6219,7 +6230,7 @@ pub fn expose_evil() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
                     Effect::Tap { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                 ])),
             },
             crate::effect::shortcut::investigate(1),
@@ -6255,7 +6266,8 @@ pub fn farrels_mantle() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
                 description: "Have it deal its power plus 2 to another creature (no combat damage)?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamageFrom {
@@ -6455,7 +6467,7 @@ pub fn rusted_relic() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Metalcraft — 5/5 Golem artifact creature with three or more artifacts.",
-                effect: StaticEffect::SelfIsCreatureIf {
+                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                     condition: Predicate::MetalcraftActive { who: PlayerRef::You },
                     creature_types: vec![CreatureType::Golem],
                 },
@@ -8985,9 +8997,12 @@ pub fn thriving_ibex() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::AddEnergy(Value::Const(2))),
-            on_attack(Effect::PayEnergyValue {
-                amount: Value::Const(2),
-                then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+            on_attack(Effect::MayDo {
+                description: "Pay {E}{E} for a +1/+1 counter?".into(),
+                body: Box::new(Effect::PayEnergy {
+                    amount: 2,
+                    then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                }),
             }),
         ],
         ..creature("Thriving Ibex", cost(&[generic(3), w()]), vec![CreatureType::Goat], 2, 4)
@@ -9809,7 +9824,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),
@@ -9832,19 +9847,22 @@ pub fn ethereal_ambush() -> CardDefinition {
 }
 
 /// Bronze Cudgels — {1} Equipment. {2}: until end of turn, equipped creature
-/// gets +X/+0, X the number of times this ability has resolved this turn
-/// (read as activations: this one included, so the first gives +1). Equip {1}.
+/// gets +X/+0, X the number of times this ability has resolved this turn, this
+/// one included. Equip {1}.
 pub fn bronze_cudgels() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            max_activations_per_turn: Some(u32::MAX),
-            effect: Effect::PumpPT {
-                what: Selector::attached_to(Selector::This),
-                power: Value::SourceActivationsThisTurn,
-                toughness: Value::ZERO,
-                duration: Duration::EndOfTurn,
-            },
+            effect: Effect::Seq(vec![
+                // Tallies this resolution.
+                Effect::NthResolutionThisTurn { branches: vec![] },
+                Effect::PumpPT {
+                    what: Selector::attached_to(Selector::This),
+                    power: Value::SourceResolutionsThisTurn,
+                    toughness: Value::ZERO,
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
             ..Default::default()
         }],
         ..equipment("Bronze Cudgels", cost(&[generic(1)]), cost(&[generic(1)]), EquipBonus::default())
@@ -10171,7 +10189,7 @@ pub fn snowblind() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     let snow_of = |who: PlayerRef| Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who, filter: snow_land() }));
     let x = || Value::IfAtLeast {
-        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::AttachedToSource.and(R::IsAttacking))))),
+        value: std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::IsHostOfSource.and(R::IsAttacking))))),
         threshold: 1,
         then: std::sync::Arc::new(snow_of(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(host())))),
         else_: std::sync::Arc::new(snow_of(PlayerRef::ControllerOf(std::sync::Arc::new(host())))),

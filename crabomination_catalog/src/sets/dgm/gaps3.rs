@@ -164,15 +164,24 @@ pub fn breaking_entering() -> CardDefinition {
                 cost: cost(&[generic(4), b(), r()]),
                 card_types: vec![CardType::Sorcery],
                 effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(R::Creature.and(R::InGraveyard)),
+                    // Not a target: chosen as it resolves.
+                    Effect::ClearLastMoved,
+                    Effect::MoveChosen {
+                        from: Selector::CardsInZone {
+                            who: PlayerRef::EachPlayer,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Creature,
+                        },
+                        filter: None,
+                        count: Value::ONE,
+                        up_to: false,
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: false,
                         },
                     },
                     Effect::GrantKeyword {
-                        what: Selector::Target(0),
+                        what: Selector::LastMoved,
                         keyword: Keyword::Haste,
                         duration: Duration::EndOfTurn,
                     },
@@ -187,8 +196,7 @@ pub fn breaking_entering() -> CardDefinition {
 
 /// Beck // Call — {G}{U} // {4}{W}{U} Sorcery // Sorcery, Fuse. Beck: whenever a
 /// creature enters this turn, you may draw a card. Call: create four 1/1 white
-/// Bird tokens with flying. (Beck's watcher is scoped to your creatures — a
-/// documented approximation of "a creature".)
+/// Bird tokens with flying.
 pub fn beck_call() -> CardDefinition {
     let bird = TokenDefinition {
         name: "Bird".into(),

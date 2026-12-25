@@ -978,12 +978,12 @@ pub fn shaman_of_spring() -> CardDefinition {
 pub fn rotfeaster_maggot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(R::Creature.and(R::InGraveyard)),
+            },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
-            },
-            Effect::Exile {
-                what: target_filtered(R::Creature.and(R::InGraveyard)),
             },
         ]))],
         ..creature(
@@ -1498,7 +1498,10 @@ pub fn blastfire_bolt() -> CardDefinition {
         // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
             Effect::Destroy {
-                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
             },
             Effect::DealDamage {
                 to: Selector::Target(0),
@@ -1830,10 +1833,11 @@ pub fn hot_soup() -> CardDefinition {
         cost(&[generic(3)]),
         EquipBonus {
             keywords: vec![Keyword::Unblockable],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::Destroy {
-                    what: Selector::This,
+                    what: Selector::TriggerSource,
                 },
             }],
             ..Default::default()
@@ -1901,7 +1905,7 @@ pub fn genesis_hydra() -> CardDefinition {
             Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
-                pick_filter: Some(R::Nonland.and(R::ManaValueAtMostXFromCost)),
+                pick_filter: Some(R::PermanentCard.and(R::Nonland).and(R::ManaValueAtMostXFromCost)),
                 take: Some(Value::Const(1)),
                 to_battlefield: true,
                 optional: true,
@@ -2104,7 +2108,7 @@ pub fn feast_on_the_fallen() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::PlayerLostLifeThisTurn {
+            .with_filter(Predicate::PlayerLostLifeLastTurn {
                 who: PlayerRef::EachOpponent,
             }),
             effect: Effect::AddCounter {
@@ -2877,10 +2881,12 @@ pub fn nissa_worldwaker() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Untap {
-                    what: target_filtered(R::HasLandType(LandType::Forest)),
-                    up_to: Some(Value::Const(4)),
-                }) },
+                effect: Effect::ApplyToTargets {
+                    max_targets: 4,
+                    min_targets: 0,
+                    filter: R::HasLandType(LandType::Forest),
+                    effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
+                },
                 ..Default::default()
             },
             LoyaltyAbility {

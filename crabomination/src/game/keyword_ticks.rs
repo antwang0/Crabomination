@@ -94,7 +94,11 @@ impl GameState {
     /// (CR 400.7: blinked in response, it is a new one).
     fn push_keyword_tick(&mut self, id: CardId, tick: KeywordTick) {
         let effect = self.only_while_same_object(id, Effect::KeywordTick(tick));
-        self.push_tick_effect(id, effect);
+        // CR 603.2d — a permanent's keyword trigger is doubled like a printed one.
+        let fires = self.trigger_fires(self.active_player_idx, id);
+        for effect in std::iter::repeat_n(effect, fires) {
+            self.push_tick_effect(id, effect);
+        }
     }
 
     /// [`Effect::KeywordTick`] resolving. `ctx.source` is on the battlefield
@@ -140,9 +144,11 @@ impl GameState {
                     );
                 }
                 let n = self.counters_on(id, CounterType::Age);
+                let (mark, pool) = (events.len(), self.black_and_red_in_pool(seat));
                 let paid = self.pay_cumulative_upkeep(id, seat, cost, n, &[], events);
                 if paid {
-                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: seat });
+                    let black_or_red = self.black_and_red_spent(seat, pool, &events[mark..]);
+                    events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: seat, black_or_red });
                 } else {
                     self.cumulative_upkeep_unpaid(id, seat, events, true);
                 }
@@ -368,8 +374,10 @@ impl GameState {
                 continue;
             }
             let n = self.battlefield_find(id).map_or(1, |c| c.counter_count(CounterType::Age));
+            let (mark, pool) = (events.len(), self.black_and_red_in_pool(active));
             if self.pay_cumulative_upkeep(id, active, &cost, n, &[], &mut events) {
-                events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: active });
+                let black_or_red = self.black_and_red_spent(active, pool, &events[mark..]);
+                events.push(GameEvent::CumulativeUpkeepPaid { card_id: id, controller: active, black_or_red });
             } else {
                 self.cumulative_upkeep_unpaid(id, active, &mut events, false);
             }
@@ -450,6 +458,21 @@ impl GameState {
         }
     }
 
+    pub(crate) fn black_and_red_in_pool(&self, seat: usize) -> u32 {
+        let pool = &self.players[seat].mana_pool;
+        pool.amount(crate::mana::Color::Black) + pool.amount(crate::mana::Color::Red)
+    }
+
+    /// The {B} and {R} a payment used: what was floating, plus what it tapped for, less what is left.
+    pub(crate) fn black_and_red_spent(&self, seat: usize, before: u32, paid: &[GameEvent]) -> u32 {
+        use crate::mana::Color::{Black, Red};
+        let made = paid
+            .iter()
+            .filter(|e| matches!(e, GameEvent::ManaAdded { player, color: Black | Red, .. } if *player == seat))
+            .count() as u32;
+        (before + made).saturating_sub(self.black_and_red_in_pool(seat))
+    }
+
     /// Pay `cost` `n` times for `id`, all or nothing (CR 702.24a); false if
     /// `seat` can't. `picks` are a prompting payer's choices, else the headless
     /// ones below.
@@ -486,11 +509,8 @@ impl GameState {
             CumulativeUpkeepCost::Life(per) => {
                 let total = per * n;
                 // Auto-pay life only while it leaves the player alive.
-                if self.players[seat].life > total as i32 {
-                    let applied = self.adjust_life_applied(seat, -crate::game::life_amount(total));
-                    if applied < 0 {
-                        events.push(GameEvent::LifeLost { player: seat, amount: (-applied) as u32 });
-                    }
+                if self.life_to_pay(seat) > total as i32 {
+                    self.pay_life(seat, total, events);
                     true
                 } else {
                     false

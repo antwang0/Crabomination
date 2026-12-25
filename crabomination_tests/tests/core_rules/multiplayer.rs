@@ -64,8 +64,10 @@ fn turn_rotates_through_all_four_seats() {
 #[test]
 fn eliminated_player_is_skipped_in_turn_rotation() {
     let mut g = multi_player_game(4);
-    // Eliminate seat 2 mid-table.
+    // Eliminate seat 2 mid-table; its departure is swept before any cleanup
+    // (CR 514.3a would hold the first one open).
     g.players[2].eliminated = true;
+    g.check_state_based_actions();
 
     g.do_cleanup(&mut Vec::new());
     assert_eq!(g.active_player_idx, 1, "0 → 1");
@@ -2406,6 +2408,7 @@ fn replacement_redirects_graveyard_to_exile() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(bear);
@@ -2438,6 +2441,7 @@ fn replacement_scoped_to_specific_card_id() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(target);
@@ -2472,6 +2476,7 @@ fn replacement_does_not_apply_same_effect_twice() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
     g.register_replacement(ReplacementEffect {
         id: ReplacementId(0),
@@ -2480,6 +2485,7 @@ fn replacement_does_not_apply_same_effect_twice() {
         to_zones: vec![Zone::Exile],
         redirect_to: Zone::Graveyard,
         optional: false,
+        until_eot: false,
     });
 
     // Resolver alone — should terminate at Graveyard after walking
@@ -2515,6 +2521,7 @@ fn replacement_from_filter_gates_origin_zone() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
 
     g.remove_from_battlefield_to_graveyard_raw(bear);
@@ -2540,6 +2547,7 @@ fn replacement_unregister_drops_effect() {
         to_zones: vec![Zone::Graveyard],
         redirect_to: Zone::Exile,
         optional: false,
+        until_eot: false,
     });
     assert!(g.unregister_replacement(rid));
     // No replacement now active.
@@ -8118,8 +8126,7 @@ fn cr_800_4a_a_departed_players_emblems_leave_too() {
         statics: vec![],
         this_turn: false,
         until_your_next_turn: false,
-        source: None,
-    });
+        source: None, boon: None });
     assert_eq!(g.players[2].emblems.len(), 1);
     g.concede(2);
     assert!(g.players[2].emblems.is_empty(), "the emblem left with its owner");
@@ -9882,14 +9889,14 @@ fn cr_506_3b_a_copy_entering_under_an_opponent_is_never_attacking() {
     g.active_player_idx = 0;
     g.step = TurnStep::DeclareAttackers;
     let satya = g.add_card_to_battlefield(0, catalog::satya_aetherflux_genius());
-    let horse = g.add_card_to_battlefield(0, catalog::akroan_horse());
+    let horse = g.add_card_to_battlefield(0, catalog::xantcha_sleeper_agent());
     g.set_attacking(vec![Attack { attacker: satya, target: AttackTarget::Player(1) }]);
     let ctx = EffectContext::for_ability(satya, 0, Some(Target::Permanent(horse)));
     g.resolve_effect(&Effect::TokenCopyTappedAttacking { source: Selector::Target(0) }, &ctx).expect("resolves");
     let copy = g
         .battlefield
         .iter()
-        .find(|c| c.is_token && c.definition.name == "Akroan Horse")
+        .find(|c| c.is_token && c.definition.name == "Xantcha, Sleeper Agent")
         .expect("the copy entered");
     assert_ne!(copy.controller, 0, "under an opponent's control");
     assert_eq!(g.attacking_ids(), vec![satya], "the copy never attacks");

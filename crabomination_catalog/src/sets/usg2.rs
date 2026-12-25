@@ -1948,6 +1948,7 @@ pub fn destructive_urge() -> CardDefinition {
         "Destructive Urge",
         cost(&[generic(1), r(), r()]),
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Sacrifice {
@@ -1966,7 +1967,14 @@ pub fn venomous_fangs() -> CardDefinition {
     creature_aura(
         "Venomous Fangs",
         cost(&[generic(2), g()]),
-        EquipBonus { keywords: vec![Keyword::Deathtouch], ..Default::default() },
+        EquipBonus {
+            triggers_on_equipment: true,
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
+                effect: Effect::Destroy { what: Selector::Target(0) },
+            }],
+            ..Default::default()
+        },
     )
 }
 
@@ -2446,7 +2454,7 @@ pub fn veiled_serpent() -> CardDefinition {
             4,
             4,
             vec![CreatureType::Serpent],
-            vec![Keyword::CantAttackUnlessLandTypeOnBattlefield(LandType::Island)],
+            vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         )],
         ..enchantment("Veiled Serpent", cost(&[generic(2), u()]))
     }
@@ -2765,21 +2773,21 @@ pub fn metrognome() -> CardDefinition {
 }
 
 /// Soul Sculptor — {2}{W} 1/1 that files a creature down to a blank
-/// enchantment. The printed "until a player casts a creature spell" end
-/// condition is indefinite here.
+/// enchantment until a player casts a creature spell.
 pub fn soul_sculptor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::SetCardTypesTo {
+                Effect::SetCardTypesFor {
                     what: target_filtered(R::Creature),
                     card_types: vec![CardType::Enchantment],
+                    duration: Duration::UntilCreatureSpellCast,
                 },
                 Effect::LoseAllAbilities {
                     what: Selector::Target(0),
-                    duration: Duration::Permanent,
+                    duration: Duration::UntilCreatureSpellCast,
                 },
             ]),
             ..Default::default()
@@ -2829,9 +2837,10 @@ pub fn spreading_algae() -> CardDefinition {
             to: target_filtered(R::HasLandType(LandType::Swamp)),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::Destroy { what: Selector::This },
+                effect: Effect::Destroy { what: Selector::TriggerSource },
             }],
             ..Default::default()
         }),

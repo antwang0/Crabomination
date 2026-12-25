@@ -686,13 +686,16 @@ pub fn ogre_leadfoot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::BlockingCreatures,
+                Predicate::SelectorExists(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::BlockingCreatures),
                     filter: R::Artifact,
-                },
+                }),
             ),
             effect: Effect::Destroy {
-                what: Selector::BlockingCreatures,
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::BlockingCreatures),
+                    filter: R::Artifact,
+                },
             },
         }],
         ..creature(
@@ -763,12 +766,13 @@ pub fn contaminated_bond() -> CardDefinition {
     let drain = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
+            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             amount: Value::Const(3),
         },
     };
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![drain(EventKind::Attacks), drain(EventKind::Blocks)],
             ..Default::default()
         }),
@@ -818,7 +822,10 @@ pub fn soul_nova() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::Exile {
-                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),
@@ -863,8 +870,9 @@ pub fn mindstorm_crown() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::If {
-                cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::You), Value::ZERO),
+            // The hand as the turn began: read as this triggers, before anything can change it.
+            effect: Effect::WithX { x: Value::AsTriggered(std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))), body: Box::new(Effect::If {
+                cond: Predicate::ValueAtMost(Value::XFromCost, Value::ZERO),
                 then: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,
@@ -873,7 +881,7 @@ pub fn mindstorm_crown() -> CardDefinition {
                     to: Selector::You,
                     amount: Value::ONE,
                 }),
-            },
+            }) },
         }],
         ..artifact("Mindstorm Crown", cost(&[generic(3)]))
     }

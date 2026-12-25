@@ -66,6 +66,10 @@ pub struct Emblem {
     /// creating card, a real emblem (CR 114) has none (`CardId(0)`).
     #[serde(default)]
     pub source: Option<crate::card::CardId>,
+    /// Arena's boons: `(id, uses left)` of one that goes away once it has
+    /// triggered that often (`Effect::GetBoon`).
+    #[serde(default)]
+    pub boon: Option<(u32, u32)>,
 }
 
 /// CR 702.50 — a resolved Epic spell, snapshotted for the per-upkeep copy.
@@ -158,6 +162,10 @@ pub struct LoyaltyCopyGrant {
 /// theirs on `is_empty()`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PlayerCold {
+    /// Spells cast this game from outside the starting deck: conjured, or
+    /// another player's (`Value::SpellsCastFromOutsideDeck`).
+    #[serde(default)]
+    pub spells_cast_from_outside_deck: u32,
     // ── Rare-format card zones ────────────────────────────────────────────
     // Ante, Archenemy, Planechase, Attractions: empty in every simulated
     // format, so kept off `PlayerData`'s unshare (PERF `(-152)`).
@@ -188,6 +196,9 @@ pub struct PlayerCold {
     pub attraction_junkyard: CowBox<Vec<CardInstance>>,
 
     pub name: String,
+    /// Their portrait, playmat and card backs: nothing in the game reads it.
+    #[serde(default, skip_serializing_if = "crate::look::Look::is_plain")]
+    pub look: crate::look::Look,
     /// CR 309.7 — the dungeons this player has completed, by name, in order.
     #[serde(default)]
     pub completed_dungeons: Vec<String>,
@@ -347,6 +358,10 @@ pub struct PlayerCold {
     /// player's `do_untap`; consulted by the cast-legality gate.
     #[serde(default)]
     pub opponents_cant_cast_named: Vec<String>,
+    /// `(seat, name)`: "that creature's owner can't cast spells with the same
+    /// name until your next turn" (Reflector Mage). Ends with the above.
+    #[serde(default)]
+    pub seats_cant_cast_named: Vec<(usize, String)>,
     /// Card names nobody can play until this player's next turn (Conjurer's
     /// Ban). Same lifetime as the lock above.
     #[serde(default)]
@@ -465,6 +480,16 @@ pub struct PlayerCold {
     /// ability this turn. Written once a turn; reset at the turn boundary.
     #[serde(default)]
     pub artifact_ability_activated_this_turn: bool,
+    /// A permanent this player controlled explored this turn.
+    #[serde(default)]
+    pub explored_this_turn: bool,
+    /// Highway Reaver — this player has activated an unearth ability this turn.
+    #[serde(default)]
+    pub unearthed_this_turn: bool,
+    /// Head of the Class — this player has cast a spell targeting a creature
+    /// this turn.
+    #[serde(default)]
+    pub aimed_at_a_creature_this_turn: bool,
     /// Professor Hojo — this player has activated an ability targeting a
     /// creature they control during their turn. Reset at the turn boundary.
     #[serde(default)]
@@ -584,6 +609,26 @@ pub struct PlayerData {
     /// it (`game/effects/next_spell_discount.rs`).
     #[serde(default)]
     pub next_matching_spell_discounts: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, u32)>,
+    /// "The next [filter] spell you cast costs {N} less" (negative: more),
+    /// waiting past the turn; the matching cast spends it.
+    #[serde(default)]
+    pub next_spell_costs: crate::oftenempty::OftenEmpty<(crate::card::SelectionRequirement, i32)>,
+    /// Combats of this player's own turns so far (`Effect::ChooseModeNotLastCombat`).
+    #[serde(default)]
+    pub combats_begun: u32,
+    /// Life gained this game (Flourishing Forces).
+    #[serde(default)]
+    pub life_gained_this_game: u32,
+    /// Noncreature spells cast this game, and that count as each of this
+    /// player's last two turns began (Concert Kaboomist).
+    #[serde(default)]
+    pub noncreature_spells_cast_this_game: u32,
+    #[serde(default)]
+    pub noncreature_spells_at_turns: [u32; 2],
+    /// Names of the permanents that dealt this player damage last turn
+    /// (Herald of Vengeance).
+    #[serde(with = "crate::static_str_serde::vec", default)]
+    pub last_turns_damager_names: Vec<crate::static_str_serde::StaticStr>,
     /// "The next spell you cast this turn has affinity for artifacts" (Saheeli,
     /// the Gifted): `spells_cast_this_turn` at grant. The discount is counted
     /// as the spell is cast, not as it's granted.
@@ -747,6 +792,10 @@ pub struct PlayerData {
     /// (`FirstBatchKind::LifeLost`).
     #[serde(default)]
     pub life_loss_batches_this_turn: u8,
+    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, and spells
+    /// cast with Treasure mana (the last three `FirstBatchKind`s, in order).
+    #[serde(default)]
+    pub first_batches_this_turn: [u8; 3],
     /// Cards drawn this turn, reset in `do_untap`. Powers Quandrix scaling
     /// (Fractal Anomaly); surfaced in `PlayerView` for UI previews.
     #[serde(default)]
@@ -1059,6 +1108,9 @@ pub struct PlayerData {
     /// face up this turn" discard-skip. Reset at the turn boundary.
     #[serde(default)]
     pub face_down_activity_this_turn: bool,
+    /// A permanent entered face down under this player's control this turn.
+    #[serde(default)]
+    pub face_down_entered_this_turn: bool,
     /// Warped Space — this player has already used their once-per-turn
     /// "pay {0} rather than pay the mana cost for a spell you cast from
     /// exile". Reset at the turn boundary.
@@ -1502,6 +1554,9 @@ pub struct PlayerData {
     /// untap. Summed with `AttackTaxToController` in `declare_attackers`.
     #[serde(default)]
     pub attack_tax_until_your_turn: u32,
+    /// As `attack_tax_until_your_turn`, attacks at the player alone.
+    #[serde(default)]
+    pub attack_you_tax_until_your_turn: u32,
     /// Sivitri, Dragon Master's +1 — the same window, paid in **life** per
     /// attacker (CR 119.4 gates it on the attacker's life total).
     #[serde(default)]
@@ -1557,6 +1612,10 @@ pub struct PlayerData {
     /// back-compat.
     #[serde(default)]
     pub skip_next_combat: u32,
+    /// "… their next combat phase this turn" (Moment of Silence): the turn number
+    /// whose next combat is skipped (0: none), cleared as it is.
+    #[serde(default)]
+    pub skip_combat_in_turn: u32,
     /// "Skips all combat phases of their next turn" (False Peace): pending
     /// turns, consumed at the turn's start into `skips_all_combats_turn`.
     #[serde(default)]
@@ -1574,6 +1633,9 @@ pub struct PlayerData {
     /// untap step runs; non-land permanents untap normally. `#[serde(default)]`.
     #[serde(default)]
     pub lands_dont_untap_next_untap: u32,
+    /// The same for artifacts (Icebreaker Kraken).
+    #[serde(default)]
+    pub artifacts_dont_untap_next_untap: u8,
     /// Deep Water — while set, every land this player taps for mana produces
     /// this colour instead of its own. Cleared at end of turn.
     #[serde(default)]
@@ -1653,6 +1715,10 @@ pub struct PlayerData {
     /// that player's turn begins.
     #[serde(default)]
     pub life_locked_until_next_turn: bool,
+    /// "You have no maximum hand size until your next turn" (Enter the
+    /// Infinite); cleared as that player's turn begins.
+    #[serde(default)]
+    pub no_max_hand_until_next_turn: bool,
     /// Spells this player controls can't be countered this turn (Veil of
     /// Summer). Set by `Effect::GrantSpellsUncounterableThisTurn`, reset at
     /// `do_untap`, read by `caster_grants_uncounterable_with_x`.
@@ -1966,6 +2032,7 @@ impl Player {
             gained_life_earlier_this_turn: false,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
+            first_batches_this_turn: [0; 3],
             surveil_batches_this_turn: 0,
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
@@ -2042,6 +2109,7 @@ impl Player {
             investigated_this_turn: false,
             permanent_to_hand_this_turn: false,
             face_down_activity_this_turn: false,
+            face_down_entered_this_turn: false,
             free_exile_cast_used_this_turn: false,
             life_alt_cast_used_this_turn: false,
             zero_alt_cast_used_this_turn: false,
@@ -2098,6 +2166,12 @@ impl Player {
             pending_is_discounts: Default::default(),
             pending_spell_discounts: Default::default(),
             next_matching_spell_discounts: Default::default(),
+            next_spell_costs: Default::default(),
+            combats_begun: 0,
+            life_gained_this_game: 0,
+            noncreature_spells_cast_this_game: 0,
+            noncreature_spells_at_turns: [0; 2],
+            last_turns_damager_names: Vec::new(),
             pending_affinity_next_spell: Default::default(),
             free_next_spells: Default::default(),
             pending_affinity_next_noncreature: Default::default(),
@@ -2117,6 +2191,7 @@ impl Player {
             cannot_gain_life_this_turn: false,
             life_locked_this_turn: false,
             life_locked_until_next_turn: false,
+            no_max_hand_until_next_turn: false,
             spells_uncounterable_this_turn: false,
             creature_spells_uncounterable_this_turn: false,
             uncounterable_by_spell_colors_this_turn: crate::mana::ColorSet::empty(),
@@ -2155,6 +2230,7 @@ impl Player {
             cant_lose_this_turn: false,
             damage_floor_this_turn: false,
             attack_tax_until_your_turn: 0,
+            attack_you_tax_until_your_turn: 0,
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),
@@ -2167,10 +2243,12 @@ impl Player {
             skip_next_untap_step: 0,
             skip_next_draw_step: 0,
             skip_next_combat: 0,
+            skip_combat_in_turn: 0,
             skip_all_combats_next_turns: 0,
             skips_all_combats_turn: 0,
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
+            artifacts_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
             lands_produce_color_spares_colorless: false,
             half_damage_shields: 0,
@@ -2203,6 +2281,14 @@ impl Player {
 }
 
 impl PlayerData {
+    /// On a dry run: the engine taps for this seat, a person's too, to learn
+    /// whether it can pay at all. What it taps is what can best be spared, or
+    /// a payable cost reads as an unpayable one.
+    pub(crate) fn let_the_engine_pay(&mut self) {
+        self.manual_mana = false;
+        self.smart_tap = true;
+    }
+
     /// Fold `amount` damage from `src` into this player's per-source tally
     /// and `greatest_hit_this_turn` (2014-11-07 Impact Resonance ruling: one
     /// source's total to one victim). A sourceless hit counts on its own.

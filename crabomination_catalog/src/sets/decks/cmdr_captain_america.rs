@@ -395,13 +395,13 @@ pub fn jocasta_automaton_avenger() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsCommander },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsCommander.and(R::OwnedByYou) },
                 ),
                 effect: plus(Selector::This, Value::ONE),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::FromYourGraveyard).with_filter(
-                    Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander },
+                    Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::IsCommander.and(R::OwnedByYou) },
                 ),
                 effect: may(
                     "Return Jocasta to the battlefield tapped and attacking?",
@@ -830,7 +830,14 @@ pub fn avengers_tower() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[generic(4)]),
-                effect: dig_for_hero(3),
+                effect: {
+                    // "In any order".
+                    let mut dig = dig_for_hero(3);
+                    if let Effect::LookPickToHand(pick) = &mut dig {
+                        pick.rest_bottom_random = false;
+                    }
+                    dig
+                },
                 ..Default::default()
             },
         ],

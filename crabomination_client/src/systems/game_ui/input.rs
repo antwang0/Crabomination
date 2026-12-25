@@ -17,6 +17,7 @@ pub struct GameInputResources<'w> {
     pub export_prompt: ResMut<'w, crate::systems::export_prompt::ExportPromptState>,
     pub debug_console: ResMut<'w, crate::systems::debug_console::DebugConsoleState>,
     pub chat: ResMut<'w, crate::systems::chat::ChatInputState>,
+    pub fields: Res<'w, crate::ui_kit::FieldFocus>,
     pub legal_targets: ResMut<'w, crate::game::LegalTargets>,
     pub auto_rematch: Res<'w, crate::systems::game_over::AutoRematchState>,
     /// Arbitrated Escape ownership, read at the three Esc sites below
@@ -31,19 +32,14 @@ pub struct GameInputResources<'w> {
 }
 
 /// Default seat for a freshly added attacker (and for "Attack All"): the
-/// first *surviving* opponent in seat order. Eliminated players are no
-/// longer in the game (CR 800.4a) and can't be attacked - without the
-/// filter, a 4-player game whose first opponent has died defaults every
-/// attack at the dead seat and the declaration bounces.
+/// first in seat order that the server lets the viewer attack, which leaves
+/// out teammates, an emperor out of reach and who is out of the game (CR
+/// 800.4a). One of those had the whole declaration refused.
 pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) -> usize {
-    cv.players
-        .iter()
-        .filter(|p| !p.eliminated)
-        .map(|p| p.seat)
-        // The attackers are the active player's, so the defender is anyone
-        // else — which is the viewer when a `combat_chooser` declares for them.
-        .find(|s| *s != cv.active_player)
-        .unwrap_or(cv.your_seat)
+    // A `combat_chooser` declaring for someone else isn't sent that list. The
+    // defender is anyone but the attackers' side, the viewer too.
+    let others = || cv.players.iter().filter(|p| !p.eliminated).map(|p| p.seat).find(|s| !cv.has_turn(*s));
+    cv.attackable_players.first().copied().or_else(others).unwrap_or(cv.your_seat)
 }
 
 /// The batch "Attack All" submits: everyone [`attack_all`] names, at
@@ -57,8 +53,7 @@ pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabo
 fn check_reveal_wire(events: &[crabomination::net::GameEventWire], reveal: &mut RevealPopupState) {
     for ev in events {
         if let crabomination::net::GameEventWire::TopCardRevealed { player, card_name, .. } = ev {
-            reveal.card_path = Some(crate::scryfall::card_asset_path(card_name));
-            reveal.revealed_player = Some(*player);
+            reveal.add(*player, card_name);
         }
     }
 }
@@ -137,9 +132,10 @@ pub fn handle_game_input(
         return;
     }
 
-    // And while the chat input bar is open, or the auto-rematch count is
-    // being typed.
-    if r.chat.open || r.auto_rematch.focused {
+    // And while the chat input bar is open, the auto-rematch count is being
+    // typed, or the log's search has the keyboard (a click on the table leaves
+    // that).
+    if r.chat.open || r.auto_rematch.focused || r.fields.has_keys() && mouse.get_just_pressed().next().is_none() {
         return;
     }
 
@@ -311,7 +307,7 @@ pub fn handle_game_input(
                 }
                 if !consumed
                     && let Some(zone) = hovered_target_zone.iter().next()
-                    && zone.0 != cv.active_player
+                    && !cv.has_turn(zone.0)
                     && attacking.set_target_for_last_added(AttackTarget::Player(zone.0))
                 {
                     consumed = true;
@@ -324,7 +320,7 @@ pub fn handle_game_input(
             // last-added attacker's defender. Mirrors the 3-D disc path
             // but always visible and easy to hit.
             if let Some(seat) = btns.player_chip
-                && seat != cv.active_player
+                && !cv.has_turn(seat)
                 && attacking.set_target_for_last_added(
                     crabomination::game::AttackTarget::Player(seat),
                 )
@@ -593,14 +589,7 @@ pub fn handle_game_input(
                         targeting.pending_ability_source,
                         targeting.pending_ability_index,
                     ) {
-                        outbox.submit(GameAction::ActivateAbility {
-                            card_id: src,
-                            ability_index: idx,
-                            target: Some(target),
-                            additional_targets: Vec::new(),
-                            x_value: None,
-                            mode: targeting.pending_ability_mode,
-                        });
+                        outbox.submit(ability_target_action(targeting, src, idx, target));
                         cancel_targeting(targeting, legal_targets);
                         return;
                     }
@@ -1305,7 +1294,7 @@ fn build_pending_cast(
 /// [`combat_chooser`]: crabomination::net::ClientView::combat_chooser
 pub(crate) fn attack_all(cv: &crabomination::net::ClientView) -> impl Iterator<Item = CardId> + '_ {
     use crabomination::card::Keyword;
-    let own = cv.active_player == cv.your_seat;
+    let own = cv.has_turn(cv.your_seat);
     // Attacks are declared once a combat (CR 508.1): with them in, the rest
     // of the step is an ordinary window.
     let declared = cv.battlefield.iter().any(|c| c.attacking);
@@ -1580,6 +1569,38 @@ mod mana_tap_pick_tests {
 mod attack_all_tests {
     use super::*;
     use crabomination::catalog;
+
+    /// A planeswalker's ability aimed at a player goes out as one, wherever
+    /// the player was clicked: their panel sent `ActivateAbility`.
+    #[test]
+    fn a_loyalty_ability_is_sent_as_one() {
+        let aimed = |loyalty| {
+            let targeting = TargetingState { pending_ability_is_loyalty: loyalty, ..Default::default() };
+            ability_target_action(&targeting, CardId(3), 1, Target::Player(1))
+        };
+        assert!(matches!(aimed(true), GameAction::ActivateLoyaltyAbility { target: Some(Target::Player(1)), .. }));
+        assert!(matches!(aimed(false), GameAction::ActivateAbility { target: Some(Target::Player(1)), .. }));
+    }
+
+    /// Each reveal stays up beside the others, with whose it was; the oldest
+    /// makes room.
+    #[test]
+    fn reveals_are_shown_together() {
+        let mut reveal = RevealPopupState::default();
+        let event = |player, name: &str| crabomination::net::GameEventWire::TopCardRevealed {
+            player,
+            card_name: name.into(),
+            is_land: false,
+        };
+        check_reveal_wire(&[event(0, "Opt"), event(1, "Forest")], &mut reveal);
+        check_reveal_wire(&[event(1, "Island")], &mut reveal);
+        assert_eq!(reveal.cards, [(0, "Opt".into()), (1, "Forest".into()), (1, "Island".into())]);
+        assert_eq!(reveal.to_turn, [0, 1]);
+        for _ in 0..9 {
+            reveal.add(0, "Opt");
+        }
+        assert_eq!(reveal.cards.len(), 5);
+    }
 
     /// Attack All sends exactly the server's `legal_attackers`: a creature
     /// under Pacifism stays home instead of getting the whole batch

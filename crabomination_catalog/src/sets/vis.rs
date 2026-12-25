@@ -904,19 +904,16 @@ pub fn remedy() -> CardDefinition {
     )
 }
 
-/// Honorable Passage — {1}{W}. Prevents the next hit, and red sources eat it.
+/// Honorable Passage — {1}{W}. The next hit from a source on any target is prevented;
+/// a red source's controller takes it.
 pub fn honorable_passage() -> CardDefinition {
     instant(
         "Honorable Passage",
         cost(&[generic(1), w()]),
-        Effect::PreventNextDamageFromChosenSource {
-            filter: R::Any,
-            reflect: false,
-            to: None,
-            gain_life: false,
-            redirect_to: None,
-            whole_turn: false,
-                exile_top_per_prevented: false,
+        Effect::PreventNextFromChosenSourceTo {
+            what: target_filtered(R::any_target()),
+            amount: None,
+            reflect_color: Some(Color::Red),
         },
     )
 }
@@ -1634,7 +1631,7 @@ pub fn quirion_druid() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             tap_cost: true,
-            effect: Effect::BecomeCreature {
+            effect: Effect::Seq(vec![Effect::BecomeCreature {
                 what: target_filtered(R::Land),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
@@ -1642,6 +1639,12 @@ pub fn quirion_druid() -> CardDefinition {
                 keywords: vec![],
                 duration: Duration::Permanent,
             },
+            Effect::BecomeColor {
+                what: Selector::Target(0),
+                colors: vec![crate::mana::Color::Green],
+                additive: false,
+                duration: Duration::Permanent,
+            }]),
             ..Default::default()
         }],
         ..creature(

@@ -752,7 +752,7 @@ fn gtc5_executioners_swing_hits_damager() {
     use crabomination::mana::Color;
     let mut g = two_player_game();
     let foe = g.add_card_to_battlefield(1, catalog::ruination_wurm()); // 7/6
-    g.battlefield_find_mut(foe).unwrap().dealt_damage_this_turn = true;
+    g.players[0].creatures_that_damaged_me_this_turn.push(foe);
     let swing = g.add_card_to_hand(0, catalog::executioners_swing());
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add(Color::Black, 1);
@@ -788,9 +788,9 @@ fn gtc6_bloodrush_pumps_attacker() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == charger), "charger discarded as cost");
 }
 
-/// Martial Glory's second mode grants +0/+3.
+/// Martial Glory is two targets, not two modes; one creature may be both (CR 115.3).
 #[test]
-fn gtc6_martial_glory_modal() {
+fn gtc6_martial_glory_two_targets() {
     use crabomination::mana::Color;
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::gutter_skulk()); // 2/2
@@ -798,10 +798,10 @@ fn gtc6_martial_glory_modal() {
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add(Color::White, 1);
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: Some(1), x_value: None,
-    }).expect("mode 1 = +0/+3");
+        card_id: spell, target: Some(Target::Permanent(bear)), additional_targets: vec![Target::Permanent(bear)], mode: None, x_value: None,
+    }).expect("+3/+0 and +0/+3");
     drain_stack(&mut g);
-    assert_eq!((g.computed_permanent(bear).unwrap().power, g.computed_permanent(bear).unwrap().toughness), (2, 5));
+    assert_eq!((g.computed_permanent(bear).unwrap().power, g.computed_permanent(bear).unwrap().toughness), (5, 5));
 }
 
 /// Alpha Authority grants hexproof and "can't be blocked by more than one".
@@ -2275,13 +2275,10 @@ fn gtc15_enter_the_infinite_draws_library() {
     assert!(g.players[0].hand.iter().any(|c| c.id == b), "drew the whole library");
     assert_eq!(g.players[0].library.len(), 1, "one card put back on top");
     assert_eq!(g.players[0].library[0].id, a, "the chosen card is on top");
-    assert!(g.players[0].max_hand_size.is_none(), "no maximum hand size");
+    assert_eq!(g.effective_max_hand_size(0), None);
     // Bug fix: "until your next turn", not for the rest of the game.
-    g.turn_number += 2;
-    g.step = TurnStep::Upkeep;
-    g.fire_step_triggers(TurnStep::Upkeep);
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].max_hand_size, Some(7), "seven again at your next turn");
+    g.do_untap();
+    assert_eq!(g.effective_max_hand_size(0), Some(7), "seven again at your next turn");
 }
 
 /// Aurelia's Fury divides X damage, taps each damaged creature, and locks each

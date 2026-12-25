@@ -67,8 +67,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::ShroudExceptColors(_) => "Shroud except",
         Keyword::HexproofFromAbilities => "Hexproof from abilities",
         Keyword::HexproofFromInstants => "Hexproof from instants",
-        Keyword::HexproofFromPlaneswalkers => "Hexproof from planeswalkers",
-        Keyword::HexproofFromArtifactsCreaturesEnchantments => "Hexproof from artifacts, creatures, and enchantments",
+        Keyword::HexproofFromCardTypes(_) => "Hexproof from",
         Keyword::Shroud => "Shroud",
         Keyword::Flash => "Flash",
         Keyword::Defender => "Defender",
@@ -78,6 +77,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Cascade => "Cascade",
         Keyword::Epic => "Epic",
         Keyword::Assist => "Assist",
+        Keyword::Prismatic => "Prismatic",
         Keyword::Convoke => "Convoke",
         Keyword::Improvise => "Improvise",
         Keyword::TapCreaturesForGeneric => "Tap creatures for {1} each",
@@ -295,7 +295,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBeBlockedByPowerAtMost(_)
         | Keyword::CantBeBlockedByCreatureType(_)
         | Keyword::CantBeBlockedByPowerAtLeast(_)
-        | Keyword::AttacksAsThoughNoDefender
+        | Keyword::AttacksAsThoughNoDefender | Keyword::AttacksAsThoughHaste
         | Keyword::CantBeBlockedIfControllerCastSpells(_)
         | Keyword::CantBeBlockedIfDefenderControls(_)
         | Keyword::CantBeBlockedIfDefenderHasMostCreatures

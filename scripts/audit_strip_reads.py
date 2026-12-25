@@ -29,6 +29,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SAFE = re.compile(r"stripped_permanents|active_static|static_active_is|live_statics|lost_all_abilities|player_has_static")
 
+# The enum, or the `use StaticEffect as SE` / `as S` aliases of it.
+NAMES = re.compile(r"StaticEffect::|\bSE?::[A-Z]")
+
 
 def sites():
     for p in sorted((ROOT / "crabomination/src").rglob("*.rs")):
@@ -37,7 +40,7 @@ def sites():
             if "static_abilities" not in line or SAFE.search(line):
                 continue
             win = "\n".join(lines[i : i + 6])
-            if SAFE.search(win) or "StaticEffect::" not in win:
+            if SAFE.search(win) or not NAMES.search(win):
                 continue
             yield f"{p.relative_to(ROOT)}:{i + 1}"
 
@@ -47,7 +50,14 @@ def sites():
 # 119: `game/enchanted_control.rs` (CR 613.6 — Control Magic applied in layer 2
 # before layer 6 strips it) and `bot.rs::is_beneficial_aura` (a card shape).
 # 120: `on_left_battlefield` (Titania's Song starts in layer 4: CR 613.6).
-FLOOR = 120
+# 124: `library_top_playable` (the library's top card), `note_covercast` (cards
+# in a hand, a graveyard, on the stack), `noncombat_damage_bonus_for` (the
+# spell resolving) and `declare_attackers`'s "does it count its attacks" shape.
+# 125: `sideboard.rs` asks what a card in a decklist does, not a permanent.
+# 146: the `SE::` / `S::` aliases are read too (2026-12-25): `zone.rs`'s lane
+# predicates and their kin over-approximate a definition, the off-battlefield
+# type grants apply in layer 4 (CR 613.6), the rest are `#[cfg(test)]` walks.
+FLOOR = 146
 
 
 def main():

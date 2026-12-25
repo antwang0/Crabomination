@@ -27,6 +27,10 @@ pub const SLOT_CANDIDATE: u8 = 2;
 /// (`fra_mode::is_fra_game`), since the champion is the SOS net and reads
 /// FRA's cards off its vocabulary (round 82: +3.75 as the search leaf).
 pub const SLOT_FRA: u8 = 3;
+/// The files of [`SLOT_BEST`] and of the policy net that a game's own bots
+/// play with, unless `CRAB_NET` and `CRAB_POLICY_NET` name others.
+pub const CHAMPION_NET: &str = "nets/champion.safetensors";
+pub const POLICY_NET: &str = "nets/policy-champion.safetensors";
 /// Its files ([`load_slot`]: a comma list is an ensemble), four nets of one
 /// recipe on encoder v9 (`menu::bots::local_bot`). The leaf before them, the
 /// four hard-row nets `fra-hard-s*.safetensors` (encoder v8), is in git at
@@ -63,6 +67,40 @@ pub fn set_slot(slot: u8, net: Option<Arc<dyn NetEvaluator>>) {
     assert!((slot as usize) < NUM_SLOTS && slot != 0, "slot {slot} out of range");
     SLOTS.write().unwrap()[slot as usize] = net;
     GENERATION.fetch_add(1, Ordering::Release);
+}
+
+/// The net file at `path` as the program itself carries it: the ones above,
+/// in a build with the `built-in-nets` feature.
+#[cfg(feature = "built-in-nets")]
+fn built_in(path: &str) -> Option<&'static [u8]> {
+    macro_rules! nets {
+        ($($file:literal),* $(,)?) => {
+            match path {
+                $(concat!("nets/", $file) => Some(include_bytes!(concat!("../../../nets/", $file)).as_slice()),)*
+                _ => None,
+            }
+        };
+    }
+    nets!(
+        "champion.safetensors",
+        "policy-champion.safetensors",
+        "fra-v9-s43.safetensors",
+        "fra-v9-s97.safetensors",
+        "fra-v9-s151.safetensors",
+        "fra-v9-s199.safetensors",
+    )
+}
+
+#[cfg(not(feature = "built-in-nets"))]
+fn built_in(_path: &str) -> Option<&'static [u8]> {
+    None
+}
+
+/// Whether [`load_slot`] would find every net of `path`, which may be a list.
+pub fn net_exists(path: &str) -> bool {
+    path.split(',')
+        .filter(|p| !p.is_empty() && !p.starts_with("kappa="))
+        .all(|p| built_in(p).is_some() || std::path::Path::new(p).exists())
 }
 
 /// Read a safetensors weights file into a slot, checking it against the
@@ -203,11 +241,16 @@ impl NetEvaluator for Ensemble {
     fn eval_opp_hand(&self, s: EncodedState) -> Option<Vec<f32>> {
         self.0[0].eval_opp_hand(s)
     }
+    fn has_opp(&self) -> bool {
+        self.0[0].has_opp()
+    }
 }
 
 fn load_play_net(path: &std::path::Path) -> Result<PlayNet, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut net = PlayNet::load(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut net = match path.to_str().and_then(built_in) {
+        Some(bytes) => PlayNet::load(bytes),
+        None => PlayNet::load(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?),
+    }.map_err(|e| format!("{}: {e}", path.display()))?;
     // A net trained against a shorter, post-freeze vocabulary is loadable:
     // card names own a frozen embedding index (`server::vocab_snapshot`),
     // so the table only grows at the end and a card this net never saw
@@ -535,7 +578,13 @@ fn forced_lethal(state: &GameState, a: usize) -> bool {
     }
     let declared = !state.attacking().is_empty();
     let hitters: Vec<&crate::card::CardInstance> = if declared {
-        state.attacking().iter().filter_map(|x| state.battlefield.find_by_id(x.attacker)).collect()
+        // One aimed at a planeswalker or battle leaves the player's life alone.
+        state
+            .attacking()
+            .iter()
+            .filter(|x| x.target == crate::game::types::AttackTarget::Player(d))
+            .filter_map(|x| state.battlefield.find_by_id(x.attacker))
+            .collect()
     } else if state.step <= TurnStep::DeclareAttackers {
         state
             .battlefield
@@ -613,9 +662,13 @@ mod tests {
     /// A minimal valid net whose output depends only on the bias, so the
     /// probability is predictable without arithmetic.
     fn constant_net(logit: f32) -> PlayNet {
+        constant_net_with(logit, Vec::new())
+    }
+
+    fn constant_net_with(logit: f32, heads: Vec<(&str, Vec<usize>, Vec<f32>)>) -> PlayNet {
         let h = 1usize;
         let trunk_in = NUM_GROUPS * 2 * h + GLOBAL_FEATS;
-        let bytes = to_safetensors(&[
+        let mut tensors = vec![
             ("emb.weight", vec![vocab().size(), 1], vec![0.0; vocab().size()]),
             ("obj.weight", vec![1, 1 + OBJ_FEATS], vec![0.0; 1 + OBJ_FEATS]),
             ("obj.bias", vec![1], vec![0.0]),
@@ -625,8 +678,9 @@ mod tests {
             ("trunk2.bias", vec![1], vec![0.0]),
             ("head_win.weight", vec![1, 1], vec![0.0]),
             ("head_win.bias", vec![1], vec![logit]),
-        ]);
-        PlayNet::load(&bytes).expect("constant net loads")
+        ];
+        tensors.extend(heads);
+        PlayNet::load(&to_safetensors(&tensors)).expect("constant net loads")
     }
 
     /// An ensemble's value is the mean of its members' probabilities
@@ -640,6 +694,37 @@ mod tests {
         let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 1.0);
         let p = e.eval(EncodedState::default());
         assert!((p - 0.5).abs() < 1e-5, "{p}");
+    }
+
+    /// An ensemble has the belief head its first net has.
+    #[test]
+    fn an_ensemble_reports_its_opponent_head() {
+        let n = vocab().size();
+        let net = constant_net_with(
+            0.0,
+            vec![("head_opp.weight", vec![n, 1], vec![0.0; n]), ("head_opp.bias", vec![n], vec![0.0; n])],
+        );
+        assert!(Ensemble(vec![net], 0.0).has_opp());
+        assert!(!Ensemble(vec![constant_net(0.0)], 0.0).has_opp());
+    }
+
+    /// Lethal power aimed at a planeswalker takes no player's life.
+    #[test]
+    fn attackers_at_a_planeswalker_are_no_certain_win() {
+        use crate::game::{Attack, AttackTarget, GameAction, TurnStep};
+        let mut g = crate::game::two_player_game();
+        g.players[1].life = 2;
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let walker = g.add_card_to_battlefield(1, crate::catalog::jace_beleren());
+        g.battlefield_find_mut(walker).unwrap().add_counters(crate::card::CounterType::Loyalty, 3);
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        for (target, certain) in [(AttackTarget::Player(1), true), (AttackTarget::Planeswalker(walker), false)] {
+            let mut g = g.clone();
+            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target }])).expect("attack");
+            assert_eq!(forced_lethal(&g, 0), certain, "{target:?}");
+        }
     }
 
     /// The meter in a decking race (a client game, 2026-12-08: the viewer

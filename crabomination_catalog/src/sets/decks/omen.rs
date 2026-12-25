@@ -95,7 +95,7 @@ pub fn bloomvine_regent() -> CardDefinition {
             name: "Claim Territory",
             cost: cost(&[generic(2), g()]),
             card_types: vec![CardType::Sorcery],
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
                 Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: basic_forest.clone(),
@@ -111,7 +111,7 @@ pub fn bloomvine_regent() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                     count: Value::Const(1),
                 },
-            ]),
+            ])),
         })),
         ..Default::default()
     }
@@ -527,16 +527,15 @@ pub fn stonehide_ancient() -> CardDefinition {
             name: "Warning Tremor",
             cost: cost(&[generic(2), r()]),
             card_types: vec![CardType::Sorcery],
-            // "The next Dragon spell you cast costs {2} less" is approximated as
-            // a turn-scoped discount on Dragon spells.
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: crate::effect::shortcut::target_any(),
                     amount: Value::Const(2),
                 },
-                Effect::SpellsCostLessThisTurn {
+                Effect::NextSpellCosts {
+                    who: PlayerRef::You,
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Dragon),
-                    amount: 2,
+                    less: Value::Const(2),
                 },
             ]),
         })),

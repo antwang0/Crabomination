@@ -5,7 +5,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, Predicate, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
 use crate::effect::{
-    Duration, Effect, PlayerRef, Selector, Value, ZoneDest,
+    Duration, Effect, PlayerRef, Selector, Value,
     shortcut::{target_any, target_filtered},
 };
 use crate::game::types::TurnStep;
@@ -169,10 +169,18 @@ pub fn war_elephant() -> CardDefinition {
 /// Camel — {W} 0/1 bander that shrugs off Desert pings while attacking.
 pub fn camel() -> CardDefinition {
     CardDefinition {
-        keywords: vec![
-            Keyword::Banding,
-            Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
-        ],
+        keywords: vec![Keyword::Banding],
+        // "As long as this creature is attacking" (the creatures banded with it aren't covered).
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "While attacking, prevent all damage Deserts would deal to this creature.",
+            effect: crate::effect::StaticEffect::SelfHasKeywordWhilePredicate {
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
+                condition: crate::effect::Predicate::EntityMatches {
+                    what: crate::effect::Selector::This,
+                    filter: R::IsAttacking,
+                },
+            },
+        }],
         ..creature("Camel", cost(&[w()]), vec![CreatureType::Camel], 0, 1)
     }
 }
@@ -341,14 +349,12 @@ pub fn sindbad() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
+                // A replaced draw drew nothing to reveal.
                 Effect::If {
-                    cond: Predicate::Not(Box::new(Predicate::EntityMatches {
-                        what: Selector::LastCardYouDrew,
-                        filter: R::Land,
-                    })),
-                    then: Box::new(Effect::Move {
-                        what: Selector::LastCardYouDrew,
-                        to: ZoneDest::Graveyard,
+                    cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                    then: Box::new(Effect::RevealDrawnCardThenIf {
+                        filter: R::Nonland,
+                        then: Box::new(Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false }),
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -772,7 +778,8 @@ pub fn old_man_of_the_sea() -> CardDefinition {
         keywords: vec![Keyword::MayChooseNotToUntap],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::GainControlWhileSourceTapped {
+            effect: Effect::GainControlWhileSourceTappedAndMatches {
+                filter: R::PowerAtMostSourcePower,
                 what: target_filtered(R::Creature.and(R::PowerAtMostSourcePower)),
             },
             ..Default::default()
@@ -953,7 +960,7 @@ pub fn jandors_ring() -> CardDefinition {
             tap_cost: true,
             condition: Some(Predicate::SelectorExists(Selector::LastCardYouDrew)),
             effect: Effect::Seq(vec![
-                Effect::Move { what: Selector::LastCardYouDrew, to: ZoneDest::Graveyard },
+                Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false },
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
             ]),
             ..Default::default()
@@ -970,7 +977,9 @@ pub fn ring_of_maruf() -> CardDefinition {
             mana_cost: cost(&[generic(5)]),
             tap_cost: true,
             exile_self_cost: true,
-            effect: Effect::WishToHand { filter: R::Any },
+            effect: Effect::ReplaceYourNextDrawThisTurn {
+                body: Box::new(Effect::WishToHand { filter: R::Any }),
+            },
             ..Default::default()
         }],
     )
@@ -1175,6 +1184,15 @@ pub fn guardian_beast() -> CardDefinition {
                 },
                 all_players: false,
             },
+        },
+        crate::card::StaticAbility {
+            description: "While untapped, other players can't gain control of your noncreature artifacts.",
+            effect: crate::effect::StaticEffect::WhileCondition {
+                condition: Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
+                inner: Box::new(crate::effect::StaticEffect::OthersCantGainControlOfYour {
+                    filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),
+                }),
+            },
         }],
         ..creature("Guardian Beast", cost(&[generic(3), b()]), vec![CreatureType::Beast], 2, 4)
     }
@@ -1212,7 +1230,7 @@ pub fn nafs_asp() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
             effect: Effect::DelayUntilWithCapture {
                 kind: crate::effect::DelayedTriggerKind::TargetsNextDrawStep,
-                capture: Selector::Player(PlayerRef::DefendingPlayer),
+                capture: Selector::Player(PlayerRef::TriggerEventPlayer),
                 body: Box::new(Effect::MayPayBy {
                     who: PlayerRef::Target(0),
                     description: "Pay {1} to shake off the asp's venom?".into(),

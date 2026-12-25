@@ -838,19 +838,20 @@ pub fn repercussion() -> CardDefinition {
 /// Lurking Jackals — {B}. Wakes up as a 3/2 once an opponent is low.
 pub fn lurking_jackals() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LifeLost, EventScope::OpponentControl).with_filter(
-                Predicate::PlayerLifeAtMost { who: PlayerRef::Triggerer, life: 10 },
-            ),
-            effect: Effect::BecomeCreature {
+        // CR 603.8 — a state trigger: it wakes for an opponent already that low.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::All(vec![
+                Predicate::PlayerLifeAtMost { who: PlayerRef::EachOpponent, life: 10 },
+                Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
+            ]),
+            effect: Effect::BecomeCreatureLosingTypes {
                 what: Selector::This,
                 power: Value::Const(3),
                 toughness: Value::Const(2),
                 creature_types: vec![CreatureType::Jackal],
                 keywords: vec![],
-                duration: Duration::Permanent,
             },
-        }],
+        }),
         ..enchantment("Lurking Jackals", cost(&[b()]))
     }
 }
@@ -967,6 +968,7 @@ pub fn chime_of_night() -> CardDefinition {
 pub fn dying_wail() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_dies(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
@@ -1095,7 +1097,7 @@ pub fn disappear() -> CardDefinition {
                     what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                 },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) },
+                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ]),
             ..Default::default()
         }],
@@ -1240,13 +1242,14 @@ pub fn landslide() -> CardDefinition {
     }
 }
 
-/// Encroach — {B}. Strip a nonbasic land out of a hand.
+/// Encroach — {B}. You strip one nonbasic land out of a hand.
 pub fn encroach() -> CardDefinition {
     sorcery(
         "Encroach",
         cost(&[b()]),
-        Effect::RevealHandDiscardAllMatching {
-            who: PlayerRef::Target(0),
+        Effect::DiscardChosen {
+            from: target_filtered(R::Player),
+            count: Value::ONE,
             filter: R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand))),
         },
     )
@@ -2003,12 +2006,13 @@ pub fn pattern_of_rebirth() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: them(),
                 description: "Search for a creature card".into(),
                 body: Box::new(Effect::Search {
-                    who: them(),
+                    who: PlayerRef::You,
                     filter: R::Creature,
-                    to: ZoneDest::Battlefield { controller: them(), tapped: false },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
             },
         }],

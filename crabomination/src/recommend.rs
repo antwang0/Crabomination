@@ -1450,6 +1450,8 @@ pub struct SimCost {
     pub no_legal_move: u64,
     /// Games that ended by the rules with no winner (CR 104.4 draw).
     pub draws: u64,
+    /// Games won by seat 0, the one that takes the first turn.
+    pub first_wins: u64,
 }
 
 impl SimCost {
@@ -1457,6 +1459,7 @@ impl SimCost {
         self.games += 1;
         self.decisions += o.actions as u64;
         self.turns += o.turns as u64;
+        self.first_wins += u64::from(o.winner == Some(0));
         self.count_stop(o.stop, o.winner.is_none());
     }
 
@@ -1483,6 +1486,7 @@ impl std::ops::AddAssign for SimCost {
         self.board_capped += r.board_capped;
         self.no_legal_move += r.no_legal_move;
         self.draws += r.draws;
+        self.first_wins += r.first_wins;
     }
 }
 
@@ -3097,10 +3101,22 @@ pub(crate) fn cap_diagnosis(g: &GameState, actions: usize) -> String {
     let mut s = String::new();
     let _ = write!(
         s,
-        "cap: {actions} actions, turn {}, stack {}",
+        "cap: {actions} actions, turn {} {:?}, priority p{}, stack {}",
         g.turn_number,
+        g.step,
+        g.priority.player_with_priority,
         g.stack.len()
     );
+    // A stuck game: what is asked, and what becomes of the bot's answer.
+    if let Some(p) = &g.pending_decision {
+        let seat = p.acting_player();
+        let w = crate::server::bot::EvalWeights::default();
+        let answer = crate::server::bot::decide_pending_policy(g, seat, &w, &p.decision, true);
+        let took = g.clone().submit_decision(answer.clone()).err();
+        let mut asked = format!("{:?}", p.decision);
+        asked.truncate(asked.floor_char_boundary(400));
+        let _ = write!(s, "\n  asks p{seat}: {asked}\n  answer {answer:?}: {took:?}");
+    }
     // ⚠ The one known shape, named so it isn't re-diagnosed: a seat near
     // `i32::MAX` life (Beacon of Immortality doubling; `cube` 1018, 1069,
     // 1076, via `CRAB_LIFE_WATCH`) can't be killed, so the cap is the

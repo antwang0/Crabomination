@@ -75,7 +75,7 @@ impl GameState {
         if less > 0 {
             cost.reduce_generic(less);
         }
-        super::actions::apply_colored_cost_statics(self, p, probe, cost);
+        super::actions::apply_colored_cost_statics(self, p, probe, target, cost);
     }
 }
 
@@ -117,18 +117,17 @@ impl GameState {
     /// [`life_payable`] for a cost of a spell or activated ability `p` casts or
     /// activates: also barred by CR 119.4b (Angel of Jubilation) and CR 119.8
     /// ("can't lose life" — Platinum Emperion). Paying 0 is always legal.
-    pub(crate) fn cost_life_payable(&self, p: usize, life: i32, amount: u32) -> bool {
-        self.cost_life_payable_for(p, life, amount, false)
+    pub(crate) fn cost_life_payable(&self, p: usize, amount: u32) -> bool {
+        self.cost_life_payable_for(p, amount, false)
     }
 
     /// [`Self::cost_life_payable`] knowing whether the cost is a mana
     /// ability's, which Karn's Sylex exempts.
-    pub(crate) fn cost_life_payable_for(&self, p: usize, life: i32, amount: u32, mana_ability: bool) -> bool {
+    pub(crate) fn cost_life_payable_for(&self, p: usize, amount: u32, mana_ability: bool) -> bool {
         amount == 0
-            || (life_payable(life, amount)
+            || (self.can_pay_life(p, amount)
                 && !self.cost_payments_restricted()
-                && (mana_ability || !self.nonmana_life_costs_banned())
-                && !self.player_cannot_lose_life_now(p))
+                && (mana_ability || !self.nonmana_life_costs_banned()))
     }
 
     /// Karn's Sylex on the battlefield: no life payments for spells or
@@ -154,10 +153,9 @@ impl GameState {
         amount: u32,
     ) -> bool {
         if kind.not_a_cast_or_activation {
-            return amount == 0
-                || (life_payable(self.effective_life(p), amount) && !self.player_cannot_lose_life_now(p));
+            return self.can_pay_life(p, amount);
         }
-        self.cost_life_payable(p, self.effective_life(p), amount)
+        self.cost_life_payable(p, amount)
     }
 
     /// May `c` be sacrificed to pay a cost (CR 701.21)? Not when it can't be
@@ -199,6 +197,16 @@ impl GameState {
 }
 
 impl GameState {
+    /// CR 611.2b — a creature spell was cast: `UntilCreatureSpellCast` ends.
+    pub(crate) fn end_effects_until_creature_spell(&mut self) {
+        let over = |e: &crate::game::layers::ContinuousEffect| {
+            e.duration == crate::game::layers::EffectDuration::UntilCreatureSpellCast
+        };
+        if self.continuous_effects.iter().any(over) {
+            self.continuous_effects.retain(|e| !over(e));
+        }
+    }
+
     /// CR 611.2b — `source` was cast from exile: each `Duration::UntilSourceCast`
     /// grant it made ends (Emrakul, the Exigent Doom's "until this card is cast
     /// from exile"). `finalize_cast` asks only for a cast from exile.
@@ -207,11 +215,30 @@ impl GameState {
             std::mem::take(&mut self.grants_until_cast).into_iter().partition(|(_, s, _)| *s == source);
         self.grants_until_cast = kept;
         for (perm, _, ability) in ended {
-            if let Some(c) = self.battlefield_find_mut(perm)
-                && let Some(i) = c.granted_activated_abilities.iter().position(|a| *a == ability)
-            {
-                c.granted_activated_abilities.remove(i);
-            }
+            self.drop_activated_grant(perm, &ability);
+        }
+    }
+
+    /// CR 611.2b — `seat`'s turn begins: its "until your next turn" ability
+    /// grants end.
+    pub(crate) fn end_grants_until_turn_of(&mut self, seat: usize) {
+        if !self.grants_until_next_turn.iter().any(|(_, s, _)| *s == seat) {
+            return;
+        }
+        let (ended, kept): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.grants_until_next_turn).into_iter().partition(|(_, s, _)| *s == seat);
+        self.grants_until_next_turn = kept;
+        for (perm, _, ability) in ended {
+            self.drop_activated_grant(perm, &ability);
+        }
+    }
+
+    /// Take one granted copy of `ability` off `perm`.
+    fn drop_activated_grant(&mut self, perm: crate::card::CardId, ability: &crate::effect::ActivatedAbility) {
+        if let Some(c) = self.battlefield_find_mut(perm)
+            && let Some(i) = c.granted_activated_abilities.iter().position(|a| a == ability)
+        {
+            c.granted_activated_abilities.remove(i);
         }
     }
 }

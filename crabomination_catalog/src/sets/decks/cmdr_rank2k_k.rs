@@ -193,6 +193,7 @@ pub fn icingdeath_frost_tyrant() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         equipped_bonus: Some(EquipBonus {
             power: 2,
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::Tap {
                 what: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
             })],

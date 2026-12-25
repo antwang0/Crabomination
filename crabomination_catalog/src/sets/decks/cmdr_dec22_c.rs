@@ -10,7 +10,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
 };
 use crate::effect::shortcut::{
-    blitz, blocks, enrage, etb, intervening_if, on_attack, on_dies, target_any, target_filtered,
+    blitz, blocks, enrage, etb, on_attack, on_dies, target_any, target_filtered,
 };
 use crate::effect::{Duration, Effect, LookPick, ManaPayload, PlayerRef, Predicate, StaticEffect, Value, ZoneDest};
 use crate::game::types::TurnStep;
@@ -236,7 +236,7 @@ fn may_rummage() -> Effect {
 fn ferocious_attack(n: i32) -> TriggeredAbility {
     let mut t = on_attack(pump(Selector::This, Value::Const(n), n));
     t.event = t.event.with_filter(Predicate::FerociousActive { who: PlayerRef::You });
-    intervening_if(t)
+    crate::effect::shortcut::recheck_filter(t)
 }
 
 fn next_upkeep_draw() -> Effect {

@@ -506,20 +506,15 @@ pub fn heartseeker() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,
+            // The equipped creature's own ability (its color, its haste).
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                unattach_cost: true,
+                effect: Effect::Destroy { what: target_filtered(R::Creature) },
+                ..Default::default()
+            }],
             ..Default::default()
         }),
-        activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::IsHostOfSource),
-            effect: Effect::Seq(vec![
-                Effect::Destroy {
-                    what: target_filtered(R::Creature),
-                },
-                Effect::Unattach {
-                    what: Selector::This,
-                },
-            ]),
-            ..Default::default()
-        }],
         ..equipment("Heartseeker", cost(&[generic(4)]), cost(&[generic(5)]))
     }
 }
@@ -565,10 +560,9 @@ pub fn gemini_engine() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::CreateTokenAttacking {
+        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::Seq(vec![Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::ONE,
-            cleanup: crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
             definition: std::sync::Arc::new(TokenDefinition {
                 name: "Twin".into(),
                 card_types: vec![CardType::Artifact, CardType::Creature],
@@ -584,8 +578,7 @@ pub fn gemini_engine() -> CardDefinition {
                 )),
                 ..Default::default()
             }),
-            defender: None,
-        }]))],
+        }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat }])]))],
         ..artifact("Gemini Engine", cost(&[generic(6)]))
     }
 }
@@ -637,7 +630,10 @@ pub fn murderous_spoils() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::GainControl {
-                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
                 to: None,
                 duration: Duration::Permanent,
             },
@@ -682,11 +678,8 @@ pub fn tears_of_rage() -> CardDefinition {
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::SacrificeAllMatching {
-                        who: Selector::You,
-                        filter: R::Creature.and(R::AttackedThisTurn),
-                    }),
+                Effect::SacrificeAtNextEndStep {
+                    what: Selector::EachPermanent(R::IsAttacking.and(R::ControlledByYou)),
                 },
             ]),
         )
@@ -785,9 +778,10 @@ pub fn pulse_of_the_forge() -> CardDefinition {
                 to: target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::Const(4),
             },
-            pulse_rebuy(Predicate::PlayerHasLessLifeThanOpponent {
-                who: PlayerRef::You,
-            }),
+            pulse_rebuy(Predicate::Not(Box::new(Predicate::ValueAtMost(
+                Value::LifeOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                Value::LifeOf(PlayerRef::You),
+            )))),
         ]),
     )
 }

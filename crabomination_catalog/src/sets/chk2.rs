@@ -891,10 +891,11 @@ pub fn ragged_veins() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::TriggerEventAmount,
                 },
             }],
@@ -955,26 +956,12 @@ pub fn hankyu() -> CardDefinition {
                 },
                 ActivatedAbility {
                     tap_cost: true,
-                    // The removal is modeled as the first half of the
-                    // resolution, so the damage still reads the counters
-                    // removed this way.
-                    effect: Effect::Seq(vec![
-                        Effect::DealDamage {
-                            to: Selector::Target(0),
-                            amount: Value::CountersOn {
-                                what: std::sync::Arc::new(Selector::AttachmentGranting),
-                                kind: CounterType::Aim,
-                            },
-                        },
-                        Effect::RemoveCounter {
-                            what: Selector::AttachmentGranting,
-                            kind: CounterType::Aim,
-                            amount: Value::CountersOn {
-                                what: std::sync::Arc::new(Selector::AttachmentGranting),
-                                kind: CounterType::Aim,
-                            },
-                        },
-                    ]),
+                    remove_all_counters_cost: Some(CounterType::Aim),
+                    counters_from_attachment: true,
+                    effect: Effect::DealDamage {
+                        to: target_filtered(R::any_target()),
+                        amount: Value::CountersRemovedAsCost,
+                    },
                     ..Default::default()
                 },
             ],
@@ -1798,7 +1785,7 @@ pub fn kusari_gama() -> CardDefinition {
                 // "deals damage to a BLOCKING creature" — not the attacker
                 // it blocks (slot 0 is the damaged creature).
                 event: EventSpec::new(
-                    EventKind::DealsCombatDamageToCreature,
+                    EventKind::DealsDamageToCreature,
                     EventScope::SelfSource,
                 )
                 .with_filter(Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsBlocking }),

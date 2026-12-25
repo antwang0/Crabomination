@@ -187,7 +187,7 @@ pub fn case_of_the_gorgons_kiss() -> CardDefinition {
         case: Some(Box::new(crate::card::CaseData {
             to_solve: Predicate::CreatureCardsToGraveyardThisTurnAtLeast(3),
             solved_static: vec![
-                always(StaticEffect::SelfIsCreatureIf {
+                always(StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                     condition: Predicate::True,
                     creature_types: vec![CreatureType::Gorgon],
                 }),
@@ -305,7 +305,7 @@ pub fn push_pull() -> CardDefinition {
                     Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 2,
-                        filter: R::Creature.and(R::InGraveyard),
+                        filter: R::Creature.and(R::InGraveyard).and(R::SameGraveyardAsTargetSlot(0)),
                         effect: Box::new(Effect::Move {
                             what: target_n(0),
                             to: ZoneDest::Battlefield {
@@ -556,7 +556,7 @@ pub fn illicit_masquerade() -> CardDefinition {
                     Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 1,
-                        filter: R::Creature.and(R::InYourGraveyard),
+                        filter: R::Creature.and(R::InYourGraveyard).and(R::OtherThanTriggerSubject),
                         effect: Box::new(Effect::Move {
                             what: target_n(0),
                             to: ZoneDest::Battlefield {
@@ -629,9 +629,9 @@ pub fn connecting_the_dots() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::YourControl),
-            effect: Effect::ExileWithSource {
+            effect: Effect::ExileFaceDown { body: Box::new(Effect::ExileWithSource {
                 what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-            },
+            }) },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
@@ -662,20 +662,23 @@ pub fn lazav_wearer_of_faces() -> CardDefinition {
                 event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::HasName("Clue".into()),
+                        filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Clue),
                     }),
                 effect: Effect::MayDo {
                     description: "Become a copy of a creature card exiled with Lazav".into(),
                     // "… until end of turn" — Lazav reverts at cleanup.
-                    body: Box::new(Effect::BecomeCopyOfFor {
-                        what: Selector::This,
-                        source: Selector::MatchingAmong {
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::MatchingAmong {
                             inner: std::sync::Arc::new(Selector::CardExiledWithSource),
                             filter: R::Creature,
                         },
+                        PlayerRef::You,
+                        Effect::BecomeCopyOfFor {
+                        what: Selector::This,
+                        source: crate::effect::shortcut::chosen_one(),
                         duration: crate::effect::Duration::EndOfTurn,
                         non_legendary: false,
-                    }),
+                    })),
                 },
             },
         ],
@@ -870,6 +873,7 @@ pub fn tenth_district_hero() -> CardDefinition {
                             toughness: Value::Const(5),
                             duration: Duration::Permanent,
                         },
+                        Effect::BecomeLegendary { what: Selector::This, duration: Duration::Permanent },
                         Effect::AddCounter {
                             what: Selector::This,
                             kind: CounterType::Level,
@@ -903,11 +907,7 @@ pub fn tenth_district_hero() -> CardDefinition {
 /// total mana value, then destroy one each of artifact, creature, enchantment,
 /// and planeswalker.
 pub fn urgent_necropsy() -> CardDefinition {
-    // One `ApplyToTargets` per mode rebound the target list to a single
-    // element, so `Target(1..3)` resolved to nothing and only the artifact
-    // mode ever fired. `OptionalTargets` declares four declinable slots
-    // instead and each `Destroy` reads its own; `min: 0` approximates
-    // "choose one or more" (the engine has no at-least-one modal target rule).
+    // Four "up to one target" slots, each `Destroy` reading its own.
     let slot = |n: u8, f: R| Effect::Destroy {
         what: Selector::TargetFiltered { slot: n, filter: f },
     };
@@ -1011,7 +1011,7 @@ pub fn hedge_whisperer() -> CardDefinition {
             tap_cost: true,
             collect_evidence_cost: Some(4),
             sorcery_speed: true,
-            effect: Effect::BecomeCreature {
+            effect: Effect::Seq(vec![Effect::BecomeCreature {
                 what: target_filtered(R::Land.and(R::ControlledByYou)),
                 power: Value::Const(5),
                 toughness: Value::Const(5),
@@ -1019,6 +1019,12 @@ pub fn hedge_whisperer() -> CardDefinition {
                 keywords: vec![Keyword::Haste],
                 duration: Duration::WhileSourceTapped,
             },
+            Effect::BecomeColor {
+                what: Selector::Target(0),
+                colors: vec![crate::mana::Color::Green],
+                duration: Duration::WhileSourceTapped,
+                additive: false,
+            }]),
             ..Default::default()
         }],
         ..creature(
@@ -1074,11 +1080,11 @@ pub fn kylox_visionary_inventor() -> CardDefinition {
             Effect::ExileTopOfLibrary {
                 who: Selector::You,
                 amount: Value::SacrificedTotalPower,
-                link_to_source: true,
+                link_to_source: false,
                 face_down: false,
             },
             Effect::CastAnyOrderWithoutPaying {
-                what: Selector::CardExiledWithSource,
+                what: Selector::ExiledThisResolution { filter: R::Any },
                 source_zone: crate::card::Zone::Exile,
                 filter: Some(
                     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
@@ -1121,14 +1127,25 @@ pub fn kyloxs_voltstrider() -> CardDefinition {
             },
             ..Default::default()
         }],
-        triggered_abilities: vec![on_attack(Effect::CastAnyOrderWithoutPaying {
-            what: Selector::CardExiledWithSource,
-            source_zone: crate::card::Zone::Exile,
-            filter: Some(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
-            cap: Some(Value::ONE),
-            total_mana_value: None,
-            exile_after: false,
-        })],
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::choose_one_then(
+            Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+            },
+            PlayerRef::You,
+            Effect::Seq(vec![
+                Effect::BottomInsteadAfterGrantedCast { what: crate::effect::shortcut::chosen_one() },
+                // Its own cost is paid: the printed line has no "without paying".
+                Effect::CastWithoutPayingImmediate {
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: crate::card::Zone::Exile,
+                    exile_after: false,
+                    copy: false,
+                    reduce_generic: 0,
+                    pay_own_cost: true,
+                },
+            ]),
+        ))],
         ..Default::default()
     }
 }
@@ -1401,7 +1418,7 @@ pub fn conspiracy_unraveler() -> CardDefinition {
 /// your tokens in their image (with flying), and her minus exiles a creature
 /// from every player.
 pub fn kaya_spirits_justice() -> CardDefinition {
-    let mine_token = R::Creature.and(R::IsToken).and(R::ControlledByYou);
+    let mine_token = R::IsToken.and(R::ControlledByYou);
     CardDefinition {
         name: "Kaya, Spirits' Justice",
         cost: cost(&[generic(2), w(), b()]),
@@ -1456,7 +1473,15 @@ pub fn kaya_spirits_justice() -> CardDefinition {
                 loyalty_cost: 2,
                 effect: Effect::Seq(vec![
                     Effect::Surveil { who: PlayerRef::You, amount: Value::Const(2) },
-                    Effect::Exile { what: target_filtered(R::InGraveyard) },
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::EachPlayer,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Any,
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                    ),
                 ]),
                 ..Default::default()
             },

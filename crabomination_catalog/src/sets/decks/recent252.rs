@@ -22,7 +22,7 @@ pub fn treacherous_greed() -> CardDefinition {
         cost: cost(&[generic(1), w(), b()]),
         card_types: vec![CardType::Instant],
         additional_cast_cost: vec![AdditionalCastCost::SacrificePermanent {
-            filter: R::Creature.and(R::DealtDamageThisTurn),
+            filter: R::Creature.and(R::DealtDamageThisTurnAsSource),
             count: 1,
         }],
         effect: Effect::Seq(vec![
@@ -630,7 +630,7 @@ pub fn outrageous_robbery() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::TargetPlayerThen {
             filter: crate::card::SelectionRequirement::OpponentPlayer,
-            then: Box::new(Effect::ExileTopAndGrantMayPlay {
+            then: Box::new(Effect::ExileFaceDown { body: Box::new(Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::Target(0),
                 count: Value::XFromCost,
                 duration: MayPlayDuration::WhileExiled,
@@ -638,7 +638,7 @@ pub fn outrageous_robbery() -> CardDefinition {
                 max_mana_value: None,
                 pay_own_cost: false,
                 uncast_penalty: None,
-            }),
+            }) }),
         },
         ..Default::default()
     }

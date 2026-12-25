@@ -695,7 +695,7 @@ pub fn urzas_miter() -> CardDefinition {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Artifact,
+                    filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::SacrificedThisTurn))),
                 }),
             effect: Effect::MayPay {
                 description: "Pay {3} to draw a card?".into(),
@@ -1275,9 +1275,14 @@ pub fn primal_clay() -> CardDefinition {
     use crate::card::EntersChoiceMode;
     CardDefinition {
         enters_as_choice: Some(vec![
-            EntersChoiceMode { power: 3, toughness: 3, keywords: vec![] },
-            EntersChoiceMode { power: 2, toughness: 2, keywords: vec![Keyword::Flying] },
-            EntersChoiceMode { power: 1, toughness: 6, keywords: vec![Keyword::Defender] },
+            EntersChoiceMode { power: 3, toughness: 3, keywords: vec![], creature_types: vec![] },
+            EntersChoiceMode { power: 2, toughness: 2, keywords: vec![Keyword::Flying], creature_types: vec![] },
+            EntersChoiceMode {
+                power: 1,
+                toughness: 6,
+                keywords: vec![Keyword::Defender],
+                creature_types: vec![CreatureType::Wall],
+            },
         ]),
         ..artifact_creature(
             "Primal Clay",
@@ -1364,11 +1369,18 @@ pub fn tetravus() -> CardDefinition {
 /// in mana (or watching it hit the graveyard).
 pub fn transmute_artifact() -> CardDefinition {
     CardDefinition {
-        additional_cast_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
-            filter: R::Artifact.and(R::ControlledByYou),
-            count: 1,
-        }],
-        ..sorcery("Transmute Artifact", cost(&[u(), u()]), Effect::TransmuteArtifact)
+        ..sorcery(
+            "Transmute Artifact",
+            cost(&[u(), u()]),
+            Effect::Seq(vec![
+                Effect::SacrificeAndRemember { who: PlayerRef::You, filter: R::Artifact },
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::TransmuteArtifact),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]),
+        )
     }
 }
 

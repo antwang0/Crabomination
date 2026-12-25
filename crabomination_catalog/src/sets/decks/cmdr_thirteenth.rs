@@ -269,7 +269,9 @@ pub fn danny_pink() -> CardDefinition {
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: yours(R::Creature),
                 ability: Box::new(TriggeredAbility {
-                    event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::SelfSource).once_per_turn(),
+                    event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::SelfSource)
+                        .with_filter(Predicate::SubjectsFirstCountersThisTurn)
+                        .once_per_turn(),
                     effect: draw(Value::ONE),
                 }),
             },
@@ -578,7 +580,7 @@ pub fn last_night_together() -> CardDefinition {
                     grant(Keyword::Haste),
                 ])),
             },
-            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+            Effect::AdditionalCombatPhaseOnly { count: Value::ONE },
             Effect::OnlyTargetsCanAttackNextCombat,
         ]),
     )
@@ -1131,7 +1133,10 @@ pub fn the_twelfth_doctor() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(trigger_is(R::SpellNotCastFromHand))
+                    .with_filter(Predicate::All(vec![
+                        trigger_is(R::SpellNotCastFromHand),
+                        Predicate::ValueEquals(Value::SpellsCastNotFromHandThisTurn(PlayerRef::You), Value::ONE),
+                    ]))
                     .once_per_turn(),
                 effect: Effect::Demonstrate,
             },

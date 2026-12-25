@@ -2,7 +2,7 @@
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
-    EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, Predicate,
+    EventKind, EventScope, EventSpec, Keyword, LandType, Predicate,
     MayPlayDuration, SelectionRequirement as R, StateTriggeredAbility, StaticAbility, StaticEffect,
     Subtypes,
     TokenDefinition, TriggeredAbility, Value, WardCost, Zone,
@@ -531,10 +531,21 @@ pub fn pendrell_flux() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![your_upkeep(Effect::SacrificeSourceUnlessPayManaValue)],
-            ..Default::default()
-        }),
+        triggered_abilities: vec![TriggeredAbility {
+            // The creature's own ability: its controller's upkeep, its controller pays.
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::attached_to(Selector::This),
+                    filter: R::ControlledByActivePlayer,
+                },
+            ),
+            effect: Effect::UnlessPlayerPays {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::attached_to(Selector::This))),
+                cost: crate::card::WardCost::ManaCostOfAttached,
+                then: Box::new(Effect::SacrificeSelected { what: Selector::attached_to(Selector::This) }),
+                if_paid: None,
+            },
+        }],
         ..Default::default()
     }
 }
@@ -707,7 +718,7 @@ pub fn time_spiral() -> CardDefinition {
                 up_to: Some(Value::Const(6)),
                 what: Selector::EachPermanent(R::And(
                     std::sync::Arc::new(R::Land),
-                    std::sync::Arc::new(R::And(std::sync::Arc::new(R::ControlledByYou), std::sync::Arc::new(R::Tapped))),
+                    std::sync::Arc::new(R::Tapped),
                 )),
             },
         ]),
@@ -1003,7 +1014,7 @@ pub fn serras_hymn() -> CardDefinition {
             effect: Effect::PreventNextDamageDivided {
                 total: verses(),
                 filter: R::any_target(),
-                max_targets: 4,
+                max_targets: 20,
             },
             ..Default::default()
         }],

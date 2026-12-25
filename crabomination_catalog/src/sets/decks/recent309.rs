@@ -650,10 +650,14 @@ pub fn satoru_the_infiltrator() -> CardDefinition {
             // `EntersBattlefield` fan-out.
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::All(vec![
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: R::Creature.and(R::NotToken),
-                    },
+                    // A token copy of Satoru hears itself.
+                    Predicate::Any(vec![
+                        Predicate::TriggerSourceIsSelf,
+                        Predicate::EntityMatches {
+                            what: Selector::TriggerSource,
+                            filter: R::Creature.and(R::NotToken),
+                        },
+                    ]),
                     Predicate::Not(Box::new(Predicate::TriggerSourceCastWithManaSpent)),
                 ]))
                 .once_per_batch(),
@@ -1231,22 +1235,31 @@ pub fn lazav_familiar_stranger() -> CardDefinition {
                     amount: Value::ONE,
                 },
                 Effect::MayDo {
-                    description: "exile a creature card from a graveyard and copy it".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: target_filtered(
-                                R::Creature.and(R::PermanentCard).and(R::InGraveyard),
-                            ),
-                            to: ZoneDest::Exile,
+                    description: "Exile a card from a graveyard?".into(),
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::EachPlayer,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Any,
                         },
-                        // "Until end of turn" — not a permanent rewrite.
-                        Effect::BecomeCopyOfFor {
-                            what: Selector::This,
-                            source: Selector::LastMoved,
-                            duration: Duration::EndOfTurn,
-                            non_legendary: false,
-                        },
-                    ])),
+                        PlayerRef::You,
+                        Effect::Seq(vec![
+                            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                            Effect::If {
+                                cond: Predicate::EntityMatchesAny { what: Selector::LastMoved, filter: R::Creature },
+                                then: Box::new(Effect::MayDo {
+                                    description: "Become a copy of that card until end of turn?".into(),
+                                    body: Box::new(Effect::BecomeCopyOfFor {
+                                        what: Selector::This,
+                                        source: Selector::LastMoved,
+                                        duration: Duration::EndOfTurn,
+                                        non_legendary: false,
+                                    }),
+                                }),
+                                else_: Box::new(Effect::Noop),
+                            },
+                        ]),
+                    )),
                 },
             ]),
         }],

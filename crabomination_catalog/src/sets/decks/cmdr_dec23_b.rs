@@ -851,7 +851,7 @@ pub fn tornado() -> CardDefinition {
 /// counter on it. Then if it has two or more velocity counters on it, sacrifice it and draw two cards. / Crew 2
 pub fn daredevil_dragster() -> CardDefinition {
     let crash = || {
-        end_of_combat(seq(vec![
+        end_of_combat(when(Predicate::SourceOnBattlefield, seq(vec![
             put(Selector::This, CounterType::Velocity, 1),
             when(
                 Predicate::SourceHasCountersAtLeast {
@@ -860,7 +860,7 @@ pub fn daredevil_dragster() -> CardDefinition {
                 },
                 seq(vec![Effect::SacrificeSource, draw(2)]),
             ),
-        ]))
+        ])))
     };
     CardDefinition {
         keywords: vec![Keyword::Crew(2)],
@@ -1114,13 +1114,11 @@ pub fn ember_gale() -> CardDefinition {
         target_player(
             R::Player,
             seq(vec![
-                grant_eot(
-                    Selector::ControlledBy {
-                        who: PlayerRef::Target(0),
-                        filter: R::Creature,
-                    },
-                    Keyword::CantBlock,
-                ),
+                // Later arrivals too (ruling).
+                Effect::AsPlayer {
+                    who: PlayerRef::Target(0),
+                    body: Box::new(Effect::MatchingCantBlockThisTurn { filter: yours(R::Creature), live: true }),
+                },
                 dmg(
                     Selector::ControlledBy {
                         who: PlayerRef::Target(0),
@@ -1924,8 +1922,8 @@ pub fn deaths_caress() -> CardDefinition {
                 filter: kind(CreatureType::Human),
             },
             then: Box::new(seq(vec![
-                gain_by(Value::ToughnessOf(arc(Selector::Target(0)))),
                 destroy(tgt(R::Creature)),
+                gain_by(Value::ToughnessOf(arc(Selector::Target(0)))),
             ])),
             else_: Box::new(destroy(tgt(R::Creature))),
         },
@@ -2570,13 +2568,11 @@ pub fn arrogant_bloodlord() -> CardDefinition {
                 R::Creature.and(R::PowerAtMost(1)),
                 end_of_combat(destroy(Selector::This)),
             ),
-            blocks(when(
-                Predicate::EntityMatches {
-                    what: Selector::BlockedAttacker,
-                    filter: R::PowerAtMost(1),
-                },
-                end_of_combat(destroy(Selector::This)),
-            )),
+            // The other creature's power is read as blocks are declared (ruling).
+            filtered(
+                blocks(end_of_combat(destroy(Selector::This))),
+                Predicate::EntityMatchesAny { what: Selector::BlockedAttacker, filter: R::PowerAtMost(1) },
+            ),
         ],
         ..creature(
             "Arrogant Bloodlord",
@@ -5503,13 +5499,13 @@ pub fn specters_shriek() -> CardDefinition {
         cost(&[b()]),
         CardType::Sorcery,
         on_target_opponent(seq(vec![
-            Effect::ExileChosenFromHand {
+            Effect::MayPickFromHand { body: Box::new(Effect::ExileChosenFromHand {
                 from: player(PlayerRef::Target(0)),
                 count: n(1),
                 filter: R::Nonland,
                 link_to_source: false,
                 face_down: false,
-            },
+            }) },
             when(
                 Predicate::SelectorExists(Selector::ExiledThisResolution {
                     filter: color(Color::Black).negate(),

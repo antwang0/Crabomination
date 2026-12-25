@@ -103,10 +103,6 @@ pub fn expel_the_unworthy() -> CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2), w()]))],
         // Gain life first (while the target still has a controller), then exile.
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
-                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-            },
             Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::Exile {
@@ -115,6 +111,10 @@ pub fn expel_the_unworthy() -> CardDefinition {
                 else_: Box::new(Effect::Exile {
                     what: target_filtered(R::Creature.and(R::ManaValueAtMost(3))),
                 }),
+            },
+            Effect::GainLife {
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -925,22 +925,20 @@ pub fn charitable_levy() -> CardDefinition {
                         counter: CounterType::Growth,
                         n: 3,
                     },
-                    // Draw + fetch before the sacrifice so the source leaving
-                    // play doesn't cut the rest of the sequence short.
                     then: Box::new(Effect::Seq(vec![
-                        Effect::Draw {
-                            who: Selector::You,
-                            amount: Value::ONE,
-                        },
-                        Effect::Search {
-                            who: PlayerRef::You,
-                            filter: R::HasLandType(LandType::Plains),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: true,
-                            },
-                        },
                         Effect::SacrificeSource,
+                        Effect::If {
+                            cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::Draw { who: Selector::You, amount: Value::ONE },
+                                Effect::Search {
+                                    who: PlayerRef::You,
+                                    filter: R::HasLandType(LandType::Plains),
+                                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                                },
+                            ])),
+                            else_: Box::new(Effect::Noop),
+                        },
                     ])),
                     else_: Box::new(Effect::Noop),
                 },

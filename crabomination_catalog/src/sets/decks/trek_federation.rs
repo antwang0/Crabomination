@@ -11,7 +11,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, StaticAbility, StationBand, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value, WardCost,
 };
-use crate::effect::shortcut::{etb, on_attack, on_dies, station, target_filtered};
+use crate::effect::shortcut::{etb, on_attack, station, target_filtered};
 use crate::effect::{AttackingTokenCleanup, Duration, Effect, LibraryPosition, PlayerRef, StaticEffect, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, generic, r, u, w};
@@ -880,7 +880,14 @@ pub fn u_s_s_enterprise_c_time_tossed() -> CardDefinition {
         body: Box::new(Effect::DiscardHandDrawThatMany { who: Selector::You }),
     };
     CardDefinition {
-        triggered_abilities: vec![etb(wheel()), on_dies(wheel())],
+        triggered_abilities: vec![
+            etb(wheel()),
+            // A Spacecraft below its band is no creature, and dies all the same.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
+                effect: wheel(),
+            },
+        ],
         ..spacecraft(
             "U.S.S. Enterprise-C, Time-Tossed",
             cost(&[generic(5)]),

@@ -318,6 +318,7 @@ impl GameState {
                 }
                 let each = match kind {
                     ExtraManaKind::AnyColors(n) => *n,
+                    ExtraManaKind::FixedBySourceIntensity(_) => self.intensity_of(src.id),
                     ExtraManaKind::Mirror
                     | ExtraManaKind::Fixed(_)
                     | ExtraManaKind::ChosenColor

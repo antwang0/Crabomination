@@ -1,12 +1,10 @@
-//! The phase chart down the left edge (its rows and the progress rail beside
-//! them; the stop settings are `systems::phase_bar`'s) and the banner that
-//! names each new step.
+//! The strip of the turn's steps under the turn line (with the rail under
+//! them that fills as the turn goes on; the stop settings are
+//! `systems::phase_bar`'s) and the banner that names each new step.
 
 use super::*;
 
-/// Canonical phase ordering rendered by the left-edge phase chart.
-/// Kept here (not inline in `setup_game_hud`) so `update_phase_chart`
-/// can reuse the same ordering / label strings.
+/// The turn's steps in order, and what each is called.
 pub(crate) const PHASE_CHART_STEPS: &[(TurnStep, &str)] = &[
     (TurnStep::Untap, "Untap"),
     (TurnStep::Upkeep, "Upkeep"),
@@ -22,8 +20,8 @@ pub(crate) const PHASE_CHART_STEPS: &[(TurnStep, &str)] = &[
     (TurnStep::Cleanup, "Cleanup"),
 ];
 
-/// The step as the turn line names it: the phase chart's label, or its own
-/// name for first-strike damage, which the chart has no row for.
+/// The step as the turn line names it: its label, or its own name for
+/// first-strike damage, which the strip has no place for.
 pub(crate) fn step_name(step: TurnStep) -> &'static str {
     match step {
         TurnStep::FirstStrikeDamage => "First-Strike Damage",
@@ -39,15 +37,80 @@ pub(super) fn step_short_label(step: TurnStep) -> &'static str {
         .unwrap_or("")
 }
 
-/// A phase chart row's segment of the progress rail down the chart's left
-/// edge.
-#[derive(Component)]
-pub struct PhaseRail;
+/// The strip: the steps a player can do something in, by phase, in words
+/// short enough to stand side by side. In untap and cleanup nobody gets to,
+/// and they are over at once.
+const STRIP: [&[(TurnStep, &str)]; 5] = [
+    &[(TurnStep::Upkeep, "Upkeep"), (TurnStep::Draw, "Draw")],
+    &[(TurnStep::PreCombatMain, "Main 1")],
+    &[
+        (TurnStep::BeginCombat, "Begin"),
+        (TurnStep::DeclareAttackers, "Attack"),
+        (TurnStep::DeclareBlockers, "Block"),
+        (TurnStep::CombatDamage, "Damage"),
+        (TurnStep::EndCombat, "End"),
+    ],
+    &[(TurnStep::PostCombatMain, "Main 2")],
+    &[(TurnStep::End, "End")],
+];
+
+/// Lay out the strip. Each step is a button (`phase_bar`), with a mark over
+/// its word for a stop and its piece of the rail under it.
+pub(super) fn spawn_step_strip(p: &mut ChildSpawnerCommands, fonts: &UiFonts) {
+    let bar = |height: f32| Node {
+        height: Val::Px(height),
+        align_self: AlignSelf::Stretch,
+        border_radius: BorderRadius::all(Val::Px(height / 2.0)),
+        ..default()
+    };
+    p.spawn(Node { column_gap: Val::Px(7.0), ..default() }).with_children(|strip| {
+        for phase in STRIP {
+            strip.spawn(Node { column_gap: Val::Px(2.0), ..default() }).with_children(|group| {
+                for &(step, word) in phase {
+                    group
+                        .spawn((
+                            crate::ui_button::Button,
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                align_items: AlignItems::Center,
+                                padding: UiRect::new(Val::Px(4.0), Val::Px(4.0), Val::Px(1.0), Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::NONE),
+                            PhaseStepLabel(step),
+                            crate::systems::hover_tip::HoverTip::new(""),
+                        ))
+                        .with_children(|b| {
+                            b.spawn((bar(2.0), BackgroundColor(Color::NONE), PhaseBar::Stop, Pickable::IGNORE));
+                            b.spawn((
+                                Text::new(word),
+                                TextLayout::no_wrap(),
+                                fonts.tf(12.0),
+                                TextColor(theme::text_muted()),
+                                Pickable::IGNORE,
+                            ));
+                            b.spawn((bar(3.0), BackgroundColor(PHASE_RAIL_AHEAD), PhaseBar::Rail, Pickable::IGNORE));
+                        });
+                }
+            });
+        }
+    });
+}
+
+/// The two bars of a step in the strip.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum PhaseBar {
+    /// Over the word: the game stops here, or is passing until here.
+    Stop,
+    /// Under it: how far the turn has come.
+    Rail,
+}
 
 /// The rail's colour for a step the turn has yet to reach.
 pub(super) const PHASE_RAIL_AHEAD: Color = Color::srgba(1.0, 1.0, 1.0, 0.10);
 
-/// Where a phase chart row's step stands in the turn.
+/// Where a step stands in the turn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum StepProgress {
     Done,
@@ -56,7 +119,7 @@ enum StepProgress {
 }
 
 /// Where `row` stands when the turn is at `current`. First-strike damage
-/// has no row of its own: the turn is at the damage row.
+/// has no place of its own: the turn is at damage.
 fn step_progress(row: TurnStep, current: TurnStep) -> StepProgress {
     let at = |step: TurnStep| {
         let step = if step == TurnStep::FirstStrikeDamage { TurnStep::CombatDamage } else { step };
@@ -69,84 +132,79 @@ fn step_progress(row: TurnStep, current: TurnStep) -> StepProgress {
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn update_phase_chart(
     view: Res<CurrentView>,
     stops: Option<Res<crate::systems::phase_bar::StopConfig>>,
     ff: Option<Res<FastForward>>,
-    mut rows: Query<(&PhaseStepLabel, &Children, &mut BackgroundColor), Without<PhaseRail>>,
-    mut rails: Query<&mut BackgroundColor, With<PhaseRail>>,
-    mut texts: Query<(&mut Text, &mut TextColor)>,
+    mut steps: Query<
+        (&PhaseStepLabel, &Children, &mut BackgroundColor, &mut crate::systems::hover_tip::HoverTip),
+        Without<PhaseBar>,
+    >,
+    mut bars: Query<(&PhaseBar, &mut BackgroundColor)>,
+    mut words: Query<&mut TextColor>,
 ) {
     use crate::systems::phase_bar::StopMode;
     let Some(cv) = &view.0 else { return };
-    let current = cv.step;
-    let my_turn = cv.active_player == cv.your_seat;
+    let my_turn = cv.has_turn(cv.your_seat);
     // Someone watching has no priority to stop with, whatever is configured.
-    let stops = stops.filter(|_| !crate::systems::watching::is_watching(cv));
+    let watching = crate::systems::watching::is_watching(cv);
+    let stops = stops.filter(|_| !watching);
     let pass_target = ff.as_ref().and_then(|f| f.pass_until);
-    // The turn's progress runs down the rail in the colour of the seat whose
+    // The turn's progress runs along the rail in the colour of the seat whose
     // turn it is — the viewer's own on their turn, an opponent's on theirs —
-    // and the current row is lit in it.
+    // and the current step is lit in it.
     let turn_colour = table_awareness::seat_color(cv.active_player);
-    for (label, children, mut bg) in &mut rows {
-        let progress = step_progress(label.0, current);
-        let active = label.0 == current;
-        let mode = stops
-            .as_ref()
-            .map(|s| s.mode(my_turn, label.0))
-            .unwrap_or_default();
-        // Every write in this system is compared first: it runs every frame,
-        // and a rewritten `Text` is re-shaped and re-laid-out even when the
-        // string is the same.
+    for (step, children, mut bg, mut tip) in &mut steps {
+        let progress = step_progress(step.0, cv.step);
+        let mode = stops.as_ref().map(|s| s.mode(my_turn, step.0)).unwrap_or_default();
+        let target = pass_target == Some(step.0);
+        // Every write in this system is compared first: it runs every frame.
         bg.set_if_neq(BackgroundColor(match progress {
-            StepProgress::Current => turn_colour.with_alpha(0.32),
+            StepProgress::Current => turn_colour.with_alpha(0.38),
             _ => Color::NONE,
         }));
+        let says = if watching { step_short_label(step.0).to_string() } else { step_tip(step.0, my_turn, mode, target) };
+        if tip.0 != says {
+            tip.0 = says;
+        }
         for child in children.iter() {
-            if let Ok(mut rail) = rails.get_mut(child) {
-                rail.set_if_neq(BackgroundColor(match progress {
-                    StepProgress::Done => turn_colour.with_alpha(0.55),
-                    StepProgress::Current => turn_colour.lighter(0.15),
-                    StepProgress::Ahead => PHASE_RAIL_AHEAD,
+            if let Ok((bar, mut color)) = bars.get_mut(child) {
+                color.set_if_neq(BackgroundColor(match (bar, progress) {
+                    (PhaseBar::Stop, _) if target => theme::ACCENT_BLUE,
+                    (PhaseBar::Stop, _) if mode == StopMode::Always => theme::ACCENT_ORANGE,
+                    (PhaseBar::Stop, _) => Color::NONE,
+                    (PhaseBar::Rail, StepProgress::Done) => turn_colour.with_alpha(0.55),
+                    (PhaseBar::Rail, StepProgress::Current) => turn_colour.lighter(0.15),
+                    (PhaseBar::Rail, StepProgress::Ahead) => PHASE_RAIL_AHEAD,
                 }));
             }
-        }
-        // Each row has exactly one Text child — rewrite its content + colour.
-        // A configured stop reads as a suffix tag scoped to the kind of turn
-        // currently shown (clicking the row cycles it — see
-        // `phase_bar::handle_phase_chart_clicks`).
-        for child in children.iter() {
-            if let Ok((mut text, mut color)) = texts.get_mut(child) {
-                let marker = if active {
-                    "▶ "
-                } else if pass_target == Some(label.0) {
-                    "⏩ "
-                } else {
-                    "   "
-                };
-                let stop_tag = match mode {
-                    StopMode::Auto => "",
-                    StopMode::Always => "  [stop]",
-                    StopMode::Skip => "  [skip]",
-                };
-                // CR 500.7 — flag a repeated combat/end step (extra combat,
-                // Y'shtola's extra end step) on the active row so the loop reads.
-                let extra_tag = if active && cv.extra_phase { "  ⟳ extra" } else { "" };
-                let line = format!("{marker}{}{extra_tag}{stop_tag}", step_short_label(label.0));
-                if text.0 != line {
-                    text.0 = line;
-                }
-                color.set_if_neq(TextColor(match (active, mode) {
-                    (true, _) => theme::ACCENT_YELLOW,
-                    (false, StopMode::Always) => theme::ACCENT_ORANGE,
-                    (false, StopMode::Skip) => theme::text_muted().with_alpha(0.5),
+            if let Ok(mut color) = words.get_mut(child) {
+                color.set_if_neq(TextColor(match (progress, mode) {
+                    (StepProgress::Current, _) => theme::ACCENT_YELLOW,
+                    (_, StopMode::Always) => theme::ACCENT_ORANGE,
+                    (_, StopMode::Skip) => theme::text_muted().with_alpha(0.35),
                     // Steps the turn has passed recede.
-                    (false, StopMode::Auto) if progress == StepProgress::Done => theme::text_muted().with_alpha(0.6),
-                    (false, StopMode::Auto) => theme::text_muted(),
+                    (StepProgress::Done, _) => theme::text_muted().with_alpha(0.65),
+                    (StepProgress::Ahead, _) => theme::text_secondary(),
                 }));
             }
         }
     }
+}
+
+/// What a step's tip says: its name, whether the game stops there, and what
+/// the clicks do.
+fn step_tip(step: TurnStep, my_turn: bool, mode: crate::systems::phase_bar::StopMode, target: bool) -> String {
+    use crate::systems::phase_bar::StopMode;
+    let whose = if my_turn { "your turns" } else { "opponents' turns" };
+    let (now, click) = match mode {
+        StopMode::Auto => ("stops when you can do something", "always stop"),
+        StopMode::Always => ("always stops", "never stop"),
+        StopMode::Skip => ("never stops", "stop when you can do something"),
+    };
+    let until = if target { "Passing until here; right-click to call it off." } else { "Right-click: pass until here." };
+    format!("{} on {whose}: {now}. Click: {click}. {until}", step_short_label(step))
 }
 
 // ── Phase banner ──────────────────────────────────────────────────────────────
@@ -207,7 +265,7 @@ pub fn trigger_phase_banner(
     }
 
     let banner: Option<(String, Color)> = if cv.turn != prev_turn {
-        Some(if cv.active_player == cv.your_seat {
+        Some(if cv.has_turn(cv.your_seat) {
             ("Your Turn".to_string(), theme::ACCENT_GOLD)
         } else {
             // Red is for an opponent's; to someone watching each turn is just

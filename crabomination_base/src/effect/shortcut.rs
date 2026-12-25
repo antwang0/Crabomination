@@ -530,6 +530,68 @@ pub fn recheck_filter(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
+/// CR 603.4 — [`recheck_filter`] for a filter that also names its event: "Whenever a
+/// land enters, if you control seven …" asks the "if" again on resolution, and
+/// not the conjuncts about the event itself. Idempotent; a filter that is all
+/// event is left alone.
+pub fn recheck_if(mut t: TriggeredAbility) -> TriggeredAbility {
+    const EVENT: [&str; 6] =
+        ["TriggerSource", "TriggerEvent", "AttackedWith", "IsAttackingOpponentPlayer", "SourceFirstAttack", "CastSpell"];
+    let Some(Predicate::All(all)) = &t.event.filter else {
+        return match &t.event.filter {
+            Some(f) if !format!("{f:?}").contains("TriggerSource") => recheck_filter(t),
+            _ => t,
+        };
+    };
+    let mut state: Vec<Predicate> =
+        all.iter().filter(|p| !EVENT.iter().any(|e| format!("{p:?}").contains(e))).cloned().collect();
+    let cond = match state.len() {
+        0 => return t,
+        1 => state.remove(0),
+        _ => Predicate::All(state),
+    };
+    if !matches!(&t.effect, Effect::If { cond: c, .. } if *c == cond) {
+        let body = std::mem::replace(&mut t.effect, Effect::Noop);
+        t.effect = Effect::If { cond, then: Box::new(body), else_: Box::new(Effect::Noop) };
+    }
+    t
+}
+
+/// "Up to one target …" (CR 601.2c): `body` with every target slot omittable, so its
+/// untargeted half still happens over an empty board.
+pub fn up_to_one(body: Effect) -> Effect {
+    Effect::OptionalTargets { min: 0, body: Box::new(body) }
+}
+
+/// "… gains control of this. If they do, `then`": only once another player holds it.
+pub fn if_given_away(then: Effect) -> Effect {
+    Effect::If {
+        cond: Predicate::All(vec![
+            Predicate::SourceOnBattlefield,
+            Predicate::EntityMatches {
+                what: Selector::This,
+                filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::ControlledByYou)),
+            },
+        ]),
+        then: Box::new(then),
+        else_: Box::new(Effect::Noop),
+    }
+}
+
+/// "Search your library for an A card and a B card": the searches in `body` are
+/// one — one tax, one "whenever a player searches", one shuffle (CR 701.23).
+pub fn one_search(body: Effect) -> Effect {
+    Effect::OneSearch { body: Box::new(body) }
+}
+
+/// "Create `n` …": one creation of `n` tokens, not `n` creations of one.
+pub fn create_n(n: i32, make: Effect) -> Effect {
+    match make {
+        Effect::CreateToken { who, definition, .. } => Effect::CreateToken { who, count: Value::Const(n), definition },
+        other => other,
+    }
+}
+
 /// Raid (CR 702.108): "When this enters, if you attacked this turn, `body`."
 /// An ETB trigger gated on `Predicate::PlayerAttackedThisTurn { You }`.
 pub fn raid_etb(body: Effect) -> TriggeredAbility {
@@ -626,17 +688,25 @@ pub fn attacks_while_saddled(effect: Effect) -> TriggeredAbility {
         effect,
     }
 }
-/// CR 702.39 — Provoke: "Whenever this attacks, you may have target
-/// creature defending player controls untap and block it this combat
-/// if able." (The "you may" collapses — the attacker provokes a legal
-/// opponent creature when one exists.)
+/// CR 702.39a — Provoke: "Whenever this creature attacks, you may have target
+/// creature defending player controls untap and block it this turn if able."
+/// The "may" is asked.
+pub fn may_provoke() -> TriggeredAbility {
+    let forced = provoke();
+    TriggeredAbility {
+        effect: Effect::MayDo { description: "Provoke a blocker?".into(), body: Box::new(forced.effect) },
+        ..forced
+    }
+}
+
+/// [`may_provoke`] with the "may" always taken: Crested Craghorn's and
+/// Hunter Sliver's, frozen in the cube pool.
 pub fn provoke() -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
         effect: Effect::Provoke {
             what: target_filtered(
-                SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByDefendingPlayer),
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByDefendingPlayer),
             ),
         },
     }
@@ -805,19 +875,18 @@ pub fn battle_cry(amount: i32) -> TriggeredAbility {
 pub fn training() -> TriggeredAbility {
     use crate::card::CounterType;
     TriggeredAbility {
-        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-        effect: Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
+        // Asked as attackers are declared, not again as it resolves.
+        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
+            Selector::EachPermanent(
                 SelectionRequirement::IsAttacking
                     .and(SelectionRequirement::OtherThanSource)
                     .and(SelectionRequirement::PowerGreaterThanSource),
-            )),
-            then: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            }),
-            else_: Box::new(Effect::Noop),
+            ),
+        )),
+        effect: Effect::AddCounter {
+            what: Selector::This,
+            kind: CounterType::PlusOnePlusOne,
+            amount: Value::Const(1),
         },
     }
 }
@@ -2618,25 +2687,9 @@ pub fn forecast(mana_cost: crate::mana::ManaCost, effect: Effect) -> ActivatedAb
     }
 }
 
-/// Connive N (CR 702.158) — "Draw N cards, then discard N cards. For
-/// each nonland card discarded this way, put a +1/+1 counter on this
-/// creature." Built from `Draw` + `Discard` + an `AddCounter` whose
-/// amount reads `DiscardedThisResolution { Nonland }` (the discard
-/// scratch is captured within the same resolution). The discarder
-/// chooses which cards to pitch (AutoDecider pitches from the front).
+/// "This creature connives N" (CR 701.50): the event, its replacements and all.
 pub fn connive(n: i32) -> Effect {
-    use crate::card::CounterType;
-    Effect::Seq(vec![
-        Effect::Draw { who: Selector::You, amount: Value::Const(n) },
-        Effect::Discard { who: Selector::You, amount: Value::Const(n), random: false },
-        Effect::AddCounter {
-            what: Selector::This,
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::count(Selector::DiscardedThisResolution {
-                filter: SelectionRequirement::Nonland,
-            }),
-        },
-    ])
+    Effect::Connive { what: Selector::This, amount: Value::Const(n) }
 }
 
 /// Bolster N (CR 701.39a) — N +1/+1 counters on a creature you control with the
@@ -3550,5 +3603,55 @@ pub fn unattach_as_control_is_lost(slot: u8) -> Effect {
             then: Box::new(Effect::Unattach { what: Selector::Target(0) }),
             else_: Box::new(Effect::Noop),
         }),
+    }
+}
+
+/// "Create a token that's a copy of [source], except it has haste and 'At the
+/// beginning of the end step, sacrifice (or exile) this token.'" The end-step
+/// ability is copiable text of the token's own (CR 707.9b), so a copy of the
+/// token has it. "It gains haste; sacrifice it" is `CreateTokenCopiesHasteSac`.
+pub fn token_copy_haste_until_end_step(source: Selector, exile: bool) -> Effect {
+    Effect::Seq(vec![
+        Effect::CreateTokenCopyOf {
+            who: PlayerRef::You,
+            count: Value::ONE,
+            source,
+            extra_creature_types: vec![],
+            extra_card_types: vec![],
+            override_pt: None,
+            override_colors: None,
+            enters_tapped: false,
+            non_legendary: false,
+            legendary: false,
+            extra_keywords: vec![Keyword::Haste],
+            no_mana_cost: false,
+            enters_with_counters: None,
+            remove_keywords: vec![],
+        },
+        Effect::StampTokenCopyExceptions {
+            artifact_subtypes: vec![],
+            activated: vec![],
+            triggered: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::StepBegins(crate::TurnStep::End), EventScope::AnyPlayer),
+                effect: if exile {
+                    Effect::Exile { what: Selector::This }
+                } else {
+                    Effect::SacrificePermanent { what: Selector::This }
+                },
+            }],
+        },
+    ])
+}
+
+/// "You may put a [card] from ..." picked as it resolves, untargeted: up to
+/// one of `what`, its body reading [`chosen_one`].
+pub fn choose_up_to_one_then(what: Selector, body: Effect) -> Effect {
+    Effect::ChooseSomeAmong {
+        what,
+        chooser: PlayerRef::You,
+        count: Value::ONE,
+        up_to: true,
+        chosen: Box::new(body),
+        other: Box::new(Effect::Noop),
     }
 }

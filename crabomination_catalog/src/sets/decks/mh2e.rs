@@ -155,15 +155,7 @@ pub fn caprichrome() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flash, Keyword::Vigilance],
-        triggered_abilities: vec![etb(Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Artifact.and(R::OtherThanSource),
-            per_each: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
-        })],
+        as_enters_effect: Some(crate::effect::shortcut::devour_filter(1, R::Artifact)),
         ..Default::default()
     }
 }
@@ -387,8 +379,8 @@ pub fn tizerus_charger() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Escape(cost(&[generic(4), b()]), 5)],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::CastFromGraveyard,
+        as_enters_effect: Some(Effect::If {
+            cond: Predicate::SourceCastFromEscape,
             then: Box::new(Effect::ChooseMode(vec![
                 Effect::AddCounter {
                     what: Selector::This,
@@ -402,7 +394,7 @@ pub fn tizerus_charger() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

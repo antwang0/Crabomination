@@ -10,7 +10,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value, WardCost,
 };
-use crate::effect::shortcut::{etb, target_any, target_filtered};
+use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, SpendRestriction, b, cost, g, generic, r, u, w};
@@ -339,7 +339,7 @@ pub fn phoenix_fleet_airship() -> CardDefinition {
         }],
         static_abilities: vec![crate::card::StaticAbility {
             description: "As long as you control eight or more permanents named Phoenix Fleet Airship, it's an artifact creature.",
-            effect: crate::effect::StaticEffect::SelfIsCreatureIf {
+            effect: crate::effect::StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 condition: Predicate::ValueAtLeast(
                     Value::PermanentCountControlledByMatching(
                         PlayerRef::You,
@@ -797,7 +797,7 @@ pub fn amonkhet_raceway() -> CardDefinition {
                     speed: 4,
                 }),
                 effect: Effect::GrantKeyword {
-                    what: target_any(),
+                    what: target_filtered(R::Creature),
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },

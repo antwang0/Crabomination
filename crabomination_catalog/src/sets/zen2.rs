@@ -1264,7 +1264,7 @@ pub fn blazing_torch() -> CardDefinition {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
                 sac_attachment_cost: true,
-                effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
+                effect: Effect::DealDamageFrom { source: Selector::SacrificedCard, to: target_any(), amount: Value::Const(2) },
                 ..Default::default()
             }],
             ..Default::default()
@@ -1302,7 +1302,7 @@ pub fn mire_blight() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                what: Selector::TriggerSource,
             },
         }],
         ..aura("Mire Blight", cost(&[b()]), EquipBonus::default())
@@ -1529,9 +1529,10 @@ pub fn celestial_mantle() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 3,
             toughness: 3,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-                effect: Effect::DoubleLife { who: Selector::You },
+                effect: Effect::DoubleLife { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))) },
             }],
             ..Default::default()
         }),
@@ -1777,7 +1778,9 @@ pub fn noble_vestige() -> CardDefinition {
 pub fn ruinous_minotaur() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Sacrifice {
                 who: Selector::You,
                 count: Value::Const(1),
@@ -1857,7 +1860,8 @@ pub fn electropotence() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {2}{R} to have it deal damage equal to its power".into(),
                 mana_cost: cost(&[generic(2), r()]),
-                body: Box::new(Effect::DealDamage {
+                body: Box::new(Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
                     to: target_any(),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 }),
@@ -2089,7 +2093,7 @@ pub fn bloodchief_ascension() -> CardDefinition {
                 Value::LifeLostThisTurn(PlayerRef::EachOpponent),
                 Value::Const(2),
             )),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::OpponentControl)
                     .with_filter(Predicate::SourceHasCountersAtLeast {
                         counter: CounterType::Quest,
@@ -2103,7 +2107,7 @@ pub fn bloodchief_ascension() -> CardDefinition {
                         amount: Value::Const(2),
                     }),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

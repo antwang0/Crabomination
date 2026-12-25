@@ -281,7 +281,8 @@ pub fn miracle_worker() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(
-                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
+                        .and(R::AttachedToMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()
@@ -359,7 +360,8 @@ pub fn savaen_elves() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(
-                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
+                        .and(R::AttachedToMatching(std::sync::Arc::new(R::Land))),
                 ),
             },
             ..Default::default()
@@ -534,7 +536,7 @@ pub fn ashes_to_ashes() -> CardDefinition {
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
+                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))).and(R::OtherThanTargetSlot(0)),
                     },
                     to: ZoneDest::Exile,
                 },
@@ -553,7 +555,7 @@ pub fn dust_to_dust() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::Move { what: target_filtered(R::Artifact), to: ZoneDest::Exile },
                 Effect::Move {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Artifact },
+                    what: Selector::TargetFiltered { slot: 1, filter: R::Artifact.and(R::OtherThanTargetSlot(0)) },
                     to: ZoneDest::Exile,
                 },
             ]),

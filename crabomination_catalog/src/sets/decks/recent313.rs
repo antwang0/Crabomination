@@ -437,7 +437,7 @@ pub fn shunt() -> CardDefinition {
         cost(&[generic(1), r(), r()]),
         false,
         Effect::ChangeSpellTarget {
-            what: target_filtered(R::IsSpellOnStack),
+            what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)),
         },
     )
 }
@@ -471,7 +471,8 @@ pub fn savage_beating() -> CardDefinition {
     }
 }
 
-/// Stir the Pride — +2/+2 for the team, or lifelink for the team. Entwine
+/// Stir the Pride — +2/+2 for the team, or life for what the team
+/// deals. Entwine
 /// {1}{W}.
 pub fn stir_the_pride() -> CardDefinition {
     let mine = R::Creature.and(R::ControlledByYou);
@@ -488,9 +489,12 @@ pub fn stir_the_pride() -> CardDefinition {
                     toughness: Value::Const(2),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::GrantKeyword {
+                Effect::GrantTriggeredAbility {
                     what: Selector::EachPermanent(mine),
-                    keyword: Keyword::Lifelink,
+                    trigger: Box::new(TriggeredAbility {
+                        event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource),
+                        effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
+                    }),
                     duration: Duration::EndOfTurn,
                 },
             ]),

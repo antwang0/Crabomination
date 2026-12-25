@@ -164,7 +164,7 @@ pub fn otterball_antics() -> CardDefinition {
                 definition: std::sync::Arc::new(otter),
             },
             Effect::If {
-                cond: Predicate::Not(Box::new(Predicate::CastFromHand)),
+                cond: Predicate::CastFromOutsideHand,
                 // "put a +1/+1 counter on that creature" — the new Otter.
                 then: Box::new(Effect::AddCounter {
                     what: Selector::LastCreatedToken,

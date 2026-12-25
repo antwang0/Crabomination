@@ -39164,7 +39164,15 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
                     .filter(|p| p.controller == seat)
                     .flat_map(|p| p.definition.triggered_abilities.iter())
                     .filter(|tr| {
-                        tr.effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { source, .. } if reads_cast_target(source)))
+                        tr.effect.any_nested(&|e| match e {
+                            Effect::CreateTokenCopyOf { source, .. } => reads_cast_target(source),
+                            // Orvar asks which of them, then copies the pick.
+                            Effect::ChooseOneAmong { what, chosen, .. } => {
+                                reads_cast_target(what)
+                                    && chosen.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
+                            }
+                            _ => false,
+                        })
                     })
                     .count() as u32;
                 if copiers > 0 && (g.token_copy_is_runaway_doubler(seat, *t) || cast_copies_compound(g, seat, *t, copiers)) {
@@ -39525,6 +39533,7 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         };
         for part in parts {
             if !part.is_token
+                && !g.is_conjured(part.id)
                 && let Some(slot) = n.get_mut(part.owner)
             {
                 slot.push(part.id);
@@ -39949,6 +39958,12 @@ pub(crate) fn play_pod_game_observed(
                         && !g.is_game_over()
                     {
                         use crate::game::layers::EffectDuration;
+                        // Uthgardt Fury keeps it on a Vehicle that was a creature as cleanup ran.
+                        let granted = g.battlefield.iter().flat_map(|c| &c.definition.static_abilities).any(|sa| {
+                            use crate::effect::StaticEffect as S;
+                            matches!(&sa.effect, S::GrantStaticAbility { ability, .. }
+                                if matches!(ability.effect, S::KeepsDamageThroughCleanup))
+                        });
                         if let Some(c) = g
                             .battlefield
                             .iter()
@@ -39958,7 +39973,7 @@ pub(crate) fn play_pod_game_observed(
                                 let keeps = c.definition.static_abilities.iter().any(|sa| {
                                     matches!(sa.effect, crate::effect::StaticEffect::KeepsDamageThroughCleanup)
                                 });
-                                (c.damage != 0 && !keeps) || !c.end_of_turn_effects_are_clear()
+                                (c.damage != 0 && !keeps && !granted) || !c.end_of_turn_effects_are_clear()
                             })
                         {
                             panic!(
@@ -49201,12 +49216,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-24 — a payment and the mana estimate count what each
-        // source makes (CR 601.2g, `game/live_mana.rs`), all three.
+        // Latest: 2026-12-25 — the greedy block plan queues a blocker's power,
+        // not its toughness (bisected; 18 of 4242's actions are the combat sim
+        // seeing animated creatures).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 74, 3957),
-            (43, Some(0), 52, 2604),
-            (4242, Some(0), 63, 3074),
+            (0xC0FFEE, Some(2), 87, 4598),
+            (43, Some(0), 52, 2603),
+            (4242, Some(0), 78, 4035),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

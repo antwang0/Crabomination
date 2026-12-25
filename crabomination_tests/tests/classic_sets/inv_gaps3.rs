@@ -289,17 +289,9 @@ fn winnow_needs_a_duplicate_name() {
     g.add_card_to_library(0, catalog::opt());
     mana(&mut g, 0);
     g.priority.player_with_priority = 0;
-    assert!(
-        g.perform_action(GameAction::CastSpell {
-            card_id: spell,
-            target: Some(Target::Permanent(lone)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "a unique name isn't a legal target"
-    );
+    let mut unique = g.clone();
+    cast(&mut unique, 0, spell, Some(Target::Permanent(lone)));
+    assert!(unique.battlefield.iter().any(|c| c.id == lone), "a unique name survives");
     let twin = g.add_card_to_battlefield(1, catalog::noble_panther());
     cast(&mut g, 0, spell, Some(Target::Permanent(lone)));
     assert!(g.battlefield.iter().all(|c| c.id != lone));

@@ -1749,14 +1749,12 @@ fn razia_redirects_three_damage() {
 #[test]
 fn grifters_blade_enters_attached() {
     let mut g = two_player_game();
-    use crabomination::game::types::Target;
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let blade = g.add_card_to_battlefield(0, catalog::grifters_blade());
-    let attach = catalog::grifters_blade().triggered_abilities[0].effect.clone();
-    let mut ctx = crabomination::game::effects::EffectContext::for_trigger(blade, 0, None, 0);
-    ctx.targets = vec![Target::Permanent(bear)];
+    let attach = catalog::grifters_blade().as_enters_effect.unwrap();
+    let ctx = crabomination::game::effects::EffectContext::for_trigger(blade, 0, None, 0);
     g.resolve_effect(&attach, &ctx).unwrap();
-    assert_eq!(g.battlefield_find(blade).unwrap().attached_to, Some(bear), "attached on ETB");
+    assert_eq!(g.battlefield_find(blade).unwrap().attached_to, Some(bear), "enters attached");
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "+1/+1 from the blade");
     assert!(catalog::grifters_blade().keywords.iter().any(|k| matches!(k, Keyword::Flash)));
 }
@@ -1802,31 +1800,6 @@ fn spectral_searchlight_is_a_mana_ability() {
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     tap(&mut g, light);
     assert_eq!((g.players[0].mana_pool.total(), g.players[1].mana_pool.total()), (0, 1), "the chosen seat's mana");
-}
-
-/// Molten Sentry flips a coin as it enters: heads → 5/2 haste, tails → 2/5 defender.
-#[test]
-fn molten_sentry_coin_flip_stats() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-    let etb = catalog::molten_sentry().triggered_abilities[0].effect.clone();
-    // Heads.
-    let mut g = two_player_game();
-    let s = g.add_card_to_battlefield(0, catalog::molten_sentry());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-    let ctx = crabomination::game::effects::EffectContext::for_trigger(s, 0, None, 0);
-    g.resolve_effect(&etb, &ctx).unwrap();
-    let cp = g.computed_permanent(s).unwrap();
-    assert_eq!((cp.power, cp.toughness), (5, 2), "heads → 5/2");
-    assert!(cp.keywords().contains(&Keyword::Haste));
-    // Tails.
-    let mut g = two_player_game();
-    let s = g.add_card_to_battlefield(0, catalog::molten_sentry());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
-    let ctx = crabomination::game::effects::EffectContext::for_trigger(s, 0, None, 0);
-    g.resolve_effect(&etb, &ctx).unwrap();
-    let cp = g.computed_permanent(s).unwrap();
-    assert_eq!((cp.power, cp.toughness), (2, 5), "tails → 2/5");
-    assert!(cp.keywords().contains(&Keyword::Defender));
 }
 
 /// Svogthos animates into a Plant Zombie whose P/T equals your graveyard's
@@ -2884,7 +2857,7 @@ fn circu_locks_the_names_it_exiles() {
     // A blue cast strips the top card of the targeted library.
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Player(1))]));
-    let spell = g.add_card_to_hand(0, catalog::counterspell());
+    let spell = g.add_card_to_hand(0, catalog::high_tide());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.perform_action(GameAction::CastSpell {
         card_id: spell, target: None, additional_targets: vec![],

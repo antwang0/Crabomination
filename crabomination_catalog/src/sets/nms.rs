@@ -169,11 +169,11 @@ pub fn avenger_en_dal() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Spellshaper],
         cost(&[generic(2), w()]),
         Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::IsAttacking) },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
             },
-            Effect::Exile { what: target_filtered(R::IsAttacking) },
         ]),
     )
 }
@@ -184,7 +184,7 @@ pub fn blinding_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::SkipNextCombatPhase { who: PlayerRef::Target(0) },
+            effect: Effect::SkipNextCombatPhase { who: PlayerRef::Target(0), this_turn: false },
         }],
         ..creature("Blinding Angel", cost(&[generic(3), w(), w()]), vec![CreatureType::Angel], 2, 4)
     }
@@ -732,12 +732,12 @@ pub fn murderous_betrayal() -> CardDefinition {
     }
 }
 
-/// Phyrexian Driver — {2}{B}. A one-shot Mercenary anthem.
+/// Phyrexian Driver — {2}{B}. A one-shot anthem for every other Mercenary.
 pub fn phyrexian_driver() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::PumpPT {
             what: Selector::EachPermanent(
-                R::HasCreatureType(CreatureType::Mercenary).and(R::ControlledByYou),
+                R::Creature.and(R::HasCreatureType(CreatureType::Mercenary)).and(R::OtherThanSource),
             ),
             power: Value::ONE,
             toughness: Value::ONE,

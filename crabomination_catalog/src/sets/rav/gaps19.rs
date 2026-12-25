@@ -53,12 +53,10 @@ pub fn lurking_informant() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
-            effect: Effect::MayDo {
-                description: "Put that card into that player's graveyard?".into(),
-                body: Box::new(Effect::Mill {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::ONE,
-                }),
+            effect: Effect::LookTopMayPayLifeToBin {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(crate::card::SelectionRequirement::Player))),
+                filter: crate::card::SelectionRequirement::Any,
+                life: 0,
             },
             ..Default::default()
         }],
@@ -133,20 +131,8 @@ pub fn leashling() -> CardDefinition {
         power: 3,
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
-            effect: Effect::Seq(vec![
-                Effect::PutCardFromHandOnTopOfLibrary {
-                    who: Selector::Player(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
-            condition: Some(Predicate::SelectorExists(Selector::CardsInZone {
-                zone: crate::card::Zone::Hand,
-                who: PlayerRef::You,
-                filter: R::Any,
-            })),
+            put_hand_on_library_cost: true,
+            effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ..Default::default()
         }],
         ..Default::default()
@@ -342,20 +328,16 @@ pub fn instill_furor() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec {
-                // "Your end step" is the enchanted creature's controller's.
-                filter: Some(Predicate::EntityMatches {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    filter: R::ControlledByActivePlayer.and(R::AttackedThisTurn.negate()),
-                }),
-                ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-            },
-            effect: Effect::SacrificePermanent {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-            },
-        }],
-        equipped_bonus: Some(EquipBonus::default()),
+        // The creature's own ability: nothing that happens to the Aura stops it.
+        equipped_bonus: Some(EquipBonus {
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
+                    Predicate::EntityMatches { what: Selector::This, filter: R::AttackedThisTurn.negate() },
+                ),
+                effect: Effect::SacrificeSource,
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }

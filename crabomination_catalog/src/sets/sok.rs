@@ -28,7 +28,7 @@ pub(crate) fn channel_ability(mana: crate::mana::ManaCost, effect: Effect) -> Ac
 
 /// "You have more cards in hand than each opponent."
 fn hand_advantage() -> Predicate {
-    Predicate::Not(Box::new(Predicate::AnOpponentHasMoreCardsInHand))
+    Predicate::Not(Box::new(Predicate::AnOpponentHasAtLeastAsManyCardsInHand))
 }
 
 // ── Kirin cycle — spiritcraft scaled by the spell's mana value ──────────────
@@ -425,7 +425,7 @@ pub fn ayumi_the_last_visitor() -> CardDefinition {
 pub fn burning_eye_zubera() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::MarkedDamageOn(std::sync::Arc::new(Selector::This)), Value::Const(4)),
+            cond: Predicate::ValueAtLeast(Value::DamageDealtToSourceThisTurn, Value::Const(4)),
             then: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(3) }),
             else_: Box::new(Effect::Noop),
         })],

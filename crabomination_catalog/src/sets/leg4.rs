@@ -9,7 +9,7 @@ use crate::card::{
 };
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
-    shortcut::{gain_life, target, target_any, target_filtered, you},
+    shortcut::{gain_life, target, target_filtered, you},
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
 
@@ -259,10 +259,8 @@ pub fn glyph_of_doom() -> CardDefinition {
     }
 }
 
-/// Glyph of Reincarnation — cast after combat; the Wall's victims die and
-/// their controllers reanimate. (The printed "creature card from the graveyard
-/// of the player who controlled that creature" is modelled as each victim's
-/// own controller reanimating.)
+/// Glyph of Reincarnation — cast after combat; the Wall's victims die, and for
+/// each you return a creature card from its controller's graveyard.
 pub fn glyph_of_reincarnation() -> CardDefinition {
     CardDefinition {
         cast_condition: Some(crate::effect::shortcut::cast_after_combat()),
@@ -271,7 +269,21 @@ pub fn glyph_of_reincarnation() -> CardDefinition {
             cost(&[g()]),
             Effect::Seq(vec![
                 Effect::DestroyNoRegen { what: blocked_by_target() },
-                Effect::EachPlayerReturnsAMatchingPermanent { filter: R::Creature, opponents: false },
+                Effect::ForEach {
+                    selector: Selector::DestroyedThisResolution { filter: R::Creature },
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Creature,
+                        },
+                        PlayerRef::You,
+                        Effect::Move {
+                            what: crate::effect::shortcut::chosen_one(),
+                            to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
+                        },
+                    )),
+                },
             ]),
         )
     }
@@ -284,7 +296,9 @@ pub fn glyph_of_destruction() -> CardDefinition {
         cost(&[r()]),
         Effect::Seq(vec![
             Effect::PumpPT {
-                what: target_filtered(R::Creature.and(R::IsBlocking)),
+                what: target_filtered(
+                    R::Creature.and(R::IsBlocking).and(R::HasCreatureType(CreatureType::Wall)).and(R::ControlledByYou),
+                ),
                 power: Value::Const(10),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfCombat,
@@ -303,9 +317,14 @@ pub fn glyph_of_life() -> CardDefinition {
         "Glyph of Life",
         cost(&[w()]),
         Effect::GrantTriggeredAbility {
-            what: target_filtered(R::Creature),
+            what: target_filtered(R::Creature.and(R::HasCreatureType(CreatureType::Wall))),
             trigger: Box::new(TriggeredAbility {
-                event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource),
+                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).with_filter(
+                    Predicate::EntityMatches {
+                        what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
+                        filter: R::IsAttacking,
+                    },
+                ),
                 effect: Effect::GainLife { who: you(), amount: Value::TriggerEventAmount },
             }),
             duration: Duration::EndOfTurn,
@@ -320,7 +339,10 @@ pub fn glyph_of_delusion() -> CardDefinition {
         cost(&[u()]),
         Effect::Seq(vec![
             Effect::AddCounter {
-                what: target_filtered(R::Creature),
+                // "That target Wall blocked this turn."
+                what: target_filtered(R::Creature.and(R::BlockedOrWasBlockedByThisTurn(std::sync::Arc::new(
+                    R::HasCreatureType(CreatureType::Wall),
+                )))),
                 kind: CounterType::Glyph,
                 amount: Value::PowerOf(std::sync::Arc::new(target())),
             },
@@ -463,7 +485,7 @@ pub fn ichneumon_druid() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::HasCardType(CardType::Instant),
                     },
-                    Predicate::Not(Box::new(Predicate::FirstNoncreatureSpellThisTurn)),
+                    Predicate::ValueAtLeast(Value::InstantsCastThisTurn(PlayerRef::Triggerer), Value::Const(2)),
                 ])),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Triggerer),
@@ -492,7 +514,11 @@ pub fn cosmic_horror() -> CardDefinition {
                 body: Box::new(Effect::Noop),
                 else_: Some(Box::new(Effect::Seq(vec![
                     Effect::Destroy { what: Selector::This },
-                    Effect::DealDamage { to: you(), amount: Value::Const(7) },
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                        then: Box::new(Effect::DealDamage { to: you(), amount: Value::Const(7) }),
+                        else_: Box::new(Effect::Noop),
+                    },
                 ]))),
             },
         }],
@@ -627,6 +653,7 @@ pub fn shimian_night_stalker() -> CardDefinition {
             effect: Effect::RedirectAllDamageBetweenThisTurn {
                 from: target_filtered(R::Creature.and(R::IsAttacking)),
                 to: you(),
+                combat_only: false,
                 redirect_to: Selector::This,
             },
             ..Default::default()
@@ -777,14 +804,20 @@ pub fn horror_of_horrors() -> CardDefinition {
     }
 }
 
-/// Presence of the Master's red cousin: Land's Edge turns land cards into
-/// burn, for anybody.
+/// Land's Edge — anybody may discard any card; a land card is 2 damage to a
+/// player or planeswalker.
 pub fn lands_edge() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             any_player: true,
-            discard_cost: Some((R::Land, 1)),
-            effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
+            discard_cost: Some((R::Any, 1)),
+            effect: Effect::IfDiscardedForCost {
+                filter: R::Land,
+                then: Box::new(Effect::DealDamage {
+                    to: target_filtered(R::Player.or(R::Planeswalker)),
+                    amount: Value::Const(2),
+                }),
+            },
             ..Default::default()
         }],
         ..world("Land's Edge", cost(&[generic(1), r(), r()]))
@@ -843,17 +876,37 @@ pub fn venarian_gold() -> CardDefinition {
 pub fn infinite_authority() -> CardDefinition {
     let eat = |kind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
-        effect: Effect::AtEndOfCombat {
-            body: Box::new(Effect::Seq(vec![
-                Effect::Destroy {
-                    what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource).and(R::ToughnessAtMost(3))),
-                },
-                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-            ])),
+        // Toughness is read now; "destroy that creature at end of combat".
+        effect: Effect::ForEach {
+            selector: Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                filter: R::Creature.and(R::ToughnessAtMost(3)),
+            },
+            body: Box::new(Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::EndOfCombat,
+                capture: Selector::TriggerSource,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Destroy { what: Selector::Target(0) },
+                    // "At the beginning of the next end step, if that creature was destroyed this way."
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                        then: Box::new(Effect::DelayUntil {
+                            kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                            body: Box::new(Effect::AddCounter {
+                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                                kind: CounterType::PlusOnePlusOne,
+                                amount: Value::ONE,
+                            }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
+            }),
         },
     };
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![eat(EventKind::Blocks), eat(EventKind::BecomesBlocked)],
             ..Default::default()
         }),
@@ -892,7 +945,9 @@ pub fn imprison() -> CardDefinition {
     }
 }
 
-/// Takklemaggot — a wasting disease on the host.
+/// Takklemaggot — a wasting disease on the host; when it dies its controller
+/// passes it to a creature of their choice. (With no creature left it stays in
+/// the graveyard, where the printed card returns as a pinging non-Aura.)
 pub fn takklemaggot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -905,6 +960,13 @@ pub fn takklemaggot() -> CardDefinition {
                 what: host(),
                 kind: CounterType::MinusZeroMinusOne,
                 amount: Value::ONE,
+            },
+        },
+        TriggeredAbility {
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
+            effect: Effect::ReturnSelfAttachedToChoiceOf {
+                chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                filter: R::Creature,
             },
         }],
         ..aura("Takklemaggot", cost(&[generic(2), b(), b()]), R::Creature)
@@ -921,11 +983,7 @@ pub fn al_abaras_carpet() -> CardDefinition {
         vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(5)]),
-            effect: Effect::PreventAllCombatDamageByMatchingThisTurn {
-                filter: R::Creature
-                    .and(R::IsAttacking)
-                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
-            },
+            effect: Effect::ShieldYouFromGroundAttackersThisTurn,
             ..Default::default()
         }],
     )
@@ -1040,10 +1098,22 @@ pub fn triassic_egg() -> CardDefinition {
                     },
                     Value::Const(2),
                 )),
-                effect: Effect::Move {
-                    what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                },
+                effect: Effect::ChooseMode(vec![
+                    Effect::PutFromHandOntoBattlefield {
+                        who: PlayerRef::You,
+                        filter: R::Creature,
+                        count: Value::ONE,
+                        tapped: false,
+                        haste: false,
+                        sacrifice_eot: false,
+                        return_eot: false,
+                        then: None,
+                    },
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                ]),
                 ..Default::default()
             },
         ],
@@ -1079,12 +1149,14 @@ pub fn typhoon() -> CardDefinition {
     sorcery(
         "Typhoon",
         cost(&[generic(2), g()]),
-        Effect::DealDamage {
-            to: Selector::Player(PlayerRef::EachOpponent),
-            amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
-                who: PlayerRef::EachOpponent,
-                filter: R::Land.and(R::HasLandType(LandType::Island)),
-            })),
+        Effect::ForEachOpponent {
+            body: Box::new(Effect::DealDamage {
+                to: Selector::Player(PlayerRef::Triggerer),
+                amount: Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
+                    who: PlayerRef::Triggerer,
+                    filter: R::Land.and(R::HasLandType(LandType::Island)),
+                })),
+            }),
         },
     )
 }
@@ -1094,9 +1166,9 @@ pub fn winter_blast() -> CardDefinition {
     sorcery(
         "Winter Blast",
         cost(&[crate::mana::x(), g()]),
-        Effect::ApplyToTargets {
+        Effect::TargetsExactlyX { body: Box::new(Effect::ApplyToTargets {
             min_targets: 0,
-            max_targets: 8,
+            max_targets: 20,
             filter: R::Creature,
             effect: Box::new(Effect::Seq(vec![
                 Effect::Tap { what: target() },
@@ -1109,7 +1181,7 @@ pub fn winter_blast() -> CardDefinition {
                     else_: Box::new(Effect::Noop),
                 },
             ])),
-        },
+        }) },
     )
 }
 
@@ -1191,11 +1263,7 @@ pub fn telekinesis() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Tap { what: target_filtered(R::Creature) },
             Effect::PreventCombatDamageByTargetThisTurn { target: target() },
-            Effect::AddCounter {
-                what: target(),
-                kind: CounterType::Stun,
-                amount: Value::Const(2),
-            },
+            Effect::SkipNextUntaps { what: target(), steps: 2 },
         ]),
     )
 }
@@ -1226,13 +1294,18 @@ pub fn reincarnation() -> CardDefinition {
         "Reincarnation",
         cost(&[generic(1), g(), g()]),
         Effect::WhenTargetDiesThisTurn {
-            body: Box::new(Effect::Move {
-                what: target_filtered(R::Creature.and(R::InGraveyard)),
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(target())),
-                    tapped: false,
+            body: Box::new(crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone {
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature,
                 },
-            }),
+                PlayerRef::You,
+                Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
+                },
+            )),
             slot: 0,
             filter: Some(R::Creature),
         },

@@ -432,13 +432,13 @@ pub fn drifter_il_dal() -> CardDefinition {
 /// Gaea's Courser — {4}{G} 4/5. Attacks with three creature cards in your graveyard: draw.
 pub fn gaeas_courser() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![intervening_if(filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(intervening_if(filtered(
             on_attack(draw(1)),
             Predicate::ValueAtLeast(
                 Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Creature },
                 Value::Const(3),
             ),
-        ))],
+        )))],
         ..creature("Gaea's Courser", cost(&[generic(4), g()]), vec![CreatureType::Centaur, CreatureType::Soldier], 4, 5)
     }
 }

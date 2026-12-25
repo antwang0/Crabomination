@@ -72,11 +72,12 @@ pub fn demonic_vigor() -> CardDefinition {
         EquipBonus {
             power: 1,
             toughness: 1,
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
+                    what: Selector::TriggerSource,
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
             }],
             ..Default::default()
@@ -123,8 +124,9 @@ pub fn seismic_tutelage() -> CardDefinition {
             cost(&[generic(3), g()]),
             R::Creature,
             EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![on_attack(Effect::DoubleCountersOnEach {
-                    what: Selector::This,
+                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     kind: CounterType::PlusOnePlusOne,
                 })],
                 ..Default::default()
@@ -298,7 +300,7 @@ pub fn herald_of_ilharg() -> CardDefinition {
                     cond: trigger_is(R::ManaValueAtLeast(5)),
                     then: Box::new(Effect::DealDamage {
                         to: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                        amount: Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) },
                     }),
                     else_: Box::new(Effect::Noop),
                 },
@@ -375,6 +377,7 @@ pub fn ultron_the_annihilator() -> CardDefinition {
             on_attack(make()),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl)
+                    .tokens_too()
                     .with_filter(trigger_is(R::Artifact.and(R::OtherThanSource))),
                 effect: Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
             },
@@ -555,7 +558,7 @@ pub fn orca_siege_demon() -> CardDefinition {
             },
             on_dies(Effect::DealDamageDivided {
                 total: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                filter: R::Any,
+                filter: R::any_target(),
                 max_targets: 20,
                 retaliate_to_source: false,
             }),

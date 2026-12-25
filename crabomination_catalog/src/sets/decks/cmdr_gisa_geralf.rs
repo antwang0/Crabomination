@@ -165,6 +165,7 @@ pub fn havengul_lich() -> CardDefinition {
                     pay_own_cost: true,
                     any_color: false,
                 },
+                Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
                 Effect::DelayUntil {
                     kind: crate::effect::DelayedTriggerKind::WhenYouCastTargetThisTurn,
                     body: Box::new(Effect::GainAllActivatedAbilitiesOf {
@@ -297,18 +298,7 @@ pub fn liliana_untouched_by_death() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -3,
-                effect: Effect::GrantMayPlay {
-                    what: Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Graveyard,
-                        filter: zombie(),
-                    },
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    to_owner: false,
-                    exile_after: false,
-                    pay_own_cost: true,
-                    any_color: false,
-                },
+                effect: Effect::CastFromGraveyardsThisTurn { any_graveyard: false, filter: zombie(), exile_after: false },
                 ..Default::default()
             },
         ],

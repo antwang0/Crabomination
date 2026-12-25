@@ -283,7 +283,7 @@ fn elfhame_sanctuary_fetches_and_skips_the_draw() {
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.id == forest));
-    assert_eq!(g.players[0].skip_next_draw_step, 1);
+    assert!(g.skipped_steps_this_turn.contains(&(0, TurnStep::Draw)), "this turn's, not a later one");
 }
 
 /// Angelic Shield props up the team and cashes in for a bounce.

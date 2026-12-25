@@ -127,7 +127,13 @@ pub fn medomais_prophecy() -> CardDefinition {
                     }),
                 },
             ),
-            (4, Effect::Noop),
+            (
+                4,
+                Effect::ForEach {
+                    selector: Selector::Player(PlayerRef::EachPlayer),
+                    body: Box::new(Effect::LookAtTop { who: PlayerRef::Triggerer, amount: Value::ONE }),
+                },
+            ),
         ],
         ..Default::default()
     }
@@ -156,15 +162,7 @@ pub fn haktos_the_unscarred() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::MustAttack],
         // CR 614.1c — "As Haktos enters, choose 2, 3, or 4 at random".
-        as_enters_effect: Some(Effect::RollDie {
-            sides: 3,
-            count: Value::ONE,
-            modifier: Value::ONE,
-            reroll_at_most: 0,
-            results: vec![(2, 2, grant(2)), (3, 3, grant(3)), (4, 4, grant(4))],
-            ignore_lowest: 0,
-            on_doubles: None,
-        }),
+        as_enters_effect: Some(Effect::ChooseModeAtRandom(vec![grant(2), grant(3), grant(4)])),
         ..Default::default()
     }
 }
@@ -912,22 +910,12 @@ pub fn agonizing_remorse() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             crate::effect::shortcut::declare_target_opponent(),
-            // "...exile a nonland card from it OR a card from their
-            // graveyard." Modal: the caster picks which zone to hit.
-            Effect::ChooseMode(vec![
-                Effect::ExileChosenFromHand {
-                    from: Selector::Player(PlayerRef::Target(0)),
-                    count: Value::ONE,
-                    filter: SelectionRequirement::Nonland,
-                    link_to_source: false,
-                    face_down: false,
-                },
-                Effect::ExileUpToNFromGraveyards {
-                    count: Value::ONE,
-                    of: Some(PlayerRef::Target(0)),
-                    single: true,
-                },
-            ]),
+            Effect::RevealHand { who: PlayerRef::Target(0) },
+            // "A nonland card from it or a card from their graveyard."
+            Effect::ExileChosenFromHandOrGraveyard {
+                who: PlayerRef::Target(0),
+                filter: SelectionRequirement::Nonland.or(SelectionRequirement::InGraveyard),
+            },
             Effect::LoseLife {
                 who: Selector::You,
                 amount: Value::ONE,
@@ -1194,10 +1182,7 @@ pub fn gallia_of_the_endless_dance() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
-                Predicate::ValueAtLeast(
-                    Value::CreaturesAttackedWithThisTurn(PlayerRef::You),
-                    Value::Const(3),
-                ),
+                Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 3 },
             ),
             effect: Effect::MayDo {
                 description: "Discard a card at random to draw two?".into(),
@@ -1855,12 +1840,12 @@ pub fn pheres_band_brawler() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Fight {
+        triggered_abilities: vec![etb(crate::effect::shortcut::up_to_one(Effect::Fight {
             attacker: Selector::This,
             defender: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
             ),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -5751,13 +5736,17 @@ pub fn the_akroan_war() -> CardDefinition {
             ),
             (
                 2,
-                Effect::GrantKeyword {
-                    what: Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent),
-                    ),
-                    keyword: Keyword::MustAttack,
-                    duration: Duration::UntilNextTurn,
+                Effect::StaticsUntilYourNextTurn {
+                    statics: vec![crate::card::StaticAbility {
+                        description: "Creatures your opponents control attack each combat if able.",
+                        effect: crate::effect::StaticEffect::GrantKeyword {
+                            applies_to: Selector::EachPermanent(
+                                SelectionRequirement::Creature
+                                    .and(SelectionRequirement::ControlledByOpponent),
+                            ),
+                            keyword: Keyword::MustAttack,
+                        },
+                    }],
                 },
             ),
             (
@@ -5811,9 +5800,9 @@ pub fn thassas_intervention() -> CardDefinition {
     }
 }
 
-/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; put a
-/// creature and/or land from among them into your hand, the rest into your
-/// graveyard. (Modeled as "take up to two creature/land cards".)
+/// Relentless Pursuit — {2}{G} Sorcery. Reveal the top four cards; you may put a
+/// creature card and/or a land card from among them into your hand, the rest
+/// into your graveyard.
 pub fn relentless_pursuit() -> CardDefinition {
     CardDefinition {
         name: "Relentless Pursuit",
@@ -5825,6 +5814,8 @@ pub fn relentless_pursuit() -> CardDefinition {
             rest_to_graveyard: true,
             pick_filter: Some(SelectionRequirement::Creature.or(SelectionRequirement::Land)),
             take: Some(Value::Const(2)),
+            one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
+            optional: true,
     ..Default::default()
 })),
         ..Default::default()
@@ -6313,6 +6304,7 @@ pub fn calix_destinys_hand() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::LookPickToHand(Box::new(LookPick {
                     rest_bottom_random: true,
+                    optional: true,
                     who: PlayerRef::You,
                     count: Value::Const(4),
                     pick_filter: Some(SelectionRequirement::Enchantment),
@@ -7374,6 +7366,7 @@ pub fn bronzehide_lion() -> CardDefinition {
         ..Default::default()
     };
     let aura_back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Green, crate::mana::Color::White],
         name: "Bronzehide Lion",
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes {

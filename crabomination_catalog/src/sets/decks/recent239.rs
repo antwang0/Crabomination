@@ -922,7 +922,7 @@ pub fn fear_of_burning_alive() -> CardDefinition {
                     amount: Value::Const(4),
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::PlayerDealtNoncombatDamage,
                     EventScope::YourSourceDamagedOpponent,
@@ -937,7 +937,7 @@ pub fn fear_of_burning_alive() -> CardDefinition {
                     },
                     amount: Value::TriggerEventAmount,
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -1173,7 +1173,7 @@ pub fn getaway_glamer() -> CardDefinition {
                             filter: R::HasGreatestPowerAmongAllCreatures,
                         },
                         then: Box::new(Effect::Destroy {
-                            what: Selector::Target(0),
+                            what: target_filtered(R::Creature),
                         }),
                         else_: Box::new(Effect::Noop),
                     },
@@ -1201,7 +1201,7 @@ pub fn rootwise_survivor() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![survival({
             let land = R::Land.and(R::ControlledByYou);
-            Effect::Seq(vec![
+            crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::TargetFiltered { slot: 0, filter: land },
                     kind: CounterType::PlusOnePlusOne,
@@ -1220,7 +1220,7 @@ pub fn rootwise_survivor() -> CardDefinition {
                     keyword: Keyword::Haste,
                     duration: Duration::UntilNextTurn,
                 },
-            ])
+            ]))
         })],
         ..Default::default()
     }
@@ -1302,7 +1302,7 @@ pub fn come_back_wrong() -> CardDefinition {
                         },
                     },
                     Effect::DelayUntil {
-                        kind: DelayedTriggerKind::NextEndStep,
+                        kind: DelayedTriggerKind::YourNextEndStep,
                         body: Box::new(Effect::SacrificePermanent {
                             what: Selector::Target(0),
                         }),

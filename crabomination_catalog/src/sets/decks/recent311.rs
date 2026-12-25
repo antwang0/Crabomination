@@ -482,19 +482,9 @@ pub fn tanglewalker() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures you control can't be blocked if defending player controls an artifact land.",
-            effect: StaticEffect::AnthemForFilterIf {
-                filter: R::Creature.and(R::ControlledByYou),
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::Unblockable],
-                condition: Predicate::SelectorCountAtLeast {
-                    sel: Selector::ControlledBy {
-                        who: PlayerRef::EachOpponent,
-                        filter: R::Artifact.and(R::Land),
-                    },
-                    n: Value::ONE,
-                },
-                all_players: false,
+            effect: StaticEffect::GrantKeyword {
+                applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                keyword: Keyword::CantBeBlockedIfDefenderControls(std::sync::Arc::new(R::Artifact.and(R::Land))),
             },
         }],
         ..creature(
@@ -1030,25 +1020,17 @@ pub fn surestrike_trident() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(4)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::FirstStrike],
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                unattach_cost: true,
+                effect: Effect::DealDamage {
+                    to: target_filtered(R::Player.or(R::Planeswalker)),
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                },
+                ..Default::default()
+            }],
             ..Default::default()
         }),
-        activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::IsHostOfSource),
-            effect: Effect::Seq(vec![
-                // "This creature deals damage" — the host is the source.
-                Effect::DealDamageFrom {
-                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    to: target_filtered(R::Player.or(R::Planeswalker)),
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(
-                        Selector::This,
-                    )))),
-                },
-                Effect::Unattach {
-                    what: Selector::This,
-                },
-            ]),
-            ..Default::default()
-        }],
         ..Default::default()
     }
 }
@@ -1312,10 +1294,11 @@ pub fn vex() -> CardDefinition {
         false,
         Effect::Seq(vec![
             crate::effect::shortcut::counter_target_spell(),
-            Effect::MayDo {
+            Effect::MayDoBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    who: Selector::You,
                     amount: Value::ONE,
                 }),
             },

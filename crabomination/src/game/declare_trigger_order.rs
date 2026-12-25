@@ -21,6 +21,29 @@ impl GameState {
             .collect()
     }
 
+    /// Which ability each trigger of a pending CR 603.3b ask is, parallel to
+    /// its list: equal numbers for equal abilities.
+    pub(crate) fn trigger_kinds(&self, resume: &ResumeContext) -> Vec<u64> {
+        use std::hash::{Hash, Hasher};
+        let kind = |effect: &crate::effect::Effect| {
+            let mut hasher = crate::fxhash::FxHasher::default();
+            format!("{effect:?}").hash(&mut hasher);
+            hasher.finish()
+        };
+        match resume {
+            ResumeContext::TriggerOrder { run, .. } => run.iter().map(|t| kind(&t.effect)).collect(),
+            ResumeContext::StackTriggerOrder { player, base } => self
+                .own_trigger_slots_from(*player, *base)
+                .into_iter()
+                .filter_map(|i| match &self.stack[i] {
+                    StackItem::Trigger { effect, .. } => Some(kind(effect)),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// The declaration walk's tail: hold an order ask for `player`'s triggers
     /// pushed above `base`, posed now or once its target picks settle.
     pub(crate) fn hold_declaration_trigger_order(&mut self, player: usize, base: usize) {

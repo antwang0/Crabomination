@@ -235,7 +235,7 @@ pub fn blinkmoth_urn() -> CardDefinition {
 /// Farsight Mask — while untapped, opponents' damage refills your hand.
 pub fn farsight_mask() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou)
                 .with_filter(Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::This,
@@ -248,7 +248,7 @@ pub fn farsight_mask() -> CardDefinition {
                     amount: Value::ONE,
                 }),
             },
-        }],
+        })],
         ..artifact("Farsight Mask", cost(&[generic(5)]))
     }
 }

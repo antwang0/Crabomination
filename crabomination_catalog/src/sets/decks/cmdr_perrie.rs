@@ -96,8 +96,7 @@ pub fn kros_defense_contractor() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
-                    })
-                    .once_per_batch(),
+                    }),
                 effect: Effect::Seq(vec![
                     Effect::Tap { what: Selector::TriggerSource },
                     Effect::Goad { what: Selector::TriggerSource },
@@ -302,7 +301,7 @@ pub fn denry_klin_editor_in_chief() -> CardDefinition {
             keyword_counter(Selector::This, Keyword::Vigilance),
         ])),
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         Predicate::EntityMatches {
@@ -313,7 +312,7 @@ pub fn denry_klin_editor_in_chief() -> CardDefinition {
                     ]),
                 ),
                 effect: Effect::CopyCountersOnto { from: Selector::This, to: Selector::TriggerSource },
-            },
+            }),
         ],
         ..legendary(creature(
             "Denry Klin, Editor in Chief",

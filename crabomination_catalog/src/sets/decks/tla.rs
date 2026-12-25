@@ -9,7 +9,7 @@ use crate::card::{
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value, WardCost, Zone,
 };
 use crate::effect::shortcut::{
-    etb, investigate, on_attack, on_dies, raid_value, target_any, target_filtered,
+    etb, on_attack, on_dies, raid_value, target_any, target_filtered,
 };
 use crate::effect::{LookPick, Duration, ManaPayload, PlayerRef, ZoneDest};
 use crate::game::TurnStep;
@@ -1625,7 +1625,7 @@ pub fn hog_monkey() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::WithAnyCounter),
+                        .and(SelectionRequirement::WithCounter(crate::card::CounterType::PlusOnePlusOne)),
                 ),
                 keyword: Keyword::Menace,
                 duration: Duration::EndOfTurn,
@@ -2943,17 +2943,28 @@ pub fn iroh_tea_master() -> CardDefinition {
                             to: Some(PlayerRef::Target(1)),
                             duration: Duration::Permanent,
                         },
-                        Effect::CreateToken {
-                            who: PlayerRef::You,
-                            count: Value::ONE,
-                            definition: std::sync::Arc::new(ally_token()),
-                        },
-                        Effect::AddCounter {
-                            what: Selector::LastCreatedToken,
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                                SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),
-                            ))),
+                        // "When you do": only if they took it.
+                        Effect::If {
+                            cond: Predicate::EntityMatches {
+                                what: Selector::Target(0),
+                                filter: SelectionRequirement::Permanent
+                                    .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::ControlledByYou))),
+                            },
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::CreateToken {
+                                    who: PlayerRef::You,
+                                    count: Value::ONE,
+                                    definition: std::sync::Arc::new(ally_token()),
+                                },
+                                Effect::AddCounter {
+                                    what: Selector::LastCreatedToken,
+                                    kind: CounterType::PlusOnePlusOne,
+                                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                                        SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),
+                                    ))),
+                                },
+                            ])),
+                            else_: Box::new(Effect::Noop),
                         },
                     ])),
                 },
@@ -4466,11 +4477,6 @@ pub fn zukos_exile() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
-            Effect::CreateToken {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                count: Value::ONE,
-                definition: std::sync::Arc::new(clue_token()),
-            },
             Effect::Exile {
                 what: Selector::TargetFiltered {
                     slot: 0,
@@ -4478,6 +4484,11 @@ pub fn zukos_exile() -> CardDefinition {
                         .or(SelectionRequirement::Creature)
                         .or(SelectionRequirement::Enchantment),
                 },
+            },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+                count: Value::ONE,
+                definition: std::sync::Arc::new(clue_token()),
             },
         ]),
         ..Default::default()
@@ -4802,7 +4813,7 @@ pub fn allies_at_last() -> CardDefinition {
                 source: Selector::TargetFiltered {
                     slot: 2,
                     filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
+                        .and(SelectionRequirement::ControlledByYou).and(SelectionRequirement::OtherThanTargetSlot(1)),
                 },
                 target: opp_target(),
             },
@@ -5157,8 +5168,13 @@ pub fn price_of_freedom() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
-            // Search the target's controller's library first, while the target
-            // (and thus its controller) is still on the battlefield.
+            Effect::Destroy {
+                what: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: (SelectionRequirement::Artifact.or(SelectionRequirement::Land))
+                        .and(SelectionRequirement::ControlledByOpponent),
+                },
+            },
             Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
@@ -5167,13 +5183,6 @@ pub fn price_of_freedom() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: (SelectionRequirement::Artifact.or(SelectionRequirement::Land))
-                        .and(SelectionRequirement::ControlledByOpponent),
-                },
             },
             Effect::Draw {
                 who: Selector::You,
@@ -5544,7 +5553,11 @@ pub fn raven_eagle() -> CardDefinition {
                     })),
                     Value::Const(1),
                 ),
-                then: Box::new(investigate(1)),
+                then: Box::new(Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(crabomination_base::tokens::clue_token()),
+                }),
                 else_: Box::new(Effect::Noop),
             },
         ])) };
@@ -5780,14 +5793,14 @@ pub fn teo_spirited_glider() -> CardDefinition {
                     cond: Predicate::DiscardedNonlandThisEffect {
                         who: PlayerRef::You,
                     },
-                    then: Box::new(Effect::AddCounter {
+                    then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
                         what: target_filtered(
                             SelectionRequirement::Creature
                                 .and(SelectionRequirement::ControlledByYou),
                         ),
                         kind: CounterType::PlusOnePlusOne,
                         amount: Value::ONE,
-                    }),
+                    }) }),
                     else_: Box::new(Effect::Noop),
                 },
             ]),
@@ -6159,15 +6172,15 @@ pub fn toph_hardheaded_teacher() -> CardDefinition {
             etb(Effect::MayDiscard {
                 description: "Discard a card to return an instant or sorcery?".into(),
                 count: Value::ONE,
-                then: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Move {
+                then: Box::new({
+                    Effect::Move {
                         what: target_filtered(
                             SelectionRequirement::HasCardType(CardType::Instant)
                                 .or(SelectionRequirement::HasCardType(CardType::Sorcery))
                                 .and(SelectionRequirement::InYourGraveyard),
                         ),
                         to: ZoneDest::Hand(PlayerRef::You),
-                    }),
+                    }
                 }),
                 else_: None,
             }),

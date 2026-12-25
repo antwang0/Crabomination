@@ -286,7 +286,7 @@ pub fn zethi_arcane_blademaster() -> CardDefinition {
                     zone: ZoneRef::Exile,
                     filter: R::HasCardType(CardType::Instant).and(R::OwnedByYou).and(R::WithCounter(CounterType::Kick)),
                 },
-                body: Box::new(Effect::CopyCardAndCastFree { what: Selector::TriggerSource }),
+                body: Box::new(Effect::CopyCardMayCast { what: Selector::TriggerSource }),
             }),
         ],
         ..legend(
@@ -351,7 +351,7 @@ pub fn yasharn_implacable_earth() -> CardDefinition {
         to: ZoneDest::Hand(PlayerRef::You),
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![fetch(LandType::Forest), fetch(LandType::Plains)]))],
+        triggered_abilities: vec![etb(crate::effect::shortcut::one_search(Effect::Seq(vec![fetch(LandType::Forest), fetch(LandType::Plains)])))],
         static_abilities: vec![static_ab(
             "Players can't pay life or sacrifice nonland permanents to cast spells or activate abilities.",
             StaticEffect::PlayersCantPayLifeOrSacrificeNonlandForCosts,
@@ -599,7 +599,7 @@ pub fn rootweaver_druid() -> CardDefinition {
             who: PlayerRef::EachOpponent,
             body: Box::new(Effect::MayDo {
                 description: "Search for up to three basic lands (one goes to Rootweaver Druid's controller)?".into(),
-                body: Box::new(Effect::Seq(vec![
+                body: Box::new(crate::effect::shortcut::one_search(Effect::Seq(vec![
                     Effect::SearchUpToN {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand,
@@ -619,7 +619,7 @@ pub fn rootweaver_druid() -> CardDefinition {
                         }),
                         else_: Box::new(Effect::Noop),
                     },
-                ])),
+                ]))),
             }),
         })],
         ..creature("Rootweaver Druid", cost(&[generic(2), g()]), vec![CreatureType::Elf, CreatureType::Druid], 2, 1)

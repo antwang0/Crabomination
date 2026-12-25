@@ -531,6 +531,7 @@ pub fn escaped_shapeshifter() -> CardDefinition {
     CardDefinition {
         static_abilities: [Keyword::Flying, Keyword::FirstStrike, Keyword::Trample]
             .into_iter()
+            .chain(crate::mana::Color::ALL.into_iter().map(Keyword::Protection))
             .map(mirror)
             .collect(),
         ..creature(
@@ -849,7 +850,15 @@ pub fn maddening_imp() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You)))),
+            condition: Some(Predicate::All(vec![
+                Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
+                crate::effect::shortcut::cast_in_steps(&[
+                    crate::game::types::TurnStep::Untap,
+                    crate::game::types::TurnStep::Upkeep,
+                    crate::game::types::TurnStep::Draw,
+                    crate::game::types::TurnStep::PreCombatMain,
+                ]),
+            ])),
             effect: Effect::Seq(vec![
                 Effect::GrantKeyword {
                     what: Selector::ControlledBy {
@@ -860,14 +869,24 @@ pub fn maddening_imp() -> CardDefinition {
                     keyword: Keyword::MustAttack,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Destroy {
-                        what: Selector::EachPermanent(
-                            R::Creature
-                                .and(R::ControlledByActivePlayer)
-                                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))))
-                                .and(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
-                        ),
+                // "Destroy each of those creatures": not one that came later.
+                Effect::ForEach {
+                    selector: Selector::ControlledBy {
+                        who: PlayerRef::ActivePlayer,
+                        filter: R::Creature
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
+                    },
+                    body: Box::new(Effect::DelayUntilWithCapture {
+                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                        capture: Selector::TriggerSource,
+                        body: Box::new(Effect::If {
+                            cond: Predicate::EntityMatches {
+                                what: Selector::Target(0),
+                                filter: R::Not(std::sync::Arc::new(R::AttackedThisTurn)),
+                            },
+                            then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                            else_: Box::new(Effect::Noop),
+                        }),
                     }),
                 },
             ]),

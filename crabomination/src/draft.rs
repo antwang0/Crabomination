@@ -247,7 +247,7 @@ impl DraftPool {
     /// by color for SoS (`generate_sos_pack`).
     pub fn generate_pack<R: Rng>(self, pool: &[CardFactory], rng: &mut R) -> Vec<CardFactory> {
         match self {
-            DraftPool::Cube => generate_pack(pool, rng),
+            DraftPool::Cube | DraftPool::Own => generate_pack(pool, rng),
             DraftPool::Sos => generate_sos_pack(pool, rng),
         }
     }
@@ -705,10 +705,14 @@ pub fn suggest_basic_split(main_deck: &[CardFactory], colors: [Color; 2], total_
             *v = v.saturating_sub(diff);
         }
     }
-    // Floor each chosen color to >= 1 land if any pip was present.
-    for &c in &colors {
+    // Floor each chosen color to >= 1 land if any pip was present, out of the
+    // other's: added on top, each re-split of a deck came to a land more.
+    for (c, other) in [(colors[0], colors[1]), (colors[1], colors[0])] {
         if weights.get(&c).copied().unwrap_or(0) > 0 && out.get(&c).copied().unwrap_or(0) == 0 {
-            *out.entry(c).or_insert(0) = 1;
+            out.insert(c, 1);
+            if let Some(n) = out.get_mut(&other).filter(|n| **n > 1) {
+                *n -= 1;
+            }
         }
     }
     out
@@ -737,9 +741,9 @@ pub fn basic_land_factory(color: Color) -> CardFactory {
 /// Enforce the 4-copy cap on a built deck, dropping copies past it in list
 /// order.
 ///
-/// Basic lands are exempt (CR 100.2a). The client runs every finished draft
-/// deck through here after adding basics; before 2026-11-15 that cut a 23 +
-/// 17 list to ~31 cards with 8 lands.
+/// Basic lands are exempt (CR 100.2a); before 2026-11-15 a 23 + 17 list was
+/// cut to ~31 cards with 8 lands. Limited has no such cap (CR 100.2b): it is
+/// for a deck a builder suggests, not for one the player put together.
 pub fn enforce_copy_cap(cards: Vec<CardFactory>) -> Vec<CardFactory> {
     let mut counts: HashMap<usize, u32> = HashMap::default();
     let mut out = Vec::with_capacity(cards.len());
@@ -802,29 +806,13 @@ pub fn is_free_land(name: &str) -> bool {
     matches!(name, "Plains" | "Island" | "Swamp" | "Mountain" | "Forest" | "Wastes")
 }
 
-/// Engine-invented cards with no Scryfall art. Cube play tolerates their
-/// cardback placeholder, but draft shows cards face-up, so they are filtered
-/// out of draft pools.
-///
-/// Keep in sync with `crabomination_client::scryfall::FICTIONAL_CARDS`.
-const FICTIONAL_CARD_NAMES: &[&str] = &[
-    "Sundering Eruption",
-    "Volcanic Fissure",
-];
-
-/// The cube pool as a draft pool, filtered to cards with real Scryfall art.
+/// The cube pool as a draft pool.
 pub fn draft_pool() -> Vec<CardFactory> {
     all_cube_cards()
-        .into_iter()
-        .filter(|f| {
-            let name = crate::cube::card_def(*f).name;
-            !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name))
-        })
-        .collect()
 }
 
 /// Secrets of Strixhaven draft pool: every ✅ SoS factory
-/// (`sos_mode::all_sos_cards()`), through the same fictional-card filter.
+/// (`sos_mode::all_sos_cards()`).
 pub fn sos_draft_pool() -> Vec<CardFactory> {
     sos_draft_pool_ref().to_vec()
 }
@@ -832,20 +820,11 @@ pub fn sos_draft_pool() -> Vec<CardFactory> {
 /// [`sos_draft_pool`] without the copy, computed once per process.
 ///
 /// The pool is a constant, but building it walks and dedups five colleges'
-/// sub-pools and looks up every definition; `sealed_pool_packs` used to
-/// rebuild it per pool, twice a game in a `selfplay_train` actor
-/// (PERF (-66)).
+/// sub-pools; `sealed_pool_packs` used to rebuild it per pool, twice a game in
+/// a `selfplay_train` actor (PERF (-66)).
 pub fn sos_draft_pool_ref() -> &'static [CardFactory] {
     static POOL: std::sync::OnceLock<Vec<CardFactory>> = std::sync::OnceLock::new();
-    POOL.get_or_init(|| {
-        crate::sos_mode::all_sos_cards()
-            .into_iter()
-            .filter(|f| {
-                let name = crate::cube::card_def(*f).name;
-                !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name))
-            })
-            .collect()
-    })
+    POOL.get_or_init(crate::sos_mode::all_sos_cards)
 }
 
 /// Which cards a draft draws from: the curated cube pool, or the Secrets of
@@ -854,6 +833,9 @@ pub fn sos_draft_pool_ref() -> &'static [CardFactory] {
 pub enum DraftPool {
     Cube,
     Sos,
+    /// A cube of the players' own ([`crate::own_cube`]), which only the pod
+    /// knows the cards of.
+    Own,
 }
 
 impl DraftPool {
@@ -861,6 +843,7 @@ impl DraftPool {
         match self {
             DraftPool::Cube => draft_pool(),
             DraftPool::Sos => sos_draft_pool(),
+            DraftPool::Own => Vec::new(),
         }
     }
 
@@ -868,6 +851,7 @@ impl DraftPool {
         match self {
             DraftPool::Cube => "Cube",
             DraftPool::Sos => "SoS",
+            DraftPool::Own => "Your cube",
         }
     }
 }
@@ -1075,10 +1059,22 @@ impl DraftPod {
     pub fn with_pool(pool_kind: DraftPool, pool: Vec<CardFactory>) -> Self {
         let mut rng = rand::rng();
         let mut pod = Self::empty(pool_kind, pool);
-        for packs in &mut pod.packs {
-            packs.push(pool_kind.generate_pack(&pod.pool, &mut rng));
+        for seat in 0..POD_SIZE {
+            let pack = pod.open_pack(&mut rng);
+            pod.packs[seat].push(pack);
         }
         pod
+    }
+
+    /// A pack that nobody has seen: of the players' own cube, cards that weren't
+    /// in any other.
+    fn open_pack<R: Rng>(&self, rng: &mut R) -> Vec<CardFactory> {
+        if self.pool_kind != DraftPool::Own {
+            return self.pool_kind.generate_pack(&self.pool, rng);
+        }
+        let packs = self.packs.iter().flatten();
+        let dealt: Vec<CardFactory> = packs.chain(&self.picks).chain(&self.removed).flatten().copied().collect();
+        crate::own_cube::pile(&self.pool, &dealt, PACK_SIZE, rng)
     }
 
     /// Before the first packs are opened.
@@ -1162,7 +1158,7 @@ impl DraftPod {
     /// `seat` so their next pick comes from it.
     pub fn add_booster(&mut self, seat: usize) {
         let mut rng = rand::rng();
-        let pack = self.pool_kind.generate_pack(&self.pool, &mut rng);
+        let pack = self.open_pack(&mut rng);
         self.packs[seat].insert(0, pack);
     }
 
@@ -1239,8 +1235,10 @@ impl DraftPod {
             return false;
         }
         let mut rng = rand::rng();
-        for seat_packs in self.packs.iter_mut() {
-            *seat_packs = vec![self.pool_kind.generate_pack(&self.pool, &mut rng)];
+        self.packs.iter_mut().for_each(Vec::clear);
+        for seat in 0..POD_SIZE {
+            let pack = self.open_pack(&mut rng);
+            self.packs[seat].push(pack);
         }
         true
     }
@@ -1620,20 +1618,12 @@ mod tests {
         assert_eq!(capped.iter().filter(|f| crate::cube::card_def(**f).is_land()).count(), 17);
     }
 
+    /// Sundering Eruption was taken for an invented card and left out.
     #[test]
-    fn draft_pool_excludes_fictional_cards() {
+    fn draft_pool_has_every_cube_card() {
         let pool = draft_pool();
-        // None of the fictional names should appear in the draft pool.
-        for f in &pool {
-            let name = crate::cube::card_def(*f).name;
-            assert!(
-                !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name)),
-                "fictional card {name:?} leaked into the draft pool"
-            );
-        }
-        // And the pool should still be substantial (well above the
-        // 360-card draft requirement).
-        assert!(pool.len() > 100, "draft pool too small after filtering");
+        assert!(pool.iter().any(|f| crate::cube::card_def(*f).name == "Sundering Eruption"));
+        assert!(pool.len() > 100, "draft pool too small: {}", pool.len());
     }
 
     #[test]
@@ -1693,6 +1683,14 @@ mod tests {
         let split = suggest_basic_split(&picks, [Color::Green, Color::Blue], 17);
         let sum: u32 = split.values().sum();
         assert_eq!(sum, 17);
+        // One pip against forty: its land comes out of the others', so that
+        // splitting a deck's lands again doesn't add one.
+        let mut picks: Vec<CardFactory> = vec![crate::catalog::grizzly_bears; 40];
+        picks.push(crate::catalog::lightning_bolt);
+        for colors in [[Color::Green, Color::Red], [Color::Red, Color::Green]] {
+            let split = suggest_basic_split(&picks, colors, 17);
+            assert_eq!((split[&Color::Green], split[&Color::Red]), (16, 1));
+        }
     }
 
     #[test]

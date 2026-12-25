@@ -292,12 +292,7 @@ pub fn mirage_mesa() -> CardDefinition {
             land_types: vec![LandType::Desert],
             ..Default::default()
         },
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::ChooseColorForSelf,
-            },
-        ],
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {
@@ -380,12 +375,7 @@ pub fn valgavoths_lair() -> CardDefinition {
         card_types: vec![CardType::Enchantment, CardType::Land],
         static_abilities: vec![crate::sets::enters_tapped()],
         keywords: vec![Keyword::Hexproof],
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::ChooseColorForSelf,
-            },
-        ],
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {

@@ -83,6 +83,7 @@ pub(super) fn spawn_deckbuilding_screen(
                     padding: UiRect::all(Val::Px(16.0)),
                     width: Val::Percent(100.0),
                     flex_grow: 1.0,
+                    min_height: Val::ZERO,
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -95,7 +96,6 @@ pub(super) fn spawn_deckbuilding_screen(
                         row_gap: Val::Px(8.0),
                         padding: UiRect::all(Val::Px(10.0)),
                         flex_basis: Val::Percent(60.0),
-                        max_height: Val::Px(600.0),
                         overflow: Overflow::scroll_y(),
                         ..default()
                     },
@@ -135,6 +135,7 @@ pub(super) fn spawn_deckbuilding_screen(
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(12.0),
                         flex_basis: Val::Percent(40.0),
+                        min_height: Val::ZERO,
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -143,9 +144,12 @@ pub(super) fn spawn_deckbuilding_screen(
                     // Basic land controls.
                     right.spawn((
                         Node {
-                            flex_direction: FlexDirection::Column,
+                            flex_wrap: FlexWrap::Wrap,
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(18.0),
                             row_gap: Val::Px(6.0),
                             padding: UiRect::all(Val::Px(10.0)),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         BackgroundColor(theme::PANEL_BG_RAISED),
@@ -172,7 +176,8 @@ pub(super) fn spawn_deckbuilding_screen(
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(8.0),
                             padding: UiRect::all(Val::Px(10.0)),
-                            max_height: Val::Px(400.0),
+                            flex_grow: 1.0,
+                            min_height: Val::ZERO,
                             overflow: Overflow::scroll_y(),
                             ..default()
                         },
@@ -281,7 +286,7 @@ pub(super) fn spawn_deckbuilding_screen(
 pub(super) fn spawn_deckbuild_tile(
     parent: &mut ChildSpawnerCommands,
     asset_server: &AssetServer,
-    _ui_fonts: &UiFonts,
+    ui_fonts: &UiFonts,
     card_name: &str,
     in_main: bool,
     index: usize,
@@ -294,16 +299,22 @@ pub(super) fn spawn_deckbuild_tile(
             Node {
                 width: Val::Px(DECKBUILD_CARD_W),
                 height: Val::Px(DECKBUILD_CARD_H),
+                border_radius: BorderRadius::all(Val::Percent(5.6)),
                 ..default()
             },
             BackgroundColor(theme::FIELD_BG),
             theme::HoverTint::new(theme::FIELD_BG),
             DeckbuildCardButton { in_main, index },
+            UiCardHover::card(card_name, None),
         ))
         .with_children(|tile| {
+            // What it is, until its picture is over it.
+            let name = Node { padding: UiRect::all(Val::Px(6.0)), width: Val::Percent(100.0), ..default() };
+            tile.spawn((name, Pickable::IGNORE)).with_child(crate::ui_kit::text(ui_fonts, card_name, 12.0, theme::text_body()));
             tile.spawn((
                 ImageNode { image: texture, ..default() },
                 Node {
+                    position_type: PositionType::Absolute,
                     width: Val::Percent(100.0),
                     height: Val::Percent(100.0),
                     ..default()

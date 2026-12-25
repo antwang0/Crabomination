@@ -259,7 +259,7 @@ pub fn weatherlight_compleated() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "As long as it has four or more phyresis counters on it, it's a Phyrexian creature in addition to its other types.",
-            effect: StaticEffect::SelfIsCreatureIf {
+            effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 condition: Predicate::ValueAtLeast(phyresis(), Value::Const(4)),
                 creature_types: vec![CreatureType::Phyrexian],
             },

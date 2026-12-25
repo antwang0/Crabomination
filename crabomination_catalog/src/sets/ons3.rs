@@ -519,7 +519,7 @@ pub fn tephraderm() -> CardDefinition {
         // (the spell half shipped missing — the `cnt` audit column,
         // 2026-09-10).
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::If {
                 cond: crate::card::Predicate::EntityMatches {
                     what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),

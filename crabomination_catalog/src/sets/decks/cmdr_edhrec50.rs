@@ -82,7 +82,7 @@ pub fn fblthp_impossibly_lost() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                .once_per_batch()
+                .once_per_batch_across_players()
                 .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::Seq(vec![
                 Effect::Draw { who: Selector::You, amount: Value::Const(2) },
@@ -108,8 +108,7 @@ pub fn fblthp_impossibly_lost() -> CardDefinition {
 }
 
 /// Fblthp, Knows the Way — {X}{G}{G} legendary */2 Homunculus Scout; domain
-/// power. Enters: up to X basic land cards to hand (the "different names"
-/// rider isn't enforced — `SearchUpToN`).
+/// power. Enters: up to X basic land cards with different names to hand.
 pub fn fblthp_knows_the_way() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {

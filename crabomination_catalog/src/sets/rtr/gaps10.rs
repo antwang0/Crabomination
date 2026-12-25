@@ -239,7 +239,10 @@ pub fn street_sweeper() -> CardDefinition {
         power: 4,
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::Destroy {
-            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Land))),
+            what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Land)))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
         })],
         ..Default::default()
     }
@@ -253,7 +256,7 @@ pub fn jarads_orders() -> CardDefinition {
         name: "Jarad's Orders",
         cost: cost(&[generic(2), b(), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::one_search(Effect::Seq(vec![
             Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: R::Creature,
@@ -266,7 +269,7 @@ pub fn jarads_orders() -> CardDefinition {
                 to: ZoneDest::Graveyard,
                 count: Value::ONE,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

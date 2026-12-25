@@ -394,7 +394,11 @@ pub fn ventifact_bottle() -> CardDefinition {
                         kind: CounterType::Charge,
                     }),
                 },
-                Effect::RemoveAllCounters { what: Selector::This },
+                Effect::RemoveCounter {
+                    what: Selector::This,
+                    kind: CounterType::Charge,
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
+                },
             ]),
         }],
         ..artifact(
@@ -456,7 +460,7 @@ pub fn prismatic_circle() -> CardDefinition {
 /// the named type.
 pub fn roots_of_life() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
+        as_enters_effect: Some(Effect::ChooseLandTypeForSourceAmong { among: vec![Color::Blue, Color::Black] }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::OpponentControl)
@@ -482,17 +486,14 @@ pub fn purgatory() -> CardDefinition {
             },
             TriggeredAbility {
                 event: your_upkeep(),
-                effect: Effect::MayPay {
-                    description: "Pay {4} and 2 life to return an exiled creature?".into(),
-                    mana_cost: cost(&[generic(4)]),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
-                        Effect::ReturnExiledBySourceToBattlefield {
-                            decayed: false,
-                            count: Some(Value::Const(1)),
-                        },
-                    ])),
-                    else_: None,
+                effect: Effect::UnlessPlayerPays {
+                    who: PlayerRef::You,
+                    cost: crate::card::WardCost::ManaAndLife(cost(&[generic(4)]), 2),
+                    then: Box::new(Effect::Noop),
+                    if_paid: Some(Box::new(Effect::ReturnExiledBySourceToBattlefield {
+                        decayed: false,
+                        count: Some(Value::Const(1)),
+                    })),
                 },
             },
         ],
@@ -536,7 +537,8 @@ pub fn consuming_ferocity() -> CardDefinition {
                         Value::Const(3),
                     ),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::DealDamage {
+                        Effect::DealDamageFrom {
+                            source: host(),
                             to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
                             amount: Value::PowerOf(std::sync::Arc::new(host())),
                         },
@@ -700,7 +702,7 @@ pub fn haunting_apparition() -> CardDefinition {
     }
 }
 
-/// Basalt Golem — {5} 2/4 that trades whatever blocks it for a Wall.
+/// Basalt Golem — {5} 2/4 that trades each creature that blocks it for a Wall.
 pub fn basalt_golem() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -708,12 +710,11 @@ pub fn basalt_golem() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
-                body: Box::new(Effect::Seq(vec![
-                    Effect::SacrificePermanent {
-                        what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
-                    },
+                body: Box::new(Effect::ForEach {
+                    selector: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+                    body: Box::new(Effect::Seq(vec![Effect::SacrificePermanent { what: Selector::TriggerSource },
                     Effect::CreateToken {
-                        who: PlayerRef::DefendingPlayer,
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         count: Value::ONE,
                         definition: std::sync::Arc::new(TokenDefinition {
                             name: "Wall".into(),
@@ -727,8 +728,8 @@ pub fn basalt_golem() -> CardDefinition {
                             },
                             ..Default::default()
                         }),
-                    },
-                ])),
+                    }])),
+                }),
             },
         }],
         ..creature("Basalt Golem", cost(&[generic(5)]), vec![CreatureType::Golem], 2, 4)
@@ -839,6 +840,7 @@ pub fn preferred_selection() -> CardDefinition {
                     Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                         who: PlayerRef::You,
                         count: Value::Const(2),
+                        rest_on_top: true,
                         ..Default::default()
                     })),
                 ])),

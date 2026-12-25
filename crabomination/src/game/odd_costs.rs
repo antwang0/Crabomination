@@ -74,12 +74,12 @@ impl GameState {
     /// discards): the most `p` could pay, and what a headless seat spends.
     pub fn flashback_cost_x(&self, p: usize, card: &CardInstance) -> Option<(u32, u32)> {
         card.definition.flashback_additional_cost.iter().find_map(|c| match c {
-            A::DiscardXFromCost | A::DiscardXRandomFromCost => {
+            A::DiscardXFromCost | A::DiscardXMatchingFromCost { .. } | A::DiscardXRandomFromCost => {
                 let n = self.players[p].hand.len() as u32;
                 Some((n, n.div_ceil(2)))
             }
             A::PayLifeX => {
-                let n = self.players[p].life.max(0) as u32;
+                let n = self.life_to_pay(p).max(0) as u32;
                 Some((n, n / 4))
             }
             A::ExileFromGraveyardXFromCost { filter } => {

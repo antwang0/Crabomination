@@ -2182,6 +2182,11 @@ fn cr_601_2c_every_catalog_target_filter_is_surfaced() {
                     if k == "ability" {
                         continue;
                     }
+                    // … and a drafted planeswalker's loyalty abilities (Enter
+                    // the Eternities).
+                    if k == "pools" {
+                        continue;
+                    }
                     collect_slots(v, out);
                 }
             }
@@ -3940,13 +3945,15 @@ fn cr_702_16_protection_from_mana_value_blocks_targeting() {
 
 #[test]
 fn cr_509_1b_protection_from_mv_restricts_blockers() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::card::Keyword;
     let mut g = two_player_game();
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(1)])); // d3=1 → chosen 2
-    let haktos = g.add_card_to_battlefield(0, catalog::haktos_the_unscarred());
-    let eff = catalog::haktos_the_unscarred().as_enters_effect.expect("as Haktos enters (CR 614.1c)");
-    let ctx = crabomination::game::effects::EffectContext::for_trigger(haktos, 0, None, 0);
-    g.resolve_effect(&eff, &ctx).unwrap();
+    let haktos = g.add_card_to_battlefield(
+        0,
+        crabomination::card::CardDefinition {
+            keywords: vec![Keyword::ProtectionFromManaValueExcept(2)],
+            ..catalog::haktos_the_unscarred()
+        },
+    );
     g.clear_sickness(haktos);
     let mv3 = g.add_card_to_battlefield(1, catalog::gray_ogre());     // MV 3
     let mv2 = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // MV 2
@@ -13746,6 +13753,51 @@ fn cr_601_2c_required_target_with_no_legal_candidate_rejects_the_cast() {
     assert!(g.would_accept(GameAction::CastSpell {
         card_id: blade, target: Some(Target::Permanent(bears)), additional_targets: vec![], mode: None, x_value: None,
     }));
+}
+
+/// CR 601.2c — a target on the stack is required like any other. Counterspell
+/// over an empty stack was cast at nothing, and the client lit it up to cast.
+#[test]
+fn cr_601_2c_a_spell_that_targets_the_stack_needs_something_on_it() {
+    let cast = |id, target| GameAction::CastSpell {
+        card_id: id, target, additional_targets: vec![], mode: None, x_value: None,
+    };
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    for _ in 0..4 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
+    let answers = [
+        catalog::counterspell(),
+        catalog::negate(),
+        catalog::remand(),
+        catalog::stifle(),
+        catalog::twincast(),
+    ]
+    .map(|def| (def.name, g.add_card_to_hand(0, def)));
+    let archmage = g.add_card_to_battlefield(0, catalog::glen_elendra_archmage());
+    for (name, id) in answers {
+        assert!(!g.castable_hand_cards(0).contains(&id), "{name} is offered over an empty stack");
+        assert!(g.perform_action(cast(id, None)).is_err(), "{name} is cast at nothing");
+        assert!(g.players[0].has_in_hand(id), "{name} stays in hand");
+    }
+    assert!(!g.activatable_permanents(0).contains(&archmage));
+    // "Target spell or creature" still has the creature.
+    let either = g.add_card_to_hand(0, catalog::unsubstantiate());
+    assert!(g.castable_hand_cards(0).contains(&either));
+
+    // Their Bolt gives each spell that counters or copies one a target; Stifle wants an ability.
+    g.add_card_to_battlefield(1, catalog::mountain());
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.priority.player_with_priority = 1;
+    g.perform_action(cast(bolt, Some(Target::Player(0)))).expect("bolt");
+    g.priority.player_with_priority = 0;
+    let castable = g.castable_hand_cards(0);
+    for (name, id) in answers {
+        assert_eq!(castable.contains(&id), name != "Stifle", "{name}");
+    }
+    assert!(g.activatable_permanents(0).contains(&archmage));
 }
 
 /// CR 601.2c — the same rule on a flashback cast (CR 702.34a: flashback is a

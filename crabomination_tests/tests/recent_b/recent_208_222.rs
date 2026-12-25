@@ -1459,7 +1459,10 @@ mod recent215 {
         assert_eq!(g.players[1].life, foe_life - 1, "non-attacker death pings opponent");
         // Attacker death → draw a card.
         let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        g.battlefield_find_mut(attacker).unwrap().attacked_this_turn = true;
+        g.set_attacking(vec![crabomination::game::types::Attack {
+            attacker,
+            target: crabomination::game::types::AttackTarget::Player(1),
+        }]);
         let hand = g.players[0].hand.len();
         let ctx2 = EffectContext {
             trigger_source: Some(EntityRef::Permanent(attacker)),

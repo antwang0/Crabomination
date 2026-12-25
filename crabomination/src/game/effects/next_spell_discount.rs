@@ -21,10 +21,33 @@ impl GameState {
             .iter()
             .filter(|(f, _)| self.evaluate_requirement_on_card(f, card, seat))
             .fold(0u32, |acc, (_, n)| acc.saturating_add(*n))
+            .saturating_add(self.next_spell_cost_sum(seat, card, |n| n))
+    }
+
+    /// The generic mana `seat`'s waiting "costs more" grants add to `card`.
+    pub(crate) fn next_spell_tax(&self, seat: usize, card: &CardInstance) -> u32 {
+        self.next_spell_cost_sum(seat, card, |n| -n)
+    }
+
+    fn next_spell_cost_sum(&self, seat: usize, card: &CardInstance, sign: impl Fn(i32) -> i32) -> u32 {
+        self.players[seat]
+            .next_spell_costs
+            .iter()
+            .filter(|(f, n)| sign(*n) > 0 && self.evaluate_requirement_on_card(f, card, seat))
+            .fold(0u32, |acc, (_, n)| acc.saturating_add(sign(*n) as u32))
     }
 
     /// `card` was cast: every grant it matched is spent.
     pub(crate) fn consume_next_matching_spell_discounts(&mut self, seat: usize, card: &CardInstance) {
+        if !self.players[seat].next_spell_costs.is_empty() {
+            let spent: Vec<bool> = self.players[seat]
+                .next_spell_costs
+                .iter()
+                .map(|(f, _)| self.evaluate_requirement_on_card(f, card, seat))
+                .collect();
+            let mut spent = spent.into_iter();
+            self.players[seat].next_spell_costs.retain(|_| !spent.next().unwrap_or(false));
+        }
         if self.players[seat].next_matching_spell_discounts.is_empty() {
             return;
         }

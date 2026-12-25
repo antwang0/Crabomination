@@ -248,14 +248,14 @@ pub fn roads_go_ever_ever_on() -> CardDefinition {
         saga_chapters: vec![
             (
                 1,
-                Effect::Seq(vec![
+                crate::effect::shortcut::one_search(Effect::Seq(vec![
                     search(),
                     search(),
                     Effect::GainLife {
                         who: Selector::You,
                         amount: Value::Const(2),
                     },
-                ]),
+                ])),
             ),
             (2, fetch_back()),
             (3, fetch_back()),
@@ -331,7 +331,7 @@ pub fn ajani_sleeper_agent() -> CardDefinition {
             ),
             loyalty(
                 -3,
-                Effect::Seq(vec![
+                crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::DistributeCounters {
                         total: Value::Const(3),
                         counter: CounterType::PlusOnePlusOne,
@@ -343,7 +343,7 @@ pub fn ajani_sleeper_agent() -> CardDefinition {
                         keyword: Keyword::Vigilance,
                         duration: Duration::EndOfTurn,
                     },
-                ]),
+                ])),
             ),
             loyalty(
                 -6,

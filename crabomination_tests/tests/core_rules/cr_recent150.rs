@@ -6,6 +6,8 @@
 //! active player, receives priority next (Commander games).
 //! The hundred-ninety-first: an effect that asks a prompting seat does nothing
 //! until the answer is in (`scripts/audit_swallowed_suspend.py`).
+//! The two-hundred-eighteenth: what a cost, a regeneration or a counter does to
+//! a permanent is announced like anything else.
 //! The hundred-sixty-seventh: CR 603.3b — a prompting attacker orders its
 //! declaration's attack triggers.
 
@@ -974,8 +976,7 @@ fn cr_104_3d_the_bot_answers_an_opponents_platinum_angel_to_win() {
 }
 
 /// CR 104.3d — another seat's Abyssal Persecutor keeping a third seat at 0
-/// life in is a lock too; a bot whose own loss waits on it (an empty-library
-/// draw) leaves it. Three Persecutors on two seats held -524 and -186 to an
+/// life in is a lock too; a bot whose own loss waits on it leaves it. Three Persecutors on two seats held -524 and -186 to an
 /// action cap (4 seats 32183 game 301).
 #[test]
 fn cr_104_3d_the_bot_answers_a_third_seats_persecutor_unless_it_shields_it() {
@@ -996,7 +997,7 @@ fn cr_104_3d_the_bot_answers_a_third_seats_persecutor_unless_it_shields_it() {
         x_value: None,
     };
     assert_eq!(HeuristicBot::new().next_action(&g, 0), Some(exile.clone()), "the bot exiles p2's Persecutor");
-    g.players[0].pending_deck_loss = true;
+    g.players[0].life = 0;
     assert_ne!(HeuristicBot::new().next_action(&g, 0), Some(exile), "it shields the bot's own loss");
 }
 
@@ -1654,4 +1655,176 @@ fn cr_400_7_a_blink_ends_control_magic() {
     g.check_state_based_actions();
     assert_eq!(controller(&g, bear), 1);
     assert!(g.battlefield_find(magic).is_none(), "CR 704.5m");
+}
+
+/// CR 701.21a — a permanent tapped to pay for something became tapped.
+#[test]
+fn cr_701_21a_a_tap_paid_as_a_cost_is_announced() {
+    let act = |g: &mut GameState, card_id, target| {
+        main_phase(g, 0);
+        g.perform_action(GameAction::ActivateAbility {
+            card_id, ability_index: 0, target, additional_targets: vec![], x_value: None, mode: None,
+        })
+        .unwrap();
+        drain_stack(g);
+    };
+    let mut g = two_player_game();
+    let drum = g.add_card_to_battlefield(0, catalog::springleaf_drum());
+    g.add_card_to_battlefield(0, catalog::night_market_lookout());
+    act(&mut g, drum, None);
+    assert_eq!(g.players[0].life, 21, "Springleaf Drum's other creature");
+
+    let mut g = two_player_game();
+    let shepherd = g.add_card_to_battlefield(0, catalog::nullmage_shepherd());
+    let lookouts = [0, 1, 2, 3].map(|_| g.add_card_to_battlefield(0, catalog::night_market_lookout()));
+    g.battlefield_find_mut(shepherd).unwrap().tapped = true;
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    act(&mut g, shepherd, Some(Target::Permanent(ring)));
+    assert_eq!(g.players[0].life, 24, "four tapped for Nullmage Shepherd");
+    assert!(lookouts.iter().all(|&l| g.battlefield_find(l).unwrap().tapped));
+
+    let mut g = two_player_game();
+    let lookout = g.add_card_to_battlefield(0, catalog::night_market_lookout());
+    g.battlefield_find_mut(lookout).unwrap().regeneration_shields = 1;
+    let ctx = effects::EffectContext::for_ability(lookout, 1, None);
+    let destroy = crabomination::effect::Effect::Destroy { what: crabomination::effect::Selector::This };
+    let ev = g.resolve_effect(&destroy, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 21, "regenerated: tapped (CR 701.15a)");
+}
+
+/// CR 614.6 — a card binned off a library is still "put into a graveyard":
+/// Rest in Peace exiles it. Petra Sphinx dropped it in raw.
+#[test]
+fn cr_614_6_a_misnamed_card_can_be_exiled_instead() {
+    let mut g = two_player_game();
+    let sphinx = g.add_card_to_battlefield(0, catalog::petra_sphinx());
+    g.clear_sickness(sphinx);
+    g.add_card_to_battlefield(0, catalog::rest_in_peace());
+    (0..3).for_each(|_| {
+        g.add_card_to_library(1, catalog::island());
+    });
+    let top = g.add_card_to_library(1, catalog::sol_ring());
+    g.players[1].library.rotate_right(1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: sphinx, ability_index: 0, target: Some(Target::Player(1)), additional_targets: vec![], x_value: None, mode: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == top) && g.players[1].graveyard.is_empty());
+}
+
+/// CR 614.6 — nor does a surveiled or a dredged-over card reach the graveyard.
+#[test]
+fn cr_614_6_surveil_and_dredge_answer_to_rest_in_peace() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let peace = g.add_card_to_battlefield(1, catalog::rest_in_peace());
+    let ids = [0; 6].map(|_| g.add_card_to_library(0, catalog::forest()));
+    let top = g.players[0].library[0].id;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![top] }]));
+    let surveil = crabomination::effect::Effect::Surveil {
+        who: crabomination::effect::PlayerRef::You,
+        amount: crabomination::effect::Value::ONE,
+    };
+    g.resolve_effect(&surveil, &effects::EffectContext::for_ability(peace, 0, None)).unwrap();
+    assert!(g.exile.iter().any(|c| c.id == top) && g.players[0].graveyard.is_empty());
+
+    let thug = g.add_card_to_graveyard(0, catalog::golgari_thug()); // Dredge 4
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.draw_one(0, &mut vec![]);
+    assert!(g.players[0].hand.iter().any(|c| c.id == thug));
+    assert_eq!((g.exile.len(), g.players[0].graveyard.len()), (5, 0));
+    assert_eq!(g.players[0].library.len(), ids.len() - 5);
+}
+
+/// CR 702.108b — each instance of prowess triggers: Bria's grant beside a printed one.
+#[test]
+fn cr_702_108b_granted_prowess_stacks_with_printed() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::bria_riptide_rogue());
+    let [monk, bear, mentor] =
+        [catalog::monastery_swiftspear(), catalog::grizzly_bears(), catalog::jeskai_sage()].map(|d| g.add_card_to_battlefield(0, d));
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    let power = |id| g.computed_permanent(id).unwrap().power;
+    assert_eq!([power(monk), power(bear), power(mentor)], [3, 3, 3]);
+}
+
+/// CR 702.25c, 702.68b, 702.86b, 702.121b — equal grants of flanking, frenzy, annihilator and melee each work.
+#[test]
+fn cr_702_86b_equal_grants_each_trigger() {
+    use crabomination::card::Keyword;
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    for _ in 0..2 {
+        for kw in [Keyword::Flanking, Keyword::Frenzy(1), Keyword::Annihilator(1), Keyword::Melee, Keyword::Firebending(1)] {
+            let grant = crabomination::effect::Effect::GrantKeyword {
+                what: crabomination::effect::Selector::This,
+                keyword: kw,
+                duration: crabomination::effect::Duration::EndOfTurn,
+            };
+            g.resolve_effect(&grant, &effects::EffectContext::for_ability(bear, 0, None)).unwrap();
+        }
+    }
+    let kws = g.computed_permanent(bear).unwrap().keywords().to_vec();
+    assert_eq!(kws.iter().filter(|k| **k == Keyword::Flanking).count(), 2);
+    let lands = [0; 5].map(|_| g.add_card_to_battlefield(1, catalog::island()));
+    main_phase(&mut g, 0);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }])).unwrap();
+    // One opponent attacked, twice.
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
+    drain_stack(&mut g);
+    assert_eq!(lands.iter().filter(|l| g.battlefield_find(**l).is_some()).count(), 3);
+    assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Red), 2);
+}
+
+/// CR 614.16, 701.34a — experience, rad, tickets and energy are scaled, doubled and proliferated alike, and
+/// All Will Be One hears each.
+#[test]
+fn cr_614_16_every_player_counter_is_scaled_and_announced() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = two_player_game();
+    let snake = g.add_card_to_battlefield(0, catalog::winding_constrictor());
+    let ctx = effects::EffectContext::for_ability(snake, 0, None);
+    let give = [
+        Effect::AddExperience(Value::ONE),
+        Effect::AddEnergy(Value::ONE),
+        Effect::GainTickets { who: PlayerRef::You, amount: 1 },
+        Effect::AddRadCounters { who: Selector::You, amount: Value::ONE },
+    ];
+    let have = |g: &GameState| {
+        let p = &g.players[0];
+        [p.experience, p.energy, p.tickets, p.rad_counters]
+    };
+    for e in &give {
+        g.resolve_effect(e, &ctx).unwrap();
+    }
+    assert_eq!(have(&g), [2; 4]);
+    g.resolve_effect(&Effect::DoublePlayerCounters { who: PlayerRef::You }, &ctx).unwrap();
+    assert_eq!(have(&g), [5; 4], "two more of each, and one");
+    g.remove_to_graveyard_with_triggers(snake);
+    g.resolve_effect(&Effect::Proliferate, &ctx).unwrap();
+    assert_eq!(have(&g), [6; 4]);
+
+    g.add_card_to_battlefield(0, catalog::all_will_be_one());
+    main_phase(&mut g, 0);
+    let life = g.players[1].life;
+    for e in [&give[0], &give[3]] {
+        let events = g.resolve_effect(e, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[1].life, life - 2);
 }

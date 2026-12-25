@@ -690,7 +690,7 @@ pub fn morbid_plunder() -> CardDefinition {
 pub fn nested_ghoul() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
@@ -804,7 +804,7 @@ pub fn scourge_servant() -> CardDefinition {
 pub fn septic_rats() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Infect],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::ValueAtLeast(
                     Value::PoisonCountersOf(PlayerRef::DefendingPlayer),
@@ -817,7 +817,7 @@ pub fn septic_rats() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..creature(
             "Septic Rats",
             cost(&[generic(1), b(), b()]),
@@ -1839,7 +1839,7 @@ pub fn contested_war_zone() -> CardDefinition {
         card_types: vec![CardType::Land],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer)
-                .with_filter(Predicate::PlayerDamagedThisTurn { who: PlayerRef::You }),
+                .with_filter(Predicate::SamePlayer(PlayerRef::Target(0), PlayerRef::You)),
             effect: Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),

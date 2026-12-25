@@ -2022,7 +2022,7 @@ fn reflector_mage_locks_the_bounced_creatures_name_until_your_next_turn() {
 
     // The bounced creature's name is locked against its owner.
     assert!(
-        g.players[0].opponents_cant_cast_named.iter().any(|n| n == "Grizzly Bears"),
+        g.players[0].seats_cant_cast_named.iter().any(|(p, n)| *p == 1 && n == "Grizzly Bears"),
         "Reflector Mage records the recast lock",
     );
 

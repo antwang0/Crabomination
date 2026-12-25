@@ -34,7 +34,7 @@
 //! Callers walk their catalog into a [`SpecSet`] (where the front-and-back
 //! relationship is naturally available) and hand its specs to
 //! [`ensure_card_images`] or [`serve_requested_images`]. Fictional / catalog-invented cards (no Scryfall
-//! printing) are listed in [`FICTIONAL_CARDS`] and `synthesized_cards`, and
+//! printing) are listed in `synthesized_cards`, and
 //! skipped silently.
 
 // On wasm the whole download half is compiled out (no ureq/threads/fs); the
@@ -56,7 +56,14 @@ use std::time::Duration;
 use crabomination_base::card::CardDefinition;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub mod choose;
+#[cfg(target_arch = "wasm32")]
+#[path = "choose_browser.rs"]
+pub mod choose;
+#[cfg(not(target_arch = "wasm32"))]
 mod embedded_assets;
+#[cfg(not(target_arch = "wasm32"))]
+mod full_art;
 mod synthesized_cards;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -131,20 +138,13 @@ impl CardImage {
     }
 }
 
-/// Card names that don't exist on Scryfall and should be skipped by
-/// the prefetcher. Engine-invented MDFCs only -- tokens are now
-/// fetched via the real Scryfall token-search path (`is:token+t:...`)
-/// in [`download_token_image`].
-const FICTIONAL_CARDS: &[&str] = &["Sundering Eruption", "Mount Tyrhus"];
-
+/// Whether `name` is one of the catalog's own cards, which have no Scryfall
+/// printing: the exact set is determined offline by diffing the catalog's card
+/// names against Scryfall's `catalog/card-names` (see the `synthesized_cards`
+/// module). Stamp a placeholder rather than firing thousands of doomed lookups
+/// on first prefetch.
 fn is_fictional(name: &str) -> bool {
-    FICTIONAL_CARDS.iter().any(|f| f.eq_ignore_ascii_case(name))
-        // Catalog-synthesised STX cards have no Scryfall printing; the
-        // exact set is determined offline by diffing the catalog's card
-        // names against Scryfall's `catalog/card-names` (see the
-        // `synthesized_cards` module). Stamp a placeholder rather than
-        // firing thousands of doomed lookups on first prefetch.
-        || crate::synthesized_cards::is_synthesized_card(name)
+    crate::synthesized_cards::is_synthesized_card(name)
 }
 
 /// Manifest (under `assets/cards/`) listing the stored filenames of cards
@@ -172,33 +172,45 @@ fn load_unavailable(cards_dir: &Path) -> std::collections::HashSet<String> {
 #[cfg(not(target_arch = "wasm32"))]
 const OWN_ART_MARKER: &str = ".without_universes_beyond";
 
+/// Marks when it began to show full art ([`full_art`]).
+#[cfg(not(target_arch = "wasm32"))]
+const FULL_ART_MARKER: &str = ".full_art";
+
 /// The pictures an asset dir has.
 #[cfg(not(target_arch = "wasm32"))]
 struct Stored<'a> {
     cards_dir: &'a Path,
     /// Those before then may be a card's Universes Beyond printing although it
     /// has others.
-    since: Option<std::time::SystemTime>,
+    own_since: Option<std::time::SystemTime>,
+    /// Those before then don't show a card's full art printing.
+    full_since: Option<std::time::SystemTime>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl<'a> Stored<'a> {
     /// Of `cards_dir`, which is marked the first time.
     fn open(cards_dir: &'a Path) -> Self {
-        let marker = cards_dir.join(OWN_ART_MARKER);
-        if !marker.exists() {
-            let _ = fs::write(&marker, "Older pictures are fetched again if the card has Universes Beyond printings.\n");
+        let since = |marker: &str, about: &str| {
+            let marker = cards_dir.join(marker);
+            if !marker.exists() {
+                let _ = fs::write(&marker, about);
+            }
+            marker.metadata().and_then(|m| m.modified()).ok()
+        };
+        Self {
+            cards_dir,
+            own_since: since(OWN_ART_MARKER, "Older pictures are fetched again if the card has Universes Beyond printings.\n"),
+            full_since: since(FULL_ART_MARKER, "Older pictures are fetched again if the card has a full art printing.\n"),
         }
-        let since = marker.metadata().and_then(|m| m.modified()).ok();
-        Self { cards_dir, since }
     }
 
     /// Whether there is one of `spec` that will do. One that won't stays
     /// until there is another.
     fn has(&self, spec: &CardImage) -> bool {
         let Ok(file) = self.cards_dir.join(spec.filename()).metadata() else { return false };
-        let old = || self.since.is_some_and(|since| file.modified().is_ok_and(|at| at < since));
-        !(spec.has_crossover() && old())
+        let before = |then: Option<std::time::SystemTime>| then.is_some_and(|then| file.modified().is_ok_and(|at| at < then));
+        !(before(self.own_since) && spec.has_crossover() || before(self.full_since) && full_art::url(spec).is_some())
     }
 }
 
@@ -350,6 +362,13 @@ impl Requests {
         false
     }
 
+    /// Queue `file` again if it was asked for before.
+    fn again(&mut self, file: &str) {
+        if self.seen.contains(file) && !self.urgent.iter().chain(&self.background).any(|f| f == file) {
+            self.urgent.push_back(file.to_string());
+        }
+    }
+
     fn pop(&mut self) -> Option<String> {
         if let Some(file) = self.urgent.pop_front() {
             return Some(file);
@@ -395,6 +414,23 @@ pub fn note_definition_wanted(def: &crabomination_base::card::CardDefinition) {
         note_image_wanted(card_filename(prep.name));
     }
 }
+
+/// Have cards look like their full art printing, or in their usual frame. The
+/// pictures follow while [`serve_requested_images`] runs, or as it starts.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn show_full_art(on: bool) {
+    if full_art::show(on) {
+        let (queue, ready) = &*REQUESTS;
+        if let Ok(mut queue) = queue.lock() {
+            queue.urgent.push_front(OTHER_FRAMES.into());
+            ready.notify_one();
+        }
+    }
+}
+
+/// In the queue in a filename's place: [`show_full_art`] has changed.
+#[cfg(not(target_arch = "wasm32"))]
+const OTHER_FRAMES: &str = "";
 
 /// Block until a requested filename is queued, and take it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -447,6 +483,22 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
             .get(file)
             .filter(|spec| !spec.is_fictional() && !unavailable.contains(file) && !stored.has(spec))
     };
+    let settling = std::sync::Mutex::new(());
+    let settle = || {
+        let _one = settling.lock();
+        let chosen = choose::chosen_files(&cards_dir);
+        let (there, gone) = full_art::settle(&cards_dir, by_file.values(), |spec| chosen.contains(&spec.filename()));
+        if let Ok(mut completed) = progress.completed.lock() {
+            completed.extend(there.iter().map(|file| format!("cards/{file}")));
+        }
+        // What is on screen keeps its old picture until the new one is there.
+        let (queue, ready) = &*REQUESTS;
+        if let Ok(mut queue) = queue.lock() {
+            gone.iter().for_each(|file| queue.again(file));
+            ready.notify_all();
+        }
+    };
+    settle();
     let bulk: std::sync::OnceLock<Option<BulkIndex>> = std::sync::OnceLock::new();
     let bulk_started = std::sync::atomic::AtomicBool::new(false);
     let manifest = std::sync::Mutex::new(());
@@ -454,9 +506,13 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
         for _ in 0..DOWNLOAD_WORKERS {
             scope.spawn(|| loop {
                 let file = next_request();
+                if file == OTHER_FRAMES {
+                    settle();
+                    continue;
+                }
                 let Some(spec) = needed(&file) else { continue };
                 if !bulk_started.load(Ordering::Relaxed)
-                    && queued_requests().iter().filter(|f| needed(f).is_some()).count() + 1 >= BULK_THRESHOLD
+                    && queued_requests().iter().filter_map(&needed).filter(|spec| looked_up(spec)).count() >= BULK_THRESHOLD
                     && !bulk_started.swap(true, Ordering::Relaxed)
                 {
                     // Loaded beside the workers, which carry on by lookup.
@@ -469,7 +525,14 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
                     });
                 }
                 progress.total.fetch_add(1, Ordering::Relaxed);
-                fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                loop {
+                    let full = full_art::shown();
+                    fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                    // The switch was turned meanwhile: it is the wrong one.
+                    if full_art::shown() == full {
+                        break;
+                    }
+                }
                 progress.done.fetch_add(1, Ordering::Relaxed);
             });
         }
@@ -496,7 +559,11 @@ fn fetch_one(
     manifest: &std::sync::Mutex<()>,
 ) -> bool {
     let path = cards_dir.join(spec.filename());
-    match download_card_image(spec, bulk) {
+    let image = match choose::fetch_chosen(cards_dir, spec) {
+        Some(bytes) => Ok((bytes, None)),
+        None => download_card_image(spec, bulk),
+    };
+    match image {
         Ok((bytes, face)) => match write_whole(&path, &bytes) {
             Ok(()) => {
                 if let (Some(face), CardImage::Token { name }) = (&face, spec) {
@@ -561,6 +628,8 @@ pub fn ensure_card_images_with_progress(
     }
 
     convert_png_art(&cards_dir, progress);
+    // More of what is there.
+    full_art::show(full_art::is_shown_in(&cards_dir));
 
     // Negative cache: card names Scryfall has already told us it can't serve
     // (404 / 422). Loaded from `cards/.unavailable.txt` so a doomed card
@@ -601,9 +670,10 @@ pub fn ensure_card_images_with_progress(
 
     // A large fill resolves image URLs from the bulk file; without it every
     // card takes the per-card lookup, which is slow but within the limits.
-    let bulk = (pending.len() >= BULK_THRESHOLD)
+    let lookups = pending.iter().filter(|spec| looked_up(spec)).count();
+    let bulk = (lookups >= BULK_THRESHOLD)
         .then(|| {
-            println!("Resolving {} card images from Scryfall's bulk card file...", pending.len());
+            println!("Resolving {lookups} card images from Scryfall's bulk card file...");
             BulkIndex::download()
                 .inspect_err(|e| eprintln!("  bulk card file unavailable ({e}); looking cards up one at a time"))
                 .ok()
@@ -818,9 +888,11 @@ fn scryfall_lookup_name(name: &str) -> &str {
 /// Scryfall: "If you need to … resolve a large number of card images, you
 /// must use the bulk data files" — and at `/cards/named`'s 2 a second, a
 /// full catalog was a 3½-hour fill. Below this, 25 MB costs more than the
-/// lookups do.
+/// lookups do. It was 50, which a new player's first match (46 images) stayed
+/// under, and the lookups got HTTP 429s and a 30 s pause after 26 to 46 of
+/// them (2026-12-24).
 #[cfg(not(target_arch = "wasm32"))]
-const BULK_THRESHOLD: usize = 50;
+const BULK_THRESHOLD: usize = 20;
 
 /// Name → image URLs, from Scryfall's Oracle Cards bulk file: one object per
 /// Oracle ID, ~39 k lines of JSONL, 25 MB gzipped on the unlimited
@@ -870,6 +942,14 @@ impl Images {
 struct Printing {
     name: String,
     layout: String,
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    set_name: String,
+    #[serde(default)]
+    collector_number: String,
+    #[serde(default)]
+    released_at: String,
     image_uris: Option<ImageUris>,
     #[serde(default)]
     card_faces: Vec<PrintedFace>,
@@ -932,6 +1012,12 @@ impl Printing {
             || self.flavor_name.is_some()
             || !matches!(self.border_color.as_str(), "black" | "white")
             || self.frame_effects.iter().any(|e| SHOWY.contains(&e.as_str()))
+    }
+
+    /// Its picture, as large as a row of them needs.
+    fn small(&self) -> Option<String> {
+        let uris = self.image_uris.as_ref().or_else(|| self.card_faces.first()?.image_uris.as_ref())?;
+        uris.normal.clone().or_else(|| uris.large.clone())
     }
 
     fn images(self) -> Images {
@@ -1004,6 +1090,12 @@ impl BulkIndex {
     }
 }
 
+/// Whether the bulk file helps to find it: a card whose address isn't known.
+#[cfg(not(target_arch = "wasm32"))]
+fn looked_up(spec: &CardImage) -> bool {
+    !matches!(spec, CardImage::Token { .. }) && full_art::url(spec).is_none()
+}
+
 /// The image's bytes, and for a token the [`TokenArtFace`] of the printing
 /// they show (saved beside it, [`token_face_path`]).
 #[cfg(not(target_arch = "wasm32"))]
@@ -1012,6 +1104,14 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
         CardImage::Token { name } => return download_token_image(name).map(|(bytes, face)| (bytes, Some(face))),
         CardImage::Front(name) | CardImage::MdfcBack { front: name, .. } => scryfall_lookup_name(name),
     };
+    if let Some(url) = full_art::url(spec) {
+        match scryfall_get_bytes(&url) {
+            Ok(bytes) => return Ok((as_jpeg(bytes).map_err(LookupError::Other)?, None)),
+            // The list is of another day: as if it weren't in it.
+            Err(LookupError::NotFound | LookupError::Unavailable) => {}
+            Err(e) => return Err(e),
+        }
+    }
     let mut images = match bulk.and_then(|b| b.images(spec)).filter(|images| images.url(spec).is_some()) {
         Some(images) => images.clone(),
         None => match try_lookup("exact", name) {
@@ -1022,8 +1122,8 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
     };
     if images.crossover {
         // It is still the card if there is no other after all.
-        images = match printings(&format!("!\"{name}\"")) {
-            Ok(all) => own_printing(all, name).map(Printing::images).filter(|own| own.url(spec).is_some()).unwrap_or(images),
+        images = match printings(&format!("!\"{name}\""), 1) {
+            Ok(all) => own_printing(all.data, name).map(Printing::images).filter(|own| own.url(spec).is_some()).unwrap_or(images),
             Err(LookupError::NotFound | LookupError::Unavailable) => images,
             Err(e) => return Err(e),
         };
@@ -1032,18 +1132,22 @@ fn download_card_image(spec: &CardImage, bulk: Option<&BulkIndex>) -> Result<(Ve
     Ok((as_jpeg(scryfall_get_bytes(url)?).map_err(LookupError::Other)?, None))
 }
 
-/// The printings that Scryfall finds for `query`, the newest first: 175 at
-/// most.
+/// A page of what a search finds: 175 at most.
 #[cfg(not(target_arch = "wasm32"))]
-fn printings(query: &str) -> Result<Vec<Printing>, LookupError> {
-    #[derive(serde::Deserialize)]
-    struct Found {
-        data: Vec<Printing>,
-    }
-    let url = format!("https://api.scryfall.com/cards/search?unique=prints&order=released&q={}", urlenccode(query));
-    let found: Found =
-        serde_json::from_slice(&scryfall_get_bytes(&url)?).map_err(|e| LookupError::Other(e.to_string()))?;
-    Ok(found.data)
+#[derive(serde::Deserialize)]
+struct FoundPrintings {
+    data: Vec<Printing>,
+    #[serde(default)]
+    has_more: bool,
+}
+
+/// The printings that Scryfall finds for `query`, the newest first, by the
+/// page.
+#[cfg(not(target_arch = "wasm32"))]
+fn printings(query: &str, page: usize) -> Result<FoundPrintings, LookupError> {
+    let query = urlenccode(query);
+    let url = format!("https://api.scryfall.com/cards/search?unique=prints&order=released&page={page}&q={query}");
+    serde_json::from_slice(&scryfall_get_bytes(&url)?).map_err(|e| LookupError::Other(e.to_string()))
 }
 
 /// Which of the printings of `name`, the newest first, to show: the newest
@@ -1057,7 +1161,11 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
         // The search also finds cards that have it as part of theirs.
         .filter(|p| is(&p.name) || p.card_faces.iter().any(|f| is(&f.name)))
         .filter(|p| !p.is_beyond() && !matches!(p.image_status.as_str(), "missing" | "placeholder"))
-        .min_by_key(|p| (p.digital, p.is_special(), p.image_status != "highres_scan"))
+        // One of the card itself before one that has it as its other half.
+        .min_by_key(|p| {
+            let other_half = !is(&p.name) && p.card_faces.first().is_none_or(|f| !is(&f.name));
+            (other_half, p.digital, p.is_special(), p.image_status != "highres_scan")
+        })
 }
 
 /// Tokens (Clue / Treasure / Bird / etc.) aren't card names on
@@ -1075,7 +1183,7 @@ fn own_printing(printings: Vec<Printing>, name: &str) -> Option<Printing> {
 ///    download the actual image bytes.
 #[cfg(not(target_arch = "wasm32"))]
 fn download_token_image(token_name: &str) -> Result<(Vec<u8>, TokenArtFace), LookupError> {
-    let token = token_printing(printings(&format!("is:token !\"{token_name}\""))?, token_name).ok_or(LookupError::Unavailable)?;
+    let token = token_printing(printings(&format!("is:token !\"{token_name}\""), 1)?.data, token_name).ok_or(LookupError::Unavailable)?;
     let face = TokenArtFace {
         colors: token.colors.concat(),
         power: token.power.clone(),
@@ -1263,8 +1371,9 @@ const MAX_RATE_LIMIT_RETRIES: u32 = 8;
 #[cfg(not(target_arch = "wasm32"))]
 fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
     let mut attempt = 0u32;
+    let api = url.starts_with("https://api.scryfall.com/");
     loop {
-        if url.starts_with("https://api.scryfall.com/") {
+        if api {
             pace_api_request();
         }
         match AGENT.get(url)
@@ -1290,13 +1399,18 @@ fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
                 attempt += 1;
                 // 30 s, 60 s, 120 s, ... capped at 32 min. A 429 locks the
                 // caller out for 30 s, and Scryfall bans clients that keep
-                // requesting through it — the old 8 s first retry did.
+                // requesting through it — the old 8 s first retry did. That
+                // is every worker, so they all wait at `pace_api_request`.
                 let wait = Duration::from_millis(30_000u64 << (attempt - 1).min(6));
                 eprintln!(
                     "  HTTP {code} (rate limited); retry {attempt}/{MAX_RATE_LIMIT_RETRIES} after {}ms",
                     wait.as_millis()
                 );
-                thread::sleep(wait);
+                if code == 429 && api {
+                    hold_api_requests(wait);
+                } else {
+                    thread::sleep(wait);
+                }
             }
             // Any other 4xx (notably 422 — no back face, malformed request):
             // the request can't be served, so it's definitively unavailable.
@@ -1313,7 +1427,21 @@ fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
 /// open. `ureq::get` runs each request on a use-once agent — a fresh TCP + TLS
 /// handshake to both hosts per image.
 #[cfg(not(target_arch = "wasm32"))]
-static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(ureq::Agent::new_with_defaults);
+static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| agent(Duration::from_secs(30)));
+
+/// An agent that gives up on a connection silent for `stalled`. ureq has no
+/// limits of its own, and one dead connection would hold its worker for good.
+/// Per read and not for a whole body: the bulk file may take minutes.
+#[cfg(not(target_arch = "wasm32"))]
+fn agent(stalled: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_per_read(Some(stalled))
+        .timeout_per_write(Some(stalled))
+        .build()
+        .into()
+}
 
 /// Downloads [`ensure_card_images_with_progress`] keeps in flight. The image
 /// host (`cards.scryfall.io`) has no rate limit, and every request to the API
@@ -1330,16 +1458,27 @@ const DOWNLOAD_WORKERS: usize = 8;
 #[cfg(not(target_arch = "wasm32"))]
 const API_REQUEST_GAP: Duration = Duration::from_millis(500);
 
-/// Sleep until [`API_REQUEST_GAP`] has passed since the last API request
-/// from this process.
+/// No API request before then.
+#[cfg(not(target_arch = "wasm32"))]
+static NEXT_API_REQUEST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Sleep until the next API request from this process may go out:
+/// [`API_REQUEST_GAP`] after the last one, or after [`hold_api_requests`].
 #[cfg(not(target_arch = "wasm32"))]
 fn pace_api_request() {
-    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    let Ok(mut last) = LAST.lock() else { return };
-    if let Some(gap) = last.and_then(|at| API_REQUEST_GAP.checked_sub(at.elapsed())) {
-        thread::sleep(gap);
+    let Ok(mut next) = NEXT_API_REQUEST.lock() else { return };
+    if let Some(at) = *next {
+        thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
     }
-    *last = Some(std::time::Instant::now());
+    *next = Some(std::time::Instant::now() + API_REQUEST_GAP);
+}
+
+/// Hold every API request for `wait`: Scryfall has answered one with a 429.
+#[cfg(not(target_arch = "wasm32"))]
+fn hold_api_requests(wait: Duration) {
+    if let Ok(mut next) = NEXT_API_REQUEST.lock() {
+        *next = (*next).max(Some(std::time::Instant::now() + wait));
+    }
 }
 
 /// Percent-encode a card name for use in a Scryfall URL query parameter.
@@ -1393,15 +1532,13 @@ mod tests {
     fn synthesized_stx_cards_are_detected() {
         use crate::synthesized_cards::is_synthesized_card;
         // A spread of synthesised names: batch-suffixed, roman-numeral, a
-        // clean-named one, and a real-looking mimic ("Augusta, Dean of
-        // Order" — Scryfall only has "Augusta, Order Returned").
+        // clean-named one.
         for synth in [
             "Silverquill Stridemage (b125)",
             "Inkling Sentinel II",
             "Lorehold Vanguard (Batch 123)",
             "Witherbloom Soothsayer",
             "Bombastic Strixhaven Mage",
-            "Augusta, Dean of Order",
         ] {
             assert!(is_synthesized_card(synth), "{synth} not detected");
         }
@@ -1424,6 +1561,13 @@ mod tests {
         ] {
             assert!(!is_synthesized_card(real), "{real} wrongly flagged");
         }
+        // Nor is any card with an Oracle text, by either face's name:
+        // Scryfall's list has the two only as one, `Plargg // Augusta`.
+        let oracle = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crabomination_client/assets/oracle.tsv");
+        let oracle = fs::read_to_string(oracle).unwrap();
+        let names = oracle.lines().filter_map(|line| line.split('\t').next());
+        let flagged: Vec<_> = names.flat_map(|name| name.split(" // ")).filter(|name| is_synthesized_card(name)).collect();
+        assert_eq!(flagged, [""; 0]);
     }
 
     #[test]
@@ -1448,13 +1592,24 @@ mod tests {
 
     #[test]
     fn fictional_cards_are_skipped_on_either_face() {
-        let front = CardImage::Front("Sundering Eruption");
+        let front = CardImage::Front("Inkling Sentinel II");
         assert!(front.is_fictional());
         let back = CardImage::MdfcBack {
-            front: "Sundering Eruption",
-            back: "Mount Tyrhus",
+            front: "Lightning Bolt",
+            back: "Inkling Sentinel II",
         };
         assert!(back.is_fictional());
+        assert!(!CardImage::Front("Sundering Eruption").is_fictional());
+    }
+
+    /// A server that takes a request and never answers doesn't hold a worker.
+    #[test]
+    fn a_stalled_connection_is_given_up_on() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (done, answered) = std::sync::mpsc::channel();
+        thread::spawn(move || done.send(agent(Duration::from_millis(100)).get(&url).call().is_err()));
+        assert_eq!(answered.recv_timeout(Duration::from_secs(20)), Ok(true));
     }
 
     #[test]
@@ -1500,12 +1655,12 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(tmp.join("cards")).expect("temp setup");
 
-        let specs = vec![CardImage::Front("Mount Tyrhus")];
+        let specs = vec![CardImage::Front("Inkling Sentinel II")];
         ensure_card_images(&specs, &tmp);
 
         // The prefetch no longer stamps placeholder files: the runtime
         // `CardPlaceholderReader` synthesizes them on demand instead.
-        let path = tmp.join("cards").join("mount_tyrhus.jpg");
+        let path = tmp.join("cards").join("inkling_sentinel_ii.jpg");
         assert!(
             !path.exists(),
             "fictional card must NOT get a placeholder file on disk: {}",
@@ -1675,6 +1830,12 @@ mod tests {
         for (left, best) in left.iter().zip(best) {
             assert_eq!(shown(left).as_deref(), best);
         }
+        // Not a newer card with a Shock for its other half, but one of that
+        // before nothing.
+        let faces = r#","card_faces":[{"name":"Emeritus of Shock"},{"name":"Shock"}]"#;
+        let emeritus = printing("emeritus", faces).replacen("Shock", "Emeritus of Shock // Shock", 1);
+        assert_eq!(shown(&[emeritus.clone(), newest_first[6].clone()]).as_deref(), Some("blurry"));
+        assert_eq!(shown(&[emeritus]).as_deref(), Some("emeritus"));
 
         let token = |name: &str, image: &str, rest: &str| {
             read(&printing(image, rest).replace("Shock", name).replace("normal", "token"))
@@ -1687,24 +1848,35 @@ mod tests {
     }
 
     /// The pictures from before are fetched again where they may be another
-    /// world's, and kept until there is a new one.
+    /// world's or aren't the full art ones, and kept until there is a new one.
     #[test]
-    fn art_from_before_is_replaced_where_it_may_be_beyond() {
-        let cards = std::env::temp_dir().join(format!("crab-scryfall-beyond-{}", std::process::id()));
+    fn art_from_before_is_replaced_where_there_is_better() {
+        let cards = std::env::temp_dir().join(format!("crab-art-before-{}", std::process::id()));
         let _ = fs::remove_dir_all(&cards);
         fs::create_dir_all(&cards).unwrap();
-        let [shock, ring, bird] = [CardImage::Front("Shock (Modern)"), CardImage::Front("The One Ring"), CardImage::Token { name: "Bird" }];
-        let save = |spec: &CardImage, age: u64| {
-            let file = fs::File::create(cards.join(spec.filename())).unwrap();
+        // One in another world as well, one that has full art, one with
+        // neither.
+        let all = ["Access Tunnel", "The One Ring", "Balduvian Bears"].map(CardImage::Front);
+        let [tunnel, ring, _] = &all;
+        let bird = CardImage::Token { name: "Bird" };
+        let save = |file: &str, age: u64| {
+            let file = fs::File::create(cards.join(file)).unwrap();
             file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
         };
-        for spec in [&shock, &ring, &bird] {
-            save(spec, 60);
+        for spec in all.iter().chain([&bird]) {
+            save(&spec.filename(), 60);
         }
-        let has = |spec| Stored::open(&cards).has(spec);
-        assert_eq!([&shock, &ring, &bird].map(has), [false, true, false]);
-        save(&shock, 0);
-        assert_eq!([&shock, &bird].map(has), [true, false], "also the next time");
+        let has = |spec: &CardImage| Stored::open(&cards).has(spec);
+        // Without Universes Beyond since longer ago.
+        save(OWN_ART_MARKER, 90);
+        assert_eq!(all.each_ref().map(has), [true, false, true]);
+        assert!(has(&bird));
+        fs::remove_file(cards.join(OWN_ART_MARKER)).unwrap();
+        assert_eq!(all.each_ref().map(has), [false, false, true]);
+        assert!(!has(&bird));
+        save(&tunnel.filename(), 0);
+        save(&ring.filename(), 0);
+        assert_eq!(all.each_ref().map(has), [true; 3], "also the next time");
         assert!(!has(&CardImage::Front("Forest")), "there is none");
         let _ = fs::remove_dir_all(&cards);
     }

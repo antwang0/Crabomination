@@ -84,7 +84,8 @@ pub fn mizzix_replica_rider() -> CardDefinition {
                     what: Selector::TriggerSource,
                     count: Value::ONE,
                     grant_haste: true,
-                    sacrifice_eot: true,
+                    sacrifice_eot: false,
+                    sacrifice_your_eot: true,
                     may_choose_new_targets: true,
                 }),
                 else_: None,
@@ -119,7 +120,7 @@ pub fn embermaw_hellion() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         static_abilities: vec![StaticAbility {
             description: "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.",
-            effect: StaticEffect::YourColorSourcesDealExtraDamage { color: Color::Red, amount: 1 },
+            effect: StaticEffect::YourColorSourcesDealExtraDamage { color: Color::Red, amount: 1, include_self: false },
         }],
         ..creature("Embermaw Hellion", cost(&[generic(3), r(), r()]), vec![CreatureType::Hellion], 4, 5)
     }
@@ -179,7 +180,7 @@ pub fn hawkeye_trick_shot() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(trigger_is(heroes())),
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
-                to: target_filtered(R::Any),
+                to: target_filtered(R::any_target()),
                 amount: Value::count(yours(heroes())),
             },
         }],

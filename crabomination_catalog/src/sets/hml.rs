@@ -713,7 +713,7 @@ pub fn evaporate() -> CardDefinition {
     )
 }
 
-/// Forget — two off the top of their hand, two back.
+/// Forget — two off the top of their hand, and as many back.
 pub fn forget() -> CardDefinition {
     sorcery(
         "Forget",
@@ -726,7 +726,7 @@ pub fn forget() -> CardDefinition {
             },
             Effect::Draw {
                 who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::Const(2),
+                amount: Value::CardsDiscardedThisEffect,
             },
         ]),
     )
@@ -1229,7 +1229,7 @@ pub fn roots() -> CardDefinition {
 /// Spectral Bears — three power that sulks when nobody's playing black.
 pub fn spectral_bears() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::Not(Box::new(Predicate::SelectorExists(Selector::ControlledBy {
                     who: PlayerRef::DefendingPlayer,
@@ -1237,7 +1237,7 @@ pub fn spectral_bears() -> CardDefinition {
                 }))),
             ),
             effect: Effect::SkipNextUntap { what: Selector::This },
-        }],
+        })],
         ..creature(
             "Spectral Bears",
             cost(&[generic(1), g()]),
@@ -1298,7 +1298,7 @@ pub fn serra_inquisitors() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::EntityMatchesAny {
                         what: Selector::BlockingCreatures,
                         filter: R::HasColor(Color::Black),
                     }),
@@ -1542,10 +1542,10 @@ pub fn jovens_ferrets() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 },
                 Effect::AtEndOfCombat {
-                    body: Box::new(Effect::Seq(vec![
+                    body: Box::new(Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
                         Effect::Tap { what: Selector::BlockingCreatures },
                         Effect::SkipNextUntap { what: Selector::BlockingCreatures },
-                    ])),
+                    ])) }),
                 },
             ]),
         }],

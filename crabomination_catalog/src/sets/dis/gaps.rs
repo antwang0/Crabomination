@@ -23,7 +23,7 @@ pub fn nettling_curse() -> CardDefinition {
     let lose3 = |kind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::You,
+            who: Selector::Player(crate::effect::PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             amount: Value::Const(3),
         },
     };
@@ -40,6 +40,7 @@ pub fn nettling_curse() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![lose3(EventKind::Attacks), lose3(EventKind::Blocks)],
             ..Default::default()
         }),
@@ -781,20 +782,16 @@ pub fn demonfire() -> CardDefinition {
         keywords: vec![Keyword::CantBeCounteredIfCastCondition],
         as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
-            Effect::If {
-                cond: Predicate::HellbentActive {
-                    who: PlayerRef::You,
-                },
-                then: Box::new(Effect::DamageCantBePreventedThisTurn),
-                else_: Box::new(Effect::Noop),
-            },
             // Install the exile-instead-of-die redirect before the damage lands.
             Effect::ExileIfWouldDieThisTurn {
                 what: Selector::Target(0),
             },
-            Effect::DealDamage {
-                to: target_any(),
-                amount: Value::XFromCost,
+            Effect::If {
+                cond: Predicate::HellbentActive { who: PlayerRef::You },
+                then: Box::new(Effect::DamageCantBePrevented {
+                    body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
+                }),
+                else_: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
             },
         ]),
         ..Default::default()
@@ -1249,7 +1246,10 @@ pub fn biomantic_mastery() -> CardDefinition {
             who: Selector::You,
             amount: Value::Sum(vec![
                 Value::CreatureCountControlledBy(PlayerRef::Target(0)),
-                Value::CreatureCountControlledBy(PlayerRef::Target(1)),
+                Value::CreatureCountControlledBy(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TargetFiltered {
+                    slot: 1,
+                    filter: R::Player.and(R::OtherThanTargetSlot(0)),
+                }))),
             ]),
         },
         ..Default::default()
@@ -1360,7 +1360,8 @@ pub fn writ_of_passage() -> CardDefinition {
             to: target_filtered(R::Creature),
         },
         equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![TriggeredAbility {
+            triggers_on_equipment: true,
+            triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
@@ -1372,7 +1373,7 @@ pub fn writ_of_passage() -> CardDefinition {
                     keyword: Keyword::Unblockable,
                     duration: Duration::EndOfTurn,
                 },
-            }],
+            })],
             ..Default::default()
         }),
         activated_abilities: vec![forecast(

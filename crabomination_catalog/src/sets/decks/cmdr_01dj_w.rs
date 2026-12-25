@@ -87,6 +87,7 @@ pub fn trystan_callous_cultivator() -> CardDefinition {
         ])
     };
     let back = CardDefinition {
+        color_indicator: vec![crate::mana::Color::Black],
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![

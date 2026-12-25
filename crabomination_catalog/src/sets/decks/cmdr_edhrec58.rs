@@ -366,7 +366,7 @@ pub fn jaws_of_stone() -> CardDefinition {
         })),
         effect: Effect::DealDamageDivided {
             total: Value::XFromCost,
-            filter: R::Any,
+            filter: R::any_target(),
             max_targets: 20,
             retaliate_to_source: false,
         },

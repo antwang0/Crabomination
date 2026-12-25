@@ -206,7 +206,7 @@ pub fn ruthless_knave() -> CardDefinition {
                 mana_cost: cost(&[generic(2), b()]),
                 sac_other_filter: Some((R::Creature, 1)),
                 sac_other_may_be_source: true,
-                effect: Effect::Seq(vec![treasure(false), treasure(false)]),
+                effect: crate::effect::shortcut::create_n(2, treasure(false)),
                 ..Default::default()
             },
             ActivatedAbility {

@@ -136,6 +136,10 @@ pub fn marble_priest() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::AllMustBlock],
         static_abilities: vec![StaticAbility {
+            description: "All Walls able to block this creature do so.",
+            effect: StaticEffect::LuresOnly { filter: R::HasCreatureType(CreatureType::Wall) },
+        },
+        StaticAbility {
             description: "Prevent all combat damage that would be dealt to this creature by \
                           Walls.",
             effect: StaticEffect::PreventCombatDamageToThisFromMatching {
@@ -216,13 +220,15 @@ pub fn firestorm_phoenix() -> CardDefinition {
     }
 }
 
-/// The Wretched — everything that blocked it changes sides.
+/// The Wretched — everything still blocking it at end of combat changes sides.
 pub fn the_wretched() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-            effect: Effect::GainControlWhileYouControlSource {
-                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+            effect: Effect::AtEndOfCombat {
+                body: Box::new(Effect::GainControlWhileYouControlSource {
+                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+                }),
             },
         }],
         ..creature("The Wretched", cost(&[generic(3), b(), b()]), vec![CreatureType::Demon], 2, 5)
@@ -389,12 +395,9 @@ pub fn wood_elemental() -> CardDefinition {
         as_enters_effect: Some(Effect::SacrificeAnyNumber {
             who: PlayerRef::You,
             filter: R::Land.and(R::HasLandType(LandType::Forest)).and(R::Untapped),
-            per_each: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
+            per_each: Box::new(Effect::BumpSourceChosenNumber),
         }),
+        dynamic_pt: Some(crate::card::DynamicPt::ChosenNumberAsEntered),
         ..creature("Wood Elemental", cost(&[generic(3), g()]), vec![CreatureType::Elemental], 0, 0)
     }
 }

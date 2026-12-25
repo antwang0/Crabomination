@@ -566,14 +566,7 @@ pub fn oblation() -> CardDefinition {
         name: "Oblation",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Instant],
-        // Draw for the owner while the target is still on the battlefield (so
-        // OwnerOf resolves), then shuffle it away — same net result as the
-        // printed "shuffle, then draw" order.
         effect: Effect::Seq(vec![
-            Effect::Draw {
-                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-                amount: Value::Const(2),
-            },
             Effect::Move {
                 what: target_filtered(
                     SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
@@ -582,6 +575,10 @@ pub fn oblation() -> CardDefinition {
                     who: PlayerRef::OwnerOfMoved,
                     pos: LibraryPosition::Shuffled,
                 },
+            },
+            Effect::Draw {
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
         ]),
         ..Default::default()

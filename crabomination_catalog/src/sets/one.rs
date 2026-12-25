@@ -193,7 +193,7 @@ pub fn incisor_glider() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -207,7 +207,7 @@ pub fn incisor_glider() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: crate::effect::Duration::EndOfTurn,
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -228,7 +228,7 @@ pub fn vivisection_evangelist() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -240,7 +240,7 @@ pub fn vivisection_evangelist() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 ),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5183,7 +5183,10 @@ pub fn awaken_the_sleeper() -> CardDefinition {
             Effect::MayDo {
                 description: "Destroy all Equipment attached to it?".into(),
                 body: Box::new(Effect::Destroy {
-                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                        filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                    },
                 }),
             },
         ]),
@@ -6845,17 +6848,17 @@ pub fn white_suns_twilight() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::XFromCost,
             },
-            Effect::If {
-                cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-                then: Box::new(Effect::Destroy {
-                    what: Selector::EachPermanent(SelectionRequirement::Creature),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
                 definition: std::sync::Arc::new(mite_token()),
+            },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
+                then: Box::new(Effect::Destroy {
+                    what: Selector::EachPermanentExceptLastCreated(SelectionRequirement::Creature),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
@@ -6962,14 +6965,16 @@ pub fn green_suns_twilight() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
             cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-            then: Box::new(Effect::LookTopPutMatchingOntoBattlefield {
+            then: Box::new(Effect::LookPickToHand(Box::new(LookPick {
+                to_battlefield: true,
+                rest_bottom_random: true,
+                who: PlayerRef::You,
                 count: x_plus_one(),
-                filter: dig_filter(),
-                then: None,
-                max: Some(2),
-                tapped: false,
-                exile_rest: false, rest_to_graveyard: false, mandatory: false,
-            }),
+                pick_filter: Some(dig_filter()),
+                take: Some(Value::Const(2)),
+                one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
+                ..Default::default()
+            }))),
             else_: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 rest_bottom_random: true,
                 who: PlayerRef::You,
@@ -7370,8 +7375,8 @@ pub fn all_will_be_one() -> CardDefinition {
                 effect: ping(),
             },
             TriggeredAbility {
-                // CR 122.6 — poison *you* put, on any player.
-                event: EventSpec::new(EventKind::PoisonAdded, EventScope::YouPutCounters),
+                // CR 122.6 — what *you* put, on any player.
+                event: EventSpec::new(EventKind::PlayerCountersAdded, EventScope::YouPutCounters),
                 effect: ping(),
             },
             // "You get {E}" — energy counters you put on yourself.
@@ -8016,19 +8021,17 @@ pub fn blade_of_shared_souls() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Have the equipped creature copy another creature you control?"
                         .into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::ChoosePermanentForSource {
-                            filter: SelectionRequirement::Creature
-                                .and(SelectionRequirement::ControlledByYou),
-                        },
-                        // CR 611.2c — "for as long as this Equipment remains attached to it".
-                        Effect::BecomeCopyOfFor {
-                            what: Selector::TriggerSource,
-                            source: Selector::ChosenPermanentOfSource,
-                            duration: Duration::WhileSourceAttached,
-                            non_legendary: false,
-                        },
-                    ])),
+                    // CR 611.2c — "for as long as this Equipment remains attached to it".
+                    body: Box::new(Effect::BecomeCopyOfFor {
+                        what: Selector::TriggerSource,
+                        source: target_filtered(
+                            SelectionRequirement::Creature
+                                .and(SelectionRequirement::ControlledByYou)
+                                .and(SelectionRequirement::IsHostOfSource.negate()),
+                        ),
+                        duration: Duration::WhileSourceAttached,
+                        non_legendary: false,
+                    }),
                 },
             },
         ],
@@ -8062,7 +8065,10 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Attach that creature's Equipment to Rhuk?".into(),
                 body: Box::new(Effect::Attach {
-                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource)),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource))),
+                        filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                    },
                     to: Selector::This,
                 }),
             },

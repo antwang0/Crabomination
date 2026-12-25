@@ -297,7 +297,7 @@ mod tests {
 
     use super::*;
     use crate::catalog;
-    use crate::game::{GameAction, TurnStep};
+    use crate::game::{GameAction, GameEvent, TurnStep};
     use crate::net::{ClientMsg, ClientView, LobbyFormat, ServerMsg, TableSettings};
     use crate::server::game_record::{self, Journal, Line, SeatRecord, TableRecord};
     use crate::server::tests::{drain_initial, next_where};
@@ -584,7 +584,7 @@ mod tests {
         let path = dir.join("match.jsonl");
         let human = |token: &str| SeatRecord::Human { token: token.into() };
         let record = TableRecord {
-            format: LobbyFormat::Modern,
+            format: LobbyFormat::Constructed,
             settings: TableSettings::default(),
             seats: vec![human("a"), human("b")],
         };
@@ -597,13 +597,22 @@ mod tests {
         t.leave(1);
         assert_eq!(t.game.join().unwrap().winner, None);
 
-        let saved = game_record::restore(&path).unwrap();
+        let left = game_record::glance(&path).unwrap();
+        assert!(left.played);
+        let mut turns = 0;
+        let count = |_: &GameState, events: &[GameEvent]| {
+            turns += events.iter().filter(|e| matches!(e, GameEvent::TurnStarted { .. })).count();
+        };
+        let saved = game_record::restore(&path, usize::MAX, count).unwrap();
+        assert_eq!(turns + 1, saved.state.turn_number as usize, "it tells what happened");
+        assert_eq!(left.turn, saved.state.turn_number);
         assert_eq!(saved.drifted, None);
         assert!(!saved.state.players[0].manual_mana, "as it stood");
-        let mut t = seat(saved.state, vec![SeatOccupant::Away, SeatOccupant::Away], |options| MatchOptions {
-            journal: Some(saved.journal),
-            resumed: Some(saved.resumed),
-            ..options
+        let replays = records("restart-replay");
+        let here = replays.clone();
+        let mut t = seat(saved.state, vec![SeatOccupant::Away, SeatOccupant::Away], |options| {
+            game_record::record_this_thread_in(here);
+            MatchOptions { journal: Some(saved.journal), resumed: Some(saved.resumed), ..options }
         });
         t.come_back(1);
         assert!(matches!(t.absent(1).as_slice(), [AbsentSeat { seat: 0, absence: Absence::Gone { .. } }]));
@@ -611,9 +620,15 @@ mod tests {
         t.pass_until(0, |view| view.turn == 2 && view.priority == 0);
         t.say(1, ClientMsg::SubmitAction(GameAction::Concede));
         t.game.join().unwrap();
-        let rec = game_record::load(&path).unwrap();
-        let end = game_record::replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
-        assert!(end.is_game_over() && end.players[0].manual_mana, "their own again");
+        let replay = std::fs::read_dir(&replays).unwrap().next().unwrap().unwrap().path();
+        for (path, journal) in [(path, true), (replay, false)] {
+            let rec = game_record::load(&path).unwrap();
+            assert_eq!(rec.start.turn_number, 1, "all of the match");
+            assert_eq!(rec.table.is_some(), journal, "the tokens stay with the server");
+            let end = game_record::replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
+            assert!(end.is_game_over() && end.players[0].manual_mana, "their own again");
+        }
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&replays);
     }
 }

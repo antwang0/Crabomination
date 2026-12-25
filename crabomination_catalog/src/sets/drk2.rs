@@ -254,7 +254,7 @@ pub fn goblin_wizard() -> CardDefinition {
     }
 }
 
-/// Orc General — eats a lesser green-skin to pump the rest of the warband.
+/// Orc General — eats a lesser green-skin to pump every other Orc, anyone's.
 pub fn orc_general() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -265,10 +265,9 @@ pub fn orc_general() -> CardDefinition {
                 1,
             )),
             effect: Effect::PumpPT {
-                what: Selector::ControlledBy {
-                    who: PlayerRef::You,
-                    filter: R::HasCreatureType(CreatureType::Orc).and(R::OtherThanSource),
-                },
+                what: Selector::EachPermanent(
+                    R::Creature.and(R::HasCreatureType(CreatureType::Orc)).and(R::OtherThanSource),
+                ),
                 power: Value::ONE,
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
@@ -378,11 +377,12 @@ pub fn tracker() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::DealDamageFrom {
-                    source: Selector::Target(0), // the creature deals it
+                    source: Selector::This,
                     to: target_filtered(R::Creature),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
@@ -477,10 +477,10 @@ pub fn necropolis() -> CardDefinition {
 pub fn war_barge() -> CardDefinition {
     CardDefinition {
         // "When this artifact leaves the battlefield this turn, destroy that
-        // creature. It can't be regenerated." The remembered creature is not
-        // forgotten at end of turn, so a later departure also calls it in.
+        // creature. It can't be regenerated." The latest creature is remembered.
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::SourceMarkedThisTurn),
             effect: Effect::DestroyNoRegen { what: Selector::ChosenPermanentOfSource },
         }],
         ..artifact(
@@ -495,6 +495,7 @@ pub fn war_barge() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                     Effect::RememberPermanentOnSource { what: Selector::Target(0) },
+                    Effect::MarkSourceThisTurn,
                 ]),
                 ..Default::default()
             }],
@@ -573,7 +574,7 @@ pub fn eternal_flame() -> CardDefinition {
         cost(&[generic(2), r(), r()]),
         Effect::Seq(vec![
             Effect::DealDamage {
-                to: target_filtered(R::Player.or(R::Planeswalker)),
+                to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                 amount: mountains(),
             },
             Effect::DealDamage {
@@ -888,7 +889,7 @@ pub fn worms_of_the_earth() -> CardDefinition {
                         count: Value::Const(2),
                         filter: R::Land,
                     },
-                    Effect::SacrificeSource,
+                    Effect::Destroy { what: Selector::This },
                 ])),
                 otherwise: Box::new(Effect::AnyPlayerMayAccept {
                     who: PlayerRef::EachPlayer,
@@ -898,7 +899,7 @@ pub fn worms_of_the_earth() -> CardDefinition {
                             to: Selector::Player(PlayerRef::AcceptingPlayer),
                             amount: Value::Const(5),
                         },
-                        Effect::SacrificeSource,
+                        Effect::Destroy { what: Selector::This },
                     ])),
                     otherwise: Box::new(Effect::Seq(vec![])),
                 }),
@@ -1161,10 +1162,7 @@ pub fn wand_of_ith() -> CardDefinition {
                         then: std::sync::Arc::new(Value::ONE),
                         else_: std::sync::Arc::new(Value::LastRevealedManaValue),
                     },
-                    else_: Box::new(Effect::Move {
-                        what: Selector::LastRevealedCard,
-                        to: ZoneDest::Graveyard,
-                    }),
+                    else_: Box::new(Effect::DiscardThese { what: Selector::LastRevealedCard, exile: false }),
                 },
             ]),
             ..Default::default()
@@ -1437,7 +1435,7 @@ pub fn sorrows_path() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature
                             .and(R::IsBlocking)
-                            .and(R::SameControllerAsTargetSlot(0)),
+                            .and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                     },
                 },
                 ..Default::default()

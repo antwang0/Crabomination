@@ -459,6 +459,7 @@ pub fn sally_pride_lioness_leader() -> CardDefinition {
 pub fn stormcallers_boon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(4)],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::GrantKeyword {
@@ -481,6 +482,7 @@ pub fn stormcallers_boon() -> CardDefinition {
 pub fn captured_sunlight() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(4)],
         ..spell(
             "Captured Sunlight",
             cost(&[generic(2), g(), w()]),

@@ -258,12 +258,16 @@ pub fn midnight_arsonist() -> CardDefinition {
 /// power 3 or less, untapped and hasty, until end of turn.
 pub fn mob_rule() -> CardDefinition {
     let steal = |filter: R| {
-        let all = || Selector::EachPermanent(R::Creature.and(filter.clone()));
-        Effect::Seq(vec![
-            Effect::GainControl { what: all(), to: None, duration: Duration::EndOfTurn },
-            Effect::Untap { what: all(), up_to: None },
-            Effect::GrantKeyword { what: all(), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-        ])
+        // "Those creatures": one reading of their power.
+        let each = || Selector::TriggerSource;
+        Effect::ForEach {
+            selector: Selector::EachPermanent(R::Creature.and(filter)),
+            body: Box::new(Effect::Seq(vec![
+                Effect::GainControl { what: each(), to: None, duration: Duration::EndOfTurn },
+                Effect::Untap { what: each(), up_to: None },
+                Effect::GrantKeyword { what: each(), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ])),
+        }
     };
     CardDefinition {
         name: "Mob Rule",
@@ -288,8 +292,9 @@ pub fn predators_hour() -> CardDefinition {
                 keyword: Keyword::Menace,
                 duration: Duration::EndOfTurn,
             },
-            Effect::GrantTriggeredAbilityThisTurnToMatching {
-                filter: yours(),
+            Effect::GrantTriggeredAbility {
+                what: Selector::EachPermanent(yours()),
+                duration: Duration::EndOfTurn,
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                     effect: Effect::ExileFaceDown {
@@ -316,7 +321,7 @@ pub fn scion_of_opulence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: vampire().and(R::NotToken) },
+                Predicate::Any(vec![Predicate::TriggerSourceIsSelf, Predicate::EntityMatches { what: Selector::TriggerSource, filter: vampire().and(R::NotToken) }]),
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

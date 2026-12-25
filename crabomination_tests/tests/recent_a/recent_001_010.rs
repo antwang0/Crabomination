@@ -5732,7 +5732,7 @@ mod recent {
         use crabomination::effect::StaticEffect;
         let lier = catalog::lier_disciple_of_the_drowned();
         assert!(lier.static_abilities.iter().any(|sa|
-            matches!(sa.effect, StaticEffect::SpellsUncounterable { .. })));
+            matches!(sa.effect, StaticEffect::SpellsCantBeCounteredMatching { .. })), "every player's");
     }
 
     /// Markov Crusader has haste only while you control another Vampire.

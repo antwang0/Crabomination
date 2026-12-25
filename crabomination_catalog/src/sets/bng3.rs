@@ -403,6 +403,7 @@ pub fn spiteful_returned() -> CardDefinition {
             EquipBonus {
                 power: 1,
                 toughness: 1,
+                triggers_on_equipment: true,
                 triggered_abilities: vec![drain()],
                 ..Default::default()
             },
@@ -812,11 +813,7 @@ pub fn vortex_elemental() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(3), u(), u()]),
-                effect: Effect::GrantKeyword {
-                    what: target_filtered(R::Creature),
-                    keyword: Keyword::MustBlock,
-                    duration: Duration::EndOfTurn,
-                },
+                effect: Effect::MustBlockSource { what: target_filtered(R::Creature), chooser: None },
                 ..Default::default()
             },
         ],

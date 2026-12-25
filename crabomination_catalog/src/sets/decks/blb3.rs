@@ -119,11 +119,15 @@ pub fn eluge_the_shoreless_sea() -> CardDefinition {
     let flood = || {
         TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: target_filtered(R::Land),
-                kind: CounterType::Flood,
-                amount: Value::ONE,
-            },
+            // An Island for as long as it has a flood counter, Eluge there or not.
+            effect: Effect::Seq(vec![
+                Effect::AddCounter { what: target_filtered(R::Land), kind: CounterType::Flood, amount: Value::ONE },
+                Effect::GainLandType {
+                    what: Selector::Target(0),
+                    land_type: LandType::Island,
+                    duration: crate::effect::Duration::WhileHasCounter(CounterType::Flood),
+                },
+            ]),
         }
     };
     CardDefinition {
@@ -133,17 +137,6 @@ pub fn eluge_the_shoreless_sea() -> CardDefinition {
             base_t: 0,
         }),
         static_abilities: vec![
-            StaticAbility {
-                description: "Each land with a flood counter on it is an Island in addition to \
-                              its other types.",
-                effect: StaticEffect::LandTypeChanger {
-                    applies_to: Selector::EachPermanent(
-                        R::Land.and(R::WithCounter(CounterType::Flood)),
-                    ),
-                    land_type: LandType::Island,
-                    replace: false,
-                },
-            },
             StaticAbility {
                 description: "The first instant or sorcery spell you cast each turn costs {1} \
                               less for each land you control with a flood counter on it.",

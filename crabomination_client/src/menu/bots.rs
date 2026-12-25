@@ -14,7 +14,8 @@ pub enum BotStrength {
     /// The rule-based bot on its first evaluation: it counts mana value,
     /// power and toughness, and doesn't look ahead in combat.
     Easy,
-    /// The rule-based bot as it plays today, without a search.
+    /// The rule-based bot with the play fixes Hard's search has
+    /// (`EvalWeights::with_play_fixes`), but no search.
     Medium,
     /// The search on the value net ([`local_bot`]'s full pilot).
     #[default]
@@ -44,8 +45,13 @@ impl BotStrength {
         use crabomination::server::EvalWeights;
         match self {
             BotStrength::Easy => Some(EvalWeights::baseline()),
-            BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::default()),
-            BotStrength::Medium => Some(EvalWeights::default().with_fra_fixes()),
+            BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::commander()),
+            // The play fixes on their own, 2026-12-23 (ML_NOTES "x63"): SOS
+            // sealed +1.9 and FRA +0.5 over the same bot without them.
+            BotStrength::Medium => {
+                let adopted = crabomination::server::bot::play_fixes::ADOPTED;
+                Some(EvalWeights::default().with_fra_fixes().with_play_fixes(adopted))
+            }
             BotStrength::Hard => None,
         }
     }
@@ -64,9 +70,11 @@ impl BotStrength {
 /// and forty September replays showed its attack judgment two generations
 /// behind the lobby's (ML_NOTES "Round 65").
 ///
-/// A pod (more than two seats) gets the heuristic default, as the lobby's
-/// does: the net reads only two-seat games, and the search on the material
-/// leaf is unmeasured in a pod.
+/// A pod (more than two seats) gets the rule bot with the duel bots' fixes
+/// ([`EvalWeights::commander`]), as the lobby's does: the net reads only
+/// two-seat games, and the search on the material leaf is unmeasured in a pod.
+///
+/// [`EvalWeights::commander`]: crabomination::server::EvalWeights::commander
 ///
 /// An FRA game plays with the FRA bot fixes ([`EvalWeights::with_fra_fixes`]:
 /// burn at creatures and for lethal, no X=0 Hydra, trades and free attacks,
@@ -217,6 +225,14 @@ pub(crate) fn hint_bot(state: &GameState) -> Box<dyn crabomination::server::Bot>
     local_bot(state.players.len(), fra, fra, BotStrength::Hard)
 }
 
+/// The bot of every seat that isn't the player's in a game picked up in the
+/// middle (a saved state, a replay played on), at the menu's strength. Its
+/// format isn't known: as for a Hint, only the cards tell.
+pub(super) fn resumed_bot(state: &GameState, strength: BotStrength) -> Box<dyn crabomination::server::Bot> {
+    let fra = crabomination::fra_mode::is_fra_game(state);
+    local_bot(state.players.len(), fra, fra, strength)
+}
+
 /// Whether this match's local bots redeal honestly; set by [`honest_for`].
 pub(super) static HONEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -272,7 +288,7 @@ pub(crate) fn load_policy_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        let path = std::env::var("CRAB_POLICY_NET").unwrap_or_else(|_| "nets/policy-champion.safetensors".to_string());
+        let path = std::env::var("CRAB_POLICY_NET").unwrap_or_else(|_| net_eval::POLICY_NET.to_string());
         match net_eval::load_slot(net_eval::SLOT_CANDIDATE, std::path::Path::new(&path)) {
             Ok(()) if net_eval::slot_has_policy(net_eval::SLOT_CANDIDATE) => {
                 eprintln!("policy net loaded from {path}; the local bot searches main phases and combat over every legal move");
@@ -298,13 +314,12 @@ pub(crate) fn load_champion_once() {
     use crabomination::server::net_eval;
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let path = std::env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".to_string());
-        let p = std::path::Path::new(&path);
-        if !p.exists() {
+        let path = std::env::var("CRAB_NET").unwrap_or_else(|_| net_eval::CHAMPION_NET.to_string());
+        if !net_eval::net_exists(&path) {
             eprintln!("value net {path} not found; the local bot searches on the material leaf");
             return;
         }
-        match net_eval::load_slot(net_eval::SLOT_BEST, p) {
+        match net_eval::load_slot(net_eval::SLOT_BEST, std::path::Path::new(&path)) {
             Ok(()) => eprintln!("value net loaded from {path}; the local bot searches on its leaf"),
             Err(e) => eprintln!("value net {path}: {e}; the local bot searches on the material leaf"),
         }
@@ -392,7 +407,8 @@ mod tests {
         let [easy, medium] = [BotStrength::Easy, BotStrength::Medium].map(|s| s.rule_based(2).unwrap());
         assert_eq!(easy, EvalWeights::baseline());
         assert_ne!(easy, medium);
-        assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::default()));
+        assert_ne!(medium.play_fixes, 0, "Medium has Hard's play fixes");
+        assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::commander()));
         assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
         assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));
         assert!(BotStrength::Medium.note(4).contains("alike"));

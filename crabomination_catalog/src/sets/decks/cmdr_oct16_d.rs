@@ -2980,6 +2980,7 @@ fn regenerate(mana: ManaCost) -> ActivatedAbility {
 pub fn kathari_remnant() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Cascade],
+        triggered_abilities: vec![crate::effect::shortcut::cascade(4)],
         activated_abilities: vec![regenerate(cost(&[b()]))],
         ..creature("Kathari Remnant", cost(&[generic(2), u(), b()]), vec![CreatureType::Bird, CreatureType::Skeleton], 0, 1)
     }
@@ -3447,7 +3448,7 @@ fn amass_orcs(n: Value) -> Effect {
 /// to it).
 pub fn shagrat_loot_bearer() -> CardDefinition {
     let attached = Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToSource),
+        R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::AttachedToThisSource),
     )));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
@@ -3559,10 +3560,9 @@ pub fn loyal_sentry() -> CardDefinition {
 /// battlefield.
 pub fn savior_of_ollenbock() -> CardDefinition {
     let mut trains = crate::effect::shortcut::training();
-    if let Effect::If { then, .. } = &mut trains.effect {
-        let counter = (**then).clone();
-        **then = Effect::Seq(vec![
-            counter,
+    let counter = trains.effect;
+    trains.effect = Effect::Seq(vec![
+        counter,
             Effect::OptionalTargets {
                 min: 0,
                 body: Box::new(Effect::ExileUntilSourceLeaves {
@@ -3573,8 +3573,11 @@ pub fn savior_of_ollenbock() -> CardDefinition {
                 }),
             },
         ]);
-    }
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![trains],
         ..creature("Savior of Ollenbock", cost(&[generic(1), w(), w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 2)
     }

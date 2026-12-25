@@ -1,7 +1,7 @@
-//! Per-step priority stops (roadmap Tier 7 #2/#8), layered onto the
-//! existing left-edge phase chart.
+//! Per-step priority stops (roadmap Tier 7 #2/#8), layered onto the strip of
+//! steps under the turn line.
 //!
-//! Clicking a chart row cycles a stop override for that step, scoped to the
+//! Clicking a step cycles a stop override for that step, scoped to the
 //! *kind of turn currently shown* (your turn vs. opponents' — MTGO models
 //! stops the same way):
 //!
@@ -15,9 +15,8 @@
 //!   at your own upkeep despite holding an activatable land). Explicit
 //!   fast-forwards and opponent spells on the stack still hold.
 //!
-//! The visual markers ("[stop]" / "[skip]" suffixes and row tints) are
-//! rendered by `game_ui::update_phase_chart`, which already rewrites the
-//! chart rows every frame.
+//! A stop shows as a bar over the step's word and a skip as a faded word
+//! (`game_ui::update_phase_chart`); the step's hover tip says it in words.
 
 use std::collections::HashMap;
 
@@ -94,7 +93,7 @@ pub fn handle_phase_chart_clicks(
     if crate::systems::watching::is_watching(cv) {
         return;
     }
-    let my_turn = cv.active_player == cv.your_seat;
+    let my_turn = cv.has_turn(cv.your_seat);
     let name = crate::systems::game_ui::step_name;
     // Right-click: click-to-advance — auto-pass priority until the game
     // reaches the clicked step (cleared on arrival, once the game is past

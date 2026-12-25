@@ -92,7 +92,7 @@ pub fn parse_proxy_stem(stem: &str) -> Option<ProxyFace> {
 
 /// Alphanumerics as they are, every other byte as `_XX`: safe in a file name
 /// on every platform and in a Bevy asset path (no `#`, `:` or separators).
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() {
@@ -104,7 +104,7 @@ fn escape(s: &str) -> String {
     out
 }
 
-fn unescape(s: &str) -> Option<String> {
+pub(super) fn unescape(s: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(s.len());
     let mut it = s.bytes();
     while let Some(b) = it.next() {
@@ -118,7 +118,7 @@ fn unescape(s: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn color_letter(c: Color) -> char {
+pub(super) fn color_letter(c: Color) -> char {
     match c {
         Color::White => 'W',
         Color::Blue => 'U',
@@ -128,7 +128,7 @@ fn color_letter(c: Color) -> char {
     }
 }
 
-fn letter_color(c: char) -> Option<Color> {
+pub(super) fn letter_color(c: char) -> Option<Color> {
     Some(match c {
         'W' => Color::White,
         'U' => Color::Blue,
@@ -140,7 +140,7 @@ fn letter_color(c: char) -> Option<Color> {
 }
 
 /// The frame's fill: the card's colour, gold for two or more, grey for none.
-fn frame_colour(colors: &[Color]) -> [u8; 3] {
+pub(super) fn frame_colour(colors: &[Color]) -> [u8; 3] {
     match colors {
         [] => [150, 150, 146],
         [Color::White] => [236, 228, 200],
@@ -152,7 +152,7 @@ fn frame_colour(colors: &[Color]) -> [u8; 3] {
     }
 }
 
-fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> Rgba<u8> {
+pub(super) fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> Rgba<u8> {
     let c = |i: usize| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8;
     Rgba([c(0), c(1), c(2), 255])
 }
@@ -160,7 +160,7 @@ fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> Rgba<u8> {
 /// Draw `text` with strokes thickened by `weight` px — the only face on
 /// disk is a Light weight, which minifies to nothing at table size.
 #[allow(clippy::too_many_arguments)]
-fn bold_text(img: &mut RgbaImage, ink: Rgba<u8>, x: i32, y: i32, scale: PxScale, font: &FontVec, text: &str, weight: i32) {
+pub(super) fn bold_text(img: &mut RgbaImage, ink: Rgba<u8>, x: i32, y: i32, scale: PxScale, font: &FontVec, text: &str, weight: i32) {
     for dx in 0..=weight {
         for dy in 0..=weight / 2 {
             draw_text_mut(img, ink, x + dx, y + dy, scale, font, text);
@@ -296,7 +296,7 @@ pub fn render_proxy(face: &ProxyFace, font: Option<&FontVec>) -> RgbaImage {
     img
 }
 
-fn mix_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+pub(super) fn mix_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let c = mix(a, b, t);
     [c[0], c[1], c[2]]
 }

@@ -180,6 +180,8 @@ fn cr_603_4_done_for_the_day_pays_only_with_an_employee() {
     let paid = |g: &GameState| g.players[0].tickets + g.battlefield.iter().filter(|c| c.definition.name == "Treasure").count() as u32;
     assert_eq!(paid(&g), 0);
     ready(&mut g, 0, catalog::soul_swindler());
+    // "You may get a ticket or create a Treasure."
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     end_step(&mut g);
     assert_eq!(paid(&g), 1);
 }

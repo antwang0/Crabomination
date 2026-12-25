@@ -19,7 +19,7 @@ use crate::net_plugin::{CurrentView, NetOutbox};
 use crate::theme::{self, HoverTint};
 
 use super::{
-    AttackAllButton, AttackAllPanel, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
+    AttackAllButton, AttackButtonLabel, AuditMarkVerifiedButton, AuditSkipButton,
     AutoPassButton, AutoPassButtonLabel, ButtonState, EndTurnButton, ExportStateButton,
     FastForward, NextTurnButton, PassButtonLabel, PassButtonUrgent,
     PassPriorityButton, PlayerHudPanel, SurrenderButton, SurrenderButtonLabel, SurrenderConfirm, TurnButtonLabel,
@@ -69,14 +69,14 @@ pub fn poll_player_chip_clicks(
     }
 }
 
-// ── Attack-all panel ─────────────────────────────────────────────────────────
+// ── Attack All ───────────────────────────────────────────────────────────────
 
-/// Show the Attack All panel iff: it's the viewer's `DeclareAttackers`
+/// Show the Attack All button iff: it's the viewer's `DeclareAttackers`
 /// step, and the server lists at least one creature able to attack
 /// (`ClientView::legal_attackers`).
 pub fn update_attack_all_visibility(
     view: Res<CurrentView>,
-    mut q: Query<&mut Node, With<AttackAllPanel>>,
+    mut q: Query<&mut Node, With<AttackAllButton>>,
 ) {
     let Ok(mut node) = q.single_mut() else { return };
     // Every exit compares before it writes: this runs every frame, and a
@@ -166,6 +166,8 @@ pub fn update_pass_button(
             (theme::BUTTON_URGENT_BG, format!("Resolve ({key})"), true)
         } else if your_priority && !cv.stack.is_empty() {
             (theme::BUTTON_PRIMARY_BG, format!("Resolve ({key})"), false)
+        } else if your_priority && super::table_awareness::planning_attack(cv) {
+            (theme::BUTTON_INFO_BG, format!("No attack ({key})"), false)
         } else if your_priority {
             (theme::BUTTON_INFO_BG, format!("Pass ({key})"), false)
         } else {
@@ -264,7 +266,7 @@ pub fn handle_audit_buttons(
 
 // ── End Turn / Next Turn ─────────────────────────────────────────────────────
 
-/// Light End Turn or Next Turn, and caption it "on", while it is passing for
+/// Light End Turn or Next Turn, and have it say so, while it is passing for
 /// the player: pressed before their window comes, nothing else shows that
 /// it took.
 pub fn update_turn_buttons(
@@ -277,15 +279,15 @@ pub fn update_turn_buttons(
     use crate::keybinds::Action;
     let turn = view.0.as_ref().map(|cv| cv.turn);
     for (mut text, which, parent) in &mut labels {
-        let (name, action, on) = match which {
-            TurnButtonLabel::EndTurn => ("End Turn", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
-            TurnButtonLabel::NextTurn => ("Next Turn", Action::NextTurn, ff.next_turn.is_some()),
+        let (name, lit, action, on) = match which {
+            TurnButtonLabel::EndTurn => ("End Turn", "Ending", Action::EndTurn, ff.end_turn.is_some() && ff.end_turn == turn),
+            TurnButtonLabel::NextTurn => ("Next Turn", "Skipping", Action::NextTurn, ff.next_turn.is_some()),
         };
-        let want = format!("{name}{} ({})", if on { ": on" } else { "" }, binds.label(action));
+        let want = format!("{} ({})", if on { format!("{lit}…") } else { name.to_string() }, binds.label(action));
         if text.0 != want {
             text.0 = want;
         }
-        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_INFO_BG };
+        let idle = if on { theme::BUTTON_PRIMARY_BG } else { theme::BUTTON_NEUTRAL_BG };
         if let Ok((mut tint, mut bg)) = buttons.get_mut(parent.parent())
             && tint.idle != idle
         {
@@ -348,9 +350,10 @@ pub fn handle_export_keypress(
     debug_console: Res<crate::systems::debug_console::DebugConsoleState>,
     chat: Res<crate::systems::chat::ChatInputState>,
     auto_rematch: Res<crate::systems::game_over::AutoRematchState>,
+    fields: Res<crate::ui_kit::FieldFocus>,
     mut settings: ResMut<crate::systems::quality::SettingsOpen>,
 ) {
-    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused {
+    if state.active || debug_console.card_input_focused || chat.open || auto_rematch.focused || fields.has_keys() {
         return;
     }
     if binds.just_pressed(&keyboard, crate::keybinds::Action::ExportState) || btns.export {
@@ -362,18 +365,45 @@ pub fn handle_export_keypress(
 
 // ── Planar die ───────────────────────────────────────────────────────────────
 
-/// CR 901.9 — pressing `P` (`Action::PlanarDie`) rolls the planar die in a Planechase game. The
-/// action is a special action, so it needs no target UI; the HUD's planar chip
-/// shows the roll's current {N} cost, and the key is inert when the engine
-/// wouldn't accept the roll.
+/// Rolls the planar die, and says for how much. There while it may be rolled.
+#[derive(Component)]
+pub struct RollButton;
+#[derive(Component)]
+pub struct RollLabel;
+
+pub fn update_roll_button(
+    view: Res<CurrentView>,
+    binds: Res<crate::keybinds::Keybinds>,
+    mut buttons: Query<&mut Node, With<RollButton>>,
+    mut labels: Query<&mut crate::mana_text::ManaText, With<RollLabel>>,
+) {
+    let cost = view.0.as_ref().and_then(|cv| cv.planar.as_ref()).filter(|p| p.can_roll).map(|p| p.roll_cost);
+    for mut node in &mut buttons {
+        crate::ui_kit::show(&mut node, cost.is_some());
+    }
+    let Some(cost) = cost else { return };
+    let key = binds.label(crate::keybinds::Action::PlanarDie);
+    let label = if cost == 0 { format!("Roll Planar Die ({key})") } else { format!("Roll Planar Die ({key}) {{{cost}}}") };
+    for mut text in &mut labels {
+        if text.text() != label {
+            text.set(&label);
+        }
+    }
+}
+
+/// CR 901.9 — the button or `P` (`Action::PlanarDie`) rolls the planar die in a
+/// Planechase game. A special action, so it needs no target UI; the key is
+/// inert when the engine wouldn't accept the roll.
 pub fn handle_planar_die_keypress(
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
+    pressed: Query<&Interaction, (Changed<Interaction>, With<RollButton>)>,
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     text_input: crate::systems::input_guard::TextInputGuard,
 ) {
-    if text_input.typing() || !binds.just_pressed(&keyboard, crate::keybinds::Action::PlanarDie) {
+    let key = !text_input.typing() && binds.just_pressed(&keyboard, crate::keybinds::Action::PlanarDie);
+    if !key && !pressed.iter().any(|i| *i == Interaction::Pressed) {
         return;
     }
     let Some(outbox) = &outbox else { return };

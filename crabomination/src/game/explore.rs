@@ -101,6 +101,9 @@ impl GameState {
                 }
             }
         }
+        if !self.players[controller].explored_this_turn {
+            self.players[controller].explored_this_turn = true;
+        }
         events.push(GameEvent::Explored { card_id: cid, controller, explored_land: is_land == Some(true) });
     }
 

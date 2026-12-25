@@ -214,7 +214,10 @@ pub fn herald_of_anafenza() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![crate::effect::shortcut::outlast(cost(&[generic(2), w()]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
+            event: EventSpec::new(
+                EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Outlast),
+                EventScope::SelfSource,
+            ),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(warrior) },
         }],
         ..creature("Herald of Anafenza", cost(&[w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 2)
@@ -380,7 +383,7 @@ pub fn labyrinth_guardian() -> CardDefinition {
 
 /// Resilient Khenra — {1}{G} 2/2. Enters: a creature gets +X/+X, X this one's power. Eternalize {4}{G}{G}.
 pub fn resilient_khenra() -> CardDefinition {
-    let x = || Value::PowerOf(Arc::new(Selector::This));
+    let x = || Value::NonNeg(Arc::new(Value::PowerOf(Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Give the creature +X/+X?".into(),

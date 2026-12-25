@@ -1,3 +1,4 @@
+pub mod back;
 mod components;
 pub mod cover;
 pub mod framing;
@@ -8,6 +9,7 @@ pub mod oracle;
 pub mod proxy;
 mod observers;
 pub mod spawn;
+pub mod table_face;
 
 pub use components::{
     ActivatableHighlight,
@@ -24,7 +26,7 @@ pub use components::{
     CARD_BACK_PATH, CARD_HEIGHT, CARD_THICKNESS, CARD_WIDTH, DECK_CARD_Y_STEP, HOVER_LIFT_AMOUNT, HOVER_LIFT_SPEED, BF_HOVER_GROW, BF_HOVER_LIFT, pile_height, pile_step,
 };
 pub use layout::{
-    Spread, back_face_rotation, bf_card_transform, command_zone_card_transform, command_zone_open_end, deck_position,
+    Spread, pile_rotation, bf_card_transform, command_zone_card_transform, command_zone_open_end, deck_position,
     exile_position,
     creature_card_transform, graveyard_position, hand_card_transform, back_row_card_transform, in_back_row,
 };

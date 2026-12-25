@@ -1256,14 +1256,13 @@ pub fn scouting_trek() -> CardDefinition {
     sorcery(
         "Scouting Trek",
         cost(&[generic(1), g()]),
-        Effect::SearchUpToN {
+        Effect::SearchAnyNumber {
             who: PlayerRef::You,
             filter: R::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: crate::effect::LibraryPosition::Top,
             },
-            count: Value::Const(5),
         },
     )
 }
@@ -1278,11 +1277,10 @@ pub fn sway_of_illusion() -> CardDefinition {
                 max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
-                effect: Box::new(Effect::BecomeChosenColor {
-                    what: Selector::Target(0),
-                    duration: Duration::EndOfTurn,
-                }),
+                effect: Box::new(Effect::Noop),
             },
+            // One colour for all of them.
+            Effect::BecomeChosenColor { what: Selector::AllTargets, duration: Duration::EndOfTurn },
             draw(1),
         ]),
     )
@@ -1327,8 +1325,19 @@ pub fn winnow() -> CardDefinition {
         "Winnow",
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(R::Nonland.and(R::SharesNameWithAnotherPermanent)),
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 1,
+                filter: R::Permanent.and(R::Nonland),
+                // "If another permanent with the same name is on the battlefield."
+                effect: Box::new(Effect::If {
+                    cond: crate::effect::Predicate::EntityMatches {
+                        what: Selector::Target(0),
+                        filter: R::SharesNameWithAnotherPermanent,
+                    },
+                    then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
             draw(1),
         ]),

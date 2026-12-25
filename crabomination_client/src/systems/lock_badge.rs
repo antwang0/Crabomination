@@ -19,8 +19,7 @@ use crate::theme::{self, UiFonts};
 
 /// Same band as the other permanent chips — popups and modals still win.
 const BADGE_Z: i32 = crate::theme::layer::CARD_OVERLAY;
-/// Bottom-right corner, clear of the bottom-left regen chip and the top-right
-/// token count.
+/// Bottom-right corner; `overlay_fit` moves it off the P/T badge there.
 const BADGE_OFFSET_X: f32 = -6.0;
 const BADGE_OFFSET_Y: f32 = 12.0;
 
@@ -102,6 +101,7 @@ pub fn sync_lock_badges(
                 border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
+            crate::systems::overlay_fit::Fit { rank: crate::systems::overlay_fit::Rank::State, align: Vec2::ZERO },
             Pickable::IGNORE,
             GlobalZIndex(BADGE_Z),
             InGameRoot,

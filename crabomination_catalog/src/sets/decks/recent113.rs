@@ -353,7 +353,7 @@ pub fn martyrs_soul() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Convoke],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::Not(Box::new(Predicate::SelectorExists(
                     Selector::EachPermanent(
@@ -367,7 +367,7 @@ pub fn martyrs_soul() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(2),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -414,8 +414,8 @@ pub fn rain_of_revelation() -> CardDefinition {
     }
 }
 
-/// Pyrophobia — {1}{R} Sorcery. Deals 3 damage to target creature. (The
-/// "Cowards can't block" rider is a benign creature-type flavor line.)
+/// Pyrophobia — {1}{R} Sorcery. Deals 3 damage to target creature. Cowards
+/// can't block this turn.
 pub fn pyrophobia() -> CardDefinition {
     CardDefinition {
         name: "Pyrophobia",

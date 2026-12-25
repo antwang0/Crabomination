@@ -114,7 +114,7 @@ pub fn cormela_glamour_thief() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: to_hand(target_filtered(instant_or_sorcery().and(R::InYourGraveyard))),
+            effect: crate::effect::shortcut::up_to_one(to_hand(target_filtered(instant_or_sorcery().and(R::InYourGraveyard)))),
         }],
         ..legend(
             "Cormela, Glamour Thief",

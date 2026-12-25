@@ -177,14 +177,7 @@ pub fn avatar_of_will() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         self_cost_reduction_if: Some((
-            Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
-                sel: Selector::CardsInZone {
-                    who: PlayerRef::EachOpponent,
-                    zone: crate::card::Zone::Hand,
-                    filter: R::Any,
-                },
-                n: Value::ONE,
-            })),
+            Predicate::ValueAtLeast(Value::OpponentsWithHandSizeAtMost(0), Value::ONE),
             6,
         )),
         ..creature("Avatar of Will", cost(&[generic(6), u(), u()]), vec![CreatureType::Avatar], 5, 6)
@@ -448,11 +441,11 @@ pub fn despoil() -> CardDefinition {
         "Despoil",
         cost(&[generic(3), b()]),
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Land) },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
-            Effect::Destroy { what: target_filtered(R::Land) },
         ]),
     )
 }

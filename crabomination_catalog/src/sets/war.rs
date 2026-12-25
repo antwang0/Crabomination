@@ -2479,7 +2479,7 @@ pub fn jaya_venerated_firemage() -> CardDefinition {
             description: "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.",
             effect: StaticEffect::YourColorSourcesDealExtraDamage {
                 color: Color::Red,
-                amount: 1,
+                amount: 1, include_self: false
             },
         }],
         loyalty_abilities: vec![LoyaltyAbility {
@@ -2519,7 +2519,13 @@ fn god_eternal_recur() -> [TriggeredAbility; 2] {
     [
         on_dies(god_eternal_recur_effect()),
         TriggeredAbility {
-            event: EventSpec::new(EventKind::CardExiled, EventScope::SelfSource),
+            // "From the battlefield": one exiled out of a graveyard stays there.
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::InExile,
+                },
+            ),
             effect: god_eternal_recur_effect(),
         },
     ]
@@ -3793,7 +3799,7 @@ pub fn role_reversal() -> CardDefinition {
             },
             b: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Permanent.and(R::SharesCardTypeWithTargetSlot(0)),
+                filter: R::Permanent.and(R::SharesCardTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
             },
         },
         ..Default::default()
@@ -3975,14 +3981,13 @@ pub fn mobilized_district() -> CardDefinition {
 }
 
 /// Rescuer Sphinx — {2}{U}{U} 3/2 flying Sphinx. As it enters, you may return a
-/// nonland permanent you control to its owner's hand; if you do, it gets a
-/// +1/+1 counter. (Modeled as a reflexive ETB rather than an as-enters
-/// replacement, so the counter lands just after it enters.)
+/// nonland permanent you control to its owner's hand; if you do, it enters with
+/// a +1/+1 counter (CR 614.12: no trigger to answer).
 pub fn rescuer_sphinx() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         // Untargeted, and offered only with something to return ("if you do").
-        triggered_abilities: vec![etb({
+        as_enters_effect: Some({
             let returnable = || Selector::EachPermanent(R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource));
             Effect::MayDo {
                 description: "Return a nonland permanent you control to its owner's hand?".into(),
@@ -4006,7 +4011,7 @@ pub fn rescuer_sphinx() -> CardDefinition {
                     else_: Box::new(Effect::Noop),
                 }),
             }
-        })],
+        }),
         ..vanilla(
             "Rescuer Sphinx",
             cost(&[generic(2), u(), u()]),
@@ -4622,7 +4627,7 @@ pub fn gideon_blackblade() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "During your turn, Gideon Blackblade is a 4/4 Human Soldier creature that's still a planeswalker.",
-                effect: StaticEffect::SelfIsCreatureIf {
+                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 creature_types: vec![],
                     condition: your_turn.clone(),
                 },
@@ -4958,7 +4963,7 @@ pub fn parhelion_ii() -> CardDefinition {
             Keyword::Vigilance,
             Keyword::Crew(4),
         ],
-        triggered_abilities: vec![on_attack(Effect::CreateTokenAttacking {
+        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(2),
             definition: std::sync::Arc::new(TokenDefinition {
@@ -4971,9 +4976,7 @@ pub fn parhelion_ii() -> CardDefinition {
                 subtypes: creatures(vec![CreatureType::Angel]),
                 ..Default::default()
             }),
-            cleanup: crate::effect::AttackingTokenCleanup::None,
-            defender: None,
-        })],
+        }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::None }]))],
         ..Default::default()
     }
 }
@@ -5840,7 +5843,7 @@ pub fn nissa_who_shakes_the_world() -> CardDefinition {
                             controller: PlayerRef::You,
                             tapped: true,
                         },
-                        count: Value::Const(10),
+                        count: Value::Const(99),
                     },
                 ]),
                 ..Default::default()
