@@ -2589,6 +2589,10 @@ pub struct ColdState {
     /// `CardDefinition.damage_exiles_if_dies`; cleared at cleanup (Runesword).
     #[serde(default)]
     pub(crate) damage_exiles_victim_eot: crate::game::types::IdSet<CardId>,
+    /// Where the current combat's (after it, the last one's) pairs start in
+    /// `blocks_declared_this_turn`: written in an additional combat only.
+    #[serde(default)]
+    pub(crate) combat_blocks_from: usize,
     /// `Effect::HealInsteadOfDestroyedThisTurn`'s shields, one entry each
     /// (Pyramids); cleared at cleanup.
     #[serde(default)]
@@ -3516,9 +3520,6 @@ pub struct GameState {
     /// cold group for the same reason as `blocked_attackers`.
     #[serde(default)]
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
-    /// Where the current combat's (after it, the last one's) pairs start in it.
-    #[serde(default)]
-    pub(crate) combat_blocks_from: usize,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
     /// CR 117.3c — after a cast or activation its player, not the active
@@ -4990,7 +4991,6 @@ impl Clone for GameState {
             combat_damage_assignment: clone_map(&self.combat_damage_assignment),
             blocked_attackers: self.blocked_attackers.clone(),
             blocks_declared_this_turn: self.blocks_declared_this_turn.clone(),
-            combat_blocks_from: self.combat_blocks_from,
             delayed_triggers: clone_list(&self.delayed_triggers),
             decider: self.decider.kind().into_boxed(),
             pending_decision: self.pending_decision.clone(),
@@ -5266,7 +5266,6 @@ impl GameState {
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
-            combat_blocks_from: 0,
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
             // starting player does.
             skip_first_draw: n <= 2,
