@@ -42,6 +42,7 @@ VERBS = {
 # Reviewed rows: (name, verb) -> why the unprinted constant is right, or the
 # approximation's own doc comment that already names it.
 REVIEWED = {
+    ("At Least It's a Dry Heat", "damage"): "1,000,000 with its commas",
     ("Ashuza's Breath", "damage"): "0 to 2 at random for each creature",
     ("Liquid Fire", "damage"): "a mode a split: N to the creature, 5 minus N to its controller",
     ("Davriel, Soul Broker", "draw"): "his offers and conditions are printed on no card",

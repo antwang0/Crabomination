@@ -3678,6 +3678,7 @@ impl Effect {
             Effect::Destroy { what }
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
+            | Effect::ForgetCommanderDamage { what }
             | Effect::Regenerate { what }
             | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
@@ -6818,6 +6819,7 @@ impl Effect {
                 Effect::Destroy { what }
                 | Effect::DestroyAndRemember { what }
                 | Effect::DestroyNoRegen { what }
+                | Effect::ForgetCommanderDamage { what }
                 // `requires_target` reads these two too; the walks must agree.
                 | Effect::SacrificeSelected { what }
                 | Effect::SacrificePermanent { what }

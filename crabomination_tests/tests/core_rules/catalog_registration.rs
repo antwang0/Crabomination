@@ -3499,11 +3499,11 @@ fn every_standard_artifact_token_is_the_shared_one() {
         ("Powerstone", crabomination_base::tokens::powerstone_token),
         ("Map", crabomination_base::tokens::map_token),
     ];
-    // The allow-list is empty, and it is worth saying why: **Goldspan
-    // Dragon** was on it until its printed static was built. It minted a
+    // **Goldspan Dragon** was on the allow-list until its printed static was built. It minted a
     // bespoke two-mana Treasure; the card grants the two-mana ability to
     // *every* Treasure you control, and `GrantActivatedAbility` says so.
-    const ALLOWED: &[&str] = &[];
+    // Shroomsday's prints vanishing 2 and what happens when it goes bad.
+    const ALLOWED: &[&str] = &["Shroomsday, Feast Spoiler"];
 
     let mut checked = 0usize;
     let mut wrong: Vec<String> = Vec::new();
@@ -3760,15 +3760,9 @@ fn every_granted_trigger_kind_reaches_a_walk_that_reads_its_bucket() {
 
     let mut unread: Vec<String> = Vec::new();
     for ((kind, scope, bucket), names) in &found {
-        // A static grant's once-each-turn is keyed apart (Folk Hero); only
-        // the timed and attachment grants still carry the sentinel.
-        if kind == "once_per_turn" && *bucket != 's' {
-            unread.push(format!(
-                "a granted trigger with `once_per_turn` via bucket '{bucket}' ({} cards, e.g. {:?}) — \
-                 the dispatcher's CR 603.3d key is the printed index, a grant gets the sentinel",
-                names.len(),
-                names.iter().take(4).collect::<Vec<_>>()
-            ));
+        // CR 603.3d — a printed, static, timed and attachment grant each key their
+        // once-each-turn apart (Folk Hero, Well Rested).
+        if kind == "once_per_turn" {
             continue;
         }
         let pushed = PUSH_KINDS.contains(&kind.as_str())
@@ -3871,6 +3865,8 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 /// card that starts computing correctly must be removed, and a card that
 /// starts computing wrongly fails the test. Mirrored in `INCOMPLETE_CARDS.md`.
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
+    // "One mana of each of the chosen colors": every pair is a mode, no symbol is printed.
+    ("Guild Pact", "colors chosen as it resolves"),
     // A symbol in the text that no cost carries.
     ("Balduvian Fallen", "\"for each {B} or {R} spent this way\" is read off the payment, not a mana cost"),
     // A meld result is never a deck's card; Scryfall gives it its halves' {B}.
