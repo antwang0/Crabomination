@@ -1201,7 +1201,10 @@ impl GameState {
                 for p in self.active_team_members() {
                     self.players[p].combats_begun += 1;
                 }
-                self.combat_blocks_from = self.blocks_declared_this_turn.len() as u16;
+                let from = self.blocks_declared_this_turn.len();
+                if self.combat_blocks_from != from {
+                    self.combat_blocks_from = from;
+                }
                 // Read first: the write unshares a CoW seat.
                 for p in 0..self.players.len() {
                     let n = self.players[p].graveyard_ids_this_turn.len() as u32;
@@ -6485,7 +6488,9 @@ impl GameState {
         if !self.blocks_declared_this_turn.is_empty() {
             self.keep_blocked_for_history();
             self.blocks_declared_this_turn.clear();
-            self.combat_blocks_from = 0;
+            if self.combat_blocks_from != 0 {
+                self.combat_blocks_from = 0;
+            }
         }
         clear_turn!(self.turn_granted_triggers);
         clear_cold!(self.cant_block_pairs);

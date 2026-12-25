@@ -48533,7 +48533,7 @@ impl GameState {
 
             Effect::AdditionalEndStep { count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
-                self.additional_end_steps = self.additional_end_steps.saturating_add(n.min(255) as u8);
+                self.additional_end_steps = self.additional_end_steps.saturating_add(n);
                 Ok(())
             }
 
@@ -48555,7 +48555,7 @@ impl GameState {
 
             Effect::AdditionalUpkeepStep { count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
-                self.additional_upkeep_steps = self.additional_upkeep_steps.saturating_add(n.min(255) as u8);
+                self.additional_upkeep_steps = self.additional_upkeep_steps.saturating_add(n);
                 Ok(())
             }
 

@@ -2589,6 +2589,10 @@ pub struct ColdState {
     /// `CardDefinition.damage_exiles_if_dies`; cleared at cleanup (Runesword).
     #[serde(default)]
     pub(crate) damage_exiles_victim_eot: crate::game::types::IdSet<CardId>,
+    /// Where the current combat's (after it, the last one's) pairs start in
+    /// `blocks_declared_this_turn`: written in an additional combat only.
+    #[serde(default)]
+    pub(crate) combat_blocks_from: usize,
     /// `Effect::HealInsteadOfDestroyedThisTurn`'s shields, one entry each
     /// (Pyramids); cleared at cleanup.
     #[serde(default)]
@@ -3516,9 +3520,6 @@ pub struct GameState {
     /// cold group for the same reason as `blocked_attackers`.
     #[serde(default)]
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
-    /// Where the current combat's (after it, the last one's) pairs start in it.
-    #[serde(default)]
-    pub(crate) combat_blocks_from: u16,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
     /// CR 117.3c — after a cast or activation its player, not the active
@@ -4073,7 +4074,7 @@ pub struct GameState {
     /// back to another End step (decrementing) instead of advancing to cleanup
     /// (Y'shtola Rhul). Reset at cleanup.
     #[serde(default)]
-    pub additional_end_steps: u8,
+    pub additional_end_steps: u32,
     /// How many End steps have begun this turn (1 during the first, 2 during an
     /// extra, …). Read by `Predicate::IsFirstEndStepThisTurn` so "if it's the
     /// first end step" riders don't loop on the extra step they grant.
@@ -4085,7 +4086,7 @@ pub struct GameState {
     /// (decrementing) instead of advancing to Draw (Paradox Haze). Reset at
     /// cleanup.
     #[serde(default)]
-    pub additional_upkeep_steps: u8,
+    pub additional_upkeep_steps: u32,
     /// How many Upkeep steps have begun this turn. Read by
     /// `Predicate::IsFirstUpkeepThisTurn` so Paradox Haze's "first upkeep
     /// step of your turn" gate doesn't loop on the extra step it grants.
@@ -4990,7 +4991,6 @@ impl Clone for GameState {
             combat_damage_assignment: clone_map(&self.combat_damage_assignment),
             blocked_attackers: self.blocked_attackers.clone(),
             blocks_declared_this_turn: self.blocks_declared_this_turn.clone(),
-            combat_blocks_from: self.combat_blocks_from,
             delayed_triggers: clone_list(&self.delayed_triggers),
             decider: self.decider.kind().into_boxed(),
             pending_decision: self.pending_decision.clone(),
@@ -5266,7 +5266,6 @@ impl GameState {
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
-            combat_blocks_from: 0,
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
             // starting player does.
             skip_first_draw: n <= 2,
@@ -15058,9 +15057,6 @@ impl GameState {
         let mut whiles: SmallVec<[Gated<'_>; 4]> = SmallVec::new();
         all_effects.reserve(base.len() + sa_cards.len());
         all_effects.extend_from_slice(base);
-        if self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT) {
-            self.settle_live_pt(&mut all_effects);
-        }
         // Bludgeon Brawl's pass calls `granted_equipment` per card, which re-scans
         // the board for `ArtifactsAreEquipment` — O(cards²) per gather for a card
         // almost never out. The mask above already asked; the bit over-approximates
@@ -17129,6 +17125,7 @@ impl GameState {
                 || self.creature_type_change_in_scope()
                 || self.land_type_change_in_scope()
                 || self.card_color_change_unscoped()
+                || self.supertype_change_in_scope()
         };
         let before = all_effects.len();
         // CR 114 — emblems have no battlefield object, so synthesize one per anthem
@@ -17447,15 +17444,23 @@ impl GameState {
                         ),
                         _ => continue,
                     };
-                    if let Sel::EachPermanent(req) = applies_to
-                        && layer != Layer::L4Type
+                    let set = match applies_to {
+                        Sel::EachPermanent(req) if layer != Layer::L4Type => Some((req, None)),
+                        // Curse of Conformity's seat, for its base P/T.
+                        Sel::ControlledBy { who, filter } if layer == Layer::L7PowerTough => {
+                            let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
+                            self.resolve_player(who, &ctx).map(|seat| (filter, Some(seat)))
+                        }
+                        _ => None,
+                    };
+                    if let Some((req, only)) = set
                         && characteristics_change()
                     {
                         late.push(LateStatic {
                             source: card.id,
                             timestamp: card.object_timestamp(),
                             viewer: card.controller,
-                            only: None,
+                            only,
                             filter: req.clone(),
                             condition: None,
                             does: vec![(layer, sublayer, modification)],
@@ -18191,7 +18196,9 @@ impl GameState {
         // their counts. Within the five, an earlier one's pushes are *not*
         // visible to a later one (one snapshot) —
         // the genuinely ambiguous case CR 613.8 leaves to dependency ordering.
-        let _phase_two = (sa_open(sa_mask, gs::PUMP_SELF_IF)
+        let live_pt = self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT);
+        let _phase_two = (live_pt
+            || sa_open(sa_mask, gs::PUMP_SELF_IF)
             || sa_open(sa_mask, gs::SET_BASE_PT_IF)
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
             || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
@@ -18201,6 +18208,9 @@ impl GameState {
             || (!whiles.is_empty()
                 && all_effects.iter().any(|e| matches!(e.layer, Layer::L4Type | Layer::L5Color))))
         .then(|| gather_partial::install(&all_effects));
+        if live_pt {
+            self.settle_live_pt(&mut all_effects);
+        }
         for g in whiles {
             let (card, target, cond) = match g {
                 Gated::While(card, condition, inner) => {
