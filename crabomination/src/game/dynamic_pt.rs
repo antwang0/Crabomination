@@ -6,6 +6,18 @@ use crate::card::{CardId, CardInstance};
 use crate::game::{GameState, is_colorless_by_cost};
 
 impl GameState {
+    /// `c` counts as a `ct` for a size: its live types on the battlefield, as far
+    /// as the gather has them.
+    fn counts_as_type(&self, c: &CardInstance, ct: crate::card::CreatureType) -> bool {
+        if self.layer_reads_are_printed() {
+            c.definition.subtypes.creature_types.contains(&ct) || c.has_keyword(&crate::card::Keyword::Changeling)
+        } else if self.battlefield.find_by_id(c.id).is_some() {
+            self.permanent_has_creature_type(c.id, ct)
+        } else {
+            self.card_off_battlefield_has_creature_type(c, ct)
+        }
+    }
+
     /// "The last creature card exiled with" `source` (Duplicant).
     pub(super) fn last_creature_exiled_with(&self, source: CardId) -> Option<&CardInstance> {
         self.exile.iter().rev().find(|c| c.exiled_with == Some(source) && self.computed_is_creature(c))
@@ -101,7 +113,7 @@ impl GameState {
                 let n = self.battlefield.iter().filter(|c| {
                     c.controller == card.controller
                         && self.computed_is_creature(c)
-                        && c.definition.subtypes.creature_types.iter().any(|t| types.contains(t))
+                        && types.iter().any(|t| self.counts_as_type(c, *t))
                 }).count() as i32;
                 (n, n)
             }
@@ -247,7 +259,7 @@ impl GameState {
             }
             crate::card::DynamicPt::PlusCountersOnLandsControlledPower { base_p, base_t } => {
                 let n: i32 = self.battlefield.iter().filter(|c| {
-                    c.controller == card.controller && c.definition.is_land()
+                    c.controller == card.controller && self.is_land_now(c)
                 }).map(|c| c.counter_count(crate::card::CounterType::PlusOnePlusOne) as i32).sum();
                 (base_p + n, base_t)
             }
@@ -256,10 +268,7 @@ impl GameState {
                 (base_p + n, base_t + n)
             }
             crate::card::DynamicPt::CreaturesOfTypeControlledAndInGraveyard { creature_type } => {
-                let is_type = |c: &crate::card::CardInstance| {
-                    c.definition.subtypes.creature_types.contains(&creature_type)
-                        || c.has_keyword(&crate::card::Keyword::Changeling)
-                };
+                let is_type = |c: &crate::card::CardInstance| self.counts_as_type(c, creature_type);
                 let n = self
                     .battlefield
                     .iter()
@@ -272,8 +281,7 @@ impl GameState {
                 let n = self.battlefield.iter().filter(|c| {
                     c.controller == card.controller
                         && self.computed_is_creature(c)
-                        && (c.definition.subtypes.creature_types.contains(&creature_type)
-                            || c.has_keyword(&crate::card::Keyword::Changeling))
+                        && self.counts_as_type(c, creature_type)
                 }).count() as i32;
                 (n, n)
             }
@@ -281,10 +289,7 @@ impl GameState {
                 creature_type,
                 also_graveyards,
             } => {
-                let is_type = |c: &crate::card::CardInstance| {
-                    c.definition.subtypes.creature_types.contains(&creature_type)
-                        || c.has_keyword(&crate::card::Keyword::Changeling)
-                };
+                let is_type = |c: &crate::card::CardInstance| self.counts_as_type(c, creature_type);
                 let mut n = self
                     .battlefield
                     .iter()
@@ -304,8 +309,7 @@ impl GameState {
                 let n = card.chosen_creature_type.map_or(0, |ct| {
                     self.battlefield.iter().filter(|c| {
                         self.computed_is_creature(c)
-                            && (c.definition.subtypes.creature_types.contains(&ct)
-                                || c.has_keyword(&crate::card::Keyword::Changeling))
+                            && self.counts_as_type(c, ct)
                     }).count() as i32
                 });
                 (n, n)
@@ -424,7 +428,7 @@ impl GameState {
                         self.battlefield
                             .iter()
                             .filter(|c| {
-                                c.controller == seat && c.tapped && c.definition.is_land()
+                                c.controller == seat && c.tapped && self.is_land_now(c)
                             })
                             .count() as i32
                     })
@@ -455,7 +459,7 @@ impl GameState {
             }
             crate::card::DynamicPt::LandsControlled { base } => {
                 let n = self.battlefield.iter().filter(|c| {
-                    c.controller == card.controller && c.definition.is_land()
+                    c.controller == card.controller && self.is_land_now(c)
                 }).count() as i32;
                 (base + n, base + n)
             }
@@ -468,13 +472,13 @@ impl GameState {
             }
             crate::card::DynamicPt::LandsControlledPower { base_p, base_t } => {
                 let n = self.battlefield.iter().filter(|c| {
-                    c.controller == card.controller && c.definition.is_land()
+                    c.controller == card.controller && self.is_land_now(c)
                 }).count() as i32;
                 (base_p + n, base_t)
             }
             crate::card::DynamicPt::LandsControlledPlusLandsInControllerGraveyard { base } => {
                 let bf = self.battlefield.iter().filter(|c| {
-                    c.controller == card.controller && c.definition.is_land()
+                    c.controller == card.controller && self.is_land_now(c)
                 }).count() as i32;
                 let gy = self.players[card.controller].graveyard.iter()
                     .filter(|c| c.definition.is_land()).count() as i32;
@@ -578,7 +582,7 @@ impl GameState {
             }
             crate::card::DynamicPt::NonlandPermanentsControlled { base } => {
                 let n = self.battlefield.iter().filter(|c| {
-                    c.controller == card.controller && !c.definition.is_land()
+                    c.controller == card.controller && !self.is_land_now(c)
                 }).count() as i32;
                 (base + n, base + n)
             }
@@ -661,8 +665,7 @@ impl GameState {
                 for c in self.battlefield.iter().filter(|c| {
                     c.controller == card.controller
                         && self.computed_is_creature(c)
-                        && (c.definition.subtypes.creature_types.contains(&crate::card::CreatureType::Ally)
-                            || c.has_keyword(&crate::card::Keyword::Changeling))
+                        && self.counts_as_type(c, crate::card::CreatureType::Ally)
                 }) {
                     for col in c.definition.printed_colors() { colors.insert(col); }
                 }

@@ -6485,11 +6485,10 @@ impl GameState {
         if self.stack_has_split_second() && self.split_second_blocks(action) {
             return Some(GameError::SplitSecondLock);
         }
-        // Iona, Shield of Emeria — opponents can't cast spells of the
-        // chosen color (read off the printed cost's pips).
+        // Iona, Shield of Emeria — opponents can't cast spells of the chosen
+        // color, a Painter's Servant's included (CR 105.3).
         if is_cast && locks & cast_lock::CHOSEN_COLOR != 0 {
-            let cast_colors: Vec<crate::mana::Color> =
-                cast_card.map(|c| c.definition.printed_colors()).unwrap_or_default();
+            let cast_colors = cast_card.map(|c| self.off_battlefield_colors(c)).unwrap_or_default();
             let locked = self.battlefield.iter().any(|c| {
                 !self.same_team(c.controller, caster)
                     && c.chosen_color.is_some_and(|col| cast_colors.contains(&col))
@@ -14729,7 +14728,23 @@ impl GameState {
         // otherwise return with the outer guard cleared.
         use std::sync::atomic::Ordering;
         let prev = self.in_layer_gather.swap(true, Ordering::Relaxed);
-        let out = self.gather_continuous_effects_inner(buf);
+        let mut out = self.gather_continuous_effects_inner(buf);
+        // CR 613.8 — a size that counts the board (Cranial Plating, Master of
+        // Etherium) counts it after the type changes (Mycosynth Lattice), which
+        // the pass above read as printed: gather again over them.
+        if (self.card_type_change_in_scope()
+            || self.creature_type_change_in_scope()
+            || self.land_type_change_in_scope())
+            && self.battlefield.iter().any(counts_the_board)
+        {
+            use crate::game::layers::Layer;
+            let types: Vec<ContinuousEffect> = out.iter().filter(|e| e.layer <= Layer::L4Type).cloned().collect();
+            if !types.is_empty() {
+                let _types = gather_partial::install(&types);
+                out.clear();
+                out = self.gather_continuous_effects_inner(out);
+            }
+        }
         self.in_layer_gather.store(prev, Ordering::Relaxed);
         // The one chokepoint every gather goes through — see `gather_census`.
         // Compile-time gated, so the shipped binary does not carry the check.
@@ -35539,6 +35554,22 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
 #[inline]
 pub(crate) fn card_can_change_land_types(card: &CardInstance) -> bool {
     card.layer4_scan_bits() & crate::card::layer4_bits::LAND != 0
+}
+
+/// Does `card` size something by counting permanents (CR 613.8: after the
+/// type changes)? The condition-gated statics read them already, in the
+/// gather's phase two.
+fn counts_the_board(card: &CardInstance) -> bool {
+    use gather_spec as gs;
+    const STATICS: u64 = gs::PUMP_PT_PER_OTHER_OF_TYPE
+        | gs::PUMP_SELF_BY_CONTROLLED_PERMANENTS
+        | gs::PUMP_SELF_BY_VALUE
+        | gs::PUMP_TEAM_PER_ATTACHMENT_ON_SOURCE
+        | gs::PUMP_TEAM_BY_CONTROLLED_PERMANENTS
+        | gs::PUMP_PER_SHARED_TYPE
+        | gs::DYNAMIC_PT;
+    card.gather_scan_bits() & STATICS != 0
+        || card.attached_to.is_some() && card.definition.equipped_bonus.as_ref().is_some_and(|b| b.scale.is_some())
 }
 
 /// True when `card`, on the battlefield, can contribute a layer-4
