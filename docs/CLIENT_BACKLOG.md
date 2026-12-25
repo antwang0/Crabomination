@@ -1667,6 +1667,10 @@ its Scryfall image; frame rates from `CRAB_PERF=1`.
   ends a wait doesn't jump one; `Time` stays true for the clocks.
   `CRAB_CONTINUOUS=1` restores continuous rendering; a harness screenshot run
   always renders continuously.
+  - However often it draws, it stays within three frames of the graphics
+    device (`wait_for_the_device`). On Windows without a graphics card nothing
+    else held it back: the screen fell minutes behind, and closing the game
+    took as long (found by the downloads' trial, 2026-12-25).
   - What held the loop awake, now written only when it changes (found with
     `CRAB_PERF=changes`): the hover lift (every card and library-pile card's
     `Transform`, every frame), pile positions and visibility, the camera's
