@@ -1747,4 +1747,7 @@ mod unknown_event_c;
 pub use unknown_event_c::*;
 #[path = "../../../src/sets/decks/unknown_event_d.rs"]
 mod unknown_event_d;
+#[path = "../../../src/sets/decks/unknown_event_e.rs"]
+mod unknown_event_e;
 pub use unknown_event_d::*;
+pub use unknown_event_e::*;

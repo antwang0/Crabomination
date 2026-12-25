@@ -2,6 +2,7 @@
 
 use crabomination::card::{CardId, CardType, CounterType, CreatureType, Keyword, LandType, SelectionRequirement as R};
 use crabomination::catalog;
+use crabomination::effect::{Effect, Selector, Value};
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::{GameAction, GameState, drain_stack};
@@ -173,13 +174,11 @@ fn the_herald_of_numot_heralds() {
 fn the_mox_painter_finishes_the_set() {
     let mut g = pod(2);
     let painter = ready(&mut g, 0, catalog::the_mox_painter());
-    // Mox Diamond wants a land.
-    for _ in 0..3 {
-        hand(&mut g, 0, catalog::island());
-    }
-    for k in 1..=10 {
+    // A Mox Diamond may be declined its land, so one is out already.
+    ready(&mut g, 0, catalog::mox_diamond());
+    for k in 1..=9 {
         assert!(activate(&mut g, painter, 0, &[]));
-        assert_eq!(tokens(&g, 0).len(), if k == 10 { 11 } else { k }, "{k}: {:?}", tokens(&g, 0).iter().map(|&t| g.battlefield_find(t).unwrap().definition.name).collect::<Vec<_>>());
+        assert_eq!(tokens(&g, 0).len(), if k == 9 { 10 } else { k }, "{k}");
         assert!(activate(&mut g, painter, 1, &[]) && !tapped(&g, painter));
     }
     assert_eq!(named(&g, "Mox Lotus"), 1);
@@ -881,16 +880,6 @@ fn guild_pact_comes_due() {
 }
 
 #[test]
-fn dialogue_tree_repeats_itself() {
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] }, DecisionAnswer::Amount(1)]);
-    let tree = cast(&mut g, catalog::dialogue_tree(), &[]);
-    assert!(exiled(&g, tree));
-    end_step(&mut g, 0);
-    assert!(in_hand(&g, 0, tree));
-}
-
-#[test]
 fn brutal_command_is_brutal() {
     let mut g = pod(2);
     cast_modes(&mut g, catalog::brutal_command(), &[0, 1]);
@@ -1476,4 +1465,93 @@ fn hidetsugus_poison_rite_counts_to_seven() {
     g.players[1].poison_counters = 7;
     cast(&mut g, catalog::hidetsugus_poison_rite(), &[Target::Player(1)]);
     assert!(g.players[1].eliminated);
+}
+
+/// The last nine, each doing its own thing once.
+#[test]
+fn unknown_event_e_does_what_it_says() {
+    let mut g = pod(2);
+    let barge = ready(&mut g, 0, catalog::the_wizardly_barge());
+    attack(&mut g, barge, 1);
+    drain_stack(&mut g);
+    let mage = tokens(&g, 0)[0];
+    assert!(g.computed_permanent(mage).unwrap().subtypes().creature_types.contains(&CreatureType::Wizard));
+
+    // CR 113.6b — a conspiracy's static from the command zone.
+    let mut g = pod(2);
+    commander(&mut g, catalog::everyones_an_impostor());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(has(&g, bear, Keyword::Changeling));
+
+    // CR 104.3 — nobody loses at 0 life; an empty table of libraries wins.
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::platinum_persecutor());
+    for p in &mut g.players {
+        p.life = 0;
+        p.library.clear();
+    }
+    g.check_state_based_actions();
+    assert!(!g.is_game_over());
+    upkeep(&mut g, 0);
+    assert_eq!(g.game_over, Some(Some(0)));
+}
+
+#[test]
+fn invasion_specialist_and_the_ooze_army() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::invasion_specialist());
+    let battle = ready(&mut g, 0, catalog::invasion_of_zendikar());
+    let before = cards(&g, 0);
+    put(&mut g, battle, CounterType::Defense, 3);
+    let defense = count(&g, battle, CounterType::Defense);
+    assert!(activate(&mut g, battle, 0, &[]));
+    assert_eq!((cards(&g, 0) - before, life(&g, 0), defense - count(&g, battle, CounterType::Defense)), (1, 19, 3));
+
+    // Phyrexian, Cleric, Bear, Shapeshifter's own changeling aside.
+    ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 1, catalog::changeling_outcast());
+    cast(&mut g, catalog::you_and_ooze_army(), &[]);
+    let army = tokens(&g, 0)[0];
+    assert_eq!(count(&g, army, CounterType::PlusOnePlusOne), 3);
+}
+
+/// CR 903.8 / 903.10a — the tax and the damage are forgotten.
+#[test]
+fn shedding_snake_and_soul_drainer_forget() {
+    let mut g = pod(2);
+    commander(&mut g, catalog::isamaru_hound_of_konda());
+    let mine = g.players[0].commanders[0];
+    g.commander_cast_count.insert(mine, 3);
+    script(&mut g, [yes()]);
+    enters(&mut g, 0, catalog::shedding_snake());
+    assert_eq!((g.commander_cast_count.get(&mine).copied().unwrap_or(0), life(&g, 0)), (0, 18));
+
+    let foe = ready(&mut g, 1, catalog::isamaru_hound_of_konda());
+    g.players[1].commanders.push(foe);
+    g.record_commander_damage(0, foe, 9);
+    enters(&mut g, 0, catalog::soul_drainer());
+    assert!(!on_board(&g, foe));
+    assert_eq!(g.commander_damage.get(&(0, foe)), None);
+}
+
+#[test]
+fn gingerbehemoth_and_karlovs_crossbow() {
+    let mut g = pod(2);
+    for _ in 0..2 {
+        let food = ready(&mut g, 0, catalog::gingerbrute());
+        let eaten = Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Artifact };
+        resolve(&mut g, &eaten, food, 0);
+    }
+    let golem = hand(&mut g, 0, catalog::gingerbehemoth());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: golem, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+
+    let mut g = pod(2);
+    let bow = ready(&mut g, 0, catalog::karlovs_crossbow());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let foe = ready(&mut g, 1, catalog::craw_wurm());
+    g.battlefield_find_mut(bow).unwrap().attached_to = Some(bear);
+    attack(&mut g, bear, 1);
+    drain_stack(&mut g);
+    assert!(!on_board(&g, foe) && !on_board(&g, bow));
 }

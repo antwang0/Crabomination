@@ -4256,6 +4256,19 @@ impl GameState {
                 .resolve_player(p, ctx)
                 .map(|p| self.players[p].cards_drawn_this_turn as i32)
                 .unwrap_or(0),
+            Value::FoodsSacrificedThisTurn(p) => self
+                .resolve_player(p, ctx)
+                .map_or(0, |p| self.players[p].foods_sacrificed_this_turn as i32),
+            Value::CreatureTypesInPlay => {
+                let mut seen: Vec<crate::card::CreatureType> = Vec::new();
+                for c in self.battlefield.iter().filter(|c| self.computed_is_creature(c)) {
+                    let Some(cp) = self.computed_permanent(c.id) else { continue };
+                    if !cp.keywords().has_kw(&crate::card::Keyword::Changeling) {
+                        seen.extend(cp.subtypes().creature_types.iter().filter(|t| !seen.contains(t)).copied().collect::<Vec<_>>());
+                    }
+                }
+                seen.len() as i32
+            }
             Value::CluesSacrificedThisTurn(p) => self
                 .resolve_player(p, ctx)
                 .map(|p| self.players[p].clues_sacrificed_this_turn as i32)

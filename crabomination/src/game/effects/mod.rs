@@ -25187,6 +25187,23 @@ impl GameState {
                 self.grant_jace_loyalty_at_instant_speed(ctx.controller);
                 Ok(())
             }
+            Effect::ResetCommanderTax => {
+                for id in self.players[ctx.controller].commanders.clone() {
+                    if self.commander_cast_count.contains_key(&id) {
+                        self.commander_cast_count.remove(&id);
+                    }
+                }
+                Ok(())
+            }
+            Effect::ForgetCommanderDamage { what } => {
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
+                    let key = (ctx.controller, id);
+                    if self.commander_damage.contains_key(&key) {
+                        self.commander_damage.remove(&key);
+                    }
+                }
+                Ok(())
+            }
             Effect::ReduceSpeedIfFastest { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
                 let speed = self.players[p].speed;
