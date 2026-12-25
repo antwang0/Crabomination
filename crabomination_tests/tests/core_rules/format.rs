@@ -176,6 +176,20 @@ fn a_deck_has_only_the_cards_of_its_format() {
     assert_eq!(out("Black Lotus", Format::Modern).to_string(), "Black Lotus isn't legal in Modern");
 }
 
+/// CR 407.3 holds for the sideboard too. CR 702.139a: a companion there is a
+/// card like any other unless its owner chooses it, whatever the main deck has.
+#[test]
+fn a_sideboard_is_checked_for_ante_cards_and_not_for_companions() {
+    let main: Vec<_> = make_deck(catalog::forest, 56).into_iter().chain(make_deck(catalog::lightning_bolt, 4)).collect();
+    let with = |card| Deck { main: main.clone(), sideboard: vec![card], ..Default::default() };
+    assert_eq!(
+        validate_full_deck(&with(catalog::contract_from_below()), Format::Casual).unwrap_err(),
+        [DeckError::AnteCardOutsideAnteGame { card_name: "Contract from Below" }],
+    );
+    assert!(companion_restriction_met(&catalog::keruga_the_macrosage(), &main, 60).is_err());
+    assert_eq!(validate_full_deck(&with(catalog::keruga_the_macrosage()), Format::Casual), Ok(()));
+}
+
 /// Each constructed format reads its own list: all four newer ones read Modern's once.
 #[test]
 fn every_format_has_its_own_ban_list() {
