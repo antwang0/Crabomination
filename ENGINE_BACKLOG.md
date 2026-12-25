@@ -716,6 +716,11 @@ Tests `recent_b::cmdr_dec25_{e,f}`. Eight readers of ~485 cards each over the 3,
   Bladegriff Prototype, Nova Pentacle.
 - ✅ **CR 107.1b: "+X/+X, where X is its power" with a negative power shrank the creature** (35 cards; `Value::NonNeg`). "Double its power" stays signed.
 - ✅ **Exploit's targeted payoffs chose their target as the creature entered**: a reflexive trigger now, so an exploit needs no legal target.
+  Headless, a reflexive "counter target spell or ability" found no target at all: the multi-slot auto-picker never looks at the stack
+  (`push_reflexive_trigger` falls back on the single-slot one; in the shared walker it moves the duel goldens).
+- ✅ **CR 608.2d: "gains your choice of flying or haste" was a mode announced with the ability** (`shortcut::your_choice_of`, 22 cards, and Vhati il-Dal).
+- ✅ CR 701.21a: "sacrifice it at the beginning of the next end step" took a creature its reanimator no longer controlled (Footsteps of the Goryo and
+  four more: `SacrificeAtNextEndStep`, not a delayed `SacrificePermanent`).
 - ✅ **CR 608.2b: a spell with several graveyard-card targets still moved one that had changed zones.**
 - ✅ CR 113.7a: an eminence trigger does nothing once its commander has changed zones (`mark_gone_on_stack`).
 - ✅ CR 701.17b: "you may mill N" isn't offered over a shorter library. CR 104.4a: "each player with exactly 13 life loses" is one event.
