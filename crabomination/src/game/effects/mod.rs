@@ -2029,6 +2029,13 @@ impl GameState {
         }
         let (mut slot0, mut additional) =
             self.auto_targets_for_effect_all_slots_x(body, ctx.controller, target_mode, false, Some(src), x);
+        // The slot walk never looks at the stack ("counter target spell or
+        // ability" — Silumgar Sorcerer, Overcharged Amalgam).
+        if slot0.is_none()
+            && body.primary_target_filter().is_some_and(|f| f.mentions_stack_spell() || f.mentions_stack_ability())
+        {
+            slot0 = self.auto_target_for_effect_avoiding(body, ctx.controller, Some(src));
+        }
         if caster_first {
             self.players[ctx.controller].hostile_player_targets = false;
         }
