@@ -828,7 +828,7 @@ fn cr_603_4_codespell_cleric_was_the_second_spell() {
     cast(&mut g, first, Some(Target::Player(1))).expect("bolt");
     drain_stack(&mut g);
     let nth = |g: &GameState, id, n| {
-        g.evaluate_predicate(&Predicate::SourceWasYourNthSpellThisTurn(n), &EffectContext::for_ability(id, 0, None))
+        g.evaluate_predicate(&Predicate::SourceWasNthSpellThisTurn(n), &EffectContext::for_ability(id, 0, None))
     };
     assert!(nth(&g, cleric, 1) && !nth(&g, cleric, 2) && nth(&g, first, 2));
 }

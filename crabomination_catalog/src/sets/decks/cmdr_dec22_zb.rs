@@ -214,7 +214,10 @@ pub fn herald_of_anafenza() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![crate::effect::shortcut::outlast(cost(&[generic(2), w()]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
+            event: EventSpec::new(
+                EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Outlast),
+                EventScope::SelfSource,
+            ),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(warrior) },
         }],
         ..creature("Herald of Anafenza", cost(&[w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 2)

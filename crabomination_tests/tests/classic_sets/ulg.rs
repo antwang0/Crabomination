@@ -986,6 +986,8 @@ fn opal_avenger_wakes_at_ten_life() {
     g.deal_damage_to_from(crabomination::game::effects::EntityRef::Player(0), 5, None, &mut ev);
     g.dispatch_triggers_for_events(&ev);
     drain_stack(&mut g);
+    g.check_state_based_actions();
+    drain_stack(&mut g);
     let cp = g.computed_permanent(avenger).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 5));
 }

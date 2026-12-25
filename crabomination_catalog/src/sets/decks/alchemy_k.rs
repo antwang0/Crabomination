@@ -822,7 +822,13 @@ pub fn goblin_crash_pilot() -> CardDefinition {
                 scrap(),
                 when(
                     Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                    Effect::ReflexiveTrigger { body: Box::new(dmg(target_any(), Value::XFromCost)) },
+                    Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::DealDamageFrom {
+                            source: Selector::SacrificedCard,
+                            to: target_any(),
+                            amount: Value::XFromCost,
+                        }),
+                    },
                 ),
             ])),
             else_: Box::new(scrap()),

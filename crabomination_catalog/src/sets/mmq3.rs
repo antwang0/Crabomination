@@ -410,7 +410,7 @@ pub fn liability() -> CardDefinition {
                     filter: R::NotToken,
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],
@@ -575,7 +575,7 @@ pub fn midnight_ritual() -> CardDefinition {
             },
             Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::XFromCost,
+                count: Value::count(Selector::ExiledThisResolution { filter: R::Creature }),
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Zombie".into(),
                     power: 2,

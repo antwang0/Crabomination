@@ -842,7 +842,7 @@ pub fn temporal_trespass() -> CardDefinition {
 pub fn walk_the_aeons() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_costs: vec![crate::card::AdditionalCastCost::SacrificePermanent {
+        buyback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
             filter: R::HasLandType(LandType::Island),
             count: 3,
         }],

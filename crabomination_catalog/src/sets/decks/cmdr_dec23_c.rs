@@ -453,9 +453,14 @@ pub fn auriok_replica() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_act(
             cost(&[w()]),
-            Effect::PreventAllDamageFromChosenSourceThisTurn {
+            Effect::PreventNextDamageFromChosenSource {
                 filter: R::Any,
-                gain_life_from_colors: vec![],
+                reflect: false,
+                to: None,
+                gain_life: false,
+                redirect_to: None,
+                whole_turn: true,
+                exile_top_per_prevented: false,
             },
         )],
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -1499,13 +1504,14 @@ pub fn martyr_of_ashes() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![sac_act(
             cost(&[generic(2)]),
-            dmg(
-                each(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
-                Value::CardsInHandMatching {
-                    who: PlayerRef::You,
-                    filter: color(Color::Red),
-                },
-            ),
+            // "Reveal X red cards": as many as you like.
+            Effect::RevealAnyNumberFromHand {
+                filter: color(Color::Red),
+                then: Box::new(dmg(
+                    each(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
+                    Value::CardsRevealedThisEffect,
+                )),
+            },
         )],
         ..creature(
             "Martyr of Ashes",

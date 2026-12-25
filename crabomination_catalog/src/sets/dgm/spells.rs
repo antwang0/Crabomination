@@ -209,7 +209,7 @@ pub fn restore_the_peace() -> CardDefinition {
         cost: cost(&[generic(1), w(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Move {
-            what: Selector::EachPermanent(R::Creature.and(R::DealtDamageThisTurn)),
+            what: Selector::EachPermanent(R::Creature.and(R::DealtDamageThisTurnAsSource)),
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         },
         ..Default::default()

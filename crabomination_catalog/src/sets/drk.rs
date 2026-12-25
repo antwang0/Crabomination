@@ -281,7 +281,8 @@ pub fn miracle_worker() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(
-                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
+                        .and(R::AttachedToMatching(std::sync::Arc::new(R::Creature.and(R::ControlledByYou)))),
                 ),
             },
             ..Default::default()
@@ -359,7 +360,8 @@ pub fn savaen_elves() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Destroy {
                 what: target_filtered(
-                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                    R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura)
+                        .and(R::AttachedToMatching(std::sync::Arc::new(R::Land))),
                 ),
             },
             ..Default::default()

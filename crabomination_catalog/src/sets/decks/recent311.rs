@@ -1294,10 +1294,11 @@ pub fn vex() -> CardDefinition {
         false,
         Effect::Seq(vec![
             crate::effect::shortcut::counter_target_spell(),
-            Effect::MayDo {
+            Effect::MayDoBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    who: Selector::You,
                     amount: Value::ONE,
                 }),
             },

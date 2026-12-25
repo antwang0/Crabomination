@@ -242,7 +242,7 @@ pub fn soul_strings() -> CardDefinition {
         cost: cost(&[x(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::UnlessPlayerPays {
-            who: PlayerRef::EachOpponent,
+            who: PlayerRef::EachPlayer,
             cost: WardCost::GenericXFromCost,
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 2,

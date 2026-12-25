@@ -1182,7 +1182,7 @@ impl GameState {
     pub(crate) fn attack_tax_possible(&self, statics: u32) -> bool {
         statics & attack_static::ATTACK_TAX != 0
             || self.attack_tax_this_turn > 0
-            || self.players.iter().any(|pl| pl.attack_tax_until_your_turn > 0 || pl.attack_tax_on_you_until_your_turn > 0)
+            || self.players.iter().any(|pl| pl.attack_tax_until_your_turn > 0 || pl.attack_you_tax_until_your_turn > 0)
     }
 
     /// CR 508.1d — does `id` attack `d` for free? A player isn't required to
@@ -7588,7 +7588,7 @@ impl GameState {
             // that also protects their planeswalkers.
             total_tax += self.players[d].attack_tax_until_your_turn;
             if matches!(atk.target, crate::game::types::AttackTarget::Player(_)) {
-                total_tax += self.players[d].attack_tax_on_you_until_your_turn;
+                total_tax += self.players[d].attack_you_tax_until_your_turn;
             }
             // War Tax — a symmetric per-attacker tax for the rest of the turn.
             total_tax += self.attack_tax_this_turn;

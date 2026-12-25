@@ -702,6 +702,15 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
+
+Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
+`core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
+
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the phrase census's other names, the unseated catalog's second read
+
+Also INCOMPLETE_CARDS' last three lists and pod seeds 34100-34139. The whole-codebase audit (2026-12-22) stays the two-hundred-twenty-fourth's.
+
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-third, `01WRuXc2Vx` routine) — attachments' own triggers, two-trigger exiles, and a census of phrases
 
 Tests `recent_b::cmdr_dec24_h`. Method: `scripts/phrase_census.py` (its docstring has how), then `oracle_beside_def.py` over the names, read-only readers.

@@ -5396,7 +5396,7 @@ pub fn malicious_eclipse() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::OpponentCreaturesExiledIfTheyDieThisTurn,
+            Effect::ExileDyingCreaturesThisTurn { filter: SelectionRequirement::ControlledByOpponent },
             Effect::PumpPT {
                 what: Selector::EachPermanent(SelectionRequirement::Creature),
                 power: Value::Const(-2),
@@ -5519,18 +5519,22 @@ pub fn sunfire_torch() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
         equipped_bonus: Some(EquipBonus {
             power: 1,
-            triggered_abilities: vec![on_attack(Effect::MaySacrifice {
-                description: "you may sacrifice Sunfire Torch".into(),
-                filter: SelectionRequirement::HasName("Sunfire Torch".into()),
-                count: Value::Const(1),
-                // CR 603.12 — "When you do": the target is chosen after the sacrifice.
-                then: Box::new(Effect::ReflexiveTrigger {
-                    body: Box::new(Effect::DealDamage {
-                        to: target_filtered(SelectionRequirement::any_target()),
-                        amount: Value::Const(2),
-                    }),
-                }),
-                else_: None,
+            triggered_abilities: vec![on_attack(Effect::MayDo {
+                description: "Sacrifice Sunfire Torch to deal 2 damage to any target?".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::SacrificeSelected { what: Selector::AttachmentGranting },
+                    // CR 603.12 — "When you do": the target is chosen after the sacrifice.
+                    Effect::If {
+                        cond: crate::effect::Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                        then: Box::new(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::DealDamage {
+                                to: target_filtered(SelectionRequirement::any_target()),
+                                amount: Value::Const(2),
+                            }),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
             })],
             ..Default::default()
         }),

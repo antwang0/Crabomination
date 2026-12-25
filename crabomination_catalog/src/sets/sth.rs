@@ -1022,7 +1022,7 @@ pub fn flame_wave() -> CardDefinition {
         effect: Effect::Seq(vec![
             deal(4, target_filtered(R::Player.or(R::Planeswalker))),
             Effect::DealDamage {
-                to: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
+                to: Selector::ControlledBy { who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))), filter: R::Creature },
                 amount: Value::Const(4),
             },
         ]),
@@ -1069,7 +1069,7 @@ pub fn constant_mists() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_costs: vec![crate::card::AdditionalCastCost::SacrificePermanent {
+        buyback_additional_cost: vec![crate::card::AdditionalCastCost::SacrificePermanent {
             filter: R::Land,
             count: 1,
         }],
@@ -1513,7 +1513,7 @@ pub fn lowland_basilisk() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
-                body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
+                body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
             },
         }],
         ..creature(

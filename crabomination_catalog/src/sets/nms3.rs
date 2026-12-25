@@ -125,9 +125,11 @@ pub fn rising_waters() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-            effect: Effect::Untap {
-                what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Land },
-                up_to: Some(Value::ONE),
+            effect: Effect::ChooseOneAmong {
+                what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Land.and(R::Tapped) },
+                chooser: PlayerRef::ActivePlayer,
+                chosen: Box::new(Effect::Untap { what: Selector::SeparatedPile { chosen: true }, up_to: None }),
+                other: Box::new(Effect::Noop),
             },
         }],
         ..enchantment("Rising Waters", cost(&[generic(3), u()]))

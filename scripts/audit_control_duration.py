@@ -51,7 +51,6 @@ REVIEWED = {
     "Dack Fayden, Helping Hand": "`DistributeControlAmongOpponents` — a permanent donation",
     "Debt of Loyalty": "`RegenerateThenGainControl` — a permanent steal",
     "Emrakul, the Promised End": "`ControlPlayerNextTurn` — CR 722, controlling a player",
-    "Khârn the Betrayer": "`PreventDamageToSelfOpponentGainsControl` — a permanent donation",
     "Midnight Crusader Shuttle": "the 'if you gain control … this way' sentence; the steal is EndOfTurn",
     "Tahngarth, First Mate": "`Duration::EndOfCombat` ('until end of combat')",
     "Zidane, Tantalus Thief": "'an opponent gains control of a permanent from you' is a trigger event",

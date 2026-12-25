@@ -5,7 +5,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, Predicate, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
 use crate::effect::{
-    Duration, Effect, PlayerRef, Selector, Value, ZoneDest,
+    Duration, Effect, PlayerRef, Selector, Value,
     shortcut::{target_any, target_filtered},
 };
 use crate::game::types::TurnStep;
@@ -349,16 +349,9 @@ pub fn sindbad() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
-                Effect::If {
-                    cond: Predicate::Not(Box::new(Predicate::EntityMatches {
-                        what: Selector::LastCardYouDrew,
-                        filter: R::Land,
-                    })),
-                    then: Box::new(Effect::Move {
-                        what: Selector::LastCardYouDrew,
-                        to: ZoneDest::Graveyard,
-                    }),
-                    else_: Box::new(Effect::Noop),
+                Effect::RevealDrawnCardThenIf {
+                    filter: R::Nonland,
+                    then: Box::new(Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false }),
                 },
             ]),
             ..Default::default()
@@ -780,7 +773,8 @@ pub fn old_man_of_the_sea() -> CardDefinition {
         keywords: vec![Keyword::MayChooseNotToUntap],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::GainControlWhileSourceTapped {
+            effect: Effect::GainControlWhileSourceTappedAndMatches {
+                filter: R::PowerAtMostSourcePower,
                 what: target_filtered(R::Creature.and(R::PowerAtMostSourcePower)),
             },
             ..Default::default()
@@ -961,7 +955,7 @@ pub fn jandors_ring() -> CardDefinition {
             tap_cost: true,
             condition: Some(Predicate::SelectorExists(Selector::LastCardYouDrew)),
             effect: Effect::Seq(vec![
-                Effect::Move { what: Selector::LastCardYouDrew, to: ZoneDest::Graveyard },
+                Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false },
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
             ]),
             ..Default::default()

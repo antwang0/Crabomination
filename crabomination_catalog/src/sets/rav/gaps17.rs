@@ -20,10 +20,14 @@ pub fn belltower_sphinx() -> CardDefinition {
         power: 2,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![enrage(Effect::Mill {
+        triggered_abilities: vec![{
+            let mut t = enrage(Effect::Mill {
             who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
             amount: Value::TriggerEventAmount,
-        })],
+        });
+            t.event.per_damage_source = true;
+            t
+        }],
         ..Default::default()
     }
 }

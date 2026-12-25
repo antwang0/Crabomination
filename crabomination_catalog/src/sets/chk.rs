@@ -4242,7 +4242,9 @@ pub fn akki_lavarunner() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Flip {
                 what: Selector::This,
             },

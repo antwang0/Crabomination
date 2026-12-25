@@ -2479,7 +2479,7 @@ pub fn jaya_venerated_firemage() -> CardDefinition {
             description: "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.",
             effect: StaticEffect::YourColorSourcesDealExtraDamage {
                 color: Color::Red,
-                amount: 1,
+                amount: 1, include_self: false
             },
         }],
         loyalty_abilities: vec![LoyaltyAbility {
@@ -4627,10 +4627,9 @@ pub fn gideon_blackblade() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "During your turn, Gideon Blackblade is a 4/4 Human Soldier creature that's still a planeswalker.",
-                effect: StaticEffect::SelfIsCreatureIf {
+                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 creature_types: vec![],
                     condition: your_turn.clone(),
-                    only_creature: false,
                 },
             },
             StaticAbility {

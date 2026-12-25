@@ -983,7 +983,7 @@ pub fn extra_arms() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
-            effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
+            effect: Effect::DealDamageFrom { source: Selector::TriggerSource, to: target_any(), amount: Value::Const(2) },
         }],
         ..aura("Extra Arms", cost(&[generic(4), r()]))
     }

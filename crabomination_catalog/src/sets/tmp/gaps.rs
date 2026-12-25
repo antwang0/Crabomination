@@ -869,14 +869,24 @@ pub fn maddening_imp() -> CardDefinition {
                     keyword: Keyword::MustAttack,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Destroy {
-                        what: Selector::EachPermanent(
-                            R::Creature
-                                .and(R::ControlledByActivePlayer)
-                                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall))))
-                                .and(R::Not(std::sync::Arc::new(R::AttackedThisTurn))),
-                        ),
+                // "Destroy each of those creatures": not one that came later.
+                Effect::ForEach {
+                    selector: Selector::ControlledBy {
+                        who: PlayerRef::ActivePlayer,
+                        filter: R::Creature
+                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
+                    },
+                    body: Box::new(Effect::DelayUntilWithCapture {
+                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                        capture: Selector::TriggerSource,
+                        body: Box::new(Effect::If {
+                            cond: Predicate::EntityMatches {
+                                what: Selector::Target(0),
+                                filter: R::Not(std::sync::Arc::new(R::AttackedThisTurn)),
+                            },
+                            then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                            else_: Box::new(Effect::Noop),
+                        }),
                     }),
                 },
             ]),

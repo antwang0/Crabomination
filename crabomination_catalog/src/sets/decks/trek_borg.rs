@@ -809,6 +809,7 @@ pub fn shore_leave_planet() -> CardDefinition {
                         what: Selector::This,
                         card_types: vec![CardType::Artifact],
                         creature_types: vec![CreatureType::Robot],
+                        artifact_subtypes: vec![],
                     },
                 ]),
                 ..Default::default()

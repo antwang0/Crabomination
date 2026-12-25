@@ -454,7 +454,7 @@ pub fn kaito_bane_of_nightmares() -> CardDefinition {
                 effect: StaticEffect::SelfIsCreatureIf {
                     condition: live.clone(),
                     creature_types: vec![CreatureType::Ninja],
-                    only_creature: true,
+                    sheds_planeswalker: true,
                 },
             },
             StaticAbility {

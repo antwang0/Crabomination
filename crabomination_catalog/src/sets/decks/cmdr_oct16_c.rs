@@ -933,7 +933,7 @@ pub fn grond_the_gatebreaker() -> CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Crew(3)],
         static_abilities: vec![StaticAbility {
             description: "As long as it's your turn and you control an Army, Grond is an artifact creature.",
-            effect: StaticEffect::SelfIsCreatureIf {
+            effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 condition: Predicate::All(vec![
                     Predicate::IsTurnOf(PlayerRef::You),
                     Predicate::SelectorExists(Selector::EachPermanent(
@@ -941,7 +941,6 @@ pub fn grond_the_gatebreaker() -> CardDefinition {
                     )),
                 ]),
                 creature_types: vec![],
-                only_creature: false,
             },
         }],
         ..Default::default()

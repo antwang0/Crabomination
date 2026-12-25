@@ -4930,6 +4930,7 @@ pub fn topan_ascetic() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_other_filter: Some(R::Creature),
+            tap_other_may_be_source: true,
             ..act(cost(&[]), pump(Selector::This, 1, 1))
         }],
         ..creature(

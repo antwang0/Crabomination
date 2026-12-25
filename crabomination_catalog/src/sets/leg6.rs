@@ -727,11 +727,12 @@ pub fn puppet_master() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Seq(vec![
+                Effect::ClearLastMoved,
                 Effect::Move {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
-                Effect::MayPay {
+                Effect::If { cond: Predicate::SelectorExists(Selector::LastMoved), then: Box::new(Effect::MayPay {
                     description: "Return Puppet Master to your hand".into(),
                     mana_cost: cost(&[u(), u(), u()]),
                     body: Box::new(Effect::Move {
@@ -739,7 +740,7 @@ pub fn puppet_master() -> CardDefinition {
                         to: ZoneDest::Hand(PlayerRef::You),
                     }),
                     else_: None,
-                },
+                }), else_: Box::new(Effect::Noop) },
             ]),
         }],
         ..aura("Puppet Master", cost(&[u(), u(), u()]), R::Creature)

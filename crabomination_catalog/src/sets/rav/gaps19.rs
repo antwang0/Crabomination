@@ -53,12 +53,10 @@ pub fn lurking_informant() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
-            effect: Effect::MayDo {
-                description: "Put that card into that player's graveyard?".into(),
-                body: Box::new(Effect::Mill {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::ONE,
-                }),
+            effect: Effect::LookTopMayPayLifeToBin {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(crate::card::SelectionRequirement::Player))),
+                filter: crate::card::SelectionRequirement::Any,
+                life: 0,
             },
             ..Default::default()
         }],

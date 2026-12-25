@@ -690,7 +690,7 @@ pub fn morbid_plunder() -> CardDefinition {
 pub fn nested_ghoul() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,

@@ -1264,7 +1264,7 @@ pub fn blazing_torch() -> CardDefinition {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
                 sac_attachment_cost: true,
-                effect: Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
+                effect: Effect::DealDamageFrom { source: Selector::SacrificedCard, to: target_any(), amount: Value::Const(2) },
                 ..Default::default()
             }],
             ..Default::default()
@@ -1778,7 +1778,9 @@ pub fn noble_vestige() -> CardDefinition {
 pub fn ruinous_minotaur() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Sacrifice {
                 who: Selector::You,
                 count: Value::Const(1),

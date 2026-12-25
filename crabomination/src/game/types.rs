@@ -3064,6 +3064,8 @@ pub enum GameEvent {
         treasure: bool,
         /// CR 702.142 — a boast ability (Frenzied Raider).
         boast: bool,
+        /// CR 702.107 — an outlast ability (Herald of Anafenza).
+        outlast: bool,
     },
     /// `source` is the producing permanent when there is one, for client
     /// mana-flow visuals; `None` for rituals and decision-resolved mana.

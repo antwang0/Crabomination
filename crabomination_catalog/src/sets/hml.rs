@@ -1298,7 +1298,7 @@ pub fn serra_inquisitors() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::EntityMatchesAny {
                         what: Selector::BlockingCreatures,
                         filter: R::HasColor(Color::Black),
                     }),

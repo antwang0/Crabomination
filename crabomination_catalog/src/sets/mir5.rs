@@ -460,7 +460,7 @@ pub fn prismatic_circle() -> CardDefinition {
 /// the named type.
 pub fn roots_of_life() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
+        as_enters_effect: Some(Effect::ChooseLandTypeForSourceAmong { among: vec![Color::Blue, Color::Black] }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::OpponentControl)

@@ -358,7 +358,10 @@ pub fn disarm() -> CardDefinition {
         cost(&[u()]),
         false,
         Effect::Unattach {
-            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
+            what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
         },
     )
 }

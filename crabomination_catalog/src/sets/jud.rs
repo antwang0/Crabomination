@@ -1447,14 +1447,14 @@ pub fn serene_sunset() -> CardDefinition {
     instant(
         "Serene Sunset",
         cost(&[x(), g()]),
-        Effect::ApplyToTargets {
-            max_targets: 8,
+        Effect::TargetsExactlyX { body: Box::new(Effect::ApplyToTargets {
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature,
             effect: Box::new(Effect::PreventCombatDamageByTargetThisTurn {
                 target: Selector::Target(0),
             }),
-        },
+        }) },
     )
 }
 
@@ -2179,7 +2179,8 @@ pub fn selfless_exorcist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },

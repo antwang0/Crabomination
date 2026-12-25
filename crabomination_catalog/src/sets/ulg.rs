@@ -1511,9 +1511,12 @@ pub fn pyromancy() -> CardDefinition {
 /// Auras.
 pub fn treefolk_mystic() -> CardDefinition {
     let strip = Effect::Destroy {
-        what: Selector::AttachedToMe(std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(
+        what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(
             Selector::This,
-        )))),
+        ))))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
     };
     CardDefinition {
         triggered_abilities: vec![
@@ -1604,7 +1607,7 @@ fn opal(
             event: {
                 let still_an_enchantment = Predicate::EntityMatches {
                     what: Selector::This,
-                    filter: R::Enchantment.and(R::Noncreature),
+                    filter: R::Enchantment,
                 };
                 let combined = match event.filter.clone() {
                     Some(f) => Predicate::All(vec![f, still_an_enchantment]),
@@ -1612,13 +1615,12 @@ fn opal(
                 };
                 event.with_filter(combined)
             },
-            effect: Effect::BecomeCreature {
+            effect: Effect::BecomeCreatureLosingTypes {
                 what: Selector::This,
                 power: Value::Const(p),
                 toughness: Value::Const(t),
                 creature_types: types,
                 keywords,
-                duration: Duration::Permanent,
             },
         }],
         ..enchantment(name, c)
@@ -1641,16 +1643,23 @@ pub fn no_mercy() -> CardDefinition {
 
 /// Opal Avenger — {2}{W}. At 10 or less life it wakes up as a 3/5 Soldier.
 pub fn opal_avenger() -> CardDefinition {
-    opal(
-        "Opal Avenger",
-        cost(&[generic(2), w()]),
-        EventSpec::new(EventKind::LifeLost, EventScope::YourControl)
-            .with_filter(Predicate::PlayerLifeAtMost { who: PlayerRef::You, life: 10 }),
-        vec![CreatureType::Soldier],
-        3,
-        5,
-        vec![],
-    )
+    CardDefinition {
+        // CR 603.8 — a state trigger: cast at 10 or less, it wakes at once.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::All(vec![
+                Predicate::PlayerLifeAtMost { who: PlayerRef::You, life: 10 },
+                Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
+            ]),
+            effect: Effect::BecomeCreatureLosingTypes {
+                what: Selector::This,
+                power: Value::Const(3),
+                toughness: Value::Const(5),
+                creature_types: vec![CreatureType::Soldier],
+                keywords: vec![],
+            },
+        }),
+        ..enchantment("Opal Avenger", cost(&[generic(2), w()]))
+    }
 }
 
 /// Opal Champion — {2}{W}. An opponent's creature spell wakes it up as a 3/3

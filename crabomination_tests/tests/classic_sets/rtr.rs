@@ -257,7 +257,7 @@ fn avenging_arrow_needs_damage_dealt() {
     use crabomination::game::types::Target;
     let mut g = two_player_game();
     let dealt = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    g.battlefield_find_mut(dealt).unwrap().dealt_damage_this_turn = true;
+    g.players[0].creatures_that_damaged_me_this_turn.push(dealt);
     let arrow = g.add_card_to_hand(0, catalog::avenging_arrow());
     g.players[0].mana_pool.add_colorless(2);
     g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);

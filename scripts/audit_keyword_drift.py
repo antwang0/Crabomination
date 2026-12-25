@@ -8,7 +8,7 @@ whole populations fall through that gate:
 * **mechanic keywords** — Morph, Flashback, Escape, Madness, Bestow, Cycling,
   Kicker, Suspend, … — which live in `keywords` and are never compared;
 * **keywords stored in their own field** — `foretell_cost`, `plot_cost`,
-  `buyback_additional_costs`, `entwine_additional_cost`, `splice_extra_cost` —
+  `buyback_additional_cost`, `entwine_additional_cost`, `splice_extra_cost` —
   which are not in `keywords` at all.
 
 Both directions matter and both have found real defects. Daru Lancer shipped
@@ -109,7 +109,7 @@ KW_WORD = {
 FIELD_WORD = {
     "foretell_cost": "foretell",
     "plot_cost": "plot",
-    "buyback_additional_costs": "buyback",
+    "buyback_additional_cost": "buyback",
     "entwine_additional_cost": "entwine",
     "splice_extra_cost": "splice",
     "affinity_filter": "affinity",

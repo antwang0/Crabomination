@@ -311,7 +311,7 @@ pub fn nevermore() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(crate::card::SelectionRequirement::Nonland),
         }),
         static_abilities: vec![StaticAbility {
             description: "Spells with the chosen name can't be cast.",

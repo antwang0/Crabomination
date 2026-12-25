@@ -1532,6 +1532,7 @@ impl Effect {
             | Effect::SearchAuraAttachToSource
             | Effect::SearchAuraAttachToSourceCappedBy { .. }
             | Effect::SetSourceChosenNumber(_)
+            | Effect::BumpSourceChosenNumber
             | Effect::ChooseLetterForSource
             | Effect::YourLandsEnterTappedThisTurn
             | Effect::CastHandSpellsFreeThisTurn
@@ -1678,6 +1679,7 @@ impl Effect {
             // Group / each-player effects with no cast-time target slot.
             | Effect::EachPlayerPutsHandCardOnTop { .. }
             | Effect::ChooseBasicLandTypeForSource
+            | Effect::ChooseLandTypeForSourceAmong { .. }
             | Effect::ExileTopSelfPumpIfCreature
             | Effect::RandomGraveyardCardToBattlefieldElse { .. }
             | Effect::DistributeCountersAmongLastCreated { .. }
@@ -1767,7 +1769,8 @@ impl Effect {
             Effect::CoinFlipEachCreatureDestroyOnTails { .. } => false,
             // Installs a player-scoped attack tax; no cast-time target.
             Effect::TaxAttackersUntilYourNextTurn { .. }
-            | Effect::TaxAttackersOfYouUntilYourNextTurn { .. }
+            | Effect::ExileDyingCreaturesThisTurn { .. }
+            | Effect::TaxAttackersAtYouUntilYourNextTurn { .. }
             | Effect::TaxAttackersInLifeUntilYourNextTurn { .. } => false,
             // Player-scoped ETB-counter grant; no cast-time target.
             Effect::CreaturesEnterWithExtraCounterThisTurn { .. }
@@ -2965,7 +2968,7 @@ impl Effect {
             }
             Effect::GainControlWhileSourceRemains { what }
             | Effect::GainControlWhileYouControlSource { what }
-            | Effect::GainControlWhileSourceTapped { what }
+            | Effect::GainControlWhileSourceTapped { what } | Effect::GainControlWhileSourceTappedAndMatches { what, .. }
             | Effect::GainControlWhileYouControlSourceTapped { what }
             | Effect::GainControlWhileCounter { what, .. }
             | Effect::GainControlWhileMatches { what, .. }
@@ -3100,7 +3103,6 @@ impl Effect {
             Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
             | Effect::DamagedCreaturesDieThisTurn
             | Effect::DamagedOpponentCreaturesDieThisTurn
-            | Effect::OpponentCreaturesExiledIfTheyDieThisTurn
             | Effect::CreatureDeathsDrainToughnessThisTurn => false,
             Effect::ReturnDistinctManaValuesFromGraveyard { who, .. } => player_has_target(who),
             Effect::AddCountersOfChosenKind { amount, .. } => value_has_target(amount),
@@ -3724,7 +3726,7 @@ impl Effect {
             | Effect::GainControl { what, .. }
             | Effect::GainControlWhileSourceRemains { what }
             | Effect::GainControlWhileYouControlSource { what }
-            | Effect::GainControlWhileSourceTapped { what }
+            | Effect::GainControlWhileSourceTapped { what } | Effect::GainControlWhileSourceTappedAndMatches { what, .. }
             | Effect::GainControlWhileYouControlSourceTapped { what }
             | Effect::GainControlWhileCounter { what, .. }
             | Effect::GainControlWhileMatches { what, .. }
@@ -4543,7 +4545,7 @@ impl Effect {
                 | Effect::GainControl { .. }
                 | Effect::GainControlWhileSourceRemains { .. }
                 | Effect::GainControlWhileYouControlSource { .. }
-                | Effect::GainControlWhileSourceTapped { .. }
+                | Effect::GainControlWhileSourceTapped { .. } | Effect::GainControlWhileSourceTappedAndMatches { .. }
                 | Effect::GainControlWhileYouControlSourceTapped { .. }
                 | Effect::GainControlWhileMatches { .. }
                 | Effect::GainControlWhileMonarch { .. }
@@ -6662,7 +6664,7 @@ impl Effect {
                 }),
                 Effect::GainControlWhileSourceRemains { what }
                 | Effect::GainControlWhileYouControlSource { what }
-                | Effect::GainControlWhileSourceTapped { what }
+                | Effect::GainControlWhileSourceTapped { what } | Effect::GainControlWhileSourceTappedAndMatches { what, .. }
             | Effect::GainControlWhileYouControlSourceTapped { what }
                 | Effect::GainControlWhileCounter { what, .. }
             | Effect::GainControlWhileMatches { what, .. }

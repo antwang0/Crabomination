@@ -490,7 +490,7 @@ fn no_card_carries_a_mechanic_keyword_it_does_not_print() {
         for (present, word) in [
             (def.foretell_cost.is_some(), "foretell"),
             (def.plot_cost.is_some(), "plot"),
-            (!def.buyback_additional_costs.is_empty(), "buyback"),
+            (!def.buyback_additional_cost.is_empty(), "buyback"),
             (def.entwine_additional_cost.is_some(), "entwine"),
             (def.splice_extra_cost.is_some(), "splice"),
             (def.affinity_filter.is_some(), "affinity"),

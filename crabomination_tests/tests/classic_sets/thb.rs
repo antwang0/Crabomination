@@ -4229,21 +4229,26 @@ fn entrancing_lyre_respects_power_filter() {
 /// each mana value other than 2: a MV-2 source connects, a MV-3 source can't.
 #[test]
 fn haktos_protection_from_each_mv_except_chosen() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::card::Keyword;
     let mut g = two_player_game();
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(1)])); // d3=1 → chosen 2
     let haktos = g.add_card_to_battlefield(0, catalog::haktos_the_unscarred());
     let eff = catalog::haktos_the_unscarred().as_enters_effect.expect("as Haktos enters (CR 614.1c)");
     let ctx = crabomination::game::effects::EffectContext::for_trigger(haktos, 0, None, 0);
     g.resolve_effect(&eff, &ctx).unwrap();
-    assert!(
-        g.computed_permanent(haktos).unwrap().keywords().iter().any(|k|
-            matches!(k, crabomination::card::Keyword::ProtectionFromManaValueExcept(2))),
-        "gained protection from each mana value other than 2");
-    let mv2 = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // {1}{G} = MV 2
-    let mv3 = g.add_card_to_battlefield(1, catalog::gray_ogre());     // {2}{R} = MV 3
-    assert!(!g.damage_prevented_by_protection(mv2, haktos), "MV-2 source connects");
-    assert!(g.damage_prevented_by_protection(mv3, haktos), "MV-3 source is prevented by protection");
+    let chosen = g
+        .computed_permanent(haktos)
+        .unwrap()
+        .keywords()
+        .iter()
+        .find_map(|k| match k {
+            Keyword::ProtectionFromManaValueExcept(n) => Some(*n),
+            _ => None,
+        })
+        .expect("2, 3 or 4, at random");
+    for (mv, def) in [(2, catalog::grizzly_bears()), (3, catalog::gray_ogre()), (4, catalog::giant_spider())] {
+        let foe = g.add_card_to_battlefield(1, def);
+        assert_eq!(g.damage_prevented_by_protection(foe, haktos), mv != chosen, "mana value {mv}, chosen {chosen}");
+    }
 }
 
 /// Medomai's Prophecy III: after naming a card (II), the first time you cast a

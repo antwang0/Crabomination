@@ -5832,18 +5832,18 @@ pub fn polliwallop() -> CardDefinition {
             SelectionRequirement::HasCreatureType(CreatureType::Frog)
                 .and(SelectionRequirement::ControlledByYou),
         ),
-        effect: Effect::DealDamage {
+        effect: Effect::DealDamageFrom {
+            source: Selector::TargetFiltered {
+                slot: 0,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+            },
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByOpponent),
             },
             amount: Value::Times(
-                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                }))),
+                std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                 std::sync::Arc::new(Value::Const(2)),
             ),
         },

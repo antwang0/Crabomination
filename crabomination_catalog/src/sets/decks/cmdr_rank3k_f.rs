@@ -120,7 +120,7 @@ pub fn embermaw_hellion() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         static_abilities: vec![StaticAbility {
             description: "If another red source you control would deal damage to a permanent or player, it deals that much damage plus 1 instead.",
-            effect: StaticEffect::YourColorSourcesDealExtraDamage { color: Color::Red, amount: 1 },
+            effect: StaticEffect::YourColorSourcesDealExtraDamage { color: Color::Red, amount: 1, include_self: false },
         }],
         ..creature("Embermaw Hellion", cost(&[generic(3), r(), r()]), vec![CreatureType::Hellion], 4, 5)
     }

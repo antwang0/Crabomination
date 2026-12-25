@@ -339,7 +339,7 @@ pub fn phoenix_fleet_airship() -> CardDefinition {
         }],
         static_abilities: vec![crate::card::StaticAbility {
             description: "As long as you control eight or more permanents named Phoenix Fleet Airship, it's an artifact creature.",
-            effect: crate::effect::StaticEffect::SelfIsCreatureIf {
+            effect: crate::effect::StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 condition: Predicate::ValueAtLeast(
                     Value::PermanentCountControlledByMatching(
                         PlayerRef::You,
@@ -348,7 +348,6 @@ pub fn phoenix_fleet_airship() -> CardDefinition {
                     Value::Const(8),
                 ),
                 creature_types: vec![],
-                only_creature: false,
             },
         }],
         ..Default::default()

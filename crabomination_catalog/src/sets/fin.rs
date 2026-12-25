@@ -1584,7 +1584,7 @@ pub fn demon_wall() -> CardDefinition {
             effect: StaticEffect::CanAttackIgnoringDefenderWhile {
                 condition: Predicate::EntityMatches {
                     what: Selector::This,
-                    filter: SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne),
+                    filter: SelectionRequirement::WithAnyCounter,
                 },
             },
         }],

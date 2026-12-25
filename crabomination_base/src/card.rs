@@ -6933,7 +6933,7 @@ pub struct CardDefinition {
     /// land", Constant Mists). Paid alongside `Keyword::Buyback`'s mana on a
     /// bought-back cast.
     #[serde(default)]
-    pub buyback_additional_costs: Vec<AdditionalCastCost>,
+    pub buyback_additional_cost: Vec<AdditionalCastCost>,
     /// CR 702.47 — a non-mana Splice cost ("Splice onto Arcane—Sacrifice two
     /// Mountains" — Torrent of Stone). Paid alongside `Keyword::Splice`'s mana
     /// when this card is spliced onto a spell.
@@ -7685,6 +7685,8 @@ pub enum AdditionalCastCost {
     /// "Discard X cards", where X is the cast's chosen X (Conflagrate's
     /// flashback). Concretized to a `Discard` of that count at cast time.
     DiscardXFromCost,
+    /// "Discard X [filter] cards" (Scorched Earth's lands), as above.
+    DiscardXMatchingFromCost { filter: SelectionRequirement },
     /// "Remove X loyalty counters from among planeswalkers you control. … X
     /// can't be 0" (Light Up the Night's flashback), X the cast's chosen X.
     RemoveLoyaltyXFromCost,

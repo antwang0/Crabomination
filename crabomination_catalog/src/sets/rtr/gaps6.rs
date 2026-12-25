@@ -99,10 +99,10 @@ pub fn search_warrant() -> CardDefinition {
         name: "Search Warrant",
         cost: cost(&[w(), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::GainLife {
+        effect: Effect::Seq(vec![Effect::RevealHand { who: PlayerRef::Target(0) }, Effect::GainLife {
             who: Selector::You,
             amount: Value::HandSizeOf(PlayerRef::Target(0)),
-        },
+        }]),
         ..Default::default()
     }
 }

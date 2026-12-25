@@ -355,6 +355,10 @@ pub struct PlayerCold {
     /// player's `do_untap`; consulted by the cast-legality gate.
     #[serde(default)]
     pub opponents_cant_cast_named: Vec<String>,
+    /// `(seat, name)`: "that creature's owner can't cast spells with the same
+    /// name until your next turn" (Reflector Mage). Ends with the above.
+    #[serde(default)]
+    pub seats_cant_cast_named: Vec<(usize, String)>,
     /// Card names nobody can play until this player's next turn (Conjurer's
     /// Ban). Same lifetime as the lock above.
     #[serde(default)]
@@ -1101,6 +1105,9 @@ pub struct PlayerData {
     /// face up this turn" discard-skip. Reset at the turn boundary.
     #[serde(default)]
     pub face_down_activity_this_turn: bool,
+    /// A permanent entered face down under this player's control this turn.
+    #[serde(default)]
+    pub face_down_entered_this_turn: bool,
     /// Warped Space — this player has already used their once-per-turn
     /// "pay {0} rather than pay the mana cost for a spell you cast from
     /// exile". Reset at the turn boundary.
@@ -1544,9 +1551,9 @@ pub struct PlayerData {
     /// untap. Summed with `AttackTaxToController` in `declare_attackers`.
     #[serde(default)]
     pub attack_tax_until_your_turn: u32,
-    /// The half of it that taxes attacks on the player alone (Summon: Yojimbo).
+    /// As `attack_tax_until_your_turn`, attacks at the player alone.
     #[serde(default)]
-    pub attack_tax_on_you_until_your_turn: u32,
+    pub attack_you_tax_until_your_turn: u32,
     /// Sivitri, Dragon Master's +1 — the same window, paid in **life** per
     /// attacker (CR 119.4 gates it on the attacker's life total).
     #[serde(default)]
@@ -2099,6 +2106,7 @@ impl Player {
             investigated_this_turn: false,
             permanent_to_hand_this_turn: false,
             face_down_activity_this_turn: false,
+            face_down_entered_this_turn: false,
             free_exile_cast_used_this_turn: false,
             life_alt_cast_used_this_turn: false,
             zero_alt_cast_used_this_turn: false,
@@ -2219,7 +2227,7 @@ impl Player {
             cant_lose_this_turn: false,
             damage_floor_this_turn: false,
             attack_tax_until_your_turn: 0,
-            attack_tax_on_you_until_your_turn: 0,
+            attack_you_tax_until_your_turn: 0,
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),

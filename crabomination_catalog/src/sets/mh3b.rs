@@ -331,7 +331,7 @@ pub fn voidpouncer() -> CardDefinition {
                     Effect::GrantKeyword {
                         what: Selector::This,
                         keyword: Keyword::Haste,
-                        duration: Duration::EndOfTurn,
+                        duration: Duration::Permanent,
                     },
                 ])),
                 else_: Box::new(Effect::Noop),
@@ -1999,7 +1999,7 @@ pub fn not_forgotten() -> CardDefinition {
                 what: target_filtered(R::InGraveyard),
                 to: crate::effect::ZoneDest::Library {
                     who: PlayerRef::OwnerOfMoved,
-                    pos: crate::effect::LibraryPosition::OwnerChoice,
+                    pos: crate::effect::LibraryPosition::YourChoice,
                 },
             },
             Effect::CreateToken {

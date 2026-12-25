@@ -162,10 +162,10 @@ pub fn case_the_joint() -> CardDefinition {
             // scry/surveil/look arm resolves `who` singularly, so a bare
             // `LookAtTop { who: EachPlayer }` peeked at the first living
             // seat's library only.
-            Effect::EachPlayerDoes {
-                who: PlayerRef::EachPlayer,
+            Effect::ForEach {
+                selector: Selector::Player(PlayerRef::EachPlayer),
                 body: Box::new(Effect::LookAtTop {
-                    who: PlayerRef::You,
+                    who: PlayerRef::Triggerer,
                     amount: Value::ONE,
                 }),
             },

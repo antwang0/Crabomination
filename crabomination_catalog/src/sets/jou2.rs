@@ -309,7 +309,10 @@ pub fn silence_the_believers() -> CardDefinition {
         R::Creature,
         Effect::Seq(vec![
             Effect::Exile {
-                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
             },
             Effect::Exile { what: Selector::Target(0) },
         ]),

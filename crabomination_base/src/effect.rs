@@ -2438,6 +2438,13 @@ pub enum Predicate {
     /// (`GameState.noncreature_spells_cast_this_turn == 1`, already counting it).
     /// Nullstone Gargoyle; pair with a noncreature-spell event filter.
     FirstNoncreatureSpellThisTurn,
+    /// The trigger's subject got its first counters of the turn in this batch,
+    /// whoever put them there and whenever the listener arrived (Danny Pink).
+    /// An event filter only.
+    SubjectsFirstCountersThisTurn,
+    /// The ability's source was the `n`th spell its controller cast this turn
+    /// (Codespell Cleric); a copy was never cast.
+    SourceWasNthSpellThisTurn(u32),
     /// `who` has cast exactly `count` spells this turn, counting the current one
     /// ("their second spell each turn" — Ledger Shredder; pair with
     /// `PlayerRef::Triggerer` + `EventScope::AnyPlayer`).
@@ -2724,9 +2731,6 @@ pub enum Predicate {
     /// planeswalkers or battles they protect) is being attacked this combat,
     /// by anyone (Party Dude's "one or more of your opponents are attacked").
     AnOpponentIsAttacked,
-    /// The source's own cast was the `n`th spell you cast this turn (Codespell
-    /// Cleric), whatever was cast since.
-    SourceWasYourNthSpellThisTurn(u32),
     /// The resolving spell was kicked (CR 702.32; `EffectContext.kicked`). Tear
     /// Asunder. `false` outside a spell.
     SpellWasKicked,
@@ -2919,6 +2923,8 @@ pub enum Predicate {
     /// control, or they turned a permanent face up, this turn. Backed by
     /// `Player.face_down_activity_this_turn` (Oblivious Bookworm).
     FaceDownActivityThisTurn { who: PlayerRef },
+    /// The entering half alone (Tunnel Tipster).
+    FaceDownEnteredThisTurn { who: PlayerRef },
     /// CR 709.5 — `who` has at least `count` unlocked doors among their Rooms
     /// (`CardInstance.unlocked_doors` bitmask). Rampaging Soulrager.
     UnlockedDoorsControlledAtLeast { who: PlayerRef, count: u32 },
@@ -3114,6 +3120,10 @@ pub enum LibraryPosition {
     /// `Effect::Move` before the move; headless seats get
     /// `place_card_in_dest`'s decider, whose AutoDecider default is top.
     OwnerChoice,
+    /// "… on your choice of the top or bottom" (Not Forgotten): the resolving
+    /// ability's controller picks. A headless seat tops its own card and
+    /// bottoms anyone else's.
+    YourChoice,
     /// Deem Inferior: the owner chooses second from the top (`FromTop(1)`) or the
     /// bottom via `Decision::OptionalTrigger`; AutoDecider picks bottom.
     SecondFromTopOrBottom,
@@ -4155,6 +4165,9 @@ pub enum ActivationTrait {
     /// CR 702.142 — a boast ability (Frenzied Raider), detected structurally
     /// (`ActivatedAbility::is_boast`).
     Boast,
+    /// CR 702.107 — an outlast ability (Herald of Anafenza), detected
+    /// structurally (`ActivatedAbility::is_outlast`).
+    Outlast,
     /// `{T}` in its activation cost, and not a mana ability (Imprison).
     NonManaTap,
 }
@@ -4338,6 +4351,11 @@ pub struct EventSpec {
     /// (Attuned Hunter's "one or more cards leave your graveyard").
     #[serde(default)]
     pub once_per_batch: bool,
+    /// "Whenever a SOURCE deals damage to this" on `DealtDamage`: one fire per
+    /// dealer. Unset, combat damage dealt at once is one event with its total
+    /// (Polyraptor and Boros Reckoner rulings).
+    #[serde(default)]
+    pub per_damage_source: bool,
     /// With `once_per_batch` on combat damage: one fire for all players dealt
     /// damage in the sub-step — "one or more players" (Contaminant Grafter).
     #[serde(default)]
@@ -4477,6 +4495,7 @@ impl EventSpec {
             filter: None,
             once_per_turn: false,
             once_per_batch: false,
+            per_damage_source: false,
             batch_across_players: false,
             batch_per_defender: false,
             batch_sums_damage: false,
@@ -4589,6 +4608,11 @@ impl EventSpec {
         self
     }
     /// "Whenever one or more …" — once per batch of simultaneous events.
+    /// "Whenever a source deals damage to this" — see `per_damage_source`.
+    pub fn per_damage_source(mut self) -> Self {
+        self.per_damage_source = true;
+        self
+    }
     pub fn once_per_batch(mut self) -> Self {
         self.once_per_batch = true;
         self
@@ -5311,9 +5335,9 @@ pub enum Effect {
     /// planeswalkers costs {amount} per creature
     /// (`Player.attack_tax_until_your_turn`).
     TaxAttackersUntilYourNextTurn { amount: Value },
-    /// The form that taxes attacks on you alone, not on your planeswalkers
-    /// (Summon: Yojimbo).
-    TaxAttackersOfYouUntilYourNextTurn { amount: Value },
+    /// As above, for attacks at you alone, not your planeswalkers (Summon:
+    /// Yojimbo; `Player.attack_you_tax_until_your_turn`).
+    TaxAttackersAtYouUntilYourNextTurn { amount: Value },
     /// "Until your next turn, creatures can't attack you" (Chronomantic
     /// Escape): the controller's `attackable_only_by_until_next_turn` shield,
     /// admitting no attacker. Planeswalkers they control stay attackable.
@@ -7216,9 +7240,6 @@ pub enum Effect {
     /// damage, destroy it". The lethal-damage SBA treats *any* marked damage as
     /// lethal for the rest of the turn (indestructible still survives).
     DamagedCreaturesDieThisTurn,
-    /// "If a creature an opponent controls would die this turn, exile it
-    /// instead" (Malicious Eclipse), later arrivals included.
-    OpponentCreaturesExiledIfTheyDieThisTurn,
     /// Poison Breath: `DamagedCreaturesDieThisTurn` limited to your opponents'
     /// creatures.
     DamagedOpponentCreaturesDieThisTurn,
@@ -7472,6 +7493,9 @@ pub enum Effect {
     /// replacement (finality-counter shape), so later deaths that turn are caught
     /// too. Wilt in the Heat.
     ExileIfWouldDieThisTurn { what: Selector },
+    /// "If a creature [matching `filter`] would die this turn, exile it
+    /// instead": later arrivals too (Flaying Tendrils, Malicious Eclipse).
+    ExileDyingCreaturesThisTurn { filter: SelectionRequirement },
     /// The same, exiled "with" the source (Gut's faces copy it).
     ExileIfWouldDieThisTurnLinked { what: Selector },
     /// CR 614 — Cosmic Intervention: this turn your dying permanents (later
@@ -8605,6 +8629,9 @@ pub enum Effect {
         what: Selector,
         card_types: Vec<crate::card::CardType>,
         creature_types: Vec<crate::card::CreatureType>,
+        /// Dermotaxi's Vehicle.
+        #[serde(default)]
+        artifact_subtypes: Vec<crate::card::ArtifactSubtype>,
     },
     /// CR 205.3 — "gains all creature types" for `duration`: a layer-4
     /// `Modification::EveryCreatureType`, ordered against type-setting
@@ -9055,6 +9082,9 @@ pub enum Effect {
     /// tapped (unwound by the SBA sweep); while it holds one the source skips
     /// untapping.
     GainControlWhileSourceTapped { what: Selector },
+    /// As above, and only while `what` still matches `filter` (Old Man of the
+    /// Sea's "and that creature's power remains less than or equal").
+    GainControlWhileSourceTappedAndMatches { what: Selector, filter: SelectionRequirement },
     /// Both clauses — "for as long as you control this and it remains tapped"
     /// (Rubinia Soulsinger, Helm of Possession).
     GainControlWhileYouControlSourceTapped { what: Selector },
@@ -9734,6 +9764,8 @@ pub enum Effect {
     /// "As this enters, choose a basic land type" (via `ChooseColor`, basics
     /// mapping 1:1), stamped on `chosen_land_type` (Realmwright).
     ChooseBasicLandTypeForSource,
+    /// As above, among `among` (Roots of Life's "choose Island or Swamp").
+    ChooseLandTypeForSourceAmong { among: Vec<Color> },
     /// Grant `what` landwalk of the source's `chosen_land_type` (stamped by a
     /// preceding `ChooseBasicLandTypeForSource`) for `duration`: Traveler's
     /// Cloak while attached, Giant Slug until end of turn. No-op when no type
@@ -11796,6 +11828,9 @@ pub enum Effect {
     /// for statics gated on `Value::ChosenNumberOfSource` (Greymond, Avacyn's
     /// Stalwart).
     SetSourceChosenNumber(u32),
+    /// The source's `chosen_number` goes up by one: "sacrifice any number … as it
+    /// enters", counted for `DynamicPt::ChosenNumberAsEntered` (Wood Elemental).
+    BumpSourceChosenNumber,
     /// "As [this] enters, choose a letter" (Katerina of Myra's Marvels): the
     /// letter's index (A = 0 … Z = 25) as the source's `chosen_number`, read
     /// by `SelectionRequirement::NameBeginsWithChosenLetterOfSource`.
@@ -13172,7 +13207,7 @@ pub enum Effect {
     /// "Creatures `who` controls can't attack `defender` this turn"
     /// (Web of Inertia's punishment half). Cleared at cleanup.
     CantAttackPlayerThisTurn { who: PlayerRef, defender: PlayerRef },
-    /// The one-combat form (Champions of Minas Tirith): lifted as combat ends.
+    /// As above, for this combat alone (Champions of Minas Tirith).
     CantAttackPlayerThisCombat { who: PlayerRef, defender: PlayerRef },
     /// "`who` can't attack `defender` or planeswalkers `defender` controls
     /// this turn" (Sandswirl Wanderglyph) — a player-level ban (CR 508.1)
@@ -13448,6 +13483,10 @@ pub struct ResolutionCarry {
     /// power" (Foray of Orcs, CR 701.47c).
     #[serde(default)]
     pub amassed_army: Option<crate::card::CardId>,
+    /// `Selector::SacrificedCard` — "sacrifice it. When you do, it deals
+    /// damage" (Throw Shade).
+    #[serde(default)]
+    pub sacrificed_card: Option<crate::card::CardId>,
 }
 
 impl Default for Effect {

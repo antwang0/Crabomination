@@ -5325,19 +5325,21 @@ pub fn terrapact_intimidator() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::VillainousChoice {
-            who: target_filtered(SelectionRequirement::OpponentPlayer),
-            option_a: Box::new(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::PlayersMayAccept {
+            who: PlayerRef::Target(0),
+            description: "Have Terrapact Intimidator's controller create two Lander tokens? (No: it gets two +1/+1 counters)".into(),
+            on_accept: Box::new(Effect::Noop),
+            if_any: Box::new(Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(2),
                 definition: std::sync::Arc::new(lander_token()),
             }),
-            option_b: Box::new(Effect::AddCounter {
+            otherwise: Box::new(Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(2),
             }),
-        })],
+        }))],
         ..Default::default()
     }
 }

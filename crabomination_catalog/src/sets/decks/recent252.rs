@@ -22,7 +22,7 @@ pub fn treacherous_greed() -> CardDefinition {
         cost: cost(&[generic(1), w(), b()]),
         card_types: vec![CardType::Instant],
         additional_cast_cost: vec![AdditionalCastCost::SacrificePermanent {
-            filter: R::Creature.and(R::DealtDamageThisTurn),
+            filter: R::Creature.and(R::DealtDamageThisTurnAsSource),
             count: 1,
         }],
         effect: Effect::Seq(vec![

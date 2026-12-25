@@ -1842,7 +1842,7 @@ pub fn codespell_cleric() -> CardDefinition {
         // spot-checked.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::SourceWasYourNthSpellThisTurn(2)),
+                .with_filter(Predicate::SourceWasNthSpellThisTurn(2)),
             effect: Effect::AddCounter {
                 what: target_filtered(SelectionRequirement::Creature),
                 kind: CounterType::PlusOnePlusOne,

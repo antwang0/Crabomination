@@ -561,18 +561,7 @@ pub fn barbarian_lunatic() -> CardDefinition {
 /// Minotaur Explorer — {1}{R} 3/3 that eats a random card or itself.
 pub fn minotaur_explorer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(
-                Value::CardsInHandMatching { who: PlayerRef::You, filter: R::Any },
-                Value::ONE,
-            ),
-            then: Box::new(Effect::Discard {
-                who: Selector::You,
-                amount: Value::ONE,
-                random: true,
-            }),
-            else_: Box::new(Effect::SacrificeSource),
-        })],
+        triggered_abilities: vec![etb(Effect::SacrificeSourceUnlessCost { cost: crate::card::WardCost::DiscardRandom(1) })],
         ..creature(
             "Minotaur Explorer",
             cost(&[generic(1), r()]),
@@ -614,7 +603,7 @@ pub fn famished_ghoul() -> CardDefinition {
             effect: Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
-                filter: R::InGraveyard,
+                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Exile,
