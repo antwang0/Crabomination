@@ -724,6 +724,10 @@ the interactions of much-played cards are mostly right now. **What paid was read
 - ✅ **Picks the engine made for a person**: the creature sacrificed for emerge or as an offering (CR 702.119a), Infernal Tutor with no hand (it
   took the top card), Isperia, Scholarship Sponsor, Natural Balance, Borderland Explorer, Gaea's Balance, Global Ruin, Planar Overlay, the Aura
   searches. The searches among them ignored Ashiok and Opposition Agent too. `audit_silent_pick.py` reads "the first match" as a pick now.
+- ✅ **CR 601.2c: Etali's free Soulfire Eruption aimed at its own caster.** `player_slot_is_hostile` read a body with an `If`, or with a step
+  aimed at nobody (exile a card, scry), as a gift; 35 cards change sides (Peek, Tribute to Hunger, Addle). A hostile "any number of targets"
+  goes on from the seats to the opponents' permanents. Found by a drawn pod.
+- ✅ `CRAB_POD_SALT_NAMES` without `CRAB_POD_SALT` dealt nothing in and said nothing: it salts four a deck now, and calls out unknown names.
 - ✅ Auratouched Mage took an Aura from the hand or graveyard, and nothing went to hand once she was gone.
 - ✅ **CR 724.5, client: a person controlling another player's turn could not pass that player's priority**, so the match stood still
   (`ClientView::you_act`). ⚠ Not looked at in a running client.
