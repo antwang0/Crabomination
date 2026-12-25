@@ -467,17 +467,17 @@ pub fn silverquill_pledgemage() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![],
-        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(Effect::ChooseMode(vec![
-            Effect::GrantKeyword {
+        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(crate::effect::shortcut::your_choice_of([
+            ("Flying", Effect::GrantKeyword {
                 what: Selector::This,
                 keyword: Keyword::Flying,
                 duration: Duration::EndOfTurn,
-            },
-            Effect::GrantKeyword {
+            }),
+            ("Lifelink", Effect::GrantKeyword {
                 what: Selector::This,
                 keyword: Keyword::Lifelink,
                 duration: Duration::EndOfTurn,
-            },
+            }),
         ])))],
         ..Default::default()
     }

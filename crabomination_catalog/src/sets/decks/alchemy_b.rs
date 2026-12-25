@@ -2008,7 +2008,10 @@ pub fn swiftspears_teachings() -> CardDefinition {
         seq(vec![
             boon(you_cast(
                 R::Creature,
-                Effect::ChooseMode(vec![gains(Keyword::Haste), gains(Keyword::Prowess)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("Haste", gains(Keyword::Haste)),
+                    ("Prowess", gains(Keyword::Prowess)),
+                ]),
             )),
             draw_n(1),
         ]),

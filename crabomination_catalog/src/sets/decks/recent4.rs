@@ -10,7 +10,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{
-    DelayedTriggerKind, Duration, LibraryPosition, PlayerRef, StaticEffect, ZoneDest,
+    Duration, LibraryPosition, PlayerRef, StaticEffect, ZoneDest,
 };
 use crate::mana::{Color, b, cost, g, generic, hybrid, u, w, x};
 
@@ -102,12 +102,7 @@ pub fn footsteps_of_the_goryo() -> CardDefinition {
                     tapped: false,
                 },
             },
-            Effect::DelayUntil {
-                kind: DelayedTriggerKind::NextEndStep,
-                body: Box::new(Effect::SacrificePermanent {
-                    what: Selector::Target(0),
-                }),
-            },
+            Effect::SacrificeAtNextEndStep { what: Selector::Target(0) },
         ]),
         ..Default::default()
     }
@@ -147,12 +142,7 @@ pub fn apprentice_necromancer() -> CardDefinition {
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::DelayUntil {
-                    kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificePermanent {
-                        what: Selector::Target(0),
-                    }),
-                },
+                Effect::SacrificeAtNextEndStep { what: Selector::Target(0) },
             ]),
             ..Default::default()
         }],

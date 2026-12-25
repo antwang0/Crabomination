@@ -4661,22 +4661,22 @@ pub fn gideon_blackblade() -> CardDefinition {
                     max_targets: 1,
                     min_targets: 0,
                     filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-                    effect: Box::new(Effect::ChooseMode(vec![
-                        Effect::GrantKeyword {
+                    effect: Box::new(crate::effect::shortcut::your_choice_of([
+                        ("Vigilance", Effect::GrantKeyword {
                             what: Selector::Target(0),
                             keyword: Keyword::Vigilance,
                             duration: Duration::EndOfTurn,
-                        },
-                        Effect::GrantKeyword {
+                        }),
+                        ("Lifelink", Effect::GrantKeyword {
                             what: Selector::Target(0),
                             keyword: Keyword::Lifelink,
                             duration: Duration::EndOfTurn,
-                        },
-                        Effect::GrantKeyword {
+                        }),
+                        ("Indestructible", Effect::GrantKeyword {
                             what: Selector::Target(0),
                             keyword: Keyword::Indestructible,
                             duration: Duration::EndOfTurn,
-                        },
+                        }),
                     ])),
                 },
                 ..Default::default()

@@ -1545,19 +1545,19 @@ pub fn walking_sponge() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Flying", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::Flying,
-                },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                }),
+                ("First strike", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::FirstStrike,
-                },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                }),
+                ("Trample", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::Trample,
-                },
+                }),
             ]),
             ..Default::default()
         }],

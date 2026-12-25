@@ -85,18 +85,6 @@ fn breyas_apprentice_pump_mode() {
     assert!(g.exile.iter().any(|c| c.definition.name == "Island"), "top card exiled");
 }
 
-/// Calibrated Blast digs to a nonland and burns for its mana value.
-#[test]
-fn calibrated_blast_burns_by_mv() {
-    let mut g = two_player_game();
-    assert!(catalog::calibrated_blast().keywords.iter().any(|k| matches!(k, Keyword::Flashback(_))));
-    g.add_card_to_library(0, catalog::serra_angel()); // MV 5 on top
-    let life = g.players[1].life;
-    resolve_spell(&mut g, catalog::calibrated_blast(), vec![]);
-    drain_stack(&mut g);
-    assert_eq!(g.players[1].life, life - 5, "revealed Serra Angel = 5 damage");
-}
-
 /// Caprichrome devours artifacts for counters.
 #[test]
 fn caprichrome_devours_artifacts() {

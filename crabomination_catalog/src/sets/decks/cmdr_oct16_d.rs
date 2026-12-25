@@ -2493,7 +2493,11 @@ pub fn hungering_puppetbeast() -> CardDefinition {
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 counters(Selector::This, Value::ONE),
-                Effect::ChooseMode(vec![gain(Keyword::Trample), gain(Keyword::Hexproof), gain(Keyword::Haste)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("Trample", gain(Keyword::Trample)),
+                    ("Hexproof", gain(Keyword::Hexproof)),
+                    ("Haste", gain(Keyword::Haste)),
+                ]),
             ]),
             ..Default::default()
         }],

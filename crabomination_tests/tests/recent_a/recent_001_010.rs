@@ -6313,11 +6313,13 @@ mod recent {
             card_id: stone, ability_index: 1, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
         })
         .expect("activate the draw/sac ability");
-        assert!(matches!(g.stack.last(), Some(StackItem::Trigger { source, .. }) if *source == stone));
+        let Some(StackItem::Trigger { source, ability_id, .. }) = g.stack.last() else { panic!("an ability") };
+        assert_eq!(*source, stone);
+        let draw = Target::Permanent(crabomination::card::CardId(*ability_id));
         let exploit = catalog::overcharged_amalgam().triggered_abilities[0].effect.clone();
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
             crabomination::decision::DecisionAnswer::Bool(true),
-            crabomination::decision::DecisionAnswer::Target(Target::Permanent(stone)),
+            crabomination::decision::DecisionAnswer::Target(draw),
         ]));
         let ctx = crabomination::game::effects::EffectContext::for_trigger(oa, 0, None, 0);
         g.resolve_effect(&exploit, &ctx).unwrap();

@@ -1486,6 +1486,14 @@ pub fn cast_during_your_main() -> Predicate {
     Predicate::YourMainPhase
 }
 
+/// "Your choice of [A], [B] or [C]" — chosen as it resolves (CR 608.2d), so nothing is announced.
+pub fn your_choice_of<const N: usize>(options: [(&str, Effect); N]) -> Effect {
+    Effect::PlayerChoosesOne {
+        who: PlayerRef::You,
+        options: options.into_iter().map(|(label, effect)| crate::effect::VoteOption::new(label, effect)).collect(),
+    }
+}
+
 /// "Remove `n` `kind` counters from this. If you do, …": whether it can. A source
 /// that left the battlefield has none to remove, whatever it last had.
 pub fn this_can_lose(kind: crate::card::CounterType, n: u32) -> Predicate {

@@ -66032,22 +66032,22 @@ pub fn vivien_monsters_advocate() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    Effect::ChooseMode(vec![
-                        Effect::AddKeywordCounter {
+                    crate::effect::shortcut::your_choice_of([
+                        ("Vigilance", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Vigilance,
                             amount: Value::Const(1),
-                        },
-                        Effect::AddKeywordCounter {
+                        }),
+                        ("Reach", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Reach,
                             amount: Value::Const(1),
-                        },
-                        Effect::AddKeywordCounter {
+                        }),
+                        ("Trample", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Trample,
                             amount: Value::Const(1),
-                        },
+                        }),
                     ]),
                 ]),
                 ..Default::default()

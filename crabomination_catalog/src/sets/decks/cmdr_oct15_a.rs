@@ -1760,11 +1760,11 @@ pub fn aragorn_company_leader() -> CardDefinition {
                 // CR 701.54c — the chosen bearer is the event's subject.
                 event: EventSpec::new(EventKind::RingTempted, EventScope::YourControl)
                     .with_filter(trigger_is(R::OtherThanSource)),
-                effect: Effect::ChooseMode(vec![
-                    counter(Keyword::FirstStrike),
-                    counter(Keyword::Vigilance),
-                    counter(Keyword::Deathtouch),
-                    counter(Keyword::Lifelink),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("First strike", counter(Keyword::FirstStrike)),
+                    ("Vigilance", counter(Keyword::Vigilance)),
+                    ("Deathtouch", counter(Keyword::Deathtouch)),
+                    ("Lifelink", counter(Keyword::Lifelink)),
                 ]),
             },
             TriggeredAbility {

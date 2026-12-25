@@ -987,7 +987,11 @@ pub fn the_night_of_the_doctor() -> CardDefinition {
                 what: target_filtered(R::Creature.and(legendary()).and(R::InYourGraveyard)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
-            Effect::ChooseMode(vec![kw(Keyword::FirstStrike), kw(Keyword::Vigilance), kw(Keyword::Lifelink)]),
+            crate::effect::shortcut::your_choice_of([
+                ("First strike", kw(Keyword::FirstStrike)),
+                ("Vigilance", kw(Keyword::Vigilance)),
+                ("Lifelink", kw(Keyword::Lifelink)),
+            ]),
         ])),
     ])
 }

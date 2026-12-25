@@ -1275,7 +1275,10 @@ pub fn orcish_medicine() -> CardDefinition {
         cost(&[generic(1), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::ChooseMode(vec![gains(Keyword::Lifelink), gains(Keyword::Indestructible)]),
+            crate::effect::shortcut::your_choice_of([
+                ("Lifelink", gains(Keyword::Lifelink)),
+                ("Indestructible", gains(Keyword::Indestructible)),
+            ]),
             amass(Value::ONE),
         ]),
     )

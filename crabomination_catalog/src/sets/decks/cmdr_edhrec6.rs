@@ -1444,10 +1444,10 @@ pub fn assassin_initiate() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::ChooseMode(vec![
-                until_eot(me(), Keyword::Flying),
-                until_eot(me(), Keyword::Deathtouch),
-                until_eot(me(), Keyword::Lifelink),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Flying", until_eot(me(), Keyword::Flying)),
+                ("Deathtouch", until_eot(me(), Keyword::Deathtouch)),
+                ("Lifelink", until_eot(me(), Keyword::Lifelink)),
             ]),
             ..Default::default()
         }],

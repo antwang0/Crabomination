@@ -644,9 +644,9 @@ pub fn viper_cruel_conspirator() -> CardDefinition {
             ActivatedAbility { mana_cost: cost(&[b()]), effect: pump(target_filtered(alone()), 1, 1), ..Default::default() },
             ActivatedAbility {
                 mana_cost: cost(&[b()]),
-                effect: Effect::ChooseMode(vec![
-                    grant(target_filtered(alone()), Keyword::Deathtouch),
-                    grant(target_filtered(alone()), Keyword::Lifelink),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("Deathtouch", grant(target_filtered(alone()), Keyword::Deathtouch)),
+                    ("Lifelink", grant(target_filtered(alone()), Keyword::Lifelink)),
                 ]),
                 ..Default::default()
             },

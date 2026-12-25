@@ -2130,17 +2130,17 @@ pub fn alchemists_gift() -> CardDefinition {
                 toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
             },
-            Effect::ChooseMode(vec![
-                Effect::GrantKeyword {
+            crate::effect::shortcut::your_choice_of([
+                ("Deathtouch", Effect::GrantKeyword {
                     what: Selector::Target(0),
                     keyword: Keyword::Deathtouch,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
+                }),
+                ("Lifelink", Effect::GrantKeyword {
                     what: Selector::Target(0),
                     keyword: Keyword::Lifelink,
                     duration: Duration::EndOfTurn,
-                },
+                }),
             ]),
         ]),
         ..Default::default()

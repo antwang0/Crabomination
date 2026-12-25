@@ -1749,10 +1749,10 @@ pub fn mardu_thunderkite() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             crate::effect::shortcut::mobilize(1),
-            etb(Effect::ChooseMode(vec![
-                all(Keyword::Lifelink),
-                all(Keyword::Menace),
-                all(Keyword::Haste),
+            etb(crate::effect::shortcut::your_choice_of([
+                ("Lifelink", all(Keyword::Lifelink)),
+                ("Menace", all(Keyword::Menace)),
+                ("Haste", all(Keyword::Haste)),
             ])),
         ],
         ..creature("Mardu Thunderkite", cost(&[r(), w(), b()]), vec![C::Dragon], 2, 4)

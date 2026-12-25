@@ -1400,11 +1400,11 @@ pub fn urzas_avenger() -> CardDefinition {
                     toughness: Value::Const(-1),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::ChooseMode(vec![
-                    grant(Keyword::Banding),
-                    grant(Keyword::Flying),
-                    grant(Keyword::FirstStrike),
-                    grant(Keyword::Trample),
+                crate::effect::shortcut::your_choice_of([
+                    ("Banding", grant(Keyword::Banding)),
+                    ("Flying", grant(Keyword::Flying)),
+                    ("First strike", grant(Keyword::FirstStrike)),
+                    ("Trample", grant(Keyword::Trample)),
                 ]),
             ]),
             ..Default::default()

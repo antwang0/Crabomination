@@ -138,7 +138,7 @@ fn necrotic_plague_comes_back_to_who_controlled_it() {
     let aura = g.battlefield_find_mut(plague).unwrap();
     aura.attached_to = Some(host);
     aura.controller = 0;
-    destroy(&mut g, host);
+    cast(&mut g, catalog::murder(), &[perm(host)]);
     let aura = g.battlefield_find(plague).expect("back");
     assert_eq!((aura.controller, aura.attached_to), (0, Some(next)));
 }

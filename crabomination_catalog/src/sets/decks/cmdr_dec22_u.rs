@@ -1251,11 +1251,11 @@ pub fn jodahs_avenger() -> CardDefinition {
             ManaCost::default(),
             Effect::Seq(vec![
                 pump(Selector::This, -1, -1),
-                Effect::ChooseMode(vec![
-                    grant(Keyword::DoubleStrike),
-                    grant(Keyword::Protection(Color::Red)),
-                    grant(Keyword::Vigilance),
-                    grant(Keyword::Shadow),
+                crate::effect::shortcut::your_choice_of([
+                    ("Double strike", grant(Keyword::DoubleStrike)),
+                    ("Protection", grant(Keyword::Protection(Color::Red))),
+                    ("Vigilance", grant(Keyword::Vigilance)),
+                    ("Shadow", grant(Keyword::Shadow)),
                 ]),
             ]),
         )],

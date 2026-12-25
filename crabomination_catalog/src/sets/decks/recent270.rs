@@ -7,7 +7,7 @@ use crate::card::{
     TriggeredAbility,
 };
 use crate::effect::shortcut::{etb, target_filtered};
-use crate::effect::{DelayedTriggerKind, Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
+use crate::effect::{Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
 use crate::game::effects::treasure_token;
 use crate::game::types::TurnStep;
 use crate::mana::{b, cost, g, generic, r};
@@ -87,12 +87,7 @@ pub fn balduvian_atrocity() -> CardDefinition {
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::DelayUntil {
-                    kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificePermanent {
-                        what: Selector::Target(0),
-                    }),
-                },
+                Effect::SacrificeAtNextEndStep { what: Selector::Target(0) },
             ])),
             else_: Box::new(Effect::Noop),
         }))],

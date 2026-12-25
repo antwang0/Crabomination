@@ -224,6 +224,7 @@ fn a_departed_edgar_makes_no_vampire() {
 fn calibrated_blast_aims_after_the_reveal() {
     let mut g = pod(2);
     on_top(&mut g, 0, catalog::serra_angel());
+    assert!(catalog::calibrated_blast().keywords.iter().any(|k| matches!(k, Keyword::Flashback(_))));
     let spell = hand(&mut g, 0, catalog::calibrated_blast());
     announce(&mut g, spell, &[]);
     drain_stack(&mut g);
@@ -237,7 +238,7 @@ fn traveling_plague_changes_hands() {
     let host = ready(&mut g, 1, catalog::grizzly_bears());
     let next = ready(&mut g, 0, catalog::serra_angel());
     let plague = cast(&mut g, catalog::traveling_plague(), &[perm(host)]);
-    destroy(&mut g, host);
+    cast(&mut g, catalog::murder(), &[perm(host)]);
     let back = g.battlefield_find(plague).unwrap();
     assert_eq!((back.controller, back.attached_to), (1, Some(next)));
 }

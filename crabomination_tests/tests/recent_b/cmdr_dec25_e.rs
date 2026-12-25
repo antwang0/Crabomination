@@ -160,3 +160,38 @@ fn tap_or_untap_is_a_choice() {
     resolve(&mut g, &body, mine, 0);
     assert_eq!((tapped(&g, mine), tapped(&g, theirs)), (false, true));
 }
+
+/// CR 701.21a — "sacrifice it at the beginning of the next end step" is yours to do, so a creature stolen since stays.
+#[test]
+fn a_stolen_creature_outlives_its_reanimators_end_step() {
+    for stolen in [false, true] {
+        let mut g = pod(2);
+        let bear = bury(&mut g, 0, catalog::grizzly_bears());
+        cast(&mut g, catalog::footsteps_of_the_goryo(), &[perm(bear)]);
+        if stolen {
+            g.battlefield_find_mut(bear).unwrap().controller = 1;
+        }
+        end_step(&mut g, 0);
+        assert_eq!(on_board(&g, bear), stolen);
+    }
+}
+
+/// "Gains your choice of flying, deathtouch, or lifelink" is chosen as the ability resolves (CR 608.2d), not announced.
+#[test]
+fn a_keyword_of_your_choice_is_chosen_on_resolution() {
+    use crabomination::card::Keyword;
+    for (card, n, keyword) in [
+        (catalog::assassin_initiate as fn() -> crabomination::card::CardDefinition, 2, Keyword::Lifelink),
+        (catalog::jodahs_avenger, 0, Keyword::DoubleStrike),
+        (catalog::urzas_avenger, 1, Keyword::Flying),
+    ] {
+        let mut g = pod(2);
+        g.players[0].wants_ui = true;
+        let id = ready(&mut g, 0, card());
+        assert!(on_stack(&mut g, id, &[]), "{}", card().name);
+        assert!(g.pending_decision.is_none(), "{}: nothing is announced", card().name);
+        drain_stack(&mut g);
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Amount(n))).unwrap();
+        assert!(has(&g, id, keyword), "{}", card().name);
+    }
+}
