@@ -705,9 +705,29 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — INCOMPLETE_CARDS' last 🟡 rows, `meta_sweep` `swamped` / `arted` / `sworn` / `keyed` / `abled`, un-set cards (`decks/playtest_{f,g}`)
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — whose side a headless seat aims at, INCOMPLETE_CARDS' last rows, 79 un-set cards
 
-Pod seeds 34500-34559.
+Tests `core_rules::last_rows`, `recent_b::playtest_{f,g}`. Pod seeds 34500-34559.
+
+- 💡 **`meta_sweep aimed`** (new relation, 25 seconds over the catalog): the one target of a seat nobody answers for, against every legal target on the
+  other side; a row is an aim the seat would be better off reversing. 472 rows on its first run. Auras (cast from hand the bot picks their host itself)
+  and answers with a token for the victim (Beast Within) are the harness's; the rest was real:
+  - **A pump written `0 - X` or `-2 - X` read as a gift** (`value_is_non_negative`): 33 cards (Death Wind, Kagemaro, Erebos's Intervention, Liliana of the
+    Dark Realms) shrank their caster's own creature.
+  - **"Untap target creature and gain control of it"** took its caster's own (Overtaker, Bringer of the Red Dawn): the theft decides now.
+  - **"Target player" for what strips a hand, a library, a pool or a whole board** went to the caster unless its effect was on
+    `player_slot_is_hostile`'s list (Identity Crisis, River's Rebuke, Memoricide, Sudden Spoiling, a damage inside a `ForEach`, `WithX` or
+    `DamageCantBePrevented`): the list has them, and a step that says nothing of sides (a color, a revealed hand) no longer decides.
+  - "Target player gains N life" went to an opponent; a card "to its owner's hand" came out of an opponent's graveyard first (Revive the Fallen);
+    doubled power, a keyword counter and a 4/4 base were not gifts; an Aura cast for free landed anywhere.
+- ✅ **"This combat" and "this turn" are two block logs** (`GameState::combat_blocks`): Cathedral Membrane, Infernal Medusa, Tolarian Entrancer, Urborg Panther and
+  Baneclaw Marauder read the combat's, Venomous Breath (`Selector::BlockPartnersThisTurn`) and Defiant Vanguard the turn's.
+- ✅ CR 509.1c: `Keyword::MustBlockEach` (Blaze of Glory). CR 508.4: Jet's creature attacks whom you pick. CR 608.2h: a `*/*`'s last known base power is on its
+  snapshot (Kodama of the Center Tree). A pick that "you may put onto the battlefield" may go to hand (`LookPick::may_keep_in_hand`: Break Out, Whiskervale
+  Forerunner). `Effect::HealInsteadOfDestroyedThisTurn` (Pyramids), `AttackingDoesntTapThisCombat` (Johan), `EndCopiesFromThis` (Niko).
+- ✅ Vaevictis's sacrifices all come before any reveal; Skeletonize wants its damage dealt; Decaying Soil looks back; two Heliod's Punishments count apart;
+  Shuriken deals its own damage; Riveteers Provocateur skips a card with blitz.
+- Rows found right already and dropped: Defiant Vanguard, Etched Slith, Aphetto Dredging, Rielle, Axgard Artisan, Balduvian Fallen.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc3u8` routine) — INCOMPLETE_CARDS' last ten lists, and the class behind each row
 

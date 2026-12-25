@@ -180,9 +180,11 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 261 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers). The last 62
+**In:** 340 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers). The last 62
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
+Two-hundred-thirty-third: 79 more, `playtest_{f,g}.rs`: the "Unknown Event" cards (Scryfall's `unk`, 431 of them; about 60 in), promos and
+what the un-sets had left that no rule stood against. "A token that's a copy of [a card]" is `TokenOfRandomCard { filter: named(..) }`.
 **Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
 booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
 each: a target bounded by a devotion (Devoted Sultai, Devoted Jeskai), last strike (Extremely Slow Zombie, Three-Headed Goblin,

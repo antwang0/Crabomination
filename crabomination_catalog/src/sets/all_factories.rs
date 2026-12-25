@@ -30362,6 +30362,14 @@ static PLAYTEST: &[Factory] = &[
     super::decks::deb_thomas,
     super::decks::item_crate,
     super::decks::bone_rattler,
+    super::decks::the_cobra_king,
+    super::decks::save_point,
+    super::decks::dialogue_tree,
+    super::decks::chatzuk_mighty_guitarist,
+    super::decks::largepox,
+    super::decks::truth_or_dare,
+    super::decks::norin_and_feldon,
+    super::decks::rideable_mantis,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,

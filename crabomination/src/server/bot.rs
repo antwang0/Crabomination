@@ -26599,7 +26599,7 @@ fn is_instant_or_sorcery_in_hand(state: &GameState, seat: usize, cid: CardId) ->
 /// abilities) was never cast at all. The keyword package now has to be worth
 /// something (`keyword_value`), an ability-stripping Aura is a debuff, and
 /// one that can only enchant an opponent's creature is hostile by its text.
-fn is_beneficial_aura(def: &CardDefinition) -> bool {
+pub(crate) fn is_beneficial_aura(def: &CardDefinition) -> bool {
     use crate::card::EnchantmentSubtype;
     if !def.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura) {
         return false;

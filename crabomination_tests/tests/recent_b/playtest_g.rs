@@ -433,3 +433,115 @@ fn sagrada_familiar_builds_for_the_commander() {
     cast(&mut g, catalog::grizzly_bears(), &[]);
     assert!(tokens(&g, 0).is_empty());
 }
+
+#[test]
+fn the_cobra_king_strikes_at_five() {
+    let mut g = pod(2);
+    let king = ready(&mut g, 0, catalog::the_cobra_king());
+    script(&mut g, [DecisionAnswer::Mode(1)]);
+    for _ in 0..3 {
+        upkeep(&mut g, 1);
+    }
+    assert_eq!((tokens(&g, 0).len(), pt(&g, king)), (3, (5, 2)));
+    script(&mut g, [DecisionAnswer::Mode(1)]);
+    upkeep(&mut g, 0);
+    assert_eq!((tokens(&g, 0).len(), pt(&g, king)), (4, (6, 3)));
+}
+
+/// Out of combat, awake, and the next combat is a fresh one.
+#[test]
+fn save_point_reloads() {
+    let mut g = pod(2);
+    let point = ready(&mut g, 0, catalog::save_point());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    assert!(!activate(&mut g, point, 0, &[]), "not outside combat");
+    assert!(attack(&mut g, bear, 1));
+    let more = g.additional_bare_combats;
+    assert!(activate(&mut g, point, 0, &[]));
+    assert!(g.attacking().is_empty() && !tapped(&g, bear));
+    assert_eq!(g.additional_bare_combats, more + 1);
+}
+
+#[test]
+fn dialogue_tree_repeats_itself() {
+    for (mode, held, back) in [(0, 1, false), (1, 0, true)] {
+        let mut g = pod(2);
+        script(&mut g, [DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] }, DecisionAnswer::Mode(mode)]);
+        let tree = cast(&mut g, catalog::dialogue_tree(), &[]);
+        drain_stack(&mut g);
+        assert_eq!(cards(&g, 0), held);
+        end_step(&mut g, 0);
+        assert_eq!(in_hand(&g, 0, tree), back);
+    }
+}
+
+/// Two in a band: +2/+2 each. One outside it: nothing.
+#[test]
+fn chatzuk_conducts_the_band() {
+    let mut g = pod(2);
+    let lead = ready(&mut g, 0, catalog::chatzuk_mighty_guitarist());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let solo = ready(&mut g, 0, catalog::hill_giant());
+    begin(&mut g, 0, TurnStep::DeclareAttackers);
+    g.priority.player_with_priority = 0;
+    let at = |attacker| crabomination::game::types::Attack { attacker, target: crabomination::game::types::AttackTarget::Player(1) };
+    g.perform_action(GameAction::DeclareAttackersBanded { attacks: vec![at(lead), at(bear), at(solo)], bands: vec![vec![lead, bear]] }).unwrap();
+    drain_stack(&mut g);
+    assert_eq!((pt(&g, lead), pt(&g, bear), pt(&g, solo)), ((4, 4), (4, 4), (3, 3)));
+}
+
+#[test]
+fn largepox_takes_a_little_of_everything() {
+    let mut g = pod(2);
+    for p in 0..2 {
+        for d in [catalog::sol_ring(), catalog::grizzly_bears(), catalog::glorious_anthem(), catalog::forest()] {
+            ready(&mut g, p, d);
+        }
+        hand(&mut g, p, catalog::island());
+    }
+    cast(&mut g, catalog::largepox(), &[]);
+    for p in 0..2 {
+        assert_eq!((life(&g, p), g.players[p].poison_counters, g.battlefield.iter().filter(|c| c.controller == p).count()), (19, 1, 0));
+    }
+}
+
+#[test]
+fn truth_or_dare_is_theirs() {
+    for (pick, milled) in [(0u32, 0usize), (1, 1)] {
+        let mut g = pod(2);
+        while g.players[1].library.len() < 11 {
+            on_top(&mut g, 1, catalog::island());
+        }
+        while g.players[1].library.len() > 11 {
+            g.players[1].library.pop();
+        }
+        script(&mut g, [DecisionAnswer::Amount(pick)]);
+        cast(&mut g, catalog::truth_or_dare(), &[Target::Player(1)]);
+        assert_eq!(g.players[1].graveyard.len(), milled);
+        assert_eq!(g.players[1].emblems.len(), 1 - milled);
+    }
+}
+
+#[test]
+fn norin_and_feldons_find_is_skittish() {
+    let mut g = pod(2);
+    let duo = ready(&mut g, 0, catalog::norin_and_feldon());
+    let giant = bury(&mut g, 0, catalog::hill_giant());
+    assert!(activate(&mut g, duo, 0, &[perm(giant)]));
+    let copy = tokens(&g, 0)[0];
+    assert!(has(&g, copy, Keyword::Haste));
+    cast(&mut g, catalog::sol_ring(), &[]);
+    assert!(!on_board(&g, copy));
+}
+
+#[test]
+fn rideable_mantis_minds_its_rider() {
+    let mut g = pod(2);
+    let mount = ready(&mut g, 0, catalog::rideable_mantis());
+    let rider = ready(&mut g, 0, catalog::serra_angel());
+    assert!(g.perform_action(GameAction::Saddle { mount, creatures: vec![rider] }).is_ok());
+    drain_stack(&mut g);
+    assert!(attack(&mut g, mount, 1));
+    drain_stack(&mut g);
+    assert!(!tapped(&g, mount) && !has(&g, mount, Keyword::Flying));
+}

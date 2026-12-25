@@ -305,3 +305,57 @@ fn a_headless_seat_aims_both_ways_right() {
     }
     let _ = &mut g;
 }
+
+/// Whose side a headless seat aims a spell at, class by class (`meta_sweep aimed` finds the rest):
+/// a pump written "0 - X" is a shrink, "untap it and gain control of it" is a theft, what strips a
+/// hand or a board isn't for its caster, and a card goes back to your own hand first.
+#[test]
+fn a_headless_seat_aims_each_class_at_the_right_side() {
+    use crabomination::card::CardDefinition;
+    let theirs: [fn() -> CardDefinition; 17] = [
+        catalog::death_wind, catalog::drown_in_filth, catalog::faerie_fencing, catalog::deserts_due,
+        catalog::flash_conscription, catalog::temporary_insanity,
+        catalog::identity_crisis, catalog::suppress, catalog::memoricide, catalog::slaughter_games, catalog::blackmail,
+        catalog::stunted_growth, catalog::rivers_rebuke, catalog::arms_of_hadar, catalog::polymorphists_jest, catalog::mass_diminish,
+        catalog::primeval_light,
+    ];
+    let mine: [fn() -> CardDefinition; 5] =
+        [catalog::revive_the_fallen, catalog::pulse_of_murasa, catalog::disturbing_plot, catalog::exponential_growth, catalog::mine_excavation];
+    let mut g = game(2);
+    for p in 0..2 {
+        g.players[p].hostile_player_targets = true;
+        for d in [catalog::grizzly_bears(), catalog::serra_angel(), catalog::sol_ring(), catalog::glorious_anthem()] {
+            g.add_card_to_battlefield(p, d);
+        }
+        for d in [catalog::llanowar_elves(), catalog::mind_stone()] {
+            g.add_card_to_graveyard(p, d);
+        }
+        g.add_card_to_hand(p, catalog::forest());
+    }
+    let side = |g: &GameState, t: &Target| match t {
+        Target::Player(p) => *p,
+        Target::Permanent(id) => g
+            .battlefield_find(*id)
+            .map(|c| c.controller)
+            .unwrap_or_else(|| (0..2).find(|&p| g.players[p].graveyard.iter().any(|c| c.id == *id)).expect("somewhere")),
+    };
+    for (cards, want) in [(&theirs[..], 1usize), (&mine[..], 0)] {
+        for card in cards {
+            let def = card();
+            let t = g.auto_targets_for_effect_all_slots(&def.effect, 0, None).0.unwrap_or_else(|| panic!("{} aims at nothing", def.name));
+            assert_eq!(side(&g, &t), want, "{} at {t:?}", def.name);
+        }
+    }
+}
+
+/// An Aura cast for free goes where its bonus is wanted.
+#[test]
+fn a_free_aura_finds_its_side() {
+    for (aura, want) in [(catalog::eldrazi_conscription(), 0usize), (catalog::pacifism(), 1)] {
+        let mut g = game(2);
+        let hosts = [0, 1].map(|p| g.add_card_to_battlefield(p, catalog::serra_angel()));
+        let effect = aura.effect.clone();
+        let id = g.add_card_to_exile(0, aura);
+        assert_eq!(g.auto_target_for_effect_avoiding(&effect, 0, Some(id)), Some(Target::Permanent(hosts[want])));
+    }
+}

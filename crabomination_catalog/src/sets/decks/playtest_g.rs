@@ -10,7 +10,7 @@ use crate::card::{
     TokenDefinition, WardCost,
 };
 use crate::effect::shortcut::{self, choose_one_then, chosen_one, etb, on_attack};
-use crate::effect::{Conjured, Duration, Effect, LibraryPosition, PlayerRef, Selector, StaticEffect, Value, ZoneDest, ZoneRef};
+use crate::effect::{Conjured, Duration, Effect, LibraryPosition, PlayerRef, Selector, StaticEffect, Value, VoteOption, ZoneDest, ZoneRef};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, colorless, cost, g, generic, r, u, w, x};
 use crabomination_base::tokens::{eldrazi_scion_token, food_token, lander_token, treasure_token};
@@ -700,5 +700,167 @@ pub fn bone_rattler() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_self(EventKind::PutIntoGraveyard, rattle)],
         ..creature("Bone Rattler", cost(&[generic(3), b(), b()]), vec![C::Skeleton], 4, 4)
+    }
+}
+
+/// The Cobra King — {4}{G}{U} 5/2. Each upkeep: a Cobra Coil; when you do, with five Snakes and Serpents, one of them fights an
+/// opponent's creature or all of them grow.
+pub fn the_cobra_king() -> CardDefinition {
+    let brood = || yours(R::Creature.and(kind(C::Snake).or(kind(C::Serpent))));
+    let first = Effect::Fight {
+        attacker: tgt(brood()),
+        defender: Selector::TargetFiltered { slot: 1, filter: theirs(R::Creature) },
+    };
+    let hard = grow(each(brood()), 1);
+    let strike = Effect::ReflexiveTrigger { body: Box::new(Effect::ChooseMode(vec![first, hard])) };
+    let coil = seq(vec![
+        mint(n(1), token("Cobra Coil", 1, 1, vec![Color::Blue], vec![C::Serpent])),
+        when(control_n(R::Creature.and(kind(C::Snake).or(kind(C::Serpent))), 5), strike),
+    ]);
+    CardDefinition {
+        triggered_abilities: vec![on(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer, coil)],
+        ..legend(creature("The Cobra King", cost(&[generic(4), g(), u()]), vec![C::Snake, C::Warrior], 5, 2))
+    }
+}
+
+/// Save Point — {1}{W}. Enters: draw. Sacrifice it before combat damage: everyone out of combat, attackers awake, and another combat.
+pub fn save_point() -> CardDefinition {
+    let reload = seq(vec![
+        Effect::RemoveFromCombat { what: each(R::Creature) },
+        untap(each(R::Creature.and(R::AttackedThisTurn))),
+        Effect::AdditionalCombatPhaseOnly { count: n(1) },
+    ]);
+    CardDefinition {
+        triggered_abilities: vec![etb(draw(1))],
+        activated_abilities: vec![only_if(
+            shortcut::cast_in_steps(&[TurnStep::BeginCombat, TurnStep::DeclareAttackers, TurnStep::DeclareBlockers]),
+            sac_act(ManaCost::default(), reload),
+        )],
+        ..enchantment("Save Point", cost(&[generic(1), w()]))
+    }
+}
+
+/// Dialogue Tree — {U} Sorcery. Scry 1; when you do, draw a card, or have this back at the next end step.
+pub fn dialogue_tree() -> CardDefinition {
+    let again = seq(vec![
+        Effect::Exile { what: Selector::This },
+        Effect::AtNextEndStep { body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }) },
+    ]);
+    sorcery(
+        "Dialogue Tree",
+        cost(&[u()]),
+        seq(vec![
+            Effect::Scry { who: PlayerRef::You, amount: n(1) },
+            Effect::ReflexiveTrigger { body: Box::new(Effect::ChooseMode(vec![draw(1), again])) },
+        ]),
+    )
+}
+
+/// Chatzuk, Mighty Guitarist — {1}{G}{W} 2/2 bander. Your banding creatures cost {2} less; a band of yours attacks with +1/+1 for
+/// each creature in it.
+pub fn chatzuk_mighty_guitarist() -> CardDefinition {
+    let it = || Selector::TriggerSource;
+    let size = || Value::Sum(vec![n(1), Value::count(Selector::BandedWith(arc(it())))]);
+    let chorus = Effect::ForEach {
+        selector: each(yours(R::Creature.and(R::IsAttacking))),
+        body: Box::new(when(Predicate::SelectorExists(Selector::BandedWith(arc(it()))), pump_by(it(), size(), size()))),
+    };
+    CardDefinition {
+        keywords: vec![Keyword::Banding],
+        static_abilities: vec![stat(
+            "Creature spells you cast with banding cost {2} less to cast.",
+            StaticEffect::CostReduction { filter: R::Creature.and(R::HasKeyword(Keyword::Banding)), amount: 2 },
+        )],
+        triggered_abilities: vec![on(EventKind::YouAttack, EventScope::YourControl, chorus)],
+        ..legend(creature("Chatzuk, Mighty Guitarist", cost(&[generic(1), g(), w()]), vec![C::Human, C::Bard], 2, 2))
+    }
+}
+
+/// Largepox — {B}{B}{B}{B} Sorcery. Twelve small losses, each one everybody's before the next.
+pub fn largepox() -> CardDefinition {
+    let all = |body| Effect::EachPlayerDoes { who: PlayerRef::EachPlayer, body: Box::new(body) };
+    let sac = |t| all(Effect::Sacrifice { who: Selector::You, count: n(1), filter: R::HasCardType(t) });
+    let mut steps = vec![all(discards(Selector::You, 1, false)), all(lose(Selector::You, 1))];
+    steps.extend(
+        [CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Land, CardType::Planeswalker, CardType::Kindred].map(sac),
+    );
+    steps.extend([
+        all(Effect::ExileFromGraveyard { who: PlayerRef::You, count: n(1), filter: R::Any }),
+        all(Effect::Mill { who: Selector::You, amount: n(1) }),
+        all(Effect::RemoveAnyCounterFromAmongThen { filter: yours(R::Permanent), then: Box::new(Effect::Noop) }),
+        Effect::AddPoison { who: player(PlayerRef::EachPlayer), amount: n(1) },
+    ]);
+    sorcery("Largepox", cost(&[b(), b(), b(), b()]), seq(steps))
+}
+
+/// Truth or Dare — {1}{U}{U} Sorcery. A target opponent plays with their hand revealed from here on, or mills all but ten cards.
+pub fn truth_or_dare() -> CardDefinition {
+    // Each half runs as the player who chose it.
+    let truth = Effect::CreateEmblem {
+        who: PlayerRef::You,
+        name: "Truth".into(),
+        triggered: vec![],
+        statics: vec![stat("You play with your hand revealed.", StaticEffect::ControllerPlaysWithHandRevealed)],
+    };
+    let most = Value::NonNeg(arc(Value::Diff(arc(Value::LibrarySizeOf(PlayerRef::You)), arc(n(10)))));
+    let dare = Effect::Mill { who: Selector::You, amount: most };
+    sorcery(
+        "Truth or Dare",
+        cost(&[generic(1), u(), u()]),
+        target_player(
+            R::OpponentPlayer,
+            Effect::PlayerChoosesOne {
+                who: PlayerRef::Target(0),
+                options: vec![VoteOption::new("Truth", truth), VoteOption::new("Dare", dare)],
+            },
+        ),
+    )
+}
+
+/// Norin and Feldon — {1}{R} 2/2. {2}{R}, {T}, as a sorcery: a hasty artifact token of a creature card in your graveyard, gone the
+/// moment anyone casts a spell or attacks.
+pub fn norin_and_feldon() -> CardDefinition {
+    let revive = Effect::CreateTokenCopyOf {
+        who: PlayerRef::You,
+        count: n(1),
+        source: tgt(R::Creature.from_your_graveyard()),
+        extra_creature_types: vec![],
+        extra_card_types: vec![CardType::Artifact],
+        override_pt: None,
+        override_colors: None,
+        enters_tapped: false,
+        non_legendary: false,
+        legendary: false,
+        extra_keywords: vec![Keyword::Haste],
+        no_mana_cost: false,
+        enters_with_counters: None,
+        remove_keywords: vec![],
+    };
+    let flee = |kind| on(kind, EventScope::AnyPlayer, Effect::Exile { what: Selector::This });
+    let skittish = Effect::StampTokenCopyExceptions {
+        artifact_subtypes: vec![],
+        activated: vec![],
+        triggered: vec![flee(EventKind::SpellCast), flee(EventKind::Attacks)],
+    };
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility { sorcery_speed: true, ..tap_act(cost(&[generic(2), r()]), seq(vec![revive, skittish])) }],
+        ..legend(creature("Norin and Feldon", cost(&[generic(1), r()]), vec![C::Human, C::Warrior, C::Artificer], 2, 2))
+    }
+}
+
+/// Rideable Mantis — {2}{W} 3/3, saddle 1. Attacks: flying if a blue creature saddled it this turn, trample if a red one, awake if
+/// a white one.
+pub fn rideable_mantis() -> CardDefinition {
+    let ridden = |c| {
+        Predicate::SelectorExists(Selector::MatchingAmong { inner: arc(Selector::CreaturesThatSaddledSource), filter: color(c) })
+    };
+    CardDefinition {
+        keywords: vec![Keyword::Saddle(1)],
+        triggered_abilities: vec![on_attack(seq(vec![
+            when(ridden(Color::Blue), grant_eot(Selector::This, Keyword::Flying)),
+            when(ridden(Color::Red), grant_eot(Selector::This, Keyword::Trample)),
+            when(ridden(Color::White), untap(Selector::This)),
+        ]))],
+        ..creature("Rideable Mantis", cost(&[generic(2), w()]), vec![C::Insect, C::Mount], 3, 3)
     }
 }
