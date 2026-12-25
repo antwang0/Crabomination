@@ -105,10 +105,13 @@ pub fn sync_game_over_modal(
     series: Option<Res<crate::series::Series>>,
     lesson: Res<crate::lesson::Lesson>,
     binds: Res<crate::keybinds::Keybinds>,
+    puzzle: Res<crate::systems::puzzles::PuzzleRun>,
     mut commands: Commands,
 ) {
-    // A replay that comes to the end is at one more moment to look at.
-    let game_over = view.0.as_ref().filter(|cv| !cv.read_only).and_then(|cv| cv.game_over);
+    // A replay that comes to the end is at one more moment to look at, and a
+    // puzzle has its verdict.
+    let seen = view.0.as_ref().filter(|cv| !cv.read_only && puzzle.active.is_none());
+    let game_over = seen.and_then(|cv| cv.game_over);
     let Some(winner) = game_over else {
         for e in &existing {
             commands.entity(e).despawn();

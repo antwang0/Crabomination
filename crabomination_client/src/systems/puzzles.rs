@@ -6,20 +6,28 @@
 //! Main menu → **Puzzles** lists them; picking one starts a local match
 //! from its position with you in seat 0. When its window closes (the turn
 //! horizon passes, or the game ends) the result banner says whether you
-//! solved it, and what the checks wanted where you didn't.
+//! solved it, and what the checks wanted where you didn't, with a way to the
+//! next one. The ones you solved are remembered ([`Solved`]) and ticked off in
+//! the list, which has them by what they are about.
 //!
 //! The checks are judged here from the match's own events — what was cast,
 //! at what, which creatures attacked and blocked, which abilities were
 //! activated — and the final board, so a rejected submission never counts.
 
+use std::collections::BTreeSet;
+
 use bevy::prelude::*;
 use crabomination::card::CardId;
 use crabomination::net::GameEventWire;
-use crabomination::server::blunder::{self, Check};
+use crabomination::server::blunder::{self, Area, Blunder, Check};
 
+use crate::colors::Tone;
+use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
 use crate::net_plugin::{CurrentView, LatestServerEvents};
+use crate::systems::modal_keys::StartHere;
 use crate::theme::{self, HoverTint, UiFonts};
 use crate::ui_button::{Button, Interaction};
+use crate::ui_kit::{self as ui, body, button, column, note, pick, text, Look, Pick};
 
 /// What the viewer did this puzzle, read off the events.
 #[derive(Default, Debug, Clone)]
@@ -91,8 +99,16 @@ pub struct PuzzleRun {
     pub active: Option<ActivePuzzle>,
 }
 
+impl PuzzleRun {
+    /// Whether the verdict is up: the match behind it doesn't matter any more.
+    pub fn is_judged(&self) -> bool {
+        self.active.as_ref().is_some_and(|p| p.result.is_some())
+    }
+}
+
 pub struct ActivePuzzle {
-    pub prompt: &'static str,
+    id: &'static str,
+    prompt: &'static str,
     checks: Vec<(Check, String)>,
     start_turn: u32,
     horizon: u32,
@@ -107,6 +123,7 @@ impl ActivePuzzle {
         let pos = (item.build)();
         let checks = pos.checks.iter().map(|c| (*c, c.describe(&pos.state))).collect();
         let run = ActivePuzzle {
+            id: item.id,
             prompt: item.prompt,
             checks,
             start_turn: pos.state.turn_number,
@@ -128,19 +145,93 @@ impl ActivePuzzle {
 }
 
 /// Fold events into the run, and judge it once its window closes.
-pub fn track_puzzle(events: Res<LatestServerEvents>, view: Res<CurrentView>, mut run: ResMut<PuzzleRun>) {
-    let Some(p) = run.active.as_mut() else { return };
-    let Some(cv) = &view.0 else { return };
-    if p.result.is_some() {
+pub fn track_puzzle(
+    events: Res<LatestServerEvents>,
+    view: Res<CurrentView>,
+    mut run: ResMut<PuzzleRun>,
+    mut solved: ResMut<Solved>,
+) {
+    if run.is_judged() {
         return;
     }
+    let Some(p) = run.active.as_mut() else { return };
+    let Some(cv) = &view.0 else { return };
     if !events.0.is_empty() {
         let mine = |id: CardId| cv.battlefield.iter().any(|c| c.id == id && c.controller == cv.your_seat);
         p.facts.fold(&events.0, cv.your_seat, mine);
     }
     if cv.game_over.is_some() || cv.turn > p.start_turn + p.horizon {
-        p.result = Some(p.missed(cv));
+        let missed = p.missed(cv);
+        if missed.is_empty() {
+            solved.add(p.id);
+        }
+        p.result = Some(missed);
     }
+}
+
+// ── The ones solved ──────────────────────────────────────────────────────────
+
+const SOLVED_STORAGE_KEY: &str = "puzzles_solved";
+
+/// The puzzles the player has solved, by [`Blunder::id`]: a line each under
+/// [`SOLVED_STORAGE_KEY`].
+#[derive(Resource)]
+pub struct Solved(BTreeSet<String>);
+
+impl Default for Solved {
+    fn default() -> Self {
+        let kept = crate::storage::load(SOLVED_STORAGE_KEY).unwrap_or_default();
+        Solved(kept.lines().map(str::to_string).collect())
+    }
+}
+
+impl Solved {
+    fn has(&self, item: &Blunder) -> bool {
+        self.0.contains(item.id)
+    }
+
+    fn add(&mut self, id: &str) {
+        if self.0.insert(id.to_string()) {
+            let lines: Vec<&str> = self.0.iter().map(String::as_str).collect();
+            crate::storage::save(SOLVED_STORAGE_KEY, &lines.join("\n"));
+        }
+    }
+
+    /// How many of `items` there are.
+    fn among<'a>(&self, items: impl IntoIterator<Item = &'a Blunder>) -> usize {
+        items.into_iter().filter(|item| self.has(item)).count()
+    }
+
+    /// Where in `items` the next one to solve is, after the one at `from` or
+    /// from the start; round again to the ones passed over. None when there
+    /// is no other.
+    fn next(&self, items: &[Blunder], from: Option<usize>) -> Option<usize> {
+        let first = from.map_or(0, |i| i + 1);
+        (first..items.len()).chain(0..first).find(|&i| Some(i) != from && !self.has(&items[i]))
+    }
+}
+
+/// What the puzzles are about, as the list has them.
+const KINDS: [(&str, &[Area]); 7] = [
+    ("Attacking", &[Area::Attack, Area::HoldBack]),
+    ("Blocking", &[Area::Block]),
+    ("Removal", &[Area::Removal]),
+    ("Timing", &[Area::Instant]),
+    ("Going for the win", &[Area::Lethal]),
+    ("Lands and mana", &[Area::Mana, Area::Colours, Area::Fixing]),
+    ("Targets and libraries", &[Area::Polarity, Area::Library, Area::Surveil]),
+];
+
+/// The puzzles in the list's order, which is how they are numbered.
+pub fn puzzles() -> Vec<Blunder> {
+    let mut items = blunder::items();
+    items.sort_by_key(|item| kind(item));
+    items
+}
+
+/// Which of the [`KINDS`] a puzzle is.
+fn kind(item: &Blunder) -> usize {
+    KINDS.iter().position(|(_, areas)| areas.contains(&item.area)).unwrap_or(KINDS.len() - 1)
 }
 
 /// A benchmark prompt as a puzzle's question and its answer: the items are
@@ -153,72 +244,158 @@ pub fn split_prompt(prompt: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// `prompt`'s question as a sentence begins.
+fn question(prompt: &str) -> String {
+    let asked = split_prompt(prompt).0;
+    let mut letters = asked.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// The question, or [`PuzzleVerdict`].
 #[derive(Component)]
 pub struct PuzzleBanner;
 
+/// The verdict, with where to go from it. It has the keys, as a menu beside a
+/// card has (`modal_keys::MenuRoots`): the board is there to look at, and a
+/// Space meant for the last pass doesn't go on to the next puzzle.
 #[derive(Component)]
-pub struct PuzzleBannerText;
+pub struct PuzzleVerdict;
+
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum VerdictButton {
+    /// The next one to solve: its place in [`puzzles`].
+    Next(usize),
+    Again,
+    List,
+}
 
 /// The banner: the puzzle's question while it runs, the verdict after.
 pub fn sync_puzzle_banner(
     mut commands: Commands,
     run: Res<PuzzleRun>,
+    solved: Res<Solved>,
     ui_fonts: Res<UiFonts>,
-    banner: Query<Entity, With<PuzzleBanner>>,
-    mut text: Query<(&mut Text, &mut TextColor), With<PuzzleBannerText>>,
+    banner: Query<(Entity, Has<PuzzleVerdict>), With<PuzzleBanner>>,
 ) {
+    let judged = run.is_judged();
     let Some(p) = run.active.as_ref() else {
-        for e in &banner {
+        for (e, _) in &banner {
             commands.entity(e).despawn();
         }
         return;
     };
-    let (question, answer) = split_prompt(p.prompt);
-    let (line, colour) = match &p.result {
-        None => (format!("Puzzle: {question}. Find the right play."), theme::ACCENT_GOLD),
-        Some(missed) if missed.is_empty() => match answer {
-            Some(a) => (format!("Solved: {a}."), theme::text_good()),
-            None => ("Solved.".to_string(), theme::text_good()),
-        },
-        Some(missed) => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::text_danger()),
-    };
-    if let Ok((mut t, mut c)) = text.single_mut() {
-        if t.0 != line {
-            t.0 = line;
-            c.0 = colour;
-        }
+    if banner.iter().any(|(_, verdict)| verdict == judged) {
         return;
     }
-    commands
-        .spawn((
+    for (e, _) in &banner {
+        commands.entity(e).despawn();
+    }
+    let f = &*ui_fonts;
+    let place = (
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: Val::Px(200.0),
+            left: Val::Px(0.0),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        PuzzleBanner,
+        crate::systems::game_ui::InGameRoot,
+        Pickable::IGNORE,
+        GlobalZIndex(theme::layer::BANNER),
+    );
+    let mut banner = commands.spawn(place);
+    if judged {
+        banner.insert(PuzzleVerdict);
+    }
+    banner.with_children(|row| {
+        let panel = (
             Node {
-                position_type: PositionType::Absolute,
-                bottom: Val::Px(200.0),
-                left: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                ..default()
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(if judged { 14.0 } else { 8.0 })),
+                max_width: Val::Px(760.0),
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+                ..column(10.0)
             },
-            PuzzleBanner,
-            crate::systems::game_ui::InGameRoot,
-            Pickable::IGNORE,
-            GlobalZIndex(theme::layer::BANNER),
-        ))
-        .with_children(|row| {
-            row.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
-                    max_width: Val::Px(760.0),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
-                    ..default()
+            BackgroundColor(if judged { theme::panel_bg() } else { theme::hud_bg() }),
+        );
+        row.spawn(panel).with_children(|b| {
+            let items = puzzles();
+            let here = items.iter().position(|item| item.id == p.id);
+            let Some(missed) = &p.result else {
+                b.spawn(text(f, format!("Puzzle: {}. Find the right play.", question(p.prompt)), 15.0, theme::ACCENT_GOLD));
+                return;
+            };
+            let right = missed.is_empty();
+            let answer = split_prompt(p.prompt).1;
+            let (line, color) = match (right, answer) {
+                (true, Some(a)) => (format!("Solved: {a}."), theme::text_good()),
+                (true, None) => ("Solved.".to_string(), theme::text_good()),
+                _ => (format!("Not quite: the right play was to {}.", missed.join(", ")), theme::text_danger()),
+            };
+            b.spawn((text(f, line, 17.0, color), TextLayout::justify(Justify::Center)));
+            let next = solved.next(&items, here);
+            let count = solved.among(&items);
+            b.spawn(note(
+                f,
+                match (right, next) {
+                    (true, None) => format!("That was the last one. You have solved all {}.", items.len()),
+                    _ => format!("{count} of {} solved", items.len()),
                 },
-                BackgroundColor(theme::hud_bg()),
-                Pickable::IGNORE,
-            ))
-            .with_children(|b| {
-                b.spawn((Text::new(line), ui_fonts.tf(15.0), TextColor(colour), PuzzleBannerText, Pickable::IGNORE));
+            ));
+            b.spawn(ui::row(8.0)).with_children(|r| {
+                // One missed is there to be tried again first.
+                let again = |r: &mut ChildSpawnerCommands| {
+                    let mut b = button(r, f, "Try Again", if right { Look::Plain } else { Look::Primary }, VerdictButton::Again);
+                    if !right {
+                        b.insert(StartHere);
+                    }
+                };
+                if !right {
+                    again(r);
+                }
+                if let Some(next) = next {
+                    let mut b = button(r, f, "Next Puzzle", if right { Look::Primary } else { Look::Plain }, VerdictButton::Next(next));
+                    if right {
+                        b.insert(StartHere);
+                    }
+                }
+                if right {
+                    again(r);
+                }
+                button(r, f, "All Puzzles", Look::Plain, VerdictButton::List);
             });
         });
+    });
+}
+
+/// From the verdict to a puzzle, or back to the list of them.
+pub fn press_verdict(
+    buttons: Query<(&Interaction, &VerdictButton), Changed<Interaction>>,
+    start: Option<Res<crate::menu::MatchStart>>,
+    mut commands: Commands,
+    mut open: ResMut<PuzzlesOpen>,
+    mut pending: ResMut<PendingNetMode>,
+    mut next_state: ResMut<NextState<AppState>>,
+) {
+    let Some((_, pressed)) = buttons.iter().find(|(i, _)| **i == Interaction::Pressed) else { return };
+    match pressed {
+        VerdictButton::Next(index) => {
+            pending.0 = Some((NetMode::Puzzle { index: *index }, MatchFormat::default()));
+            next_state.set(AppState::InGame);
+        }
+        VerdictButton::Again => {
+            if let Some(start) = start {
+                start.again(&mut commands, &mut pending, &mut next_state);
+            }
+        }
+        VerdictButton::List => {
+            open.0 = true;
+            pending.0 = None;
+            next_state.set(AppState::Menu);
+        }
+    }
 }
 
 // ── The menu's list ──────────────────────────────────────────────────────────
@@ -226,15 +403,24 @@ pub fn sync_puzzle_banner(
 #[derive(Resource, Default)]
 pub struct PuzzlesOpen(pub bool);
 
+/// Which of the [`KINDS`] the list shows; none picked yet, the one the next
+/// puzzle to solve is of.
+#[derive(Resource, Default)]
+pub struct ShownKind(Option<usize>);
+
 #[derive(Component)]
 pub struct OpenPuzzlesButton;
 
 #[derive(Component)]
 pub struct PuzzlesPanelRoot;
 
-/// A puzzle's row: its index in `blunder::items()`.
+/// A button that starts the puzzle at this place in [`puzzles`].
 #[derive(Component)]
 pub struct PuzzleRow(pub usize);
+
+/// A button for one of the [`KINDS`].
+#[derive(Component)]
+pub struct KindRow(usize);
 
 #[derive(Component)]
 pub struct PuzzlesCloseButton;
@@ -243,35 +429,44 @@ pub struct PuzzlesCloseButton;
 #[derive(Resource, Default)]
 pub struct PickedPuzzle(pub Option<usize>);
 
+#[allow(clippy::too_many_arguments)]
 pub fn handle_puzzles_panel(
     keyboard: Res<ButtonInput<KeyCode>>,
     mut open: ResMut<PuzzlesOpen>,
+    mut shown: ResMut<ShownKind>,
     mut picked: ResMut<PickedPuzzle>,
     buttons: Query<&Interaction, (Changed<Interaction>, With<OpenPuzzlesButton>)>,
     closes: Query<&Interaction, (Changed<Interaction>, With<PuzzlesCloseButton>)>,
+    kinds: Query<(&Interaction, &KindRow), Changed<Interaction>>,
     rows: Query<(&Interaction, &PuzzleRow), Changed<Interaction>>,
 ) {
     if buttons.iter().any(|i| *i == Interaction::Pressed) {
         open.0 = !open.0;
+        shown.0 = None;
     }
     if open.0 && (keyboard.just_pressed(KeyCode::Escape) || closes.iter().any(|i| *i == Interaction::Pressed)) {
         open.0 = false;
     }
-    for (i, row) in &rows {
-        if *i == Interaction::Pressed {
-            picked.0 = Some(row.0);
-            open.0 = false;
-        }
+    if let Some((_, kind)) = kinds.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        shown.0 = Some(kind.0);
+    }
+    if let Some((_, row)) = rows.iter().find(|(i, _)| **i == Interaction::Pressed) {
+        picked.0 = Some(row.0);
+        open.0 = false;
     }
 }
 
 pub fn sync_puzzles_panel(
     mut commands: Commands,
     open: Res<PuzzlesOpen>,
+    shown: Res<ShownKind>,
+    solved: Res<Solved>,
     ui_fonts: Res<UiFonts>,
     existing: Query<Entity, With<PuzzlesPanelRoot>>,
 ) {
-    if !open.is_changed() {
+    // The list is there still, to come back to from a puzzle.
+    let missing = open.0 && existing.is_empty();
+    if !open.is_changed() && !shown.is_changed() && !missing {
         return;
     }
     for e in &existing {
@@ -280,7 +475,13 @@ pub fn sync_puzzles_panel(
     if !open.0 {
         return;
     }
-    let tf = |s: f32| ui_fonts.tf(s);
+    let f = &*ui_fonts;
+    let items = puzzles();
+    let next = solved.next(&items, None);
+    let shown = shown.0.or(next.map(|i| kind(&items[i]))).unwrap_or(0);
+    let of = |k: usize| items.iter().filter(move |item| kind(item) == k);
+    let count = solved.among(&items);
+
     commands
         .spawn((
             Node {
@@ -296,64 +497,108 @@ pub fn sync_puzzles_panel(
             GlobalZIndex(theme::layer::TOP_PROMPT),
         ))
         .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(20.0)),
-                    row_gap: Val::Px(8.0),
-                    width: Val::Px(720.0),
-                    max_height: Val::Percent(90.0),
-                    border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+            let panel = Node {
+                padding: UiRect::all(Val::Px(20.0)),
+                width: Val::Px(940.0),
+                height: Val::Percent(86.0),
+                border_radius: BorderRadius::all(theme::RADIUS_PANEL),
+                ..column(12.0)
+            };
+            root.spawn((panel, BackgroundColor(theme::panel_bg()))).with_children(|outer| {
+                let top = Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..ui::row(16.0) };
+                outer.spawn(top).with_children(|r| {
+                    r.spawn(Node { flex_shrink: 1.0, ..column(4.0) }).with_children(|c| {
+                        c.spawn(ui::heading(f, "Puzzles", 20.0));
+                        c.spawn(note(f, "Boards where the bots once went wrong. Find the right play for this turn."));
+                    });
+                    if let Some(next) = next {
+                        let label = if count == 0 { "Start" } else { "Next Puzzle" };
+                        button(r, f, label, Look::Primary, PuzzleRow(next));
+                    }
+                });
+                outer.spawn(Node { flex_shrink: 0.0, ..column(6.0) }).with_children(|c| {
+                    let says = match next {
+                        None => format!("You have solved all {}.", items.len()),
+                        Some(_) => format!("{count} of {} solved", items.len()),
+                    };
+                    c.spawn(body(f, says));
+                    bar(c, count as f32 / items.len() as f32);
+                });
+                let lists = Node {
+                    column_gap: Val::Px(16.0),
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_height: Val::ZERO,
                     ..default()
-                },
-                BackgroundColor(theme::panel_bg()),
-            ))
-            .with_children(|outer| {
-                outer.spawn((Text::new("Puzzles"), ui_fonts.title(20.0), TextColor(theme::ACCENT_GOLD), Node { align_self: AlignSelf::Center, ..default() }));
-                outer.spawn((
-                    Text::new("Boards where the bots once went wrong. Find the right play; the banner judges it when the turn window closes."),
-                    tf(12.0),
-                    TextColor(theme::text_secondary()),
-                ));
-                outer
-                    .spawn((
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(4.0),
-                            overflow: Overflow::scroll_y(),
-                            min_height: Val::Px(0.0),
-                            flex_shrink: 1.0,
-                            ..default()
-                        },
-                        bevy::ui_widgets::ScrollArea,
-                    ))
-                    .with_children(|list| {
-                        for (i, item) in blunder::items().iter().enumerate() {
-                            list.spawn((
-                                Button,
-                                Node { padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)), border_radius: BorderRadius::all(theme::RADIUS_BUTTON), ..default() },
-                                BackgroundColor(theme::BUTTON_NEUTRAL_BG),
-                                HoverTint::new(theme::BUTTON_NEUTRAL_BG),
-                                PuzzleRow(i),
-                            ))
-                            .with_children(|b| {
-                                let question = split_prompt(item.prompt).0;
-                                b.spawn((Text::new(format!("{}. {question}", i + 1)), tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                            });
+                };
+                outer.spawn(lists).with_children(|lists| {
+                    lists.spawn(Node { width: Val::Px(210.0), flex_shrink: 0.0, ..column(6.0) }).with_children(|c| {
+                        for (k, (name, _)) in KINDS.iter().enumerate() {
+                            let (done, all) = (solved.among(of(k)), of(k).count());
+                            let about = if done == all { format!("All {all} ✓") } else { format!("{done} of {all}") };
+                            pick(c, f, name, Some(&about), KindRow(k)).insert(Pick(k == shown));
                         }
                     });
-                outer
-                    .spawn((
-                        Button,
-                        Node { padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)), align_self: AlignSelf::Center, border_radius: BorderRadius::all(theme::RADIUS_BUTTON), ..default() },
-                        BackgroundColor(theme::BUTTON_PRIMARY_BG),
-                        HoverTint::new(theme::BUTTON_PRIMARY_BG),
-                        PuzzlesCloseButton,
-                    ))
-                    .with_children(|b| {
-                        b.spawn((Text::new("Close (Esc)"), tf(14.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+                    let list = Node {
+                        flex_grow: 1.0,
+                        flex_basis: Val::Px(0.0),
+                        overflow: Overflow::scroll_y(),
+                        ..column(4.0)
+                    };
+                    lists.spawn((list, bevy::ui_widgets::ScrollArea)).with_children(|list| {
+                        for (i, item) in items.iter().enumerate().filter(|(_, item)| kind(item) == shown) {
+                            puzzle_row(list, f, i, item, solved.has(item));
+                        }
                     });
+                });
+                outer.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..default() }).with_children(|r| {
+                    button(r, f, "Close (Esc)", Look::Plain, PuzzlesCloseButton);
+                });
             });
+        });
+}
+
+/// How much of the whole is done.
+fn bar(parent: &mut ChildSpawnerCommands, done: f32) {
+    let node = |width| Node { width, height: Val::Px(6.0), border_radius: BorderRadius::all(Val::Px(3.0)), ..default() };
+    parent.spawn((node(Val::Percent(100.0)), BackgroundColor(theme::FIELD_BG))).with_children(|b| {
+        b.spawn((node(Val::Percent(100.0 * done)), BackgroundColor(theme::ACCENT_GOLD)));
+    });
+}
+
+fn puzzle_row(list: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, item: &Blunder, solved: bool) {
+    let row = Node {
+        padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+        flex_shrink: 0.0,
+        ..ui::row(10.0)
+    };
+    list.spawn((Button, row, BackgroundColor(theme::BUTTON_NEUTRAL_BG), HoverTint::new(theme::BUTTON_NEUTRAL_BG), PuzzleRow(i)))
+        .with_children(|b| {
+            let mark = Node {
+                width: Val::Px(20.0),
+                height: Val::Px(20.0),
+                flex_shrink: 0.0,
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(10.0)),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            };
+            let (fill, edge) = if solved {
+                (Tone::AccentGood.color(), Tone::AccentGood.color())
+            } else {
+                (Color::NONE, theme::text_muted())
+            };
+            b.spawn((mark, BackgroundColor(fill), BorderColor::all(edge), Pickable::IGNORE)).with_children(|m| {
+                if solved {
+                    m.spawn(text(f, "✓", 13.0, theme::TEXT_PRIMARY));
+                }
+            });
+            let number = Node { width: Val::Px(28.0), flex_shrink: 0.0, ..default() };
+            b.spawn((text(f, format!("{}", i + 1), 13.0, theme::text_secondary()), number));
+            let color = if solved { theme::text_secondary() } else { theme::TEXT_PRIMARY };
+            b.spawn((text(f, question(item.prompt), 14.0, color), Node { flex_shrink: 1.0, ..default() }));
         });
 }
 
@@ -393,6 +638,93 @@ mod tests {
     fn a_question_hides_its_answer() {
         assert_eq!(split_prompt("4/4 vs untapped Typhoid Rats — don't attack"), ("4/4 vs untapped Typhoid Rats", Some("don't attack")));
         assert_eq!(split_prompt("two lands, a land and a three-drop in hand"), ("two lands, a land and a three-drop in hand", None));
+        assert_eq!(question("at 4, a 5/5 attacks — Fog it"), "At 4, a 5/5 attacks");
+        assert_eq!(question("two 2/2s"), "Two 2/2s");
+    }
+
+    /// Solved ones are kept from one run of the program to the next, and
+    /// passed over by Next Puzzle, which goes round to any skipped before.
+    #[test]
+    fn solved_puzzles_are_remembered() {
+        let items = puzzles();
+        let mut solved = Solved::default();
+        assert_eq!((solved.among(&items), solved.next(&items, None)), (0, Some(0)));
+        solved.add(items[0].id);
+        solved.add(items[2].id);
+        assert_eq!(solved.next(&items, Some(0)), Some(1));
+        assert_eq!(solved.next(&items, Some(1)), Some(3), "the third is solved");
+        assert_eq!(solved.next(&items, Some(items.len() - 1)), Some(1), "round to the one skipped");
+
+        let mut solved = Solved::default();
+        assert_eq!(solved.among(&items), 2, "after a restart");
+        for item in &items[..items.len() - 1] {
+            solved.add(item.id);
+        }
+        assert_eq!(solved.next(&items, None), Some(items.len() - 1));
+        assert_eq!(solved.next(&items, Some(items.len() - 1)), None, "it is the only one left");
+        solved.add(items[items.len() - 1].id);
+        assert_eq!((solved.among(&items), solved.next(&items, None)), (items.len(), None));
+    }
+
+    /// Each is of one of the kinds, and every kind has some.
+    #[test]
+    fn every_puzzle_is_listed_under_what_it_is_about() {
+        let items = puzzles();
+        assert_eq!(items.len(), blunder::items().len());
+        for item in &items {
+            assert_eq!(KINDS.iter().filter(|(_, areas)| areas.contains(&item.area)).count(), 1, "{}", item.id);
+        }
+        for (k, (name, _)) in KINDS.iter().enumerate() {
+            assert!(items.iter().any(|item| kind(item) == k), "{name}");
+        }
+    }
+
+    /// Solving one is written down, says so, and offers another; missing one
+    /// offers it again. Neither moves on by itself.
+    #[test]
+    fn the_verdict_offers_the_next_one() {
+        let items = puzzles();
+        let holding_back = |item: &Blunder| {
+            ActivePuzzle::new(item).0.checks.iter().all(|(c, _)| matches!(c, Check::NeverAttacks(_)))
+        };
+        let at = items.iter().position(holding_back).expect("a puzzle that is solved by not attacking");
+        for gave_up in [true, false] {
+            let mut app = App::new();
+            // On this thread, whose storage is the test's.
+            app.edit_schedule(Update, |s| {
+                s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
+            });
+            app.insert_resource(UiFonts::default())
+                .init_resource::<LatestServerEvents>()
+                .init_resource::<Solved>()
+                .add_systems(Update, (track_puzzle, sync_puzzle_banner).chain());
+            let (run, mut state) = ActivePuzzle::new(&items[at]);
+            let turns = run.horizon + 1;
+            let see = |app: &mut App, state: &crabomination::game::GameState| {
+                app.insert_resource(CurrentView(Some(crabomination::server::view::project(state, 0))));
+                app.update();
+            };
+            app.insert_resource(PuzzleRun { active: Some(run) });
+            see(&mut app, &state);
+            assert_eq!(app.world_mut().query::<&PuzzleVerdict>().iter(app.world()).count(), 0);
+            if gave_up {
+                state.concede(0);
+            }
+            state.turn_number += turns;
+            see(&mut app, &state);
+            app.update();
+            assert_eq!(app.world_mut().query::<&PuzzleBanner>().iter(app.world()).count(), 1);
+            let mut buttons = app.world_mut().query::<(&VerdictButton, Has<StartHere>)>();
+            let buttons: Vec<_> = buttons.iter(app.world()).map(|(b, first)| (*b, first)).collect();
+            let next = VerdictButton::Next(at + 1);
+            let expected = if gave_up {
+                [(VerdictButton::Again, true), (next, false), (VerdictButton::List, false)]
+            } else {
+                [(next, true), (VerdictButton::Again, false), (VerdictButton::List, false)]
+            };
+            assert_eq!(buttons, expected);
+            assert_eq!(Solved::default().has(&items[at]), !gave_up);
+        }
     }
 
     /// The events decide a cast and its target; a rejected submission never

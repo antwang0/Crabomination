@@ -917,7 +917,7 @@ pub fn start_net_session_from_menu(world: &mut World) {
         NetMode::SpectateBots => spawn_spectate_bots(world, format),
         NetMode::LayoutFixture { seats } => spawn_layout_fixture(world, seats),
         NetMode::Puzzle { index } => {
-            let items = crabomination::server::blunder::items();
+            let items = crate::systems::puzzles::puzzles();
             let Some(item) = items.get(index) else { return spawn_inprocess_bot(world, format) };
             let (run, mut state) = crate::systems::puzzles::ActivePuzzle::new(item);
             // The benchmark builds its positions with the engine's "P0" /

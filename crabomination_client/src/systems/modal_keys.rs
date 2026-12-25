@@ -75,7 +75,14 @@ pub type ModalRoots = Or<(
 /// it does nothing here: it neither passes with a menu open (the menu has the
 /// keys, `Pickers::menu_has_keys`) nor uses the ability the ring is on. Enter
 /// does that.
-pub type MenuRoots = Or<(With<crate::systems::game_ui::AbilityMenu>, With<crate::systems::game_ui::hand_menu::HandMenu>)>;
+///
+/// A puzzle's verdict is one too: a Space on its way to pass priority doesn't
+/// go on to the next puzzle.
+pub type MenuRoots = Or<(
+    With<crate::systems::game_ui::AbilityMenu>,
+    With<crate::systems::game_ui::hand_menu::HandMenu>,
+    With<crate::systems::puzzles::PuzzleVerdict>,
+)>;
 
 /// Whether a keyboard-walkable modal is up — `kb_cursor` yields then.
 pub fn modal_open(roots: &Query<(), ModalRoots>) -> bool {
