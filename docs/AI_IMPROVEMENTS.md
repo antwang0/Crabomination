@@ -231,18 +231,28 @@ blocks declined (91 of 11,946), Jace left unused, landcycling a card that is out
 
 ## From reading 24 more games by hand (2026-12-25)
 
-All 24 were played by the app's pilot of 2026-12-24 on both seats, with the search's estimates, and read turn by turn. Each habit that
-looked wrong was counted in the 600 games of 2026-12-22 as well and **played out** from the position (100-120 games a move, the scored
-bot with `-pf` in both seats). Plus means the alternative wins more, in points.
+All 24 were played by the app's pilot of 2026-12-24 on both seats, with the search's estimates, and read turn by turn (three long ones
+without their last turns). Each habit that looked wrong was counted in the 600 games of 2026-12-22 as well and **played out** from the
+position (100-120 games a move, the scored bot with `-pf` in both seats). Plus means the alternative wins more, in points. A tenth to a
+third of the old positions no longer replay under today's rules and are left out.
 
-| Habit | The alternative, played out | How often | Verdict |
-|---|---|---|---|
-| Spends good removal (Extended Absence, Infinite Coursework, Your Fate Ends Here ...) on a creature of 3/3 or less with nothing better there | passing: **-3.5 +- 2.1** (144) | 161 casts in 600 games | The cast was right. It was the strongest impression from reading, and it is wrong |
-| The same spells on a real threat, for scale | passing: -4.4 +- 4.3 (76) | | |
-| Tam's Resistance without its free +1/+1 counter, an own creature there | not priced | 7 of 217 casts | Too rare |
-| No play for the colours of its lands | - | 8 of 1,242 seats had three such turns, and lost | Too rare; a land split can't save much |
+**No large leak.** Only one habit costs anything, and today's bot has half given it up.
+
+| # | Habit | The alternative, played out | How often | Verdict |
+|---|---|---|---|---|
+| 54 | Ends its turn with a castable creature in hand (not Blessed Ghoul, no flash) | casting it: **+4.0 +- 2.5** where the game is open (88), +0.1 +- 0.4 where it is decided (154) | 457 of 12,742 turns; a third of them in open games; 7 open ones in the 24 new games | **Small.** Asked again at the 88, today's bot plays something at 43; at the 45 where it still passes, casting reads +2.2 +- 3.4. The passes seen were near ties (0.51 to 0.50, 0.97 to 0.96), so the cheap try is: within 0.02, the second main phase casts the creature. Worth about half a point a game |
+| - | Spends good removal (Extended Absence, Infinite Coursework, Your Fate Ends Here ...) on a creature of 3/3 or less with nothing better there | passing: **-3.5 +- 2.1** (144); another spell first: -3.7 +- 6.0 (23) | 161 casts in 600 games | The cast was right. It was the strongest impression from reading, and it is wrong |
+| - | The same spells on a real threat, for scale | passing: -4.4 +- 4.3 (76) | | |
+| - | Removal on a Jace token | passing: +1.0 +- 4.4 (21) | 0.04 a game | Even. The one that looked worst (-10) was one case |
+| - | One creature attacks alone into a blocker that kills it for nothing (not Blessed Ghoul) | staying home: -1.5 +- 3.2 (48); with no trick possible +1.6 +- 4.8 (14) | 114 in 624 games | Even |
+| - | No Admittance at the opponent's face | passing: +4.4 +- 6.1 (14) | 14 in 624 games | Unclear and rare: two cases make up the sum |
+| - | Tam's Resistance without its free +1/+1 counter, an own creature there | not priced | 7 of 217 casts | Too rare |
+| - | No play for the colours of its lands | - | 8 of 1,242 seats had three such turns, and lost | Too rare; a land split can't save much |
 
 **Seen again:** the two seats' own estimates add up to 1.14 on neighbouring turns (258 pairs), so each reads some 7 points high, the
 number in row 35. Holds in positions that are lost either way (a removal spell kept while facing lethal damage: 0 of 100 for every move)
 look careless and cost nothing.
 
+**What it says about where to look.** Two readings (44 games, 14 habits priced) found one rare habit worth fixing (row 52) and one small
+one (54), and x80 found no kind of decision that leaks. More hand-written rules won't add much. A better check of the search's own pick
+does: `-vf16-vp` (x76) reads 56.6 in FRA and 58.5 in SOS against the client's pilot, with its last cells still to play.
