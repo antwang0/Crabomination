@@ -6302,9 +6302,7 @@ mod recent {
     /// only a spell (Mind Stone's draw is countered: no card).
     #[test]
     fn overcharged_amalgam_counters_an_ability() {
-        use crabomination::game::types::{StackItem, Target};
         let mut g = two_player_game();
-        let oa = g.add_card_to_battlefield(0, catalog::overcharged_amalgam());
         let stone = g.add_card_to_battlefield(1, catalog::mind_stone());
         g.players[1].mana_pool.add_colorless(1);
         g.add_card_to_library(1, catalog::island());
@@ -6313,16 +6311,17 @@ mod recent {
             card_id: stone, ability_index: 1, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
         })
         .expect("activate the draw/sac ability");
-        let Some(StackItem::Trigger { source, ability_id, .. }) = g.stack.last() else { panic!("an ability") };
-        assert_eq!(*source, stone);
-        let draw = Target::Permanent(crabomination::card::CardId(*ability_id));
-        let exploit = catalog::overcharged_amalgam().triggered_abilities[0].effect.clone();
+        let oa = g.add_card_to_hand(0, catalog::overcharged_amalgam());
+        g.players[0].mana_pool.add(Color::Blue, 2);
+        g.players[0].mana_pool.add_colorless(2);
+        g.priority.player_with_priority = 0;
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
             crabomination::decision::DecisionAnswer::Bool(true),
-            crabomination::decision::DecisionAnswer::Target(draw),
         ]));
-        let ctx = crabomination::game::effects::EffectContext::for_trigger(oa, 0, None, 0);
-        g.resolve_effect(&exploit, &ctx).unwrap();
+        g.perform_action(GameAction::CastSpell {
+            card_id: oa, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("flash it in");
         drain_stack(&mut g);
         assert!(g.players[1].hand.is_empty(), "the ability was countered");
     }

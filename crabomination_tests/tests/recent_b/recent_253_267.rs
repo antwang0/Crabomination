@@ -48,8 +48,11 @@ mod recent253 {
         // The keyword-grant ability carries a "sacrifice an artifact" cost.
         let ability = &catalog::ezrim_agency_chief().activated_abilities[0];
         assert!(ability.sac_other_filter.is_some(), "sacrifice-an-artifact cost present");
-        // Resolve the modal grant, choosing lifelink (mode 1).
-        let ctx = EffectContext::for_trigger(ezrim, 0, None, 1);
+        // Resolve the grant, choosing lifelink (option 1).
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Amount(1),
+        ]));
+        let ctx = EffectContext::for_trigger(ezrim, 0, None, 0);
         g.resolve_effect(&ability.effect, &ctx).unwrap();
         drain_stack(&mut g);
         assert!(

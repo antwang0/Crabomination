@@ -1246,13 +1246,14 @@ fn urzas_avenger_buys_flying_by_shrinking() {
     let mut g = main_phase();
     let av = g.add_card_to_battlefield(0, catalog::urzas_avenger());
     mana(&mut g, 0);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     g.perform_action(GameAction::ActivateAbility {
         card_id: av,
         ability_index: 0,
         target: None,
         additional_targets: vec![],
         x_value: None,
-        mode: Some(1),
+        mode: None,
     })
     .expect("activate");
     drain_stack(&mut g);

@@ -1629,6 +1629,11 @@ impl GameState {
                         is_legal_gy,
                     );
                 }
+                // A spell or ability on the stack (a reflexive "counter target
+                // spell" — Silumgar Sorcerer): the single-slot picker's walk.
+                if found.is_none() && slot == 0 && (req.mentions_stack_spell() || req.mentions_stack_ability()) {
+                    found = self.auto_target_for_effect_avoiding(eff, controller, source);
+                }
                 found
             };
             match pick {

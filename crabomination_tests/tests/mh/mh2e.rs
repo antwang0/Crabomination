@@ -7,10 +7,6 @@ use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
-fn resolve_spell(g: &mut GameState, def: crabomination::card::CardDefinition, targets: Vec<Target>) {
-    resolve_spell_mode(g, def, targets, 0);
-}
-
 fn resolve_spell_mode(
     g: &mut GameState,
     def: crabomination::card::CardDefinition,

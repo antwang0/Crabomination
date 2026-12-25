@@ -172,11 +172,12 @@ fn owen_grady_puts_keyword_counters_on_dinosaurs() {
     let mut g = pod(2);
     let owen = ready(&mut g, 0, catalog::owen_grady_raptor_trainer());
     let dino = ready(&mut g, 0, catalog::tranquil_frillback());
-    activate(&mut g, owen, 0, Some(Target::Permanent(dino)), Some(1)).expect("trample");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    activate(&mut g, owen, 0, Some(Target::Permanent(dino)), None).expect("trample");
     assert!(has(&g, dino, Keyword::Trample));
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let owen2 = ready(&mut g, 0, catalog::owen_grady_raptor_trainer());
-    assert!(activate(&mut g, owen2, 0, Some(Target::Permanent(bear)), Some(0)).is_err(), "Dinosaurs only");
+    assert!(activate(&mut g, owen2, 0, Some(Target::Permanent(bear)), None).is_err(), "Dinosaurs only");
 }
 
 /// CR 614.12 / 122.1b — Blue, Loyal Raptor: each other Dinosaur enters with
@@ -188,7 +189,8 @@ fn blue_loyal_raptor_hands_its_counter_kinds_to_dinosaurs() {
     let mut g = pod(2);
     let owen = ready(&mut g, 0, catalog::owen_grady_raptor_trainer());
     let blue = ready(&mut g, 0, catalog::blue_loyal_raptor());
-    activate(&mut g, owen, 0, Some(Target::Permanent(blue)), Some(1)).expect("trample");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    activate(&mut g, owen, 0, Some(Target::Permanent(blue)), None).expect("trample");
     g.battlefield_find_mut(blue).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
     let dino = g.add_card_to_hand(0, catalog::tranquil_frillback());
     cast(&mut g, dino, &[]).expect("cast");
