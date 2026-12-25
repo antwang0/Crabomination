@@ -3,8 +3,9 @@
 
 use super::cr_subrules_a::*;
 use super::cr_subrules_u::*;
-use crabomination::card::{CardType, Keyword};
+use crabomination::card::{CardType, Keyword, SelectionRequirement, Zone};
 use crabomination::catalog;
+use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crabomination::game::*;
 
 fn tokens(g: &GameState, p: usize) -> Vec<CardId> {
@@ -53,7 +54,7 @@ fn cr_701_24e_shuffling_an_empty_library_triggers() {
     let trickster = g.add_card_to_battlefield(0, catalog::cosis_trickster());
     let fetch = g.add_card_to_battlefield(1, catalog::evolving_wilds());
     g.players[1].library.clear();
-    script(&mut g, vec![DecisionAnswer::Bool(true); 2]);
+    script(&mut g, vec![DecisionAnswer::Search(None), DecisionAnswer::Bool(true)]);
     assert!(go(&mut g, 1, ability(fetch, 0, None)));
     assert_eq!(pt(&g, trickster), (2, 2));
 }
@@ -194,7 +195,13 @@ fn cr_614_12b_two_shock_lands_at_three_life() {
     g.players[0].life = 3;
     let lands = [catalog::steam_vents(), catalog::blood_crypt()].map(|d| g.add_card_to_graveyard(0, d));
     script(&mut g, vec![DecisionAnswer::Mode(0); 2]);
-    play(&mut g, 0, catalog::splendid_reclamation(), None);
+    let all = Effect::Move {
+        what: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: SelectionRequirement::Land },
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+    };
+    let mut rite = catalog::divination();
+    rite.effect = all;
+    play(&mut g, 0, rite, None);
     let untapped = lands.iter().filter(|&&l| !g.battlefield_find(l).unwrap().tapped).count();
     assert_eq!((g.players[0].life, untapped), (1, 1));
 }
