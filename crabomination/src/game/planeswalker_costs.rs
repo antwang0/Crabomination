@@ -55,7 +55,7 @@ impl GameState {
         let warped = self
             .exile
             .iter()
-            .filter(|c| c.owner == p && !c.face_down && c.definition.is_creature() && self.is_warped_card(c))
+            .filter(|c| c.owner == p && !c.face_down && self.computed_is_creature(c) && self.is_warped_card(c))
             .map(|c| self.pt_here(c, true).max(0) as u32);
         here.chain(warped).max()
     }

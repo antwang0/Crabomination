@@ -3899,7 +3899,18 @@ pub enum KeywordAct {
     SoughtCard,
     /// Counters of any kind were removed from a permanent; it is the subject.
     CountersRemoved,
+    /// CR 715.2e — the final chapter ability of the actor's Saga triggered; the
+    /// Saga is the subject (Historian's Boon).
+    FinalChapterTriggered,
+    /// A source dealt damage, combat or not, to a noncreature planeswalker or
+    /// battle: the damaged permanent is slot 0, the dealer the subject
+    /// (Vraska, Swarm's Eminence). Fired by the damage funnels, not dispatched.
+    DamagedNoncreature,
 }
+
+/// `CreateTokenCopyOf::override_pt` for "half that creature's power / toughness.
+/// Round up each time" (Saw in Half).
+pub const HALF_OF_SOURCE_PT: (i32, i32) = (i32::MIN, i32::MIN);
 
 /// What an `Effect::OnAttackedUntilYourNextTurn` hears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -4175,6 +4186,8 @@ pub enum ActivationTrait {
     Outlast,
     /// `{T}` in its activation cost, and not a mana ability (Imprison).
     NonManaTap,
+    /// An ability of a card in a graveyard, exiled as the cost or not (Neerdiv).
+    FromGraveyard,
 }
 
 /// The zones [`EventKind::CardExiledFrom`] distinguishes (a bitmask).
@@ -4613,7 +4626,8 @@ impl EventSpec {
         self
     }
     /// "Whenever one or more …" — once per batch of simultaneous events.
-    /// "Whenever a source deals damage to this" — see `per_damage_source`.
+    /// "Whenever a source deals damage to this" — see `per_damage_source`. The
+    /// source is `TriggerSource`.
     pub fn per_damage_source(mut self) -> Self {
         self.per_damage_source = true;
         self
@@ -7907,8 +7921,9 @@ pub enum Effect {
     /// can enchant (auto: your cheapest legal one, else any).
     GainControlAndReattachAura { what: Selector },
     /// Simic Guildmage: attach the Aura to another permanent it can enchant with the
-    /// same controller as the one it is on; you choose it (CR 608.2d).
-    ReattachAuraSameController { what: Selector },
+    /// same controller as the one it is on; or to any other creature (Crown of the
+    /// Ages). You choose it (CR 608.2d): it isn't a target.
+    ReattachAura { what: Selector, same_controller: bool },
     /// "Mill a card. For each coloured mana symbol in the milled card's mana
     /// cost, add one mana of that colour." Charmed Pendant.
     MillAddManaForColoredSymbols { who: PlayerRef },
@@ -9550,7 +9565,8 @@ pub enum Effect {
     /// Create `count` token copies of `source` for `who`, from its printed
     /// definition. `extra_creature_types` are added to the copied subtypes
     /// ("a 0/0 Fractal in addition to its other types" — Applied Geometry), and
-    /// `override_pt` replaces P/T before any counters. Tokens are `is_token`, so
+    /// `override_pt` replaces P/T before any counters (`HALF_OF_SOURCE_PT`: half
+    /// the source's own, rounded up). Tokens are `is_token`, so
     /// the token SBA removes them off the battlefield.
     CreateTokenCopyOf {
         who: PlayerRef,
@@ -11584,9 +11600,11 @@ pub enum Effect {
 
     /// CR 603.4 — "until end of turn, whenever a creature you control deals
     /// combat damage to a player, [body]" (Mistway Spy); the dealer is
-    /// `TriggerSource`.
+    /// `TriggerSource`. `filter` ("with power 2 or less") is asked as it hits.
     CreaturesYouControlDealingCombatDamageThisTurn {
         body: Box<Effect>,
+        #[serde(default)]
+        filter: Option<SelectionRequirement>,
     },
     /// "Until end of turn, whenever one or more [filter] creatures you control
     /// deal combat damage to a player, [body]" — once a batch (CR 603.2c) per
@@ -11891,7 +11909,8 @@ pub enum Effect {
     SwapBlockAssignments { a: Selector, b: Selector },
 
     /// CR 614 — grant Kumano's rider until end of turn: a creature `what`
-    /// damages this turn is exiled instead of dying (Runesword).
+    /// damages this turn is exiled instead of dying (Runesword; Anger of the
+    /// Gods on itself).
     GrantDamageExilesVictimThisTurn { what: Selector },
 
     /// CR 701.19 — "if `what` deals damage to a creature this turn, that
@@ -13912,7 +13931,7 @@ pub fn static_affects_spell_cost(effect: &StaticEffect) -> bool {
         | SE::CostReductionDuringOpponentsTurn { .. }
         | SE::CostReductionFirstCreatureSpell { .. }
         | SE::CostReductionFirstInstantOrSorcery { .. }
-        | SE::CostReductionFirstInstantOrSorceryPerValue { .. }
+        | SE::FirstInstantOrSorceryColoredLessPer { .. }
         | SE::CostReductionNthSpell { .. }
         | SE::CostReductionPerControllerExperience { .. }
         | SE::CostReductionPerCounterOnSource { .. }

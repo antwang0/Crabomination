@@ -21,9 +21,7 @@ pub fn anger_of_the_gods() -> CardDefinition {
         cost: cost(&[generic(1), r(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(SelectionRequirement::Creature),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::ForEach {
                 selector: Selector::EachPermanent(SelectionRequirement::Creature),
                 body: Box::new(Effect::DealDamage {

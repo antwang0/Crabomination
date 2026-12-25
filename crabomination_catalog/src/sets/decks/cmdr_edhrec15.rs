@@ -2228,14 +2228,8 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
                 effect: payoff(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
-                    .with_filter(trigger_is(R::InYourGraveyard)),
-                effect: payoff(),
-            },
-            // Embalm / eternalize exile their card as the cost.
-            TriggeredAbility {
                 event: EventSpec::new(
-                    EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Embalm),
+                    EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::FromGraveyard),
                     EventScope::YourControl,
                 ),
                 effect: payoff(),

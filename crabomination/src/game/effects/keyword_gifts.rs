@@ -39,7 +39,21 @@ impl GameState {
     ) -> Result<(), GameError> {
         let p = ctx.controller;
         let mut placed = 0;
-        for kw in keywords {
+        // "Hexproof from [quality]" is a hexproof ability: a counter of each variant.
+        let variants: Vec<Keyword> = if keywords.contains(&Keyword::Hexproof) {
+            let mut seen: Vec<Keyword> = Vec::new();
+            for c in self.players[p].graveyard.iter().filter(|c| self.computed_is_creature(c)) {
+                for k in c.definition.keywords.iter().filter(|k| **k != Keyword::Hexproof && k.answers_listed(&Keyword::Hexproof)) {
+                    if !seen.contains(k) {
+                        seen.push(k.clone());
+                    }
+                }
+            }
+            seen
+        } else {
+            Vec::new()
+        };
+        for kw in keywords.iter().chain(&variants) {
             let in_yard = self.players[p]
                 .graveyard
                 .iter()

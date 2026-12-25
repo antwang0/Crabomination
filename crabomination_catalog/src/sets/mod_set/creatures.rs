@@ -4341,7 +4341,7 @@ pub fn shriekmaw() -> CardDefinition {
 ///
 /// Wired as a `DealtDamage`/`SelfSource` trigger → `Effect::Sacrifice`
 /// with `count: TriggerEventAmount`; the sacrificer is the damaging source's
-/// controller (`LastDamagerControllerOf`, Belltower Sphinx's reader).
+/// controller.
 pub fn phyrexian_obliterator() -> CardDefinition {
     CardDefinition {
         name: "Phyrexian Obliterator",
@@ -4357,7 +4357,7 @@ pub fn phyrexian_obliterator() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 count: Value::TriggerEventAmount,
                 filter: SelectionRequirement::Permanent,
             },

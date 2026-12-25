@@ -12208,10 +12208,8 @@ pub fn red_suns_zenith() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         shuffle_into_library_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: crate::effect::shortcut::target_any(),
-            },
-            Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
+            Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::XFromCost },
         ]),
         ..Default::default()
     }
@@ -22468,9 +22466,7 @@ pub fn pillar_of_flame() -> CardDefinition {
         cost: cost(&[r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(2),
@@ -54735,9 +54731,7 @@ pub fn spikefield_hazard() -> CardDefinition {
         cost: cost(&[r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(1),

@@ -656,8 +656,9 @@ pub fn simic_guildmage() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), u()]),
-                effect: Effect::ReattachAuraSameController {
+                effect: Effect::ReattachAura {
                     what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToSource)),
+                    same_controller: true,
                 },
                 ..Default::default()
             },

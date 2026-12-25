@@ -86,7 +86,10 @@ pub fn delaying_shield() -> CardDefinition {
                 Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::Delay,
-                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Delay },
+                    amount: Value::CountersOn {
+                        what: std::sync::Arc::new(Selector::This),
+                        kind: CounterType::Delay,
+                    },
                 },
             ]),
         )],

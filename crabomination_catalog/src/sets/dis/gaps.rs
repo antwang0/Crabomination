@@ -9,7 +9,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, forecast, target_any, target_filtered};
 use crate::effect::{
-    Duration, Effect, ManaPayload, PlayerRef, StaticEffect, ZoneDest,
+    Duration, Effect, ManaPayload, PlayerRef, PlayerStaticTarget, StaticEffect, ZoneDest,
 };
 use crate::game::TurnStep;
 use crate::mana::{Color, SpendRestriction, b, cost, g, generic, hybrid, r, u, w, x};
@@ -161,7 +161,9 @@ pub fn rain_of_gore() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         static_abilities: vec![StaticAbility {
             description: "If a spell or ability would cause its controller to gain life, that player loses that much life instead.",
-            effect: StaticEffect::OwnEffectLifeGainBecomesLoss,
+            effect: StaticEffect::LifeGainBecomesLoss {
+                target: PlayerStaticTarget::EachPlayer,
+            },
         }],
         ..Default::default()
     }
@@ -781,9 +783,7 @@ pub fn demonfire() -> CardDefinition {
         as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
             // Install the exile-instead-of-die redirect before the damage lands.
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::If {
                 cond: Predicate::HellbentActive { who: PlayerRef::You },
                 then: Box::new(Effect::DamageCantBePrevented {

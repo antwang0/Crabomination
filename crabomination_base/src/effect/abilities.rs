@@ -873,9 +873,9 @@ pub enum StaticEffect {
     /// instant/sorcery-spell count for the turn
     /// (`Player.instants_or_sorceries_cast_this_turn == 0`). Generic-only.
     CostReductionFirstInstantOrSorcery { amount: u32 },
-    /// The live-magnitude sibling: "the first instant or sorcery spell you cast
-    /// each turn costs {1} less for each [value]" (Eluge, the Shoreless Sea).
-    CostReductionFirstInstantOrSorceryPerValue { per: Value },
+    /// The live-magnitude sibling: "… costs {U} (or {1}) less to cast for each
+    /// [value]" (Eluge, the Shoreless Sea): colored pips first, then generic.
+    FirstInstantOrSorceryColoredLessPer { less: crate::mana::ManaCost, per: Value },
     /// Generic cost reduction for spells whose chosen target matches
     /// `target_filter` (Killian, Ink Duelist: "spells you cast that target a
     /// creature cost {2} less"). Applied in `cast_spell_with_convoke` and its
@@ -1308,10 +1308,9 @@ pub enum StaticEffect {
     /// "If an opponent would gain life, that player loses that much life
     /// instead."). Consulted in `adjust_life` for positive deltas before the
     /// gain applies; the redirected loss is itself final (not re-replaced).
+    /// `EachPlayer` is Rain of Gore's: only what a player's own spell or ability
+    /// would make them gain.
     LifeGainBecomesLoss { target: PlayerStaticTarget },
-    /// "If a spell or ability would cause its controller to gain life, that player loses that much life instead"
-    /// (Rain of Gore): not combat lifelink, and not an opponent's gift.
-    OwnEffectLifeGainBecomesLoss,
     /// CR 614 — life-gain bonus replacement: while active, when a targeted
     /// player *would* gain life, they gain that much plus `amount` instead
     /// (Honor Troll: "If you would gain life, you gain that much life plus 1

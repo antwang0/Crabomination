@@ -69,18 +69,18 @@ impl GameState {
                 .exile
                 .iter()
                 .find(|x| x.exiled_with == Some(c.id))
-                .map_or(ColorSet::empty(), |x| x.definition.printed_color_set()),
+                .map_or(ColorSet::empty(), |x| self.color_set_here(x)),
             _ => return None,
         })
     }
 
-    /// The printed colours among `p`'s graveyard cards (Corrupted Grafstone), or
+    /// The colours among `p`'s graveyard cards (Corrupted Grafstone), or
     /// only its legendary creature cards (The Grey Havens), as they lie.
     pub(crate) fn graveyard_mana_colors(&self, p: usize, any: bool) -> Vec<Color> {
         let mut out = Vec::new();
         for c in self.players[p].graveyard.iter() {
             if any || (c.definition.supertypes.contains(&Supertype::Legendary) && self.computed_is_creature(c)) {
-                add_colors(&mut out, c.definition.printed_color_set());
+                add_colors(&mut out, self.color_set_here(c));
             }
         }
         out
@@ -305,7 +305,7 @@ impl GameState {
     /// CR 605.1b — the additional mana `seat`'s untapped lands bring with them.
     pub(crate) fn extra_land_mana(&self, seat: usize) -> u32 {
         let lands: Vec<&CardInstance> =
-            self.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && c.definition.is_land()).collect();
+            self.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && self.is_land_now(c)).collect();
         let mut extra = 0;
         for src in self.battlefield.iter() {
             for sa in self.live_statics(src).iter() {

@@ -29,7 +29,7 @@ impl GameState {
         let mut left = names.clone();
         for c in self.players[p].library.iter().take(window) {
             if let Some(at) = left.iter().position(|n| *n == c.definition.name)
-                && (!creature || c.definition.is_creature())
+                && (!creature || self.computed_is_creature(c))
             {
                 left.swap_remove(at);
                 found.push((c.id, c.definition.name.to_string()));

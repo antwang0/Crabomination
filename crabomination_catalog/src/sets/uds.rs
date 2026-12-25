@@ -2180,6 +2180,7 @@ pub fn goblin_festival() -> CardDefinition {
                 Effect::FlipCoin {
                     count: Value::ONE,
                     on_heads: Box::new(Effect::Noop),
+                    // "Choose one of your opponents" (no target).
                     on_tails: Box::new(Effect::ChooseOpponentThen {
                         then: Box::new(Effect::GainControl {
                             what: Selector::This,

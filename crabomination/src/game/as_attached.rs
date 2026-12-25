@@ -88,7 +88,7 @@ impl GameState {
         let mut cards: Vec<&crate::card::CardInstance> = self
             .exile
             .iter()
-            .filter(|c| c.exiled_with == Some(equipment) && !c.is_token && c.definition.is_creature())
+            .filter(|c| c.exiled_with == Some(equipment) && !c.is_token && self.computed_is_creature(c))
             .collect();
         cards.sort_by_key(|c| (std::cmp::Reverse(c.definition.cost.cmc()), c.id));
         let candidates: Vec<(CardId, String)> =

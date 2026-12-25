@@ -76,6 +76,14 @@ WORDING = {
 
 # card name -> why the mismatch is not a defect. Reasons a gate cannot express.
 ALLOW: dict[str, str] = {
+    "Rain of Gore": (
+        "the print names its seat set as \"its controller\" — the controller of "
+        "the spell or ability doing the gaining, which is any player — and "
+        "`EachPlayer` is exactly that. The gate reads seat NOUNS (\"you\", "
+        "\"your opponents\", \"each player\"), and this card names the seat by "
+        "relation instead. The card's own approximation is elsewhere and is a "
+        "different question: it fires on any life gain, not only on a spell's"
+    ),
 }
 
 

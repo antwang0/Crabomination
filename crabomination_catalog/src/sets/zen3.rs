@@ -824,13 +824,10 @@ pub fn timbermaw_larva() -> CardDefinition {
 }
 
 fn gomazoa_tuck(what: Selector) -> Effect {
-    Effect::Seq(vec![
-        Effect::Move {
-            what: what.clone(),
-            to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Top },
-        },
-        Effect::ShuffleLibrary { who: PlayerRef::OwnerOf(std::sync::Arc::new(what)) },
-    ])
+    Effect::Move {
+        what,
+        to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Shuffled },
+    }
 }
 
 /// Gomazoa — {2}{U} 0/3 Jellyfish with defender and flying; tapping it sends
@@ -840,11 +837,9 @@ pub fn gomazoa() -> CardDefinition {
         keywords: vec![Keyword::Defender, Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            // "…on top of their owners' libraries, then those players shuffle."
             effect: Effect::Seq(vec![
-                Effect::ForEach {
-                    selector: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource)),
-                    body: Box::new(gomazoa_tuck(Selector::TriggerSource)),
-                },
+                gomazoa_tuck(Selector::EachPermanent(R::Creature.and(R::InCombatWithSource))),
                 gomazoa_tuck(Selector::This),
             ]),
             ..Default::default()

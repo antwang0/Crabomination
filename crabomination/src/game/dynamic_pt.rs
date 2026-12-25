@@ -230,7 +230,7 @@ impl GameState {
                         .iter()
                         .filter(|c| {
                             c.controller != card.controller
-                                && c.definition.printed_colors().contains(&color)
+                                && self.color_set_here(c).contains(color)
                         })
                         .count() as i32,
                     None => 0,
@@ -622,7 +622,7 @@ impl GameState {
                     .exile
                     .iter()
                     .filter(|c| c.exiled_with == Some(card.id))
-                    .fold(0i32, |acc, c| acc.saturating_add(c.definition.power));
+                    .fold(0i32, |acc, c| acc.saturating_add(self.pt_here(c, true)));
                 match formula {
                     crate::card::DynamicPt::ExiledWithSourceTotalPowerFixedToughness { base_t } => (pw, base_t),
                     _ => (pw, pw),
@@ -636,8 +636,8 @@ impl GameState {
                 // Sutured Ghoul — the pile exiled as it entered.
                 let (mut pw, mut tf) = (0, 0);
                 for c in self.exile.iter().filter(|c| c.exiled_with == Some(card.id)) {
-                    pw += c.definition.power;
-                    tf += c.definition.toughness;
+                    pw += self.pt_here(c, true);
+                    tf += self.pt_here(c, false);
                 }
                 (pw, tf)
             }
@@ -667,7 +667,7 @@ impl GameState {
                         && self.computed_is_creature(c)
                         && self.counts_as_type(c, crate::card::CreatureType::Ally)
                 }) {
-                    for col in c.definition.printed_colors() { colors.insert(col); }
+                    colors.extend(self.colors_here(c));
                 }
                 (base_p + colors.len() as i32, base_t)
             }

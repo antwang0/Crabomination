@@ -1081,7 +1081,6 @@ fn static_effect_touches_life(e: &crate::effect::StaticEffect) -> bool {
         | S::WhileCountersAtLeast { inner, .. }
         | S::WhileCondition { inner, .. } => static_effect_touches_life(inner),
         S::LifeGainBecomesLoss { .. }
-        | S::OwnEffectLifeGainBecomesLoss
         | S::LifeGainBecomesDraw
         | S::LifeGainBonus { .. }
         | S::LifeGainMultiplier { .. }

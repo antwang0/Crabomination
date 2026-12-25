@@ -87,7 +87,7 @@ impl GameState {
                     let pl = &self.players[s];
                     !(pl.protected_from_everything
                         || pl.protected_from_seat(p)
-                        || def.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c)))
+                        || self.colors_here(inst).iter().any(|c| pl.protection_colors_eot.contains(c)))
                 })
                 .filter(|&s| self.evaluate_requirement_static(f, &Target::Player(s), p, Some(card)))
                 .collect();
@@ -100,7 +100,7 @@ impl GameState {
     /// Aura Graft — gain control of the targeted Aura, then attach it to another permanent it
     /// can enchant, chosen by its new controller (asked before anything changes, so a re-run
     /// replays). Control goes through the CR 613.7 stack; with no other host it stays put.
-    pub(crate) fn reattach_aura(&mut self, what: &Selector, steal: bool, ctx: &EffectContext, events: &mut Vec<GameEvent>, effect: &Effect) {
+    pub(crate) fn reattach_aura(&mut self, what: &Selector, steal: bool, same_controller: bool, ctx: &EffectContext, events: &mut Vec<GameEvent>, effect: &Effect) {
         let me = ctx.controller;
         let Some(aura) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else { return };
         let Some(old_host) = self.battlefield_find(aura).map(|c| c.attached_to) else { return };
@@ -111,7 +111,8 @@ impl GameState {
         let hosts: Vec<Target> = self
             .attach_hosts_for(aura, None, false, mine)
             .into_iter()
-            .filter(|t| matches!(t, Target::Permanent(h) if Some(*h) != old_host && (steal || seat_of(*h) == old_seat)))
+            .filter(|t| matches!(t, Target::Permanent(h) if Some(*h) != old_host
+                && if same_controller { seat_of(*h) == old_seat } else { steal || self.battlefield_find(*h).is_some_and(|c| self.computed_is_creature(c)) }))
             .collect();
         let asks = self.seat_prompts(me) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
         let host = if asks && hosts.len() > 1 {

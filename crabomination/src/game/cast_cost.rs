@@ -335,7 +335,13 @@ impl GameState {
     /// A card's colors off the battlefield (hand, graveyard, exile, library, the
     /// stack): printed, then layer 5 — Mycosynth Lattice, Painter's Servant.
     pub(crate) fn off_battlefield_colors(&self, card: &CardInstance) -> crate::mana::ColorSet {
+        self.painted(card, card.definition.printed_color_set())
+    }
+
+    /// `base`, the colors of the half of `card` in question, as layer 5 leaves
+    /// them off the battlefield.
+    pub(crate) fn painted(&self, card: &CardInstance, base: crate::mana::ColorSet) -> crate::mana::ColorSet {
         let (colorless, painted) = self.off_battlefield_color_layer(card);
-        if colorless { painted } else { card.definition.printed_color_set().union(painted) }
+        if colorless { painted } else { base.union(painted) }
     }
 }

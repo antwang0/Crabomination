@@ -108,9 +108,9 @@ fn eluge_discounts_the_first_instant_each_turn() {
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     let card = g.players[0].hand.iter().find(|c| c.id == bolt).unwrap().clone();
     assert_eq!(
-        crabomination::game::actions::cost_reduction_for_spell(&g, 0, &card, None),
+        crabomination::game::actions::colored_cost_reduction_for_spell(&g, 0, &card, None).symbols.len(),
         1,
-        "one flooded land shaves {{1}} off the first instant"
+        "one flooded land shaves {{U}} (or {{1}}) off the first instant"
     );
 }
 

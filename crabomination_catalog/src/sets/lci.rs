@@ -6014,17 +6014,17 @@ pub fn poetic_ingenuity() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            // Fires once per attacking Dinosaur → that many Treasures.
+            // One trigger, "that many" fixed as it triggers (CR 603.2c).
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
+                event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                    Predicate::AttackedWithCreatureMatching {
+                        who: PlayerRef::You,
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Dinosaur),
                     },
                 ),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::Const(1),
+                    count: Value::TriggerEventAmount,
                     definition: std::sync::Arc::new(treasure_token()),
                 },
             },

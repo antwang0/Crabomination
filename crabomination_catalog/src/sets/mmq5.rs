@@ -906,7 +906,7 @@ pub fn crag_saurian() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::GainControl {
                 what: Selector::This,
-                to: Some(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
+                to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 duration: Duration::Permanent,
             },
         }],

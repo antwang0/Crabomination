@@ -3184,7 +3184,7 @@ pub fn underworld_fires() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: each() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::ForEach {
                 selector: each(),
                 body: Box::new(Effect::DealDamage {

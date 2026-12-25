@@ -55,6 +55,7 @@ pub fn dovin_grand_arbiter() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 effect: Effect::CreaturesYouControlDealingCombatDamageThisTurn {
+                    filter: None,
                     body: Box::new(Effect::AddCounter {
                         what: Selector::This,
                         kind: CounterType::Loyalty,

@@ -19,7 +19,7 @@ impl GameState {
     /// The generic discount the grant gives `card`, cast by `caster`.
     pub(crate) fn noncreature_affinity_reduction(&self, caster: usize, card: &CardInstance) -> u32 {
         let pl = &self.players[caster];
-        if pl.pending_affinity_next_noncreature.is_empty() || card.definition.card_types.contains(&CardType::Creature) {
+        if pl.pending_affinity_next_noncreature.is_empty() || self.computed_is_creature(card) {
             return 0;
         }
         if !pl.pending_affinity_next_noncreature.contains(&pl.noncreature_spells_cast_this_game_turn) {

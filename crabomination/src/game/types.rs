@@ -1279,7 +1279,7 @@ pub enum DelayedKind {
     /// "Until end of turn, whenever a creature you control deals combat damage
     /// to a player, …" (CR 603.4). Fires per qualifying combat-damage event; the
     /// dealing creature is the trigger source. Expires at cleanup. Mistway Spy.
-    CreatureYouControlDealsCombatDamageThisTurn,
+    CreatureYouControlDealsCombatDamageThisTurn(Option<crate::card::SelectionRequirement>),
     /// "Until end of turn, whenever one or more [filter] creatures you control
     /// deal combat damage to a player, …" — CR 603.2c: once per damaged player
     /// per combat-damage step, the first matching dealer the trigger source,
@@ -3083,6 +3083,8 @@ pub enum GameEvent {
         embalm: bool,
         /// Mana from a Treasure paid for it (Vazi, Keen Negotiator).
         treasure: bool,
+        /// The source was a card in a graveyard as it was activated.
+        from_graveyard: bool,
         /// CR 702.142 — a boast ability (Frenzied Raider).
         boast: bool,
         /// CR 702.107 — an outlast ability (Herald of Anafenza).

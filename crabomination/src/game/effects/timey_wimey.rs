@@ -28,7 +28,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let ids: Vec<CardId> = self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_card_id()).collect();
         for cid in ids {
-            let Some(mv) = self.find_card_anywhere(cid).map(|c| c.definition.cost.cmc()) else { continue };
+            let Some(mv) = self.find_card_anywhere(cid).map(|c| self.zone_mana_value(c)) else { continue };
             self.run_effect(
                 &Effect::GrantSuspend { what: Selector::ExactObjects(vec![cid]), time_counters: mv },
                 ctx,

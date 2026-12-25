@@ -4503,10 +4503,7 @@ fn vraska_assassin_token() -> TokenDefinition {
         },
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::DealsCombatDamageToPlaneswalker,
-                EventScope::SelfSource,
-            ),
+            event: EventSpec::new(damaged_noncreature(), EventScope::SelfSource).with_filter(hit_planeswalker()),
             effect: Effect::Destroy {
                 what: Selector::Target(0),
             },
@@ -4515,8 +4512,16 @@ fn vraska_assassin_token() -> TokenDefinition {
     }
 }
 
+fn damaged_noncreature() -> EventKind {
+    EventKind::Performed(crate::effect::KeywordAct::DamagedNoncreature)
+}
+
+fn hit_planeswalker() -> Predicate {
+    Predicate::EntityMatches { what: Selector::Target(0), filter: R::Planeswalker }
+}
+
 /// Vraska, Swarm's Eminence — {2}{B/G}{B/G} loyalty 5. Whenever a creature you
-/// control with deathtouch deals combat damage to a player or planeswalker, put
+/// control with deathtouch deals damage to a player or planeswalker, put
 /// a +1/+1 counter on it. −2: make a deathtouch Assassin that destroys the
 /// planeswalkers it damages.
 pub fn vraska_swarms_eminence() -> CardDefinition {
@@ -4532,8 +4537,6 @@ pub fn vraska_swarms_eminence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             // "Deals damage", combat or not (a deathtouch pinger grows too).
-            // The planeswalker half is combat-only: no noncombat
-            // planeswalker-damage event exists.
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::DealsDamageToPlayer,
@@ -4543,11 +4546,8 @@ pub fn vraska_swarms_eminence() -> CardDefinition {
                 effect: grow(),
             },
             TriggeredAbility {
-                event: EventSpec::new(
-                    EventKind::DealsCombatDamageToPlaneswalker,
-                    EventScope::YourControl,
-                )
-                .with_filter(deathtouch_dealer()),
+                event: EventSpec::new(damaged_noncreature(), EventScope::YourControl)
+                    .with_filter(Predicate::All(vec![deathtouch_dealer(), hit_planeswalker()])),
                 effect: grow(),
             },
         ],

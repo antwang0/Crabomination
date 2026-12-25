@@ -705,7 +705,7 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
 
 Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
 
@@ -715,20 +715,52 @@ Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
   82 cards said "may" and had no may: 64 where they are defined, 18 frozen ones in `commander_texts.rs`. ⚠ A new "you may search"
   takes `may_search`, not a bare `Search`, or it shuffles under a lock.
 - ✅ **CR 603.4, the last of the "if"s**: Nissa Vastwood Seer, Rufus Shinra, Scourge of the Throne, Pelt Collector (Commander text), Kozilek the
-  Great Distortion, Fear of the Dark, Siege Dragon and the three "attacks a player" Backgrounds ask again on resolution; Sage of the Skies,
-  Tokka & Rahzar and the Arena survival / infusion / end-step cards no longer trigger on a false one.
+  Great Distortion ask again on resolution; Sage of the Skies, Tokka & Rahzar and the Arena survival / infusion / end-step cards no longer trigger on a false one.
 - ✅ **CR 701.3b: "attach target Aura to another creature" targets the Aura alone**: the host is chosen on resolution among those it can enchant
   (Crown of the Ages, Autumn-Tail, Enchantment Alteration, Glamer Spinners; `choose_one.rs` filters any `Attach` to `chosen_one()`).
   Infectious Rage's random host is one it can enchant.
 - ✅ **A per-player loop dropped a parked pick**: "each player chooses a creature type and …" ran on past a person who was being asked
   (Grave Sifter, now "any number"). It is a `Seq` of `BindScratch`es (`ScratchBinding::ChosenCreatureType`).
 - ✅ Picks nobody was asked for: each counter kind for Bribe Taker and Exotic Pets, Goblin Festival's new controller. Doubling Chant is one search
-  whose finds enter together. Run Away Together wants two controllers. Rain of Gore spares lifelink and gifts (`OwnEffectLifeGainBecomesLoss`).
+  whose finds enter together. Run Away Together wants two controllers.
   Gomazoa shuffles the owners. Rampaging Raptor: that player's battle. Assembled Alphas: once a blocker. Delaying Shield, Chariot of the Sun
   (`SetBasePT` with `power: BasePowerOf(same)` sets the toughness alone), Thalakos Dreamsower, Earth Rumble.
 - ✅ New: `R::NameContains`, `R::ProtectedByTriggerPlayer`, `Value::NoncreatureSubtypesInAllGraveyards`, `Keyword::BedtimeStory`, statics
   `OpponentsTokensAndCountersHalved`, `IgnoreActivateOnlyAsSorcery`, `ReplaceControllerLossWithTransformSelf`.
 - Rows found stale and dropped: Might of Old Krosa, Golgari Raiders, Unbreathing Horde, Swordsworn Cavalier.
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and fifty listed corners
+
+Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMPLETE_CARDS' last lists, then the class behind each row.
+
+- ✅ **CR 105.2 / 613.1e / 709.4b: a card's colours are `colors_here` / `color_set_here`** (painted by Painter's Servant or Mycosynth Lattice, both
+  halves of a split card), not `definition.printed_colors()`: some fifty readers (imprints, pitch costs, named discards, devotion-like counts).
+- ✅ **CR 202.3 / 709.4b: a card's mana value is `zone_mana_value`**: some seventy-five readers took the front or fused cost.
+- ✅ **CR 205.3 / 604.3: creature types and types by zone**: `creature_types_now`, `is_land_now` (22), `computed_is_creature`, which now answers for
+  Grist and granted types off the battlefield (24).
+- ✅ **CR 613.8: a live filter waits for the changes it reads.** `AnthemForFilter[If]` (condition too), `GrantKeyword` and `SetBasePtForFilter` with a
+  filter that isn't card-only go on the gather's `late` list (`LateStatic`) while anything changes a characteristic; a size in `counts_the_board` is
+  counted after colours as well as types (Faeburrow Elder, Earthen Ally, Blessing of the Nephilim, Common Cause, Konda's Banner).
+- ✅ **CR 613.1f: impending, sunburst, umbra armor, "may choose not to untap" asked a stripped permanent** (`audit_strip_reads` floor 147).
+- ✅ **CR 707.10: copies of loyalty, {X} and costly abilities are triggers that take new targets** (`loyalty_copy.rs::push_copy_trigger_of`).
+- ✅ **CR 702.97a: scavenge counts the power the card had in the graveyard** (`Value::SacrificedPower`).
+- ✅ **A trigger per source of damage names its source** (`EventSpec::per_damage_source` on SelfSource triggers fans out; Tephraderm, Phyrexian Obliterator,
+  Belltower Sphinx, Crag Saurian); Rain of Gore spares combat lifelink; Possibility Storm digs for a spell that is gone.
+- ✅ Cards: Historian's Boon, Vraska (Swarm's Eminence, the Unseen) and her Assassins, Ghyrson Starn, Reaper of Sheoldred, Rona, Archfiend of Spite,
+  Saw in Half, Medomai's Prophecy, Rowan's Talent, Curse of Hospitality, Subira, Foot Chopper, Neerdiv, Gomazoa, Veteran Adventurer, Siege Dragon, Fear
+  of the Dark, Guild Artisan, Sword Coast Sailor, Agent of the Shadow Thieves, Delaying Shield, Thalakos Dreamsower, Poetic Ingenuity, the Trophy /
+  Tribute / Trinket Mages, Goblin Festival, Grave Sifter, Niv-Mizzet Reborn.
+- ✅ **CR 614.1a: "a creature dealt damage this way would die" exiled one whose damage was prevented** (Anger of the Gods and fourteen more):
+  `shortcut::damage_exiles_if_it_kills` rides the damage.
+- ✅ More corners: Eluge's "{U} (or {1}) less" takes blue pips first; Crown of the Ages' new host is chosen, not targeted; Run Away Together with one
+  controller left; Rampaging Raptor's battle is that player's; Kathril's hexproof variants; Bribe Taker asks per kind; the Quicksmiths' lent ability
+  doesn't come back with control (CR 611.2b).
+- 💡 **`meta_sweep` against the printed line** (`meta_sweep_parts/printed.rs`): `tinted` `typed` `arted` `sworn` `swamped` `keyed` `abled` play a board
+  where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
+  is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
+  Clean but for the harness on `typed` and `keyed`; `abled` found the row below. `swamped`, `arted` and `sworn` were not run to the end.
+- ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
+  not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho` routine) — triggers that skipped the door, picks nobody was asked for, five previewed cards
 

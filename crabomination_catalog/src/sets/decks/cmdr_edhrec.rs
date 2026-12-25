@@ -3007,7 +3007,7 @@ pub fn mnemonic_betrayal() -> CardDefinition {
 pub fn rona_herald_of_invasion() -> CardDefinition {
     use crate::mana::ManaSymbol;
     let may = |description: &str, body: Effect| Effect::MayDo { description: description.into(), body: Box::new(body) };
-    let damager = PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This));
+    let damager = PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     let back = CardDefinition {
         color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
         name: "Rona, Tolarian Obliterator",
@@ -3018,7 +3018,7 @@ pub fn rona_herald_of_invasion() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::RandomOf(std::sync::Arc::new(Selector::EachMatching { zone: crate::effect::ZoneRef::Hand(damager), filter: R::Any })),
@@ -4063,11 +4063,8 @@ pub fn subira_tulzidi_caravanner() -> CardDefinition {
                 tap_cost: true,
                 discard_hand_cost: true,
                 effect: Effect::CreaturesYouControlDealingCombatDamageThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::PowerAtMost(2) },
-                        then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
-                        else_: Box::new(Effect::Noop),
-                    }),
+                    filter: Some(R::PowerAtMost(2)),
+                    body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 },
                 ..Default::default()
             },

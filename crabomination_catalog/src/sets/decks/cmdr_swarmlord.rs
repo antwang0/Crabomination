@@ -396,15 +396,18 @@ pub fn genestealer_patriarch() -> CardDefinition {
 }
 
 /// Ghyrson Starn, Kelermorph — ward {2}; another source of yours dealing
-/// exactly 1 damage to a player or creature has Ghyrson deal 2 more to it — a
-/// spell's damage too (`fire_spell_damage_listeners`). A planeswalker or
-/// battle recipient isn't heard (no noncombat per-permanent kind).
+/// exactly 1 damage to a permanent or player has Ghyrson deal 2 more to it — a
+/// spell's damage too (`fire_spell_damage_listeners`).
 pub fn ghyrson_starn_kelermorph() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::generic(2))],
         // Per recipient (it names "that permanent or player"), so not the
         // recipient-agnostic `DealsDamage`, which fires once per dealer per batch.
-        triggered_abilities: [EventKind::DealsDamageToPlayer, EventKind::DealsDamageToCreature]
+        triggered_abilities: [
+            EventKind::DealsDamageToPlayer,
+            EventKind::DealsDamageToCreature,
+            EventKind::Performed(crate::effect::KeywordAct::DamagedNoncreature),
+        ]
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::YourControl).with_filter(Predicate::All(vec![
                     Predicate::ValueEquals(Value::TriggerEventAmount, Value::ONE),

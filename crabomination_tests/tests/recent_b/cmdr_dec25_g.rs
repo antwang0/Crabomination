@@ -1,4 +1,4 @@
-//! INCOMPLETE_CARDS' open rows, closed (two-hundred-thirtieth).
+//! INCOMPLETE_CARDS' open rows, closed (two-hundred-thirty-first).
 
 use crabomination::card::{CardId, CounterType, Keyword};
 use crabomination::catalog;

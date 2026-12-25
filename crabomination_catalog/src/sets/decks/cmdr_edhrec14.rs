@@ -892,7 +892,7 @@ pub fn sword_coast_sailor() -> CardDefinition {
         static_abilities: vec![grant_to_your_commanders(
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has more \
              life than that player, this creature can't be blocked this turn.\"",
-            trigger,
+            crate::effect::shortcut::recheck_if(trigger),
         )],
         ..background("Sword Coast Sailor", cost(&[generic(1), u()]))
     }

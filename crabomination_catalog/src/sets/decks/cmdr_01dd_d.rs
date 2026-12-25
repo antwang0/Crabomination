@@ -23,17 +23,13 @@ pub fn crown_of_the_ages() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
-            effect: crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(R::Creature),
-                crate::effect::PlayerRef::You,
-                Effect::Attach {
+            effect: Effect::ReattachAura {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToCreature),
                 },
-                to: crate::effect::shortcut::chosen_one(),
-                },
-            ),
+                same_controller: false,
+            },
             ..Default::default()
         }],
         ..Default::default()

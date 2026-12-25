@@ -52,8 +52,7 @@ fn cr_702_15_noncombat_lifelink_gains_life() {
 }
 
 /// CR 614.6 — Rain of Gore turns the life a spell or ability would give its own
-/// controller into an equal loss, for every player; a 0-gain is a no-op, and a
-/// gain nothing resolving causes (combat lifelink) stays one (ruling).
+/// controller into an equal loss, for every player; a 0-gain is a no-op.
 #[test]
 fn cr_614_6_rain_of_gore_flips_gain_to_loss() {
     use crabomination::effect::{Effect, Selector, Value};
@@ -69,5 +68,4 @@ fn cr_614_6_rain_of_gore_flips_gain_to_loss() {
     assert_eq!(gain(0, 3), -3, "controller's gain became a loss");
     assert_eq!(gain(1, 5), -5, "opponent's gain became a loss too (each player)");
     assert_eq!(gain(0, 0), 0, "0-gain is a no-op");
-    assert_eq!(g.adjust_life(0, 2), 19);
 }

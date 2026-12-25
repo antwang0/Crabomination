@@ -1025,7 +1025,7 @@ impl GameState {
                         .computed_permanent(src)
                         .map(|cp| cp.colors)
                         .or_else(|| {
-                            self.offboard_source(src).map(|c| c.definition.printed_color_set())
+                            self.offboard_source(src).map(|c| self.color_set_here(c))
                         })
                         .is_some_and(|cs| shield.gain_life_colors.iter().any(|c| cs.contains(c)));
                 if let Some(seat) = shield.gain_life_to.filter(|_| color_ok) {
@@ -4430,7 +4430,7 @@ impl GameState {
             };
             if let Some((name, creature_type, color)) = token {
                 let owner = self.exile[pos].owner;
-                let mv = self.exile[pos].definition.cost.cmc() as i32;
+                let mv = self.zone_mana_value(&self.exile[pos]) as i32;
                 self.exile[pos].exiled_by = None;
                 let def = crate::card::CardDefinition {
                     name,

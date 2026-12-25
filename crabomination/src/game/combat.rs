@@ -1,6 +1,6 @@
 use super::*;
 use crate::card::Keyword;
-use crate::effect::{Effect, EventKind, Selector, Value};
+use crate::effect::{Effect, EventKind, KeywordAct, Selector, Value};
 use crate::game::layers::ComputedPermanent;
 use smallvec::SmallVec;
 
@@ -906,7 +906,7 @@ impl GameState {
                     if defender.is_some_and(|d| {
                         self.battlefield
                             .iter()
-                            .any(|c| c.controller == d && c.definition.is_land() && !c.tapped)
+                            .any(|c| c.controller == d && self.is_land_now(c) && !c.tapped)
                     }) =>
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
@@ -2796,7 +2796,7 @@ impl GameState {
         } else {
             self.battlefield
                 .iter()
-                .filter(|c| c.definition.keywords.contains(&Keyword::AttackTriggerQuestCopy))
+                .filter(|c| c.definition.keywords.contains(&Keyword::AttackTriggerQuestCopy) && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect()
         };
@@ -5976,9 +5976,19 @@ impl GameState {
         self.fire_source_dealt_damage_watchers(source, amount);
         self.fire_combat_damage_watchers(source, amount, false);
         let kinds: &[EventKind] = if is_pw {
-            &[EventKind::DealsCombatDamageToPlaneswalker, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+            &[
+                EventKind::DealsCombatDamageToPlaneswalker,
+                EventKind::DealsCombatDamage,
+                EventKind::DealsDamage,
+                EventKind::Performed(KeywordAct::DamagedNoncreature),
+            ]
         } else {
-            &[EventKind::DealsCombatDamageToPlayer, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+            &[
+                EventKind::DealsCombatDamageToPlayer,
+                EventKind::DealsCombatDamage,
+                EventKind::DealsDamage,
+                EventKind::Performed(KeywordAct::DamagedNoncreature),
+            ]
         };
         self.fire_combat_damage_triggers(source, kinds, Target::Permanent(damaged), amount, &granted, true);
         if is_pw {
@@ -6934,6 +6944,7 @@ impl GameState {
                             EventKind::DealsCombatDamageToPlaneswalker,
                             EventKind::DealsCombatDamage,
                             EventKind::DealsDamage,
+                            EventKind::Performed(KeywordAct::DamagedNoncreature),
                         ],
                         Target::Permanent(pw_id),
                         amount,
@@ -6986,6 +6997,7 @@ impl GameState {
                             EventKind::DealsCombatDamageToPlayer,
                             EventKind::DealsCombatDamage,
                             EventKind::DealsDamage,
+                            EventKind::Performed(KeywordAct::DamagedNoncreature),
                         ],
                         Target::Permanent(b_id),
                         amount,
@@ -7750,8 +7762,11 @@ impl GameState {
                 .filter(|dt| {
                     dt.controller == controller
                         && matches!(
-                            dt.kind,
-                            crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn
+                            &dt.kind,
+                            crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn(f)
+                                if f.as_ref().is_none_or(|f| {
+                                    self.evaluate_requirement_static(f, &Target::Permanent(source), controller, None)
+                                })
                         )
                         && !matches!(dt.target, Some(crate::game::types::Target::Player(p)) if p != damaged_player)
                 })
@@ -8130,8 +8145,8 @@ impl GameState {
     }
 
     /// CR 120.3 — the non-combat half for a noncreature permanent (a
-    /// planeswalker or battle): only the recipient-agnostic `DealsDamage`
-    /// hears it, with the damaged permanent bound to slot 0.
+    /// planeswalker or battle): the recipient-agnostic `DealsDamage` and
+    /// `DamagedNoncreature` hear it, the damaged permanent bound to slot 0.
     pub(crate) fn fire_noncombat_damage_to_noncreature_triggers(
         &mut self,
         source: CardId,
@@ -8144,7 +8159,7 @@ impl GameState {
         let granted = self.static_granted_triggers_of(source);
         self.fire_combat_damage_triggers(
             source,
-            &[EventKind::DealsDamage],
+            &[EventKind::DealsDamage, EventKind::Performed(KeywordAct::DamagedNoncreature)],
             Target::Permanent(damaged),
             damage_amount,
             &granted,

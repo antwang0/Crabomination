@@ -2458,7 +2458,10 @@ pub fn historians_boon() -> CardDefinition {
                 effect: make(token("Soldier", CreatureType::Soldier, 1, vec![]), 1),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SagaFinalChapterResolved, EventScope::YourControl),
+                event: EventSpec::new(
+                    EventKind::Performed(crate::effect::KeywordAct::FinalChapterTriggered),
+                    EventScope::YourControl,
+                ),
                 effect: make(token("Angel", CreatureType::Angel, 4, vec![Keyword::Flying, Keyword::Vigilance]), 1),
             },
         ],

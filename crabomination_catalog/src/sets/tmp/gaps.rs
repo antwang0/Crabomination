@@ -742,7 +742,7 @@ pub fn thalakos_dreamsower() -> CardDefinition {
         keywords: vec![Keyword::Shadow, Keyword::MayChooseNotToUntap],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PlayerDamaged, EventScope::SelfSource)
-                .with_filter(Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
+                .with_filter(crate::card::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
             effect: Effect::TapAndHoldWhileSourceTapped {
                 what: target_filtered(R::Creature),
             },

@@ -299,7 +299,7 @@ pub fn guild_artisan() -> CardDefinition {
         static_abilities: vec![grant_to_your_commanders(
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has \
              more life than that player, you create two Treasure tokens.\"",
-            treasures,
+            crate::effect::shortcut::recheck_if(treasures),
         )],
         ..background("Guild Artisan", cost(&[generic(1), r()]))
     }
