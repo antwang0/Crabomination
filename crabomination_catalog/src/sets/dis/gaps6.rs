@@ -163,7 +163,20 @@ pub fn infernal_tutor() -> CardDefinition {
         name: "Infernal Tutor",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::InfernalTutor,
+        effect: Effect::If {
+            cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::You), Value::ZERO),
+            then: Box::new(Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) }),
+            else_: Box::new(crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Any },
+                PlayerRef::You,
+                Effect::SearchSameNameAs {
+                    who: PlayerRef::You,
+                    subject: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Hand(PlayerRef::You),
+                    count: None,
+                },
+            )),
+        },
         ..Default::default()
     }
 }

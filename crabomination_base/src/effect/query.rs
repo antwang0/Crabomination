@@ -735,6 +735,22 @@ fn implicit_any_target_if_bare(what: &Selector) -> Option<&'static SelectionRequ
 }
 
 impl Effect {
+    /// Narrow the slot of every "return target card to the battlefield" here to
+    /// the card `id` (an Aura spell's target, handed to its enters trigger).
+    pub fn aim_returns_at(&mut self, id: crate::card::CardId) {
+        match self {
+            Effect::Seq(steps) => steps.iter_mut().for_each(|e| e.aim_returns_at(id)),
+            Effect::If { then, else_, .. } => {
+                then.aim_returns_at(id);
+                else_.aim_returns_at(id);
+            }
+            Effect::Move { what: Selector::TargetFiltered { filter, .. }, to: ZoneDest::Battlefield { .. } } => {
+                *filter = filter.clone().and(SelectionRequirement::IsObject(id));
+            }
+            _ => {}
+        }
+    }
+
     /// True when the effect copies a target spell (Reverberate, Twincast,
     /// Tempt with Mayhem's tempting offer) — the first step decides.
     pub fn copies_target_spell(&self) -> bool {
@@ -1529,8 +1545,7 @@ impl Effect {
             | Effect::ExileTopGreatestManaValueTakesExtraTurn
             | Effect::ChooseStepToSkipThisTurn { .. }
             | Effect::SearchExileThenTokensPerCard { .. }
-            | Effect::SearchAuraAttachToSource
-            | Effect::SearchAuraAttachToSourceCappedBy { .. }
+            | Effect::SearchAuraAttachToSource { .. }
             | Effect::SetSourceChosenNumber(_)
             | Effect::BumpSourceChosenNumber
             | Effect::ChooseLetterForSource
@@ -1958,6 +1973,7 @@ impl Effect {
             | Effect::PlayerCantActivateAbilitiesThisTurn { who }
             | Effect::ChooseFromHandToTopOfLibrary { who, .. }
             | Effect::GrantCreatureSpellsFlashThisTurn { who }
+            | Effect::EachPlayerDrawsUpToElseGainsLife { who, .. }
             | Effect::GrantCreatureSpellsFlashUntilYourNextTurn { who } => player_has_target(who),
             Effect::CastFromGraveyardTopThisTurn
             | Effect::Doomsday
@@ -1965,8 +1981,7 @@ impl Effect {
             | Effect::CoinFlipDoubleOrPreventNextDamage { .. } => false,
             Effect::TapLandsSharingProductionWith { land } => sel_has_target(land),
             Effect::DamageEachCreaturePerAura { .. }
-            | Effect::SacrificeSourceUnlessTapCreature
-            | Effect::EachPlayerDrawsUpToElseGainsLife { .. } => false,
+            | Effect::SacrificeSourceUnlessTapCreature => false,
             Effect::NameCardTargetDiscardsMatching
             | Effect::NameCardExileMatchingAllZones
             | Effect::FertileImagination { .. }
@@ -1974,7 +1989,6 @@ impl Effect {
             | Effect::NameCardTargetDiscardsOneOrYouDraw => true,
             Effect::ChooseTypeRevealTopPartition { .. } => false,
             Effect::AethermagesTouch { .. } => false,
-            Effect::InfernalTutor => false,
             Effect::IgnorantBliss => false,
             Effect::Dovescape => false,
             Effect::IsperiaReveal | Effect::ReflectNextSpellDamage => false,
@@ -5514,9 +5528,6 @@ impl Effect {
             Effect::GuildFeud => {
                 "each side reveals three, deploys a creature; the two deployed creatures fight"
                     .into()
-            }
-            Effect::InfernalTutor => {
-                "reveal a hand card and tutor its twin (Hellbent: tutor any card)".into()
             }
             Effect::IgnorantBliss => {
                 "exile your hand face down; return it and draw at the next end step".into()

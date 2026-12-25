@@ -186,7 +186,7 @@ pub fn handle_game_input(
         // damage instead of clicks being eaten by blocker selection.
         if cv.step == TurnStep::DeclareBlockers
             && cv.declares_blocks(your_seat)
-            && cv.priority == your_seat
+            && cv.you_act()
             && !blocking.declared
         {
             let pass = binds.just_pressed(keyboard, crate::keybinds::Action::Pass) || btns.pass;
@@ -343,7 +343,7 @@ pub fn handle_game_input(
             .pending_decision
             .as_ref()
             .is_some_and(|pd| pd.acting_player == your_seat);
-        if cv.game_over.is_some() || (cv.priority != your_seat && !deciding) {
+        if cv.game_over.is_some() || (!cv.you_act() && !deciding) {
             return;
         }
 

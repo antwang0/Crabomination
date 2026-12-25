@@ -237,15 +237,7 @@ pub fn fatestitcher() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::ChooseMode(vec![
-                    Effect::Tap {
-                        what: another_permanent(),
-                    },
-                    Effect::Untap {
-                        what: another_permanent(),
-                        up_to: None,
-                    },
-                ]),
+                effect: Effect::TapOrUntap { what: another_permanent() },
                 ..Default::default()
             },
             unearth(cost(&[u()])),

@@ -3565,18 +3565,28 @@ pub fn loyal_sentry() -> CardDefinition {
 pub fn savior_of_ollenbock() -> CardDefinition {
     let mut trains = crate::effect::shortcut::training();
     let counter = trains.effect;
-    trains.effect = Effect::Seq(vec![
-        counter,
-            Effect::OptionalTargets {
-                min: 0,
-                body: Box::new(Effect::ExileUntilSourceLeaves {
-                    what: target_filtered(
-                        R::Creature.and(R::OtherThanSource).or(R::Creature.and(R::InGraveyard)),
-                    ),
-                    return_to: crate::card::ExileReturnZone::Battlefield,
+    let counters =
+        || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    // CR 702.149c — it trains when the counter is put, and picks its target then.
+    trains.effect = Effect::WithX {
+        x: counters(),
+        body: Box::new(Effect::Seq(vec![
+            counter,
+            Effect::If {
+                cond: Predicate::ValueAtLeast(counters(), Value::Sum(vec![Value::XFromCost, Value::ONE])),
+                then: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::ExileUntilSourceLeaves {
+                            what: target_filtered(R::Creature.and(R::OtherThanSource).or(R::Creature.and(R::InGraveyard))),
+                            return_to: crate::card::ExileReturnZone::Battlefield,
+                        }),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
-        ]);
+        ])),
+    };
     CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "The exiled card returns by this permanent's own leave trigger.",

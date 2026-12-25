@@ -3039,15 +3039,7 @@ pub fn psychic_puppetry() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: arcane(),
         keywords: vec![Keyword::Splice(cost(&[u()]), SpellSubtype::Arcane)],
-        effect: Effect::ChooseMode(vec![
-            Effect::Tap {
-                what: target_filtered(SelectionRequirement::Permanent),
-            },
-            Effect::Untap {
-                what: target_filtered(SelectionRequirement::Permanent),
-                up_to: None,
-            },
-        ]),
+        effect: Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Permanent) },
         ..Default::default()
     }
 }
@@ -3199,15 +3191,7 @@ pub fn teardrop_kami() -> CardDefinition {
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    up_to: None,
-                },
-            ]),
+            effect: Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Creature) },
             ..Default::default()
         }],
         ..Default::default()

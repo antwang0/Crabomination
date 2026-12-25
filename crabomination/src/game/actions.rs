@@ -14079,9 +14079,6 @@ impl GameState {
         }
 
         let was_creature_spell = !card.casting_alt_half() && card.definition.is_creature();
-        // CR 702.145d — casting a daybound spell while it's neither day nor
-        // night makes it day as the spell is put onto the stack.
-        let casts_daybound = card.definition.keywords.has_kw(&Keyword::Daybound);
         // CR 702.40 — Storm: when this spell is cast, copy it for each spell
         // cast before it this turn. `spells_cast_this_turn` already includes
         // this spell (bumped above), so prior spells = count - 1. Capture the
@@ -14254,12 +14251,6 @@ impl GameState {
         // `mana_spent` / X / Converge are threaded so `Value::CastSpellManaSpent`
         // (Increment, Opus) sees this spell's payment.
         self.fire_spell_cast_triggers(p, card_id, !was_creature_spell, mana_spent, converged_value, false);
-        // CR 702.145d — a daybound spell cast while neither day nor night
-        // makes it day.
-        if casts_daybound && self.day_night.is_none() {
-            let mut day_evs = Vec::new();
-            self.set_day_night(crate::game::types::DayNight::Day, &mut day_evs);
-        }
         // CR 700.14 — Expend. Bump the caster's running spell-mana total and
         // dispatch an `Expended` event so "Whenever you expend N" triggers
         // fire on the cost-payment that first reaches their threshold.
@@ -16959,12 +16950,13 @@ impl GameState {
             Vec::new()
         };
 
-        // CR 702.119 — Emerge: pick the creature to sacrifice (auto, below)
-        // and record its MV. Rejected up front if the caster controls no
-        // matching creature. Sacrificed after payment.
+        // CR 702.119 — Emerge: pick the creature to sacrifice and record its
+        // MV. Rejected up front if the caster controls no matching creature.
+        // Sacrificed after payment.
         let (emerge_sac, emerge_reduction): (Option<CardId>, u32) =
             if let Some(filter) = &alt.emerge {
-                let fits: Vec<(u32, CardId)> = self
+                // (mana value, what the auto-pick would rather keep, id).
+                let fits: Vec<(u32, (bool, i32), CardId)> = self
                     .battlefield
                     .iter()
                     .filter(|c| {
@@ -16979,7 +16971,7 @@ impl GameState {
                                 None,
                             )
                     })
-                    .map(|c| (c.definition.cost.cmc(), c.id))
+                    .map(|c| (c.definition.cost.cmc(), (c.definition.is_legendary(), c.power().saturating_add(c.toughness())), c.id))
                     .collect();
                 // Only the generic part shrinks, so the cheapest creature that
                 // covers it all loses nothing more (Herigast need not feed
@@ -16992,24 +16984,26 @@ impl GameState {
                     .sum();
                 let best = fits
                     .iter()
-                    .filter(|(mv, _)| *mv >= need)
-                    .min_by_key(|(mv, _)| *mv)
-                    .or_else(|| fits.iter().max_by_key(|(mv, _)| *mv));
-                match best {
-                    Some(&(mv, cid)) => (Some(cid), mv),
-                    None => return Err(GameError::SelectionRequirementViolated),
-                }
+                    .filter(|(mv, ..)| *mv >= need)
+                    .min_by_key(|(mv, keep, _)| (*mv, *keep))
+                    .or_else(|| fits.iter().max_by_key(|(mv, keep, _)| (*mv, std::cmp::Reverse(*keep))));
+                let Some(&(.., best)) = best else { return Err(GameError::SelectionRequirementViolated) };
+                // A person picks; everyone else pays with `best`.
+                let mut ids: Vec<CardId> = fits.iter().map(|&(.., cid)| cid).collect();
+                ids.sort_by_key(|&cid| cid != best);
+                let sac = self.pays_with(p, "Sacrifice which creature for emerge?", ids, 1)[0];
+                (Some(sac), fits.iter().find(|&&(.., cid)| cid == sac).map_or(0, |&(mv, ..)| mv))
             } else {
                 (None, 0)
             };
 
-        // CR 702.48 — Offering: pick the creature to sacrifice (auto: highest
+        // CR 702.48 — Offering: pick the creature to sacrifice (headless: highest
         // MV for max reduction) and record its whole mana cost. Rejected up
         // front if the caster controls no matching creature. Sacrificed after
         // payment; the cost reduction is by the full cost, color included.
         let offering_pick: Option<(CardId, crate::mana::ManaCost)> =
             if let Some(filter) = &alt.offering {
-                let best = self
+                let mut fits: Vec<(CardId, crate::mana::ManaCost)> = self
                     .battlefield
                     .iter()
                     .filter(|c| {
@@ -17024,12 +17018,16 @@ impl GameState {
                                 None,
                             )
                     })
-                    .max_by_key(|c| c.definition.cost.cmc())
-                    .map(|c| (c.id, c.definition.cost.clone()));
-                match best {
-                    Some(x) => Some(x),
-                    None => return Err(GameError::SelectionRequirementViolated),
+                    .map(|c| (c.id, c.definition.cost.clone()))
+                    .collect();
+                fits.sort_by_key(|(_, cost)| cost.cmc());
+                fits.reverse();
+                if fits.is_empty() {
+                    return Err(GameError::SelectionRequirementViolated);
                 }
+                let ids = fits.iter().map(|(cid, _)| *cid).collect();
+                let sac = self.pays_with(p, "Sacrifice which permanent as the offering?", ids, 1)[0];
+                fits.into_iter().find(|(cid, _)| *cid == sac)
             } else {
                 None
             };

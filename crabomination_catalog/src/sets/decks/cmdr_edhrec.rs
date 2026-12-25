@@ -5033,7 +5033,7 @@ pub fn light_paws_emperors_voice() -> CardDefinition {
                 },
                 Predicate::TriggerSourceWasCast,
             ])),
-            effect: Effect::SearchAuraAttachToSourceCappedBy { cap: Selector::TriggerSource },
+            effect: Effect::SearchAuraAttachToSource { cap: Some(Selector::TriggerSource), everywhere: false },
         }],
         ..Default::default()
     }

@@ -3283,7 +3283,6 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::FertileImagination { .. } => "Saprolings per type",
         Effect::GuildFeud => "Duel top creatures",
         Effect::AethermagesTouch { .. } => "Flash in a creature",
-        Effect::InfernalTutor => "Tutor",
         Effect::IgnorantBliss => "Blink your hand",
         Effect::Dovescape => "Counter → Birds",
         Effect::IsperiaReveal => "Name → tutor flyer",
@@ -3932,6 +3931,8 @@ mod tests {
         state.set_player_controller(1, Some(0));
         let (boss, player) = (project(&state, 0), project(&state, 1));
         assert!(boss.castable_hand.contains(&free) && !player.castable_hand.contains(&free));
+        assert!(boss.you_act() && !player.you_act(), "the client passes their priority");
+        assert!(boss.declares_attacks(0) && !player.declares_blocks(1));
         assert!(boss.players[1].hand.iter().any(|c| matches!(c, HandCardView::Known(k) if k.id == land)));
         // Drawn while controlled: shown too.
         state.add_card_to_library(1, catalog::island());

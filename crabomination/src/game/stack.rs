@@ -2926,8 +2926,9 @@ impl GameState {
                     && !card.casting_alt_half()
                     && let Some(t) = &target
                 {
-                    let gone = matches!(t, Target::Permanent(tid)
-                        if self.battlefield_find(*tid).is_none());
+                    // Animate Dead's target is a graveyard card; its filter asks where it is.
+                    let gone = !card.definition.enchants_a_graveyard_card()
+                        && matches!(t, Target::Permanent(tid) if self.battlefield_find(*tid).is_none());
                     let filter_fail = card
                         .definition
                         .effect
@@ -3462,6 +3463,7 @@ impl GameState {
                         && self
                             .battlefield_find(card_id)
                             .is_some_and(|c| c.definition.keywords.has_kw(&Keyword::Daybound))
+                        && !self.lost_all_abilities(card_id)
                     {
                         self.set_day_night(crate::game::types::DayNight::Day, &mut events);
                     }
@@ -3503,7 +3505,12 @@ impl GameState {
                     // *sacrifices* — a plain move to the graveyard skipped the
                     // sacrifice funnel, so leave-the-battlefield triggers
                     // (Spitebellows) and sacrifice payoffs never saw it.
-                    if evoked {
+                    // An enters trigger like any other: Torpor Orb and an opposing
+                    // Elesh Norn stop it, and Humility takes it.
+                    if evoked
+                        && super::actions::etb_trigger_multiplier(self, caster, Some(card_id)) > 0
+                        && !self.stripped_now(card_id)
+                    {
                         self.push_stack(
                         TriggerPush::new(card_id, caster, Effect::SacrificePermanent {
                             what: crate::effect::Selector::This,
@@ -3664,7 +3671,19 @@ impl GameState {
                     // the controller chooses as it goes on the stack). Pushing
                     // here auto-targeted every human-cast creature's ETB.
                     let mut etb_queue: Vec<crate::game::types::PendingTriggerPush> = Vec::new();
-                    for (effect, filter) in etb_triggers {
+                    // Animate Dead returns the card its spell targeted.
+                    let buried_host = match &target {
+                        Some(Target::Permanent(tid))
+                            if self.battlefield_find(card_id).is_some_and(|c| c.definition.enchants_a_graveyard_card()) =>
+                        {
+                            Some(*tid)
+                        }
+                        _ => None,
+                    };
+                    for (mut effect, filter) in etb_triggers {
+                        if let Some(host) = buried_host {
+                            effect.aim_returns_at(host);
+                        }
                         // CR 603.4 — honor the trigger's intervening-`if`
                         // (`event.filter`) now that the source is on the
                         // battlefield; a false condition skips the fire.
@@ -7945,6 +7964,10 @@ impl GameState {
     /// The sweep proper. Appends to `events`; never reads it, so a caller may
     /// pass a buffer that already holds this action's earlier events.
     pub fn check_state_based_actions_into(&mut self, events: &mut Vec<GameEvent>) {
+        // CR 702.145c — "any time": daybound came back, or came to a player at night.
+        if self.day_night.is_some() {
+            self.settle_day_and_night(events);
+        }
         self.check_state_based_actions_inner(events, false);
         // Mystic Reflection copies one simultaneous batch: the sweep after it
         // closes it, and a turn's end drops an unused one.
@@ -8940,6 +8963,12 @@ impl GameState {
         self.death_governors_last(&mut dead, |&id| Some(id));
         // This sweep is an event of its own (CR 704.3).
         clear_scratch!(self.departed_doublers);
+        // CR 603.10a — one of the dead's own targeted trigger dispatches a batch
+        // of its own as it is pushed: what died before it stays on record.
+        let hold_snapshots = dead.len() > 1 && !self.scratch.death_snapshot_hold;
+        if hold_snapshots {
+            self.scratch.death_snapshot_hold = true;
+        }
         for id in dead {
             // CR 701.15 — regeneration shields replace destruction by
             // *damage* (lethal damage / deathtouch), but never destruction
@@ -9194,6 +9223,9 @@ impl GameState {
             // sacrifice funnels via `return_persist_undying`: a trigger.
             self.return_persist_undying(id, owner, (has_persist, has_undying, minus_count, plus_count));
             let _ = controller_idx; // used via closure above
+        }
+        if hold_snapshots {
+            self.scratch.death_snapshot_hold = false;
         }
         self.close_death_group();
 

@@ -68,9 +68,9 @@ pub fn inspirit_flagship_vessel() -> CardDefinition {
                 min: 1,
                 triggers: vec![your_combat(Effect::OptionalTargets {
                     min: 0,
-                    body: Box::new(Effect::ChooseMode(vec![
-                        Effect::AddCounter { what: slot(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                        charge(slot(), 2),
+                    body: Box::new(crate::effect::shortcut::your_choice_of([
+                        ("+1/+1", Effect::AddCounter { what: slot(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                        ("Two charge", charge(slot(), 2)),
                     ])),
                 })],
                 ..Default::default()

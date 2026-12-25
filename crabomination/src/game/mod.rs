@@ -5549,6 +5549,37 @@ impl GameState {
     /// CR 701.27d/701.27e — nothing happens if the permanent isn't a DFC, or if
     /// the face it would turn to is an instant or sorcery face.
     pub fn transform_permanent(&mut self, id: CardId, events: &mut Vec<GameEvent>) {
+        // CR 702.145b / 702.145e — nothing but day and night turns a werewolf.
+        if !self.keeps_day_or_night(id) {
+            self.transform_now(id, events);
+        }
+    }
+
+    /// Has `id` daybound or nightbound (CR 702.145), not lost?
+    fn keeps_day_or_night(&self, id: CardId) -> bool {
+        self.battlefield_find(id).is_some_and(|c| {
+            [Keyword::Daybound, Keyword::Nightbound].iter().any(|k| c.definition.keywords.contains(k))
+        }) && !self.lost_all_abilities(id)
+    }
+
+    /// CR 702.145c / 702.145f — every permanent whose daybound or nightbound
+    /// disagrees with the day/night designation transforms.
+    pub(crate) fn settle_day_and_night(&mut self, events: &mut Vec<GameEvent>) {
+        let wrong = match self.day_night {
+            Some(crate::game::types::DayNight::Night) => Keyword::Daybound,
+            Some(crate::game::types::DayNight::Day) => Keyword::Nightbound,
+            None => return,
+        };
+        let to_flip: Vec<CardId> =
+            self.battlefield.iter().filter(|c| c.definition.keywords.contains(&wrong)).map(|c| c.id).collect();
+        for id in to_flip {
+            if !self.lost_all_abilities(id) {
+                self.transform_now(id, events);
+            }
+        }
+    }
+
+    fn transform_now(&mut self, id: CardId, events: &mut Vec<GameEvent>) {
         if self.transform_prohibited(id) {
             return;
         }
@@ -5717,6 +5748,10 @@ impl GameState {
             return;
         }
         let Some(c) = self.battlefield_find(entered) else { return };
+        let bound = [Keyword::Daybound, Keyword::Nightbound].iter().any(|k| c.definition.keywords.contains(k));
+        if !bound || self.lost_all_abilities(entered) {
+            return;
+        }
         let to = if c.definition.keywords.contains(&Keyword::Daybound) {
             DayNight::Day
         } else if c.definition.keywords.contains(&Keyword::Nightbound)
@@ -5732,8 +5767,7 @@ impl GameState {
     /// CR 732 — set the game's day/night designation, emitting
     /// `DayNightChanged` on a real change.
     pub fn set_day_night(&mut self, dn: crate::game::types::DayNight, events: &mut Vec<GameEvent>) {
-        use crate::game::types::DayNight;
-        if dn == DayNight::Night
+        if dn == crate::game::types::DayNight::Night
             && (0..self.players.len())
                 .any(|p| self.controls_static(p, |e| matches!(e, crate::effect::StaticEffect::CantBecomeNight)))
         {
@@ -5745,21 +5779,7 @@ impl GameState {
         let was_transition = self.day_night.is_some();
         self.day_night = Some(dn);
         events.push(GameEvent::DayNightChanged { day_night: dn, was_transition });
-        // CR 702.146f/g — daybound/nightbound DFCs flip with the day/night
-        // cycle: front (daybound) ↔ back (nightbound).
-        let want = match dn {
-            DayNight::Night => Keyword::Daybound,
-            DayNight::Day => Keyword::Nightbound,
-        };
-        let to_flip: Vec<CardId> = self
-            .battlefield
-            .iter()
-            .filter(|c| c.definition.keywords.contains(&want))
-            .map(|c| c.id)
-            .collect();
-        for id in to_flip {
-            self.transform_permanent(id, events);
-        }
+        self.settle_day_and_night(events);
     }
 
     /// CR 502.2 — the day/night turn-based check run as each turn begins.
@@ -9646,6 +9666,10 @@ impl GameState {
                 _ => {}
             }
         }
+        // CR 614.12 — under Humility it enters without them.
+        if (spec.is_some() || bloodthirst > 0 || devour.is_some()) && self.lost_all_abilities(cid) {
+            (spec, bloodthirst, devour) = (None, 0, None);
+        }
         if self.computed_is_creature(card) {
             bloodthirst += self.granted_bloodthirst(cid);
         }
@@ -10572,7 +10596,7 @@ impl GameState {
     /// `DoubleDamageToOpponents` doubles events hitting an opponent's side,
     /// `HalveDamageToYou` halves events hitting the controller's own side,
     /// CR 614.5), and the source-scoped additive bonus (Torbran —
-    /// `AddDamageToOpponents`, applied before the multipliers).
+    /// `AddDamageToOpponents`), in the affected player's order (CR 616.1).
     /// +1/+1 counters `seat` put on creatures it controls this turn.
     pub fn own_p1p1_counters_this_turn(&self, seat: usize) -> u32 {
         let turn = self.turn_number;
@@ -10690,6 +10714,8 @@ impl GameState {
                 .map(|(seat, colors)| if self.ghostly_source(s) { (seat, Vec::new()) } else { (seat, colors) })
         });
         let mut amount = amount;
+        // Every "that much plus N", kept apart: whether it comes before a doubler is the affected player's choice.
+        let mut plus: u32 = 0;
         let mut d = self.damage_doublers();
         let mut h = self.damage_halvers();
         // Non-power-of-two multipliers (Fiery Emancipation, City on Fire — ×3).
@@ -10713,7 +10739,7 @@ impl GameState {
                         StaticEffect::AddDamageFromColorSpells { color, amount: bonus }
                             if spell_colors.contains(color) =>
                         {
-                            amount = amount.saturating_add(*bonus);
+                            plus = plus.saturating_add(*bonus);
                         }
                         // Pyromancer's Gauntlet — only a spell its controller
                         // controls (an instant or sorcery: no other spell
@@ -10722,13 +10748,13 @@ impl GameState {
                             if spell_colors.contains(color)
                                 && source_info.as_ref().is_some_and(|(caster, _)| *caster == c.controller) =>
                         {
-                            amount = amount.saturating_add(*bonus);
+                            plus = plus.saturating_add(*bonus);
                         }
                         // Pyromancer's Swath — its colour-blind twin.
                         StaticEffect::YourInstantSorceryDamageBonus { amount: bonus }
                             if source_info.as_ref().is_some_and(|(caster, _)| *caster == c.controller) =>
                         {
-                            amount = amount.saturating_add(*bonus);
+                            plus = plus.saturating_add(*bonus);
                         }
                         // Benevolent Unicorn — the shave twin, colour-blind.
                         StaticEffect::ReduceSpellDamageBy { amount: shave } => {
@@ -10739,7 +10765,7 @@ impl GameState {
                         StaticEffect::SpellDamageToOpponentsBonus { amount: bonus }
                             if affected.is_some_and(|p| p != c.controller && !self.same_team(p, c.controller)) =>
                         {
-                            amount = amount.saturating_add(*bonus);
+                            plus = plus.saturating_add(*bonus);
                         }
                         _ => {}
                     }
@@ -10761,7 +10787,7 @@ impl GameState {
                         && c.controller == *walker_ctrl
                         && walker_colors.contains(color)
                     {
-                        amount = amount.saturating_add(*bonus);
+                        plus = plus.saturating_add(*bonus);
                     }
                 }
             }
@@ -10901,7 +10927,7 @@ impl GameState {
                                 && (source_color.is_none_or(|sc| src_colors.contains(&sc))
                                     || *or_artifact && source.is_some_and(|s| self.source_is_artifact(s)))
                             {
-                                amount = amount.saturating_add(*bonus);
+                                plus = plus.saturating_add(*bonus);
                             }
                         }
                         StaticEffect::NoncreatureSourceDamageBonus { amount: bonus }
@@ -10918,7 +10944,7 @@ impl GameState {
                                     |cp| !cp.card_types().contains(&crate::card::CardType::Creature),
                                 ) =>
                         {
-                            amount = amount.saturating_add(*bonus);
+                            plus = plus.saturating_add(*bonus);
                         }
                         StaticEffect::AddDamageToOpponentsPerCounter { kind }
                             if !self.same_team(c.controller, p) =>
@@ -10926,7 +10952,7 @@ impl GameState {
                             if let Some((src_ctrl, _)) = &source_info
                                 && *src_ctrl == c.controller
                             {
-                                amount = amount.saturating_add(c.counter_count(*kind));
+                                plus = plus.saturating_add(c.counter_count(*kind));
                             }
                         }
                         StaticEffect::AddDamageFromColorToPlayers { color, amount: bonus } => {
@@ -10934,7 +10960,7 @@ impl GameState {
                             if let Some((_, src_colors)) = &source_info
                                 && src_colors.contains(color)
                             {
-                                amount = amount.saturating_add(*bonus);
+                                plus = plus.saturating_add(*bonus);
                             }
                         }
                         StaticEffect::YourColorSpellDamageDoubled { color } => {
@@ -10965,7 +10991,7 @@ impl GameState {
                                 && (*include_self || source != Some(c.id))
                                 && src_colors.contains(color)
                             {
-                                amount = amount.saturating_add(*bonus);
+                                plus = plus.saturating_add(*bonus);
                             }
                         }
                         _ => {}
@@ -10977,7 +11003,7 @@ impl GameState {
         if let Some((src_ctrl, src_colors)) = &source_info
             && src_colors.contains(&crate::mana::Color::Red)
         {
-            amount = amount.saturating_add(self.players[*src_ctrl].red_source_damage_bonus_this_turn);
+            plus = plus.saturating_add(self.players[*src_ctrl].red_source_damage_bonus_this_turn);
         }
         // Rankle and Torbran — any source, to a player or a battle.
         if self.damage_to_players_bonus_this_turn > 0
@@ -10987,7 +11013,7 @@ impl GameState {
                 EntityRef::Card(_) => false,
             }
         {
-            amount = amount.saturating_add(self.damage_to_players_bonus_this_turn);
+            plus = plus.saturating_add(self.damage_to_players_bonus_this_turn);
         }
         // Quest for Pure Flame — the source's controller doubles all damage
         // their sources deal this turn (CR 614.5, any permanent or player).
@@ -11138,12 +11164,19 @@ impl GameState {
                             _ => false,
                         })
                     {
-                        amount = amount.saturating_add(*bonus);
+                        plus = plus.saturating_add(*bonus);
                     }
                 }
             }
         }
-        let amount = amount.saturating_mul(1 << d.min(16)).saturating_mul(mul) >> h.min(16);
+        // CR 616.1 — the player damaged (or whose permanent is) orders these: a "plus
+        // N" goes after a doubler and before a halver, and none finds an event a
+        // reduction took to nothing (CR 614.7a).
+        if amount == 0 {
+            return 0;
+        }
+        let scaled = |x: u32| x.saturating_mul(1 << d.min(16)).saturating_mul(mul) >> h.min(16);
+        let amount = scaled(amount.saturating_add(plus)).min(scaled(amount).saturating_add(plus));
         // CR 615 — Equal Treatment: "if any source would deal 1 or more
         // damage this turn, it deals 2 damage instead."
         let amount = match self.damage_becomes_this_turn {
@@ -22907,12 +22940,10 @@ impl GameState {
     }
 
     /// CR 702.29e — Activate a Landcycling ability: pay, discard (firing cycle
-    /// and discard triggers — typecycling *is* cycling), then search for a land
-    /// of the keyword's type and put it into hand, shuffling. Takes the first
-    /// match (a minor approximation; usually a basic).
+    /// and discard triggers — typecycling *is* cycling); on the stack, a search
+    /// for a card of the keyword's type.
     fn landcycle_card(&mut self, card_id: crate::card::CardId) -> Result<Vec<GameEvent>, GameError> {
         use crate::card::Keyword;
-        
         let seat = self.player_with_priority();
         let (cycling_cost, filter) = self.players[seat]
             .hand

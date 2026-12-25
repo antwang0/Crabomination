@@ -141,7 +141,7 @@ pub fn update_pass_button(
 
     let Some(cv) = &view.0 else { return };
 
-    let your_priority = cv.priority == cv.your_seat;
+    let your_priority = cv.you_act();
 
     use crabomination::net::{StackItemKind, StackItemView};
     let top_is_opp_spell = cv.stack.last().is_some_and(|item| {

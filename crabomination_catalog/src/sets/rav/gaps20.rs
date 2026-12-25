@@ -59,7 +59,7 @@ pub fn auratouched_mage() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::SearchAuraAttachToSource)],
+        triggered_abilities: vec![etb(Effect::SearchAuraAttachToSource { cap: None, everywhere: false })],
         ..Default::default()
     }
 }

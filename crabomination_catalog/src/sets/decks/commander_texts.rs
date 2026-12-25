@@ -12,7 +12,7 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any};
+use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any, your_choice_of};
 use crate::effect::{
     CounteredSpellZone, Duration, Effect, ExtraManaKind, LookPick, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
@@ -137,6 +137,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             let etb = d.triggered_abilities.remove(0);
             d.as_enters_effect = Some(etb.effect);
         }),
+        ("Animate Dead", |d| d.effect = crate::effect::shortcut::enchant_buried_creature(false)),
         ("Antiquities on the Loose", |d| {
             // A copy wasn't cast from anywhere (CR 707.10).
             if let Effect::Seq(steps) = &mut d.effect
@@ -490,6 +491,16 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             d.triggered_abilities[0].effect =
                 Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::PowerAtMost(1)), live: true }
         }),
+        ("Hidden Strings", |d| {
+            // CR 608.2d — tap or untap is chosen as it resolves, not a mode of the cast.
+            if let Effect::Seq(steps) = &mut d.effect {
+                let another = R::Permanent.and(R::OtherThanTargetSlot(0));
+                steps[0] = Effect::Seq(vec![
+                    Effect::TapOrUntap { what: tgt(R::Permanent) },
+                    Effect::TapOrUntap { what: Selector::TargetFiltered { slot: 1, filter: another } },
+                ]);
+            }
+        }),
         ("Hinterland Hermit", |d| back_is(d, Color::Red)),
         ("Homesickness", |d| {
             if let Effect::OptionalTargets { body, .. } = &mut d.effect
@@ -602,12 +613,21 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 Effect::ReturnFromGraveyardOpponentChooses { filter: R::Creature, chooser: None };
         }),
         ("Mayor of Avabruck", |d| back_is(d, Color::Green)),
+        ("Merrow Reejerey", |d| d.triggered_abilities[0].effect = Effect::TapOrUntap { what: tgt(R::Permanent) }),
         ("Metamorphosis Fanatic", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
         }),
         ("Mondronen Shaman", |d| back_is(d, Color::Red)),
         ("Mourning Patrol", |d| back_is(d, Color::White)),
+        ("Muldrotha, the Gravetide", |d| {
+            // "You may play *a* land … from your graveyard" each turn, not every land drop.
+            d.static_abilities[0].effect = StaticEffect::GraveyardPlayOncePerTurnWithRider {
+                filter: R::Not(arc(R::Any)),
+                rider: crate::effect::GraveyardPlayRider::None,
+                land_filter: None,
+            };
+        }),
         ("Myr Battlesphere", |d| {
             // "Tap X untapped Myr": any number, not all of them.
             d.triggered_abilities[1].effect = Effect::TapAnyNumberThen {
@@ -721,6 +741,18 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             };
         }),
         ("Pongify", removal_first),
+        ("Practiced Offense", |d| {
+            // CR 608.2d — "your choice of" is made as it resolves.
+            if let Effect::Seq(steps) = &mut d.effect {
+                let grant = |keyword| Effect::GrantKeyword {
+                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                    keyword,
+                    duration: Duration::EndOfTurn,
+                };
+                steps[1] =
+                    your_choice_of([("Double strike", grant(Keyword::DoubleStrike)), ("Lifelink", grant(Keyword::Lifelink))]);
+            }
+        }),
         ("Prized Amalgam", |d| {
             d.triggered_abilities[0].event =
                 EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyardAnyPlayer).with_filter(
@@ -859,6 +891,15 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             if let StaticEffect::AnthemForChosenType { all_players, .. } = &mut d.static_abilities[0].effect {
                 *all_players = true;
             }
+        }),
+        ("Shifting Ceratops", |d| {
+            // CR 608.2d — "your choice of" is made as it resolves.
+            let grant = |keyword| Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::EndOfTurn };
+            d.activated_abilities[0].effect = your_choice_of([
+                ("Reach", grant(Keyword::Reach)),
+                ("Trample", grant(Keyword::Trample)),
+                ("Haste", grant(Keyword::Haste)),
+            ]);
         }),
         ("Simian Sling", |d| {
             // "It" is the blocked creature; the trigger is the Sling's.

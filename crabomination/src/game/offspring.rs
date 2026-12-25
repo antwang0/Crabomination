@@ -18,12 +18,14 @@ impl GameState {
             let granted = c.paid_granted_offspring()
                 && self.computed_is_creature(c)
                 && c.definition.has_multikicker().is_none();
-            if !c.kicked {
+            if !c.kicked || self.stripped_now(card_id) {
                 continue;
             }
             // A printed and a granted offspring both paid are two triggers.
             let n = usize::from(c.definition.has_offspring().is_some()) + usize::from(granted);
             let controller = c.controller;
+            // An enters trigger: Torpor Orb stops it, Panharmonicon doubles it.
+            let n = n * super::actions::etb_trigger_multiplier(self, controller, Some(card_id));
             for _ in 0..n {
                 self.push_stack(
                     TriggerPush::new(

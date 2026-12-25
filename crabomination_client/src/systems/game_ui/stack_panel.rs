@@ -55,7 +55,7 @@ pub fn update_stack_panel(
 
     let tf = |size: f32| ui_fonts.tf(size);
 
-    let your_priority = cv.priority == cv.your_seat;
+    let your_priority = cv.you_act();
     let priority = if your_priority {
         "You have priority".to_string()
     } else {

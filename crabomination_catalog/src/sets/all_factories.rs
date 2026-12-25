@@ -38068,6 +38068,11 @@ static PLAYTEST: &[Factory] = &[
     super::decks::ransack_the_lab_commander,
     super::decks::gather_the_townsfolk_commander,
     super::decks::segovian_sword,
+    super::decks::beta_ray_bill,
+    super::decks::hela_mistress_of_darkness,
+    super::decks::rise_from_the_nether,
+    super::decks::the_noble_serpent,
+    super::decks::xeketh_revenist_faithful,
 ];
 static PER_SET: &[(&str, &[Factory])] = &[
     ("akh", AKH),

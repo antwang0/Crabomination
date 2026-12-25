@@ -17,7 +17,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(ROOT, "crabomination", "src", "game")
-RANKS = re.compile(r"\b(?:max|min)_by(?:_key)?\(|\bsort(?:_unstable)?_by(?:_key)?\(")
+# The first match in a library or on a player's board is a pick too (Infernal Tutor took the top card, 2026-12-25).
+FIRST = (
+    r"\.(?:library|battlefield)\s*\.iter\(\)\s*(?:\.take\([^()]*(?:\([^()]*\))?[^()]*\)\s*)?"
+    r"\.(?:find|position)\(\|c\|\s*(?!\{?\s*c\.id == )"
+)
+RANKS = re.compile(r"\b(?:max|min)_by(?:_key)?\(|\bsort(?:_unstable)?_by(?:_key)?\(|" + FIRST)
 ASKS = re.compile(
     r"\bask_|decide_for|person_|poses_|pose_|choose_up_to_cards|choose_exactly_cards|suspend_signal = Some|takes_free_cast|decide_or_policy|decide_inline|name_seat|name_opponent|chosen_color_or"
     r"|choose_opponent_at_once|choose_seat|ask_entering|entering_choice|ask_controller|asks_|_asking"
@@ -34,6 +39,13 @@ REVIEWED = {
     "CounterAbility": ORDER,
     "NoteSpentManaTypeOnSource": "a type of mana spent, not a choice",
     "TreasurePerPairedManaValueInHand": "a count",
+    "SearchSameNameToBattlefield": "every match has the same name",
+    "SearchOpponentLibraryForSameName": "every match has the same name",
+    "NameCardRevealUntilThenBin": "the first one revealed",
+    "RevealUntilCreatureBecomeCopy": "the first one revealed",
+    "RevealUntilPutAttachedElseHand": "the first one revealed",
+    "Meld": "the one pair",
+    "Earthbend": "the target; its fallback is a delayed body's",
 }
 
 

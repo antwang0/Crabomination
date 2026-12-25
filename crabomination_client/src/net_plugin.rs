@@ -1163,7 +1163,7 @@ pub fn drive_pending_mana_cast(
     // instead of letting it linger into the next step.
     if cv.turn != pc.armed_turn
         || cv.step != pc.armed_step
-        || cv.priority != cv.your_seat
+        || !cv.you_act()
     {
         pending.0 = None;
         return;
@@ -1468,7 +1468,7 @@ impl RopeClock {
     fn seen_view(&mut self, cv: &ClientView) {
         let ours = match &cv.pending_decision {
             Some(d) => d.acting_player == cv.your_seat,
-            None => cv.priority == cv.your_seat,
+            None => cv.you_act(),
         };
         if !ours || cv.game_over.is_some() {
             self.deadline = None;
@@ -1652,7 +1652,7 @@ fn update_chess_clock_chip(
         let our_turn = view
             .0
             .as_ref()
-            .is_some_and(|v| v.priority == v.your_seat || v.pending_decision.is_some());
+            .is_some_and(|v| v.you_act() || v.pending_decision.is_some());
         if let Some(rem) = chess.deadline.filter(|_| our_turn).map(|d| (d - now).max(0.0)) {
             lines.push((usize::MAX, format!("♟ {}", fmt(rem)), rem <= 30.0));
         }

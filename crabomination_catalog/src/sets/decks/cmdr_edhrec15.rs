@@ -2124,25 +2124,12 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                     ]),
                     then: Box::new(Effect::Seq(vec![
                         Effect::SacrificeSelected { what: Selector::This },
-                        // A Dragon in hand comes first; otherwise the library.
-                        Effect::If {
-                            cond: Predicate::SelectorExists(Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: crate::card::Zone::Hand,
-                                filter: dragon(),
-                            }),
-                            then: Box::new(Effect::Move {
-                                what: Selector::TakeGreatestManaValue {
-                                    inner: std::sync::Arc::new(Selector::CardsInZone {
-                                        who: PlayerRef::You,
-                                        zone: crate::card::Zone::Hand,
-                                        filter: dragon(),
-                                    }),
-                                    count: std::sync::Arc::new(Value::ONE),
-                                },
-                                to: to_bf.clone(),
-                            }),
-                            else_: Box::new(Effect::Search { who: PlayerRef::You, filter: dragon(), to: to_bf }),
+                        Effect::SearchZones {
+                            who: PlayerRef::You,
+                            zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],
+                            library_optional: true,
+                            filter: dragon(),
+                            to: to_bf,
                         },
                     ])),
                     else_: Box::new(Effect::Noop),

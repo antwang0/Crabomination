@@ -3517,6 +3517,15 @@ pub fn dragon_as_cast() -> Predicate {
     ])
 }
 
+/// "Enchant creature card in a graveyard" (Animate Dead): the Aura spell's target.
+/// Nothing runs it: the enters trigger, fed the spell's target, returns the card.
+pub fn enchant_buried_creature(tapped: bool) -> Effect {
+    Effect::Move {
+        what: target_filtered(SelectionRequirement::Creature.from_any_graveyard()),
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped },
+    }
+}
+
 /// "`chooser` chooses one of `what`, then `body`" — a choice made on
 /// resolution (CR 608.2d), not a target; `body` reads the pick as
 /// [`chosen_one`] (God-Pharaoh's Gift, The Mending of Dominaria).

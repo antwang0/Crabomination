@@ -3696,7 +3696,7 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
-- 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
+- 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
 
@@ -3710,7 +3710,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Share the Spoils: cards exiled as an opponent leaves wait for the next upkeep.
 - 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
 - 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
-- 🟡 Muldrotha (frozen): any number of land drops from the graveyard, not one a turn.
 
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 
@@ -3733,7 +3732,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
 - 🟡 Enchantment Alteration: the new host may be a land for an Aura on a creature. Reroute: an ability with several targets is legal. Spectral Shift: permanents only.
 - 🟡 Exotic Pets: the counters go round the two Fish in turn. Grave Sifter: every card of the type, not "any number".
-- 🟡 Search the City: the named card always comes to hand ("you may").
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
@@ -3763,10 +3761,9 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens, Relic Vial's last Cleric.
 - 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded. Saw in Half: the halves enter full size.
 - 🟡 Eluge: "{U} less" cuts generic mana only. World at War in a third main phase still adds a combat. Possibility Storm: nothing for a spell already gone.
-- 🟡 Dance of the Dead, Animate Dead: the Aura spell doesn't target. Dragon's Fire: the chosen Dragon's power as cast. Run Away Together: two creatures of one controller.
+- 🟡 Dragon's Fire: the chosen Dragon's power as cast. Run Away Together: two creatures of one controller.
 - 🟡 Historian's Boon, Craig Boone, Gaea's Blessing, Desperate Gambit, Dark Sphere, Orcus's return, Kodama of the Center Tree, Valgavoth, Poetic Ingenuity, Neerdiv (encore, scavenge), Cut Short, Conjurer's Mantle, Permeating Mass, Curie's copy, Mister Negative, Aegis of the Legion, Dancer's Chakrams, Bleeding Effect: a ruling's corner each.
-- 🟡 "You may" that always does: Isolated Watchtower, Trophy Mage and kin, Cleansing Wildfire, Guidelight Pathmaker, Earth Rumble, Last Light of Durin's Day. Arcane Denial: the second card is offered after the first is seen.
-- 🟡 "Tap or untap" and a few "your choice of": a mode announced with the ability, where the ruling says on resolution (`TapOrUntap`, `shortcut::your_choice_of`): Stinging Lionfish, Teardrop Kami, Psychic Puppetry, Component Collector, Sigurd, Jinxed Choker, Me the Immortal, Inspirit, and the frozen pools' (Shifting Ceratops, Practiced Offense, Fatestitcher, Hidden Strings).
+- 🟡 "You may search" that always searches (the find itself can be declined): Trophy Mage and kin, Cleansing Wildfire, Guidelight Pathmaker. Earth Rumble: "up to one" is one.
 - 🟡 "A pinger's or a payoff's target, chosen by another player": Pandemonium, Necrotic Plague (`announced_pick.rs` does "of an opponent's choice").
 - 🟡 "For as long as you control this" stands in as ownership: Quicksmith Rebel, Quicksmith Spy.
 - 🟡 Basic land types only: Traveler's Cloak, Shimmer. Permanents only, not spells: Glamerdye, Sleight of Mind.
@@ -3784,3 +3781,8 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Acolyte's Reward: the original source deals the redirected damage. Rod of Absorption: a static, not a trigger. The Raven's Warning III does nothing.
 - 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Decaying Soil: triggers on the seventh card itself. Kathril: one plain hexproof counter. Fortune's Favor: both piles are seen. Delaying Shield: removes counters of every kind.
 - 🟡 Adeline (frozen): */4 is a 7c bonus. Supplant Form: copied before the bounce. Jester's Scepter: the exiled card is no cost. Chariot of the Sun: base power too. Devious Cover-Up: no shuffle without targets. Thalakos Dreamsower: its own controller.
+
+## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
+
+- 🟡 Temple of Khonshu (MDD): not added. "Unless you control a Dimension": nothing printed says what kind of card a Dimension is.
+- 🟡 Hela // Dark Tutor: the card found goes to hand before "or graveyard" is chosen, and the spell is called Hela on the stack.

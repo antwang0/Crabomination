@@ -6477,26 +6477,7 @@ impl GameState {
 
             // Planar Overlay — one land per basic type, per player, bounced.
             Effect::EachPlayerReturnsALandOfEachBasicType => {
-                let mut bounce: Vec<CardId> = Vec::new();
-                for p in 0..self.players.len() {
-                    for lt in crate::card::LandType::BASICS {
-                        if let Some(id) = self
-                            .battlefield
-                            .iter()
-                            .find(|c| {
-                                c.controller == p
-                                    && self.permanent_has_land_type(c, lt)
-                                    && !bounce.contains(&c.id)
-                            })
-                            .map(|c| c.id)
-                        {
-                            bounce.push(id);
-                        }
-                    }
-                }
-                for cid in bounce {
-                    self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::OwnerOfMoved), ctx, events);
-                }
+                self.return_a_land_of_each_basic_type(ctx, events, effect);
                 Ok(())
             }
 
@@ -14299,7 +14280,6 @@ impl GameState {
 
             // Mind Bomb — each player trades cards for damage.
             Effect::EachPlayerMayDiscardThenTutorBasic => {
-                use crate::card::Supertype;
                 let source = ctx.source.unwrap_or(CardId(0));
                 // Routed through the seat (`ask_seat_cards_logged`, the
                 // cursor-indexed channel — the single slot holds only one seat's
@@ -14341,27 +14321,16 @@ impl GameState {
                     }
                 }
                 self.clear_answer_log();
+                let mut searches = Vec::with_capacity(answers.len());
                 for (p, cid) in answers {
                     self.discard_card(p, cid, events);
-                    let basic = self.players[p]
-                        .library
-                        .iter()
-                        .find(|c| {
-                            c.definition.is_land()
-                                && c.definition.supertypes.contains(&Supertype::Basic)
-                        })
-                        .map(|c| c.id);
-                    if let Some(land) = basic {
-                        self.move_card_to(
-                            land,
-                            &ZoneDest::Hand(PlayerRef::Seat(p)),
-                            ctx,
-                            events,
-                        );
-                    }
-                    self.shuffle_library(p, events);
+                    searches.push(Effect::Search {
+                        who: PlayerRef::Seat(p),
+                        filter: SelectionRequirement::IsBasicLand,
+                        to: ZoneDest::Hand(PlayerRef::Seat(p)),
+                    });
                 }
-                Ok(())
+                self.run_effect(&Effect::Seq(searches), ctx, events)
             }
 
             Effect::EachPlayerMayDiscardUpToThenDamage { max } => {
@@ -16529,8 +16498,16 @@ impl GameState {
                     .find(|c| c.exiled_with == Some(source) && c.definition.name == name.as_str())
                     .map(|c| c.id);
                 let Some(hit) = hit else { return Ok(()) };
-                let owner = self.find_card_anywhere(hit).map(|c| c.owner).unwrap_or(ctx.controller);
-                self.move_card_to(hit, &ZoneDest::Hand(PlayerRef::Seat(owner)), ctx, events);
+                let prompt = format!("Put the exiled {name} into its owner's hand?");
+                let Some(put) = self.ask_seat_bool(&mut 0, ctx.controller, prompt, source, effect, OptionalKind::FreeUpside)
+                else {
+                    return Ok(());
+                };
+                self.clear_answer_log();
+                if put {
+                    let owner = self.find_card_anywhere(hit).map(|c| c.owner).unwrap_or(ctx.controller);
+                    self.move_card_to(hit, &ZoneDest::Hand(PlayerRef::Seat(owner)), ctx, events);
+                }
                 if self.exile.iter().any(|c| c.exiled_with == Some(source)) {
                     return Ok(());
                 }
@@ -24646,35 +24623,7 @@ impl GameState {
             }
 
             Effect::EachPlayerKeepsOneOfEachBasicTypeSacrificesRest => {
-                use crate::card::LandType::*;
-                let mut all_doomed: Vec<(CardId, usize)> = Vec::new();
-                for p in 0..self.players.len() {
-                    let mut keep: Vec<CardId> = Vec::new();
-                    for t in [Plains, Island, Swamp, Mountain, Forest] {
-                        if let Some(c) = self.battlefield.iter().find(|c| {
-                            c.controller == p
-                                && !keep.contains(&c.id)
-                                && self
-                                    .computed_permanent_on(c)
-                                    .is_some_and(|cp| cp.subtypes().land_types.contains(&t))
-                        }) {
-                            keep.push(c.id);
-                        }
-                    }
-                    all_doomed.extend(
-                        self.battlefield
-                            .iter()
-                            .filter(|c| {
-                                c.controller == p
-                                    && !keep.contains(&c.id)
-                                    && self
-                                        .computed_permanent_on(c)
-                                        .is_some_and(|cp| cp.card_types().contains(&CardType::Land))
-                            })
-                            .map(|c| (c.id, p)),
-                    );
-                }
-                self.sacrifice_together(all_doomed, ctx, events);
+                self.keep_a_land_of_each_basic_type(ctx, events, effect);
                 Ok(())
             }
 
@@ -29627,46 +29576,14 @@ impl GameState {
             // Gaea's Balance — one land per basic type, each picked from the
             // cards carrying that type. Types with no match are skipped.
             Effect::SearchEachBasicLandType { who, tapped } => {
-                use crate::card::LandType;
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-                if !self.begin_library_search(p, ctx, events) {
-                    return Ok(());
-                }
-                let dest = ZoneDest::Battlefield {
-                    controller: crate::effect::PlayerRef::Seat(p),
-                    tapped: *tapped,
+                let of = |land_type| Effect::Search {
+                    who: PlayerRef::Seat(p),
+                    filter: SelectionRequirement::Land.and(SelectionRequirement::HasLandType(land_type)),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: *tapped },
                 };
-                let hijacked_by = self.search_hijacker(p);
-                // Aven Mindcensor's window is fixed as the search begins.
-                let window: Vec<CardId> =
-                    self.players[p].library.iter().take(self.library_search_window(p)).map(|c| c.id).collect();
-                for lt in [
-                    LandType::Plains,
-                    LandType::Island,
-                    LandType::Swamp,
-                    LandType::Mountain,
-                    LandType::Forest,
-                ] {
-                    let pick = self.players[p]
-                        .library
-                        .iter()
-                        .find(|c| window.contains(&c.id) && c.definition.subtypes.land_types.contains(&lt))
-                        .map(|c| c.id);
-                    if let Some(id) = pick
-                        && let Some(card) = Self::take_card(&mut self.players[p].library, id)
-                    {
-                        // Opposition Agent — each land found is exiled for
-                        // the hijacker instead.
-                        if let Some(h) = hijacked_by {
-                            self.exile_found_for_hijacker(card, h, events);
-                            continue;
-                        }
-                        self.place_card_in_dest(card, p, &dest, events);
-                        self.scratch.last_moved_cards.push(id);
-                    }
-                }
-                self.shuffle_library(p, events);
-                Ok(())
+                let searches = Effect::Seq(crate::card::LandType::BASICS.map(of).to_vec());
+                self.run_effect(&Effect::OneSearch { body: Box::new(searches) }, ctx, events)
             }
 
             // "Search your library for any number of [filter] cards" — one
@@ -32608,15 +32525,14 @@ impl GameState {
                 self.mark_hand_known(ctx.controller, opp);
                 let hit = self.players[opp].hand.iter().any(|c| c.definition.name == named);
                 if hit {
-                    // Search your library for a creature card with flying → hand.
-                    let flyer = self.players[ctx.controller].library.iter()
-                        .find(|c| self.computed_is_creature(c) && c.definition.keywords.has_kw(&crate::card::Keyword::Flying))
-                        .map(|c| c.id);
-                    if let Some(id) = flyer
-                        && let Some(card) = Self::take_card(&mut self.players[ctx.controller].library, id) {
-                        self.put_in_hand(ctx.controller, card, crate::card::Zone::Library);
-                    }
-                    self.shuffle_library(ctx.controller, events);
+                    self.clear_answer_log();
+                    let find = Effect::Search {
+                        who: PlayerRef::You,
+                        filter: SelectionRequirement::Creature
+                            .and(SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)),
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    };
+                    return self.run_effect(&find, ctx, events);
                 }
                 Ok(())
             }
@@ -32693,31 +32609,6 @@ impl GameState {
                     fires_once: true,
                     expires_after_turn: None,
                 });
-                Ok(())
-            }
-
-            Effect::InfernalTutor => {
-                
-                let p = ctx.controller;
-                // Hellbent (empty hand) → tutor any card; else tutor a copy of
-                // a revealed hand card (auto-pick one that has a library match).
-                let wanted: Option<&'static str> = if self.players[p].hand.is_empty() {
-                    None
-                } else {
-                    let lib_names: crate::fxhash::HashSet<&str> =
-                        self.players[p].library.iter().map(|c| c.definition.name).collect();
-                    self.players[p].hand.iter().map(|c| c.definition.name)
-                        .find(|n| lib_names.contains(n))
-                        .or_else(|| self.players[p].hand.first().map(|c| c.definition.name))
-                };
-                let pick = self.players[p].library.iter()
-                    .find(|c| wanted.is_none_or(|n| c.definition.name == n))
-                    .map(|c| c.id);
-                if let Some(id) = pick
-                    && let Some(card) = Self::take_card(&mut self.players[p].library, id) {
-                    self.put_in_hand(p, card, crate::card::Zone::Library);
-                }
-                self.shuffle_library(p, events);
                 Ok(())
             }
 
@@ -34990,50 +34881,25 @@ impl GameState {
             }
 
             Effect::CatchUpBasicLands { target, tapped } => {
-                use crate::card::Supertype;
-                let tapped = *tapped;
-                let n = self.players.len();
-                let land_counts: Vec<usize> = (0..n)
-                    .map(|p| {
-                        self.battlefield
-                            .iter()
-                            .filter(|c| c.controller == p && c.definition.is_land())
-                            .count()
-                    })
+                let lands: Vec<usize> = (0..self.players.len())
+                    .map(|p| self.battlefield.iter().filter(|c| c.controller == p && c.definition.is_land()).count())
                     .collect();
                 let max = match target {
                     Some(v) => self.evaluate_value(v, ctx).max(0) as usize,
-                    None => land_counts.iter().copied().max().unwrap_or(0),
+                    None => lands.iter().copied().max().unwrap_or(0),
                 };
-                for (p, &count) in land_counts.iter().enumerate() {
-                    let deficit = max.saturating_sub(count);
-                    // CR 800.4a — a departed seat has no lands and no player.
-                    if deficit == 0 || !self.players[p].is_alive() {
-                        continue;
-                    }
-                    self.note_library_searched(p, ctx, events);
-                    let ids: Vec<crate::card::CardId> = self.players[p]
-                        .library
-                        .iter()
-                        .filter(|c| {
-                            c.definition.is_land()
-                                && c.definition.supertypes.contains(&Supertype::Basic)
-                        })
-                        .take(deficit)
-                        .map(|c| c.id)
-                        .collect();
-                    for id in ids {
-                        self.move_card_to(
-                            id,
-                            &ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped },
-                            ctx,
-                            events,
-                        );
-                    }
-                    // Searching a library always shuffles it (CR 701.19c).
-                    self.shuffle_library(p, events);
-                }
-                Ok(())
+                // CR 800.4a — a departed seat has no lands and no player.
+                let searches = self
+                    .apnap_sort(self.living_seats().filter(|&p| lands[p] < max).collect())
+                    .into_iter()
+                    .map(|p| Effect::SearchUpToN {
+                        who: PlayerRef::Seat(p),
+                        filter: SelectionRequirement::IsBasicLand,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: *tapped },
+                        count: crate::effect::Value::Const((max - lands[p]) as i32),
+                    })
+                    .collect();
+                self.run_effect(&Effect::Seq(searches), ctx, events)
             }
 
             Effect::HoneFromHand { count } => {
@@ -44083,12 +43949,12 @@ impl GameState {
                             events,
                         )?;
                     }
-                    let short = max.saturating_sub(n);
-                    if short > 0 {
+                    let life = max.saturating_sub(n) * life_per_card;
+                    if life > 0 {
                         self.run_effect(
                             &Effect::GainLife {
                                 who: Selector::You,
-                                amount: crate::effect::Value::Const((short * life_per_card) as i32),
+                                amount: crate::effect::Value::Const(life as i32),
                             },
                             &sub,
                             events,
@@ -45448,59 +45314,8 @@ impl GameState {
                 self.reveal_until_put_attached_else_hand(filter, onto.as_ref(), ctx, events, effect);
                 Ok(())
             }
-            Effect::SearchAuraAttachToSourceCappedBy { cap } => {
-                self.search_aura_attach_to_source_capped_by(cap, effect, ctx, events)
-            }
-            Effect::SearchAuraAttachToSource => {
-                // Boonweaver Giant — pool graveyard + hand + library for an
-                // Aura and put it onto the battlefield attached to the source.
-                let Some(source) = ctx.source else { return Ok(()) };
-                let Some(host) = self.battlefield_find(source).map(|c| c.id) else {
-                    return Ok(());
-                };
-                let p = ctx.controller;
-                // CR 303.4f — an Aura that could legally enchant the source
-                // (its enchant filter, protection), not just any Aura.
-                let is_aura = |g: &GameState, c: &crate::card::CardInstance| {
-                    c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
-                        && !g.attach_hosts_for(c.id, Some(host), false, p).is_empty()
-                };
-                let mut pick = self.players[p]
-                    .graveyard
-                    .iter()
-                    .chain(self.players[p].hand.iter())
-                    .find(|c| is_aura(self, c))
-                    .map(|c| c.id);
-                // "and/or": the library is searched (locks, tax) only when it's needed.
-                let searched_library = pick.is_none()
-                    && self.players[p].library.iter().any(|c| is_aura(self, c))
-                    && self.begin_library_search(p, ctx, events);
-                if searched_library {
-                    let window = self.library_search_window(p);
-                    pick = self.players[p].library.iter().take(window).find(|c| is_aura(self, c)).map(|c| c.id);
-                }
-                // Opposition Agent — a library find is exiled for the hijacker.
-                let hijacked_by = if searched_library { self.search_hijacker(p) } else { None };
-                if let Some(aura) = pick
-                    && self.move_found_card(
-                        aura,
-                        p,
-                        hijacked_by,
-                        &crate::effect::ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
-                        ctx,
-                        events,
-                    )
-                    && let Some(c) = self.battlefield_find_mut(aura)
-                {
-                    c.attached_to = Some(host);
-                }
-                if searched_library {
-                    self.shuffle_library(p, events);
-                }
-                Ok(())
+            Effect::SearchAuraAttachToSource { cap, everywhere } => {
+                self.search_aura_attach_to_source(cap.as_ref(), *everywhere, effect, ctx, events)
             }
 
             // The Chain Veil — one more use this turn of each planeswalker you control,

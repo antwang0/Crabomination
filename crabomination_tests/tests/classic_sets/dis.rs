@@ -1907,6 +1907,46 @@ fn infernal_tutor_hellbent_any_card() {
     assert!(g.players[0].hand.iter().any(|c| c.id == only), "hellbent tutored any card to hand");
 }
 
+/// Each search is the searcher's pick, and none of theirs under an opponent's Ashiok (CR 701.23).
+#[test]
+fn infernal_tutor_isperia_and_the_sponsor_ask_what_to_find() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for locked in [false, true] {
+        let mut g = two_player_game();
+        if locked {
+            g.add_card_to_battlefield(1, catalog::ashiok_dream_render());
+        }
+        g.add_card_to_library(0, catalog::island());
+        let want = g.add_card_to_library(0, catalog::phantom_warrior());
+        let spell = g.add_card_to_hand(0, catalog::infernal_tutor());
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add_colorless(1);
+        g.players[0].mana_pool.add(Color::Black, 1);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(want))]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("cast Infernal Tutor");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == want), !locked, "locked {locked}");
+    }
+
+    let mut g = two_player_game();
+    for _ in 0..2 {
+        g.add_card_to_battlefield(1, catalog::island());
+    }
+    let forest = g.add_card_to_library(0, catalog::forest());
+    let plains = g.add_card_to_library(0, catalog::plains());
+    let swamp = g.add_card_to_library(0, catalog::swamp());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(swamp)), DecisionAnswer::Search(Some(plains))]));
+    let sponsor = g.add_card_to_battlefield(0, catalog::scholarship_sponsor());
+    g.fire_self_etb_triggers(sponsor, 0);
+    drain_stack(&mut g);
+    let found = [forest, plains, swamp].map(|id| g.battlefield_find(id).is_some_and(|c| c.tapped));
+    assert_eq!(found, [false, true, true]);
+}
+
 /// Ignorant Bliss exiles the hand and gives it back (plus a card) at end step.
 #[test]
 fn ignorant_bliss_cycles_hand() {

@@ -770,3 +770,20 @@ fn cr_702_33c_a_multikicked_cast_asks_once() {
     assert_eq!((card.id, card.kick_count), (card_id, 2));
     assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 5, "two kicks, then one land less than the cost");
 }
+
+/// CR 702.119a — which creature is sacrificed to emerge is the caster's choice.
+#[test]
+fn cr_702_119a_a_person_picks_the_emerge_sacrifice() {
+    let mut g = table();
+    let small = g.add_card_to_battlefield(0, catalog::hill_giant());
+    let big = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let fiend = g.add_card_to_hand(0, catalog::elder_deep_fiend());
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: fiend, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None
+    })
+    .unwrap();
+    let asked = &g.pending_decision.as_ref().expect("which one").decision;
+    assert!(format!("{asked:?}").contains("emerge"));
+    g.submit_decision(pick(small)).unwrap();
+    assert!(g.battlefield_find(small).is_none() && g.battlefield_find(big).is_some());
+}

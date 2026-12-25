@@ -5272,6 +5272,9 @@ impl GameState {
             Predicate::SourceSacrificedToEmerge => {
                 ctx.source.is_some_and(|s| self.emerged_this_turn.iter().any(|(_, _, sac)| *sac == s))
             }
+            Predicate::TriggerSourceEmerged => ctx.trigger_source.and_then(|e| e.as_permanent_id()).is_some_and(|id| {
+                self.permanent_was_cast(id) && self.emerged_this_turn.iter().any(|(cast, ..)| *cast == id)
+            }),
             Predicate::SourceAttackedBattleThisTurn => {
                 ctx.source.is_some_and(|id| self.turn.battle_attackers_this_turn.contains(&id))
             }

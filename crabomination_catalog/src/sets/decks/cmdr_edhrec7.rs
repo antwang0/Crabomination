@@ -1021,6 +1021,7 @@ pub fn dance_of_the_dead() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
+        effect: crate::effect::shortcut::enchant_buried_creature(true),
         equipped_bonus: Some(EquipBonus { power: 1, toughness: 1, ..Default::default() }),
         static_abilities: vec![static_ab(
             "Enchanted creature doesn't untap during its controller's untap step.",

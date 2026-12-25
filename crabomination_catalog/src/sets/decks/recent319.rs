@@ -960,17 +960,15 @@ pub fn jinxed_choker() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
-            effect: Effect::ChooseMode(vec![
-                Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::ONE,
-                },
-                Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::ONE,
-                },
+            effect: crate::effect::shortcut::your_choice_of([
+                (
+                    "Remove one",
+                    Effect::RemoveCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                ),
+                (
+                    "Put a charge counter",
+                    Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                ),
             ]),
             ..Default::default()
         }],

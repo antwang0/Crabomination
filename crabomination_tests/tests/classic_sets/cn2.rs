@@ -556,11 +556,12 @@ fn borderland_explorer_offers_the_rummage_to_each_seat_itself() {
     drain_stack(&mut g);
     for _ in 0..4 {
         let Some(pending) = g.pending_decision.as_ref() else { break };
-        let Decision::ChooseCards { candidates, .. } = &pending.decision else {
-            panic!("expected a discard pick, got {:?}", pending.decision)
+        let answer = match &pending.decision {
+            Decision::ChooseCards { candidates, .. } => DecisionAnswer::Cards(vec![candidates[0].0]),
+            Decision::SearchLibrary { candidates, .. } => DecisionAnswer::Search(Some(candidates[0].0)),
+            other => panic!("expected a discard or a search, got {other:?}"),
         };
-        let first = candidates.first().map(|(id, _)| *id).expect("a candidate");
-        g.submit_decision(DecisionAnswer::Cards(vec![first])).expect("rummage");
+        g.submit_decision(answer).expect("rummage");
     }
     assert!(g.pending_decision.is_none(), "the resolution finished");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == my_pitch), "I discarded");

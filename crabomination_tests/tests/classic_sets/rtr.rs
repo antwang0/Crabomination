@@ -2454,6 +2454,9 @@ fn search_the_city_returns_then_grants_a_turn() {
     let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.perform_action(GameAction::CastSpell {
         card_id: bear,
         target: None,

@@ -474,6 +474,8 @@ pub enum CreatureType {
     Serf,
     Splinter,
     Tetravite,
+    // Marvel (Rise from the Nether's tokens).
+    MindlessOne,
 }
 
 impl CreatureType {
@@ -484,6 +486,7 @@ impl CreatureType {
             CreatureType::AssemblyWorker => "Assembly-Worker".into(),
             CreatureType::ElAurian => "El-Aurian".into(),
             CreatureType::VauNAkat => "Vau N'Akat".into(),
+            CreatureType::MindlessOne => "Mindless-One".into(),
             other => format!("{other:?}"),
         }
     }
@@ -9992,6 +9995,12 @@ impl CardDefinition {
     pub fn has_split(&self) -> Option<&SplitCard> {
         self.split.as_deref()
     }
+    /// The Vengeance half of a permanent card (Hela // Dark Tutor): cast only from
+    /// the graveyard like an Aftermath half, but the card has the main half's
+    /// characteristics alone everywhere else.
+    pub fn vengeance(&self) -> Option<&SplitCard> {
+        self.split.as_deref().filter(|s| s.aftermath && self.is_permanent())
+    }
     /// CR 702.27 — the Buyback mana cost, if this card has Buyback.
     pub fn has_buyback(&self) -> Option<&ManaCost> {
         self.keywords.iter().find_map(|kw| {
@@ -12817,9 +12826,10 @@ impl CardInstance {
     }
 
     /// True while this card is on the stack as an instant/sorcery alternate
-    /// half (Adventure or Omen) — i.e. it resolves as a noncreature spell.
+    /// half (Adventure, Omen or Vengeance) — i.e. it resolves as a noncreature
+    /// spell.
     pub fn casting_alt_half(&self) -> bool {
-        self.adventuring || self.omen_casting
+        self.adventuring || self.omen_casting || self.split_cast == Some(1) && self.definition.vengeance().is_some()
     }
 
     /// This card with its definition rewritten by `f` — a read-only view
@@ -12932,7 +12942,15 @@ impl CardInstance {
                     v.cost = s.right.cost.clone();
                     v.card_types = s.right.card_types.clone();
                     v.effect = s.right.effect.clone();
+                    if def.vengeance().is_some() {
+                        v.subtypes = Subtypes::default();
+                        v.supertypes.clear();
+                        v.keywords.clear();
+                        v.power = 0;
+                        v.toughness = 0;
+                    }
                 }
+                _ if def.vengeance().is_some() => return None,
                 // CR 709.4d — a fused split spell has both halves.
                 Some(2) => combine(&mut v, &s.right.cost, &s.right.card_types),
                 _ => v.name = def.half_name(0),
@@ -12943,6 +12961,7 @@ impl CardInstance {
                 v.cost = r.right.cost.clone();
             }
             (true, None, None, Some(_)) => v.name = def.half_name(0),
+            (false, _, Some(_), _) if def.vengeance().is_some() => return None,
             (false, _, Some(s), _) => combine(&mut v, &s.right.cost, &s.right.card_types),
             (false, _, None, Some(r)) => combine(&mut v, &r.right.cost, &[]),
             _ => return None,

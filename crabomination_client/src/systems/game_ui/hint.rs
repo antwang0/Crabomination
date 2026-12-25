@@ -73,7 +73,7 @@ pub fn update_hint(
         return;
     }
     if !cv.stack.is_empty() {
-        let your_priority = cv.priority == cv.your_seat;
+        let your_priority = cv.you_act();
         use crabomination::net::StackItemKind;
         // Style the hint based on the top-of-stack kind so triggered
         // abilities visually stand out from spells (and from idle
@@ -131,7 +131,7 @@ pub fn update_hint(
     let your_seat = cv.your_seat;
     let viewer_is_defending = cv.step == TurnStep::DeclareBlockers
         && cv.declares_blocks(your_seat)
-        && cv.priority == your_seat
+        && cv.you_act()
         && !blocking.declared;
     if viewer_is_defending {
         let msg = if blocking.selected_blocker.is_some() {
@@ -174,7 +174,7 @@ pub fn update_hint(
     // the turn player told a viewer holding priority on the opponent's turn
     // — the whole window in which you respond to their spell — that the
     // opponent was "thinking", while the game sat waiting on the viewer.
-    let you_have_priority = cv.priority == your_seat;
+    let you_have_priority = cv.you_act();
     let body = match (you_have_priority, cv.has_turn(your_seat), cv.step) {
         // How to play at all, for each player's first two turns; it is on the
         // "?" sheet from then on.

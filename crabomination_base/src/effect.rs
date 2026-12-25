@@ -2136,6 +2136,9 @@ pub enum Predicate {
     SourceAttackedBattleThisTurn,
     /// The source was sacrificed to cast a spell for its emerge cost this turn (Foul Emissary; CR 702.119).
     SourceSacrificedToEmerge,
+    /// "If it emerged" of the trigger's subject (Xeketh): cast for its emerge
+    /// cost this turn, and the permanent that spell became (CR 702.119).
+    TriggerSourceEmerged,
     /// The top of the stack is an ability with one target, the source (Agrus Kos,
     /// Eternal Soldier), asked as it is announced.
     AbilityOnStackTargetsOnlySource,
@@ -6948,10 +6951,6 @@ pub enum Effect {
     /// creature card from among them onto the battlefield with a delayed
     /// "return to owner's hand at your end step" rider, then bottom the rest.
     AethermagesTouch { count: Value },
-    /// Infernal Tutor: reveal a card from your hand and search your library for
-    /// a card with the same name; if you have no cards in hand (Hellbent),
-    /// instead search for any card. Put it into your hand, then shuffle.
-    InfernalTutor,
     /// Ignorant Bliss: exile your whole hand face down; at the beginning of the
     /// next end step return those cards to your hand, then draw a card.
     IgnorantBliss,
@@ -12759,14 +12758,11 @@ pub enum Effect {
     /// color is picked as the effect resolves (`Decision::ChooseColor`).
     PreventAllDamageFromChosenColorThisTurn { target: Selector },
 
-    /// Boonweaver Giant: search graveyard, hand and/or library for an Aura and
-    /// attach it to the source (shuffle if the library was searched). The
-    /// enchant filter isn't re-checked.
-    SearchAuraAttachToSource,
-    /// Light-Paws, Emperor's Voice: search for an Aura with mana value ≤ `cap`
-    /// and a name unlike your Auras that can enchant the source; attach it;
-    /// shuffle.
-    SearchAuraAttachToSourceCappedBy { cap: Selector },
+    /// Search your library for an Aura that can enchant the source, attach it,
+    /// shuffle (Auratouched Mage; to hand if the source has left). `cap`: with
+    /// mana value at most its, and a name unlike your Auras (Light-Paws).
+    /// `everywhere`: "your graveyard, hand, and/or library" (Boonweaver Giant).
+    SearchAuraAttachToSource { cap: Option<Selector>, everywhere: bool },
 
     /// CR 303.4f / 301.5c — put each `filter` card from the controller's `zones`
     /// (in order, priciest first, at most `max`) onto the battlefield attached to

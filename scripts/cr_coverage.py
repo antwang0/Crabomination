@@ -8,9 +8,11 @@ cross-references the rule titles in the shipped rules text. Sections with no
 test are listed as gaps so the roadmap's conformance row is measurable.
 
     python3 scripts/cr_coverage.py
+    python3 scripts/cr_coverage.py --uncited [702 ...]   # the subrules no test or engine comment names, for mining
 """
 
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -50,7 +52,23 @@ def rule_titles() -> dict[str, str]:
     return {s: t for s, t in titles.items() if s in has_clauses}
 
 
+def uncited(chapters: list[str]) -> None:
+    """Print every subrule neither the tests nor the engine cite, but "redundant instance" ones."""
+    cited: set[str] = set()
+    for root in (TESTS, REPO / "crabomination" / "src", REPO / "crabomination_base" / "src"):
+        for path in root.rglob("*.rs"):
+            src = path.read_text(encoding="utf-8", errors="replace")
+            cited |= set(re.findall(r"\d{3}\.\d+[a-z]{0,2}", src))
+            cited |= {f"{a}.{b}" for a, b in re.findall(r"cr_(\d{3})_(\d+[a-z]{0,2})", src)}
+    for line in RULES.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = re.match(r"(\d{3})(\.\d+[a-z]{1,2}) (.+)", line)
+        if m and (not chapters or m[1] in chapters) and m[1] + m[2] not in cited and "are redundant" not in m[3]:
+            print(line[:300])
+
+
 def main() -> None:
+    if "--uncited" in sys.argv:
+        return uncited(sys.argv[sys.argv.index("--uncited") + 1 :])
     by_section: dict[str, set[str]] = defaultdict(set)
     subrules: dict[str, set[str]] = defaultdict(set)
     for path in sorted(TESTS.rglob("*.rs")):

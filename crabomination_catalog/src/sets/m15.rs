@@ -2393,7 +2393,7 @@ pub fn boonweaver_giant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Search for an Aura to attach?".into(),
-            body: Box::new(Effect::SearchAuraAttachToSource),
+            body: Box::new(Effect::SearchAuraAttachToSource { cap: None, everywhere: true }),
         })],
         ..creature(
             "Boonweaver Giant",

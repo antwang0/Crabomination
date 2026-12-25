@@ -644,11 +644,12 @@ pub fn me_the_immortal() -> CardDefinition {
         keeps_counters_off_battlefield: true,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::ChooseMode(vec![
-                plus(Selector::This, 1),
-                kw(Keyword::FirstStrike),
-                kw(Keyword::Vigilance),
-                kw(Keyword::Menace),
+            // CR 608.2d — "your choice of" is made as it resolves.
+            effect: crate::effect::shortcut::your_choice_of([
+                ("+1/+1", plus(Selector::This, 1)),
+                ("First strike", kw(Keyword::FirstStrike)),
+                ("Vigilance", kw(Keyword::Vigilance)),
+                ("Menace", kw(Keyword::Menace)),
             ]),
         }],
         ..legend(creature(

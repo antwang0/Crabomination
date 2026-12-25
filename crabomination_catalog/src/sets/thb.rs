@@ -5039,15 +5039,7 @@ pub fn stinging_lionfish() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![first_spell_each_opponents_turn(Effect::MayDo {
             description: "Tap or untap target nonland permanent?".into(),
-            body: Box::new(Effect::ChooseMode(vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Nonland),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Nonland),
-                    up_to: None,
-                },
-            ])),
+            body: Box::new(Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Nonland) }),
         })],
         ..Default::default()
     }

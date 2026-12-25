@@ -1669,10 +1669,9 @@ fn expend_threshold_fires_only_on_crossing() {
     assert!(!pred_false, "staying above 4 does not re-fire");
 }
 
-/// CR 702.145d — casting a daybound spell while it's neither day nor night
-/// makes it day.
+/// CR 702.145d — a daybound permanent, not the spell, makes it day.
 #[test]
-fn daybound_spell_cast_makes_it_day() {
+fn a_daybound_permanent_makes_it_day() {
     use crabomination::game::types::DayNight;
     let mut g = two_player_game();
     assert_eq!(g.day_night, None, "neither day nor night at start");
@@ -1682,7 +1681,9 @@ fn daybound_spell_cast_makes_it_day() {
     g.perform_action(GameAction::CastSpell {
         card_id: vw, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Village Watch");
-    assert_eq!(g.day_night, Some(DayNight::Day), "daybound cast set it to day");
+    assert_eq!(g.day_night, None, "only cast");
+    drain_stack(&mut g);
+    assert_eq!(g.day_night, Some(DayNight::Day));
 }
 
 /// Repel Calamity destroys a big creature but not a small one.

@@ -244,14 +244,19 @@ fn entreat_the_dead_returns_x() {
 fn isolated_watchtower_needs_to_be_behind() {
     let mut g = pod();
     let t = g.add_card_to_battlefield(0, catalog::isolated_watchtower());
-    g.add_card_to_library(0, catalog::plains());
+    let plains = g.add_card_to_library(0, catalog::plains());
     assert!(activate(&mut g, t, 1, None).is_err(), "not behind");
     g.battlefield_find_mut(t).unwrap().tapped = false;
     for _ in 0..3 {
         g.add_card_to_battlefield(1, catalog::forest());
     }
-    activate(&mut g, t, 1, None).expect("behind by two");
-    assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Plains" && c.tapped));
+    for reveal in [false, true] {
+        let mut g = g.clone();
+        g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::ScryOrder { kept_top: vec![plains], bottom: vec![] }, DecisionAnswer::Bool(reveal)]));
+        activate(&mut g, t, 1, None).expect("behind by two");
+        let entered = g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Plains" && c.tapped);
+        assert_eq!(entered, reveal, "\"you may reveal\"");
+    }
 }
 
 /// CR 701.40 — Jeskai Infiltrator re-manifests itself and the top card.

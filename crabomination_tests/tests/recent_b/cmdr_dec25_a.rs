@@ -449,6 +449,7 @@ fn search_the_city_hears_a_play() {
     enters(&mut g, 0, catalog::island());
     assert_eq!(under(&g), 5);
     let land = hand(&mut g, 0, catalog::island());
+    script(&mut g, [yes()]);
     g.priority.player_with_priority = 0;
     g.perform_action(crabomination::game::GameAction::PlayLand(land)).unwrap();
     drain_stack(&mut g);

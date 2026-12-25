@@ -260,7 +260,7 @@ pub(crate) fn plan_defender(cv: &ClientView, target: AttackTarget) -> Option<usi
 pub(crate) fn planning_attack(cv: &ClientView) -> bool {
     cv.step == TurnStep::DeclareAttackers
         && cv.declares_attacks(cv.your_seat)
-        && cv.priority == cv.your_seat
+        && cv.you_act()
         && !cv.battlefield.iter().any(|c| c.attacking)
 }
 
