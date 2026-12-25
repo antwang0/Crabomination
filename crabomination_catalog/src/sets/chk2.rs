@@ -1815,9 +1815,9 @@ pub fn kusari_gama() -> CardDefinition {
     }
 }
 
-/// Oathkeeper, Takeno's Daisho — {3} legendary Equipment. +3/+1; a Samurai that
-/// dies while equipped comes back under your control, and the Equipment exiles
-/// its host when it hits the graveyard. Equip {2}.
+/// Oathkeeper, Takeno's Daisho — {3} legendary Equipment. +3/+1; an equipped
+/// creature that dies comes back under your control if its card is a Samurai,
+/// and the Equipment exiles its host when it hits the graveyard. Equip {2}.
 pub fn oathkeeper_takenos_daisho() -> CardDefinition {
     CardDefinition {
         name: "Oathkeeper, Takeno's Daisho",
@@ -1834,14 +1834,13 @@ pub fn oathkeeper_takenos_daisho() -> CardDefinition {
             toughness: 1,
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: R::HasCreatureType(CreatureType::Samurai),
-                    },
-                ),
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::TriggerSource,
+                    // The card in the graveyard, not the creature it was (ruling).
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::TriggerSource),
+                        filter: R::InGraveyard.and(R::HasCreatureType(CreatureType::Samurai)),
+                    },
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,

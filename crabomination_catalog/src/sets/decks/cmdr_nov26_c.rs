@@ -76,7 +76,11 @@ pub fn anthropological_mission() -> CardDefinition {
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
                 Effect::If {
-                    cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Quest, n: 3 },
+                    // Its last-known counters once it has left (ruling).
+                    cond: Predicate::ValueAtLeast(
+                        Value::CountersOn { what: Arc::new(Selector::This), kind: CounterType::Quest },
+                        Value::Const(3),
+                    ),
                     then: Box::new(Effect::Noop),
                     else_: Box::new(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
                 },

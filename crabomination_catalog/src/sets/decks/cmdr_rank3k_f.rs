@@ -293,10 +293,15 @@ pub fn krang_master_mind() -> CardDefinition {
                 per_toughness: 0,
             },
         }],
-        triggered_abilities: vec![etb(Effect::Draw {
-            who: Selector::You,
-            amount: Value::Diff(std::sync::Arc::new(Value::Const(4)), std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))),
-        })],
+        // CR 603.4 — with four or more cards it doesn't trigger at all.
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
+            cond: crate::effect::Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::You), Value::Const(3)),
+            then: Box::new(Effect::Draw {
+                who: Selector::You,
+                amount: Value::Diff(std::sync::Arc::new(Value::Const(4)), std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))),
+            }),
+            else_: Box::new(Effect::Noop),
+        }))],
         ..legend("Krang, Master Mind", cost(&[generic(6), u(), u()]), vec![CreatureType::Utrom, CreatureType::Warrior], 1, 4)
     }
 }

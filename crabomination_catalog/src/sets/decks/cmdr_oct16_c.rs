@@ -966,14 +966,17 @@ pub fn gorbag_of_minas_morgul() -> CardDefinition {
                     Effect::SacrificePermanent { what: Selector::TriggerSource },
                     Effect::If {
                         cond: Predicate::SelectorExists(Selector::SacrificedThisResolution { filter: R::Any }),
-                        then: Box::new(Effect::ChooseMode(vec![
-                            Effect::Draw { who: Selector::You, amount: Value::ONE },
-                            Effect::CreateToken {
-                                who: PlayerRef::You,
-                                count: Value::ONE,
-                                definition: Arc::new(crabomination_base::tokens::treasure_token()),
-                            },
-                        ])),
+                        // "When you do": its own ability, the mode chosen as it goes on the stack.
+                        then: Box::new(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::ChooseMode(vec![
+                                Effect::Draw { who: Selector::You, amount: Value::ONE },
+                                Effect::CreateToken {
+                                    who: PlayerRef::You,
+                                    count: Value::ONE,
+                                    definition: Arc::new(crabomination_base::tokens::treasure_token()),
+                                },
+                            ])),
+                        }),
                         else_: Box::new(Effect::Noop),
                     },
                 ])),

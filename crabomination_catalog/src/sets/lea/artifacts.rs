@@ -132,17 +132,14 @@ pub fn nevinyrrals_disk() -> CardDefinition {
             discard_cost: None,
             tap_cost: true,
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::Seq(vec![
-                Effect::Destroy {
-                    what: Selector::EachPermanent(SelectionRequirement::Artifact),
-                },
-                Effect::Destroy {
-                    what: Selector::EachPermanent(SelectionRequirement::Creature),
-                },
-                Effect::Destroy {
-                    what: Selector::EachPermanent(SelectionRequirement::Enchantment),
-                },
-            ]),
+            // One destruction: an artifact creature is destroyed once (its shield counter saves it).
+            effect: Effect::Destroy {
+                what: Selector::EachPermanent(
+                    SelectionRequirement::Artifact
+                        .or(SelectionRequirement::Creature)
+                        .or(SelectionRequirement::Enchantment),
+                ),
+            },
             once_per_turn: false,
             sorcery_speed: false,
             sac_cost: false,

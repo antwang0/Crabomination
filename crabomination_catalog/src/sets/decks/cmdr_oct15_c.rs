@@ -1342,7 +1342,7 @@ pub fn reapers_talisman() -> CardDefinition {
         EquipBonus {
             triggered_abilities: vec![
                 on_attack(Effect::GrantKeyword {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                    what: Selector::TriggerSource,
                     keyword: Keyword::Deathtouch,
                     duration: Duration::EndOfTurn,
                 }),
@@ -1350,7 +1350,7 @@ pub fn reapers_talisman() -> CardDefinition {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
                     effect: Effect::Seq(vec![
                         Effect::LoseLife {
-                            who: Selector::Player(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                            who: Selector::Player(PlayerRef::DefendingPlayer),
                             amount: Value::Const(2),
                         },
                         Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
@@ -1358,7 +1358,7 @@ pub fn reapers_talisman() -> CardDefinition {
                 },
             ],
             // The Equipment's own triggers (CR 603.3a): "you" is its controller,
-            // and the equipped creature is `AttachedTo(This)`.
+            // and the attacker is `TriggerSource`, wherever the Equipment is now.
             triggers_on_equipment: true,
             ..Default::default()
         },
@@ -1787,11 +1787,11 @@ pub fn ajani_inspiring_leader() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
+                    Effect::Exile { what: target_filtered(R::Creature) },
                     Effect::GainLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
+                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                         amount: Value::Const(2),
                     },
-                    Effect::Exile { what: target_filtered(R::Creature) },
                 ]),
                 ..Default::default()
             },
@@ -1916,8 +1916,9 @@ pub fn lost_legion() -> CardDefinition {
     }
 }
 
-/// Criminal Past — {2}{B} legendary Background. Your commander creatures have
-/// menace and +X/+0, X your creature cards in graveyard.
+/// Criminal Past — {2}{B} legendary Background. Commander creatures you own have
+/// menace and "+X/+0, X the creature cards in your graveyard" — the commander's
+/// controller's, the static being its own.
 pub fn criminal_past() -> CardDefinition {
     let commanders = || Selector::EachPermanent(R::Creature.and(R::IsCommander).and(R::OwnedByYou));
     CardDefinition {
@@ -1932,15 +1933,21 @@ pub fn criminal_past() -> CardDefinition {
                 effect: StaticEffect::GrantKeyword { applies_to: commanders(), keyword: Keyword::Menace },
             },
             StaticAbility {
-                description: "Commander creatures you own get +X/+0, where X is the number of creature cards in your graveyard.",
-                effect: StaticEffect::PumpPTByValue {
-                    applies_to: commanders(),
-                    power: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: R::Creature,
-                    })),
-                    toughness: Value::Const(0),
+                description: "Commander creatures you own have \"This creature gets +X/+0, where X is the number of creature cards in your graveyard.\"",
+                effect: StaticEffect::GrantStaticAbility {
+                    filter: R::Creature.and(R::IsCommander).and(R::OwnedByYou),
+                    ability: Box::new(StaticAbility {
+                        description: "This creature gets +X/+0, where X is the number of creature cards in your graveyard.",
+                        effect: StaticEffect::PumpPTByValue {
+                            applies_to: Selector::This,
+                            power: Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
+                                who: PlayerRef::You,
+                                zone: crate::card::Zone::Graveyard,
+                                filter: R::Creature,
+                            })),
+                            toughness: Value::Const(0),
+                        },
+                    }),
                 },
             },
         ],
@@ -2641,10 +2648,10 @@ pub fn face_yourself() -> CardDefinition {
         "Face Yourself",
         cost(&[generic(5), r(), r()]),
         false,
-        Effect::ForEach {
-            selector: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-            body: Box::new(Effect::Seq(vec![
-                Effect::CreateTokenCopyOf {
+        Effect::Seq(vec![
+            Effect::ForEach {
+                selector: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
+                body: Box::new(Effect::CreateTokenCopyOf {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     source: Selector::TriggerSource,
@@ -2659,17 +2666,18 @@ pub fn face_yourself() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                },
-                Effect::GrantTriggeredAbility {
-                    what: Selector::LastCreatedToken,
-                    trigger: Box::new(TriggeredAbility {
-                        event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(no_walker),
-                        effect: Effect::SacrificeSource,
-                    }),
-                    duration: Duration::Permanent,
-                },
-            ])),
-        },
+                }),
+            },
+            // Part of the copies' own text (CR 707.9b): a copy of one has it too.
+            Effect::StampTokenCopyExceptions {
+                artifact_subtypes: vec![],
+                activated: vec![],
+                triggered: vec![TriggeredAbility {
+                    event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(no_walker),
+                    effect: Effect::SacrificeSource,
+                }],
+            },
+        ]),
     )
 }
 

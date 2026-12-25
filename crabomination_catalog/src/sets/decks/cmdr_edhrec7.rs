@@ -552,7 +552,7 @@ pub fn profane_transfusion() -> CardDefinition {
         Effect::Seq(vec![
             Effect::ExchangeLifeTotals {
                 a: Selector::TargetFiltered { slot: 0, filter: R::Player },
-                b: Selector::TargetFiltered { slot: 1, filter: R::Player },
+                b: Selector::TargetFiltered { slot: 1, filter: R::Player.and(R::OtherThanTargetSlot(0)) },
             },
             make(1, horror),
         ]),
@@ -644,7 +644,11 @@ pub fn botanical_brawler() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(2))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CounterAdded(CounterType::PlusOnePlusOne), EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource })
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource },
+                    // Counters put before Brawler arrived count (ruling).
+                    Predicate::SubjectsFirstCountersThisTurn,
+                ]))
                 .with_per_subject_cap(1),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
         }],

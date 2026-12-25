@@ -573,12 +573,7 @@ pub fn gideons_phalanx() -> CardDefinition {
 /// this turn with damage to him prevented; −9: exile him and every creature
 /// your opponents control.
 pub fn gideon_the_oathsworn() -> CardDefinition {
-    let non_gideon_attackers = || {
-        R::Creature
-            .and(R::IsAttacking)
-            .and(R::ControlledByYou)
-            .and(R::Not(std::sync::Arc::new(R::HasPlaneswalkerType(PlaneswalkerSubtype::Gideon))))
-    };
+    let non_gideon = || R::Creature.and(R::HasPlaneswalkerType(PlaneswalkerSubtype::Gideon).negate());
     CardDefinition {
         name: "Gideon, the Oathsworn",
         cost: cost(&[generic(4), w(), w()]),
@@ -588,12 +583,19 @@ pub fn gideon_the_oathsworn() -> CardDefinition {
         base_loyalty: 4,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
-                Predicate::SelectorCountAtLeast { sel: Selector::EachPermanent(non_gideon_attackers()), n: Value::Const(2) },
+                Predicate::SelectorCountAtLeast {
+                    sel: Selector::EachPermanent(non_gideon().and(R::IsAttacking).and(R::ControlledByYou)),
+                    n: Value::Const(2),
+                },
             ),
-            effect: Effect::AddCounter {
-                what: Selector::EachPermanent(non_gideon_attackers()),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
+            // "Those creatures" are the ones declared, not what joined them since.
+            effect: Effect::OverTriggerBatch {
+                body: Box::new(Effect::AddCounter {
+                    what: Selector::MatchingAmong { inner: Arc::new(Selector::TriggerBatch), filter: non_gideon() },
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                }),
+                ids: vec![],
             },
         }],
         loyalty_abilities: vec![

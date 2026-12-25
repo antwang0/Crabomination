@@ -828,9 +828,10 @@ pub fn gut_true_soul_zealot() -> CardDefinition {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource),
             effect: Effect::MaySacrifice {
                 description: "Sacrifice another creature or artifact? (create a 4/1 Skeleton, tapped and attacking)".into(),
+                // "Another" is the creature's: an artifact Gut may be sacrificed.
                 filter: SelectionRequirement::Creature
-                    .or(SelectionRequirement::Artifact)
-                    .and(SelectionRequirement::OtherThanSource),
+                    .and(SelectionRequirement::OtherThanSource)
+                    .or(SelectionRequirement::Artifact),
                 count: Value::Const(1),
                 then: Box::new(Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
@@ -3009,11 +3010,15 @@ pub fn vaultborn_tyrant() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![
             TriggeredAbility {
-                // "this creature or another creature you control with power 4 or greater".
+                // "This creature or another creature you control with power 4 or
+                // greater": its own entry has no condition.
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                    .with_filter(Predicate::All(vec![
-                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
-                        Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)), Value::Const(4)),
+                    .with_filter(Predicate::Any(vec![
+                        Predicate::TriggerSourceIsSelf,
+                        Predicate::All(vec![
+                            Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
+                            Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)), Value::Const(4)),
+                        ]),
                     ])),
                 effect: Effect::Seq(vec![
                     Effect::GainLife {
@@ -3565,7 +3570,7 @@ pub fn get_out() -> CardDefinition {
             },
             Effect::ApplyToTargets {
                 max_targets: 2,
-                min_targets: 0,
+                min_targets: 1,
                 // "you own" — wherever they are controlled (ruling 2024-09-20).
                 filter: (SelectionRequirement::Creature.or(SelectionRequirement::Enchantment))
                     .and(SelectionRequirement::OwnedByYou),
@@ -5254,11 +5259,11 @@ pub fn outcaster_greenblade() -> CardDefinition {
         },
         power: 1,
         toughness: 2,
-        dynamic_pt: Some(DynamicPt::BasePlusLandsOfTypeControlled {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusLandsOfTypeControlled {
             land_type: LandType::Desert,
             base_p: 1,
             base_t: 2,
-        }),
+        }))),
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand
@@ -8754,9 +8759,10 @@ pub fn screaming_nemesis() -> CardDefinition {
                     ),
                     amount: Value::TriggerEventAmount,
                 },
-                // No-op unless the target was a player (CR 119.7 rest-of-game lock).
+                // A player dealt damage this way (CR 119.7 rest-of-game lock); prevented
+                // damage locks no one.
                 Effect::LifeGainLockGame {
-                    who: Selector::Target(0),
+                    who: Selector::DamagedThisResolution { filter: SelectionRequirement::Any },
                 },
             ]),
         }],

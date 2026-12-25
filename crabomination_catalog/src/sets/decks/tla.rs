@@ -2957,7 +2957,7 @@ pub fn iroh_tea_master() -> CardDefinition {
                                     definition: std::sync::Arc::new(ally_token()),
                                 },
                                 Effect::AddCounter {
-                                    what: Selector::LastCreatedToken,
+                                    what: Selector::LastCreatedTokens,
                                     kind: CounterType::PlusOnePlusOne,
                                     amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
                                         SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),

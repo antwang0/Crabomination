@@ -46,20 +46,23 @@ pub fn ugins_binding() -> CardDefinition {
                     filter: R::Colorless.and(R::ManaValueAtLeast(7)),
                 },
             ),
-            effect: Effect::MayDo {
-                description: "Exile Ugin's Binding from your graveyard to bounce all?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Exile {
-                        what: Selector::This,
-                    },
-                    Effect::Move {
-                        what: Selector::EachMatching {
-                            zone: ZoneRef::Battlefield,
-                            filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
+            // "When you do": it has to be there to exile.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                then: Box::new(Effect::MayDo {
+                    description: "Exile Ugin's Binding from your graveyard to bounce all?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::This },
+                        Effect::Move {
+                            what: Selector::EachMatching {
+                                zone: ZoneRef::Battlefield,
+                                filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
+                            },
+                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                         },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                    },
-                ])),
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..Default::default()

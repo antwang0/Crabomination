@@ -776,6 +776,13 @@ pub fn stop_cold() -> CardDefinition {
 /// One Last Job — {2}{W} Sorcery with Spree: reanimate a creature, a
 /// Mount/Vehicle, and/or an Aura/Equipment from your graveyard.
 pub fn one_last_job() -> CardDefinition {
+    let creatures = || Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
+    let equipment = || R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment);
+    let attachment = || {
+        target_filtered(
+            R::InYourGraveyard.and(R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).or(equipment())),
+        )
+    };
     CardDefinition {
         name: "One Last Job",
         cost: cost(&[generic(2), w()]),
@@ -814,20 +821,27 @@ pub fn one_last_job() -> CardDefinition {
                     cost(&[generic(1)]),
                     // "… attached to a creature you control" — the host is
                     // chosen on resolution (CR 303.4f), never an opponent's.
-                    crate::effect::shortcut::choose_one_then(
-                        Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                        PlayerRef::You,
-                        Effect::Move {
-                            what: target_filtered(R::InYourGraveyard.and(
-                                R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).or(
-                                    R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
-                                ),
-                            )),
-                            to: ZoneDest::BattlefieldAttached {
-                                host: std::sync::Arc::new(crate::effect::shortcut::chosen_one()),
+                    // With none, an Equipment still returns, unattached (ruling).
+                    Effect::If {
+                        cond: Predicate::SelectorExists(creatures()),
+                        then: Box::new(crate::effect::shortcut::choose_one_then(
+                            creatures(),
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: attachment(),
+                                to: ZoneDest::BattlefieldAttached {
+                                    host: std::sync::Arc::new(crate::effect::shortcut::chosen_one()),
+                                },
                             },
-                        },
-                    ),
+                        )),
+                        else_: Box::new(Effect::Move {
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(attachment()),
+                                filter: equipment(),
+                            },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        }),
+                    },
                 ),
             ],
         },

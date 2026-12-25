@@ -694,8 +694,8 @@ pub struct PlayerData {
     /// play `1 + extra_land_plays` lands per turn total.
     #[serde(default)]
     pub extra_land_plays: u32,
-    /// The Chain Veil — extra loyalty activations available this turn on top
-    /// of the CR 606.3 one-per-planeswalker limit. Cleared each turn.
+    /// The Chain Veil — more uses of each planeswalker this turn, on top of the
+    /// CR 606.3 limit. Cleared each turn.
     #[serde(default)]
     pub extra_loyalty_activations: u32,
     /// "Copy the next loyalty ability you activate this turn" (Jaya's

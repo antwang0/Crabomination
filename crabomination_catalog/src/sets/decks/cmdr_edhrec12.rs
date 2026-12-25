@@ -1009,20 +1009,26 @@ pub fn pact_weapon() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                // X is the drawn card's mana value, read after the draw.
+                // X is the drawn card's mana value, read after the draw; "the
+                // creature" is the one that attacked, wherever this is by then.
                 effect: Effect::Seq(vec![
                     draw(1),
-                    Effect::WithX {
-                        x: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
-                        body: Box::new(Effect::Seq(vec![
-                            Effect::PumpPT {
-                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                                power: Value::XFromCost,
-                                toughness: Value::XFromCost,
-                                duration: Duration::EndOfTurn,
-                            },
-                            Effect::LoseLife { who: Selector::You, amount: Value::XFromCost },
-                        ])),
+                    // No draw, no X: an earlier draw isn't "that card".
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                        then: Box::new(Effect::WithX {
+                            x: Value::ManaValueOf(std::sync::Arc::new(Selector::LastCardYouDrew)),
+                            body: Box::new(Effect::Seq(vec![
+                                Effect::PumpPT {
+                                    what: Selector::TriggerSource,
+                                    power: Value::XFromCost,
+                                    toughness: Value::XFromCost,
+                                    duration: Duration::EndOfTurn,
+                                },
+                                Effect::LoseLife { who: Selector::You, amount: Value::XFromCost },
+                            ])),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ]),
             }],

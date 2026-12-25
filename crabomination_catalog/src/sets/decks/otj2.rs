@@ -80,9 +80,12 @@ pub fn breeches_the_blastmaker() -> CardDefinition {
                     what: Selector::TriggerSource,
                     count: Value::ONE,
                 }),
-                on_tails: Box::new(Effect::DealDamage {
-                    to: target_any(),
-                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                // "When you lose the flip": aimed after the flip (ruling).
+                on_tails: Box::new(Effect::WithX {
+                    x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
+                    }),
                 }),
             }),
             else_: None,

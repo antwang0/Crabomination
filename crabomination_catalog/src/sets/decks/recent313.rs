@@ -320,7 +320,11 @@ pub fn screams_from_within() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
             effect: Effect::Move {
-                what: Selector::This,
+                // "From your graveyard": not its owner's, nor wherever else it has gone.
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::This),
+                    filter: R::InYourGraveyard,
+                },
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,

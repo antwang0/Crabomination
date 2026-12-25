@@ -149,9 +149,7 @@ pub fn callidus_assassin() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         enters_as_copy: Some(EntersAsCopy {
             filter: R::Creature,
-            // "enter tapped as a copy": the replacement re-decided against
-            // the copied characteristics (CR 616.1c) reads this.
-            extra_static: vec![super::super::enters_tapped()],
+            tapped: true,
             extra_triggered: vec![etb(Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
@@ -619,13 +617,17 @@ pub fn sanguinary_priest() -> CardDefinition {
 /// Sister Hospitaller — reanimate a creature card and gain its mana value.
 pub fn sister_hospitaller() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            },
-            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
-        ]))],
+        // The card's mana value in the graveyard, not a Clone's new one (ruling).
+        triggered_abilities: vec![etb(Effect::WithX {
+            x: Value::ManaValueOf(Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+                Effect::GainLife { who: Selector::You, amount: Value::XFromCost },
+            ])),
+        })],
         ..creature("Sister Hospitaller", cost(&[generic(4), w(), b()]), vec![CreatureType::Human, CreatureType::Cleric], 3, 2)
     }
 }

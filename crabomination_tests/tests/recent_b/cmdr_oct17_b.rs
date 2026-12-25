@@ -505,10 +505,15 @@ fn green_dragon_poison_breath_hits_only_opponents() {
     g.players[0].mana_pool.add(Color::Green, 6);
     cast(&mut g, d, None).expect("Green Dragon");
     for id in [mine, theirs] {
-        g.battlefield_find_mut(id).unwrap().damage = 1;
+        let ctx = crabomination::game::effects::EffectContext::for_ability(id, 0, None);
+        let hit = crabomination::effect::Effect::DealDamage {
+            to: crabomination::effect::Selector::This,
+            amount: crabomination::effect::Value::ONE,
+        };
+        let evs = g.resolve_effect(&hit, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
     }
-    let evs = g.check_state_based_actions();
-    g.dispatch_triggers_for_events(&evs);
     assert!(g.battlefield_find(theirs).is_none(), "an opponent's damaged creature dies");
     assert!(g.battlefield_find(mine).is_some(), "the controller's own survives");
 }

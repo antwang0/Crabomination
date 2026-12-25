@@ -264,7 +264,7 @@ pub fn kopala_warden_of_waves() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.",
-                effect: StaticEffect::TaxOpponentSpellsTargeting { target_filter: yours(), amount: 2 },
+                effect: StaticEffect::TaxOpponentSpellsTargeting { target_filter: yours(), amount: 2, per_target: false },
             },
             StaticAbility {
                 description: "Abilities your opponents activate that target a Merfolk you control cost {2} more to activate.",

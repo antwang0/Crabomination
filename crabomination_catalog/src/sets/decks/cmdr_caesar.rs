@@ -432,6 +432,8 @@ pub fn ed_e_lonesome_eyebot() -> CardDefinition {
         Value::count(Selector::EachPermanent(yours(R::Creature).and(R::IsAttacking))),
         Value::Sum(vec![quests(), Value::ONE]),
     ));
+    // CR 603.4 — the "if" is asked again on resolution.
+    let tally = crate::effect::shortcut::recheck_if(tally);
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![tally],
@@ -907,7 +909,7 @@ pub fn v_a_t_s() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::SplitSecond],
         effect: Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature.and(R::SameToughnessAsTargetSlot(0)),
             effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

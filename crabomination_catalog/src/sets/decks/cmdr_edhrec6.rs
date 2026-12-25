@@ -768,7 +768,8 @@ pub fn celebr_8000() -> CardDefinition {
                     (3, 3, until_eot(me(), Keyword::Vigilance)),
                     (4, 4, until_eot(me(), Keyword::Lifelink)),
                     (5, 5, until_eot(me(), Keyword::Flying)),
-                    (6, u8::MAX, until_eot(me(), Keyword::Indestructible)),
+                    // A boosted 7+ grants nothing.
+                    (6, 6, until_eot(me(), Keyword::Indestructible)),
                 ],
                 on_doubles: Some(Box::new(until_eot(me(), Keyword::DoubleStrike))),
             },
@@ -1273,8 +1274,13 @@ pub fn smoke_bomb() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::Seq(vec![
                 Effect::SacrificePermanent { what: Selector::This },
-                Effect::Reflexive {
-                    body: Box::new(unblockable_this_turn(target_filtered(R::Creature.and(R::ControlledByYou)))),
+                // "When you do": nothing if it was gone already.
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::Reflexive {
+                        body: Box::new(unblockable_this_turn(target_filtered(R::Creature.and(R::ControlledByYou)))),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],

@@ -584,9 +584,10 @@ pub fn vanish_into_memory() -> CardDefinition {
                     },
                     Effect::Discard {
                         who: Selector::You,
-                        amount: Value::ToughnessOf(std::sync::Arc::new(Selector::TargetFiltered {
-                            slot: 0,
-                            filter: R::OnBattlefield,
+                        // A Vehicle comes back with no toughness to count.
+                        amount: Value::ToughnessOf(std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::Target(0)),
+                            filter: R::OnBattlefield.and(R::Creature),
                         })),
                         random: false,
                     },

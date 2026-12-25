@@ -219,7 +219,7 @@ pub fn monastery_siege() -> CardDefinition {
                 description: "Spells your opponents cast that target you or a permanent you control cost {2} more.",
                 effect: StaticEffect::TaxOpponentSpellsTargeting {
                     target_filter: R::YouPlayer.or(R::Permanent.and(R::ControlledByYou)),
-                    amount: 2,
+                    amount: 2, per_target: false,
                 },
             }],
             ..Default::default()

@@ -1230,18 +1230,26 @@ pub fn soulfire_eruption() -> CardDefinition {
             max_targets: 20,
             min_targets: 0,
             filter: R::Creature.or(R::Planeswalker).or(R::Player),
-            effect: Box::new(Effect::Seq(vec![
-                Effect::ExileTopAndGrantMayPlay {
+            // With no card left to exile, no damage (not the last card's again).
+            effect: Box::new(Effect::If {
+                cond: crate::effect::Predicate::SelectorExists(Selector::TopOfLibrary {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
-                    pay_any_color: false,
-                    max_mana_value: None,
-                    pay_own_cost: true,
-                    uncast_penalty: None,
-                },
-                Effect::DealDamage { to: Selector::Target(0), amount: Value::LastExiledManaValue },
-            ])),
+                }),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::ExileTopAndGrantMayPlay {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
+                        pay_any_color: false,
+                        max_mana_value: None,
+                        pay_own_cost: true,
+                        uncast_penalty: None,
+                    },
+                    Effect::DealDamage { to: Selector::Target(0), amount: Value::LastExiledManaValue },
+                ])),
+                else_: Box::new(Effect::Noop),
+            }),
         },
         ..Default::default()
     }

@@ -3740,7 +3740,7 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
-- 🟡 CR 601.2d, engine-wide: damage and counters "divided as you choose" are divided on resolution, not as the spell is cast (Magmatic Core, Undercity Upheaval's X aside).
+- 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
 - 🟡 A fixed set where the text is a rule, so later arrivals escape: Predatory Rampage's must-block, Display of Dominance, Encircling Fissure, Ethersworn Shieldmage.
 - 🟡 The combat's blocks, once a partner has left: Venomous Breath, Steadfast Armasaur (its own last known blocks), Infinite Authority (a moved Aura).
 - 🟡 Rain of Gore: lifelink's gain, which no spell or ability causes, is turned too.
@@ -3753,5 +3753,21 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Ceaseless Searblades: an Elemental card's ability off the battlefield. Swordsworn Cavalier: counts Knights by type as they entered.
 - 🟡 Kaya, Ghost Assassin: "Kaya or up to one target creature" is chosen as a mode, on activation. Etched Slith: the counter is removed by helpfulness.
 - 🟡 Laquatus's Champion, Soul Scourge: leaving before the enters trigger resolves refunds nobody.
-- 🟡 Not re-asked on resolution: Kozilek the Great Distortion, ED-E, Agent of the Shadow Thieves, Guild Artisan, Sword Coast Sailor, Hardy Outlander, Veteran Soldier, Krang, Fear of the Dark, Siege Dragon.
+- 🟡 Not re-asked on resolution: Kozilek the Great Distortion, Agent of the Shadow Thieves, Guild Artisan, Sword Coast Sailor, Krang & Shredder, Fear of the Dark, Siege Dragon.
 - 🟡 Close Encounter, Muck Drubb, Time to Reflect, Gate Smasher, Oculus Whelp, Crumbling Colossus, Live Long and Prosper (a negative total), Case of the Burning Masks, Giant Oyster, Moment of Truth, Invasive Surgery: a ruling's corner each.
+
+## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ`)
+
+The 6,000 most-seated cards that have rulings of their own; 3,884 are unread.
+
+- 🟡 A target an opponent chooses, announced with the spell: Arena, Magus of the Arena, Volcanic Offering, Cuombajj Witches, Karplusan Minotaur, Mogg Assassin.
+- 🟡 "Can't be targeted by opponents of the Aura's controller" is `Hexproof`, the creature's controller's: Canopy Cover, Shielding Plax.
+- 🟡 Counted or read too late: Subira (power 2 or less), Boneyard Mycodrax and Dodgy Jalopy (scavenge), Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host), Medomai's Prophecy.
+- 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke, Curse of Hospitality.
+- 🟡 Damage dealers: Vraska the Unseen +1 and Tephraderm hear one of two; Foot Chopper reads the current host; Ghyrson Starn and Kelermorph miss planeswalkers and battles.
+- 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens, Relic Vial's last Cleric.
+- 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded. Saw in Half: the halves enter full size.
+- 🟡 Eluge: "{U} less" cuts generic mana only. World at War in a third main phase still adds a combat. Possibility Storm: nothing for a spell already gone.
+- 🟡 Dance of the Dead, Animate Dead: the Aura spell doesn't target. Dragon's Fire: the chosen Dragon's power as cast. Run Away Together: two creatures of one controller.
+- 🟡 Historian's Boon, Craig Boone, Gaea's Blessing, Desperate Gambit, Dark Sphere, Orcus's return, Kodama of the Center Tree, Valgavoth, Poetic Ingenuity, Neerdiv (encore, scavenge), Cut Short, Conjurer's Mantle, Permeating Mass, Curie's copy, Mister Negative, Aegis of the Legion, Dancer's Chakrams, Bleeding Effect: a ruling's corner each.
+- 🟡 "You may" that always does: Isolated Watchtower, Trophy Mage and kin, Cleansing Wildfire, Guidelight Pathmaker, Earth Rumble, Last Light of Durin's Day. Arcane Denial: the second card is offered after the first is seen.

@@ -195,11 +195,15 @@ pub fn champions_from_beyond() -> CardDefinition {
             attack_with(4, Effect::Seq(vec![Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }, draw(Value::ONE)])),
             attack_with(
                 8,
-                Effect::PumpPT {
-                    what: yours(R::Creature.and(R::IsAttacking)),
-                    power: Value::Const(4),
-                    toughness: Value::Const(4),
-                    duration: Duration::EndOfTurn,
+                // "Those creatures": the declared ones, still in combat or not.
+                Effect::OverTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::PumpPT {
+                        what: Selector::TriggerBatch,
+                        power: Value::Const(4),
+                        toughness: Value::Const(4),
+                        duration: Duration::EndOfTurn,
+                    }),
                 },
             ),
         ],
@@ -766,10 +770,11 @@ pub fn tataru_taru() -> CardDefinition {
                 event: EventSpec::new(EventKind::CardDrawn, EventScope::OpponentControl)
                     .with_filter(Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::Triggerer))))
                     .once_per_turn(),
-                effect: Effect::Seq(vec![
-                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(treasure_token()) },
-                    Effect::Tap { what: Selector::LastCreatedTokens },
-                ]),
+                effect: Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: Arc::new(TokenDefinition { tapped: true, ..treasure_token() }),
+                },
             },
         ],
         ..creature("Tataru Taru", cost(&[generic(1), w()]), vec![CreatureType::Dwarf, CreatureType::Advisor], 0, 3)

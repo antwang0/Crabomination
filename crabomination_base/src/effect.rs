@@ -9975,7 +9975,12 @@ pub enum Effect {
     /// CR 707.9b — copy the spell `what` once, "except it isn't legendary if
     /// the spell is legendary" (Double Major); the token it resolves into
     /// keeps the exception.
-    CopySpellNotLegendary { what: Selector },
+    CopySpellNotLegendary {
+        what: Selector,
+        /// "You may choose new targets for the copy" (Storm of Saruman).
+        #[serde(default)]
+        may_choose_targets: bool,
+    },
     /// CR 707.9b — copy the spell `what` once, "except the copy is [types] in
     /// addition to its other types" (Tawnos, the Toymaker's artifact copy);
     /// the token it resolves into keeps the exception.

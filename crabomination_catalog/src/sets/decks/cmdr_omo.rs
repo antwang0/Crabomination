@@ -176,18 +176,18 @@ pub fn copy_land() -> CardDefinition {
 /// more Deserts make that many hasty Sand Warriors each combat.
 pub fn desert_warfare() -> CardDefinition {
     let desert = || Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasLandType(LandType::Desert) };
-    let comes_back = || Effect::DelayUntilWithCapture {
+    let comes_back = |from: R| Effect::DelayUntilWithCapture {
         kind: DelayedTriggerKind::YourNextEndStep,
         capture: Selector::TriggerSource,
-        // Only from your graveyard: a Desert that left it meanwhile stays put.
+        // Only from the graveyard: a Desert that left it meanwhile stays put.
         body: Box::new(Effect::Move {
-            what: Selector::TargetFiltered { slot: 0, filter: R::InYourGraveyard },
+            what: Selector::TargetFiltered { slot: 0, filter: from },
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         }),
     };
-    let watch = |kind| TriggeredAbility {
+    let watch = |kind, from| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::YourControl).with_filter(desert()),
-        effect: comes_back(),
+        effect: comes_back(from),
     };
     let warrior = TokenDefinition {
         name: "Sand Warrior".into(),
@@ -202,9 +202,10 @@ pub fn desert_warfare() -> CardDefinition {
     let deserts = || yours(R::HasLandType(LandType::Desert));
     CardDefinition {
         triggered_abilities: vec![
-            watch(EventKind::PermanentSacrificed),
-            watch(EventKind::PutIntoGraveyardFromHand),
-            watch(EventKind::CardMilled),
+            // "That card", its owner's graveyard notwithstanding.
+            watch(EventKind::PermanentSacrificed, R::InGraveyard),
+            watch(EventKind::PutIntoGraveyardFromHand, R::InYourGraveyard),
+            watch(EventKind::CardMilled, R::InYourGraveyard),
             // CR 603.4 — "if you control five or more Deserts", rechecked.
             crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
@@ -329,7 +330,11 @@ pub fn jyoti_moag_ancient() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::AnyPlayer),
-                effect: pump(yours(R::Land.and(R::Creature)), Value::PowerOf(std::sync::Arc::new(Selector::This))),
+                // CR 107.1b — a negative X is 0.
+                effect: pump(
+                    yours(R::Land.and(R::Creature)),
+                    Value::NonNeg(Arc::new(Value::PowerOf(Arc::new(Selector::This)))),
+                ),
             },
         ],
         ..creature("Jyoti, Moag Ancient", cost(&[generic(2), g(), u()]), vec![CreatureType::Elemental], 2, 4)
@@ -405,7 +410,8 @@ pub fn rampant_frogantua() -> CardDefinition {
         static_abilities: (1..=7).map(lost).collect(),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::MayDo {
+            // CR 701.17b — a mill the library can't cover can't be chosen (ruling).
+            effect: Effect::If { else_: Box::new(Effect::Noop), cond: Predicate::ValueAtLeast(Value::LibrarySizeOf(PlayerRef::You), Value::TriggerEventAmount), then: Box::new(Effect::MayDo {
                 description: "Mill that many cards and put the lands onto the battlefield?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Mill { who: Selector::You, amount: Value::TriggerEventAmount },
@@ -417,7 +423,7 @@ pub fn rampant_frogantua() -> CardDefinition {
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
                 ])),
-            },
+            }) },
         }],
         ..creature("Rampant Frogantua", cost(&[generic(2), g()]), vec![CreatureType::Frog], 3, 3)
     }

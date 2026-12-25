@@ -393,14 +393,12 @@ pub fn chain_reaction() -> CardDefinition {
         name: "Chain Reaction",
         cost: cost(&[generic(2), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::DealDamage {
-                to: Selector::TriggerSource,
-                amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    SelectionRequirement::Creature,
-                ))),
-            }),
+        // X is counted once, before any of them dies.
+        effect: Effect::DealDamage {
+            to: Selector::EachPermanent(SelectionRequirement::Creature),
+            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                SelectionRequirement::Creature,
+            ))),
         },
         ..Default::default()
     }

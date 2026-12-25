@@ -11,7 +11,7 @@ use crate::effect::shortcut::{deal, etb, target_any, target_filtered};
 use crate::effect::{Effect, Selector, Value};
 use crate::mana::{cost, generic, r, u, w};
 
-/// Double Down — {3}{U} Enchantment. Whenever you cast an outlaw spell, copy it.
+/// Double Down — {3}{U} Enchantment. Whenever you cast an outlaw spell, copy it (same targets, CR 707.10).
 pub fn double_down() -> CardDefinition {
     CardDefinition {
         name: "Double Down",
@@ -20,7 +20,7 @@ pub fn double_down() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::CastSpellMatches(R::IsOutlaw)),
-            effect: Effect::CopySpellMayChooseTargets {
+            effect: Effect::CopySpell {
                 what: Selector::TriggerSource,
                 count: Value::ONE,
             },

@@ -206,6 +206,9 @@ pub fn verdurous_gearhulk() -> CardDefinition {
 /// control gain trample and get +X/+X until end of turn, where X is the greatest
 /// power among creatures you control.
 pub fn pathbreaker_ibex() -> CardDefinition {
+    let x = || {
+        Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl))))
+    };
     let each_creature = || Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
     CardDefinition {
         name: "Pathbreaker Ibex",
@@ -218,12 +221,11 @@ pub fn pathbreaker_ibex() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
-            // X (greatest power among your creatures) is read once, then the
-            // same +X/+X is layered onto every creature you control.
+            // X is read once for all of them, and a negative one is 0 (ruling).
             Effect::PumpPT {
                 what: each_creature(),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerYouControl)),
+                power: x(),
+                toughness: x(),
                 duration: Duration::EndOfTurn,
             },
             Effect::GrantKeyword {

@@ -697,6 +697,7 @@ mod recent47 {
     #[test]
     fn sidisi_exploit_tutors() {
         let mut g = two_player_game();
+        let me = g.add_card_to_battlefield(0, catalog::sidisi_undead_vizier());
         let fodder = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         let wanted = g.add_card_to_library(0, catalog::lightning_bolt());
         g.decider = Box::new(ScriptedDecider::new([
@@ -704,7 +705,7 @@ mod recent47 {
             DecisionAnswer::Search(Some(wanted)),  // tutor the bolt
         ]));
         let etb = catalog::sidisi_undead_vizier().triggered_abilities[0].effect.clone();
-        let ctx = crabomination::game::effects::EffectContext::for_trigger(crabomination::card::CardId(99), 0, None, 0);
+        let ctx = crabomination::game::effects::EffectContext::for_trigger(me, 0, None, 0);
         g.resolve_effect(&etb, &ctx).unwrap();
         drain_stack(&mut g);
         assert!(g.battlefield_find(fodder).is_none(), "fodder exploited");

@@ -158,7 +158,8 @@ pub fn fractal_harness() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::DoubleCountersOnEach {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                    // "It" is the attacker, wherever the Harness is by now.
+                    what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
                 },
             }],

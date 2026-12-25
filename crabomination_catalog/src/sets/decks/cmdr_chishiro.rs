@@ -321,12 +321,13 @@ pub fn mage_slayer() -> CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
-            // The Equipment's own trigger (CR 603.3a); "it" deals the damage.
+            // The Equipment's own trigger (CR 603.3a); "it" is the creature that
+            // attacked, wherever Mage Slayer is by then (ruling).
             triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::DealDamageFrom {
-                source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                to: Selector::AttackedBySource,
-                amount: Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))),
+                source: Selector::TriggerSource,
+                to: Selector::AttackedByTriggerSource,
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
             })],
             ..Default::default()
         }),
@@ -528,7 +529,7 @@ pub fn tanuki_transplanter() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(3)]))],
-        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![mana(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))], ..Default::default() }),
+        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![mana(Selector::TriggerSource)], ..Default::default() }),
         triggered_abilities: vec![mana(Selector::This)],
         ..creature("Tanuki Transplanter", cost(&[generic(3), g()]), vec![], 2, 4)
     }

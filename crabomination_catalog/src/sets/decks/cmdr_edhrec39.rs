@@ -562,7 +562,8 @@ pub fn fatal_frenzy() -> CardDefinition {
         Effect::Seq(vec![
             Effect::PumpPT {
                 what: target_filtered(yours(R::Creature)),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                // CR 107.1b — a negative power counts as 0.
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
@@ -666,10 +667,14 @@ pub fn anchor_to_reality() -> CardDefinition {
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::SacrificedManaValue,
-                        Value::Sum(vec![Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)), Value::ONE]),
-                    ),
+                    // "If it has …": nothing found, nothing to compare.
+                    cond: Predicate::All(vec![
+                        Predicate::SelectorExists(Selector::LastMoved),
+                        Predicate::ValueAtLeast(
+                            Value::SacrificedManaValue,
+                            Value::Sum(vec![Value::ManaValueOf(std::sync::Arc::new(Selector::LastMoved)), Value::ONE]),
+                        ),
+                    ]),
                     then: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
                     else_: Box::new(Effect::Noop),
                 },

@@ -89,8 +89,9 @@ pub fn ashroot_animist() -> CardDefinition {
             },
             Effect::PumpPT {
                 what: Selector::Target(0),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                // CR 107.1b — negative power makes X 0.
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
         ]))],

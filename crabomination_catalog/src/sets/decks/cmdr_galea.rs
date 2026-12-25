@@ -325,13 +325,13 @@ pub fn holy_avenger() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
                 effect: Effect::PutAuraFromHandAttachedTo {
-                    host: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                    // The creature that dealt the damage, wherever this is by now.
+                    host: Selector::TriggerSource,
                     max_mv: None,
                     else_: None,
                 },
             }],
-            // The Equipment's own triggers (CR 603.3a): "you" is its controller,
-            // and the equipped creature is `AttachedTo(This)`.
+            // The Equipment's own trigger (CR 603.3a): "you" is its controller.
             triggers_on_equipment: true,
             ..Default::default()
         },

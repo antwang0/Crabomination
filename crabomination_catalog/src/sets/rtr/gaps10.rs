@@ -60,7 +60,7 @@ pub fn jarad_golgari_lich_lord() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        dynamic_pt: Some(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 2 }),
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 2 }))),
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), b(), g()]),

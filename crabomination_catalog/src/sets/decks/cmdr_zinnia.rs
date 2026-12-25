@@ -232,7 +232,7 @@ pub fn echoing_assault() -> CardDefinition {
                     enters_with_counters: None,
                     remove_keywords: vec![],
                 },
-                Effect::JoinCombatAttacking { what: Selector::LastCreatedToken },
+                Effect::JoinCombatAttacking { what: Selector::LastCreatedTokens },
                 Effect::SacrificeLastCreatedTokensAtNextEndStep,
             ]),
         }],

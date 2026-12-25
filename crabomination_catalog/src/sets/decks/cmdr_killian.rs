@@ -465,16 +465,17 @@ pub fn scriv_the_obligator() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
+            // "It": the creature that attacked, wherever the Contract is by then.
             effect: Effect::If {
-                cond: Predicate::EntityMatches { what: host(), filter: R::IsAttackingOpponentPlayer },
+                cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttackingOpponentPlayer },
                 then: Box::new(Effect::PumpPT {
-                    what: host(),
+                    what: Selector::TriggerSource,
                     power: Value::Const(2),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 }),
                 else_: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(host()))),
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                     amount: Value::Const(2),
                 }),
             },

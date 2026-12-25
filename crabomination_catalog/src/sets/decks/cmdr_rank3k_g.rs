@@ -662,23 +662,12 @@ pub fn manhole_cover() -> CardDefinition {
 
 /// Sting, Bilbo's Sword — {2} legendary Equipment, flash. ETB: a hone counter on
 /// it per creature target opponent controls; attach it to up to one target
-/// creature you control. Each hone counter grants +1/+0 to the equipped
-/// creature. Equip {3}.
+/// creature you control. The +1/+0 is the hone counter's own (the engine gives
+/// it to any Equipment). Equip {3}.
 pub fn sting_bilbos_sword() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flash, Keyword::Equip(cost(&[generic(3)]))],
-        static_abilities: vec![StaticAbility {
-            description: "Each hone counter on this Equipment grants +1/+0 to equipped creature.",
-            effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                power: Value::CountersOn {
-                    what: std::sync::Arc::new(Selector::This),
-                    kind: CounterType::Hone,
-                },
-                toughness: Value::ZERO,
-            },
-        }],
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 1,
             body: Box::new(Effect::Seq(vec![

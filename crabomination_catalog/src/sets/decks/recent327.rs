@@ -151,12 +151,17 @@ pub fn hedge_shredder() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Crew(1)],
         triggered_abilities: vec![
-            on_attack(Effect::MayDo {
-                description: "Mill two cards?".into(),
-                body: Box::new(Effect::Mill {
-                    who: Selector::Player(PlayerRef::You),
-                    amount: Value::Const(2),
+            // CR 701.17b — not with fewer than two cards to mill.
+            on_attack(Effect::If {
+                cond: Predicate::ValueAtLeast(Value::LibrarySizeOf(PlayerRef::You), Value::Const(2)),
+                then: Box::new(Effect::MayDo {
+                    description: "Mill two cards?".into(),
+                    body: Box::new(Effect::Mill {
+                        who: Selector::Player(PlayerRef::You),
+                        amount: Value::Const(2),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             }),
             // "Whenever one or more land cards are put into your graveyard
             // from your library, put **them** onto the battlefield tapped."

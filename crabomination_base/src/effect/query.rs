@@ -3019,7 +3019,7 @@ impl Effect {
                 sel_has_target(what) || value_has_target(count)
             }
             Effect::CopySpellAsOneOne { what, .. }
-            | Effect::CopySpellNotLegendary { what }
+            | Effect::CopySpellNotLegendary { what, .. }
             | Effect::CopySpellAddingTypes { what, .. } => sel_has_target(what),
             Effect::CopySpellForPlayer { what, who } => sel_has_target(what) || player_has_target(who),
             Effect::Connive { what, amount } => sel_has_target(what) || value_has_target(amount),
@@ -3721,7 +3721,7 @@ impl Effect {
             | Effect::CopySpell { what, .. }
             | Effect::CopySpellWithRiders { what, .. }
             | Effect::CopySpellAsOneOne { what, .. }
-            | Effect::CopySpellNotLegendary { what }
+            | Effect::CopySpellNotLegendary { what, .. }
             | Effect::CopySpellAddingTypes { what, .. }
             | Effect::Connive { what, .. }
             | Effect::CopySpellMayChooseTargets { what, .. }
@@ -6889,7 +6889,7 @@ impl Effect {
                 Effect::CopySpell { what, .. }
                 | Effect::CopySpellWithRiders { what, .. }
                 | Effect::CopySpellAsOneOne { what, .. }
-                | Effect::CopySpellNotLegendary { what }
+                | Effect::CopySpellNotLegendary { what, .. }
                 | Effect::CopySpellAddingTypes { what, .. }
                 | Effect::Connive { what, .. }
                 | Effect::CopySpellMayChooseTargets { what, .. }

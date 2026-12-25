@@ -30,10 +30,14 @@ pub fn jackdaw_savior() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::HasKeyword(Keyword::Flying)),
-                },
+                // "This creature or another … with flying": itself, flying or not.
+                Predicate::Any(vec![
+                    Predicate::TriggerSourceIsSelf,
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::Creature.and(R::HasKeyword(Keyword::Flying)),
+                    },
+                ]),
             ),
             effect: Effect::Move {
                 what: Selector::TargetFiltered {

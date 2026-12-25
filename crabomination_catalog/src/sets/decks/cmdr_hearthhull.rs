@@ -392,7 +392,7 @@ pub fn scouring_swarm() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Seq(vec![
                         Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: insect_token() },
-                        Effect::Tap { what: Selector::LastCreatedToken },
+                        Effect::Tap { what: Selector::LastCreatedTokens },
                     ])),
                 },
             ]),

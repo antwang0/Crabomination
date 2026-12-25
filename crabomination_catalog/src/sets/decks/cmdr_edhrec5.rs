@@ -1384,7 +1384,7 @@ pub fn fall_of_cair_andros() -> CardDefinition {
 }
 
 /// Storm of Saruman — {4}{U}{U} enchantment, ward {3}. Your second spell each
-/// turn is copied, and the copy isn't legendary.
+/// turn is copied, and the copy isn't legendary; it may take new targets.
 pub fn storm_of_saruman() -> CardDefinition {
     CardDefinition {
         name: "Storm of Saruman",
@@ -1394,7 +1394,7 @@ pub fn storm_of_saruman() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::SpellsCastThisTurnEquals { who: PlayerRef::You, count: Value::Const(2) }),
-            effect: Effect::CopySpellNotLegendary { what: Selector::TriggerSource },
+            effect: Effect::CopySpellNotLegendary { what: Selector::TriggerSource, may_choose_targets: true },
         }],
         ..Default::default()
     }
@@ -2030,7 +2030,8 @@ pub fn myojin_of_cryptic_dreams() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             remove_keyword_counter_cost: Some(Keyword::Indestructible),
-            effect: Effect::CopySpellMayChooseTargets {
+            // The copies keep an Aura spell's target (CR 707.10c).
+            effect: Effect::CopySpell {
                 what: target_filtered(R::IsSpellOnStack.and(R::ControlledByYou).and(R::PermanentCard)),
                 count: Value::Const(3),
             },

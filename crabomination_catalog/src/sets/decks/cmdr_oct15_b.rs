@@ -2155,16 +2155,18 @@ pub fn assembled_alphas() -> CardDefinition {
 pub fn engulfing_slagwurm() -> CardDefinition {
     let engulf = |them: Selector| {
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(std::sync::Arc::new(them.clone())) },
+            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Arc::new(them.clone())) },
             Effect::Destroy { what: them },
         ])
     };
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: engulf(Selector::BlockedAttacker) },
+            // Once per blocker, whose toughness counts though it has left.
             TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: engulf(Selector::BlockingCreatures),
+                event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer)
+                    .with_filter(crate::effect::Predicate::TriggerBlocksSource),
+                effect: engulf(Selector::TriggerSource),
             },
         ],
         ..creature("Engulfing Slagwurm", cost(&[generic(5), g(), g()]), vec![CreatureType::Wurm], 7, 7)

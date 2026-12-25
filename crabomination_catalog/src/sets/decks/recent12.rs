@@ -366,7 +366,8 @@ pub fn armory_of_iroas() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::AddCounter {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                    // The attacker, wherever the Armory is by then.
+                    what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 },

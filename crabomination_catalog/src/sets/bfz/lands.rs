@@ -42,7 +42,7 @@ fn battle_land(name: &'static str, types: Vec<LandType>, colors: Vec<Color>) -> 
                 },
             },
         }],
-        activated_abilities: vec![tap_for(colors)],
+        activated_abilities: colors.into_iter().map(|c| tap_for(vec![c])).collect(),
         ..land(name)
     }
 }

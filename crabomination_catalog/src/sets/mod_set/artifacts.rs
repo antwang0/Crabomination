@@ -335,7 +335,7 @@ pub fn soul_conduit() -> CardDefinition {
             mana_cost: cost(&[generic(6)]),
             effect: Effect::ExchangeLifeTotals {
                 a: Selector::TargetFiltered { slot: 0, filter: SelectionRequirement::Player },
-                b: Selector::TargetFiltered { slot: 1, filter: SelectionRequirement::Player },
+                b: Selector::TargetFiltered { slot: 1, filter: SelectionRequirement::Player.and(SelectionRequirement::OtherThanTargetSlot(0)) },
             },
             ..Default::default()
         }],

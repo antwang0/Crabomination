@@ -7,7 +7,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
     Value,
 };
-use crate::effect::shortcut::{etb, target_any, target_filtered};
+use crate::effect::shortcut::{choose_one_then, chosen_one, etb, target_any, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, ZoneDest};
 use crate::mana::{SpendRestriction, cost, g, generic, r, u, w};
 use std::sync::Arc;
@@ -24,7 +24,6 @@ fn yours() -> Selector {
 pub fn the_brothers_war() -> CardDefinition {
     let powerstone = TokenDefinition { tapped: true, ..crabomination_base::tokens::powerstone_token() };
     let artifacts = || Value::count(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)));
-    let player = |slot| Selector::TargetFiltered { slot, filter: R::Player };
     CardDefinition {
         name: "The Brothers' War",
         cost: cost(&[generic(3), r()]),
@@ -37,12 +36,13 @@ pub fn the_brothers_war() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::MustAttackPlayerFor {
                         attacker: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-                        defender: player(1),
+                        // Two target players are two different ones (CR 115.3).
+                        defender: Selector::TargetFiltered { slot: 1, filter: R::Player.unlike_slots(0..1) },
                         duration: Duration::UntilNextTurn,
                     },
                     Effect::MustAttackPlayerFor {
                         attacker: Selector::ControlledBy { who: PlayerRef::Target(1), filter: R::Creature },
-                        defender: player(0),
+                        defender: target_filtered(R::Player),
                         duration: Duration::UntilNextTurn,
                     },
                 ]),
@@ -151,10 +151,6 @@ pub fn basri_devoted_paladin() -> CardDefinition {
 /// and has "{7}: Hold for Ransom's controller sacrifices it and draws a card.
 /// Activate only as a sorcery."
 pub fn hold_for_ransom() -> CardDefinition {
-    let ransom = || Selector::MatchingAmong {
-        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::This))),
-        filter: R::HasName("Hold for Ransom".into()),
-    };
     CardDefinition {
         name: "Hold for Ransom",
         cost: cost(&[generic(1), w()]),
@@ -172,13 +168,21 @@ pub fn hold_for_ransom() -> CardDefinition {
                 ability: ActivatedAbility {
                     mana_cost: cost(&[generic(7)]),
                     sorcery_speed: true,
-                    effect: Effect::Seq(vec![
-                        Effect::Draw {
-                            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(ransom()))),
-                            amount: Value::ONE,
+                    // One of them, where the creature wears two.
+                    effect: choose_one_then(
+                        Selector::MatchingAmong {
+                            inner: Arc::new(Selector::AttachedToMe(Arc::new(Selector::This))),
+                            filter: R::HasName("Hold for Ransom".into()),
                         },
-                        Effect::SacrificePermanent { what: ransom() },
-                    ]),
+                        PlayerRef::You,
+                        Effect::Seq(vec![
+                            Effect::Draw {
+                                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(chosen_one()))),
+                                amount: Value::ONE,
+                            },
+                            Effect::SacrificePermanent { what: chosen_one() },
+                        ]),
+                    ),
                     ..Default::default()
                 },
                 condition: None,

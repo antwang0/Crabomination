@@ -643,14 +643,19 @@ pub fn veteran_soldier() -> CardDefinition {
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
             Predicate::PlayerHasMostLifeAmongOpponents { who: PlayerRef::DefendingPlayer },
         ])),
-        effect: Effect::ForEachOpponent {
-            body: Box::new(Effect::CreateTokenAttacking {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: Arc::new(soldier),
-                cleanup: Default::default(),
-                defender: Some(PlayerRef::Triggerer),
+        // CR 603.4 — the life totals are compared again as this resolves.
+        effect: Effect::If {
+            cond: Predicate::PlayerHasMostLifeAmongOpponents { who: PlayerRef::DefendingPlayer },
+            then: Box::new(Effect::ForEachOpponent {
+                body: Box::new(Effect::CreateTokenAttacking {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: Arc::new(soldier),
+                    cleanup: Default::default(),
+                    defender: Some(PlayerRef::Triggerer),
+                }),
             }),
+            else_: Box::new(Effect::Noop),
         },
     };
     CardDefinition {
@@ -1428,6 +1433,14 @@ pub fn gales_redirection() -> CardDefinition {
 pub fn bilbo_thief_in_the_night() -> CardDefinition {
     use crate::effect::shortcut::{choose_one_then, chosen_one, on_attack};
     let castable = R::Artifact.or(R::HasCardType(CardType::Instant)).or(R::HasCardType(CardType::Sorcery));
+    let cast = |exile_after| Effect::CastWithoutPayingImmediate {
+        what: chosen_one(),
+        source_zone: Zone::Graveyard,
+        exile_after,
+        copy: false,
+        reduce_generic: 0,
+        pay_own_cost: true,
+    };
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Spells you cast from anywhere other than your hand cost {1} less to cast.",
@@ -1438,13 +1451,11 @@ pub fn bilbo_thief_in_the_night() -> CardDefinition {
             body: Box::new(choose_one_then(
                 Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: castable },
                 PlayerRef::You,
-                Effect::CastWithoutPayingImmediate {
-                    what: chosen_one(),
-                    source_zone: Zone::Graveyard,
-                    exile_after: true,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: true,
+                // A countered artifact spell still goes to the graveyard.
+                Effect::If {
+                    cond: Predicate::EntityMatches { what: chosen_one(), filter: R::HasCardType(CardType::Artifact) },
+                    then: Box::new(cast(false)),
+                    else_: Box::new(cast(true)),
                 },
             )),
         })],

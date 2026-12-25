@@ -1315,7 +1315,7 @@ pub fn kirol_history_buff() -> CardDefinition {
     );
     front.supertypes = vec![crate::card::Supertype::Legendary];
     front.triggered_abilities.push(TriggeredAbility {
-        event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+        event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
         effect: becomes_prepared(),
     });
     front

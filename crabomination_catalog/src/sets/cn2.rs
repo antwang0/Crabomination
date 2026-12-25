@@ -9,8 +9,8 @@ use crate::card::{
     ArtifactSubtype, Supertype, TokenDefinition, TriggeredAbility,
 };
 use crate::effect::{
-    DraftNoteAgg, Duration, Effect, ManaPayload, PlayerRef, RevealMissDest, Selector,
-    StaticEffect, Value, VoteOption, VoteTally, ZoneDest,
+    DraftNoteAgg, Duration, Effect, ManaPayload, PlayerRef, Selector,
+    StaticEffect, Value, VoteOption, VoteTally,
     shortcut::{draw, etb, on_attack, target_filtered, token_copy_of},
 };
 use crate::game::TurnStep;
@@ -1241,16 +1241,11 @@ pub fn selvalas_stampede() -> CardDefinition {
             options: vec![
                 VoteOption::new(
                     "Wild",
-                    Effect::RevealUntilFind {
-                        who: PlayerRef::You,
-                        find: R::Creature,
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
-                        cap: Value::Const(500),
-                        life_per_revealed: 0,
-                        miss_dest: RevealMissDest::ShuffleIntoLibrary,
+                    Effect::RevealUntilMatchingToBattlefield {
+                        filter: R::Creature,
+                        count: Value::XFromCost,
+                        rest_bottom: false,
+                        any_number: false,
                     },
                 ),
                 VoteOption::new(
@@ -1258,7 +1253,7 @@ pub fn selvalas_stampede() -> CardDefinition {
                     Effect::PutFromHandOntoBattlefield {
                         who: PlayerRef::You,
                         filter: R::Permanent,
-                        count: Value::ONE,
+                        count: Value::XFromCost,
                         tapped: false,
                         haste: false,
                         sacrifice_eot: false,
@@ -1267,7 +1262,8 @@ pub fn selvalas_stampede() -> CardDefinition {
                     },
                 ),
             ],
-            tally: VoteTally::PerVote,
+            // One dig for all the wild votes, one shuffle, then the free ones (its ruling).
+            tally: VoteTally::EachOnceForX,
         },
         ..Default::default()
     }

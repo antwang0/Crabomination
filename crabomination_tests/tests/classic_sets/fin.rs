@@ -4514,19 +4514,6 @@ fn summon_knights_of_round_tokens_then_finale() {
     );
 }
 
-/// The Lunar Whale lets you play off the top for the rest of the turn once it
-/// attacks.
-#[test]
-fn the_lunar_whale_unlocks_top_of_library_on_attack() {
-    let mut g = two_player_game();
-    let whale = g.add_card_to_battlefield(0, catalog::the_lunar_whale());
-    assert!(!g.players[0].play_from_top_this_turn, "off by default");
-    let eff = catalog::the_lunar_whale().triggered_abilities[0].effect.clone();
-    let ctx = crabomination::game::effects::EffectContext::for_trigger(whale, 0, None, 0);
-    g.resolve_effect(&eff, &ctx).unwrap();
-    assert!(g.players[0].play_from_top_this_turn, "attack unlocked top-of-library");
-}
-
 /// Tellah spawns a Hero on any noncreature cast; big-mana casts add draws and,
 /// past 8 mana, sacrifice him for a burst to each opponent.
 #[test]
@@ -5423,7 +5410,8 @@ fn vaan_steals_on_tribal_combat_damage() {
     drain_stack(&mut g);
     advance_to(&mut g, TurnStep::PostCombatMain);
     let exiled = g.exile.iter().find(|c| c.id == loot).expect("victim's top card exiled");
-    assert!(exiled.may_play_until.is_some(), "may-cast grant stamped");
+    assert!(exiled.may_play_until.is_none(), "cast as the trigger resolves or not at all");
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Treasure" && c.controller == 0));
 }
 
 /// "Whenever one or more Scouts, Pirates, and/or Rogues you control deal

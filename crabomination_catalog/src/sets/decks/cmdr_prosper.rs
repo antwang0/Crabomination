@@ -3,7 +3,7 @@
 //! `tests/recent_b/cmdr_prosper.rs`.
 
 use crate::card::{
-    ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EquipBonus,
+    ActivatedAbility, ArtifactSubtype, CardDefinition, CardId, CardType, CreatureType, EnchantmentSubtype, EquipBonus,
     EventKind, EventScope, EventSpec, Keyword, MayPlayDuration, SelectionRequirement as R, Selector,
     StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value, Zone,
 };
@@ -424,6 +424,8 @@ pub fn hurl_through_hell() -> CardDefinition {
                 pay_own_cost: true,
                 any_color: true,
             },
+            // "Cast": an animated land stays in exile (ruling).
+            Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
         ]),
     )
 }
@@ -510,7 +512,7 @@ pub fn orazca_relic() -> CardDefinition {
         name: "Orazca Relic",
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![etb(Effect::Ascend { who: PlayerRef::You })],
+        static_abilities: vec![crate::sets::ascend()],
         activated_abilities: vec![
             tap_add_colorless(),
             ActivatedAbility {
@@ -622,12 +624,12 @@ pub fn share_the_spoils() -> CardDefinition {
         face_down: false,
     };
     // "During each player's turn": the active player's window, opened at
-    // each upkeep and as it enters mid-turn.
+    // each upkeep and as it enters mid-turn, shut as this leaves (ruling).
     let open = || Effect::AsPlayer {
         who: PlayerRef::ActivePlayer,
         body: Box::new(Effect::GrantMayPlay {
             what: Selector::CardExiledWithSource,
-            duration: MayPlayDuration::EndOfThisTurn,
+            duration: MayPlayDuration::HolderTurnsWhileSource { holder: 0, source: CardId(0), flash: false },
             to_owner: false,
             exile_after: false,
             pay_own_cost: true,

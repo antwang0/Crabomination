@@ -1426,7 +1426,7 @@ fn cr_603_12_when_you_do_payoffs_use_the_stack() {
     assert_eq!(g.players[0].energy, 0);
     assert!(g.battlefield_find(theirs).is_none(), "the defending player's land");
     assert!(g.battlefield_find(elsewhere).is_some());
-    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::CantBlock));
+    assert!(!super::cmdr_kit::block(&mut g, &[(bear, motherlode)]), "no creature without flying blocks this turn");
 }
 
 /// CR 115.4 — "target player or planeswalker" takes a planeswalker, and
