@@ -12877,7 +12877,11 @@ It ran past the search's deadline unchecked; under a deadline it now has half of
 client's pods iff that interval is wholly above 1.05x and the time a move passes (`.ladder/x79/field.sh`).
 
 **x76, READ (12-25): the double-check PASSES.** FRA 7627, the last cell: **60.8 +- 2.8** (737 games). The four by inverse variance: **58.0 +- 1.5**,
-none under 49.0 (56.6, 60.8, SOS 58.5, Cube 55.6). All four stopped early, which flatters the size. Switching it on is the user's call; it is off.
+none under 49.0 (56.6, 60.8, SOS 58.5, Cube 55.6). All four stopped early, which flatters the size.
+
+**ADOPTED by the user (12-25)** for Hard and the Hint in the client's two-player Limited games and for the lobby's searching duel bots, Modern
+included, which was not measured. The client's pilot is now `P-fp-ea-xs-pf-wl-anm5-ar-vf16-vp+evid` in FRA, without `-wl` elsewhere: later matches
+play against that. x74b's pieces have not been played on top of it.
 
 The wait in the client, on a quiet box (24 games a line, `-mt12`, one game at a time; the ladder has no deadline):
 

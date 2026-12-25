@@ -11,7 +11,7 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63b
 
 `claude/modern_decks` read the same 600 games and fixed many of the same mistakes. Its set won more, so **the app plays that one**:
 `MctsConfig::with_play_fixes` and `with_small_margin` (ladder `-pf-wl-anm5-ar`; FRA 52.05 +- 1.10 for the margin alone, on top of a set
-that gated STRONGER; ML_NOTES x63 gate, x64, x67). This branch's versions stay on the ladder, off, and are to be deleted once nothing uses
+that gated STRONGER; ML_NOTES x63 gate, x64, x67). Since 2026-12-25 with `with_overrule_check` too (`-vf16-vp`, 58.0 +- 1.5; x76). This branch's versions stay on the ladder, off, and are to be deleted once nothing uses
 them. "On since 2026-12-23" below means this branch's version was on until the merge.
 
 | Mistake | In the app (`-pf` name) | This branch's version, off |
