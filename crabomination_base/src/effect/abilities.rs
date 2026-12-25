@@ -2018,6 +2018,9 @@ pub enum StaticEffect {
     /// CR 702.193 — "Power-up abilities of other creatures you control cost
     /// {N} less to activate" (Hulk, Gamma Goliath). Generic only.
     OtherPowerUpsCostLess { amount: u32 },
+    /// "Boast abilities you activate cost {1} less to activate for each [filter]
+    /// you control" (Dragonkin Berserker, CR 702.142).
+    BoastsCostLessPer { filter: crate::card::SelectionRequirement },
     /// CR 702.193 — "Each power-up ability of permanents you control can be
     /// activated an additional time" (Wonder Man, Hollywood Hero).
     PowerUpOnceMore,
@@ -2225,7 +2228,13 @@ pub enum StaticEffect {
     /// (Jaya, Venerated Firemage.) Unlike `AddDamageToOpponents`, it hits *any*
     /// permanent or player (not only opponents') and excludes the static's own
     /// source permanent. Applied in `scale_damage_to` before the doublers.
-    YourColorSourcesDealExtraDamage { color: crate::mana::Color, amount: u32 },
+    YourColorSourcesDealExtraDamage {
+        color: crate::mana::Color,
+        amount: u32,
+        /// "A [color] source you control", its own included (Searing Soloist).
+        #[serde(default)]
+        include_self: bool,
+    },
     /// CR 614 — "If a [color] instant or sorcery spell you control would deal
     /// damage, it deals double that damage instead" (Fire Servant). Applies
     /// only while the damage source is a *spell* of that color with one of the
@@ -3170,6 +3179,10 @@ pub enum StaticEffect {
     /// already carry the stats). Read via live game state.
     SelfIsCreatureIf {
         condition: Predicate,
+        /// "He's a 3/4 Ninja creature" with no "that's still a planeswalker"
+        /// (Kaito, Bane of Nightmares' ruling): he stops being one.
+        #[serde(default)]
+        sheds_planeswalker: bool,
         /// Creature types the animated body gains (Kaito's Ninja). Empty keeps
         /// the printed subtypes (Midnight Mangler).
         #[serde(default)]
@@ -5658,6 +5671,21 @@ impl ActivatedAbility {
     /// (the `shortcut::boast` shape).
     pub fn is_boast(&self) -> bool {
         self.once_per_turn && matches!(self.condition, Some(Predicate::SourceAttackedThisTurn))
+    }
+
+    /// CR 702.107a — outlast: "[cost], {T}: put a +1/+1 counter on this.
+    /// Activate only as a sorcery".
+    pub fn is_outlast(&self) -> bool {
+        self.tap_cost
+            && self.sorcery_speed
+            && matches!(
+                self.effect,
+                Effect::AddCounter {
+                    what: Selector::This,
+                    kind: crate::card::CounterType::PlusOnePlusOne,
+                    amount: Value::Const(1),
+                }
+            )
     }
 
     pub fn is_embalm_like(&self) -> bool {

@@ -47,7 +47,7 @@ pub fn autumn_willow() -> CardDefinition {
 
 /// Broken Visage — kill an attacker and take its body for the turn.
 pub fn broken_visage() -> CardDefinition {
-    let dead = || std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Creature });
+    let dead = || std::sync::Arc::new(Selector::Target(0));
     CardDefinition {
         name: "Broken Visage",
         cost: cost(&[generic(4), b()]),

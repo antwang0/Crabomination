@@ -537,7 +537,7 @@ pub fn deadshot() -> CardDefinition {
 /// Scorched Earth — {X}{R} sorcery. Discard X lands to blow up X of theirs.
 pub fn scorched_earth() -> CardDefinition {
     CardDefinition {
-        additional_cast_cost: vec![crate::card::AdditionalCastCost::DiscardXFromCost],
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::DiscardXMatchingFromCost { filter: R::Land }],
         ..sorcery(
             "Scorched Earth",
             cost(&[x(), r()]),
@@ -559,6 +559,20 @@ pub fn lobotomy() -> CardDefinition {
     sorcery(
         "Lobotomy",
         cost(&[generic(2), u(), b()]),
-        Effect::NameCardExileMatchingAllZones,
+        Effect::Seq(vec![
+            Effect::RevealHand { who: PlayerRef::Target(0) },
+            Effect::ChooseOneAmong {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::Target(0),
+                    zone: crate::card::Zone::Hand,
+                    filter: R::Not(std::sync::Arc::new(R::IsBasicLand)),
+                },
+                chooser: PlayerRef::You,
+                chosen: Box::new(Effect::ExileAllCopiesOfTargetName {
+                    what: Selector::SeparatedPile { chosen: true },
+                }),
+                other: Box::new(Effect::Noop),
+            },
+        ]),
     )
 }

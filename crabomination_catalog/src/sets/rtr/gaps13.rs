@@ -185,7 +185,8 @@ pub fn search_the_city() -> CardDefinition {
                 effect: Effect::SearchTheCityReturn,
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(crate::effect::shortcut::land_was_played()),
                 effect: Effect::SearchTheCityReturn,
             },
         ],

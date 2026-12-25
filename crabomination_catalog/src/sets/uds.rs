@@ -842,15 +842,14 @@ pub fn lurking_jackals() -> CardDefinition {
         state_trigger: Some(crate::card::StateTriggeredAbility {
             condition: Predicate::All(vec![
                 Predicate::PlayerLifeAtMost { who: PlayerRef::EachOpponent, life: 10 },
-                Predicate::Not(Box::new(Predicate::SourceIsCreature)),
+                Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
             ]),
-            effect: Effect::BecomeCreature {
+            effect: Effect::BecomeCreatureLosingTypes {
                 what: Selector::This,
                 power: Value::Const(3),
                 toughness: Value::Const(2),
                 creature_types: vec![CreatureType::Jackal],
                 keywords: vec![],
-                duration: Duration::Permanent,
             },
         }),
         ..enchantment("Lurking Jackals", cost(&[b()]))
@@ -1098,7 +1097,7 @@ pub fn disappear() -> CardDefinition {
                     what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                 },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) },
+                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ]),
             ..Default::default()
         }],

@@ -51,7 +51,7 @@ pub fn avenging_arrow() -> CardDefinition {
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Destroy {
-            what: target_filtered(R::Creature.and(R::DealtDamageThisTurn)),
+            what: target_filtered(R::Creature.and(R::DealtDamageThisTurnAsSource)),
         },
         ..Default::default()
     }

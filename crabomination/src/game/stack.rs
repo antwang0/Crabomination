@@ -840,6 +840,7 @@ impl GameState {
         if left_combat {
             self.remove_all_from_combat();
             self.expire_end_of_combat_effects();
+            clear_cold!(self.cant_attack_player_this_combat);
             self.revert_temporary_control(&[crate::effect::Duration::EndOfCombat]);
             self.revert_temporary_copies(&[crate::effect::Duration::EndOfCombat]);
             self.end_combat_control();
@@ -5379,6 +5380,9 @@ impl GameState {
             if ends(q) && !self.players[q].opponents_cant_cast_named.is_empty() {
                 self.players[q].opponents_cant_cast_named.clear();
             }
+            if ends(q) && !self.players[q].seats_cant_cast_named.is_empty() {
+                self.players[q].seats_cant_cast_named.clear();
+            }
             if ends(q) && !self.players[q].nobody_can_play_named.is_empty() {
                 self.players[q].nobody_can_play_named.clear();
             }
@@ -5625,6 +5629,7 @@ impl GameState {
             pl.permanent_to_hand_this_turn = false;
             // CR 708 — "entered face down / turned face up this turn" resets.
             pl.face_down_activity_this_turn = false;
+            pl.face_down_entered_this_turn = false;
             // Warped Space's once-per-turn free cast from exile.
             pl.free_exile_cast_used_this_turn = false;
             pl.life_alt_cast_used_this_turn = false;
@@ -5919,6 +5924,7 @@ impl GameState {
         // Forbidding Spirit's "until your next turn" attack tax expires when
         // the taxed player's own turn begins.
         self.players[p].attack_tax_until_your_turn = 0;
+        self.players[p].attack_you_tax_until_your_turn = 0;
         self.players[p].attack_life_tax_until_your_turn = 0;
     }
 
@@ -6242,6 +6248,7 @@ impl GameState {
         self.turn.p1p1_on_permanent_seats = 0;
         self.turn.land_died_seats = 0;
         clear_turn!(self.counter_put_this_turn);
+        clear_turn!(self.counter_batches);
         clear_turn!(self.assisted_spells);
         clear_turn!(self.excess_damaged_seats);
         clear_turn!(self.one_cast_groups_spent_this_turn);
@@ -6263,6 +6270,7 @@ impl GameState {
         // Close the "if it would die this turn, exile it instead" window
         // (Wilt in the Heat).
         clear_turn!(self.dies_to_exile_eot);
+        clear_turn!(self.dying_creatures_exiled);
         if self.replacement_effects.iter().any(|r| r.until_eot) {
             self.replacement_effects.retain(|r| !r.until_eot);
         }
@@ -9772,6 +9780,16 @@ impl GameState {
         let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
         // The printed self-replacement flags (Darksteel Colossus, Nissa's
         // Chosen) are abilities too, on a card that may have no statics.
+        // Read on the board, as its computed self (CR 614.12).
+        let exiled_this_turn = !self.turn.dying_creatures_exiled.is_empty()
+            && self.battlefield_find(id).is_some_and(|c| {
+                self.computed_is_creature(c)
+                    && self
+                        .turn
+                        .dying_creatures_exiled
+                        .iter()
+                        .any(|(p, f)| self.evaluate_requirement_static_on(f, c, *p, None))
+            });
         let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
         self.note_departing_doubler(id);
@@ -9956,6 +9974,7 @@ impl GameState {
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
+                || exiled_this_turn
                 || (own_flags_live && card.definition.dies_to_exile)
                 || valentin_redirect.is_some()
                 || slime_redirect.is_some()

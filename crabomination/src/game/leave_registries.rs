@@ -152,6 +152,7 @@ impl GameState {
         let t = &self.turn;
         let stale = t.p1p1_put_this_turn.iter().any(|(c, _)| *c == id)
             || t.counter_put_this_turn.iter().any(|(c, _)| *c == id)
+            || t.counter_batches.iter().any(|(c, _)| *c == id)
             || t.adapt_waivers.contains(&id)
             || t.dies_to_exile_eot.contains(&id)
             || t.cant_block_this_turn.contains(&id)
@@ -167,6 +168,7 @@ impl GameState {
         let t = &mut self.turn;
         t.p1p1_put_this_turn.retain(|(c, _)| *c != id);
         t.counter_put_this_turn.retain(|(c, _)| *c != id);
+        t.counter_batches.retain(|(c, _)| *c != id);
         t.adapt_waivers.retain(|c| *c != id);
         t.dies_to_exile_eot.remove(&id);
         t.dies_exiled_with.retain(|(c, _)| *c != id);

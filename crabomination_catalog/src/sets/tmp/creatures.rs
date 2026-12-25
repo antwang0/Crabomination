@@ -1435,6 +1435,7 @@ pub fn bellowing_fiend() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer)
+                .per_damage_source()
                 .dealt_by(R::IsSource),
             effect: Effect::Seq(vec![
                 deal(3, Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)))),

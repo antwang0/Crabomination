@@ -1845,7 +1845,7 @@ pub fn heart_of_bogardan() -> CardDefinition {
                 },
                 Effect::DealDamage {
                     to: Selector::ControlledBy {
-                        who: PlayerRef::Target(0),
+                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         filter: R::Creature,
                     },
                     amount: x(),

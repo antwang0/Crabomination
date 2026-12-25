@@ -257,8 +257,9 @@ pub fn mirris_guile() -> CardDefinition {
 pub fn orims_prayer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent),
-            effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
+            event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent)
+                .once_per_batch(),
+            effect: Effect::GainLife { who: Selector::You, amount: Value::count(Selector::EachPermanent(R::IsAttacking)) },
         }],
         ..enchantment("Orim's Prayer", cost(&[generic(1), w(), w()]), vec![])
     }
@@ -746,7 +747,7 @@ pub fn spirit_mirror() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::SelfSource)
                 .with_filter(Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(R::HasCreatureType(CreatureType::Reflection)),
+                    sel: Selector::EachPermanent(R::HasCreatureType(CreatureType::Reflection).and(R::IsToken)),
                     n: Value::ONE,
                 }))),
             effect: Effect::CreateToken {

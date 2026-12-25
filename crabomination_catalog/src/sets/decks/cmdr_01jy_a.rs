@@ -1305,7 +1305,7 @@ pub fn grand_master_of_flowers() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "As long as Grand Master of Flowers has seven or more loyalty counters on him, he's a 7/7 Dragon God creature with flying and indestructible.",
-                effect: StaticEffect::SelfIsCreatureIf {
+                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                     condition: big(),
                     creature_types: vec![CreatureType::Dragon, CreatureType::God],
                 },

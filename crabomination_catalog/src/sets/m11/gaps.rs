@@ -308,13 +308,15 @@ pub fn phantom_beast() -> CardDefinition {
 pub fn phylactery_lich() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Indestructible],
-        as_enters_effect: Some(Effect::AddCounter {
-            what: Selector::Take {
-                inner: std::sync::Arc::new(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
-                count: std::sync::Arc::new(Value::Const(1)),
-            },
-            kind: CounterType::Phylactery,
-            amount: Value::Const(1),
+        as_enters_effect: Some(Effect::ChooseOneAmong {
+            what: Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)),
+            chooser: PlayerRef::You,
+            chosen: Box::new(Effect::AddCounter {
+                what: Selector::SeparatedPile { chosen: true },
+                kind: CounterType::Phylactery,
+                amount: Value::Const(1),
+            }),
+            other: Box::new(Effect::Noop),
         }),
         sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(

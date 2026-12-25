@@ -74,6 +74,12 @@ impl GameState {
                         filter: None,
                     };
                 }
+                crate::card::AdditionalCastCost::DiscardXMatchingFromCost { filter } => {
+                    *c = crate::card::AdditionalCastCost::Discard {
+                        count: x_value.unwrap_or(0),
+                        filter: Some(filter.clone()),
+                    };
+                }
                 // The spell itself has left the hand by now.
                 crate::card::AdditionalCastCost::DiscardHand => {
                     let count = self.players[p].hand.len() as u32;
@@ -203,6 +209,7 @@ impl GameState {
                     crate::card::AdditionalCastCost::Discard { .. }
                         | crate::card::AdditionalCastCost::DiscardRandom { .. }
                         | crate::card::AdditionalCastCost::DiscardXFromCost
+                        | crate::card::AdditionalCastCost::DiscardXMatchingFromCost { .. }
                         | crate::card::AdditionalCastCost::DiscardXRandomFromCost
                         | crate::card::AdditionalCastCost::DiscardHand
                 )

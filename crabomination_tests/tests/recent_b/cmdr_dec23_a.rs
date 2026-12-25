@@ -345,7 +345,7 @@ fn activated_pumps() {
         assert_eq!(pt(&g, id), after, "{}", def().name);
         assert!(keyword.iter().all(|k| has(&g, id, k.clone())), "{}", def().name);
         let once = def().name == "Sunbathing Rootwalla";
-        let spent = matches!(def().name, "Merrow Wavebreakers" | "Topan Ascetic" | "Karplusan Giant");
+        let spent = matches!(def().name, "Merrow Wavebreakers" | "Karplusan Giant");
         assert_eq!(activate(&mut g, id, 0, &[]), !once && !spent, "{}", def().name);
     }
     let mut g = pod(2);

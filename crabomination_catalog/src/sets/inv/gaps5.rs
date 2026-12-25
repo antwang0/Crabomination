@@ -594,7 +594,7 @@ pub fn desperate_research() -> CardDefinition {
         "Desperate Research",
         cost(&[generic(1), b()]),
         Effect::Seq(vec![
-            Effect::NameCard { what: Selector::This, restrict_to: None },
+            Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(std::sync::Arc::new(R::IsBasicLand))) },
             Effect::RevealTopTakeNamedExileRest { count: Value::Const(7) },
         ]),
     )

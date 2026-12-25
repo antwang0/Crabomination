@@ -319,7 +319,7 @@ pub fn glyph_of_life() -> CardDefinition {
         Effect::GrantTriggeredAbility {
             what: target_filtered(R::Creature.and(R::HasCreatureType(CreatureType::Wall))),
             trigger: Box::new(TriggeredAbility {
-                event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource).with_filter(
+                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
                         filter: R::IsAttacking,
@@ -514,7 +514,11 @@ pub fn cosmic_horror() -> CardDefinition {
                 body: Box::new(Effect::Noop),
                 else_: Some(Box::new(Effect::Seq(vec![
                     Effect::Destroy { what: Selector::This },
-                    Effect::DealDamage { to: you(), amount: Value::Const(7) },
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                        then: Box::new(Effect::DealDamage { to: you(), amount: Value::Const(7) }),
+                        else_: Box::new(Effect::Noop),
+                    },
                 ]))),
             },
         }],
@@ -872,27 +876,32 @@ pub fn venarian_gold() -> CardDefinition {
 pub fn infinite_authority() -> CardDefinition {
     let eat = |kind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
-        effect: Effect::AtEndOfCombat {
-            body: Box::new(Effect::Seq(vec![
-                Effect::Destroy {
-                    what: Selector::MatchingAmong {
-                        inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
-                        filter: R::Creature.and(R::ToughnessAtMost(3)),
-                    },
-                },
-                // "At the beginning of the next end step, if that creature was destroyed this way."
-                Effect::ForEach {
-                    selector: Selector::DestroyedThisResolution { filter: R::Any },
-                    body: Box::new(Effect::DelayUntil {
-                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                        body: Box::new(Effect::AddCounter {
-                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::ONE,
+        // Toughness is read now; "destroy that creature at end of combat".
+        effect: Effect::ForEach {
+            selector: Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                filter: R::Creature.and(R::ToughnessAtMost(3)),
+            },
+            body: Box::new(Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::EndOfCombat,
+                capture: Selector::TriggerSource,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Destroy { what: Selector::Target(0) },
+                    // "At the beginning of the next end step, if that creature was destroyed this way."
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                        then: Box::new(Effect::DelayUntil {
+                            kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                            body: Box::new(Effect::AddCounter {
+                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                                kind: CounterType::PlusOnePlusOne,
+                                amount: Value::ONE,
+                            }),
                         }),
-                    }),
-                },
-            ])),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
+            }),
         },
     };
     CardDefinition {

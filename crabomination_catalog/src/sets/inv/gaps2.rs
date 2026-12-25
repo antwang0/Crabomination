@@ -1253,7 +1253,7 @@ pub fn voracious_cobra() -> CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-            effect: Effect::Destroy { what: Selector::TriggerSource },
+            effect: Effect::Destroy { what: Selector::Target(0) },
         }],
         ..creature("Voracious Cobra", cost(&[generic(2), r(), g()]), vec![CreatureType::Snake], 2, 2)
     }

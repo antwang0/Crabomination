@@ -639,7 +639,13 @@ pub fn throw_shade() -> CardDefinition {
     let throw = Effect::SacrificePermanent { what: Selector::Target(0) };
     let hit = Effect::If {
         cond: crate::effect::Predicate::PlayerSacrificedThisResolution(crate::effect::PlayerRef::You),
-        then: Box::new(Effect::ReflexiveTrigger { body: Box::new(dmg(tgt(theirs(R::Creature)), Value::SacrificedPower)) }),
+        then: Box::new(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::DealDamageFrom {
+                source: Selector::SacrificedCard,
+                to: tgt(theirs(R::Creature)),
+                amount: Value::SacrificedPower,
+            }),
+        }),
         else_: Box::new(Effect::Noop),
     };
     sorcery(

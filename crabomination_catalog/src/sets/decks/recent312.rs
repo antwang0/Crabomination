@@ -629,7 +629,10 @@ pub fn murderous_spoils() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::HasColor(Color::Black))))),
             },
             Effect::GainControl {
-                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
                 to: None,
                 duration: Duration::Permanent,
             },
@@ -674,11 +677,8 @@ pub fn tears_of_rage() -> CardDefinition {
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::SacrificeAllMatching {
-                        who: Selector::You,
-                        filter: R::Creature.and(R::AttackedThisTurn),
-                    }),
+                Effect::SacrificeAtNextEndStep {
+                    what: Selector::EachPermanent(R::IsAttacking.and(R::ControlledByYou)),
                 },
             ]),
         )

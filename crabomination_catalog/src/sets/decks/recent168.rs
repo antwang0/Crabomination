@@ -61,7 +61,7 @@ pub fn midnight_mangler() -> CardDefinition {
         keywords: vec![Keyword::Crew(2)],
         static_abilities: vec![StaticAbility {
             description: "During turns other than yours, this Vehicle is an artifact creature.",
-            effect: StaticEffect::SelfIsCreatureIf {
+            effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                 creature_types: vec![],
                 condition: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
             },

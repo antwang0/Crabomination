@@ -232,6 +232,10 @@ pub fn found_footage() -> CardDefinition {
             artifact_subtypes: vec![ArtifactSubtype::Clue],
             ..Default::default()
         },
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "You may look at face-down creatures your opponents control any time.",
+            effect: crate::effect::StaticEffect::MayLookAtTheirFaceDownCreatures,
+        }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             sac_cost: true,

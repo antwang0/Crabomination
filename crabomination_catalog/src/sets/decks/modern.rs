@@ -34769,7 +34769,9 @@ pub fn thieving_otter() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::Const(1),
@@ -56701,7 +56703,7 @@ pub fn meddling_mage() -> CardDefinition {
         toughness: 2,
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(crate::card::SelectionRequirement::Nonland),
         }),
         static_abilities: vec![StaticAbility {
             description: "Spells with the chosen name can't be cast.",
@@ -57409,7 +57411,7 @@ pub fn alpine_moon() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(SelectionRequirement::IsNonbasicLand),
         }),
         static_abilities: vec![
             StaticAbility {

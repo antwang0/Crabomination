@@ -2080,7 +2080,7 @@ mod recent243 {
     fn tunnel_tipster_grows_after_facedown() {
         let mut g = two_player_game();
         let tip = g.add_card_to_battlefield(0, catalog::tunnel_tipster());
-        g.players[0].face_down_activity_this_turn = true;
+        g.players[0].face_down_entered_this_turn = true;
         g.fire_step_triggers(TurnStep::End);
         drain_stack(&mut g);
         let c = g.computed_permanent(tip).unwrap();
@@ -2992,7 +2992,7 @@ mod recent252 {
         assert!(matches!(
             &catalog::treacherous_greed().additional_cast_cost[0],
             AdditionalCastCost::SacrificePermanent { count: 1, filter }
-                if *filter == R::Creature.and(R::DealtDamageThisTurn)
+                if *filter == R::Creature.and(R::DealtDamageThisTurnAsSource)
         ));
         let mut g = two_player_game();
         for _ in 0..3 {

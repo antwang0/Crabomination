@@ -166,12 +166,18 @@ pub fn dermotaxi() -> CardDefinition {
         }),
         activated_abilities: vec![ActivatedAbility {
             tap_n_filter: Some((R::Creature, 2)),
-            effect: Effect::BecomeCopyOfFor {
+            effect: Effect::Seq(vec![Effect::BecomeCopyOfFor {
                 what: Selector::This,
                 source: Selector::CardExiledWithSource,
                 duration: Duration::EndOfTurn,
                 non_legendary: false,
             },
+            Effect::CopyExceptionAddTypes {
+                what: Selector::This,
+                card_types: vec![CardType::Artifact],
+                creature_types: vec![],
+                artifact_subtypes: vec![ArtifactSubtype::Vehicle],
+            }]),
             ..Default::default()
         }],
         ..Default::default()

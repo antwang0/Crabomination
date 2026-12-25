@@ -509,10 +509,10 @@ pub fn hired_torturer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(3), b()]),
-            effect: crate::effect::shortcut::on_target_opponent(Effect::LoseLife {
-                who: Selector::Player(PlayerRef::Target(0)),
-                amount: Value::Const(2),
-            }),
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::LoseLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(2) },
+                Effect::RevealRandomFromHand { who: Selector::Player(PlayerRef::Target(0)) },
+            ])),
             ..Default::default()
         }],
         ..Default::default()

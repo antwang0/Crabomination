@@ -843,17 +843,19 @@ pub fn dream_tides() -> CardDefinition {
                     who: PlayerRef::You,
                     description: "Pay {2} to untap a tapped nongreen creature?".into(),
                     mana_cost: cost(&[generic(2)]),
-                    body: Box::new(Effect::Untap {
-                        what: Selector::Take {
-                            inner: std::sync::Arc::new(Selector::EachPermanent(
-                                R::Creature
-                                    .and(R::ControlledByYou)
-                                    .and(R::Tapped)
-                                    .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Green)))),
-                            )),
-                            count: std::sync::Arc::new(Value::Const(1)),
-                        },
-                        up_to: None,
+                    body: Box::new(Effect::ChooseOneAmong {
+                        what: Selector::EachPermanent(
+                            R::Creature
+                                .and(R::ControlledByYou)
+                                .and(R::Tapped)
+                                .and(R::Not(std::sync::Arc::new(R::HasColor(Color::Green)))),
+                        ),
+                        chooser: PlayerRef::You,
+                        other: Box::new(Effect::Noop),
+                        chosen: Box::new(Effect::Untap {
+                            what: Selector::SeparatedPile { chosen: true },
+                            up_to: None,
+                        }),
                     }),
                 }),
             },

@@ -2132,7 +2132,10 @@ pub fn render_inert() -> CardDefinition {
 pub fn aetherblade_agent() -> CardDefinition {
     let mindstinger = CardDefinition {
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![hits_player(draw(1))],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource).or_battle(),
+            effect: draw(1),
+        }],
         ..back(
             "Gitaxian Mindstinger",
             vec![Color::Blue, Color::Black],

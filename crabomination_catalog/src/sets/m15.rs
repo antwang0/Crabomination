@@ -1498,7 +1498,10 @@ pub fn blastfire_bolt() -> CardDefinition {
         // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
             Effect::Destroy {
-                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
             },
             Effect::DealDamage {
                 to: Selector::Target(0),

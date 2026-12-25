@@ -155,15 +155,7 @@ pub fn caprichrome() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flash, Keyword::Vigilance],
-        triggered_abilities: vec![etb(Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Artifact.and(R::OtherThanSource),
-            per_each: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
-        })],
+        as_enters_effect: Some(crate::effect::shortcut::devour_filter(1, R::Artifact)),
         ..Default::default()
     }
 }

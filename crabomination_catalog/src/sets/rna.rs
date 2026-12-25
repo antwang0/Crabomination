@@ -4216,7 +4216,7 @@ pub fn cry_of_the_carnarium() -> CardDefinition {
                     filter: R::Creature.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
                 },
             },
-            Effect::ExileIfWouldDieThisTurn { what: Selector::EachPermanent(R::Creature) },
+            Effect::ExileDyingCreaturesThisTurn { filter: R::Creature },
         ]),
         ..Default::default()
     }

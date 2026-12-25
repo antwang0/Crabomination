@@ -813,10 +813,7 @@ pub fn hammer_mage() -> CardDefinition {
             mana_cost: cost(&[x(), r()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::DestroyEachMatchingWithManaValue {
-                filter: R::Artifact,
-                value: Value::XFromCost,
-            },
+            effect: Effect::Destroy { what: Selector::EachPermanent(R::Artifact.and(R::ManaValueAtMostXFromCost)) },
             ..Default::default()
         }],
         ..creature(
@@ -1661,7 +1658,9 @@ pub fn forced_march() -> CardDefinition {
     sorcery(
         "Forced March",
         cost(&[x(), b(), b(), b()]),
-        Effect::DestroyEachCreatureWithManaValue { value: Value::XFromCost },
+        Effect::Destroy {
+            what: crate::effect::Selector::EachPermanent(R::Creature.and(R::ManaValueAtMostXFromCost)),
+        },
     )
 }
 

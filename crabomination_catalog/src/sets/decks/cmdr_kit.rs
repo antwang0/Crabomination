@@ -568,7 +568,7 @@ pub(super) fn your_turn_before_attackers() -> Predicate {
 pub(super) fn when_attacked() -> Predicate {
     Predicate::All(vec![
         Predicate::CurrentStepIs(TurnStep::DeclareAttackers),
-        Predicate::SelectorExists(each(R::IsAttackingYouOrYourPlaneswalker)),
+        Predicate::SelectorExists(each(R::IsAttackingYou)),
     ])
 }
 

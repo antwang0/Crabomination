@@ -404,9 +404,7 @@ NEXT item 13 lists them); residuals the scans surfaced but did not close:
 
 | Card | Residual | Why |
 |---|---|---|
-| Heirloom Mirror | the definition is an invented "STX-flavor" card (a mana rock with a sac-draw) under the real card's name | the transform-at-three-ritual-counters DFC is unbuilt (CARD_BACKLOG) |
 | Nesting Dragon, Clown Extruder | the Dragon Egg / Clown Robot tokens lack Egg / Clown | neither is a `CreatureType`; adding one touches the observation vocabulary (`audit_token_types.py` allowlist) |
-| Angelic Intervention | "protection from colorless" | no colorless-protection chooser (the planeswalker branch shipped) |
 
 ## Resolution-time picks handed to the player (2026-10-02) — what the fixes left
 
@@ -445,14 +443,7 @@ Scans: `audit_copy_except.py`, `audit_nontoken.py`, `audit_control_duration.py`,
 
 | Card | Residual | Why |
 |---|---|---|
-| Zidane, Tantalus Thief | "whenever an opponent gains control of a permanent from you, create a Treasure" is absent | no control-change event from the loser's side (only `LostControlOfThis` on the permanent) |
-| Clement, the Worrywort | Frogs you control don't gain "{T}: Add {G} or {U}" (creature-spell-only) | no static grant of a restricted mana ability to a filter |
-| The Necrobloom | land cards in your graveyard don't have dredge 2 | dredge is read off the card's own definition |
-| Preacher | the caster picks the stolen creature (printed: an opponent's choice) | `GainControlWhileSourceTapped` resolves a caster target |
-| Croaking Counterpart | the Frog copy keeps its other creature types | `CreateTokenCopyOf` adds creature types but can't replace them |
 | Sunscourge Champion | eternalize's "Discard a card" additional cost isn't paid | the `eternalize` shortcut carries a mana cost only |
-| Towering-Wave Mystic | mills only on combat damage, and mills the damaged player rather than a chosen target player | `DealsDamage*` binds slot 0 to the damaged object, so "target player" has no free slot |
-| Enter the Infinite | "until your next turn, you have no maximum hand size" lasts the rest of the game | no timed no-max-hand-size effect |
 
 ## The pod-deck `audit_incomplete` rows (2026-09-26, session `0199ZAiL`)
 
@@ -477,7 +468,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 
 | Card | Gap |
 | --- | --- |
-| 🟡 Covenant of Minds | The top three are not revealed before the opponent chooses (they go to the graveyard unrevealed — not milled — on a decline). |
 | ~~Aegar, the Freezing Flame~~ ✅ | fixed 2026-11-30: "a spell you controlled" reads the turn's damage log (`R::YouControlledAsItDealtDamage`), so the caster counts, not the owner. |
 
 ## Commander additions of session `01NkAE5B` (2026-10-20) — the approximations named
@@ -486,7 +476,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 
 | Card | Gap |
 | --- | --- |
-| 🟡 Cheering Fanatic | "Choose a card name" offers only the nonland cards in its controller's hand (the names its discount can pay off for them); an arbitrary name — an opponent's card — can't be chosen. |
 | 🟡 Animate Artifact | "As long as enchanted artifact isn't a creature" reads the host's **printed** card; an artifact animated by another effect (a crewed Vehicle) still gets MV/MV (the CR 613.8 dependency is not modeled). |
 
 ## Commander additions of session `015BCEt5` (2026-09-26) — the approximations named
@@ -496,11 +485,8 @@ on existing primitives. What each rounds off:
 
 | Card | Approximation | What it needs |
 |---|---|---|
-| Tiamat | "with different names" isn't enforced (`SearchUpToN`) — moot in a singleton deck | a distinct-names picker |
 | Mythos of Illuna | the {R}{G} fight runs inside the spell, not as the token's own ETB trigger — no window to respond between entry and fight | a token copy carrying a granted triggered ability |
-| Torment of Hailfire | the victim's choice is a fixed heuristic (life while above 3, then discard, then sacrifice) | a per-round punisher prompt |
 | Najeela, the Blade-Blossom | an opponent's Warrior attacking asks the "you may" (its controller gets the token); the headless seat declines | nothing — a strategy choice, noted |
-| Balduvian Fallen (older) | "+1/+0 per {B}/{R} spent on cumulative upkeep" dropped | a `CumulativeUpkeepPaid` event carrying the spent colours |
 
 ## Inline approximations in seated cards (2026-12-01, `modern_decks` seventeenth)
 
@@ -3715,15 +3701,11 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 - 🟡 Altar of the Wretched: protection isn't among the shared keywords.
 - 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
-- 🟡 Dragonkin Berserker: only its own boast is cheaper.
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
-- 🟡 Champions of Minas Tirith: an unpaid tax holds all turn, not this combat.
-- 🟡 Summon: Yojimbo: the tax covers your planeswalkers too.
 - 🟡 Mizzix, Replica Rider: the copy goes at the next end step, not yours.
 - 🟡 Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
 - 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
-- 🟡 Kaito, Bane of Nightmares: on your turn he is a creature and still a planeswalker; the text drops the type. Check the ruling first.
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
 
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
@@ -3732,29 +3714,39 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Blood Beckoning: kicked, it may name one target.
 - 🟡 Historian's Boon: the Angel comes as the final chapter resolves, not as it triggers.
 - 🟡 Rowan's Talent: the copied ability keeps its targets.
-- 🟡 Danny Pink: "for the first time each turn" forgets what came before him.
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
 - 🟡 Audacious Swap: the owner isn't asked, and the engine picks the target.
 - 🟡 Share the Spoils: cards exiled as an opponent leaves wait for the next upkeep.
 - 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
 - 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
-- 🟡 Reflector Mage (frozen): the name is locked for every opponent, not its owner.
 - 🟡 Muldrotha (frozen): any number of land drops from the graveyard, not one a turn.
 
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 
 - 🟡 Shuriken: the unattach cost leaves `AttachmentGranting` nothing to hand over, and the equipped creature, not Shuriken, deals the damage.
 - 🟡 Farrel's Mantle: its creature's controller isn't asked, the Aura's is.
-- 🟡 Goblin Crash Pilot, Throw Shade: the ability deals the damage, not the creature sacrificed.
-- 🟡 Wood Elemental: +1/+1 counters where its power and toughness are defined.
-- 🟡 Flowstone Flood: buyback asks 3 life and no random discard (`buyback_additional_cost` holds one cost).
-- 🟡 Codespell Cleric: any two spells cast this turn, not the Cleric as the second.
-- 🟡 Stalwart Successor, Danny Pink: "for the first time each turn" counts from their own arrival.
-- 🟡 Herald of Anafenza: any activated ability of it, not outlast alone.
 - 🟡 Camel: the creatures banded with it aren't covered.
 - 🟡 Trench Behemoth: "its controller's next combat phase" ends with your next turn.
-- 🟡 Malicious Eclipse: a creature that comes later isn't exiled.
 - 🟡 Disrupting Shoal: only a spell of mana value X may be targeted.
 - 🟡 Xu-Ifit, Osteoharmonist (outside Commander): what it returns still has its enters trigger.
 - 🟡 Goblin Artisans: may pick a spell another Artisans has targeted.
 - 🟡 Johan: untapped is asked once, and the creatures have vigilance.
+
+## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
+
+- 🟡 Viashino Bey: "if this attacks, all creatures you control attack if able" is granted after attackers are declared, so it binds a second combat only.
+- 🟡 Pyramids: saving a land regenerates it (taps it, and "can't be regenerated" beats it).
+- 🟡 Canopy Cover: `Hexproof` is judged for the creature's controller; the text is the Aura's.
+- 🟡 Kitsune Mystic's Autumn-Tail: may move an Aura off a land or a player, and targets the new host.
+- 🟡 Steamflogger Boss: Riggers assemble one Contraption, not two (no Contraption is in the catalog).
+- 🟡 Riveteers Provocateur: may choose a card that already has blitz.
+- 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
+- 🟡 Dragonsoul Prodigy: "your first Omen spell each turn" counts from its own arrival. Same: Rielle's and Axgard Artisan's per-turn caps.
+- 🟡 Cannibalize: which of the two is exiled is the target order, not a choice on resolution.
+- 🟡 Cathedral Membrane, Infernal Medusa, Defiant Vanguard: the turn's blocks, not the combat's (extra combats only).
+- 🟡 Disruption Aura: the upkeep cost is generic mana of the artifact's mana value, not its mana cost.
+- 🟡 Jandor's Ring: the discard is in the effect, not the cost.
+- 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
+- 🟡 Enchantment Alteration: the new host may be a land for an Aura on a creature. Reroute: an ability with several targets is legal. Spectral Shift: permanents only.
+- 🟡 Exotic Pets: the counters go round the two Fish in turn. Grave Sifter: every card of the type, not "any number".
+- 🟡 Search the City: the named card always comes to hand ("you may").

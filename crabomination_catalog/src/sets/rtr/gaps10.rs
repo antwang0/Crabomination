@@ -239,7 +239,10 @@ pub fn street_sweeper() -> CardDefinition {
         power: 4,
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::Destroy {
-            what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Land))),
+            what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Land)))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
         })],
         ..Default::default()
     }

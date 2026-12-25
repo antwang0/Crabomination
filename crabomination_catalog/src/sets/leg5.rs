@@ -395,12 +395,9 @@ pub fn wood_elemental() -> CardDefinition {
         as_enters_effect: Some(Effect::SacrificeAnyNumber {
             who: PlayerRef::You,
             filter: R::Land.and(R::HasLandType(LandType::Forest)).and(R::Untapped),
-            per_each: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
+            per_each: Box::new(Effect::BumpSourceChosenNumber),
         }),
+        dynamic_pt: Some(crate::card::DynamicPt::ChosenNumberAsEntered),
         ..creature("Wood Elemental", cost(&[generic(3), g()]), vec![CreatureType::Elemental], 0, 0)
     }
 }

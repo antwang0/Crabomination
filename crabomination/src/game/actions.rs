@@ -1782,6 +1782,7 @@ pub(crate) fn flashback_additional_costs(
         .iter()
         .map(|c| match c {
             A::DiscardXFromCost => A::Discard { count: x, filter: None },
+            A::DiscardXMatchingFromCost { filter } => A::Discard { count: x, filter: Some(filter.clone()) },
             A::DiscardXRandomFromCost => A::DiscardRandom { count: x },
             A::RemoveLoyaltyXFromCost => A::RemoveLoyalty { count: x },
             A::PayLifeX => A::PayLife { amount: x },
@@ -1801,6 +1802,7 @@ pub(crate) fn flashback_additional_costs(
 pub fn per_target_cost_shift(
     state: &crate::game::GameState,
     caster: usize,
+    card: &crate::card::CardInstance,
     target: Option<&Target>,
     additional_targets: &[Target],
 ) -> (u32, u32) {
@@ -1808,6 +1810,15 @@ pub fn per_target_cost_shift(
         return (0, 0);
     }
     let (mut tax, mut less) = (0u32, 0u32);
+    // "Costs {3} less if it targets a permanent you control" (This Town Ain't
+    // Big Enough): any of its targets. `self_cost_reduction_from_card` reads
+    // the first, so only a later one is added here.
+    if let Some((filter, amount)) = &card.definition.self_cost_reduction_if_target {
+        let hit = |t: &Target| state.evaluate_requirement_static(filter, t, caster, Some(card.id));
+        if !target.is_some_and(hit) && additional_targets.iter().any(hit) {
+            less += amount;
+        }
+    }
     for c in state.battlefield.iter().filter(|c| !c.definition.static_abilities.is_empty()) {
         for sa in &c.definition.static_abilities {
             if let Some(crate::effect::StaticEffect::PerTargetSpellCost { yours_less, opponents_more }) =
@@ -7032,7 +7043,11 @@ impl GameState {
                         .definition
                         .additional_cast_cost
                         .iter()
-                        .any(|c| matches!(c, crate::card::AdditionalCastCost::DiscardXFromCost)))
+                        .any(|c| matches!(
+                            c,
+                            crate::card::AdditionalCastCost::DiscardXFromCost
+                                | crate::card::AdditionalCastCost::DiscardXMatchingFromCost { .. }
+                        )))
                 // Don't open a picker on a cast that can't happen at any X —
                 // the player answers, the replay dies on a coloured pip, and
                 // the client (which only logs mana errors) shows nothing at
@@ -11139,7 +11154,7 @@ impl GameState {
         let name_locked_seat = self
             .players
             .iter()
-            .any(|pl| !pl.opponents_cant_cast_named.is_empty());
+            .any(|pl| !pl.opponents_cant_cast_named.is_empty() || !pl.seats_cant_cast_named.is_empty());
         let spell_name = (cost_statics & cast_static::NAME_LOCK != 0 || name_locked_seat)
             .then(|| {
                 self.players[p]
@@ -12037,8 +12052,8 @@ impl GameState {
             additional_costs.push(c);
         }
         // CR 702.27 — "Buyback—Sacrifice a land" (Constant Mists).
-        if buyback && let Some(bc) = &card.definition.buyback_additional_cost {
-            additional_costs.push(bc.clone());
+        if buyback {
+            additional_costs.extend(card.definition.buyback_additional_cost.iter().cloned());
         }
         // CR 702.33b — a paid action kicker ("Kicker—Sacrifice an artifact")
         // is an additional cost of the kicked cast.
@@ -12230,7 +12245,7 @@ impl GameState {
         // Strive (CR 702.122) / Fireball — per-extra-target surcharge.
         cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, target.as_ref(), &additional_targets);
+        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
         cost.add_generic(per_target_tax);
         // Apply static cost-reduction effects (Killian's "spells that target
         // a creature cost {2} less"). Tax is applied first so reductions
@@ -12797,6 +12812,7 @@ impl GameState {
             // Concretized into `Discard` by `flashback_additional_costs`
             // before it reaches payment; a raw instance means X = 0.
             A::DiscardXFromCost
+            | A::DiscardXMatchingFromCost { .. }
             | A::RemoveLoyaltyXFromCost
             | A::DiscardXRandomFromCost
             | A::PayLifeX
@@ -13094,6 +13110,7 @@ impl GameState {
                 | A::SacrificeHalfRoundedUp { .. }
                 | A::DiscardHand
                 | A::DiscardXFromCost
+                | A::DiscardXMatchingFromCost { .. }
                 | A::RemoveLoyaltyXFromCost
                 | A::DiscardXRandomFromCost
                 | A::PayLifeX
@@ -16590,7 +16607,7 @@ impl GameState {
         }
         cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, target.as_ref(), &additional_targets);
+        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
         cost.add_generic(per_target_tax);
         let reduction = cost_reduction_for_spell(self, p, &card, target.as_ref()).saturating_add(per_target_less);
         if reduction > 0 {
@@ -17147,7 +17164,7 @@ impl GameState {
         }
         mana_cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         mana_cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, target.as_ref(), &additional_targets);
+        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
         mana_cost.add_generic(per_target_tax);
         // CR 601.2f: cost reductions apply uniformly across cast paths
         // (hand cast / flashback / alt-cost), and `cost_reduction_for_
@@ -26352,6 +26369,31 @@ impl GameState {
                 effective_mana_cost.reduce_by_cost(less);
             }
         }
+        if ability.is_boast() {
+            let less: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p)
+                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
+                .filter_map(|(c, sa)| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::BoastsCostLessPer { .. })) {
+                    Some(crate::effect::StaticEffect::BoastsCostLessPer { filter }) => {
+                        let gates = crate::game::effects::PrintedGates::default();
+                        Some(
+                            self.battlefield
+                                .iter()
+                                .filter(|o| {
+                                    o.controller == p && self.requirement_on_permanent(filter, o, p, Some(c.id), &gates)
+                                })
+                                .count() as u32,
+                        )
+                    }
+                    _ => None,
+                })
+                .sum();
+            if less > 0 {
+                effective_mana_cost.reduce_generic(less);
+            }
+        }
         // CR 702.193a/b — power-up costs the source's mana cost less the
         // turn it entered.
         if ability.power_up {
@@ -26845,6 +26887,7 @@ impl GameState {
                 embalm: ability.is_embalm_like(),
                 treasure: activation_treasure_mana > 0,
                 boast: ability.is_boast(),
+                outlast: ability.is_outlast(),
             });
         }
 

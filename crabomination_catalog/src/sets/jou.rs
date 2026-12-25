@@ -593,7 +593,10 @@ pub fn hubris() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::Move {
-                what: Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                },
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             Effect::Move {

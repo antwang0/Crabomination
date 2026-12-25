@@ -96,7 +96,11 @@ impl GameState {
                     .opponents_cant_cast_named
                     .iter()
                     .any(|n| crate::card::name_has(name, n))
-        }) {
+        }) || self
+            .players
+            .iter()
+            .any(|pl| pl.seats_cant_cast_named.iter().any(|(seat, n)| *seat == p && crate::card::name_has(name, n)))
+        {
             return true;
         }
         false

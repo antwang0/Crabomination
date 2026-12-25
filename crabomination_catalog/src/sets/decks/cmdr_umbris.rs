@@ -1471,7 +1471,7 @@ pub fn didnt_say_please() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::Mill {
-                who: Selector::Player(PlayerRef::CounteredSpellController),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(3),
             },
         ]),
@@ -1529,7 +1529,7 @@ pub fn countersquall() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack.and(R::Noncreature)) },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::CounteredSpellController),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),

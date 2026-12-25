@@ -217,7 +217,10 @@ pub fn mark_of_eviction() -> CardDefinition {
                 effect: Effect::Move {
                     what: Selector::Both(
                         std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
-                        std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                        std::sync::Arc::new(Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                            filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                        }),
                     ),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },

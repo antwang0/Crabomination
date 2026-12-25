@@ -5644,6 +5644,13 @@ impl GameState {
                 .resolve_player(who, ctx)
                 .map(|p| self.players[p].spells_cast_from_hand_this_turn == 0)
                 .unwrap_or(false),
+            Predicate::SubjectsFirstCountersThisTurn => ctx
+                .trigger_source
+                .and_then(|e| e.as_card_id())
+                .is_some_and(|id| self.turn.counter_batches.iter().any(|&(c, n)| c == id && n == 1)),
+            Predicate::SourceWasNthSpellThisTurn(n) => ctx.source.is_some()
+                && self.players[ctx.controller].spell_ids_cast_this_turn.get((*n as usize).wrapping_sub(1)).copied()
+                    == ctx.source,
             Predicate::FirstNoncreatureSpellThisTurn => self.noncreature_spells_cast_this_turn == 1,
             Predicate::NoSpellsCastLastTurn => self.spells_cast_last_turn == 0,
             Predicate::TwoOrMoreSpellsCastLastTurn => self.spells_cast_last_turn >= 2,
@@ -6639,6 +6646,9 @@ impl GameState {
             Predicate::CommittedCrimeThisTurn { who } => self
                 .resolve_player(who, ctx)
                 .is_some_and(|p| self.players[p].committed_crime_this_turn),
+            Predicate::FaceDownEnteredThisTurn { who } => self
+                .resolve_player(who, ctx)
+                .is_some_and(|p| self.players[p].face_down_entered_this_turn),
             Predicate::FaceDownActivityThisTurn { who } => self
                 .resolve_player(who, ctx)
                 .is_some_and(|p| self.players[p].face_down_activity_this_turn),

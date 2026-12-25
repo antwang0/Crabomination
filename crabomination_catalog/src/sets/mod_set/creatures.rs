@@ -4351,7 +4351,7 @@ pub fn phyrexian_obliterator() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
                 count: Value::TriggerEventAmount,

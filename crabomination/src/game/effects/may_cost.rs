@@ -24,8 +24,12 @@ impl GameState {
         }
         let Effect::Seq(steps) = body else { return false };
         let (Some(cost), true) = (steps.first(), steps.len() > 1) else { return false };
-        let you = |who: &Selector| matches!(who, Selector::You | Selector::Player(PlayerRef::You));
         let p = ctx.controller;
+        let you = |who: &Selector| match who {
+            Selector::You => true,
+            Selector::Player(r) => self.resolve_player(r, ctx) == Some(p),
+            _ => false,
+        };
         match cost {
             Effect::Discard { who, amount: Value::Const(n), .. } if you(who) => {
                 self.players.get(p).is_none_or(|pl| (pl.hand.len() as i64) < i64::from(*n))

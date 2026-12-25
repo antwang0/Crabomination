@@ -3334,7 +3334,7 @@ pub fn chain_of_silence() -> CardDefinition {
             },
             Effect::MayCopyThisSpell {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                cost: ChainCopyCost::DiscardCard,
+                cost: ChainCopyCost::SacrificeLand,
             },
         ]),
         ..Default::default()

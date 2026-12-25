@@ -299,6 +299,7 @@ impl GameState {
             embalm: false,
             treasure: false,
             boast: false,
+            outlast: false,
         });
     }
 

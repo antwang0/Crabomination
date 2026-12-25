@@ -1182,7 +1182,7 @@ impl GameState {
     pub(crate) fn attack_tax_possible(&self, statics: u32) -> bool {
         statics & attack_static::ATTACK_TAX != 0
             || self.attack_tax_this_turn > 0
-            || self.players.iter().any(|pl| pl.attack_tax_until_your_turn > 0)
+            || self.players.iter().any(|pl| pl.attack_tax_until_your_turn > 0 || pl.attack_you_tax_until_your_turn > 0)
     }
 
     /// CR 508.1d — does `id` attack `d` for free? A player isn't required to
@@ -1357,6 +1357,9 @@ impl GameState {
                         // (Web of Inertia).
                         || self
                             .cant_attack_player_this_turn
+                            .contains(&(self.active_player_idx, target_player))
+                        || self
+                            .cant_attack_player_this_combat
                             .contains(&(self.active_player_idx, target_player))
                         // CR 508.1 — The Second Doctor's next-turn ban.
                         || self.next_turn_attack_banned(self.active_player_idx, target_player)
@@ -4312,6 +4315,7 @@ impl GameState {
     pub(crate) fn player_cant_be_attacked_at_all(&self, seat: usize, defender: usize) -> bool {
         use crate::effect::StaticEffect;
         if self.cant_attack_player_this_turn.contains(&(seat, defender))
+            || self.cant_attack_player_this_combat.contains(&(seat, defender))
             || self.next_turn_attack_banned(seat, defender)
         {
             return true;
@@ -7578,6 +7582,9 @@ impl GameState {
             // Forbidding Spirit — a temporary Propaganda tax on the defender
             // that also protects their planeswalkers.
             total_tax += self.players[d].attack_tax_until_your_turn;
+            if matches!(atk.target, crate::game::types::AttackTarget::Player(_)) {
+                total_tax += self.players[d].attack_you_tax_until_your_turn;
+            }
             // War Tax — a symmetric per-attacker tax for the rest of the turn.
             total_tax += self.attack_tax_this_turn;
             // Evaluate each `amount` with the defender as "you" and the tax
