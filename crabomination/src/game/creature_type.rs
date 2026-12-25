@@ -240,7 +240,7 @@ impl GameState {
         }
         let mut types = card.definition.card_types.to_vec();
         types.extend(adds);
-        super::layers::requirement_matches_card_typed(req, card, controller, &types, None, None, None)
+        super::layers::requirement_matches_card_typed(req, card, controller, &super::layers::LeafReads::printed(&types))
     }
 
     /// CR 702.73a / 205.3 — is `card`, off the battlefield, every creature

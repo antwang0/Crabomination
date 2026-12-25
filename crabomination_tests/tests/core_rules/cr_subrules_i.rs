@@ -170,7 +170,7 @@ fn cr_113_6b_anger_and_yixlid_jailer() {
     assert!(!has(&g, bear, &Keyword::Haste), "no Mountain");
     g.add_card_to_battlefield(0, catalog::mountain());
     assert!(has(&g, bear, &Keyword::Haste));
-    g.add_card_to_battlefield(1, catalog::yixlid_jailer());
+    play(&mut g, 1, catalog::yixlid_jailer(), None);
     assert!(!has(&g, bear, &Keyword::Haste));
 }
 
@@ -300,4 +300,28 @@ fn cr_613_8_titanias_song_sees_lattices_artifacts() {
     play(&mut g, 0, catalog::mycosynth_lattice(), None);
     assert!(is(&g, moon, CardType::Creature));
     assert_eq!(pt(&g, moon), (3, 3), "mana value 3, and its own anthem gone");
+}
+
+/// CR 305.7 — under Blood Moon a Tundra is a Mountain, and Anger is awake.
+#[test]
+fn cr_305_7_anger_reads_the_retyped_land() {
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(0, catalog::anger());
+    g.add_card_to_battlefield(0, catalog::tundra());
+    assert!(!has(&g, bear, &Keyword::Haste));
+    g.add_card_to_battlefield(1, catalog::blood_moon());
+    assert!(has(&g, bear, &Keyword::Haste));
+}
+
+/// CR 613.8 — Kormus Bell leaves a Swamp alone that Spreading Seas made an
+/// Island.
+#[test]
+fn cr_613_8_kormus_bell_and_spreading_seas() {
+    let mut g = game(2);
+    let swamp = g.add_card_to_battlefield(1, catalog::swamp());
+    g.add_card_to_battlefield(0, catalog::kormus_bell());
+    assert!(is(&g, swamp, CardType::Creature));
+    play(&mut g, 0, catalog::spreading_seas(), perm(swamp));
+    assert!(!is(&g, swamp, CardType::Creature));
 }

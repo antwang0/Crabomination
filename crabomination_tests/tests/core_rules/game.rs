@@ -8348,9 +8348,11 @@ fn divide_damage_suspends_for_wants_ui_and_honors_split() {
         x_value: None,
     })
     .unwrap();
+    // "Any number of targets": no third.
+    g.submit_decision(DecisionAnswer::DeclineTarget).unwrap();
     drain_stack(&mut g);
     let pd = g.pending_decision.as_ref().expect("DivideDamage should suspend for wants_ui");
-    assert!(matches!(pd.decision, Decision::DivideDamage { total: 4, .. }), "{:?}", pd.decision);
+    assert!(matches!(pd.decision, Decision::DivideDamage { total: 4, .. }));
     // Not the auto-decider's 2/2 split, and at least one each (CR 601.2d):
     // four and nothing is three and one.
     g.perform_action(GameAction::SubmitDecision(DecisionAnswer::DamageDivision(vec![4, 0])))

@@ -983,6 +983,10 @@ struct Flags {
     /// filtered by a keyword (Favorable Winds): the set reads computed ones.
     keyword_changer: bool,
     keyword_filtered: bool,
+    /// CR 613.8 — a layer-4 land-type change and an effect whose set is
+    /// filtered by land type (Kormus Bell under Urborg).
+    land_type_changer: bool,
+    land_type_filtered: bool,
     /// Something here strips abilities (CR 113.10b).
     strips: bool,
 }
@@ -1000,6 +1004,8 @@ impl SecondPass {
             f.keyword_changer,
             f.keyword_filtered,
             f.strips,
+            f.land_type_changer,
+            f.land_type_filtered,
         ];
         SecondPass(bits.iter().enumerate().fold(0, |m, (i, b)| m | (u16::from(*b) << i)))
     }
@@ -1017,6 +1023,8 @@ impl SecondPass {
             keyword_changer: b(7),
             keyword_filtered: b(8),
             strips: b(9),
+            land_type_changer: b(10),
+            land_type_filtered: b(11),
         }
     }
 
@@ -1043,12 +1051,13 @@ impl SecondPass {
                     g.card_type_filtered = true
                 }
                 AffectedPermanents::CardMatch { requirement, .. } => {
-                    // One walk for the four leaf families a pass 2 can feed.
+                    // One walk for the five leaf families a pass 2 can feed.
                     let bits = requirement_leaf_bits(requirement);
                     g.card_type_filtered |= bits & leaf::CARD_TYPE != 0;
                     g.type_lord |= bits & leaf::CREATURE_TYPE != 0;
                     g.color_filtered |= bits & leaf::COLOR != 0;
                     g.keyword_filtered |= bits & leaf::KEYWORD != 0;
+                    g.land_type_filtered |= bits & leaf::LAND_TYPE != 0;
                 }
                 _ => {}
             }
@@ -1073,6 +1082,7 @@ impl SecondPass {
                 Modification::AddColor(_) | Modification::SetColors(_) | Modification::LoseAllColors => {
                     g.color_changer = true
                 }
+                _ if changes_land_types(&e.modification) => g.land_type_changer = true,
                 Modification::AddKeyword(_)
                 | Modification::RemoveKeyword(_)
                 | Modification::CantHaveKeyword(_)
@@ -1103,6 +1113,8 @@ pub(crate) struct Gates<'a> {
     keywords: Option<&'a [Keyword]>,
     /// Pass 1 found every ability stripped.
     stripped: bool,
+    /// The computed land types.
+    land_types: Option<&'a [crate::card::LandType]>,
 }
 
 impl Gates<'_> {
@@ -1114,6 +1126,7 @@ impl Gates<'_> {
         colors: None,
         keywords: None,
         stripped: false,
+        land_types: None,
     };
 }
 
@@ -1184,18 +1197,32 @@ fn compute_permanent_gated(
     let has_card_type_gated = gates.card_type_changer && gates.card_type_filtered;
     let has_color_gated = gates.color_changer && gates.color_filtered;
     let has_keyword_gated = gates.keyword_changer && gates.keyword_filtered;
-    if gates.power || has_type_gated || has_card_type_gated || has_color_gated || has_keyword_gated {
+    let has_land_type_gated = gates.land_type_changer && gates.land_type_filtered;
+    if gates.power || has_type_gated || has_card_type_gated || has_color_gated || has_keyword_gated || has_land_type_gated {
         return compute_permanent_second_pass(
             card,
             effects,
             gates.power,
-            has_type_gated,
-            has_card_type_gated,
-            has_color_gated,
-            has_keyword_gated,
+            Gated {
+                types: has_type_gated,
+                card_types: has_card_type_gated,
+                colors: has_color_gated,
+                keywords: has_keyword_gated,
+                land_types: has_land_type_gated,
+            },
         );
     }
     compute_permanent_pass(card, effects, Gates::PRINTED)
+}
+
+/// Which computed characteristics a CR 613.8 re-run hands its sets.
+#[derive(Clone, Copy)]
+struct Gated {
+    types: bool,
+    card_types: bool,
+    colors: bool,
+    keywords: bool,
+    land_types: bool,
 }
 
 /// The CR 613.8 re-run, cold and out of line: almost no call takes it, and
@@ -1207,10 +1234,7 @@ fn compute_permanent_second_pass(
     card: &crate::card::CardInstance,
     effects: &[ContinuousEffect],
     power_gated: bool,
-    has_type_gated: bool,
-    has_card_type_gated: bool,
-    has_color_gated: bool,
-    has_keyword_gated: bool,
+    gated: Gated,
 ) -> ComputedPermanent {
     let pass1 = compute_permanent_pass(card, effects, Gates::PRINTED);
     // CR 613.1d — a layer-4 "set creature types" overrides changeling's CDA,
@@ -1224,10 +1248,11 @@ fn compute_permanent_second_pass(
         ChangelingRead::Instance
     };
     let pass_two = |pass1: &ComputedPermanent| {
-        let gate_types = has_type_gated.then(|| pass1.subtypes().creature_types.clone());
-        let gate_card_types = has_card_type_gated.then(|| pass1.card_types().clone());
-        let gate_colors = has_color_gated.then_some(pass1.colors);
-        let gate_keywords = has_keyword_gated.then(|| pass1.keywords().to_vec());
+        let gate_types = gated.types.then(|| pass1.subtypes().creature_types.clone());
+        let gate_card_types = gated.card_types.then(|| pass1.card_types().clone());
+        let gate_colors = gated.colors.then_some(pass1.colors);
+        let gate_keywords = gated.keywords.then(|| pass1.keywords().to_vec());
+        let gate_land_types = gated.land_types.then(|| pass1.subtypes().land_types.clone());
         compute_permanent_pass(
             card,
             effects,
@@ -1239,6 +1264,7 @@ fn compute_permanent_second_pass(
                 colors: gate_colors,
                 keywords: gate_keywords.as_deref(),
                 stripped: pass1.lost_all_abilities,
+                land_types: gate_land_types.as_deref(),
             },
         )
     };
@@ -1246,7 +1272,7 @@ fn compute_permanent_second_pass(
     // power-gated set is excluded from pass 1 outright, so only the
     // read-the-computed gates can be moot (PERF, V18).
     if !power_gated
-        && second_pass_is_moot(card, effects, &pass1, changeling, has_type_gated, has_card_type_gated, has_color_gated, has_keyword_gated)
+        && second_pass_is_moot(card, effects, &pass1, changeling, gated)
     {
         debug_assert!(
             same_view(&pass1, &pass_two(&pass1)),
@@ -1262,16 +1288,12 @@ fn compute_permanent_second_pass(
 /// every gate it hands `affects` reads the same answer as the printed read
 /// pass 1 used. Then pass 2 *is* pass 1 (`affects` is the gates' only
 /// reader). Sets are compared as sets — every reader asks `contains`.
-#[allow(clippy::too_many_arguments)]
 fn second_pass_is_moot(
     card: &crate::card::CardInstance,
     effects: &[ContinuousEffect],
     pass1: &ComputedPermanent,
     changeling: ChangelingRead,
-    has_type_gated: bool,
-    has_card_type_gated: bool,
-    has_color_gated: bool,
-    has_keyword_gated: bool,
+    gated: Gated,
 ) -> bool {
     fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
         a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
@@ -1281,24 +1303,27 @@ fn second_pass_is_moot(
         return false;
     }
     // "Creatures with no abilities" (Muraganda Petroglyphs) reads the strip.
-    if has_keyword_gated && pass1.lost_all_abilities {
+    if gated.keywords && pass1.lost_all_abilities {
         return false;
     }
-    if has_type_gated && !same_set(&pass1.subtypes().creature_types, &card.definition.subtypes.creature_types) {
+    if gated.types && !same_set(&pass1.subtypes().creature_types, &card.definition.subtypes.creature_types) {
         return false;
     }
-    if has_card_type_gated && !same_set(pass1.card_types(), &card.definition.card_types) {
+    if gated.card_types && !same_set(pass1.card_types(), &card.definition.card_types) {
+        return false;
+    }
+    if gated.land_types && !same_set(&pass1.subtypes().land_types, &card.definition.subtypes.land_types) {
         return false;
     }
     // The `All` arms read `colors_from_card`; the requirement walker reads
     // the (Room-view) printed set, which is the same value.
-    if has_color_gated && pass1.colors != colors_from_card(card) {
+    if gated.colors && pass1.colors != colors_from_card(card) {
         return false;
     }
     // A card that never wrote its cold group reads its keywords off the
     // printed list alone (`CardInstance::has_keyword` and the protection /
     // partner walks), so an equal set answers every keyword leaf.
-    if has_keyword_gated
+    if gated.keywords
         && !(card.cold_pristine() && {
             let printed = &card.definition.keywords;
             let computed = pass1.keywords();
@@ -1864,8 +1889,21 @@ fn affects(
         kept = kws.iter().filter(|k| !given(k)).cloned().collect();
         gate_keywords = Some(&kept);
     }
-    let gates = Gates { card_types: gate_card_types, keywords: gate_keywords, ..*gates };
+    // A set that is part of a land-type changer keeps the printed read, or it
+    // would answer from its own output (Conversion's "all Mountains").
+    let mut gate_land_types = gates.land_types;
+    if gate_land_types.is_some()
+        && all.iter().any(|o| o.source == effect.source && changes_land_types(&o.modification))
+    {
+        gate_land_types = None;
+    }
+    let gates =
+        Gates { card_types: gate_card_types, keywords: gate_keywords, land_types: gate_land_types, ..*gates };
     affected_includes_gated(&effect.affected, effect.source, card, &gates)
+}
+
+pub(crate) fn changes_land_types(m: &Modification) -> bool {
+    matches!(m, Modification::AddLandType(_) | Modification::SetLandTypes(_) | Modification::ReplaceBasicLandType(..))
 }
 
 fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
@@ -1945,6 +1983,7 @@ fn affected_includes_gated(
         colors: gate_colors,
         keywords: gate_keywords,
         stripped,
+        land_types: gate_land_types,
     } = *gates;
     let computed_types = gate_card_types.unwrap_or(&card.definition.card_types);
     let colors = || gate_colors.unwrap_or_else(|| colors_from_card(card));
@@ -2055,10 +2094,13 @@ fn affected_includes_gated(
                 requirement,
                 card,
                 *source_controller,
-                computed_types,
-                gate_types.map(|t| (t, changeling_types)),
-                gate_colors,
-                gate_keywords.map(|kws| (kws, stripped)),
+                &LeafReads {
+                    types: computed_types,
+                    ctypes: gate_types.map(|t| (t, changeling_types)),
+                    colors: gate_colors,
+                    keywords: gate_keywords.map(|kws| (kws, stripped)),
+                    land_types: gate_land_types,
+                },
             )
         }
         AffectedPermanents::CardMatchPowerGated { source_controller, requirement, power_at_least } => {
@@ -2159,7 +2201,7 @@ pub(crate) fn requirement_matches_card(
     card: &crate::card::CardInstance,
     source_controller: usize,
 ) -> bool {
-    requirement_matches_card_typed(req, card, source_controller, &card.definition.card_types, None, None, None)
+    requirement_matches_card_typed(req, card, source_controller, &LeafReads::printed(&card.definition.card_types))
 }
 
 /// The leaf families of a requirement a CR 613.8 second pass reads from the
@@ -2169,10 +2211,11 @@ mod leaf {
     pub const CREATURE_TYPE: u8 = 2;
     pub const COLOR: u8 = 4;
     pub const KEYWORD: u8 = 8;
+    pub const LAND_TYPE: u8 = 16;
 }
 
 /// Which of [`requirement_matches_card_typed`]'s computed-view leaf families
-/// `req` reads: card type, creature type, color, keyword.
+/// `req` reads: card type, creature type, color, keyword, land type.
 fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
     use SelectionRequirement as R;
     match req {
@@ -2183,6 +2226,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         // An outlaw is a creature (CR 613.8 — an animated Assassin Treasure).
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
+        R::HasLandType(_) => leaf::LAND_TYPE,
         R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
         R::HasKeyword(_) | R::HasProtection | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
@@ -2191,24 +2235,36 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
     }
 }
 
-/// [`requirement_matches_card`] with the card-type leaves read from `types`
-/// — the CR 613.8 second pass hands in the layer-4 computed types, so "each
-/// nonartifact creature" skips a creature a static made an artifact (The
-/// Flesh Is Weak). `ctypes` is the second pass's computed creature types and
-/// whether changeling still counts (CR 613.1d), else the printed line.
+/// The characteristics a requirement reads through the layers (CR 613.8), each
+/// `None` for the printed or instance value.
+pub(crate) struct LeafReads<'a> {
+    types: &'a [CardType],
+    /// The creature types and whether changeling still counts (CR 613.1d).
+    ctypes: Option<(&'a [CreatureType], ChangelingRead)>,
+    colors: Option<ColorSet>,
+    /// The keywords and whether a strip took every ability.
+    keywords: Option<(&'a [Keyword], bool)>,
+    land_types: Option<&'a [crate::card::LandType]>,
+}
+
+impl<'a> LeafReads<'a> {
+    /// Card types `types`, everything else printed.
+    pub(crate) fn printed(types: &'a [CardType]) -> Self {
+        LeafReads { types, ctypes: None, colors: None, keywords: None, land_types: None }
+    }
+}
+
+/// [`requirement_matches_card`] over `reads`: the CR 613.8 second pass hands in
+/// the computed characteristics, so "each nonartifact creature" skips a
+/// creature a static made an artifact (The Flesh Is Weak).
 pub(crate) fn requirement_matches_card_typed(
     req: &SelectionRequirement,
     card: &crate::card::CardInstance,
     source_controller: usize,
-    types: &[CardType],
-    ctypes: Option<(&[CreatureType], ChangelingRead)>,
-    // CR 613.8 — the computed colors, else the printed ones.
-    colors: Option<ColorSet>,
-    // CR 613.8 — the computed keywords and whether a strip took every ability,
-    // else the instance's own.
-    keywords: Option<(&[Keyword], bool)>,
+    reads: &LeafReads,
 ) -> bool {
     use SelectionRequirement as R;
+    let &LeafReads { types, ctypes, colors, keywords, .. } = reads;
     let def = &card.definition;
     // Printed, not `colors_from_card`: this matcher also reads cards off the
     // battlefield, where a Room is both doors (CR 709.4), not its unlocked
@@ -2271,7 +2327,7 @@ pub(crate) fn requirement_matches_card_typed(
             types.contains(&CardType::Creature)
                 && crate::game::effects::OUTLAW_TYPES.iter().any(has_ctype)
         }
-        R::HasLandType(lt) => def.subtypes.land_types.contains(lt),
+        R::HasLandType(lt) => reads.land_types.unwrap_or(def.subtypes.land_types.as_slice()).contains(lt),
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
         R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e),
         // CR 113 — granted keywords are abilities, and a strip leaves none.
@@ -2298,14 +2354,14 @@ pub(crate) fn requirement_matches_card_typed(
         R::ColorCount(n) => color_set().len() == u32::from(*n),
         R::Monocolored => color_set().len() == 1,
         R::And(a, b) => {
-            requirement_matches_card_typed(a, card, source_controller, types, ctypes, colors, keywords)
-                && requirement_matches_card_typed(b, card, source_controller, types, ctypes, colors, keywords)
+            requirement_matches_card_typed(a, card, source_controller, reads)
+                && requirement_matches_card_typed(b, card, source_controller, reads)
         }
         R::Or(a, b) => {
-            requirement_matches_card_typed(a, card, source_controller, types, ctypes, colors, keywords)
-                || requirement_matches_card_typed(b, card, source_controller, types, ctypes, colors, keywords)
+            requirement_matches_card_typed(a, card, source_controller, reads)
+                || requirement_matches_card_typed(b, card, source_controller, reads)
         }
-        R::Not(inner) => !requirement_matches_card_typed(inner, card, source_controller, types, ctypes, colors, keywords),
+        R::Not(inner) => !requirement_matches_card_typed(inner, card, source_controller, reads),
         // Source exclusion is enforced in `affects()` (source id known there);
         // treat as always-matching for the printed-characteristics walk.
         R::OtherThanSource => true,

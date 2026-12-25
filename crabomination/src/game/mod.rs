@@ -17886,9 +17886,19 @@ impl GameState {
                         continue;
                     };
                     let (land_subtype, kw) = (*land_type, keyword.clone());
+                    // CR 305.7 — Blood Moon's Mountains wake Anger.
+                    let retyped =
+                        all_effects.iter().any(|e| crate::game::layers::changes_land_types(&e.modification));
                     let controller_has_land = self.battlefield.iter().any(|c| {
                         c.controller == card.owner
-                            && c.definition.subtypes.land_types.iter().any(|lt| lt == &land_subtype)
+                            && if retyped {
+                                crate::game::layers::apply_layers_one(c, &all_effects)
+                                    .subtypes()
+                                    .land_types
+                                    .contains(&land_subtype)
+                            } else {
+                                c.definition.has_land_type(land_subtype)
+                            }
                     });
                     if controller_has_land {
                         all_effects.push(ContinuousEffect {

@@ -3019,6 +3019,8 @@ impl GameState {
                     // cards: Gonti, Hostage Taker).
                     card.controller = caster;
                     card.controller = self.apply_etb_control_replacement(&card, card.controller);
+                    // CR 616.1b — whoever it enters under gets its abilities.
+                    let caster = card.controller;
                     // Stamp the cast cost so ETB riders can read it after the
                     // spell leaves the stack (Astelli Reclaimer's MV-≤-X return).
                     card.cast_mana_spent = mana_spent;
