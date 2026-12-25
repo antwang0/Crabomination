@@ -40,8 +40,9 @@ impl Plugin for MenuPlugin {
             .init_resource::<Hosting>()
             .init_resource::<LanGames>()
             .init_resource::<NewVersion>()
+            .init_resource::<crate::unfinished::Unfinished>()
             .add_systems(Startup, crate::updates::look)
-            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search))
+            .add_systems(OnEnter(AppState::Menu), (spawn_menu, crate::online::start_lan_search, crate::unfinished::look))
             .add_systems(
                 OnExit(AppState::Menu),
                 (
@@ -51,6 +52,12 @@ impl Plugin for MenuPlugin {
                     crate::deck_import::close_import_report,
                     crate::saved_decks::close_saved_decks,
                 ),
+            )
+            .add_systems(
+                Update,
+                (crate::unfinished::banner_buttons, crate::unfinished::hear, crate::unfinished::show_banner)
+                    .chain()
+                    .run_if(in_menu()),
             )
             // The lobby's "new game" and the deck builder have the same choice
             // of formats.
@@ -282,6 +289,8 @@ fn spawn_menu(
                 if let Some(seat) = SavedSeat::load() {
                     rejoin_banner(p, f, &seat);
                 }
+                let offer = (crate::unfinished::UnfinishedBanner, crate::unfinished::banner_color());
+                p.spawn((Node { display: Display::None, ..banner() }, offer));
                 let gameplay = &store.0.gameplay;
                 if NATIVE && !gameplay.seen_intro && !gameplay.lesson_declined {
                     learn_banner(p, f);

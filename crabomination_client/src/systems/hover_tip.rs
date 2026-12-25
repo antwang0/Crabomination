@@ -60,6 +60,7 @@ pub fn show_hover_tips(
     tips: Query<(Entity, &HoverTip, &UiGlobalTransform, &ComputedNode, &InheritedVisibility)>,
     popups: Query<Entity, With<HoverTipPopup>>,
     state: Option<Res<State<AppState>>>,
+    menu: Option<Res<crate::systems::quality::SettingsOpen>>,
     mut dwell: Local<Dwell>,
 ) {
     let Ok(window) = windows.single() else { return };
@@ -131,6 +132,7 @@ pub fn show_hover_tips(
     // The menu's panels are prompts, over everything a match shows.
     let layer = match state.as_deref().map(State::get) {
         Some(AppState::Menu) => theme::layer::TOP_PROMPT + 1,
+        _ if menu.is_some_and(|open| open.0) => theme::layer::ESCAPE_MENU + 1,
         _ => theme::layer::HOVER_PREVIEW,
     };
     commands

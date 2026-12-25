@@ -57,7 +57,7 @@ pub struct MatchRecord {
 }
 
 /// The deck the player brought to the match being played.
-#[derive(Resource, Debug, Default, Clone, PartialEq)]
+#[derive(Resource, Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlayedDeck {
     pub name: String,
     /// Its chance to win a game, in thousandths.

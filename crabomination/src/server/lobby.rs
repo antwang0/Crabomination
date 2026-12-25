@@ -2923,7 +2923,7 @@ impl<G> Driver<G> {
             let restored = thread::Builder::new()
                 .name("crab-restore".into())
                 .stack_size(crate::server::ENGINE_STACK_BYTES)
-                .spawn(move || game_record::restore(&at))
+                .spawn(move || game_record::restore(&at, game_record::MAX_IDLE_RESTORES, |_, _| {}))
                 .map_err(|e| e.to_string())
                 .and_then(|t| t.join().unwrap_or_else(|_| Err("the replay panicked".into())));
             match restored {

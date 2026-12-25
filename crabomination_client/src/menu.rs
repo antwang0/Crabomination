@@ -32,8 +32,9 @@ use crabomination::sos_mode::College;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::LobbyFormat;
 use crabomination::variant::Variant;
+use crabomination::server::game_record::Journal;
 use crabomination::server::{
-    Bot, ClientChannel, HeuristicBot, SeatOccupant, run_match_full, seat_pair,
+    Bot, ClientChannel, HeuristicBot, MatchOptions, Resumed, SeatOccupant, run_match_full, run_match_with, seat_pair,
     SnapshotSink, SnapshotSinkState,
 };
 
@@ -163,6 +164,8 @@ pub enum NetMode {
     LayoutFixture { seats: usize },
     /// The next game of the best-of-three match being played ([`Series`]).
     NextGame,
+    /// A game left before it was over (`crate::unfinished`).
+    Continue,
     /// No match: a finished game shown again (`crate::replay`).
     Replay,
     /// A replay's game played on from a moment of it (`replay::PlayOn`).
@@ -856,9 +859,11 @@ pub fn start_net_session_from_menu(world: &mut World) {
     // resource every frame, so skipping them used to crash the moment a lobby
     // match started.
     world.insert_resource(crate::systems::game_over::ActiveMatchFormat(format));
-    // A match is started again from its first game.
-    if !matches!(mode, NetMode::NextGame) {
+    // A match is started again from its first game. One that goes on has all of
+    // this from before.
+    if !matches!(mode, NetMode::NextGame | NetMode::Continue) {
         world.remove_resource::<Series>();
+        world.remove_resource::<crate::unfinished::Playing>();
         let deck = crate::systems::lobby_ui::played_deck(world).filter(|_| already_connected);
         world.insert_resource(deck.unwrap_or_default());
         let start = MatchStart {
@@ -889,7 +894,13 @@ pub fn start_net_session_from_menu(world: &mut World) {
                 if let Some(fields) = world.get_resource::<MenuFields>() {
                     fields.set_up(format, &mut state);
                 }
-                spawn_bot_match(world, format, state);
+                spawn_kept_match(world, format, state);
+            }
+            None => spawn_inprocess_bot(world, format),
+        },
+        NetMode::Continue => match crate::unfinished::resuming(world) {
+            Some((entry, game)) => {
+                spawn_bot_match(world, format, game.state, Some((entry, game.journal)), Some(game.resumed));
             }
             None => spawn_inprocess_bot(world, format),
         },
@@ -971,7 +982,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         });
         name_seats(&mut state, Some(&player), "Bot");
         // It is the player's to play first.
-        return spawn_bot_match(world, format, state);
+        return spawn_bot_match(world, format, state, None, None);
     }
     let mut dealt = match (imported, drafted) {
         (None, Some(decks)) => crate::dealing::deal_drafted(decks, format, &player),
@@ -984,11 +995,24 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     }
     fields.set_up(format, &mut dealt.state);
     dealt.seat_sideboards(format);
-    spawn_bot_match(world, format, dealt.state);
+    spawn_kept_match(world, format, dealt.state);
 }
 
-/// Seat the player and the bots at `state`, and start it.
-fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
+/// [`spawn_bot_match`], to go on with if it is left.
+fn spawn_kept_match(world: &mut World, format: MatchFormat, state: GameState) {
+    let kept = crate::unfinished::keep(world, format, &state);
+    spawn_bot_match(world, format, state, kept, None);
+}
+
+/// Seat the player and the bots at `state`, and start it. It is written down
+/// where it is `kept`, if it is, and goes on if it is `resumed`.
+fn spawn_bot_match(
+    world: &mut World,
+    format: MatchFormat,
+    state: GameState,
+    kept: Option<(crate::unfinished::Entry, Journal)>,
+    resumed: Option<Resumed>,
+) {
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
     let sink_for_match = Arc::clone(&sink);
@@ -996,8 +1020,13 @@ fn spawn_bot_match(world: &mut World, format: MatchFormat, state: GameState) {
     crate::scryfall::want_match_art(&state);
     let strength = world.get_resource::<MenuFields>().map_or(BotStrength::default(), |fields| fields.bots);
     let occupants = local_occupants(server_seat, &state, format.is_limited(), strength);
+    let (entry, journal) = kept.unzip();
     spawn_match_thread(move || {
-        run_match_full(state, occupants, vec![], Some(sink_for_match));
+        let options = MatchOptions { snapshot_sink: Some(sink_for_match), journal, resumed, ..default() };
+        let outcome = run_match_with(state, occupants, vec![], options);
+        if let Some(entry) = entry {
+            entry.close(&outcome);
+        }
     });
     world.insert_resource(NetOutbox::new(tx));
     world.insert_resource(NetInbox(Mutex::new(rx)));
@@ -1050,6 +1079,20 @@ pub struct MatchStart {
 }
 
 impl MatchStart {
+    pub(crate) fn new(
+        mode: NetMode,
+        format: MatchFormat,
+        imported: Option<ImportedDeck>,
+        drafted: Option<DraftedDecks>,
+    ) -> Self {
+        Self { mode, format, imported, drafted }
+    }
+
+    /// The decks it was started with that aren't the menu's.
+    pub(crate) fn decks(&self) -> (Option<ImportedDeck>, Option<DraftedDecks>) {
+        (self.imported.clone(), self.drafted.clone())
+    }
+
     /// Whether the match is a real game, for the player's record: not a
     /// puzzle, a saved board being looked at or a card on test.
     pub fn is_a_game(&self) -> bool {

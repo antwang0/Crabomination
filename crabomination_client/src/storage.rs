@@ -29,6 +29,11 @@ mod imp {
         Some(dir()?.join("games"))
     }
 
+    /// Where games to go on with are (`crate::unfinished`).
+    pub fn unfinished() -> Option<PathBuf> {
+        Some(dir()?.join("unfinished"))
+    }
+
     fn key_path(key: &str) -> Option<PathBuf> {
         let dir = dir()?;
         Some(dir.join(format!("{key}.storage")))
@@ -66,6 +71,11 @@ mod imp {
         format!("crabomination.{key}")
     }
 
+    /// A browser runs no game of its own, and has none to keep.
+    pub fn unfinished() -> Option<std::path::PathBuf> {
+        None
+    }
+
     pub fn load(key: &str) -> Option<String> {
         local_storage()?.get_item(&namespaced(key)).ok().flatten()
     }
@@ -97,4 +107,4 @@ mod imp {
 pub use imp::keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::games;
-pub use imp::{load, remove, save};
+pub use imp::{load, remove, save, unfinished};

@@ -6,7 +6,8 @@
 use bevy::prelude::*;
 use crabomination::game::GameState;
 use crabomination::net::ClientView;
-use crabomination::series::{Cards, Standing};
+use crabomination::series::{Cards, SavedSeries, Standing};
+use serde::{Deserialize, Serialize};
 
 use crate::deck_builder::ToBuild;
 use crate::menu::{AppState, MatchFormat, NetMode, PendingNetMode};
@@ -78,6 +79,33 @@ impl Series {
         self.table.standing
     }
 
+    /// To go on with it another day (`crate::unfinished`).
+    pub(crate) fn save(&self) -> SavedMatch {
+        let shown = self.shown.iter().map(|card| card.name.to_string()).collect();
+        SavedMatch {
+            format: self.format.key(),
+            table: self.table.save(),
+            before: self.table.standing,
+            sideboard: !self.yours().side.is_empty(),
+            over: self.result.map(|winner| (winner, shown)),
+        }
+    }
+
+    /// `None` if this version of the game can't read it.
+    pub(crate) fn restore(saved: &SavedMatch) -> Option<Series> {
+        let (result, shown) = match &saved.over {
+            Some((winner, shown)) => (Some(*winner), known(shown)),
+            None => (None, Cards::new()),
+        };
+        Some(Series {
+            format: MatchFormat::from_cli(&saved.format)?,
+            table: crabomination::series::Series::restore(&saved.table)?,
+            result,
+            shown,
+            goes_first: true,
+        })
+    }
+
     fn now(&self) -> Standing {
         self.result.map_or(self.table.standing, |winner| self.table.standing.after(winner))
     }
@@ -106,6 +134,40 @@ impl Series {
         let first = if chooses == 0 && !self.goes_first { 1 } else { chooses };
         self.goes_first = true;
         self.table.deal(first)
+    }
+}
+
+/// A [`Series`] as it is written down.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct SavedMatch {
+    format: String,
+    table: SavedSeries,
+    before: Standing,
+    sideboard: bool,
+    /// Its last game is over, won by this seat, and the bot saw these cards.
+    over: Option<(Option<usize>, Vec<String>)>,
+}
+
+impl SavedMatch {
+    /// The game is over. `None` if the match is too.
+    pub(crate) fn after(mut self, winner: Option<usize>, shown: Vec<String>) -> Option<SavedMatch> {
+        self.over = Some((winner, shown));
+        self.before.after(winner).winner().is_none().then_some(self)
+    }
+
+    /// "Game 2 · You lead 1–0", if that game is yet to be dealt.
+    pub(crate) fn coming(&self) -> Option<String> {
+        self.over.as_ref().map(|(winner, _)| game_line(&self.before.after(*winner), 0, &[]))
+    }
+
+    /// Which game is being played.
+    pub(crate) fn game(&self) -> u8 {
+        self.before.played + 1
+    }
+
+    /// Whether the player has cards to trade.
+    pub(crate) fn has_sideboard(&self) -> bool {
+        self.sideboard
     }
 }
 
@@ -155,8 +217,12 @@ fn shown_by(cv: &ClientView, seat: usize) -> Cards {
     let board = cv.battlefield.iter().filter(|c| c.owner == seat && !c.is_token).map(|c| &c.name);
     let graveyard = cv.players.iter().filter(|p| p.seat == seat).flat_map(|p| &p.graveyard).map(|c| &c.name);
     let exile = cv.exile.iter().filter(|c| c.owner == seat && !c.face_down).map(|c| &c.name);
-    let known = |name: &String| crabomination::catalog::lookup_arc_by_name(name);
-    board.chain(graveyard).chain(exile).filter_map(known).collect()
+    known(board.chain(graveyard).chain(exile))
+}
+
+/// The cards that go by these names.
+fn known<'a>(names: impl IntoIterator<Item = &'a String>) -> Cards {
+    names.into_iter().filter_map(|name| crabomination::catalog::lookup_arc_by_name(name)).collect()
 }
 
 fn choose_first(

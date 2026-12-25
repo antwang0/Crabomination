@@ -174,7 +174,7 @@ impl Strength {
 
 /// A seat's deck: a stock one by its place in [`DeckKind::stock`], one of the
 /// player's own ([`saved_decks`]), or one dealt at random.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum DeckChoice {
     #[default]
     Random,
@@ -202,7 +202,7 @@ impl DeckChoice {
 }
 
 /// The choice for every seat there can be: the player's, then the bots'.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Decks(pub(crate) [DeckChoice; MOST_SEATS]);
 
 impl Decks {
@@ -228,7 +228,7 @@ fn middle_tier_deck(rng: &mut impl rand::Rng) -> DeckChoice {
 }
 
 /// Who leads a side in Archenemy or Emperor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Lead {
     #[default]
     You,

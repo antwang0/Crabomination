@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
+use crate::systems::hover_tip::HoverTip;
 use crate::systems::watching::PlayersOnly;
 use crate::theme::{self, HoverTint, UiFonts};
 
@@ -261,6 +262,23 @@ pub fn sync_settings_visibility(
     }
     let Ok(mut node) = q.single_mut() else { return };
     node.display = if settings.0 { Display::Flex } else { Display::None };
+}
+
+/// Say that nothing is lost by leaving a game that is kept.
+pub fn say_what_leaving_does(
+    mut commands: Commands,
+    kept: Option<Res<crate::unfinished::Playing>>,
+    view: Res<crate::net_plugin::CurrentView>,
+    buttons: Query<(Entity, Has<HoverTip>), With<LeaveGameButton>>,
+) {
+    let kept = kept.is_some() && view.0.as_ref().is_some_and(|cv| cv.game_over.is_none());
+    for (button, says) in &buttons {
+        if kept && !says {
+            commands.entity(button).insert(HoverTip::new("The game is kept. The main menu offers to go on with it."));
+        } else if says && !kept {
+            commands.entity(button).remove::<HoverTip>();
+        }
+    }
 }
 
 /// "Leave Game" button — close the settings menu and return to the

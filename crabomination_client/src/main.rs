@@ -57,6 +57,7 @@ mod text;
 mod theme;
 mod ui_button;
 mod ui_kit;
+mod unfinished;
 mod updates;
 
 use menu::{AppState, MenuPlugin, start_net_session_from_menu};
@@ -110,7 +111,7 @@ use systems::gizmos::{
     draw_block_arrows, draw_legal_target_rings, draw_stack_arrows, draw_target_arrow,
 };
 use systems::quality::{
-    close_settings_on_esc, handle_leave_game_button, open_settings_on_esc, setup_quality_panel,
+    close_settings_on_esc, handle_leave_game_button, open_settings_on_esc, say_what_leaving_does, setup_quality_panel,
     sync_settings_visibility, SettingsOpen,
 };
 use systems::ui::{
@@ -1290,7 +1291,7 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         // "Leave Game" in the menu of a game → back to the main menu.
-        .add_systems(Update, handle_leave_game_button.run_if(in_state(AppState::InGame)))
+        .add_systems(Update, (say_what_leaving_does, handle_leave_game_button).run_if(in_state(AppState::InGame)))
         // The settings' row for it is in both menus.
         .add_systems(Update, apply_render_quality_change)
         .run();
