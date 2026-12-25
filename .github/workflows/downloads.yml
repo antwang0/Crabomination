@@ -30,6 +30,29 @@ env:
   BUILD: cargo build --locked --profile download --features download
 
 jobs:
+  # One push can move several branches to one commit; a build is six
+  # machine-hours, so only one of them makes it. A tag always does.
+  once:
+    name: Not made already
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      by: ${{ steps.look.outputs.by }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - id: look
+        run: |
+          by=$(scripts/ci_tested_elsewhere.sh downloads.yml "Try it on Linux") || by=
+          echo "by=$by" >> "$GITHUB_OUTPUT"
+          [ -z "$by" ] || echo "This commit's downloads are made by $by" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   version:
     name: The tag is the version
     if: startsWith(github.ref, 'refs/tags/')
@@ -44,8 +67,8 @@ jobs:
 
   linux:
     name: Linux
-    needs: version
-    if: ${{ !failure() && !cancelled() }}
+    needs: [once, version]
+    if: ${{ !failure() && !cancelled() && !needs.once.outputs.by }}
     runs-on: ubuntu-latest
     # Programs built here run on any system with this glibc or a newer one.
     container: ubuntu:22.04
@@ -74,8 +97,8 @@ jobs:
 
   windows:
     name: Windows
-    needs: version
-    if: ${{ !failure() && !cancelled() }}
+    needs: [once, version]
+    if: ${{ !failure() && !cancelled() && !needs.once.outputs.by }}
     runs-on: windows-latest
     timeout-minutes: 240
     env:
@@ -99,8 +122,8 @@ jobs:
 
   mac-programs:
     name: Mac (${{ matrix.arch }})
-    needs: version
-    if: ${{ !failure() && !cancelled() }}
+    needs: [once, version]
+    if: ${{ !failure() && !cancelled() && !needs.once.outputs.by }}
     strategy:
       matrix:
         include:
@@ -127,7 +150,7 @@ jobs:
   mac:
     name: Mac
     needs: mac-programs
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.mac-programs.result == 'success' }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -149,7 +172,7 @@ jobs:
   try-linux:
     name: Try it on Linux
     needs: linux
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     timeout-minutes: 40
@@ -185,7 +208,7 @@ jobs:
   try-windows:
     name: Try it on Windows
     needs: windows
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -205,7 +228,7 @@ jobs:
   try-mac:
     name: Try it on ${{ matrix.on }}
     needs: mac
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.mac.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:

@@ -4,6 +4,11 @@
 #
 # One long test, a sample of the official Commander precons each played out in
 # a pod, takes about as long as everything else together, so it runs apart.
+#
+# The libraries (Bevy, mostly) are most of what there is to compile, 85 % of the
+# client's build, and change only with `Cargo.lock` or a manifest. `main` keeps
+# its builds of them, one set a job, and every branch starts from those
+# (GitHub shows a branch only its own and `main`'s).
 name: Tests
 
 on:
@@ -30,40 +35,103 @@ env:
   PRECONS: test(cr_903_5a_a_sample_of_the_official_precon)
 
 jobs:
+  once:
+    name: Not tested already
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      by: ${{ steps.look.outputs.by }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      # If the look itself fails, test.
+      - id: look
+        run: |
+          by=$(scripts/ci_tested_elsewhere.sh tests.yml "Rules and cards") || by=
+          echo "by=$by" >> "$GITHUB_OUTPUT"
+          [ -z "$by" ] || echo "This commit is tested by $by" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   suite:
     name: Rules and cards
+    needs: once
+    if: &once ${{ !cancelled() && !needs.once.outputs.by }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
+      - &libraries
+        name: Libraries built before
+        id: libraries
+        uses: actions/cache/restore@v5
+        with:
+          path: &kept |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: &key libraries-${{ github.job }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crabomination*/**/Cargo.toml', 'rust-toolchain.toml', 'vendor/**', '.github/workflows/tests.yml') }}
+          # `main` starts over when they change, so that old versions don't pile up.
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('libraries-{0}-', github.job) || '' }}
       - name: Install nextest
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
         run: >
           cargo nextest run --workspace --exclude crabomination_client
           --no-fail-fast -E "not $PRECONS"
+      # A run started by hand keeps its branch a set too.
+      - &clean
+        name: Keep only the libraries
+        id: clean
+        if: ${{ !cancelled() && steps.libraries.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
+        run: scripts/ci_keep_libraries.sh
+      - &keep
+        name: Keep them for the next run
+        if: ${{ !cancelled() && steps.clean.outcome == 'success' }}
+        uses: actions/cache/save@v5
+        with:
+          path: *kept
+          key: *key
 
   precons:
     name: Commander precons, played
+    needs: once
+    if: *once
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v7
+      - *libraries
       - name: Install nextest
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
+        # The same test with the same assertions, but the games go faster. Only
+        # the engine: with the catalog optimized too the games took 230 s
+        # rather than 276, and the build 844 s rather than 575 (2026-12-25).
         run: >
           cargo nextest run -p crabomination --lib -E "$PRECONS"
-        env:
-          # The same test with the same assertions, but the games go faster.
-          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+          --config profile.dev.package.crabomination.opt-level=1
+          --config profile.dev.package.crabomination_base.opt-level=1
+      - *clean
+      - *keep
 
   client:
     name: Game client
+    needs: once
+    if: *once
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      # Bevy unoptimized builds in half the time (807 s to 370 s for these
+      # tests, 2026-12-25), and it only needs to pass them: they take a minute.
+      QUICK: --config profile.dev.package."*".opt-level=0
     steps:
       - uses: actions/checkout@v7
+      - *libraries
       - name: Install system libraries
         run: |
           sudo apt-get update
@@ -72,20 +140,25 @@ jobs:
       - name: Install nextest
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
-        run: cargo nextest run -p crabomination_client --no-fail-fast
+        run: cargo nextest run -p crabomination_client --no-fail-fast $QUICK
       - name: Lint
         # The catalog's 33,000 functions would take clippy most of an hour.
         run: |
-          cargo clippy --no-deps -p crabomination_client --all-targets -- -D warnings
-          cargo clippy --no-deps -p crabomination_client -p crabomination_server \
+          cargo clippy $QUICK --no-deps -p crabomination_client --all-targets -- -D warnings
+          cargo clippy $QUICK --no-deps -p crabomination_client -p crabomination_server \
             --features crabomination_client/download,crabomination_server/download -- -D warnings
+      - *clean
+      - *keep
 
   builds:
     name: Browser and optimized builds compile
+    needs: once
+    if: *once
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - *libraries
       - name: Browser
         run: |
           rustup target add wasm32-unknown-unknown
@@ -94,3 +167,5 @@ jobs:
         run: >
           cargo check --profile release-fast -p crabomination
           --bin bot_ladder --bin deck_odds_games
+      - *clean
+      - *keep
