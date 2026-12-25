@@ -12789,3 +12789,16 @@ with the fixed tool, up to 100): the played move against the best alternative fo
   2.2, FRA +0.6 +- 1.8. **Stays off.**
 - Single places worth a look, gain in points: Cube g0068 @855 and @926 (Howl from Beyond held, +39 and +40), g0066 @347 to @421 (the
   Equipment on the other creature, +25 to +36), SOS g0043 @661 (Titan's Grave not activated, +41).
+
+**x75, read (12-25): a tie, the client keeps EV9.** The four nets off one shared stream of 250,000 games against the client's leaf, FRA sealed,
+1,440 paired games a cell: g7603 50.6 +- 1.9, g7727 50.2 +- 1.9, pooled 50.40. No loss (bar 49.5, no cell under 48.5), so 250,000 shared games is
+a recipe that makes nets as strong as the shipped ones; no gain, so no swap is proposed. The holdout had said slightly worse (late AUC 0.9754
+against 0.9771) and the gate cannot tell. The four took 2,977 s to train.
+
+**x82, FRA half, not settled (12-25).** Counted by pairs, the first player won 46.6 +- 3.1 (g7603) and 49.0 +- 3.1 (g7727), together 47.8 +- 2.2,
+upper end 49.97: the rule is met by 0.03 of a point. `match.sh` had said, before x75 was read, that x76's FRA games count here too, and the first
+of them reads 52.1 +- 4.5; the three together 48.5 +- 2.0, not below 50. So, written before fra-7627 is known: **the reading is x75 and
+both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is wholly below 50.** Until then nothing changes.
+
+**x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
+`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four.
