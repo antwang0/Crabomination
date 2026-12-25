@@ -468,13 +468,11 @@ pub fn inquisitorial_rosette() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::Seq(vec![
-                Effect::CreateTokenAttacking {
+                Effect::Seq(vec![Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: astartes(),
-                    cleanup: Default::default(),
-                    defender: None,
-                },
+                }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::None }]),
                 Effect::GrantKeyword {
                     what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
                     keyword: Keyword::Menace,

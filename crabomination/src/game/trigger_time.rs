@@ -6,7 +6,7 @@ use super::GameState;
 use super::effects::{EffectContext, EntityRef};
 use super::types::PendingTriggerPush;
 use crate::card::{CardId, SelectionRequirement};
-use crate::effect::Effect;
+use crate::effect::{Effect, Value};
 
 impl GameState {
     /// Stamp `ResolutionScratch::trigger_subject` for a filter that reads it
@@ -38,6 +38,20 @@ impl GameState {
         ctx.trigger_source = pending.subject;
         ctx.event_amount = pending.event_amount;
         pending.x_value = self.evaluate_value(x, &ctx).max(0) as u32;
+    }
+
+    /// `WithX { x: Value::AsTriggered(v), .. }` on a cast trigger: `v` as the
+    /// spell `cast` set it off, before anything cast in response ("for each
+    /// other instant and sorcery spell you've cast before it").
+    pub(crate) fn settle_as_triggered(&self, effect: Effect, controller: usize, cast: CardId) -> Effect {
+        match effect {
+            Effect::WithX { x: Value::AsTriggered(v), body } => {
+                let mut ctx = EffectContext::for_ability(cast, controller, None);
+                ctx.trigger_source = Some(EntityRef::Card(cast));
+                Effect::WithX { x: Value::Const(self.evaluate_value(&v, &ctx)), body }
+            }
+            other => other,
+        }
     }
 
     /// CR 603.3c — "choose one at random" on a triggered ability is chosen as

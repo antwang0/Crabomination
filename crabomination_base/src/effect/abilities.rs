@@ -32,6 +32,9 @@ pub struct StaticAbility {
 pub enum ExtraManaKind {
     /// One mana of a type the land just produced (Mana Flare).
     Mirror,
+    /// One mana of a type the land just produced for each other land its
+    /// controller has with the same name (Sasaya's Essence).
+    MirrorPerOtherNamesake,
     /// A fixed color (Wild Growth's {G}).
     Fixed(crate::mana::Color),
     /// The source's ETB-chosen color (Utopia Sprawl).
@@ -1644,6 +1647,9 @@ pub enum StaticEffect {
     /// "Permanents your opponents control can't be turned face up during your
     /// turn" (Karlov Watchdog).
     OpponentsCantTurnFaceUpOnYourTurn,
+    /// "As long as enchanted creature is face down, it can't be turned face up"
+    /// (Unable to Scream).
+    HostCantTurnFaceUp,
     /// CR 100.2 — "Your minimum deck size is reduced by N" (Advantageous
     /// Proclamation). Read by `format::validate_full_deck`, not the game loop.
     ReduceMinimumDeckSize(u32),

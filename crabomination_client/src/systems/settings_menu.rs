@@ -53,6 +53,8 @@ pub enum SettingRow {
     Sound,
     /// The win-chance chip (`ClientView::win_estimate`).
     WinMeter,
+    /// What the others did, as your turn starts (`systems::recap`).
+    TurnRecap,
     /// A downloaded game asks for the latest version when it starts
     /// (`crate::updates`).
     Updates,
@@ -80,7 +82,7 @@ impl SettingRow {
         &[
             ("Cards", &[Self::FullArt, Self::WholeCards, Self::SortHand]),
             ("Colors", &[Self::ColorBlind, Self::HighContrast]),
-            ("Play", &[Self::Takebacks, Self::WinMeter, Self::Keys]),
+            ("Play", &[Self::Takebacks, Self::TurnRecap, Self::WinMeter, Self::Keys]),
             ("Downloads", &[Self::Updates]),
         ],
     ];
@@ -110,6 +112,7 @@ impl SettingRow {
             Self::HighContrast => "High contrast",
             Self::Sound => "Sound",
             Self::WinMeter => "Win-chance meter (duels)",
+            Self::TurnRecap => "Recap when your turn starts",
             Self::Updates => "Look for new versions",
             Self::Keys => "Keyboard shortcuts",
         }
@@ -122,6 +125,7 @@ impl SettingRow {
             Self::WholeCards => "Large names shows a card's art under a name you can read from afar. Whole cards shows it as it is printed.",
             Self::Takebacks => "Undo your last action, in games against bots.",
             Self::WinMeter => "Shows how likely you are to win, as the computer sees it.",
+            Self::TurnRecap => "What the others did since your last turn. Its key shows it at any time.",
             Self::ReducedMotion => "Fewer shakes, flashes and moving cards.",
             _ => return None,
         })
@@ -176,7 +180,7 @@ fn spawn_setting_row(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, row: Sett
     if let Some(tip) = row.tip() {
         button.insert(HoverTip::new(tip));
     }
-    if in_game && matches!(row, SettingRow::Takebacks | SettingRow::WinMeter) {
+    if in_game && matches!(row, SettingRow::Takebacks | SettingRow::WinMeter | SettingRow::TurnRecap) {
         button.insert(PlayersOnly);
     }
     button.with_children(|b| {
@@ -325,6 +329,7 @@ pub fn update_setting_values(
                 v => format!("{:.0} %", v * 100.0),
             },
             SettingRow::WinMeter => on_off(play.win_meter).into(),
+            SettingRow::TurnRecap => on_off(play.turn_recap).into(),
             SettingRow::Updates => on_off(play.look_for_updates).into(),
             SettingRow::Keys => "Change…".into(),
         };
@@ -478,6 +483,11 @@ pub fn handle_setting_rows(
             SettingRow::WinMeter => {
                 gameplay.win_meter = !gameplay.win_meter;
                 store.0.gameplay.win_meter = gameplay.win_meter;
+                dirty = true;
+            }
+            SettingRow::TurnRecap => {
+                gameplay.turn_recap = !gameplay.turn_recap;
+                store.0.gameplay.turn_recap = gameplay.turn_recap;
                 dirty = true;
             }
             SettingRow::Updates => {

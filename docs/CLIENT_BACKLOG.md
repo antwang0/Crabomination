@@ -43,7 +43,8 @@ residual; bodies are otherwise verbatim.
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
-- A debug state that fails to load silently becomes a bot game.
+- winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
+  after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
 - Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
@@ -136,7 +137,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   screenshot scripts and a shipped binary don't. Fix: `thread::Builder::
   new().stack_size(ENGINE_STACK_BYTES)` at those sites.
 
-- **Counterspell is "castable" with nothing to counter.** Seen: its green
+- ✅ **Counterspell is "castable" with nothing to counter** (2026-12-24, see
+  "Clarity at the table"). As filed: its green
   ring on an empty stack in the plain duel fixture. Run (a throwaway test,
   not kept): two Islands, Counterspell in hand, empty stack, own main phase →
   `castable_hand_cards` contains it (a Bolt with no red source is correctly
@@ -228,17 +230,14 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - ✅ **Deck picker rows** (2026-12-25: tiles, without the side pane). Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
-- **Drop a decklist on the window.** The import is a typed path field (C
-  above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
-- ✅ **Continue** (2026-12-25). Leaving a local game loses it. The state export / load the
-  dev row has ("Load Latest Debug State") as an autosave + "Continue".
+- ✅ **Drop a decklist on the window** (2026-12-24, "Dropped decklists").
+- ✅ **Continue** (2026-12-25, "Fourteen at once", 12).
 - ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
   the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
-- ✅ **Puzzles keep score** (2026-12-25). Read: nothing is stored; seen: the banner is the
-  benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
-  written titles, groups by theme (lethal, hold the answer, blocks).
+- ✅ **Puzzles keep score**: solved ticks, Next / Try Again, written titles, and
+  groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
 - **Spectate controls.** A bots-only match follows the Settings speed slider
@@ -499,6 +498,22 @@ card, or one between browsers.
   the deck builder loses the changes made there. The list of matches to watch
   doesn't say the score.
 
+## Clarity at the table (2026-12-24) — shipped, with residuals
+
+Built beside "Fourteen at once" on the same branch. Where both had made the same
+thing there is one of it now, described there (5, 6, 7, 12 and 13).
+
+- ✅ **The order of your triggers** is remembered for the same set of abilities in
+  the same game, and "Always use this order" stops asking. "Ask me again" in the Esc
+  menu undoes that and every other "always".
+- ✅ **A spell that targets a spell needs one** (CR 601.2c): Counterspell was offered
+  over an empty stack.
+- ✅ **A person's payment is routed with care**: {B}{G}{G} off an Overgrown Tomb, a
+  Swamp and a Forest was refused if the Tomb had come down first.
+- ✅ **Low windows** (1024x640, 1280x720): the end screen's review scrolls and its
+  buttons stay in sight, and the deck builder's search hint is whole.
+- Q and O: read again after the change to Inter, "Hint (Q)" is plainly a Q.
+
 ## Downloads (2026-12-24) — shipped, with residuals
 
 What a download is and how it is made: `packaging/`, the `download` feature and
@@ -543,10 +558,15 @@ At the table:
   (`card/cover.rs`): stats, counters, combat chips, counts and keywords are fitted
   onto their card, clear of its neighbours and of cards lying over it.
 - ✅ **5. Why a hand card can't be played**, over its text (`systems/why_not.rs`):
-  the engine's own refusal (`ClientView::why_not`), or whose move it waits for.
-- ✅ **6. A recap** of the others' turns as yours begins (`systems/recap.rs`).
+  "Needs {1}{G} more", "No legal target", "Stopped by Rule of Law", or whose move it
+  waits for. The server asks the engine by a dry run and puts its answer in words
+  (`game/refusals.rs`, `ClientView::hand_refusals`; an older server sends none). What
+  it can't be sure of it leaves unsaid.
+- ✅ **6. A recap** of the others' turns as yours begins (`systems/recap.rs`). B shows
+  and closes it, and the settings can stop it coming up by itself.
 - ✅ **7. Choices**: drag cards to order them or to the other pile, and a library
-  search has a field that takes the deck builder's queries.
+  search has a field that takes the deck builder's queries, with the cards you may
+  take first.
 - ✅ **8. Every setting during a game too**: one list for both
   (`systems/settings_menu.rs`). **Card pictures** is new, full art or usual frames.
 
@@ -572,6 +592,9 @@ Left:
 - ⏳ A chosen printing of a card (**Art** in the deck builder) shows in your look for
   you only; others see the picture they have of it.
 - ⏳ Bots have no looks.
+- ⏳ The reason speaks of casting a card the ordinary way. A card whose other half or
+  other cost could still be paid for says nothing.
+- ⏳ A browser keeps no unfinished games: the journal is a file.
 - ⏳ A player's look is read when the match starts: change it during one and only you
   see it until the next.
 
@@ -1086,8 +1109,8 @@ banner). Card names and text on drawn faces are Inter too.
   Cyrillic, and the symbols the source uses that Inter has. The rest still come
   from the Noto subsets.
 - The F1 list scrolls in a window too short for it.
-- ⏳ In a window 640 high, the hint under the buttons runs off the bottom (it did
-  before).
+- ✅ In a window 640 high the prompt under the buttons ran off the bottom (2026-12-25:
+  the steps are along the top now).
 
 Found on the way and fixed: **Medium quality, the default, quit at the first
 frame on a driver without 2x MSAA** (a software renderer; browsers promise only
@@ -1116,6 +1139,20 @@ it says solved, or which checks the right play needed. Judged from the
 match's events (casts and their targets, attackers, blockers, activations)
 and the final board, so a rejected submission never counts. Harness:
 `--puzzle N`.
+
+Since 2026-12-25 each has a title (`systems/puzzles/titles.rs`, by the
+benchmark's id; a new item without one fails a test), and the list has them by
+what they are about, with a tick on the solved ones (`puzzles_solved` in the
+storage, by id). The verdict offers "Next Puzzle" (the next one not solved yet),
+"Try Again" and "All Puzzles". The Game Over screen stays away from a puzzle.
+
+## Dropped decklists (2026-12-24) — shipped
+
+`deck_drop`: a decklist dropped on the menu opens in the deck builder, in the
+deck builder it takes the place of the deck there, at a table it is the deck to
+play; in a match a drop does nothing. winit 0.30 reports no drops on Wayland,
+so `deck_drop/wayland.rs` listens for them on winit's own connection. It can go
+once winit does.
 
 ## Opponent strength (2026-12-23) — shipped
 

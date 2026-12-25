@@ -251,6 +251,7 @@ pub fn ferocity() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
             // "Whenever enchanted creature blocks or becomes blocked".
+            triggers_on_equipment: true,
             triggered_abilities: [EventKind::Blocks, EventKind::BecomesBlocked]
                 .into_iter()
                 .map(|kind| TriggeredAbility {
@@ -258,7 +259,7 @@ pub fn ferocity() -> CardDefinition {
                     effect: Effect::MayDo {
                         description: "Put a +1/+1 counter on the enchanted creature?".into(),
                         body: Box::new(Effect::AddCounter {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             kind: crate::card::CounterType::PlusOnePlusOne,
                             amount: Value::ONE,
                         }),
@@ -386,9 +387,13 @@ pub fn saprazzan_bailiff() -> CardDefinition {
                     EventKind::PermanentLeavesBattlefield,
                     EventScope::SelfSource,
                 ),
-                effect: Effect::ReturnGraveyardCardsToHand {
-                    filter: filter(),
-                    max: Value::Const(99),
+                effect: Effect::Move {
+                    what: Selector::CardsInZone {
+                        who: crate::effect::PlayerRef::EachPlayer,
+                        zone: crate::card::Zone::Graveyard,
+                        filter: filter(),
+                    },
+                    to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved),
                 },
             },
         ],
@@ -669,6 +674,7 @@ pub fn monkey_cage() -> CardDefinition {
                         name: "Monkey".into(),
                         power: 2,
                         toughness: 2,
+                        card_types: vec![CardType::Creature],
                         colors: vec![Color::Green],
                         subtypes: Subtypes {
                             creature_types: vec![CreatureType::Monkey],

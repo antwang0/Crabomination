@@ -459,7 +459,7 @@ pub fn decadent_dragon() -> CardDefinition {
     let steal = || Effect::ExileTopFaceDownGrantPlay {
         library: PlayerRef::Target(0),
         grantee: PlayerRef::You,
-        spend: ExiledPlaySpend::AnyType,
+        spend: ExiledPlaySpend::Own,
         cast_only: false,
     };
     CardDefinition {

@@ -868,14 +868,19 @@ pub fn three_wishes() -> CardDefinition {
         "Three Wishes",
         cost(&[u(), u(), generic(1)]),
         Effect::Seq(vec![
-            Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::Const(3),
-                duration: crate::card::MayPlayDuration::EndOfControllersNextTurn,
-                pay_any_color: false,
-                max_mana_value: None,
+            Effect::ExileTopOfLibrary {
+                who: Selector::You,
+                amount: Value::Const(3),
+                link_to_source: true,
+                face_down: true,
+            },
+            Effect::GrantMayPlay {
+                what: Selector::CardExiledWithSource,
+                duration: crate::card::MayPlayDuration::UntilSeatsNextTurn { seat: 0 },
+                to_owner: false,
+                exile_after: false,
                 pay_own_cost: true,
-                uncast_penalty: None,
+                any_color: false,
             },
             Effect::DelayUntil {
                 kind: DelayedTriggerKind::YourNextUpkeep,

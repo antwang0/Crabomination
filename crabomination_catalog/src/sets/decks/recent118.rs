@@ -18,7 +18,7 @@ pub fn arcane_epiphany() -> CardDefinition {
         name: "Arcane Epiphany",
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
-        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard), 1)],
+        self_cost_reduction_if_control: vec![(R::HasCreatureType(CreatureType::Wizard).and(R::ControlledByYou), 1)],
         effect: Effect::Draw {
             who: Selector::You,
             amount: Value::Const(3),

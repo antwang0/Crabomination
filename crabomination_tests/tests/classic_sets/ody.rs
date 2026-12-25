@@ -198,18 +198,11 @@ fn ghastly_demise_needs_a_full_graveyard() {
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let demise = g.add_card_to_hand(0, catalog::ghastly_demise());
     mana(&mut g, 0);
-    assert!(
-        g.perform_action(GameAction::CastSpell {
-            card_id: demise,
-            target: Some(Target::Permanent(bear)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "an empty graveyard covers nothing"
-    );
+    cast(&mut g, 0, demise, Some(Target::Permanent(bear)));
+    assert!(g.battlefield_find(bear).is_some(), "asked on resolution: an empty graveyard covers nothing");
     fill_graveyard(&mut g, 0);
+    let demise = g.add_card_to_hand(0, catalog::ghastly_demise());
+    mana(&mut g, 0);
     cast(&mut g, 0, demise, Some(Target::Permanent(bear)));
     assert!(g.battlefield_find(bear).is_none(), "toughness 2 ≤ 7 cards");
 }

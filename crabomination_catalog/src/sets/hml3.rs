@@ -385,7 +385,7 @@ pub fn retribution() -> CardDefinition {
                     slot: 1,
                     filter: R::Creature
                         .and(R::ControlledByOpponent)
-                        .and(R::SameControllerAsTargetSlot(0)),
+                        .and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ),
             chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),

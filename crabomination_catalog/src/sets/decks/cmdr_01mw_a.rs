@@ -2078,7 +2078,7 @@ pub fn whirlwind_killer_cyclone() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::EnteredThisTurn.and(R::IsAttackingOpponentPlayer),
                 })
-                .once_per_batch(),
+                .once_per_batch_per_defender(),
             effect: Effect::GrantKeyword {
                 what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ControlledByTriggerSubjectsDefender)),
                 keyword: Keyword::CantBlock,

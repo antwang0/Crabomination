@@ -905,15 +905,14 @@ pub fn combust() -> CardDefinition {
         ..instant(
             "Combust",
             cost(&[generic(1), r()]),
-            Effect::Seq(vec![
-                Effect::DamageCantBePreventedThisTurn,
-                Effect::DealDamage {
+            Effect::DamageCantBePrevented {
+                body: Box::new(Effect::DealDamage {
                     to: target_filtered(
                         R::Creature.and(R::HasColor(Color::White).or(R::HasColor(Color::Blue))),
                     ),
                     amount: Value::Const(5),
-                },
-            ]),
+                }),
+            },
         )
     }
 }

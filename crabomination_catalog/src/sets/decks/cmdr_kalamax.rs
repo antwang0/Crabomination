@@ -443,7 +443,7 @@ pub fn whiplash_trap() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
                 },
                 Effect::Move {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
                 },
             ]),

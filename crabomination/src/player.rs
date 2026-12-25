@@ -788,6 +788,10 @@ pub struct PlayerData {
     /// (`FirstBatchKind::LifeLost`).
     #[serde(default)]
     pub life_loss_batches_this_turn: u8,
+    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, and spells
+    /// cast with Treasure mana (the last three `FirstBatchKind`s, in order).
+    #[serde(default)]
+    pub first_batches_this_turn: [u8; 3],
     /// Cards drawn this turn, reset in `do_untap`. Powers Quandrix scaling
     /// (Fractal Anomaly); surfaced in `PlayerView` for UI previews.
     #[serde(default)]
@@ -1598,6 +1602,10 @@ pub struct PlayerData {
     /// back-compat.
     #[serde(default)]
     pub skip_next_combat: u32,
+    /// "… their next combat phase this turn" (Moment of Silence): the turn number
+    /// whose next combat is skipped (0: none), cleared as it is.
+    #[serde(default)]
+    pub skip_combat_in_turn: u32,
     /// "Skips all combat phases of their next turn" (False Peace): pending
     /// turns, consumed at the turn's start into `skips_all_combats_turn`.
     #[serde(default)]
@@ -1615,6 +1623,9 @@ pub struct PlayerData {
     /// untap step runs; non-land permanents untap normally. `#[serde(default)]`.
     #[serde(default)]
     pub lands_dont_untap_next_untap: u32,
+    /// The same for artifacts (Icebreaker Kraken).
+    #[serde(default)]
+    pub artifacts_dont_untap_next_untap: u8,
     /// Deep Water — while set, every land this player taps for mana produces
     /// this colour instead of its own. Cleared at end of turn.
     #[serde(default)]
@@ -2007,6 +2018,7 @@ impl Player {
             gained_life_earlier_this_turn: false,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
+            first_batches_this_turn: [0; 3],
             surveil_batches_this_turn: 0,
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
@@ -2214,10 +2226,12 @@ impl Player {
             skip_next_untap_step: 0,
             skip_next_draw_step: 0,
             skip_next_combat: 0,
+            skip_combat_in_turn: 0,
             skip_all_combats_next_turns: 0,
             skips_all_combats_turn: 0,
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
+            artifacts_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
             lands_produce_color_spares_colorless: false,
             half_damage_shields: 0,
@@ -2250,6 +2264,14 @@ impl Player {
 }
 
 impl PlayerData {
+    /// On a dry run: the engine taps for this seat, a person's too, to learn
+    /// whether it can pay at all. What it taps is what can best be spared, or
+    /// a payable cost reads as an unpayable one.
+    pub(crate) fn let_the_engine_pay(&mut self) {
+        self.manual_mana = false;
+        self.smart_tap = true;
+    }
+
     /// Fold `amount` damage from `src` into this player's per-source tally
     /// and `greatest_hit_this_turn` (2014-11-07 Impact Resonance ruling: one
     /// source's total to one victim). A sourceless hit counts on its own.

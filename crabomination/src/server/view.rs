@@ -185,7 +185,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         // for every affordance category, instead of a `GameState` clone per
         // candidate per category. Runs on every accepted action for the
         // priority seat: the projection's hot path.
-        why_not: viewer.map(|seat| crate::server::why_not::reasons(state, seat, &affordances.refused)).unwrap_or_default(),
+        hand_refusals: viewer.filter(|_| plays).map(|s| state.hand_refusals(s, &affordances)).unwrap_or_default(),
         castable_hand: affordances.castable,
         auto_tap_preview: affordances.auto_tap_sources,
         win_estimate: viewer.and_then(|v| crate::server::net_eval::viewer_win_prob(state, v)),
@@ -302,6 +302,7 @@ fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) ->
                 _ => false,
             };
         }
+        DecisionWire::OrderTriggers { kinds, .. } => *kinds = state.trigger_kinds(&pd.resume),
         _ => {}
     }
     wire
@@ -3280,7 +3281,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
         Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner => "Exile, return transformed",
-        Effect::ReturnSelfTransformedTappedToOwner => "Return transformed",
+        Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped => "Return transformed",
         Effect::LookPickToHand { .. } => "Look and take a card",
         Effect::GrantProtectionFromChosenColor { .. }
         | Effect::GrantProtectionFromChosenColorOrColorless { .. }
@@ -3288,7 +3289,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::GrantHexproofAndEvasionFromChosenColor { .. }
         | Effect::BecomeChosenColorWithHexproof { .. }
         | Effect::GrantProtectionFromColorsOf { .. } => "Grant protection",
-        Effect::BecomeChosenCreatureType { .. } => "Change creature type",
+        Effect::BecomeChosenCreatureType { .. } | Effect::GainChosenCreatureType { .. } => "Change creature type",
         Effect::BecomeChosenColor { .. } | Effect::BecomeChosenColors { .. } | Effect::BecomeColor { .. } => {
             "Change colour"
         }

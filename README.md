@@ -219,7 +219,7 @@ Decklists are Arena/MTGO text: `4 Lightning Bolt`, `4x Name`, a bare name
 for one copy, `Deck` / `Sideboard` / `SB:` sections and `#` comments. Unknown
 card names are reported, not silently dropped. Load one with **Paste a
 Decklist**, **Open File** or **Your Decks** in the menu (a Commander lobby has
-them too), or skip the menu:
+them too), drop the file on the window, or skip the menu:
 
 ```sh
 CRAB_SEALED_DECK=/path/to/mydeck.txt cargo play -- --play sealed

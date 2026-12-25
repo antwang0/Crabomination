@@ -218,7 +218,7 @@ pub fn mass_manipulation() -> CardDefinition {
         name: "Mass Manipulation",
         cost: cost(&[x(), x(), u(), u(), u(), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CapTargetsAtX {
+        effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,
@@ -366,6 +366,7 @@ pub fn illusionists_bracers() -> CardDefinition {
         },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
                 effect: Effect::CopyActivatedAbilityMayChooseTargets,

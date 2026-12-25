@@ -47,6 +47,7 @@ use crate::net_plugin::{CurrentView, NetOutbox, PendingManaCast};
 use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
 use crate::systems::match_stats::MatchStats;
+use crate::systems::recap::Recap;
 use crate::theme::{self, HoverTint, UiFonts};
 
 /// A take-back message, in the order the server sent it.
@@ -68,6 +69,7 @@ struct Mark {
     log: LogCut,
     stats: MatchStats,
     life: HashMap<usize, Vec<(u32, i32)>>,
+    recap: Recap,
 }
 
 /// The most marks kept: twice the server's history, every seat's points.
@@ -579,7 +581,7 @@ pub fn apply_rewinds(
     mut pickers: crate::systems::game_ui::Pickers,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
-    (mut stats, mut life): (ResMut<MatchStats>, ResMut<LifeHistory>),
+    (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>),
 ) {
     if takeback.heard.is_empty() {
         return;
@@ -588,7 +590,7 @@ pub fn apply_rewinds(
     for heard in std::mem::take(&mut takeback.heard) {
         match heard {
             Heard::Mark(id) => {
-                let mark = Mark { id, log: log.cut(), stats: stats.clone(), life: life.samples.clone() };
+                let mark = Mark { id, log: log.cut(), stats: stats.clone(), life: life.samples.clone(), recap: recap.clone() };
                 takeback.marks.push_back(mark);
                 if takeback.marks.len() > MARKS_KEPT {
                     takeback.marks.pop_front();
@@ -605,6 +607,7 @@ pub fn apply_rewinds(
                     log.rewind_to(&mark.log);
                     *stats = mark.stats.clone();
                     life.samples = mark.life.clone();
+                    *recap = mark.recap.clone();
                     life.revision = life.revision.wrapping_add(1);
                     takeback.marks.truncate(at);
                 }
@@ -684,6 +687,7 @@ mod tests {
             .init_resource::<RewindSnap>()
             .init_resource::<crate::game::GameLog>()
             .init_resource::<MatchStats>()
+            .init_resource::<Recap>()
             .init_resource::<LifeHistory>()
             .init_resource::<crate::game::TargetingState>()
             .init_resource::<crate::game::LegalTargets>()

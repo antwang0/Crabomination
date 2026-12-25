@@ -12712,3 +12712,56 @@ turns. The two corpora agree row for row. No play stands out as wrong: it is wha
 go first when a match of three lets them (`Between::first`, `series`). Rule: let a bot choose to draw in a format iff the first player's
 win rate over search-against-search games there, a pair of games the unit, is wholly below 50 on games these two readings don't
 hold: x75's match for FRA; x80's games and x77's Hard cells for SOS and Cube.
+
+**x77, the first four cells (12-24, 744 pairs each).** Medium with today's play fixes against yesterday's Medium: FRA 51.2 +- 1.0,
+SOS 50.5 +- 0.8. Medium against Easy: FRA 87.0 +- 1.6, SOS 72.3 +- 1.9. The Hard cells are still to be played.
+
+**November's leftovers, looked for again (x65's 600 FRA games of the client's pilot).** Of the misplays listed on 2026-11-29 none is left
+in numbers: no card of the list is held unused, and of 1,336 targeted plays of those cards none is aimed at the wrong side (Tethermage's
+Advantage 239 of 239 and Academic Ascent 225 of 226 on our own creatures; Coursework, Extended Absence, Adept and Reception only on
+theirs). Archive Arbiter's mode follows the board now (24 removals, 12 times 4 life, 5 not asked). Tethermage's Advantage after combat, 13 of the
+239 and mostly on an untapped creature, is what x67's rider bit has stopped since. What is left is Ferocity of the Hunt, a flash Aura that
+is never cast in combat (59 of 61 casts in our own main phase): no picker casts an Aura at instant speed; it is one card, so it is left alone.
+
+**Games that wouldn't load.** `GameState::search_batch` became a byte on 12-24 and every record and save made before it was refused, the
+corpora too; records from before October 18 were refused already (`copier_repeat`, then an `Option`). Both read their old shapes now, and
+`a_record_from_an_earlier_build_loads` holds a cut-down record of 12-22 against the next such change.
+
+**x76, priced at the recorded decisions (12-24).** `-vf16` (3,005 spots, 143 moves changed): +2.26 +- 1.57 points where it changes the
+move, +0.108 +- 0.076 a decision; creatures cast in the first main phase +4.4 +- 3.0 (40), passes and loyalty nothing. The judge is the
+scored bot and so is the check, so this flatters it. `+pf:team` on the client's pilot: 0 of 405 decisions with Charge the Sanctum in hand
+changed. On the scored bot, where it is reached (exploratory, 24 FRA decks, 2,400 pairs a seed): seeds 6723 / 6735 / 6741 won 20 / 0 / 7
+pairs and lost 35 / 0 / 15, 49.7 +- 0.3 and 49.8 +- 0.2. **The team boost after blocks stays off:** one combat reads better with it, but
+the card is worth more held, or in its counter mode. `TEAM_TRICK` is not to be adopted without a price on the card.
+`-vf16-vp`, which checks close combat picks too: 194 of the same 3,005 changed, +1.95 +- 1.25 each, **+0.126 +- 0.082 a decision**
+against +0.108, so by `.ladder/x76/match.sh` (written before this price was read) it is the one that plays the match: attacks +1.6 +- 2.3
+(46), blocks -0.8 +- 3.7 (18).
+
+**x78: the duel fixes help in Commander (12-24).** One seat of the table with the fixes, the others on `dflt`, four new decks a deal:
+
+| hero | seats | games | share of what is due |
+|---|---|---|---|
+| `dflt+pf:adopted` | 4 | 4,000 | 0.99x [0.98, 1.01] |
+| `fra-fixes+pf:adopted` | 4 | 4,000 | 1.09x [1.05, 1.13] |
+| `fra-fixes` | 4 | 4,000 | 1.10x [1.05, 1.14] |
+| **`fra-fixes`, gate** | 4 | 12,000 | **1.08x [1.06, 1.11]** |
+| **`fra-fixes`, gate** | 6 | 6,000 | **1.06x [1.01, 1.10]** |
+
+**PROPOSED**, by the rule: every pod seat on `with_fra_fixes`. It changes what "Medium" is in a pod, the lobby's pod bots and the Commander
+goldens, so it is the user's call. The play fixes do nothing in a pod: most of them return at more than two players.
+A whole table of them plays like a table of `dflt` (1,000 pods each, seed 7853: 43.4 turns and 2,269 actions a game against 43.0 and
+2,202, none undecided) at 3.8 times the CPU, about 1 ms an action.
+
+**x81: the learner's card lookup is a lookup again (12-24), -12 % a step with four learners.** `embed()` has multiplied a one-hot matrix
+by the card table since 2026-12-01, for the sake of the gradient, whose own kernel is serial. The product's autograd also built a
+gradient for the one-hot that nothing read. Now the forward is `index_select` and only the backward is the product (`LookupBwd`). One
+binary, `CRAB_EMB_MATMUL=1` the old way, by turns, 1,500 steps of batch 256 on fixed rows:
+
+| | lookup | matmul |
+|---|---|---|
+| four learners at once, 5 rounds (ms a step) | **13.7** (13.4 to 13.9) | 15.6 (15.1 to 16.0) |
+| the one round with the GPU to itself | 13.6 | 15.1 |
+| one learner alone, median | 4.1 | 4.7 |
+
+Faster in every round of four. Loss and holdout AUC agree to four digits (0.2145, 0.8000). An earlier try of four rounds showed nothing
+at 19 to 25 ms a step: another job had the GPU then. No training run has used it yet.

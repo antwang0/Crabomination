@@ -29,6 +29,7 @@
 //! mana AGE seconds before the shot ([`fire_impacts_for_screenshot`]);
 //! `--life-change` swings every seat's life total a
 //! moment before the screenshot, catching the life feedback in flight;
+//! `--recap` shows the recap of a made-up round of the others' turns;
 //! `--game-over` ends the fixture game, client-side, with a win-chance
 //! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
@@ -57,7 +58,7 @@ pub struct HarnessArgs {
     /// Forced window size (logical px); skips `maximize_window`.
     pub window: Option<(u32, u32)>,
     /// `--settings-open`: open the Esc menu once the view is up, so a
-    /// screenshot can show it.
+    /// screenshot can show it; with `--menu`, the menu's Settings.
     pub settings_open: bool,
     /// `--shortcut-help`: open the F1 shortcut overlay once the view is up.
     pub shortcut_help: bool,
@@ -642,9 +643,9 @@ pub fn open_keymap_for_screenshot(
     mut keymap: ResMut<crate::systems::keymap_panel::KeymapPanel>,
     mut done: Local<bool>,
 ) {
-    if args.keymap && !*done {
+    if (args.keymap || args.menu && args.settings_open) && !*done {
         settings.0 = true;
-        keymap.open = true;
+        keymap.open = args.keymap;
         *done = true;
     }
 }
@@ -1438,7 +1439,11 @@ pub fn stage_decision_for_screenshot(
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];
             DecisionWire::ChooseColor { source: cards[0].0, legal }
         }
-        HarnessDecision::Triggers => DecisionWire::OrderTriggers { player, triggers: cards.into_iter().take(3).collect() },
+        HarnessDecision::Triggers => DecisionWire::OrderTriggers {
+            player,
+            triggers: cards.into_iter().take(3).collect(),
+            kinds: vec![1, 2, 3],
+        },
         // Exile two from your graveyard, a land not among the choices.
         HarnessDecision::Choose => {
             let graveyard: Vec<_> = cv.players[player].graveyard.iter().map(|c| (c.id, c.name.clone())).collect();

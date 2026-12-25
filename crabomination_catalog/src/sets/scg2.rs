@@ -317,7 +317,7 @@ pub fn metamorphose() -> CardDefinition {
                 },
             },
             Effect::PutFromHandOntoBattlefield {
-                who: PlayerRef::OwnerOfMoved,
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: R::Artifact
                     .or(R::Creature)
                     .or(R::Enchantment)

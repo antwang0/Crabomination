@@ -811,7 +811,7 @@ pub fn symbol_of_unsummoning() -> CardDefinition {
 /// attackers step if you've been attacked this step. Return one or two target
 /// attacking creatures to their owner's hand.
 pub fn command_of_unsummoning() -> CardDefinition {
-    let attacker = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::IsAttacking) };
+    let attacker = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::IsAttacking).unlike_slots(0..slot) };
     CardDefinition {
         name: "Command of Unsummoning",
         cost: cost(&[generic(2), u()]),

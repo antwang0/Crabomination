@@ -44,7 +44,7 @@ def bodies(names):
     for root, _, files in os.walk(os.path.join(ROOT, "crabomination_catalog", "src")):
         for f in files:
             # A spellbook names cards without being their body.
-            if not f.endswith(".rs") or f == "alchemy_books.rs":
+            if not f.endswith(".rs") or f in ("alchemy_books.rs", "commander_texts.rs"):
                 continue
             s = open(os.path.join(root, f), encoding="utf-8").read()
             for n in names:

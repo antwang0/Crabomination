@@ -40,7 +40,7 @@ fn tap(what: Selector) -> Effect {
 
 /// Tap target `slot` (a creature), as one arm of an "up to N" list.
 fn tap_slot(slot: u8) -> Effect {
-    tap(Selector::TargetFiltered { slot, filter: R::Creature })
+    tap(Selector::TargetFiltered { slot, filter: R::Creature.unlike_slots(0..slot) })
 }
 
 /// "Tap up to `n` target creatures."

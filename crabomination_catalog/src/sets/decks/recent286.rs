@@ -279,7 +279,7 @@ pub fn scavengers_talent() -> CardDefinition {
                 .with_filter(Predicate::SourceClassLevelAtLeast(3)),
                 effect: Effect::MaySacrifice {
                     description: "Sacrifice three other nonland permanents".into(),
-                    filter: R::ControlledByYou.and(R::Land.negate()),
+                    filter: R::ControlledByYou.and(R::Land.negate()).and(R::OtherThanSource),
                     count: Value::Const(3),
                     // "Return a creature card" — chosen on resolution, so one
                     // of the sacrificed creatures may come back (2024-07-26).

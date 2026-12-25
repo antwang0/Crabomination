@@ -260,6 +260,7 @@ pub fn pegasus_stampede() -> CardDefinition {
                 name: "Pegasus".to_string(),
                 power: 1,
                 toughness: 1,
+                card_types: vec![CardType::Creature],
                 colors: vec![Color::White],
                 subtypes: Subtypes {
                     creature_types: vec![CreatureType::Pegasus],

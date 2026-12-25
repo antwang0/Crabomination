@@ -8,11 +8,13 @@
 //! horizon passes, or the game ends) the result banner says whether you
 //! solved it, and what the checks wanted where you didn't, with a way to the
 //! next one. The ones you solved are remembered ([`Solved`]) and ticked off in
-//! the list, which has them by what they are about.
+//! the list, which has them by what they are about and by title ([`titles`]).
 //!
 //! The checks are judged here from the match's own events — what was cast,
 //! at what, which creatures attacked and blocked, which abilities were
 //! activated — and the final board, so a rejected submission never counts.
+
+mod titles;
 
 use std::collections::BTreeSet;
 
@@ -173,15 +175,15 @@ pub fn track_puzzle(
 
 const SOLVED_STORAGE_KEY: &str = "puzzles_solved";
 
-/// The puzzles the player has solved, by [`Blunder::id`]: a line each under
-/// [`SOLVED_STORAGE_KEY`].
+/// The puzzles the player has solved, by [`Blunder::id`]: their places change
+/// as the benchmark grows.
 #[derive(Resource)]
 pub struct Solved(BTreeSet<String>);
 
 impl Default for Solved {
     fn default() -> Self {
-        let kept = crate::storage::load(SOLVED_STORAGE_KEY).unwrap_or_default();
-        Solved(kept.lines().map(str::to_string).collect())
+        let kept = crate::storage::load(SOLVED_STORAGE_KEY).and_then(|kept| serde_json::from_str(&kept).ok());
+        Solved(kept.unwrap_or_default())
     }
 }
 
@@ -191,9 +193,10 @@ impl Solved {
     }
 
     fn add(&mut self, id: &str) {
-        if self.0.insert(id.to_string()) {
-            let lines: Vec<&str> = self.0.iter().map(String::as_str).collect();
-            crate::storage::save(SOLVED_STORAGE_KEY, &lines.join("\n"));
+        if self.0.insert(id.to_string())
+            && let Ok(kept) = serde_json::to_string(&self.0)
+        {
+            crate::storage::save(SOLVED_STORAGE_KEY, &kept);
         }
     }
 
@@ -238,6 +241,11 @@ fn kind(item: &Blunder) -> usize {
 /// written "situation — answer" for the benchmark's report, and a puzzle
 /// that printed the answer would be no puzzle.
 pub fn split_prompt(prompt: &str) -> (&str, Option<&str>) {
+    // Which of the bots' own games it is from says nothing to a player.
+    let prompt = match prompt.strip_prefix("real SOS board ") {
+        Some(rest) => rest.split_once(", ").map_or(rest, |(_, rest)| rest),
+        None => prompt,
+    };
     match prompt.split_once(" — ") {
         Some((q, a)) => (q, Some(a)),
         None => (prompt, None),
@@ -324,7 +332,8 @@ pub fn sync_puzzle_banner(
             let items = puzzles();
             let here = items.iter().position(|item| item.id == p.id);
             let Some(missed) = &p.result else {
-                b.spawn(text(f, format!("Puzzle: {}. Find the right play.", question(p.prompt)), 15.0, theme::ACCENT_GOLD));
+                b.spawn(text(f, format!("{}. Find the right play.", titles::title(p.id)), 15.0, theme::ACCENT_GOLD));
+                b.spawn(text(f, format!("{}.", question(p.prompt)), 13.0, theme::text_body()));
                 return;
             };
             let right = missed.is_empty();
@@ -598,7 +607,10 @@ fn puzzle_row(list: &mut ChildSpawnerCommands, f: &UiFonts, i: usize, item: &Blu
             let number = Node { width: Val::Px(28.0), flex_shrink: 0.0, ..default() };
             b.spawn((text(f, format!("{}", i + 1), 13.0, theme::text_secondary()), number));
             let color = if solved { theme::text_secondary() } else { theme::TEXT_PRIMARY };
-            b.spawn((text(f, question(item.prompt), 14.0, color), Node { flex_shrink: 1.0, ..default() }));
+            b.spawn((Node { flex_shrink: 1.0, ..column(1.0) }, Pickable::IGNORE)).with_children(|c| {
+                c.spawn(text(f, titles::title(item.id), 14.0, color));
+                c.spawn(note(f, question(item.prompt)));
+            });
         });
 }
 
@@ -640,6 +652,9 @@ mod tests {
         assert_eq!(split_prompt("two lands, a land and a three-drop in hand"), ("two lands, a land and a three-drop in hand", None));
         assert_eq!(question("at 4, a 5/5 attacks — Fog it"), "At 4, a 5/5 attacks");
         assert_eq!(question("two 2/2s"), "Two 2/2s");
+        for item in blunder::items() {
+            assert!(!question(item.prompt).contains("real SOS board"), "{}", item.prompt);
+        }
     }
 
     /// Solved ones are kept from one run of the program to the next, and

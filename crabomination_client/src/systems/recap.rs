@@ -5,6 +5,9 @@
 //! nothing left to read but a log with a line for every step. This keeps what
 //! matters to the next decision: the cards they played, who attacked you, and
 //! what it cost you. A card's name shows the card.
+//!
+//! It goes when your turn does. Its key shows it again until your next one, and
+//! the Settings row switches off its coming up unasked.
 
 use std::collections::BTreeMap;
 
@@ -12,7 +15,9 @@ use bevy::prelude::*;
 use crabomination::card::CardId;
 use crabomination::net::{ClientView, GameEventWire};
 
+use crate::config::GameplayConfig;
 use crate::game::CardNames;
+use crate::keybinds::{Action, Keybinds, key_text};
 use crate::net_plugin::{CurrentView, LatestServerEvents};
 use crate::systems::game_ui::player_stats::seat_color;
 use crate::systems::game_ui::{InGameRoot, player_name};
@@ -30,8 +35,11 @@ type Named = (CardId, String);
 #[derive(Default, Clone, Debug, PartialEq)]
 struct Did {
     cast: Vec<CardId>,
+    /// Of those, the ones that were countered.
+    countered: Vec<CardId>,
     lands: Vec<CardId>,
     attacked: Vec<CardId>,
+    discarded: Vec<CardId>,
 }
 
 /// What we had as our own turn went by.
@@ -52,17 +60,21 @@ pub struct Line {
     good: bool,
 }
 
-#[derive(Resource, Default)]
+#[derive(Resource, Default, Clone)]
 pub struct Recap {
     did: BTreeMap<usize, Did>,
     ours: Option<Ours>,
-    /// The lines to show, while this turn of ours lasts.
+    /// It is a turn of ours.
+    our_turn: bool,
+    /// What was told as our last turn began.
     lines: Vec<Line>,
+    open: bool,
 }
 
 impl Recap {
-    /// Take in what has happened, and what `cv` shows after it.
-    fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView) {
+    /// Take in what has happened, and what `cv` shows after it. It opens as our
+    /// turn begins with something to tell, if it `may`.
+    fn follow(&mut self, events: &[GameEventWire], names: &CardNames, cv: &ClientView, may: bool) {
         let me = cv.your_seat;
         for event in events {
             match event {
@@ -71,10 +83,24 @@ impl Recap {
                 {
                     self.lines = self.told(names, cv);
                     self.did.clear();
+                    self.our_turn = true;
+                    self.open = may && !self.lines.is_empty();
                 }
-                GameEventWire::TurnStarted { .. } => self.lines.clear(),
+                GameEventWire::TurnStarted { .. } => {
+                    self.our_turn = false;
+                    self.open = false;
+                }
                 GameEventWire::SpellCast { player, card_id, .. } if *player != me => {
                     self.did.entry(*player).or_default().cast.push(*card_id);
+                }
+                GameEventWire::SpellCountered { card_id, .. } => {
+                    if let Some(did) = self.did.values_mut().find(|did| did.cast.contains(card_id)) {
+                        did.countered.push(*card_id);
+                    }
+                }
+                // Down to seven cards at the end of our own turn is no news.
+                GameEventWire::CardDiscarded { player, card_id } if *player != me || !self.our_turn => {
+                    self.did.entry(*player).or_default().discarded.push(*card_id);
                 }
                 GameEventWire::LandPlayed { player, card_id, played: true } if *player != me => {
                     self.did.entry(*player).or_default().lands.push(*card_id);
@@ -89,7 +115,9 @@ impl Recap {
                 _ => {}
             }
         }
-        if cv.has_turn(me) {
+        // By the view as well: a game that goes on may do so in the middle of one.
+        self.our_turn = cv.has_turn(me);
+        if self.our_turn {
             let mine = cv.battlefield.iter().filter(|p| p.controller == me).map(|p| (p.id, p.name.clone()));
             self.ours = Some(Ours { life: life(cv), permanents: mine.collect() });
         }
@@ -105,8 +133,14 @@ impl Recap {
             ids.iter().filter_map(|id| Some((*id, names.by_id.get(id)?.clone()))).collect()
         };
         let mut lines = Vec::new();
-        for (&seat, did) in &self.did {
-            let said = [("cast", named(&did.cast)), ("attacked you with", named(&did.attacked))];
+        for (&seat, did) in self.did.iter().filter(|(seat, _)| **seat != cv.your_seat) {
+            let (tried, cast): (Vec<CardId>, Vec<CardId>) = did.cast.iter().partition(|id| did.countered.contains(id));
+            let said = [
+                ("cast", named(&cast)),
+                ("tried to cast", named(&tried)),
+                ("attacked you with", named(&did.attacked)),
+                ("discarded", named(&did.discarded)),
+            ];
             for (words, cards) in said.into_iter().filter(|(_, cards)| !cards.is_empty()) {
                 lines.push(Line { seat: Some(seat), words: words.into(), cards, good: false });
             }
@@ -116,6 +150,9 @@ impl Recap {
         let lost: Vec<Named> = ours.permanents.iter().filter(gone).cloned().collect();
         if !lost.is_empty() {
             lines.push(Line { seat: None, words: "You lost".into(), cards: lost, good: false });
+        }
+        if let Some(discarded) = self.did.get(&cv.your_seat).map(|did| named(&did.discarded)).filter(|cards| !cards.is_empty()) {
+            lines.push(Line { seat: None, words: "You discarded".into(), cards: discarded, good: false });
         }
         if life(cv) != ours.life {
             let words = format!("Your life: {} → {}", ours.life, life(cv));
@@ -142,13 +179,14 @@ pub fn follow_the_others(
     events: Res<LatestServerEvents>,
     names: Res<CardNames>,
     view: Res<CurrentView>,
+    gameplay: Res<GameplayConfig>,
     mut recap: ResMut<Recap>,
 ) {
     if events.0.is_empty() && !view.is_changed() {
         return;
     }
     let Some(cv) = view.0.as_ref().filter(|cv| !crate::systems::watching::is_watching(cv)) else { return };
-    recap.bypass_change_detection().follow(&events.0, &names, cv);
+    recap.bypass_change_detection().follow(&events.0, &names, cv, gameplay.turn_recap);
     if events.0.iter().any(|e| matches!(e, GameEventWire::TurnStarted { .. })) {
         recap.set_changed();
     }
@@ -161,25 +199,38 @@ pub struct RecapPanel;
 #[derive(Component)]
 pub struct CloseRecap;
 
-/// Put up the lines of this turn, and take them down with it or when closed.
-/// The guided game tells what happened itself, in the same place.
+/// Its key shows it and closes it, and so does its button.
+pub fn toggle_recap(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    binds: Res<Keybinds>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    view: Res<CurrentView>,
+    close: Query<&Interaction, (Changed<Interaction>, With<CloseRecap>)>,
+    mut recap: ResMut<Recap>,
+) {
+    // A prompt has the letters (a color's are W U B R G).
+    let asked = view.0.as_ref().is_none_or(|cv| cv.pending_decision.as_ref().is_some_and(|pd| pd.acting_player == cv.your_seat));
+    if !asked && !text_input.typing() && binds.just_pressed(&keyboard, Action::Recap) {
+        recap.open = !recap.open;
+    } else if close.iter().any(|i| *i == Interaction::Pressed) {
+        recap.open = false;
+    }
+}
+
+/// Put it up as it opens, and take it down as it closes. The guided game tells what happened itself, in the same place.
 pub fn sync_recap(
     mut commands: Commands,
     fonts: Res<UiFonts>,
     view: Res<CurrentView>,
     lesson: Res<crate::lesson::Lesson>,
-    close: Query<&Interaction, (Changed<Interaction>, With<CloseRecap>)>,
     panel: Query<Entity, With<RecapPanel>>,
-    mut recap: ResMut<Recap>,
+    recap: Res<Recap>,
 ) {
-    if close.iter().any(|i| *i == Interaction::Pressed) {
-        recap.lines.clear();
-    }
     if !recap.is_changed() && !lesson.is_changed() {
         return;
     }
     panel.iter().for_each(|e| commands.entity(e).despawn());
-    let Some(cv) = view.0.as_ref().filter(|_| !recap.lines.is_empty() && !lesson.is_coaching()) else { return };
+    let Some(cv) = view.0.as_ref().filter(|_| recap.open && !lesson.is_coaching()) else { return };
     let node = Node {
         position_type: PositionType::Absolute,
         top: Val::Px(120.0),
@@ -206,8 +257,11 @@ pub fn sync_recap(
                 Button,
                 CloseRecap,
             ))
-            .with_child((Text::new("Close"), fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+            .with_child((key_text(Action::Recap, "Close ({})"), fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
         });
+        if recap.lines.is_empty() {
+            p.spawn((Text::new("Nothing to speak of"), fonts.tf(12.0), TextColor(theme::text_muted()), Pickable::IGNORE));
+        }
         for line in &recap.lines {
             spawn_line(p, &fonts, cv, line);
         }
@@ -290,10 +344,13 @@ mod tests {
         let angel = on(&mut state, 1, catalog::serra_angel());
         let dragon = on(&mut state, 2, catalog::shivan_dragon());
         let forest = on(&mut state, 1, catalog::forest());
+        let opt = on(&mut state, 1, catalog::opt());
+        let shock = on(&mut state, 0, catalog::shock());
         state.active_player_idx = 0;
         let view = |state: &GameState| crabomination::server::view::project(state, 0);
         let mut recap = Recap::default();
-        recap.follow(&[], &known, &view(&state));
+        recap.follow(&[], &known, &view(&state), true);
+        assert!(recap.our_turn, "gone on with in the middle of it");
 
         state.active_player_idx = 1;
         let mut cv = view(&state);
@@ -304,17 +361,21 @@ mod tests {
             GameEventWire::TurnStarted { player: 1, turn: 2 },
             GameEventWire::LandPlayed { player: 1, card_id: forest, played: true },
             GameEventWire::SpellCast { player: 1, card_id: angel, face: Default::default() },
+            GameEventWire::SpellCast { player: 1, card_id: opt, face: Default::default() },
+            GameEventWire::SpellCountered { card_id: opt, player: 1 },
             GameEventWire::AttackerDeclared(angel),
             GameEventWire::AttackerDeclared(dragon),
+            GameEventWire::CardDiscarded { player: 0, card_id: shock },
         ];
         // Out of their hands, so nobody has named them yet.
-        recap.follow(&events, &CardNames::default(), &cv);
-        assert!(recap.lines.is_empty(), "not before our turn");
+        recap.follow(&events, &CardNames::default(), &cv, true);
+        assert!(!recap.open, "not before our turn");
 
         state.active_player_idx = 0;
         state.players[0].life -= 4;
         state.battlefield.retain(|c| c.id != mine);
-        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &known, &view(&state));
+        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 5 }], &known, &view(&state), true);
+        assert!(recap.open);
         let said: Vec<(Option<usize>, &str, Vec<&str>)> = recap
             .lines
             .iter()
@@ -324,18 +385,26 @@ mod tests {
             said,
             [
                 (Some(1), "cast", vec!["Serra Angel"]),
+                (Some(1), "tried to cast", vec!["Opt"]),
                 (Some(1), "attacked you with", vec!["Serra Angel"]),
                 (Some(1), "played", vec!["Forest"]),
                 (None, "You lost", vec!["Grizzly Bears"]),
+                (None, "You discarded", vec!["Shock"]),
                 (None, "Your life: 40 → 36", vec![]),
             ]
         );
 
         // A round of lands is not worth a word.
-        recap.follow(&[GameEventWire::TurnStarted { player: 1, turn: 6 }], &known, &view(&state));
-        assert!(recap.lines.is_empty(), "gone with our turn");
+        let cleanup = GameEventWire::CardDiscarded { player: 0, card_id: shock };
+        recap.follow(&[cleanup, GameEventWire::TurnStarted { player: 1, turn: 6 }], &known, &view(&state), true);
+        assert!(!recap.open && !recap.lines.is_empty(), "gone with our turn, and there to ask for");
         let land = GameEventWire::LandPlayed { player: 1, card_id: forest, played: true };
-        recap.follow(&[land, GameEventWire::TurnStarted { player: 0, turn: 9 }], &known, &view(&state));
-        assert!(recap.lines.is_empty(), "{:?}", recap.lines);
+        recap.follow(&[land, GameEventWire::TurnStarted { player: 0, turn: 9 }], &known, &view(&state), true);
+        assert!(!recap.open && recap.lines.is_empty(), "{:?}", recap.lines);
+
+        // Switched off, it is told and not shown.
+        recap.follow(&events, &known, &cv, false);
+        recap.follow(&[GameEventWire::TurnStarted { player: 0, turn: 13 }], &known, &view(&state), false);
+        assert!(!recap.open && !recap.lines.is_empty());
     }
 }

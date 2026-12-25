@@ -213,6 +213,7 @@ pub fn revenant_patriarch() -> CardDefinition {
                 },
                 then: Box::new(Effect::SkipNextCombatPhase {
                     who: PlayerRef::Target(0),
+                    this_turn: false,
                 }),
                 else_: Box::new(Effect::Noop),
             },

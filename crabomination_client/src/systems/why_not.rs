@@ -1,7 +1,7 @@
 //! "Why can't I play this?", over the text of the hand card under the pointer.
 //!
 //! The engine gives its reason for each card it refuses while we have
-//! priority (`ClientView::why_not`). The rest of the time there is one thing
+//! priority (`ClientView::hand_refusals`). The rest of the time there is one thing
 //! to wait for, which the view tells: our turn, or somebody's move.
 
 use crabomination::card::{CardId, CardType, Keyword};
@@ -36,8 +36,8 @@ fn why_not(cv: &ClientView, id: CardId) -> Option<String> {
             format!("Waiting for {}", name.unwrap_or_else(|| "the others".into()))
         });
     }
-    let (_, why) = cv.why_not.iter().find(|(c, _)| *c == id)?;
-    Some(crate::net_plugin::name_cards(why, cv).trim_end_matches('.').to_string())
+    let (_, why) = cv.hand_refusals.iter().find(|(c, _)| *c == id)?;
+    Some(why.clone())
 }
 
 fn any_time(card: &KnownCard) -> bool {
@@ -71,7 +71,7 @@ mod tests {
             line(&crabomination::server::view::project(state, 0), id).map(|l| l.text)
         };
         assert_eq!(text(&state, forest), None);
-        assert_eq!(text(&state, bears).as_deref(), Some("Not enough mana: it costs {1}{G}."));
+        assert_eq!(text(&state, bears).as_deref(), Some("Needs {1}{G} more."));
         assert_eq!(text(&state, theirs), None);
 
         state.active_player_idx = 1;

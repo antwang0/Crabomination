@@ -115,23 +115,19 @@ pub fn leering_gargoyle() -> CardDefinition {
 pub fn catacomb_dragon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatchesAny {
-                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
-                    filter: R::Not(std::sync::Arc::new(R::Artifact))
-                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Dragon)))),
-                },
-            ),
-            effect: Effect::PumpPT {
-                what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
+        triggered_abilities: vec![crate::effect::shortcut::blocked_by_each(
+            R::Creature
+                .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Dragon)))),
+            Effect::PumpPT {
+                what: Selector::TriggerSource,
                 power: Value::Negate(std::sync::Arc::new(Value::HalvedRoundDown(std::sync::Arc::new(Value::PowerOf(
-                    std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This))),
+                    std::sync::Arc::new(Selector::TriggerSource),
                 ))))),
-                toughness: Value::ZERO,
+                toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        )],
         ..creature(
             "Catacomb Dragon",
             cost(&[generic(4), b(), b()]),
@@ -156,7 +152,11 @@ pub fn discordant_spirit() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
-                effect: Effect::RemoveAllCounters { what: Selector::This },
+                effect: Effect::RemoveCounter {
+                    what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
+                },
             },
         ],
         ..creature(
@@ -439,7 +439,7 @@ pub fn prismatic_boon() -> CardDefinition {
     instant(
         "Prismatic Boon",
         cost(&[x(), w(), u()]),
-        Effect::CapTargetsAtX {
+        Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 20,
                 min_targets: 0,

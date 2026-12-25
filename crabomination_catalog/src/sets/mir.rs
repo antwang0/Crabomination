@@ -835,7 +835,7 @@ pub fn daring_apprentice() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::CounterSpell { what: Selector::Target(0) },
+            effect: Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
             ..Default::default()
         }],
         ..creature(
@@ -964,7 +964,10 @@ pub fn reckless_embermage() -> CardDefinition {
 /// Suq'Ata Firewalker — {1}{U}{U} 0/1 pinger red can't touch.
 pub fn suqata_firewalker() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::HexproofFromColor(Color::Red)],
+        keywords: vec![
+            Keyword::CantBeTargetedBySpellsMatching(std::sync::Arc::new(R::HasColor(Color::Red))),
+            Keyword::CantBeTargetedByAbilitiesFromMatching(std::sync::Arc::new(R::HasColor(Color::Red))),
+        ],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },

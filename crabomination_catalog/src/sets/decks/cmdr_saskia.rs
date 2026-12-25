@@ -197,7 +197,7 @@ pub fn divergent_transformations() -> CardDefinition {
             CardType::Instant,
             Effect::Seq(vec![
                 Effect::Exile { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                Effect::Exile { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                Effect::Exile { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                 reveal(0),
                 reveal(1),
             ]),

@@ -524,6 +524,7 @@ pub fn thassas_emissary() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 3,
             toughness: 3,
+            triggers_on_equipment: true,
             triggered_abilities: vec![draw_on_damage],
             ..Default::default()
         }),
@@ -1401,18 +1402,17 @@ pub fn anax_and_cymede() -> CardDefinition {
 pub fn chronicler_of_heroes() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::SelectorCountAtLeast {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
+            // "Draw a card if you control …": asked as it resolves only.
+            effect: Effect::If {
+                cond: Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(
-                        R::Creature
-                            .and(R::ControlledByYou)
-                            .and(R::WithCounter(CounterType::PlusOnePlusOne)),
+                        R::Creature.and(R::ControlledByYou).and(R::WithCounter(CounterType::PlusOnePlusOne)),
                     ),
                     n: Value::ONE,
-                }),
-            effect: Effect::Draw {
-                who: Selector::You,
-                amount: Value::ONE,
+                },
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..creature(

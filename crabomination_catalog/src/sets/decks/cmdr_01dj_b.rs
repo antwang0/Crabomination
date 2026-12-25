@@ -117,7 +117,7 @@ pub fn the_super_hero_civil_war() -> CardDefinition {
                         attacker: target_filtered(mine()),
                         defender: Selector::TargetFiltered {
                             slot: 1,
-                            filter: R::Creature,
+                            filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                         },
                     }),
                 },

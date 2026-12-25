@@ -200,7 +200,7 @@ pub fn zameck_guildmage() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[g(), u()]),
-                effect: Effect::GrantExtraPlusOneCountersThisTurn {
+                effect: Effect::CreaturesEnterWithExtraCounterThisTurn {
                     who: PlayerRef::You,
                 },
                 ..Default::default()

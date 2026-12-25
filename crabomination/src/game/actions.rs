@@ -5246,6 +5246,30 @@ impl crate::game::GameState {
                     GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
                     _ => None,
                 }),
+                ExtraManaKind::MirrorPerOtherNamesake => {
+                    let name = self.battlefield_find(land_id).map(|l| l.definition.name);
+                    let n = self
+                        .battlefield
+                        .iter()
+                        .filter(|l| {
+                            l.id != land_id && l.controller == p && l.definition.is_land() && Some(l.definition.name) == name
+                        })
+                        .count() as u32;
+                    let color = resolved.iter().find_map(|e| match e {
+                        GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
+                        _ => None,
+                    });
+                    for _ in 0..n {
+                        if let Some(color) = color {
+                            self.players[p].mana_pool.add(color, 1);
+                            events.push(GameEvent::ManaAdded { player: p, color, source: Some(src_id) });
+                        } else {
+                            self.players[p].mana_pool.add_colorless(1);
+                            events.push(GameEvent::ColorlessManaAdded { player: p, source: Some(src_id) });
+                        }
+                    }
+                    continue;
+                }
                 ExtraManaKind::FixedPerCreatureType(c, ct) => {
                     let n = self
                         .battlefield
@@ -9597,6 +9621,9 @@ impl GameState {
             .iter()
             .find(|c| c.id == card_id && c.controller == seat && c.face_down)?;
         let real = c.face_up_def.as_ref()?;
+        if self.face_up_barred_by_attachment(card_id) {
+            return None;
+        }
         // Karlov Watchdog — not on an opponent's turn with one in play.
         if !self.same_team(self.active_player_idx, seat)
             && self.battlefield.iter().any(|w| {
@@ -9658,6 +9685,17 @@ impl GameState {
             c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
         };
         self.battlefield.iter().find(|c| c.attached_to == Some(host) && lends(c)).map(|c| c.id)
+    }
+
+    /// An attached Aura's "it can't be turned face up" (Unable to Scream).
+    pub(crate) fn face_up_barred_by_attachment(&self, card_id: CardId) -> bool {
+        self.battlefield.iter().any(|a| {
+            a.attached_to == Some(card_id)
+                && self
+                    .live_statics(a)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::HostCantTurnFaceUp))
+        })
     }
 
     /// [`turn_face_up_action`] paying `x_value` into an `{X}` in the morph cost
@@ -9795,6 +9833,7 @@ impl GameState {
         }
         let foretell_cost =
             self.foretold_cast_cost(&self.exile[pos]).ok_or(GameError::SorcerySpeedOnly)?;
+        self.cast_condition_met(p, &self.exile[pos])?;
         let is_instant = self.exile[pos].definition.is_instant_speed();
         let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
@@ -11708,6 +11747,12 @@ impl GameState {
         let destroy_x = |e: &Effect| matches!(e, Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. });
         let exactly_x = match &card.definition.effect {
             Effect::TargetsExactlyX { .. } => true,
+            // The one targeting step beside an untargeted rider (Glimpse the
+            // Sun God, Dregs of Sorrow).
+            Effect::Seq(v) => {
+                let mut aimed = v.iter().filter(|e| e.requires_target());
+                matches!((aimed.next(), aimed.next()), (Some(Effect::TargetsExactlyX { .. }), None))
+            }
             Effect::ChooseMode(modes) => mode
                 .and_then(|m| modes.get(m))
                 .is_some_and(|e| destroy_x(e) || matches!(e, Effect::TargetsExactlyX { .. })),
@@ -13900,6 +13945,13 @@ impl GameState {
         if card.cast_from_exile {
             self.players[p].spells_cast_from_exile_this_turn += 1;
         }
+        // CR 603.7e — "when you next cast a creature spell this turn, that
+        // creature enters with …" binds the spell as it is cast: one already on
+        // the stack doesn't take it, a countered one doesn't pass it on.
+        if fdef.is_creature() && !self.players[p].pending_creature_etb_counters.is_empty() {
+            let riders = std::mem::take(&mut self.players[p].pending_creature_etb_counters);
+            card.pending_etb_counters.extend(riders);
+        }
         let is_instant_or_sorcery = fdef.card_types.contains(&CardType::Instant)
             || fdef.card_types.contains(&CardType::Sorcery);
         if is_instant_or_sorcery && card.cast_from_graveyard {
@@ -14553,6 +14605,7 @@ impl GameState {
                     cast_via_mayhem: false,
                     cast_via_madness: false,
                     spell_cast_from_exile: false,
+                    spell_is_copy: false,
                     cast_via_waterbend: false,
                     cast_collected_evidence: false,
                     entwined: false,
@@ -16482,7 +16535,7 @@ impl GameState {
         let lock = if self.spell_name_locked(p, card.definition.name) {
             Some(GameError::SpellNameLocked)
         } else {
-            self.cast_lock_for(p, &card, u32::MAX)
+            self.cast_condition_met(p, &card).err().or_else(|| self.cast_lock_for(p, &card, u32::MAX))
         };
         if let Some(e) = lock {
             self.players[p].command.push(card);
@@ -16689,6 +16742,7 @@ impl GameState {
                 cast_via_mayhem: false,
                 cast_via_madness: false,
                 spell_cast_from_exile: false,
+                spell_is_copy: false,
                 cast_via_waterbend: false,
                 cast_collected_evidence: false,
                     entwined: false,
@@ -18953,6 +19007,7 @@ impl GameState {
             if once_per_turn && self.triggered_once_per_turn_used.contains(&once_key) {
                 continue;
             }
+            let effect = self.settle_as_triggered(effect, listener_controller, cast_card);
             if let Some(filter) = filter {
                 let ctx = crate::game::effects::EffectContext {
                     controller: listener_controller,
@@ -18978,6 +19033,7 @@ impl GameState {
                     cast_via_mayhem: false,
                     cast_via_madness: false,
                     spell_cast_from_exile: false,
+                    spell_is_copy: false,
                     cast_via_waterbend: false,
                     cast_collected_evidence: false,
                     entwined: false,
@@ -21154,8 +21210,10 @@ impl GameState {
         }
         // Off, the two selection loops below fall back to "cheapest
         // activation, then battlefield order" — the historical behaviour,
-        // kept as the ladder control.
-        let smart = self.players[player].smart_tap;
+        // kept as the ladder control. A person's forced payment must not
+        // hang on it: {B}{G}{G} off an Overgrown Tomb, a Swamp and a Forest
+        // failed when the Tomb came down first and was tapped for the {B}.
+        let smart = self.players[player].smart_tap || self.players[player].manual_mana;
         let rarest = self.players[player].converge_rarest;
 
         // Deduct what the pool already covers before deciding what to tap.
@@ -24384,6 +24442,7 @@ impl GameState {
                 cast_via_mayhem: false,
                 cast_via_madness: false,
                 spell_cast_from_exile: false,
+                spell_is_copy: false,
                 cast_via_waterbend: false,
                 cast_collected_evidence: false,
                     entwined: false,
@@ -27050,7 +27109,7 @@ impl GameState {
                 // (Witch's Cauldron), as `Effect::SacrificeAndRemember` does.
                 let snap_pt = self
                     .battlefield_find(card_id)
-                    .map(|c| (c.power(), c.toughness(), c.definition.cost.cmc(), self.lki_clone(c)));
+                    .map(|c| (self.effective_power_on(c), self.effective_toughness_on(c), c.definition.cost.cmc(), self.lki_clone(c)));
                 if let Some((p_val, t_val, mv, snap)) = snap_pt {
                     self.sacrificed_power = Some(p_val);
                     self.sacrificed_toughness = Some(t_val);
@@ -27237,7 +27296,7 @@ impl GameState {
             // sacrificed artifact's mana value").
             let snap_pt = self
                 .battlefield_find(other_cid)
-                .map(|c| (c.power(), c.toughness(), c.definition.cost.cmc(), self.lki_clone(c)));
+                .map(|c| (self.effective_power_on(c), self.effective_toughness_on(c), c.definition.cost.cmc(), self.lki_clone(c)));
             if let Some((p_val, t_val, mv, snap)) = snap_pt {
                 self.sacrificed_power = Some(p_val);
                 self.sacrificed_toughness = Some(t_val);

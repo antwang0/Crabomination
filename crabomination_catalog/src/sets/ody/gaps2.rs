@@ -217,10 +217,11 @@ pub fn druids_call() -> CardDefinition {
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::CreateToken {
-                    who: PlayerRef::You,
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     count: Value::TriggerEventAmount,
                     definition: std::sync::Arc::new(squirrel()),
                 },

@@ -215,7 +215,13 @@ pub fn done_for_the_day() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                 .with_filter(Predicate::Any(kinds())),
             effect: Effect::Seq(vec![
-                Effect::ChooseMode(vec![Effect::GainTickets { who: PlayerRef::You, amount: 1 }, treasures(1)]),
+                Effect::MayDo {
+                    description: "Get a ticket counter or create a Treasure?".into(),
+                    body: Box::new(Effect::ChooseMode(vec![
+                        Effect::GainTickets { who: PlayerRef::You, amount: 1 },
+                        treasures(1),
+                    ])),
+                },
                 Effect::If {
                     cond: Predicate::All(kinds()),
                     then: Box::new(Effect::PutSticker(Default::default())),

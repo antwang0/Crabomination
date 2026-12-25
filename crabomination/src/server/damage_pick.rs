@@ -19,6 +19,23 @@ fn deals_damage(e: &Effect) -> bool {
     }
 }
 
+/// What deals a pending trigger's damage: its source, or for "it deals that
+/// much damage" the creature the trigger is about (Blazing Sunsteel's ability
+/// is the Equipment's own, and its bearer deals the damage).
+fn dealer(pending: &crate::game::types::PendingTriggerPush) -> crate::card::CardId {
+    use crate::effect::Selector;
+    fn subject_deals(e: &Effect) -> bool {
+        match e {
+            Effect::DealDamageFrom { source: Selector::TriggerSource, .. } => true,
+            Effect::Seq(v) => v.iter().any(subject_deals),
+            Effect::If { then, else_, .. } => subject_deals(then) || subject_deals(else_),
+            _ => false,
+        }
+    }
+    let subject = pending.subject.as_ref().and_then(|e| e.as_card_id());
+    subject.filter(|_| subject_deals(&pending.effect)).unwrap_or(pending.source)
+}
+
 /// Damage to `id` does nothing lasting: it's indestructible, the damage
 /// is prevented (and perhaps thrown back), or it becomes counters or tokens
 /// for `id`'s controller — Toralf's tripled excess aimed at Sekki, Seasons'
@@ -93,7 +110,7 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
     }
     let amount = target_damage(&pending.effect, pending.x_value, pending.event_amount).and_then(|n| u32::try_from(n).ok());
     let deathtouch = state
-        .computed_permanent(pending.source)
+        .computed_permanent(dealer(pending))
         .is_some_and(|c| c.keywords().contains(&crate::card::Keyword::Deathtouch));
     let drop = |t: &Target| match t {
         Target::Permanent(id) => {
@@ -127,14 +144,16 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
     if !deals_damage(&pending.effect) {
         return None;
     }
-    // The trigger's own source counts whatever printed it: Blazing Sunsteel
-    // grants its "dealt damage" trigger, so an indestructible Fifth Doctor
-    // aimed its equipment's damage at itself forever (release pod 31923, 4
-    // seats, game 103: the opponent behind Leyline of Sanctity).
+    // What deals the damage counts whatever printed the trigger: Blazing
+    // Sunsteel's "dealt damage" trigger is about its bearer, so an
+    // indestructible Fifth Doctor aimed its equipment's damage at itself
+    // forever (release pod 31923, 4 seats, game 103: the opponent behind
+    // Leyline of Sanctity).
+    let dealer = dealer(pending);
     let feeds = |id: crate::card::CardId| {
         state.battlefield_find(id).is_some_and(|c| {
             c.controller == seat
-                && (id == pending.source
+                && (id == dealer
                     || c.definition
                         .triggered_abilities
                         .iter()
@@ -149,7 +168,12 @@ pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -
 fn target_damage(e: &Effect, x: u32, event_amount: u32) -> Option<i32> {
     use crate::effect::{Selector, Value};
     match e {
-        Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount } => match amount {
+        Effect::DealDamage { to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, amount }
+        | Effect::DealDamageFrom {
+            source: Selector::TriggerSource,
+            to: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. },
+            amount,
+        } => match amount {
             Value::Const(n) => Some(*n),
             Value::XFromCost => Some(x as i32),
             Value::TriggerEventAmount => i32::try_from(event_amount).ok(),
@@ -173,10 +197,11 @@ pub(super) fn lethal_face(state: &GameState, seat: usize, legal: &[Target]) -> O
     let amount = target_damage(&pending.effect, pending.x_value, pending.event_amount)?;
     // A source that left (the Loner died to the damage it answers) has no
     // board identity to scale by; its controller's flat multipliers stand in.
+    let dealer = dealer(pending);
     let to_face = |p: usize| match u32::try_from(amount) {
         Ok(n) if state.commander_game() => {
-            if state.battlefield_find(pending.source).is_some() {
-                let scaled = state.scale_damage_to(Some(pending.source), crate::game::effects::EntityRef::Player(p), n);
+            if state.battlefield_find(dealer).is_some() {
+                let scaled = state.scale_damage_to(Some(dealer), crate::game::effects::EntityRef::Player(p), n);
                 i32::try_from(scaled).unwrap_or(i32::MAX)
             } else {
                 amount.saturating_mul(super::x_self_harm::damage_factor(state, pending.controller))

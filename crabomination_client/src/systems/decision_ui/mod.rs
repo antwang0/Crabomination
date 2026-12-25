@@ -307,7 +307,7 @@ pub fn spawn_decision_ui(
     ui_fonts: Res<UiFonts>,
     pending_mana_cast: Res<PendingManaCast>,
     outbox: Option<Res<NetOutbox>>,
-    auto_answers: Res<AutoOptionalAnswers>,
+    (auto_answers, trigger_orders): (Res<AutoOptionalAnswers>, Res<TriggerOrders>),
     mut log: ResMut<GameLog>,
 ) {
     let Some(cv) = &view.0 else {
@@ -398,7 +398,7 @@ pub fn spawn_decision_ui(
             state.spawned_for = Some(key);
             let names = cards.iter().cloned().collect();
             let (prompt, piles) = scry_piles(&state.scry, &names, *mode);
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::Scry, &piles);
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::Scry, &piles, false);
         }
         // Every card pick, one picker (`card_pick`): in the 3-D hand when
         // the cards are the viewer's own hand, a grid otherwise.
@@ -483,17 +483,38 @@ pub fn spawn_decision_ui(
             spawn_name_card_modal(&mut commands, &ui_fonts, &key, source_name, suggestions, restriction.as_deref());
             state.spawned_for = Some(key);
         }
-        DecisionWire::OrderTriggers { triggers, .. } => {
-            if state.trigger_order.is_empty() {
-                state.trigger_order = triggers.iter().map(|(id, _)| *id).collect();
-            }
-            state.spawned_for = Some(key);
+        DecisionWire::OrderTriggers { triggers, kinds, .. } => {
             let name_of = |id: CardId| {
                 triggers.iter().find(|(t, _)| *t == id).map_or_else(|| "Triggered ability".to_string(), |(_, n)| n.clone())
             };
+            state.spawned_for = Some(key);
+            let last = trigger_orders.recall(triggers, kinds);
+            if let (Some((order, true)), Some(outbox)) = (&last, &outbox) {
+                state.trigger_order.clear();
+                // As they resolve: the last put on the stack is the first.
+                let names: Vec<String> = order.iter().rev().map(|id| name_of(*id)).collect();
+                outbox.submit_auto(GameAction::SubmitDecision(DecisionAnswer::TriggerOrder(order.clone())));
+                log.push_event(format!("Your triggers, in your order: {} (set via Always)", names.join(", ")), theme::text_secondary());
+                return;
+            }
+            // Empty, or left from another set.
+            let sorted = |ids: &mut dyn Iterator<Item = CardId>| {
+                let mut ids: Vec<CardId> = ids.collect();
+                ids.sort_unstable();
+                ids
+            };
+            if sorted(&mut state.trigger_order.iter().copied()) != sorted(&mut triggers.iter().map(|(id, _)| *id)) {
+                let as_asked = || triggers.iter().map(|(id, _)| *id).collect();
+                state.trigger_order = last.as_ref().map_or_else(as_asked, |(order, _)| order.clone());
+            }
             let pile = resolution_pile(&state.trigger_order, name_of);
-            let prompt = "Your triggers: drag them into order, the right one resolves first";
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, prompt, OrderList::Triggers, &[pile]);
+            let prompt = if last.is_some_and(|(order, _)| order == state.trigger_order) {
+                "Your triggers, in the order you gave them last time. Drag them into another, the right one resolves first"
+            } else {
+                "Your triggers: drag them into order, the right one resolves first"
+            };
+            let may_keep = kinds.len() == triggers.len();
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, prompt, OrderList::Triggers, &[pile], may_keep);
         }
         DecisionWire::CombatDamageOrder { attacker, blockers } => {
             if state.damage_order.is_empty() {
@@ -518,7 +539,7 @@ pub fn spawn_decision_ui(
                 "{attacker_name}: drag the {} into order, the left one is dealt damage first",
                 damage_recipient_noun(cv, *attacker),
             );
-            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::DamageOrder, &[pile]);
+            spawn_order_modal(&mut commands, &asset_server, &ui_fonts, &prompt, OrderList::DamageOrder, &[pile], false);
         }
         DecisionWire::AssignCombatDamage { attacker, attacker_power, blockers } => {
             let trample = attacker_tramples(cv, *attacker);
@@ -1160,9 +1181,10 @@ pub fn handle_confirm(
     mut log: ResMut<GameLog>,
     mut state: ResMut<DecisionUiState>,
     mut pending_cast: ResMut<PendingManaCast>,
-    confirm: Query<&Interaction, (Changed<Interaction>, With<DecisionConfirmButton>)>,
+    mut trigger_orders: ResMut<TriggerOrders>,
+    confirm: Query<(&Interaction, Has<AlwaysThisOrder>), (Changed<Interaction>, With<DecisionConfirmButton>)>,
 ) {
-    for interaction in &confirm {
+    for (interaction, always) in &confirm {
         if *interaction != Interaction::Pressed {
             continue;
         }
@@ -1222,7 +1244,8 @@ pub fn handle_confirm(
                 let Some(answer) = pick_answer(wire, &state.picked) else { continue };
                 answer
             }
-            DecisionWire::OrderTriggers { .. } => {
+            DecisionWire::OrderTriggers { triggers, kinds, .. } => {
+                trigger_orders.keep(triggers, kinds, &state.trigger_order, always);
                 DecisionAnswer::TriggerOrder(state.trigger_order.clone())
             }
             DecisionWire::CombatDamageOrder { .. } => {

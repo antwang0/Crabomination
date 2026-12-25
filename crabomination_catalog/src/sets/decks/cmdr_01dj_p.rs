@@ -102,10 +102,10 @@ pub fn mind_transfer_protocol() -> CardDefinition {
 /// creatures. Up to two target players each draw a card.
 pub fn donatellos_science_lesson() -> CardDefinition {
     let tap = |slot: u8| Effect::Tap {
-        what: Selector::TargetFiltered { slot, filter: R::Creature },
+        what: Selector::TargetFiltered { slot, filter: R::Creature.unlike_slots(0..slot) },
     };
     let draw = |slot: u8| Effect::Draw {
-        who: Selector::TargetFiltered { slot, filter: R::Player },
+        who: Selector::TargetFiltered { slot, filter: R::Player.unlike_slots(2..slot) },
         amount: Value::ONE,
     };
     spell(

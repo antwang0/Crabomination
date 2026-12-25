@@ -766,12 +766,13 @@ pub fn contaminated_bond() -> CardDefinition {
     let drain = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::LoseLife {
-            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
+            who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
             amount: Value::Const(3),
         },
     };
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![drain(EventKind::Attacks), drain(EventKind::Blocks)],
             ..Default::default()
         }),
@@ -866,8 +867,9 @@ pub fn mindstorm_crown() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::If {
-                cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::You), Value::ZERO),
+            // The hand as the turn began: read as this triggers, before anything can change it.
+            effect: Effect::WithX { x: Value::AsTriggered(std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You))), body: Box::new(Effect::If {
+                cond: Predicate::ValueAtMost(Value::XFromCost, Value::ZERO),
                 then: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,
@@ -876,7 +878,7 @@ pub fn mindstorm_crown() -> CardDefinition {
                     to: Selector::You,
                     amount: Value::ONE,
                 }),
-            },
+            }) },
         }],
         ..artifact("Mindstorm Crown", cost(&[generic(3)]))
     }

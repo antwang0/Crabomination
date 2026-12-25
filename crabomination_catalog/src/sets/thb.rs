@@ -5754,13 +5754,17 @@ pub fn the_akroan_war() -> CardDefinition {
             ),
             (
                 2,
-                Effect::GrantKeyword {
-                    what: Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent),
-                    ),
-                    keyword: Keyword::MustAttack,
-                    duration: Duration::UntilNextTurn,
+                Effect::StaticsUntilYourNextTurn {
+                    statics: vec![crate::card::StaticAbility {
+                        description: "Creatures your opponents control attack each combat if able.",
+                        effect: crate::effect::StaticEffect::GrantKeyword {
+                            applies_to: Selector::EachPermanent(
+                                SelectionRequirement::Creature
+                                    .and(SelectionRequirement::ControlledByOpponent),
+                            ),
+                            keyword: Keyword::MustAttack,
+                        },
+                    }],
                 },
             ),
             (

@@ -212,6 +212,7 @@ mod cast_locks;
 mod spell_target_gate;
 mod own_creature_target;
 // CR 601.2c — a required target nothing could fill makes the cast illegal.
+mod refusals;
 mod required_target;
 mod unattach;
 mod empty_draw;
@@ -495,6 +496,22 @@ fn serialize_decider<S: serde::Serializer>(
 ) -> Result<S::Ok, S::Error> {
     use serde::Serialize;
     decider.kind().serialize(ser)
+}
+
+/// A list that was an `Option` in games saved by an earlier build
+/// (`copier_repeat`, until 2026-10-18).
+fn one_or_many<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<T>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Held<T> {
+        Many(Vec<T>),
+        One(T),
+    }
+    Ok(match <Option<Held<T>> as serde::Deserialize>::deserialize(de)? {
+        None => Vec::new(),
+        Some(Held::Many(v)) => v,
+        Some(Held::One(x)) => vec![x],
+    })
 }
 
 fn deserialize_decider<'de, D: serde::Deserializer<'de>>(
@@ -1366,10 +1383,6 @@ impl Clone for LayerFreeze {
 #[derive(Debug, Clone, Default)]
 pub struct HandAffordances {
     pub castable: Vec<CardId>,
-    /// Each hand card not in `castable`, with the engine's refusal
-    /// (`server::why_not` puts it in words). It may have another way to be
-    /// played, in one of the lists below.
-    pub refused: Vec<(CardId, GameError)>,
     /// Each `castable` card with the permanents paying for it would tap or
     /// sacrifice (the auto-tapper's choice), for the client's hover preview.
     pub auto_tap_sources: Vec<(CardId, Vec<CardId>)>,
@@ -1973,7 +1986,7 @@ pub struct ColdState {
     /// `(turn, copier, original spell, copies)` per pair a trigger source
     /// copied with new targets, for the CR 733.2a guard in `copy_loop.rs`.
     /// Turn-stamped; written only by such a copy.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "one_or_many")]
     pub copier_repeat: Vec<(u32, CardId, CardId, u32)>,
     /// `(turn, seat mask)`: who put a counter on a creature this turn (CR
     /// 122.6) — read by `Predicate::CounterPutOnCreatureThisTurn` (Lasting
@@ -12026,8 +12039,23 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == p && c.definition.is_land())
-            .filter(|c| self.permanent_has_land_type(c, land_type) || self.granted_by(&granters, c))
+            .filter(|c| {
+                self.permanent_has_land_type(c, land_type)
+                    || self.granted_by(&granters, c)
+                    || self.land_type_from_resolved(c, land_type)
+            })
             .count() as i32
+    }
+
+    /// A resolved effect that adds `land_type` to this one permanent (Eluge's
+    /// flooded lands, "it's an Island in addition to its other types").
+    fn land_type_from_resolved(&self, card: &CardInstance, land_type: crate::card::LandType) -> bool {
+        use crate::game::layers::{AffectedPermanents, Modification};
+        self.continuous_effects.has_family(mod_families::LAND_TYPE)
+            && self.continuous_effects.iter().any(|e| {
+                matches!(e.modification, Modification::AddLandType(t) if t == land_type)
+                    && matches!(&e.affected, AffectedPermanents::Specific(ids) if ids.contains(&card.id))
+            })
     }
 
     /// Whether a battlefield static's `EachPermanent` filter adds `land_type`
@@ -12036,7 +12064,7 @@ impl GameState {
     /// lands") reads the printed line inside the walk instead of re-entering
     /// it — unguarded, that was a stack overflow in pods (seed 29565).
     pub(crate) fn land_type_granted_to(&self, card: &CardInstance, land_type: crate::card::LandType) -> bool {
-        self.granted_by(&self.land_type_granters(land_type), card)
+        self.granted_by(&self.land_type_granters(land_type), card) || self.land_type_from_resolved(card, land_type)
     }
 
     /// [`Self::land_type_granted_to`] over granters the caller already holds
@@ -28082,16 +28110,13 @@ impl GameState {
     /// (`StaticEffect::DoubleControllerAttackTriggers` — Windcrag Siege's Mardu
     /// mode). Each adds one extra fire to a permanent's attack-caused trigger.
     pub(crate) fn attack_trigger_extra_fires(&self, controller: usize) -> usize {
+        use crate::effect::StaticEffect::DoubleControllerAttackTriggers as Doubles;
+        // Wulfgar's is gated to your turn ("a creature you control attacking").
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| self.live_statics(c))
-            .filter(|sa| {
-                matches!(
-                    sa.effect,
-                    crate::effect::StaticEffect::DoubleControllerAttackTriggers
-                )
-            })
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
+            .filter(|(c, sa)| self.active_static_where(&sa.effect, c, |e| matches!(e, Doubles)).is_some())
             .count()
     }
 
@@ -28650,7 +28675,7 @@ impl GameState {
                 self.push_pending_trigger(pending, drawn);
                 continue;
             }
-            let chooser = self.trigger_target_chooser(&pending.effect, pending.controller);
+            let chooser = self.trigger_target_chooser(&pending.effect, pending.controller, pending.subject);
             let wants_ui = !force_auto && self.seat_prompts(chooser);
             if needs && wants_ui {
                 let legal = self.enumerate_legal_targets_xc(
@@ -29669,11 +29694,10 @@ impl GameState {
         } else {
             1
         };
-        // The Chain Veil banks extra activations for the turn; each one spent
-        // buys back a single use past the CR 606.3 cap.
-        // Spent only once the activation commits: a later failed check keeps it.
+        // The Chain Veil's extra uses are this planeswalker's own, on top of
+        // the CR 606.3 cap.
         let chain_veil_spent = self.battlefield[pos].loyalty_uses_this_turn >= allowed;
-        if chain_veil_spent && self.players[p].extra_loyalty_activations == 0 {
+        if self.battlefield[pos].loyalty_uses_this_turn >= allowed + self.battlefield[pos].loyalty_extra_this_turn {
             return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
@@ -29939,7 +29963,8 @@ impl GameState {
             pos
         };
         if chain_veil_spent {
-            self.players[p].extra_loyalty_activations -= 1;
+            let left = &mut self.players[p].extra_loyalty_activations;
+            *left = left.saturating_sub(1);
         }
         self.battlefield[pos]
             .counters
@@ -32945,6 +32970,7 @@ impl GameState {
             ctx.cast_via_waterbend = card.cast_via_waterbend;
             ctx.cast_from_graveyard = card.cast_from_graveyard;
             ctx.spell_cast_from_exile = card.cast_from_exile;
+            ctx.spell_is_copy = card.is_token && !card.cast_from_exile && !card.cast_from_graveyard;
             ctx.cast_collected_evidence = card.cast_collected_evidence;
             ctx.entwined = card.entwined;
             ctx.cast_condition_held = card.cast_condition_held;
@@ -36293,6 +36319,7 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::SpellsTargetingThisCostMore { .. }
             | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
+            | StaticEffect::HostCantTurnFaceUp
             | StaticEffect::GrantsAllNonlegendaryCreatureNames
             | StaticEffect::StartingHandSizeReduced(_)
             | StaticEffect::StartingDeckCantHaveBasicLands

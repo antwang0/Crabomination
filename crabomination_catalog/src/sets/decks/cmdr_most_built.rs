@@ -544,10 +544,11 @@ pub fn super_state() -> CardDefinition {
         equipped_bonus: Some(crate::card::EquipBonus {
             set_base_pt: Some((9, 9)),
             keywords: vec![Keyword::Flying, Keyword::FirstStrike, Keyword::Trample, Keyword::Haste],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::DealDamageFrom {
-                    source: Selector::This,
+                    source: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                     to: Selector::Player(PlayerRef::EachOpponentExceptTriggerer),
                     amount: Value::TriggerEventAmount,
                 },
@@ -1535,14 +1536,18 @@ pub fn cityscape_leveler() -> CardDefinition {
         max_targets: 1,
         min_targets: 0,
         filter: R::Nonland,
-        effect: Box::new(Effect::DestroyThenVictimControllersMakeToken {
-            what: Selector::Target(0),
-            definition: Arc::new(crate::card::TokenDefinition {
-                tapped: true,
-                ..crabomination_base::tokens::powerstone_token()
-            }),
-            no_regen: false,
-        }),
+        // The Powerstone comes whether or not it was destroyed.
+        effect: Box::new(Effect::Seq(vec![
+            Effect::Destroy { what: Selector::Target(0) },
+            Effect::CreateToken {
+                who: PlayerRef::ControllerOf(Arc::new(Selector::Target(0))),
+                count: Value::ONE,
+                definition: Arc::new(crate::card::TokenDefinition {
+                    tapped: true,
+                    ..crabomination_base::tokens::powerstone_token()
+                }),
+            },
+        ])),
     };
     CardDefinition {
         name: "Cityscape Leveler",

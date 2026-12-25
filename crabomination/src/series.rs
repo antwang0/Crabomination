@@ -189,13 +189,19 @@ impl Series {
 }
 
 /// A [`Series`] as it is written down.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedSeries {
     seats: String,
     constructed: bool,
     began_with: [String; 2],
     decks: [String; 2],
     standing: Standing,
+}
+
+impl SavedSeries {
+    pub fn standing(&self) -> Standing {
+        self.standing
+    }
 }
 
 /// Put a player's own sideboard outside the game, for their companion and what

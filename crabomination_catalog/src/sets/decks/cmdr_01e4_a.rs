@@ -2001,10 +2001,10 @@ pub fn wandering_wolf() -> CardDefinition {
 /// Cycling {2}{U}.
 pub fn esper_sojourners() -> CardDefinition {
     let tap_or_untap = || {
-        Effect::ChooseMode(vec![
-            Effect::Tap { what: target_filtered(R::Permanent) },
-            Effect::Untap { what: target_filtered(R::Permanent), up_to: None },
-        ])
+        Effect::MayDo {
+            description: "Tap or untap target permanent?".into(),
+            body: Box::new(Effect::TapOrUntap { what: target_filtered(R::Permanent) }),
+        }
     };
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -2057,16 +2057,17 @@ pub fn bestial_fury() -> CardDefinition {
             "Bestial Fury",
             cost(&[generic(2), r()]),
             Some(EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
                     effect: Effect::Seq(vec![
                         Effect::PumpPT {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             power: Value::Const(4),
                             toughness: Value::Const(0),
                             duration: Duration::EndOfTurn,
                         },
-                        Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Trample, duration: Duration::EndOfTurn },
+                        Effect::GrantKeyword { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
                     ]),
                 }],
                 ..Default::default()
@@ -6229,7 +6230,7 @@ pub fn expose_evil() -> CardDefinition {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
                     Effect::Tap { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
+                    Effect::Tap { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
                 ])),
             },
             crate::effect::shortcut::investigate(1),
@@ -8995,9 +8996,12 @@ pub fn thriving_ibex() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::AddEnergy(Value::Const(2))),
-            on_attack(Effect::PayEnergyValue {
-                amount: Value::Const(2),
-                then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+            on_attack(Effect::MayDo {
+                description: "Pay {E}{E} for a +1/+1 counter?".into(),
+                body: Box::new(Effect::PayEnergy {
+                    amount: 2,
+                    then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                }),
             }),
         ],
         ..creature("Thriving Ibex", cost(&[generic(3), w()]), vec![CreatureType::Goat], 2, 4)

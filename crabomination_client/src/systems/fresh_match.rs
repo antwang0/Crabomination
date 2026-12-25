@@ -64,6 +64,7 @@ pub fn forget_match(world: &mut World) {
         fresh::<systems::decision_ui::DecisionUiState>,
         // Standing "Always Yes/No" answers: card ids don't carry over.
         fresh::<systems::decision_ui::AutoOptionalAnswers>,
+        fresh::<systems::decision_ui::TriggerOrders>,
         fresh::<systems::hint_button::SuggestedMove>,
         fresh::<systems::takeback::RewindHold>,
         fresh::<systems::takeback::RewindSnap>,

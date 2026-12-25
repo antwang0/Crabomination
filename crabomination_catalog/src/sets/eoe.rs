@@ -2187,19 +2187,19 @@ pub fn specimen_freighter() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
             }),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::Mill {
-                    who: Selector::Player(PlayerRef::DefendingPlayer),
-                    amount: Value::Const(4),
-                },
-            },
         ],
         activated_abilities: vec![station()],
         station: vec![StationBand {
             min: 9,
             keywords: vec![Keyword::Flying],
             pt: Some((4, 7)),
+            triggers: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
+                effect: Effect::Mill {
+                    who: Selector::Player(PlayerRef::DefendingPlayer),
+                    amount: Value::Const(4),
+                },
+            }],
             ..Default::default()
         }],
         ..Default::default()
@@ -7041,15 +7041,17 @@ pub fn pain_for_all() -> CardDefinition {
         })],
         // "Whenever enchanted creature is dealt damage, it deals that much
         // damage to each opponent" — shipped missing (the `cnt` audit column,
-        // 2026-09-10). Granted to the host like an Equipment's trigger, so the
-        // damage comes from the creature (Tephraderm's shape).
+        // 2026-09-10). The Aura's own trigger ("you" is its controller); the damage is
+        // the creature's.
         equipped_bonus: Some(crate::card::EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![crate::card::TriggeredAbility {
                 event: crate::card::EventSpec::new(
                     crate::card::EventKind::DealtDamage,
                     crate::card::EventScope::SelfSource,
                 ),
-                effect: Effect::DealDamage {
+                effect: Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::TriggerEventAmount,
                 },
@@ -8097,18 +8099,11 @@ pub fn zero_point_ballad() -> CardDefinition {
         cost: cost(&[x(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::If {
-                    cond: Predicate::ValueAtMost(
-                        Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
-                        Value::XFromCost,
-                    ),
-                    then: Box::new(Effect::Destroy {
-                        what: Selector::TriggerSource,
-                    }),
-                    else_: Box::new(Effect::Noop),
-                }),
+            // One set, fixed before any of them goes.
+            Effect::Destroy {
+                what: Selector::EachPermanent(
+                    SelectionRequirement::Creature.and(SelectionRequirement::ToughnessAtMostXFromCost),
+                ),
             },
             Effect::LoseLife {
                 who: Selector::You,

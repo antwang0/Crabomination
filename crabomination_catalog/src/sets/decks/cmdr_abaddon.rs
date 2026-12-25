@@ -194,7 +194,7 @@ pub fn belakor_the_dark_master() -> CardDefinition {
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: demon() }),
                 effect: Effect::DealDamageEqualToPower {
                     source: Selector::TriggerSource,
-                    target: target_filtered(R::Any),
+                    target: target_filtered(R::any_target()),
                 },
             },
         ],

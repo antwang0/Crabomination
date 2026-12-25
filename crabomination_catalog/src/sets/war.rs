@@ -3799,7 +3799,7 @@ pub fn role_reversal() -> CardDefinition {
             },
             b: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Permanent.and(R::SharesCardTypeWithTargetSlot(0)),
+                filter: R::Permanent.and(R::SharesCardTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
             },
         },
         ..Default::default()
@@ -4963,7 +4963,7 @@ pub fn parhelion_ii() -> CardDefinition {
             Keyword::Vigilance,
             Keyword::Crew(4),
         ],
-        triggered_abilities: vec![on_attack(Effect::CreateTokenAttacking {
+        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(2),
             definition: std::sync::Arc::new(TokenDefinition {
@@ -4976,9 +4976,7 @@ pub fn parhelion_ii() -> CardDefinition {
                 subtypes: creatures(vec![CreatureType::Angel]),
                 ..Default::default()
             }),
-            cleanup: crate::effect::AttackingTokenCleanup::None,
-            defender: None,
-        })],
+        }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::None }]))],
         ..Default::default()
     }
 }

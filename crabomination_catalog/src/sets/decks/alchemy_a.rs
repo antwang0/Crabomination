@@ -1420,8 +1420,13 @@ pub fn hamza_might_of_the_yathan() -> CardDefinition {
                 subject(R::Creature),
             ),
             landfall(seq(vec![
+                Effect::ClearLastMoved,
                 seek_to(R::Creature, n(1), into_library(crate::effect::LibraryPosition::Top)),
-                Effect::Manifest { who: PlayerRef::You, amount: n(1) },
+                Effect::If {
+                    cond: crate::effect::Predicate::SelectorExists(Selector::LastMoved),
+                    then: Box::new(Effect::Manifest { who: PlayerRef::You, amount: n(1) }),
+                    else_: Box::new(Effect::Noop),
+                },
             ])),
         ],
         ..legend(creature(

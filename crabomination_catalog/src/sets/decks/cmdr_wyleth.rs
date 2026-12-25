@@ -87,9 +87,14 @@ pub fn blazing_sunsteel() -> CardDefinition {
             cost(&[generic(1), r()]),
             cost(&[generic(4)]),
             EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
-                    effect: Effect::DealDamage { to: any_target(), amount: Value::TriggerEventAmount },
+                    effect: Effect::DealDamageFrom {
+                        source: Selector::TriggerSource,
+                        to: any_target(),
+                        amount: Value::TriggerEventAmount,
+                    },
                 }],
                 ..Default::default()
             },

@@ -1641,10 +1641,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         toughness: Value::ONE,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::CreateToken {
-                        who: PlayerRef::Target(0),
-                        count: Value::ONE,
-                        definition: std::sync::Arc::new(hippo),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::CreateToken {
+                            who: PlayerRef::Target(0),
+                            count: Value::ONE,
+                            definition: std::sync::Arc::new(hippo),
+                        }),
                     },
                 ]),
                 ..Default::default()
@@ -1677,10 +1680,13 @@ pub fn questing_phelddagrif() -> CardDefinition {
                         keyword: Keyword::Flying,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::MayDoBy {
-                        who: PlayerRef::Target(0),
-                        description: "Draw a card?".into(),
-                        body: Box::new(draw(1)),
+                    Effect::TargetPlayerThen {
+                        filter: R::OpponentPlayer,
+                        then: Box::new(Effect::MayDoBy {
+                            who: PlayerRef::Target(0),
+                            description: "Draw a card?".into(),
+                            body: Box::new(draw(1)),
+                        }),
                     },
                 ]),
                 ..Default::default()
@@ -1725,9 +1731,8 @@ pub fn keldon_twilight() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                .with_filter(Predicate::Not(Box::new(Predicate::AttackedWithCountAtLeast {
+                .with_filter(Predicate::Not(Box::new(Predicate::PlayerAttackedThisTurn {
                     who: PlayerRef::ActivePlayer,
-                    at_least: 1,
                 }))),
             effect: Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::ActivePlayer),

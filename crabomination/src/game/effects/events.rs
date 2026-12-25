@@ -865,6 +865,16 @@ fn event_matches_spec_rest(
     spec: &EventSpec,
     source: &CardInstance,
 ) -> bool {
+    // CR 108.2 / 111.1 — "a card is put into a graveyard" is no token; the
+    // token's own "when this is put into a graveyard" is about itself.
+    if let GameEvent::CardPutIntoGraveyard { card_id, .. } = event
+        && !spec.tokens_too
+        && spec.scope != EventScope::SelfSource
+        && matches!(spec.kind, EventKind::PutIntoGraveyard | EventKind::LandPutIntoGraveyard)
+        && state.find_card_anywhere(*card_id).is_none_or(|c| c.is_token)
+    {
+        return false;
+    }
     // "Whenever a [filter] deals damage …" — the damage events bind the
     // damaged object to `TriggerSource`, so the dealer is gated here.
     if let Some(dealer) = &spec.dealer_filter {

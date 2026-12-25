@@ -209,6 +209,9 @@ pub struct GameplayConfig {
     /// Cards look like their full art printing, if they have one
     /// (`crabomination_art::show_full_art`). Default: true.
     pub full_art: bool,
+    /// Say what the others did when your turn starts (`systems::recap`).
+    /// Default: true.
+    pub turn_recap: bool,
     /// Whole cards on the table, not their art under a large name
     /// (`card::table_face`). Default: false.
     pub whole_cards: bool,
@@ -244,6 +247,7 @@ impl Default for GameplayConfig {
             sound_volume: 0.6,
             win_meter: true,
             full_art: true,
+            turn_recap: true,
             whole_cards: false,
             seen_intro: false,
             lesson_declined: false,

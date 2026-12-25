@@ -259,6 +259,23 @@ pub fn spring_loaded_sawblades() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Crew(1)],
+        activated_abilities: vec![crate::card::ActivatedAbility {
+            tap_n_filter: Some((
+                SelectionRequirement::Artifact
+                    .and(SelectionRequirement::ControlledByYou)
+                    .and(SelectionRequirement::OtherThanSource),
+                2,
+            )),
+            effect: Effect::BecomeCreature {
+                what: Selector::This,
+                power: Value::Const(5),
+                toughness: Value::Const(5),
+                creature_types: vec![],
+                keywords: vec![],
+                duration: Duration::EndOfTurn,
+            },
+            ..Default::default()
+        }],
         ..Default::default()
     };
     CardDefinition {
@@ -4799,7 +4816,9 @@ pub fn council_of_echoes() -> CardDefinition {
             then: Box::new(Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
-                filter: SelectionRequirement::Nonland.and(SelectionRequirement::Permanent),
+                filter: SelectionRequirement::Nonland
+                    .and(SelectionRequirement::Permanent)
+                    .and(SelectionRequirement::OtherThanSource),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

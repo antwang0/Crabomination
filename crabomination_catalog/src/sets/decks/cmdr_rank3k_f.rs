@@ -179,7 +179,7 @@ pub fn hawkeye_trick_shot() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(trigger_is(heroes())),
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
-                to: target_filtered(R::Any),
+                to: target_filtered(R::any_target()),
                 amount: Value::count(yours(heroes())),
             },
         }],

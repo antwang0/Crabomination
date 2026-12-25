@@ -184,7 +184,7 @@ pub fn blinding_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::SkipNextCombatPhase { who: PlayerRef::Target(0) },
+            effect: Effect::SkipNextCombatPhase { who: PlayerRef::Target(0), this_turn: false },
         }],
         ..creature("Blinding Angel", cost(&[generic(3), w(), w()]), vec![CreatureType::Angel], 2, 4)
     }

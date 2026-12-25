@@ -570,10 +570,10 @@ pub fn rending_vines() -> CardDefinition {
         "Rending Vines",
         cost(&[generic(1), g(), g()]),
         Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(
-                    R::Artifact.or(R::Enchantment).and(R::ManaValueAtMostControllerHand),
-                ),
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueAtMostControllerHand },
+                then: Box::new(Effect::Destroy { what: target_filtered(R::Artifact.or(R::Enchantment)) }),
+                else_: Box::new(Effect::Noop),
             },
             Effect::Draw { who: Selector::You, amount: Value::ONE },
         ]),
@@ -1654,7 +1654,7 @@ pub fn sasaya_orochi_ascendant() -> CardDefinition {
             effect: StaticEffect::ExtraManaOnLandTap {
                 enchanted_only: false,
                 filter: R::Land.and(R::ControlledByYou),
-                extra: crate::effect::ExtraManaKind::Mirror,
+                extra: crate::effect::ExtraManaKind::MirrorPerOtherNamesake,
                 while_monarch: false,
             },
         }],
@@ -1711,7 +1711,7 @@ pub fn shifting_borders() -> CardDefinition {
             cost(&[generic(3), u()]),
             Effect::ExchangeControl {
                 a: target_filtered(R::Land),
-                b: Selector::TargetFiltered { slot: 1, filter: R::Land },
+                b: Selector::TargetFiltered { slot: 1, filter: R::Land.and(R::OtherThanTargetSlot(0)) },
             },
         )
     }
@@ -1853,11 +1853,7 @@ pub fn measure_of_wickedness() -> CardDefinition {
                     EventScope::YourControl,
                 ),
                 effect: Effect::Seq(vec![
-                    Effect::Sacrifice {
-                        who: Selector::You,
-                        count: Value::ONE,
-                        filter: R::HasName("Measure of Wickedness".into()),
-                    },
+                    Effect::SacrificeSource,
                     Effect::LoseLife { who: Selector::You, amount: Value::Const(8) },
                 ]),
             },

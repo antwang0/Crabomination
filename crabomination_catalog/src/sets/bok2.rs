@@ -358,14 +358,15 @@ pub fn flames_of_the_blood_hand() -> CardDefinition {
         "Flames of the Blood Hand",
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
-            Effect::DamageCantBePreventedThisTurn,
             // "That player or that planeswalker's controller" gains no life.
             Effect::LifeGainLockThisTurn {
                 who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
                     R::Player.or(R::Planeswalker),
                 )))),
             },
-            Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(4) },
+            Effect::DamageCantBePrevented {
+                body: Box::new(Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(4) }),
+            },
         ]),
     )
 }
@@ -619,13 +620,8 @@ pub fn mark_of_the_oni() -> CardDefinition {
 pub fn kumanos_blessing() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
-                effect: Effect::ExileIfWouldDieThisTurn { what: Selector::Target(0) },
-            }],
-            ..Default::default()
-        }),
+        // Read off the host's damage (`damage_exiles_what_it_kills`).
+        damage_exiles_if_dies: true,
         ..aura("Kumano's Blessing", cost(&[generic(2), r()]))
     }
 }

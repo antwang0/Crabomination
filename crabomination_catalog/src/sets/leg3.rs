@@ -980,10 +980,11 @@ pub fn spirit_link() -> CardDefinition {
 pub fn spirit_shackle() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::AddCounter {
-                    what: Selector::This,
+                    what: Selector::TriggerSource,
                     kind: CounterType::MinusZeroMinusTwo,
                     amount: Value::ONE,
                 },
@@ -1053,9 +1054,10 @@ pub fn demonic_torment() -> CardDefinition {
 pub fn blight() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::Destroy { what: Selector::This },
+                effect: Effect::Destroy { what: Selector::TriggerSource },
             }],
             ..Default::default()
         }),

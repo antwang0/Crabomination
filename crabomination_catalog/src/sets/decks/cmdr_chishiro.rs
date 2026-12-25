@@ -513,11 +513,11 @@ pub fn spearbreaker_behemoth() -> CardDefinition {
 /// Tanuki Transplanter — when it or the equipped creature attacks, add {G}
 /// per point of the attacker's power, kept until end of turn. Reconfigure {3}.
 pub fn tanuki_transplanter() -> CardDefinition {
-    let mana = || {
+    let mana = |attacker: Selector| {
         on_attack(Effect::AddManaKeptThisTurnCount {
             who: PlayerRef::You,
             color: Color::Green,
-            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            amount: Value::PowerOf(std::sync::Arc::new(attacker)),
         })
     };
     CardDefinition {
@@ -528,8 +528,8 @@ pub fn tanuki_transplanter() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(3)]))],
-        equipped_bonus: Some(EquipBonus { triggered_abilities: vec![mana()], ..Default::default() }),
-        triggered_abilities: vec![mana()],
+        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![mana(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))], ..Default::default() }),
+        triggered_abilities: vec![mana(Selector::This)],
         ..creature("Tanuki Transplanter", cost(&[generic(3), g()]), vec![], 2, 4)
     }
 }

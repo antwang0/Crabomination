@@ -35,18 +35,18 @@ impl GameState {
             // an ask for one said every X could be paid: let the engine pick.
             if asked.is_ok() && g.asks_a_cost_pick() {
                 let mut g = self.clone();
-                g.players[seat].manual_mana = false;
+                g.players[seat].let_the_engine_pay();
                 return pays(&mut g, x).and_then(|_| g.settle_target_asks());
             }
             let first = asked.and_then(|_| {
                 // Asked for another target: the mana comes after the answer.
-                g.players[seat].manual_mana = false;
+                g.players[seat].let_the_engine_pay();
                 g.settle_target_asks()
             });
             match first {
                 Err(e @ GameError::ManualTapRequired { .. }) if !self.hand_mana_source_could_pay(seat, &any_mana) => {
                     let mut g = self.clone();
-                    g.players[seat].manual_mana = false;
+                    g.players[seat].let_the_engine_pay();
                     match pays(&mut g, x).and_then(|_| g.settle_target_asks()) {
                         Err(short @ GameError::Mana(ManaError::InsufficientGeneric { .. })) => Err(short),
                         _ => Err(e),

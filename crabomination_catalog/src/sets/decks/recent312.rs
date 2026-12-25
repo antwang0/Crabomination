@@ -559,10 +559,9 @@ pub fn gemini_engine() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::CreateTokenAttacking {
+        triggered_abilities: vec![on_attack(Effect::Seq(vec![Effect::Seq(vec![Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::ONE,
-            cleanup: crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
             definition: std::sync::Arc::new(TokenDefinition {
                 name: "Twin".into(),
                 card_types: vec![CardType::Artifact, CardType::Creature],
@@ -578,8 +577,7 @@ pub fn gemini_engine() -> CardDefinition {
                 )),
                 ..Default::default()
             }),
-            defender: None,
-        }]))],
+        }, Effect::JoinCombatAttackingUntapped { what: Selector::LastCreatedTokens, cleanup: crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat }])]))],
         ..artifact("Gemini Engine", cost(&[generic(6)]))
     }
 }

@@ -22,7 +22,7 @@ use crate::card::{
 use crate::catalog::sets::{tap_add, tap_add_colorless};
 use crate::effect::shortcut::{encore, etb, landfall, on_attack, on_dies, target_filtered};
 use crate::effect::{
-    DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, StaticEffect, ZoneDest,
+    DelayedTriggerKind, Duration, Effect, FirstBatchKind, ManaPayload, PlayerRef, StaticEffect, ZoneDest,
 };
 use crate::game::TurnStep;
 use crate::mana::{
@@ -1057,6 +1057,7 @@ pub fn crawling_sensation() -> CardDefinition {
                 event: EventSpec {
                     once_per_turn: true,
                     ..EventSpec::new(EventKind::LandPutIntoGraveyard, EventScope::YourControl)
+                        .with_filter(Predicate::FirstBatchThisTurn { who: PlayerRef::You, kind: FirstBatchKind::LandsToGraveyard })
                 },
                 effect: make(
                     token("Insect", vec![Color::Green], vec![CreatureType::Insect], 1, 1),

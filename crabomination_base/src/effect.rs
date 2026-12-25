@@ -702,8 +702,11 @@ pub enum Value {
     BaseToughnessOf(std::sync::Arc<Selector>),
     /// Marked damage on the selector's first entity (CR 120.3), from the live
     /// permanent or its CR 603.10 LKI, so a dies-trigger can read "damage dealt
-    /// to it this turn" (Tangled Colony). Damage removed mid-turn is missed.
+    /// to it this turn". Damage removed mid-turn is missed: [`Value::DamageDealtToSourceThisTurn`] isn't.
     MarkedDamageOn(std::sync::Arc<Selector>),
+    /// As the X of a trigger's root `WithX`: read as a cast triggers it, not as it resolves ("for each other
+    /// instant and sorcery spell you've cast before it", Thousand-Year Storm). Elsewhere the value itself.
+    AsTriggered(std::sync::Arc<Value>),
     /// CR 120.10 — the excess damage dealt this turn to the selected
     /// creatures (`excess_damage_this_turn`), read off LKI once one has died:
     /// "where X is that excess damage" (Overclocked Electromancer).
@@ -1517,7 +1520,7 @@ pub enum Value {
     /// Bowmasters' first-draw exemption.
     CardsDrawnThisStep(PlayerRef),
     /// Lands the player has played this turn (`Player.lands_played_this_turn`);
-    /// `> 0` is landfall's "if a land entered" (Searing Blaze).
+    /// not the landfall count (`LandsEnteredThisTurn`): a land put there wasn't played.
     LandsPlayedThisTurn(PlayerRef),
     /// Lands that entered under the player's control this turn, however they
     /// got there (`Player.lands_entered_this_turn`; Bioengineered Future).
@@ -1804,6 +1807,12 @@ pub enum FirstBatchKind {
     /// "Whenever you lose life for the first time each turn" (Gonti's
     /// Machinations).
     LifeLost,
+    /// Lands put into their graveyard from anywhere (Crawling Sensation).
+    LandsToGraveyard,
+    /// Nonland cards discarded (Veronica, Dissident Scribe).
+    NonlandDiscarded,
+    /// A spell cast with mana from a Treasure (Rain of Riches).
+    TreasureSpellCast,
 }
 
 /// A boolean game-state condition (for `Effect::If` / cast-time checks).
@@ -2670,6 +2679,9 @@ pub enum Predicate {
     /// the Proof. Triggers and activated abilities default `cast_from_hand` to
     /// `true`, so this is `True` outside spell resolution.
     CastFromHand,
+    /// The resolving spell was cast from anywhere other than its caster's hand
+    /// (See the Truth). A copy wasn't cast at all (CR 707.10).
+    CastFromOutsideHand,
     /// The two player refs resolve to the same seat — "whenever enchanted
     /// player is dealt damage" is `SamePlayer(TriggerEventPlayer,
     /// EnchantedPlayer)` (Grievous Wound).
@@ -4407,6 +4419,11 @@ pub struct EventSpec {
     /// to a battle (CR 310.6), the battle bound to slot 0.
     #[serde(default)]
     pub or_battle: bool,
+    /// A `PutIntoGraveyard` that names objects, not cards (Ultron the
+    /// Annihilator): a token counts. Without it a dying token is no card
+    /// (CR 111.1, 108.2).
+    #[serde(default)]
+    pub tokens_too: bool,
 }
 
 /// CR 113.6b — zones an ability functions from; the command-zone axis.
@@ -4475,7 +4492,13 @@ impl EventSpec {
             by_backup_ability: false,
             batch_life_lost_exactly: None,
             or_battle: false,
+            tokens_too: false,
         }
+    }
+    /// "Another artifact is put into your graveyard" — see `tokens_too`.
+    pub fn tokens_too(mut self) -> Self {
+        self.tokens_too = true;
+        self
     }
     /// "…to a player or battle" — see `or_battle`.
     pub fn or_battle(mut self) -> Self {
@@ -8288,6 +8311,8 @@ pub enum Effect {
     /// controller's next untap step (Vorinclex's land lock, Exert-style
     /// `skip_next_untap` flag).
     SkipNextUntap { what: Selector },
+    /// The same for its controller's next `steps` untap steps (Telekinesis).
+    SkipNextUntaps { what: Selector, steps: u8 },
     /// CR 502.3 — the target player skips their next untap step (Yosei, the
     /// Morning Star). Adds one charge to `Player.skip_next_untap_step`.
     SkipPlayerUntapStep { player: PlayerRef },
@@ -8502,6 +8527,8 @@ pub enum Effect {
     /// (Bontu's Last Reckoning). Adds one charge to
     /// `Player.lands_dont_untap_next_untap`; non-land permanents untap normally.
     LandsDontUntapNextUntapStep { who: Selector },
+    /// The artifact sibling (Icebreaker Kraken): what comes later included (CR 611.2c).
+    ArtifactsDontUntapNextUntapStep { who: Selector },
     /// CR 502.3 — "Creatures don't untap during `who`'s next untap step"
     /// (Blinding Beam). The creature-side sibling of
     /// `LandsDontUntapNextUntapStep`; consumed in `do_untap`.
@@ -8524,6 +8551,8 @@ pub enum Effect {
         #[serde(default)]
         excluded: Vec<crate::card::CreatureType>,
     },
+    /// "… in addition to its other types" (Mistform Sliver).
+    GainChosenCreatureType { what: Selector, duration: Duration },
     /// Each permanent picked by `what` becomes legendary for `duration`
     /// (CR 205.4 / layer-4 `AddSupertype`) — Cacophony Unleashed's "becomes
     /// a legendary 6/6 … until end of turn".
@@ -9166,6 +9195,13 @@ pub enum Effect {
     /// defender). Flamerush Rider. `cleanup` applies to every mover, doubler
     /// tokens included.
     JoinCombatAttackingChosen {
+        what: Selector,
+        #[serde(default)]
+        cleanup: AttackingTokenCleanup,
+    },
+    /// `JoinCombatAttackingChosen` for "a token that's attacking", with no
+    /// "tapped" (Brimaz, Parhelion II).
+    JoinCombatAttackingUntapped {
         what: Selector,
         #[serde(default)]
         cleanup: AttackingTokenCleanup,
@@ -11825,7 +11861,13 @@ pub enum Effect {
     SkipTurns { who: PlayerRef, count: Value },
     /// CR 506 — `who` skips their next combat phase (`skip_next_combat`,
     /// consumed by `advance_step`). Stonehorn Dignitary.
-    SkipNextCombatPhase { who: PlayerRef },
+    SkipNextCombatPhase {
+        who: PlayerRef,
+        /// "… their next combat phase this turn" (Moment of Silence): the
+        /// charge is gone with the turn.
+        #[serde(default)]
+        this_turn: bool,
+    },
     /// CR 506 / 500.11 — `who` skips every combat phase of their next turn
     /// (False Peace, Empty City Ruse).
     SkipCombatPhasesOfNextTurn { who: PlayerRef },
@@ -12142,6 +12184,8 @@ pub enum Effect {
     /// its owner's control" — from the graveyard only, to the owner (CR 400.3),
     /// unlike `ExileSelfReturnTransformed`.
     ReturnSelfTransformedTappedToOwner,
+    /// The same "under your control" (Princess Yue).
+    ReturnSelfTransformedTapped,
     /// The mirror of `ExileSelfReturnTransformed` — "exile this, then return it
     /// to the battlefield (front face up)". Used by the FIN Dominants' Saga
     /// chapter III to reset the flip cycle.
@@ -12221,6 +12265,9 @@ pub enum Effect {
     /// Move): `TriggersThisTurn`'s emblem, dropped as the controller's next
     /// turn begins instead of at cleanup.
     TriggersUntilYourNextTurn { triggered: Vec<TriggeredAbility> },
+    /// CR 611.2c — [`Effect::StaticsThisTurn`] that lasts "until your next turn"
+    /// (The Akroan War's II).
+    StaticsUntilYourNextTurn { statics: Vec<crate::card::StaticAbility> },
 
     /// "You can cast only `more` more spells this turn" (Irencrag Feat): caps
     /// the controller's spells this turn at the count so far plus `more`.
@@ -12562,7 +12609,14 @@ pub enum Effect {
     /// CR 614.9 — "all damage that would be dealt to `to` this turn by `from`
     /// is dealt to `redirect_to` instead" (Shimian Night Stalker; Mirror
     /// Strike's "to its controller").
-    RedirectAllDamageBetweenThisTurn { from: Selector, to: Selector, redirect_to: Selector },
+    RedirectAllDamageBetweenThisTurn {
+        from: Selector,
+        to: Selector,
+        redirect_to: Selector,
+        /// "All *combat* damage" (Mirror Strike).
+        #[serde(default)]
+        combat_only: bool,
+    },
 
     /// "You may tap or untap `what`" — the controller picks which per resolved
     /// permanent (Thassa's Ire, Puppeteer). Tapped permanents untap and
@@ -13293,6 +13347,9 @@ pub enum VoteTally {
     /// "…each choice with the most votes or tied for most votes" (Council
     /// Guardian): every winning option's effect runs once.
     AllTied,
+    /// Every option that drew a vote runs once with X = its votes, first-listed
+    /// first (Fateful Tempest: one damage event for all the past votes).
+    EachOnceForX,
 }
 
 /// What an [`Effect::GoadWhile`] lasts for; resolves to a

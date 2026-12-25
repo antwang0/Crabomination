@@ -792,7 +792,7 @@ pub fn captain_ripley_vance() -> CardDefinition {
                 },
                 Effect::DealDamageEqualToPower {
                     source: Selector::This,
-                    target: crate::effect::shortcut::target(),
+                    target: crate::effect::shortcut::target_any(),
                 },
             ]),
         }],

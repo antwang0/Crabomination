@@ -487,6 +487,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::HalvedRoundUp(v0)
         | V::HalvedRoundDown(v0)
         | V::Negate(v0)
+        | V::AsTriggered(v0)
         | V::Pow2(v0)
         | V::HalfDown(v0)
         | V::CastCounterRemovalOr(v0) => { p.vals[0] = Some(&**v0); }
@@ -1329,6 +1330,7 @@ impl Effect {
             | Effect::TriggersThisTurn { .. }
             | Effect::StaticsThisTurn { .. }
             | Effect::TriggersUntilYourNextTurn { .. }
+            | Effect::StaticsUntilYourNextTurn { .. }
             | Effect::CapSpellsThisTurn { .. }
             | Effect::CastExiledFreeOwnersLoseLife { .. }
             | Effect::CastExiledFree { .. }
@@ -2041,6 +2043,7 @@ impl Effect {
             Effect::RevealUntilSharesCardTypeToBattlefield { with } => sel_has_target(with),
             Effect::JoinCombatAttacking { what }
             | Effect::JoinCombatAttackingChosen { what, .. }
+            | Effect::JoinCombatAttackingUntapped { what, .. }
             | Effect::JoinCombatAttackingPlayer { what, .. } => sel_has_target(what),
             Effect::Enlist | Effect::NoteExploited => false,
             Effect::EnlistThen { then } => then.requires_target(),
@@ -2823,9 +2826,10 @@ impl Effect {
             | Effect::CantHaveKeywordThisTurn { what, .. }
             | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. } => sel_has_target(what),
-            Effect::SkipNextUntap { what } => sel_has_target(what),
+            Effect::SkipNextUntap { what } | Effect::SkipNextUntaps { what, .. } => sel_has_target(what),
             Effect::SkipPlayerUntapStep { player } => player_has_target(player),
             Effect::LandsDontUntapNextUntapStep { who }
+            | Effect::ArtifactsDontUntapNextUntapStep { who }
             | Effect::CreaturesDontUntapNextUntapStep { who } => sel_has_target(who),
             Effect::SacrificeAllMatching { who, .. } => sel_has_target(who),
             Effect::LivingDeath => false,
@@ -2836,6 +2840,7 @@ impl Effect {
             Effect::BecomeChosenColor { what, .. }
             | Effect::BecomeChosenColors { what, .. }
             | Effect::BecomeChosenCreatureType { what, .. }
+            | Effect::GainChosenCreatureType { what, .. }
             | Effect::BecomeColor { what, .. }
             | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -3095,7 +3100,7 @@ impl Effect {
             Effect::AddCountersOfChosenKind { amount, .. } => value_has_target(amount),
             Effect::ExileSelfReturnTransformed
             | Effect::ExileSelfReturnTransformedToOwner
-            | Effect::ReturnSelfTransformedTappedToOwner => false,
+            | Effect::ReturnSelfTransformedTappedToOwner | Effect::ReturnSelfTransformedTapped => false,
             Effect::PutOnLibraryFromHand { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
@@ -3216,7 +3221,7 @@ impl Effect {
             Effect::SkipTurns { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
-            Effect::SkipNextCombatPhase { who } | Effect::SkipCombatPhasesOfNextTurn { who } => player_has_target(who),
+            Effect::SkipNextCombatPhase { who, .. } | Effect::SkipCombatPhasesOfNextTurn { who } => player_has_target(who),
             // Vizkopa Confessor's "**target opponent** reveals that many
             // cards from their hand" — the seat is a target, not a fan-out.
             Effect::PayLifeRevealExileFromHand { opp } => player_has_target(opp),
@@ -3937,7 +3942,7 @@ impl Effect {
             | Effect::RevealHand { who }
             | Effect::RevealTopOfLibrary { who }
             | Effect::ShuffleLibrary { who }
-            | Effect::SkipNextCombatPhase { who }
+            | Effect::SkipNextCombatPhase { who, .. }
             | Effect::SkipCombatPhasesOfNextTurn { who }
             | Effect::PayLifeRevealExileFromHand { opp: who }
             | Effect::ExileFromGraveyard { who, .. }
@@ -4052,7 +4057,7 @@ impl Effect {
             }
             Effect::DelayUntil { body, .. } => body.primary_target_filter(),
             Effect::OptionalTargets { body, .. } => body.primary_target_filter(),
-            Effect::WithX { body, .. } => body.primary_target_filter(),
+            Effect::WithX { body, .. } | Effect::DamageCantBePrevented { body } => body.primary_target_filter(),
             // The copy *source* is the targeted slot ("becomes a copy of
             // target land").
             Effect::BecomeCopyOf { source, .. }
@@ -4186,6 +4191,7 @@ impl Effect {
             | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. }
             | Effect::SkipNextUntap { what }
+            | Effect::SkipNextUntaps { what, .. }
             | Effect::GrantTriggeredAbility { what, .. }
             | Effect::GrantStateTrigger { what, .. }
             | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
@@ -4195,6 +4201,7 @@ impl Effect {
             | Effect::BecomeChosenColor { what, .. }
             | Effect::BecomeChosenColors { what, .. }
             | Effect::BecomeChosenCreatureType { what, .. }
+            | Effect::GainChosenCreatureType { what, .. }
             | Effect::BecomeColor { what, .. }
             | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -5981,7 +5988,17 @@ impl Effect {
             mode: Option<usize>,
             kicked: bool,
         ) -> Option<&SelectionRequirement> {
+            // "Counter target spell" with a bare slot names a spell (CR 701.5a).
+            const SPELL: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
             match e {
+                Effect::CounterSpell { what: Selector::Target(s) }
+                | Effect::CounterSpellToZone { what: Selector::Target(s), .. }
+                | Effect::CounterSpellExileMayPlayFree { what: Selector::Target(s) }
+                | Effect::CounterUnlessPaid { what: Selector::Target(s), .. }
+                    if *s == slot =>
+                {
+                    Some(&SPELL)
+                }
                 // CR 608.2b — the "target player <acts>" families
                 // `primary_target_filter` aims with an implicit `Player`: a
                 // bare `Target(n)` in a player field is a player slot, so the
@@ -6042,7 +6059,7 @@ impl Effect {
                 | Effect::RevealHand { who }
                 | Effect::RevealTopOfLibrary { who }
                 | Effect::ShuffleLibrary { who }
-                | Effect::SkipNextCombatPhase { who }
+                | Effect::SkipNextCombatPhase { who, .. }
                 | Effect::SkipCombatPhasesOfNextTurn { who }
                 | Effect::PayLifeRevealExileFromHand { opp: who }
                 | Effect::ExileFromGraveyard { who, .. }
@@ -6909,6 +6926,7 @@ impl Effect {
                 | Effect::LoseAllLandwalk { what, .. }
             | Effect::LoseProtectiveKeywords { what, .. }
                 | Effect::SkipNextUntap { what }
+                | Effect::SkipNextUntaps { what, .. }
                 | Effect::GrantTriggeredAbility { what, .. }
                 | Effect::GrantStateTrigger { what, .. }
                 | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
@@ -6928,6 +6946,7 @@ impl Effect {
                 | Effect::BecomeChosenColor { what, .. }
                 | Effect::BecomeChosenColors { what, .. }
                 | Effect::BecomeChosenCreatureType { what, .. }
+                | Effect::GainChosenCreatureType { what, .. }
                 | Effect::BecomeColor { what, .. }
                 | Effect::BecomeLegendary { what, .. }
             | Effect::ChangeSupertype { what, .. }
@@ -6960,6 +6979,7 @@ impl Effect {
                 Effect::CantBlockSourceThisTurn { target } => sel_find(target, slot),
                 Effect::SearchSameNameAs { subject, .. } => sel_find(subject, slot),
                 Effect::LandsDontUntapNextUntapStep { who }
+                | Effect::ArtifactsDontUntapNextUntapStep { who }
                 | Effect::CreaturesDontUntapNextUntapStep { who } => sel_find(who, slot),
                 Effect::MoveAllCounters { from, to }
                 | Effect::MoveAnyNumberOfCounters { from, to, .. }
@@ -7053,6 +7073,10 @@ impl Effect {
                 | Effect::OnYourNextNamedSpellThisTurn { body }
                 | Effect::OptionalTargets { body, .. }
                 | Effect::WithX { body, .. }
+                | Effect::DamageCantBePrevented { body }
+                | Effect::RepeatWhileClashWon { body }
+                | Effect::IfTriggerDamageNoncombat { body }
+                | Effect::WithRandomOpponent { body }
                 | Effect::DelayUntil { body, .. } => eff_find(body, slot, mode, kicked),
                 Effect::DelayUntilWithCapture { capture, body, .. } if sel_has_target(capture) => {
                     eff_find(body, slot, mode, kicked)

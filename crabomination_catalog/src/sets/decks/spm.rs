@@ -489,22 +489,10 @@ pub fn mob_lookout() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(1),
-            },
-            Effect::Discard {
-                who: Selector::You,
-                amount: Value::Const(1),
-                random: false,
-            },
-            Effect::AddCounter {
-                what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::count(Selector::DiscardedThisResolution { filter: R::Nonland }),
-            },
-        ]))],
+        triggered_abilities: vec![etb(Effect::Connive {
+            what: target_filtered(R::Creature.and(R::ControlledByYou)),
+            amount: Value::ONE,
+        })],
         ..Default::default()
     }
 }

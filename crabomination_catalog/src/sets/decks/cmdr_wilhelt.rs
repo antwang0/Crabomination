@@ -432,19 +432,31 @@ pub fn prowling_geistcatcher() -> CardDefinition {
 /// Ravenous Rotbelly — {4}{B} 4/5 Zombie Horror. ETB: you may sacrifice up to
 /// three Zombies (itself included); each opponent sacrifices that many creatures.
 pub fn ravenous_rotbelly() -> CardDefinition {
-    let zombies = || Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(your_zombies())));
-    CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySacrifice {
-            description: "Sacrifice up to three Zombies?".into(),
+    let sacrificed = || Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() };
+    // The next one is asked only while each before it was taken.
+    let one_more = |so_far: i32| Effect::If {
+        cond: Predicate::ValueAtLeast(sacrificed(), Value::Const(so_far)),
+        then: Box::new(Effect::MaySacrifice {
+            description: "Sacrifice a Zombie?".into(),
             filter: R::Creature.and(zombie()),
-            count: Value::Min(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(zombies())),
-            then: Box::new(Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::EachOpponent),
-                count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() },
-                filter: R::Creature,
-            }),
+            count: Value::ONE,
+            then: Box::new(Effect::Noop),
             else_: None,
-        })],
+        }),
+        else_: Box::new(Effect::Noop),
+    };
+    CardDefinition {
+        // "Up to three": asked one at a time, a decline ends it.
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            one_more(0),
+            one_more(1),
+            one_more(2),
+            Effect::Sacrifice {
+                who: Selector::Player(PlayerRef::EachOpponent),
+                count: sacrificed(),
+                filter: R::Creature,
+            },
+        ]))],
         ..creature("Ravenous Rotbelly", cost(&[generic(4), b()]), vec![CreatureType::Zombie, CreatureType::Horror], 4, 5)
     }
 }

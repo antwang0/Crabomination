@@ -75,7 +75,9 @@ fn eluge_makes_flooded_lands_islands() {
     g.add_card_to_battlefield(0, catalog::island());
     let eluge = g.add_card_to_battlefield(0, catalog::eluge_the_shoreless_sea());
     let waste = g.add_card_to_battlefield(0, catalog::wastes());
-    g.battlefield_find_mut(waste).unwrap().add_counters(CounterType::Flood, 1);
+    let flood = catalog::eluge_the_shoreless_sea().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_ability(eluge, 0, Some(Target::Permanent(waste)));
+    g.resolve_effect(&flood, &ctx).unwrap();
     let cp = g.computed_permanent(waste).unwrap();
     assert!(cp.subtypes().land_types.contains(&LandType::Island), "the flooded land is an Island");
     let cp = g.computed_permanent(eluge).unwrap();

@@ -42,7 +42,6 @@ REVIEWED = {
     ("Witch Hunt", "triggered"): "target opponent chosen at random: RandomOpponent",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
-    ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     ("Divergent Equation", "spell"): G,
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",

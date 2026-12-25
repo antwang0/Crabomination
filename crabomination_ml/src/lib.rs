@@ -555,13 +555,12 @@ pub fn make_state_batch(states: &[&EncodedState], dev: &Device) -> CResult<Batch
 /// and loops over every id serially, so the card table's gradient (width
 /// 32) ran on 32 GPU threads, and a learner step was linear in batch size
 /// (25.5 / 50.1 / 111.6 ms at batch 256 / 512 / 1024, 2026-12-01,
-/// `--bench-learner`). A one-hot `[J, V] x [V, E]` matmul gives the same
-/// forward bit for bit (one product of 1.0, the rest 0.0) and a parallel
-/// backward. The one-hot is a `scatter` into zeros, whose kernel runs in
-/// parallel over the ids (a `broadcast_eq` + cast over `[J, V]` cost 17 % of
-/// the step). Only inside a [`TrainScope`]: inference has no backward, and
-/// `index_select` is the cheaper forward there. `CRAB_EMB_INDEX=1`
-/// restores `index_select` everywhere for an A/B.
+/// `--bench-learner`). [`LookupBwd`] keeps the lookup and takes the gradient
+/// as a one-hot `[V, J] x [J, E]` matmul, which is parallel. Until 2026-12-24
+/// the forward was that matmul too (the same numbers), and its autograd also
+/// built a `[J, V]` gradient for the one-hot that nothing read. Only inside a
+/// [`TrainScope`]: inference has no backward. `CRAB_EMB_INDEX=1` restores
+/// `index_select` everywhere for an A/B, `CRAB_EMB_MATMUL=1` the matmul.
 fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
     static INDEX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !TRAINING.with(std::cell::Cell::get)
@@ -569,16 +568,67 @@ fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
     {
         return emb.forward(ids);
     }
+    static MATMUL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let w = emb.embeddings(); // [V, E]
     let (v, e) = w.dims2()?;
     let mut shape = ids.dims().to_vec();
-    let idx = ids.flatten_all()?.to_dtype(DType::U32)?.unsqueeze(1)?; // [J, 1]
-    let j = idx.dim(0)?;
-    let ones = Tensor::ones((j, 1), w.dtype(), ids.device())?;
-    let onehot = Tensor::zeros((j, v), w.dtype(), ids.device())?;
-    onehot.scatter_set(&idx, &ones, 1)?; // [J, V]
     shape.push(e);
-    onehot.matmul(w)?.reshape(shape)
+    let idx = ids.flatten_all()?.to_dtype(DType::U32)?; // [J]
+    if *MATMUL.get_or_init(|| std::env::var_os("CRAB_EMB_MATMUL").is_some()) {
+        return one_hot(&idx, v, w.dtype())?.matmul(w)?.reshape(shape);
+    }
+    let y = w.detach().index_select(&idx, 0)?; // [J, E]
+    w.apply_op2(&y, LookupBwd(idx))?.reshape(shape)
+}
+
+/// `[J, V]`, a 1 per row at `idx`. A `scatter` into zeros, whose kernel runs in
+/// parallel over the ids (a `broadcast_eq` + cast over `[J, V]` cost 17 % of
+/// the step).
+fn one_hot(idx: &Tensor, v: usize, dtype: DType) -> CResult<Tensor> {
+    let idx = idx.unsqueeze(1)?;
+    let j = idx.dim(0)?;
+    let ones = Tensor::ones((j, 1), dtype, idx.device())?;
+    let hot = Tensor::zeros((j, v), dtype, idx.device())?;
+    hot.scatter_set(&idx, &ones, 1)?;
+    Ok(hot)
+}
+
+/// Returns its second argument (rows of the first, looked up by these ids)
+/// unchanged, and sends each row's gradient to where it came from.
+struct LookupBwd(Tensor);
+
+impl candle_core::CustomOp2 for LookupBwd {
+    fn name(&self) -> &'static str {
+        "lookup-bwd"
+    }
+
+    fn cpu_fwd(
+        &self,
+        _w: &candle_core::CpuStorage,
+        _lw: &candle_core::Layout,
+        y: &candle_core::CpuStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CpuStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    #[cfg(feature = "cuda")]
+    fn cuda_fwd(
+        &self,
+        _w: &candle_core::CudaStorage,
+        _lw: &candle_core::Layout,
+        y: &candle_core::CudaStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CudaStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    fn bwd(&self, w: &Tensor, _y: &Tensor, _res: &Tensor, g: &Tensor) -> CResult<(Option<Tensor>, Option<Tensor>)> {
+        let hot = one_hot(&self.0, w.dim(0)?, w.dtype())?;
+        Ok((Some(hot.t()?.matmul(g)?), None))
+    }
 }
 
 thread_local! {

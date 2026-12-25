@@ -1007,10 +1007,11 @@ pub fn level_up() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         triggered_abilities: vec![etb(plus(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), Value::ONE))],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::Seq(vec![
-                Effect::DoubleCountersOnEach { what: Selector::This, kind: CounterType::PlusOnePlusOne },
+                Effect::DoubleCountersOnEach { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), kind: CounterType::PlusOnePlusOne },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::Const(10)),
+                    cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))), Value::Const(10)),
                     then: Box::new(draw(Value::ONE)),
                     else_: Box::new(Effect::Noop),
                 },

@@ -7,7 +7,7 @@ use crate::card::{
     EnchantmentSubtype, EquipBonus, EquipScale, EventKind, EventScope, EventSpec,
     SelectionRequirement as R, Subtypes, TriggeredAbility, Value,
 };
-use crate::effect::Selector;
+use crate::effect::{PlayerRef, Selector};
 use crate::effect::shortcut::target_filtered;
 use crate::game::TurnStep;
 use crate::mana::{Color, cost, generic, hybrid, u, w};
@@ -64,15 +64,15 @@ pub fn righteous_authority() -> CardDefinition {
                 count_host_controller_hand: true,
                 ..Default::default()
             }),
-            // Fires on the enchanted creature's controller's draw step (the
-            // bonus's triggers are granted to the host).
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Draw),
-                    EventScope::YourControl,
-                ),
+                    EventScope::AnyPlayer,
+                )
+                .with_filter(crate::effect::Predicate::IsTurnOf(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))))),
                 effect: Effect::Draw {
-                    who: Selector::You,
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
                     amount: Value::ONE,
                 },
             }],

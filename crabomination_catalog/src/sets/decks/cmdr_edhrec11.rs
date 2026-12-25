@@ -909,9 +909,10 @@ pub fn icebreaker_kraken() -> CardDefinition {
         affinity_filter: Some(snow_land().and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::SkipNextUntap {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Artifact.or(R::Creature) },
-            }),
+            then: Box::new(Effect::Seq(vec![
+                Effect::ArtifactsDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+                Effect::CreaturesDontUntapNextUntapStep { who: Selector::Player(PlayerRef::Target(0)) },
+            ])),
         })],
         activated_abilities: vec![ActivatedAbility {
             bounce_other_filter: Some((snow_land(), 3)),

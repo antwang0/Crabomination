@@ -1003,7 +1003,7 @@ pub fn serras_hymn() -> CardDefinition {
             effect: Effect::PreventNextDamageDivided {
                 total: verses(),
                 filter: R::any_target(),
-                max_targets: 4,
+                max_targets: 20,
             },
             ..Default::default()
         }],

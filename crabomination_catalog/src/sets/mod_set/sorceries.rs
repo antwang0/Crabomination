@@ -539,7 +539,7 @@ pub fn wear_down() -> CardDefinition {
                     what: Selector::TargetFiltered {
                         slot: 1,
                         filter: SelectionRequirement::Artifact
-                            .or(SelectionRequirement::Enchantment),
+                            .or(SelectionRequirement::Enchantment).and(SelectionRequirement::OtherThanTargetSlot(0)),
                     },
                 },
             ]),

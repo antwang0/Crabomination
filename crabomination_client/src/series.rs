@@ -63,6 +63,9 @@ pub(crate) struct Series {
     shown: Cards,
     /// What the player does with the choice, when it is theirs.
     goes_first: bool,
+    /// What History has its games under (`match_history::MatchRecord::series`):
+    /// when it began.
+    pub(crate) in_history: u32,
 }
 
 impl Series {
@@ -71,7 +74,8 @@ impl Series {
     pub(crate) fn new(format: MatchFormat, first: &GameState, sides: &[Cards]) -> Series {
         let side = |seat: usize| sides.get(seat).cloned().unwrap_or_default();
         let table = crabomination::series::Series::new(first, [side(0), side(1)], format.is_constructed());
-        Series { format, table, result: None, shown: Cards::new(), goes_first: true }
+        let in_history = crate::systems::match_history::now_secs() as u32;
+        Series { format, table, result: None, shown: Cards::new(), goes_first: true, in_history }
     }
 
     /// How it stood before this game.
@@ -85,9 +89,9 @@ impl Series {
         SavedMatch {
             format: self.format.key(),
             table: self.table.save(),
-            before: self.table.standing,
             sideboard: !self.yours().side.is_empty(),
             over: self.result.map(|winner| (winner, shown)),
+            in_history: self.in_history,
         }
     }
 
@@ -103,6 +107,7 @@ impl Series {
             result,
             shown,
             goes_first: true,
+            in_history: saved.in_history,
         })
     }
 
@@ -142,27 +147,27 @@ impl Series {
 pub(crate) struct SavedMatch {
     format: String,
     table: SavedSeries,
-    before: Standing,
     sideboard: bool,
     /// Its last game is over, won by this seat, and the bot saw these cards.
     over: Option<(Option<usize>, Vec<String>)>,
+    in_history: u32,
 }
 
 impl SavedMatch {
     /// The game is over. `None` if the match is too.
     pub(crate) fn after(mut self, winner: Option<usize>, shown: Vec<String>) -> Option<SavedMatch> {
         self.over = Some((winner, shown));
-        self.before.after(winner).winner().is_none().then_some(self)
+        self.table.standing().after(winner).winner().is_none().then_some(self)
     }
 
     /// "Game 2 · You lead 1–0", if that game is yet to be dealt.
     pub(crate) fn coming(&self) -> Option<String> {
-        self.over.as_ref().map(|(winner, _)| game_line(&self.before.after(*winner), 0, &[]))
+        self.over.as_ref().map(|(winner, _)| game_line(&self.table.standing().after(*winner), 0, &[]))
     }
 
     /// Which game is being played.
     pub(crate) fn game(&self) -> u8 {
-        self.before.played + 1
+        self.table.standing().played + 1
     }
 
     /// Whether the player has cards to trade.

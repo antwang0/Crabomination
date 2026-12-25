@@ -156,7 +156,7 @@ pub fn the_trickster_gods_heist() -> CardDefinition {
         description: "Exchange control of the two targets?".into(),
         body: Box::new(Effect::ExchangeControl {
             a: Selector::TargetFiltered { slot: 0, filter: filter.clone() },
-            b: Selector::TargetFiltered { slot: 1, filter: filter.and(R::SharesCardTypeWithTargetSlot(0)) },
+            b: Selector::TargetFiltered { slot: 1, filter: filter.and(R::SharesCardTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)) },
         }),
     };
     let nonbasic_noncreature = R::Permanent.and(R::Not(std::sync::Arc::new(R::Creature))).and(R::Not(std::sync::Arc::new(R::IsBasicLand)));

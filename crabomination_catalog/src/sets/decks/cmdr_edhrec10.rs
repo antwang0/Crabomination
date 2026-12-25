@@ -1574,15 +1574,10 @@ pub fn sentinel_tower() -> CardDefinition {
                 Predicate::CastSpellMatches(instant_or_sorcery()),
                 Predicate::IsTurnOf(PlayerRef::You),
             ])),
-            effect: Effect::DealDamage {
-                to: target_any(),
-                amount: Value::Sum(vec![
-                    Value::ONE,
-                    Value::Diff(
-                        std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::EachPlayer)),
-                        std::sync::Arc::new(Value::ONE),
-                    ),
-                ]),
+            // "1 plus the number cast before it": every one so far, itself in the 1's place.
+            effect: Effect::WithX {
+                x: Value::AsTriggered(std::sync::Arc::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::EachPlayer))),
+                body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
             },
         }],
         ..spell("Sentinel Tower", cost(&[generic(4)]), CardType::Artifact, Effect::Noop)

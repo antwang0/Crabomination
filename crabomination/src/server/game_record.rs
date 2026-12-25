@@ -821,6 +821,7 @@ pub fn restore(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::card::CardId;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
     /// A whole bot-vs-bot match as its file has it, and the sizes of the
@@ -908,6 +909,17 @@ pub(crate) mod tests {
         assert_eq!(cards, [3, 3]);
         let again: GameState = serde_json::from_str(&serde_json::to_string(&rec.start).unwrap()).unwrap();
         assert_eq!(Fingerprint::of(&again), Fingerprint::of(&rec.start));
+
+        // October's: this list was an `Option`.
+        let text = std::fs::read_to_string(&old).unwrap();
+        let start = |held: &str| {
+            let october = text.replacen("\"copier_repeat\":[]", &format!("\"copier_repeat\":{held}"), 1);
+            assert_ne!(october, text);
+            let head: serde_json::Value = serde_json::from_str(&october).unwrap();
+            serde_json::from_value::<GameState>(head["start"]["state"].clone()).unwrap().copier_repeat.clone()
+        };
+        assert_eq!(start("null"), []);
+        assert_eq!(start("[3,7,9,2]"), [(3, CardId(7), CardId(9), 2)]);
     }
 
     /// Records are pruned to the newest `keep`, oldest names first.

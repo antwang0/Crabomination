@@ -178,6 +178,7 @@ pub fn disciplined_duelist() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::DoubleStrike],
+        enters_with_counters: Some((CounterType::Shield, Value::ONE)),
         ..Default::default()
     }
 }

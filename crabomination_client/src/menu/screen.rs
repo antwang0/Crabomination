@@ -509,6 +509,9 @@ fn own_decks(d: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {
         menu_field(r, f, fields, MenuField::DeckPath);
         button(r, f, "Open File", Look::Plain, crate::deck_import::ImportDeckButton);
     });
+    if NATIVE {
+        d.spawn(ui::note(f, "Or drop a decklist file on this window."));
+    }
 }
 
 fn online_page(p: &mut ChildSpawnerCommands, f: &UiFonts, fields: &MenuFields) {

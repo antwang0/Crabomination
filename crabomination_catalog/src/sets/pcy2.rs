@@ -313,9 +313,7 @@ pub fn mana_vapors() -> CardDefinition {
     sorcery(
         "Mana Vapors",
         cost(&[generic(1), u()]),
-        Effect::SkipNextUntap {
-            what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Land },
-        },
+        Effect::LandsDontUntapNextUntapStep { who: target_filtered(R::Player) },
     )
 }
 
@@ -355,6 +353,7 @@ pub fn mirror_strike() -> CardDefinition {
         effect: Effect::RedirectAllDamageBetweenThisTurn {
             from: target_filtered(R::Creature.and(R::IsUnblocked)),
             to: Selector::Player(PlayerRef::You),
+            combat_only: true,
             redirect_to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
         },
         ..Default::default()

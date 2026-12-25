@@ -125,9 +125,12 @@ pub fn quest_for_the_nihil_stone() -> CardDefinition {
                         Value::Const(2),
                     ),
                 ])),
-                effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ActivePlayer),
-                    amount: Value::Const(5),
+                effect: Effect::MayDo {
+                    description: "Have that player lose 5 life?".into(),
+                    body: Box::new(Effect::LoseLife {
+                        who: Selector::Player(PlayerRef::ActivePlayer),
+                        amount: Value::Const(5),
+                    }),
                 },
             },
         ],

@@ -828,16 +828,17 @@ fn seedtime_needs_a_blue_spell() {
     let spell = g.add_card_to_hand(0, catalog::seedtime());
     cast(&mut g, 0, spell, None);
     assert_eq!(g.players[0].extra_turns, 0, "no blue, no turn");
-    let counter = g.add_card_to_hand(1, catalog::envelop());
+    let blue = g.add_card_to_hand(1, catalog::high_tide());
     mana(&mut g, 1);
     g.priority.player_with_priority = 1;
-    let _ = g.perform_action(GameAction::CastSpell {
-        card_id: counter,
+    g.perform_action(GameAction::CastSpell {
+        card_id: blue,
         target: None,
         additional_targets: vec![],
         mode: None,
         x_value: None,
-    });
+    })
+    .expect("a blue spell");
     let again = g.add_card_to_hand(0, catalog::seedtime());
     cast(&mut g, 0, again, None);
     assert_eq!(g.players[0].extra_turns, 1);

@@ -1181,7 +1181,7 @@ pub fn anger() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::Haste, Keyword::Landwalk(LandType::Mountain)],
+        keywords: vec![Keyword::Haste],
         static_abilities: vec![StaticAbility {
             description: "As long as this card is in your graveyard and you control a Mountain, creatures you control have this keyword.",
             effect: StaticEffect::GraveyardAnthem {
@@ -1630,7 +1630,7 @@ pub fn step_through() -> CardDefinition {
             Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 1,
-                    filter: SelectionRequirement::Creature,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
             },
@@ -1938,8 +1938,9 @@ pub fn spiteful_squad() -> CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(2))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::ModularCounters {
-                what: target_filtered(
+            effect: Effect::MoveAllCounters {
+                from: Selector::This,
+                to: target_filtered(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ),
             },

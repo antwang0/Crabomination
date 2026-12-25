@@ -406,7 +406,7 @@ pub fn night_market() -> CardDefinition {
                 applies_to: Selector::This,
             },
         }],
-        triggered_abilities: vec![etb(Effect::ChooseColorForSelf)],
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {

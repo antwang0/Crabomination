@@ -224,7 +224,22 @@ impl GameState {
     /// may-play grant.
     pub(crate) fn zone_cast_lock(&self, p: usize, card_id: CardId) -> Result<(), GameError> {
         let Some(card) = self.find_card_anywhere(card_id) else { return Ok(()) };
+        self.cast_condition_met(p, card)?;
         self.face_cast_lock(p, card)
+    }
+
+    /// CR 601.3 — "cast this spell only if …" / "you can't cast this spell unless …" binds a cast from any zone,
+    /// a free one too (Rakdos, Lord of Riots from the command zone; Twice Upon a Time from exile).
+    pub(crate) fn cast_condition_met(&self, p: usize, card: &CardInstance) -> Result<(), GameError> {
+        let Some(cond) = &card.definition.cast_condition else { return Ok(()) };
+        // "You may cast this from your graveyard, but not from anywhere else" (Haakon).
+        if card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast)
+            && self.players[p].graveyard.iter().any(|c| c.id == card.id)
+        {
+            return Ok(());
+        }
+        let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);
+        if self.evaluate_predicate(cond, &ctx) { Ok(()) } else { Err(GameError::SelectionRequirementViolated) }
     }
 
     /// Both checks against the spell as it will be cast: a half-card cast

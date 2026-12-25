@@ -5730,7 +5730,8 @@ fn decide_pending_policy_inner(
             };
             let trimmed = super::copy_pick::trim_runaway_populate(state, seat, *source, candidates)
                 .or_else(|| super::copy_pick::trim_runaway_copy_pile(state, *source, candidates))
-                .or_else(|| super::copy_pick::trim_runaway_blink_pile(state, seat, *source, candidates, *min));
+                .or_else(|| super::copy_pick::trim_runaway_blink_pile(state, seat, *source, candidates, *min))
+                .or_else(|| super::renewal_guard::trim_runaway_copy_choice(state, seat, *source, candidates));
             let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
                 .or_else(|| {

@@ -98,6 +98,10 @@ fn quest_for_the_nihil_stone_drains_empty_handed_opponent() {
     g.battlefield_find_mut(quest).unwrap().add_counters(CounterType::Quest, 1);
     let life = g.players[1].life;
     g.active_player_idx = 1;
+    // "You may have that player lose 5 life."
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life - 5, "empty-handed opponent loses 5");

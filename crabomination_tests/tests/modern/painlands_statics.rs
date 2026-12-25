@@ -1685,10 +1685,11 @@ fn a_painlands_color_pays_for_a_spell() {
         let land = g.add_card_to_battlefield(0, catalog::adarkar_wastes());
         g.clear_sickness(land);
     }
-    let bolt = g.add_card_to_hand(0, catalog::counterspell());
+    g.step = TurnStep::PreCombatMain;
+    let lord = g.add_card_to_hand(0, catalog::lord_of_atlantis());
     let life = g.players[0].life;
     g.perform_action(GameAction::CastSpell {
-        card_id: bolt,
+        card_id: lord,
         target: None,
         additional_targets: Vec::new(),
         x_value: None,
@@ -1715,7 +1716,8 @@ fn a_talismans_color_pays_for_a_spell() {
         let rock = g.add_card_to_battlefield(0, catalog::talisman_of_progress());
         g.clear_sickness(rock);
     }
-    let spell = g.add_card_to_hand(0, catalog::counterspell());
+    g.step = TurnStep::PreCombatMain;
+    let spell = g.add_card_to_hand(0, catalog::lord_of_atlantis());
     let life = g.players[0].life;
     g.perform_action(GameAction::CastSpell {
         card_id: spell,

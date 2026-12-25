@@ -476,15 +476,26 @@ pub fn highway_robbery() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         plot_cost: Some(cost(&[generic(1), r()])),
-        effect: Effect::MayDiscard {
-            description: "Discard a card to draw two?".into(),
-            count: Value::ONE,
-            then: Box::new(Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(2),
-            }),
-            else_: None,
-        },
+        effect: Effect::Seq(vec![
+            Effect::MayDiscard {
+                description: "Discard a card to draw two?".into(),
+                count: Value::ONE,
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(2) }),
+                else_: None,
+            },
+            // "… or sacrifice a land": one or the other.
+            Effect::If {
+                cond: Predicate::ValueAtMost(Value::CardsDiscardedThisEffect, Value::ZERO),
+                then: Box::new(Effect::MaySacrifice {
+                    description: "Sacrifice a land to draw two?".into(),
+                    filter: SelectionRequirement::Land,
+                    count: Value::ONE,
+                    then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(2) }),
+                    else_: None,
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
         ..Default::default()
     }
 }

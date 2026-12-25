@@ -873,6 +873,7 @@ pub fn tenth_district_hero() -> CardDefinition {
                             toughness: Value::Const(5),
                             duration: Duration::Permanent,
                         },
+                        Effect::BecomeLegendary { what: Selector::This, duration: Duration::Permanent },
                         Effect::AddCounter {
                             what: Selector::This,
                             kind: CounterType::Level,
@@ -1079,11 +1080,11 @@ pub fn kylox_visionary_inventor() -> CardDefinition {
             Effect::ExileTopOfLibrary {
                 who: Selector::You,
                 amount: Value::SacrificedTotalPower,
-                link_to_source: true,
+                link_to_source: false,
                 face_down: false,
             },
             Effect::CastAnyOrderWithoutPaying {
-                what: Selector::CardExiledWithSource,
+                what: Selector::ExiledThisResolution { filter: R::Any },
                 source_zone: crate::card::Zone::Exile,
                 filter: Some(
                     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
@@ -1417,7 +1418,7 @@ pub fn conspiracy_unraveler() -> CardDefinition {
 /// your tokens in their image (with flying), and her minus exiles a creature
 /// from every player.
 pub fn kaya_spirits_justice() -> CardDefinition {
-    let mine_token = R::Creature.and(R::IsToken).and(R::ControlledByYou);
+    let mine_token = R::IsToken.and(R::ControlledByYou);
     CardDefinition {
         name: "Kaya, Spirits' Justice",
         cost: cost(&[generic(2), w(), b()]),
@@ -1472,7 +1473,15 @@ pub fn kaya_spirits_justice() -> CardDefinition {
                 loyalty_cost: 2,
                 effect: Effect::Seq(vec![
                     Effect::Surveil { who: PlayerRef::You, amount: Value::Const(2) },
-                    Effect::Exile { what: target_filtered(R::InGraveyard) },
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::EachPlayer,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Any,
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                    ),
                 ]),
                 ..Default::default()
             },

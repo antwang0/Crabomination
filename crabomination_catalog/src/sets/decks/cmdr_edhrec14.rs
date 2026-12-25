@@ -925,7 +925,7 @@ pub fn phantom_blade() -> CardDefinition {
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(Effect::SlotGroups(vec![
             Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,

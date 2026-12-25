@@ -2543,13 +2543,13 @@ pub fn patron_of_the_nezumi() -> CardDefinition {
         toughness: 6,
         alternative_cost: Some(offering(cost(&[generic(5), b(), b()]), CreatureType::Rat)),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: SelectionRequirement::Permanent,
+                    filter: SelectionRequirement::OwnedByYou.negate(),
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::Triggerer),
+                who: Selector::Player(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
         }],

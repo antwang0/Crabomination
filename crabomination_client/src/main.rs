@@ -32,6 +32,8 @@ mod cubes;
 mod dealing;
 mod debug_export;
 mod deck_builder;
+#[cfg(not(target_arch = "wasm32"))]
+mod deck_drop;
 mod deck_import;
 mod deck_picker;
 mod deck_tile;
@@ -112,8 +114,8 @@ use systems::gizmos::{
     draw_block_arrows, draw_legal_target_rings, draw_stack_arrows, draw_target_arrow,
 };
 use systems::quality::{
-    close_settings_on_esc, handle_leave_game_button, open_settings_on_esc, say_what_leaving_does, setup_quality_panel,
-    sync_settings_visibility, SettingsOpen,
+    close_settings_on_esc, handle_ask_again, handle_leave_game_button, open_settings_on_esc, say_what_leaving_does,
+    setup_quality_panel, sync_settings_visibility, SettingsOpen,
 };
 use systems::ui::{
     exile_browser, graveyard_browser, graveyard_card_hover_name, graveyard_recast_click,
@@ -188,6 +190,11 @@ fn main() {
     // `CardPlaceholderReader`) and hot-swap to real art as downloads land
     // (`reload_completed_images`); the menu shows live progress.
     let image_prefetch = scryfall::ImagePrefetch::default();
+    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
+    #[cfg(not(target_arch = "wasm32"))]
+    if harness.screenshot.is_some() || harness.fixture_seats.is_some() {
+        storage::keep_apart();
+    }
     // Every game you play is kept, replayable action by action, under
     // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
     // attach one to a bug report and it replays exactly
@@ -247,7 +254,6 @@ fn main() {
     };
     let initial_anim_speed = AnimationSpeed(gameplay.animation_speed.clamp(0.25, 4.0));
     let cfg_window_mode = gfx.window_mode;
-    let harness = layout_harness::HarnessArgs::parse(&std::env::args().skip(1).collect::<Vec<_>>());
     // `--ui-size N` for this run only; nothing saves it unless a setting
     // is changed.
     if let Some(percent) = harness.ui_size {
@@ -412,6 +418,7 @@ fn main() {
         .insert_resource(audit::load_audited_cards())
         .insert_resource(DecisionUiState::default())
         .init_resource::<systems::decision_ui::AutoOptionalAnswers>()
+        .init_resource::<systems::decision_ui::TriggerOrders>()
         .init_resource::<systems::commander_ui::CommanderDamageFlash>()
         .insert_resource(systems::debug_console::DebugConsoleState::default())
         .init_resource::<game::AbilityMenuState>()
@@ -759,7 +766,7 @@ fn main() {
                 update_mana_pips,
                 update_opponent_stats_rows,
                 update_opponent_panel_tint,
-                systems::recap::sync_recap.after(systems::recap::follow_the_others),
+                (systems::recap::toggle_recap, systems::recap::sync_recap).chain().after(systems::recap::follow_the_others),
                 (position_log_below_opponents, fit_log_height, crate::systems::game_ui::toggle_game_log),
                 update_hint,
                 update_phase_chart,
@@ -1299,7 +1306,7 @@ fn main() {
                 .run_if(in_state(AppState::InGame)),
         )
         // "Leave Game" in the menu of a game → back to the main menu.
-        .add_systems(Update, (say_what_leaving_does, handle_leave_game_button).run_if(in_state(AppState::InGame)))
+        .add_systems(Update, (say_what_leaving_does, handle_leave_game_button, handle_ask_again).run_if(in_state(AppState::InGame)))
         // The settings' row for it is in both menus.
         .add_systems(Update, apply_render_quality_change)
         .run();

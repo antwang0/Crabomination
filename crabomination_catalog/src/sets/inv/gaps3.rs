@@ -1277,11 +1277,10 @@ pub fn sway_of_illusion() -> CardDefinition {
                 max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
-                effect: Box::new(Effect::BecomeChosenColor {
-                    what: Selector::Target(0),
-                    duration: Duration::EndOfTurn,
-                }),
+                effect: Box::new(Effect::Noop),
             },
+            // One colour for all of them.
+            Effect::BecomeChosenColor { what: Selector::AllTargets, duration: Duration::EndOfTurn },
             draw(1),
         ]),
     )

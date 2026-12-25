@@ -417,7 +417,7 @@ pub fn return_from_extinction() -> CardDefinition {
                 to_hand(target_filtered(R::Creature.and(R::InYourGraveyard))),
                 to_hand(Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)),
+                    filter: R::Creature.and(R::InYourGraveyard).and(R::SharesCreatureTypeWithTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
                 }),
             ]),
         ]),
@@ -778,6 +778,10 @@ pub fn wolf_of_devils_breach() -> CardDefinition {
 /// printed two-trigger wording would exile the lands for good.)
 pub fn realm_razer() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
             what: Selector::EachPermanent(R::Land),
             return_to: crate::card::ExileReturnZone::BattlefieldTapped,

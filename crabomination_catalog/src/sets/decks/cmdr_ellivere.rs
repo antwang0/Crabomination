@@ -394,6 +394,7 @@ pub fn songbirds_blessing() -> CardDefinition {
         cost(&[generic(3), w()]),
         R::Creature,
         EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![on_attack(Effect::RevealUntilPutAttachedElseHand { filter: aura_card(), onto: None })],
             ..Default::default()
         },

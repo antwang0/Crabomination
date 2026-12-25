@@ -862,11 +862,13 @@ pub fn branching_timeline() -> CardDefinition {
 pub fn zero_incorporeal_sensate() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![etb(Effect::ExileFromHandTaxed {
-            from: target_filtered(R::OpponentPlayer),
-            count: Value::ONE,
-            filter: R::Nonland,
-            extra_cost: 2,
+        triggered_abilities: vec![etb(Effect::MayPickFromHand {
+            body: Box::new(Effect::ExileFromHandTaxed {
+                from: target_filtered(R::OpponentPlayer),
+                count: Value::ONE,
+                filter: R::Nonland,
+                extra_cost: 2,
+            }),
         })],
         ..artifact_legend(
             "Zero, Incorporeal Sensate",
@@ -1649,7 +1651,10 @@ pub fn unblinking_bleb() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(2), u()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::AnyPlayer),
-            effect: Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) },
+            effect: Effect::MayDo {
+                description: "Scry 2?".into(),
+                body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
+            },
         }],
         ..creature("Unblinking Bleb", cost(&[generic(3), u()]), vec![CreatureType::Illusion], 1, 3)
     }

@@ -164,7 +164,7 @@ pub fn tangled_colony() -> CardDefinition {
         keywords: vec![Keyword::CantBlock],
         triggered_abilities: vec![on_dies(Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::MarkedDamageOn(std::sync::Arc::new(Selector::This)),
+            count: Value::DamageDealtToSourceThisTurn,
             definition: std::sync::Arc::new(rat_token()),
         })],
         ..Default::default()

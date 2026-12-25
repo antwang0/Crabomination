@@ -1090,16 +1090,17 @@ pub struct ClientView {
     /// hold priority.
     #[serde(default)]
     pub castable_hand: Vec<CardId>,
+    /// Hand cards there is no way to cast or play right now, each with the
+    /// reason in a few words ("Needs {2} more", "Only in your main phase",
+    /// "Stopped by Rule of Law"). A card whose reason isn't certain is left
+    /// out, and so is every card off priority and from an older server.
+    #[serde(default)]
+    pub hand_refusals: Vec<(CardId, String)>,
     /// Each `castable_hand` card with the permanents the auto-tapper would
     /// tap or sacrifice to pay for it, so hovering the card can light them
     /// up before the click commits them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_tap_preview: Vec<(CardId, Vec<CardId>)>,
-    /// Why each other card in the viewer's hand can't be played now, in words
-    /// (mana as `{R}`), for the card a player points at. A card in one of the
-    /// lists below has another way to be played. Empty off-priority.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub why_not: Vec<(CardId, String)>,
     /// The viewer's win chance by the value net (`net_eval::viewer_win_prob`),
     /// for the client's meter: a duel, with a net loaded. `None` otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1368,7 +1369,7 @@ impl ClientView {
             ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
         }
         clear!(
-            pending_decision, attackable_players, castable_hand, why_not, auto_tap_preview, back_castable_hand,
+            pending_decision, attackable_players, castable_hand, hand_refusals, auto_tap_preview, back_castable_hand,
             prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
             bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
             squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,
@@ -3275,6 +3276,11 @@ pub enum DecisionWire {
     OrderTriggers {
         player: usize,
         triggers: Vec<(CardId, String)>,
+        /// Which ability each of `triggers` is, as a number that is the same
+        /// for the same ability all game: a client that remembers an order
+        /// knows the set again by it. Empty from an older server.
+        #[serde(default)]
+        kinds: Vec<u64>,
     },
     /// CR 601.2d — divide `total` damage among `targets`. Decider answers
     /// `DamageDivision(amounts)` parallel to `targets`.
@@ -3453,6 +3459,8 @@ impl From<&Decision> for DecisionWire {
             Decision::OrderTriggers { player, triggers } => DecisionWire::OrderTriggers {
                 player: *player,
                 triggers: triggers.clone(),
+                // `server::view::decision_wire` has the abilities.
+                kinds: Vec::new(),
             },
             Decision::DivideDamage { source, total, targets, noun } => DecisionWire::DivideDamage {
                 source: *source,

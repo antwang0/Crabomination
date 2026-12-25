@@ -10,6 +10,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
     /// Each test its own: the real one is the player's.
     #[cfg(test)]
@@ -20,7 +21,16 @@ mod imp {
 
     #[cfg(not(test))]
     fn dir() -> Option<PathBuf> {
-        Some(dirs::config_dir()?.join("crabomination"))
+        (!APART.load(Relaxed)).then(|| Some(dirs::config_dir()?.join("crabomination")))?
+    }
+
+    static APART: AtomicBool = AtomicBool::new(false);
+
+    /// This run plays no game of the player's: a picture of the client, or a
+    /// made-up board. It reads nothing here and writes nothing (their games
+    /// folder had the starts of 35 picture runs in it on 2026-12-24).
+    pub fn keep_apart() {
+        APART.store(true, Relaxed);
     }
 
     /// Where the games to replay are (`server::game_record`,
@@ -106,5 +116,5 @@ mod imp {
 #[cfg(target_arch = "wasm32")]
 pub use imp::keys;
 #[cfg(not(target_arch = "wasm32"))]
-pub use imp::games;
+pub use imp::{games, keep_apart};
 pub use imp::{load, remove, save, unfinished};

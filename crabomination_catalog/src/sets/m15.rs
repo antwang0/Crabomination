@@ -1830,10 +1830,11 @@ pub fn hot_soup() -> CardDefinition {
         cost(&[generic(3)]),
         EquipBonus {
             keywords: vec![Keyword::Unblockable],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::Destroy {
-                    what: Selector::This,
+                    what: Selector::TriggerSource,
                 },
             }],
             ..Default::default()
@@ -2104,7 +2105,7 @@ pub fn feast_on_the_fallen() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::PlayerLostLifeThisTurn {
+            .with_filter(Predicate::PlayerLostLifeLastTurn {
                 who: PlayerRef::EachOpponent,
             }),
             effect: Effect::AddCounter {

@@ -321,6 +321,25 @@ pub(super) fn spawn_learn_modal(
     });
 }
 
+/// A button that answers this and what is like it for the rest of the game:
+/// smaller and quieter than the answers for this once.
+pub(super) fn spawn_always_button(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, label: &str, does: impl Bundle) {
+    p.spawn((
+        Button,
+        Node {
+            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+            ..default()
+        },
+        BackgroundColor(theme::BUTTON_TERTIARY_BG),
+        HoverTint::new(theme::BUTTON_TERTIARY_BG),
+        does,
+    ))
+    .with_children(|b| {
+        b.spawn((Text::new(label), ui_fonts.tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
+    });
+}
+
 /// A yes/no ask (`OptionalTrigger`, and CR 903.9b's commander redirect),
 /// with — where `show_always` — the standing-answer row under it.
 pub(super) fn spawn_optional_modal(
@@ -352,24 +371,11 @@ pub(super) fn spawn_optional_modal(
         if show_always {
             row(p, |r| {
                 for (answer, label) in [(true, "Always Yes"), (false, "Always No")] {
-                    r.spawn((
-                        Button,
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                            ..default()
-                        },
-                        BackgroundColor(theme::BUTTON_TERTIARY_BG),
-                        HoverTint::new(theme::BUTTON_TERTIARY_BG),
-                        OptionalAlwaysButton(answer),
-                    ))
-                    .with_children(|b| {
-                        b.spawn((Text::new(label), ui_fonts.tf(13.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                    });
+                    spawn_always_button(r, ui_fonts, label, OptionalAlwaysButton(answer));
                 }
             });
             p.spawn((
-                Text::new("Always = auto-answer this prompt for the rest of the game"),
+                Text::new("Always = auto-answer this prompt for the rest of the game (undo it in the Esc menu)"),
                 ui_fonts.tf(12.0),
                 TextColor(theme::text_muted()),
             ));

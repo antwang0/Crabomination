@@ -24,6 +24,7 @@ COST = re.compile(r"^[^\"\n:]*?[Ss]acrifice an? ([A-Za-z ]+?)(?: you control)?(?
 # Printed on a permanent that can't have the quality the cost asks for.
 REVIEWED = {
     "Towering Titan": "'with defender': the Titan prints none",
+    "Tymaret, the Murder King": "the graveyard ability; the other says 'another'",
     "Urborg Panther": "names Feral Shadow",
 }
 

@@ -1626,23 +1626,22 @@ pub fn essence_harvest() -> CardDefinition {
 /// creature with power less than the number of cards in your hand."
 pub fn nightmare_unmaking() -> CardDefinition {
     let hand = || Value::HandSizeOf(PlayerRef::You);
-    let power = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
-    let exile_each = |cond: Predicate| Effect::ForEach {
-        selector: Selector::EachPermanent(R::Creature),
-        body: Box::new(Effect::If {
-            cond,
-            then: Box::new(Effect::Exile { what: Selector::TriggerSource }),
-            else_: Box::new(Effect::Noop),
+    // One read of the powers and of the hand for the lot.
+    let exile = |filter: R| Box::new(Effect::Exile { what: Selector::EachPermanent(R::Creature.and(filter)) });
+    let above = Effect::WithX { x: hand(), body: exile(R::Not(std::sync::Arc::new(R::PowerAtMostXFromCost))) };
+    let below = Effect::If {
+        cond: Predicate::ValueAtLeast(hand(), Value::ONE),
+        then: Box::new(Effect::WithX {
+            x: Value::Diff(std::sync::Arc::new(hand()), std::sync::Arc::new(Value::ONE)),
+            body: exile(R::PowerAtMostXFromCost),
         }),
+        else_: exile(R::PowerAtMost(-1)),
     };
     spell(
         "Nightmare Unmaking",
         cost(&[generic(3), b(), b()]),
         true,
-        Effect::ChooseMode(vec![
-            exile_each(Predicate::ValueAtLeast(power(), Value::Sum(vec![hand(), Value::ONE]))),
-            exile_each(Predicate::ValueAtLeast(hand(), Value::Sum(vec![power(), Value::ONE]))),
-        ]),
+        Effect::ChooseMode(vec![above, below]),
     )
 }
 
@@ -1715,23 +1714,26 @@ pub fn mandate_of_abaddon() -> CardDefinition {
         "Mandate of Abaddon",
         cost(&[generic(3), b()]),
         true,
-        // The target rides the walked set (it never has less power than
-        // itself) so the cast declares it.
-        Effect::ForEach {
-            selector: Selector::Both(
-                std::sync::Arc::new(target_filtered(your_creature())),
-                std::sync::Arc::new(Selector::EachPermanent(R::Creature)),
-            ),
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtLeast(
-                    Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                    Value::Sum(vec![
-                        Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                        Value::ONE,
-                    ]),
-                ),
-                then: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-                else_: Box::new(Effect::Noop),
+        Effect::ApplyToTargets {
+            max_targets: 1,
+            min_targets: 1,
+            filter: your_creature(),
+            effect: Box::new(Effect::If {
+                cond: Predicate::ValueAtLeast(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))), Value::ONE),
+                // One read of its power for the lot, itself spared.
+                then: Box::new(Effect::WithX {
+                    x: Value::Diff(
+                        std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
+                        std::sync::Arc::new(Value::ONE),
+                    ),
+                    body: Box::new(Effect::Destroy {
+                        what: Selector::EachPermanent(R::Creature.and(R::PowerAtMostXFromCost)),
+                    }),
+                }),
+                // No power: only the ones below zero have less.
+                else_: Box::new(Effect::Destroy {
+                    what: Selector::EachPermanent(R::Creature.and(R::PowerAtMost(-1))),
+                }),
             }),
         },
     )

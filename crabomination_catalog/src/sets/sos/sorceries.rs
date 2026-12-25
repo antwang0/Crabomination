@@ -234,32 +234,10 @@ pub fn practiced_offense() -> CardDefinition {
     }
 }
 
-/// Antiquities on the Loose — {1}{W}{W} Sorcery.
-/// "Create two 2/2 red and white Spirit creature tokens. Then if this
-/// spell was cast from anywhere other than your hand, put a +1/+1
-/// counter on each Spirit you control. / Flashback {4}{W}{W}."
-///
-/// Push (modern_decks): the "if cast from anywhere other than your
-/// hand" rider is **now wired** via `Not(Predicate::CastFromHand)` (reads
-/// `EffectContext.cast_from_hand`, which is stamped at spell-
-/// resolution time from the resolving `CardInstance.cast_from_hand`
-/// flag). On the flashback cast the predicate is true → the engine
-/// fans a +1/+1 counter out to each Spirit you control via
-/// `ForEach(Creature ∧ Spirit ∧ ControlledByYou) → AddCounter`. On
-/// the hand cast the predicate is false and only the two Spirit
-/// tokens are minted (no bonus counters). The Flashback {4}{W}{W}
-/// clause is wired via `Keyword::Flashback`.
-///
-/// "Anywhere other than your hand" technically also covers casts
-/// from exile (Foretell, Suspend) or library (Cascade, Hideaway).
-/// Our `cast_from_hand` flag is only true for the standard hand-cast
-/// path — every alternative-zone cast (Flashback path is the only
-/// one wired today) sets it to false, so the rider fires correctly
-/// for any future cast-from-exile path. Tests:
-/// `antiquities_on_the_loose_hand_cast_mints_two_spirits` (regular
-/// cast — no counter rain),
-/// `antiquities_on_the_loose_flashback_cast_fans_counters` (graveyard
-/// cast via Flashback — +1/+1 on each Spirit).
+/// Antiquities on the Loose — {1}{W}{W} Sorcery. Create two 2/2 red and white
+/// Spirits; cast from anywhere but your hand, a +1/+1 counter on each Spirit
+/// you control. Flashback {4}{W}{W}. (Frozen: a copy counts as cast elsewhere;
+/// `Predicate::CastFromOutsideHand` at the next retrain.)
 pub fn antiquities_on_the_loose() -> CardDefinition {
     use crate::card::{CounterType, Keyword, Predicate, SelectionRequirement, Selector};
     use crate::mana::{ManaCost, ManaSymbol};

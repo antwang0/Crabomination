@@ -258,12 +258,16 @@ pub fn midnight_arsonist() -> CardDefinition {
 /// power 3 or less, untapped and hasty, until end of turn.
 pub fn mob_rule() -> CardDefinition {
     let steal = |filter: R| {
-        let all = || Selector::EachPermanent(R::Creature.and(filter.clone()));
-        Effect::Seq(vec![
-            Effect::GainControl { what: all(), to: None, duration: Duration::EndOfTurn },
-            Effect::Untap { what: all(), up_to: None },
-            Effect::GrantKeyword { what: all(), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-        ])
+        // "Those creatures": one reading of their power.
+        let each = || Selector::TriggerSource;
+        Effect::ForEach {
+            selector: Selector::EachPermanent(R::Creature.and(filter)),
+            body: Box::new(Effect::Seq(vec![
+                Effect::GainControl { what: each(), to: None, duration: Duration::EndOfTurn },
+                Effect::Untap { what: each(), up_to: None },
+                Effect::GrantKeyword { what: each(), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ])),
+        }
     };
     CardDefinition {
         name: "Mob Rule",

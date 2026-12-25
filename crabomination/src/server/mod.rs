@@ -200,7 +200,6 @@ pub mod hint;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod tcp;
 pub mod view;
-mod why_not;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod discovery;
 #[cfg(not(target_arch = "wasm32"))]

@@ -649,6 +649,7 @@ pub fn shimian_night_stalker() -> CardDefinition {
             effect: Effect::RedirectAllDamageBetweenThisTurn {
                 from: target_filtered(R::Creature.and(R::IsAttacking)),
                 to: you(),
+                combat_only: false,
                 redirect_to: Selector::This,
             },
             ..Default::default()
@@ -874,7 +875,10 @@ pub fn infinite_authority() -> CardDefinition {
         effect: Effect::AtEndOfCombat {
             body: Box::new(Effect::Seq(vec![
                 Effect::Destroy {
-                    what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource).and(R::ToughnessAtMost(3))),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                        filter: R::Creature.and(R::ToughnessAtMost(3)),
+                    },
                 },
                 // "At the beginning of the next end step, if that creature was destroyed this way."
                 Effect::ForEach {
@@ -882,7 +886,7 @@ pub fn infinite_authority() -> CardDefinition {
                     body: Box::new(Effect::DelayUntil {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
                         body: Box::new(Effect::AddCounter {
-                            what: Selector::This,
+                            what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                             kind: CounterType::PlusOnePlusOne,
                             amount: Value::ONE,
                         }),
@@ -893,6 +897,7 @@ pub fn infinite_authority() -> CardDefinition {
     };
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![eat(EventKind::Blocks), eat(EventKind::BecomesBlocked)],
             ..Default::default()
         }),
@@ -1249,11 +1254,7 @@ pub fn telekinesis() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Tap { what: target_filtered(R::Creature) },
             Effect::PreventCombatDamageByTargetThisTurn { target: target() },
-            Effect::AddCounter {
-                what: target(),
-                kind: CounterType::Stun,
-                amount: Value::Const(2),
-            },
+            Effect::SkipNextUntaps { what: target(), steps: 2 },
         ]),
     )
 }
@@ -1284,13 +1285,18 @@ pub fn reincarnation() -> CardDefinition {
         "Reincarnation",
         cost(&[generic(1), g(), g()]),
         Effect::WhenTargetDiesThisTurn {
-            body: Box::new(Effect::Move {
-                what: target_filtered(R::Creature.and(R::InGraveyard)),
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::OwnerOf(std::sync::Arc::new(target())),
-                    tapped: false,
+            body: Box::new(crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone {
+                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature,
                 },
-            }),
+                PlayerRef::You,
+                Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
+                },
+            )),
             slot: 0,
             filter: Some(R::Creature),
         },

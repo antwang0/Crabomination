@@ -307,7 +307,7 @@ pub fn wolfkin_outcast() -> CardDefinition {
             },
         }],
     );
-    card.self_cost_reduction_if_control = vec![(wolf_or_werewolf, 2)];
+    card.self_cost_reduction_if_control = vec![(wolf_or_werewolf.and(SelectionRequirement::ControlledByYou), 2)];
     card
 }
 

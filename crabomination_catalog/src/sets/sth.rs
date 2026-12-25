@@ -1262,7 +1262,7 @@ pub fn mask_of_the_mimic() -> CardDefinition {
         }],
         effect: Effect::SearchUpToN {
             who: PlayerRef::You,
-            filter: R::SameNameAsTarget.and(R::Creature),
+            filter: R::SameNameAsTarget,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             // The count names the target, so the slot is declared (CR 601.2c).
             count: Value::CountOf(std::sync::Arc::new(target_filtered(R::Creature.and(R::NotToken)))),

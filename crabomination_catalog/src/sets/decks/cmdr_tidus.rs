@@ -352,8 +352,7 @@ pub fn rikku_resourceful_guardian() -> CardDefinition {
     legendary(CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YouPutCounters)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature })
-                .once_per_batch(),
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             effect: Effect::CantBeBlockedByPlayer {
                 what: Selector::TriggerSource,
                 by: PlayerRef::EachOpponent,
@@ -880,17 +879,18 @@ pub fn yunas_decision() -> CardDefinition {
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::MaySacrifice {
-                description: "Sacrifice a creature?".into(),
-                filter: R::Creature,
-                count: Value::ONE,
-                then: Box::new(Effect::Seq(vec![
-                    draw(Value::ONE),
-                    deploy(R::Creature, "creature"),
-                    deploy(R::Land, "land"),
-                ])),
-                else_: None,
-            },
+            Effect::Seq(vec![
+                Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature },
+                Effect::If {
+                    cond: crate::effect::Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::Seq(vec![
+                        draw(Value::ONE),
+                        deploy(R::Creature, "creature"),
+                        deploy(R::Land, "land"),
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]),
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 1,
