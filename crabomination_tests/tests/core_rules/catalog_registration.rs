@@ -121,7 +121,7 @@ fn every_card_factory_in_the_catalog_is_registered() {
 
 /// Every card file is compiled by exactly one catalog part.
 ///
-/// The card files live under `crabomination_catalog/src/sets/`, but nine
+/// The card files live under `crabomination_catalog/src/sets/`, but the
 /// crates under `crabomination_catalog/parts/` compile them, each naming its
 /// files with `#[path]` (see `sets/mod.rs` for why). A file no part names is
 /// silently dead — `all_factories.rs` would not compile if it registered one
@@ -131,23 +131,7 @@ fn every_card_factory_in_the_catalog_is_registered() {
 #[test]
 fn every_card_file_is_compiled_by_exactly_one_catalog_part() {
     let sets = catalog_src();
-    let parts = sets.join("../../parts");
-    let prefix = "../../../src/sets/";
-    let mut declared: Vec<(String, String)> = Vec::new();
-    for entry in fs::read_dir(&parts).expect("parts dir") {
-        let dir = entry.unwrap().path();
-        let part = dir.file_name().unwrap().to_string_lossy().to_string();
-        for list in ["sets.rs", "decks.rs"] {
-            let Ok(src) = fs::read_to_string(dir.join("src").join(list)) else { continue };
-            for (i, _) in src.match_indices("#[path = \"") {
-                let rest = &src[i + "#[path = \"".len()..];
-                let target = &rest[..rest.find('"').unwrap()];
-                if let Some(rel) = target.strip_prefix(prefix) {
-                    declared.push((rel.trim_end_matches("/mod.rs").to_string(), part.clone()));
-                }
-            }
-        }
-    }
+    let declared = files_of_the_catalog_parts();
 
     let mut expected: Vec<String> = Vec::new();
     for entry in fs::read_dir(&sets).expect("sets dir") {
@@ -187,6 +171,56 @@ fn every_card_file_is_compiled_by_exactly_one_catalog_part() {
         problems.is_empty(),
         "card files not compiled by exactly one part (see crabomination_catalog/src/sets/mod.rs \
          for where a file goes): {problems:?}"
+    );
+}
+
+/// Each file or set directory the catalog parts name, under `sets/`, with the
+/// part that names it.
+fn files_of_the_catalog_parts() -> Vec<(String, String)> {
+    let parts = catalog_src().join("../../parts");
+    let prefix = "../../../src/sets/";
+    let mut declared = Vec::new();
+    for entry in fs::read_dir(&parts).expect("parts dir") {
+        let dir = entry.unwrap().path();
+        let part = dir.file_name().unwrap().to_string_lossy().to_string();
+        for list in ["sets.rs", "decks.rs"] {
+            let Ok(src) = fs::read_to_string(dir.join("src").join(list)) else { continue };
+            for (i, _) in src.match_indices("#[path = \"") {
+                let rest = &src[i + "#[path = \"".len()..];
+                let target = &rest[..rest.find('"').unwrap()];
+                if let Some(rel) = target.strip_prefix(prefix) {
+                    declared.push((rel.trim_end_matches("/mod.rs").to_string(), part.clone()));
+                }
+            }
+        }
+    }
+    declared
+}
+
+/// A card edit rebuilds the part its file is in, so what the edit costs is the
+/// part's size. New `decks/` files all go to the newest decks part, and nothing
+/// said when to open another: `decks4` took them for twelve weeks and reached
+/// 371,000 lines, four times its siblings (PERF "`decks4` cut in five").
+#[test]
+fn no_catalog_part_outgrows_its_siblings() {
+    fn lines(path: &std::path::Path) -> usize {
+        if path.is_dir() {
+            fs::read_dir(path).unwrap().map(|entry| lines(&entry.unwrap().path())).sum()
+        } else {
+            fs::read_to_string(path).unwrap().lines().count()
+        }
+    }
+    const MOST: usize = 125_000;
+    let mut sizes = std::collections::BTreeMap::<String, usize>::new();
+    for (file, part) in files_of_the_catalog_parts() {
+        *sizes.entry(part).or_default() += lines(&catalog_src().join(file));
+    }
+    assert!(sizes.len() >= 13, "found only the parts {sizes:?} — did the tree move?");
+    let over: Vec<_> = sizes.iter().filter(|(_, lines)| **lines > MOST).collect();
+    assert!(
+        over.is_empty(),
+        "catalog parts over {MOST} lines: {over:?}. Open the next decks part, as \
+         crabomination_catalog/src/sets/mod.rs says, and put new files there."
     );
 }
 

@@ -2560,6 +2560,10 @@ dependencies = [
  "crabomination_catalog_decks2",
  "crabomination_catalog_decks3",
  "crabomination_catalog_decks4",
+ "crabomination_catalog_decks5",
+ "crabomination_catalog_decks6",
+ "crabomination_catalog_decks7",
+ "crabomination_catalog_decks8",
  "crabomination_catalog_sets1",
  "crabomination_catalog_sets2",
  "crabomination_catalog_sets3",
@@ -2599,6 +2603,38 @@ dependencies = [
 
 [[package]]
 name = "crabomination_catalog_decks4"
+version = "0.1.0"
+dependencies = [
+ "crabomination_base",
+ "crabomination_catalog_core",
+]
+
+[[package]]
+name = "crabomination_catalog_decks5"
+version = "0.1.0"
+dependencies = [
+ "crabomination_base",
+ "crabomination_catalog_core",
+]
+
+[[package]]
+name = "crabomination_catalog_decks6"
+version = "0.1.0"
+dependencies = [
+ "crabomination_base",
+ "crabomination_catalog_core",
+]
+
+[[package]]
+name = "crabomination_catalog_decks7"
+version = "0.1.0"
+dependencies = [
+ "crabomination_base",
+ "crabomination_catalog_core",
+]
+
+[[package]]
+name = "crabomination_catalog_decks8"
 version = "0.1.0"
 dependencies = [
  "crabomination_base",

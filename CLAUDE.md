@@ -133,14 +133,18 @@ instance and grep the top caller for the group's fields.
 
 ## Card catalog layout
 
-Card files live under `crabomination_catalog/src/sets/`, compiled by nine part
+Card files live under `crabomination_catalog/src/sets/`, compiled by the part
 crates under `crabomination_catalog/parts/` (via `#[path]`) and re-exported
 by `crabomination_catalog`. A new `decks/` file is two lines (`#[path] mod`,
-`pub use`) in `parts/decks4/src/decks.rs`; a new set module goes in
-`parts/sets3/src/sets.rs`; a shared helper goes in `sets/helpers.rs`. A part
-may use the core part's helpers and hub sets, never another part's files.
-Rules are in `sets/mod.rs`, enforced by
-`every_card_file_is_compiled_by_exactly_one_catalog_part`.
+`pub use`) in the newest decks part, `parts/decks8/src/decks.rs`; **when that
+part passes ~90 k lines, open `decks9`** (`sets/mod.rs` has the steps) — a part
+is what a card edit rebuilds. A new set module goes in
+`parts/sets3/src/sets.rs`; a shared helper goes in `sets/helpers.rs`, a
+`decks/*_kit.rs` in `parts/core/src/decks.rs`. A part may use the core part's
+helpers, kits and hub sets, never another part's files. Rules are in
+`sets/mod.rs`, enforced by
+`every_card_file_is_compiled_by_exactly_one_catalog_part` and
+`no_catalog_part_outgrows_its_siblings`.
 
 ## Test suite conventions (`crabomination_tests`)
 
