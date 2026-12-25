@@ -583,7 +583,7 @@ impl DraftDeck {
 /// %, vs rated 52.1 / 52.1 %; Cube `v3` vs suggestion 49.9 / 49.7 %, a tie.
 ///
 /// Copies of a nonbasic past four go to the sideboard, each replaced by a
-/// main-colour basic, so the client's copy cap never shortens the deck.
+/// main-colour basic, so the deck keeps its size.
 pub fn draft_deck_build(picks: &[CardFactory], seed: u64) -> DraftDeck {
     use crate::draft::{COPY_CAP, basic_land_factory, suggest_basic_split, suggest_main_deck, top_two_colors};
     use crate::mana::Color;

@@ -705,10 +705,14 @@ pub fn suggest_basic_split(main_deck: &[CardFactory], colors: [Color; 2], total_
             *v = v.saturating_sub(diff);
         }
     }
-    // Floor each chosen color to >= 1 land if any pip was present.
-    for &c in &colors {
+    // Floor each chosen color to >= 1 land if any pip was present, out of the
+    // other's: added on top, each re-split of a deck came to a land more.
+    for (c, other) in [(colors[0], colors[1]), (colors[1], colors[0])] {
         if weights.get(&c).copied().unwrap_or(0) > 0 && out.get(&c).copied().unwrap_or(0) == 0 {
-            *out.entry(c).or_insert(0) = 1;
+            out.insert(c, 1);
+            if let Some(n) = out.get_mut(&other).filter(|n| **n > 1) {
+                *n -= 1;
+            }
         }
     }
     out
@@ -737,9 +741,9 @@ pub fn basic_land_factory(color: Color) -> CardFactory {
 /// Enforce the 4-copy cap on a built deck, dropping copies past it in list
 /// order.
 ///
-/// Basic lands are exempt (CR 100.2a). The client runs every finished draft
-/// deck through here after adding basics; before 2026-11-15 that cut a 23 +
-/// 17 list to ~31 cards with 8 lands.
+/// Basic lands are exempt (CR 100.2a); before 2026-11-15 a 23 + 17 list was
+/// cut to ~31 cards with 8 lands. Limited has no such cap (CR 100.2b): it is
+/// for a deck a builder suggests, not for one the player put together.
 pub fn enforce_copy_cap(cards: Vec<CardFactory>) -> Vec<CardFactory> {
     let mut counts: HashMap<usize, u32> = HashMap::default();
     let mut out = Vec::with_capacity(cards.len());
@@ -1712,6 +1716,14 @@ mod tests {
         let split = suggest_basic_split(&picks, [Color::Green, Color::Blue], 17);
         let sum: u32 = split.values().sum();
         assert_eq!(sum, 17);
+        // One pip against forty: its land comes out of the others', so that
+        // splitting a deck's lands again doesn't add one.
+        let mut picks: Vec<CardFactory> = vec![crate::catalog::grizzly_bears; 40];
+        picks.push(crate::catalog::lightning_bolt);
+        for colors in [[Color::Green, Color::Red], [Color::Red, Color::Green]] {
+            let split = suggest_basic_split(&picks, colors, 17);
+            assert_eq!((split[&Color::Green], split[&Color::Red]), (16, 1));
+        }
     }
 
     #[test]
