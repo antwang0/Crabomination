@@ -12802,6 +12802,8 @@ both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is
 
 **x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
 `--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
+**Cube 7643: 55.6 +- 2.9**, stopped at 519. The last cell, FRA 7627, is playing. Going first won 44.6 +- 5.3 of the Cube games by pairs, 47.0 +- 4.2 with
+x80's 200: still no drawing in Cube (x82).
 
 **x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
 `with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
