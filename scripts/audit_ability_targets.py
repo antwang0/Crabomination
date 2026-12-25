@@ -34,7 +34,6 @@ REVIEWED = {
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Territorial Kavu", "triggered"): G,
     ("Atris, Oracle of Half-Truths", "triggered"): "C: the pile-splitting opponent",
-    ("Magus of the Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Necrotic Plague", "triggered"): "C: the dying creature's controller picks the host",
     ("Confusion in the Ranks", "triggered"): "C: the entering permanent's controller picks the swap",
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
@@ -51,9 +50,7 @@ REVIEWED = {
     ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Karplusan Minotaur", "triggered"): "C: the lost-flip ping's target is an opponent's (`OpponentChoosesTargetForDamage`)",
-    ("Echo Chamber", "activated"): "C: 'an opponent chooses target creature they control'",
     ("Thran Tome", "activated"): "C: the opponent's pick of the revealed card",
-    ("The Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Oath of Ghouls", "triggered"): "C: OathCatchUp",
     ("Oath of Scholars", "triggered"): "C: OathCatchUp",
 }

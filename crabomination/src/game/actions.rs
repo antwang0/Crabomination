@@ -1023,7 +1023,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
             | Effect::Explore { .. }
             | Effect::ExploreAfterScry { .. }
             | Effect::Discover { .. }
-            | Effect::Search { .. }
+            | Effect::Search { .. } | Effect::MaySearch { .. }
             | Effect::SearchUpToN { .. }
             | Effect::SearchAnyNumber { .. }
             | Effect::SearchPickedBy { .. }
@@ -13606,15 +13606,17 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p && self.evaluate_requirement_on_card(filter, c, p))
-                        .map(|c| self.effective_power_on(c).max(0) as u32)
-                        .max();
+                        .map(|c| (self.effective_power_on(c).max(0) as u32, c.id))
+                        .max_by_key(|(n, _)| *n);
                     let in_hand = self.players[p]
                         .hand
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                         .map(|c| self.pt_here(c, true).max(0) as u32)
                         .max();
-                    let power = on_bf.max(in_hand).filter(|n| n >= at_least);
+                    let power = on_bf.map(|(n, _)| n).max(in_hand).filter(|n| n >= at_least);
+                    self.cost_tapped_for_cast =
+                        on_bf.filter(|(n, _)| Some(*n) == power).map(|(_, id)| id);
                     if sac_power.is_none() {
                         sac_power = power;
                     }
@@ -13627,9 +13629,10 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p && self.computed_is_creature(c))
-                        .map(|c| self.effective_power_on(c).max(0) as u32)
-                        .max();
-                    let power = on_bf.or_else(|| {
+                        .map(|c| (self.effective_power_on(c).max(0) as u32, c.id))
+                        .max_by_key(|(n, _)| *n);
+                    self.cost_tapped_for_cast = on_bf.map(|(_, id)| id);
+                    let power = on_bf.map(|(n, _)| n).or_else(|| {
                         self.players[p]
                             .hand
                             .iter()
@@ -13642,8 +13645,10 @@ impl GameState {
                     }
                 }
                 A::ChooseCreatureOrWarped => {
+                    let chosen = self.creature_or_warped_power(p);
+                    self.cost_tapped_for_cast = chosen.and_then(|(_, id)| id);
                     if sac_power.is_none() {
-                        sac_power = self.creature_or_warped_power(p);
+                        sac_power = chosen.map(|(n, _)| n);
                     }
                 }
                 A::RemoveLoyalty { count } => self.remove_loyalty_among(p, *count, &mut events),
@@ -27460,7 +27465,7 @@ impl GameState {
         if ability.exert_cost
             && let Some(c) = self.battlefield_find_mut(card_id)
         {
-            c.skip_next_untap = true;
+            c.sleep_through_untap_of(p);
             if !self.exerted_this_turn.contains(&card_id) {
                 self.exerted_this_turn.push(card_id);
             }
@@ -27676,22 +27681,13 @@ impl GameState {
         // resolution via `Effect::WithTappedPower`.
         // CR 702.184a — Station adds counters equal to the tapped creature's
         // power, which is the computed one. Read before the `&mut`.
-        let mut tap_other_power: Option<i32> = None;
+        let mut tap_other_power: Option<(i32, CardId, bool)> = None;
         if let Some(other_cid) = tap_other_pick {
             let station = matches!(
                 &ability.effect,
                 Effect::AddCounter { kind: crate::card::CounterType::Charge, amount: crate::effect::Value::TappedForCostPower, .. }
             );
-            tap_other_power = self.battlefield_find(other_cid).map(|c| {
-                if station && self.stations_with_toughness(other_cid) {
-                    self.effective_toughness_on(c)
-                } else if station {
-                    self.effective_power_on(c).saturating_mul(self.crew_station_power_factor(other_cid))
-                        + self.station_power_bonus(other_cid)
-                } else {
-                    self.effective_power_on(c)
-                }
-            });
+            tap_other_power = self.power_for_tap_cost(other_cid, station).map(|power| (power, other_cid, station));
             self.tap_as_cost(&[other_cid]);
             if ability.remembers_tapped
                 && let Some(c) = self.battlefield.find_by_id_mut(card_id)
@@ -28022,8 +28018,8 @@ impl GameState {
             };
             // Carry the Station-tapped creature's power into resolution
             // (CR 702.184a) so `Value::TappedForCostPower` reads it.
-            if let Some(power) = tap_other_power {
-                queued_effect = Effect::WithTappedPower { power, body: Box::new(queued_effect) };
+            if let Some((power, by, station)) = tap_other_power {
+                queued_effect = Effect::WithTappedPower { power, by: Some(by), station, body: Box::new(queued_effect) };
             }
             if activation_treasure_mana > 0 {
                 queued_effect =

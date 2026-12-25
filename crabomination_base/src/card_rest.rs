@@ -120,6 +120,7 @@ rest! {
     tapped_to_pay_this_turn: Vec<CardId>,
     second_land_type: Option<crate::card::LandType>,
     skip_next_untap: bool,
+    untap_skip_seat: Option<u8>,
     untap_skips_after_next: u8,
     untap_locked_while_present: Option<CardId>,
     untap_lock_controller: Option<u8>,

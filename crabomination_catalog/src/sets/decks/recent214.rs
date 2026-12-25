@@ -553,11 +553,11 @@ pub fn wildborn_preserver() -> CardDefinition {
                 }),
             effect: Effect::MayPayGenericUpTo {
                 max: Value::Const(20),
-                body: Box::new(Effect::AddCounter {
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::TriggerEventAmount,
-                }),
+                }) }),
             },
         }],
         ..Default::default()

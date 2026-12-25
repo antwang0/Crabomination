@@ -551,7 +551,7 @@ fn agadeem_occultist_is_capped_by_allies() {
     let mut g = two_player_game();
     let occ = g.add_card_to_battlefield(0, catalog::agadeem_occultist());
     g.clear_sickness(occ);
-    // One Ally (itself) — a 2-drop is out of reach, a 1-drop isn't.
+    // One Ally (itself) — a 2-drop may be targeted but stays (ruling).
     let big = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let small = g.add_card_to_graveyard(1, catalog::llanowar_elves());
     let act = |g: &mut GameState, t: CardId| {
@@ -563,7 +563,10 @@ fn agadeem_occultist_is_capped_by_allies() {
             x_value: None, mode: None,
         })
     };
-    assert!(act(&mut g, big).is_err(), "mana value 2 > one Ally");
+    assert!(act(&mut g, big).is_ok());
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(big).is_none(), "mana value 2 > one Ally");
+    g.battlefield_find_mut(occ).unwrap().tapped = false;
     assert!(act(&mut g, small).is_ok(), "mana value 1 is in range");
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(small).map(|c| c.controller), Some(0), "stolen");

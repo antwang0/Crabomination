@@ -651,7 +651,7 @@ pub fn centaur_rootcaster() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },

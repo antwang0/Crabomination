@@ -680,9 +680,9 @@ mod recent262 {
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
 
         let effect = catalog::ill_timed_explosion().effect;
-        let ctx = EffectContext::for_spell(0, None, 0, 0);
+        let ctx = EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
         g.resolve_effect(&effect, &ctx).unwrap();
-        g.check_state_based_actions();
+        crabomination::game::drain_stack(&mut g); // "when you do"
         assert!(g.battlefield_find(victim).is_none(), "5 damage (greatest MV) killed the 4/4");
     }
 }

@@ -271,7 +271,7 @@ pub fn ondu_giant() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {

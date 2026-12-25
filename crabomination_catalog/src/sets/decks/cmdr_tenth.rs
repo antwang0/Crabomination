@@ -583,7 +583,7 @@ pub fn regenerations_restored() -> CardDefinition {
                         then: Box::new(Effect::Noop),
                         else_: Box::new(Effect::Seq(vec![
                             Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                            Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+                            Effect::ReflexiveTrigger { body: Box::new(Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE }) },
                         ])),
                     },
                 ]),

@@ -464,7 +464,7 @@ pub fn campus_guide() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {

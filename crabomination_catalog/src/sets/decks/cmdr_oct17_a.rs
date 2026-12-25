@@ -438,8 +438,8 @@ pub fn supplant_form() -> CardDefinition {
         cost: cost(&[generic(4), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            token_copy_of(PlayerRef::You, Value::ONE, target_filtered(R::Creature)),
-            Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) },
+            Effect::Move { what: target_filtered(R::Creature), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) },
+            token_copy_of(PlayerRef::You, Value::ONE, Selector::Target(0)),
         ]),
         ..Default::default()
     }

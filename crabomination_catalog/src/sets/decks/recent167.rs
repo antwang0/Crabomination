@@ -688,7 +688,7 @@ pub fn transit_mage() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::HasCardType(CardType::Artifact)
                 .and(R::ManaValueExactly(4).or(R::ManaValueExactly(5))),

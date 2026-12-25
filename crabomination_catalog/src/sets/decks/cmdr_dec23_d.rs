@@ -110,7 +110,7 @@ pub fn meandering_towershell() -> CardDefinition {
         triggered_abilities: vec![on_attack(seq(vec![
             Effect::ExileLinked { what: Selector::This },
             Effect::DelayUntilWithCapture {
-                kind: DelayedTriggerKind::YourNextDeclareAttackersStep,
+                kind: DelayedTriggerKind::YourNextTurnsDeclareAttackersStep,
                 capture: Selector::This,
                 body: Box::new(seq(vec![
                     Effect::Move {

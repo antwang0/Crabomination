@@ -577,7 +577,7 @@ pub fn bandits_haul() -> CardDefinition {
 pub fn claim_jumper() -> CardDefinition {
     let fetch = || Effect::If {
         cond: Predicate::OpponentControlsMoreLandsThanYou,
-        then: Box::new(Effect::Search {
+        then: Box::new(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::HasLandType(LandType::Plains),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },

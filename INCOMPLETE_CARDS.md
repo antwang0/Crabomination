@@ -3695,15 +3695,12 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
-- 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
+- 🟡 Raubahn, Legion's Initiative, Desperate Gambit (a spell source), Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
 
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
 
-
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
-- 🟡 Audacious Swap: the owner isn't asked, and the engine picks the target.
-- 🟡 Share the Spoils: cards exiled as an opponent leaves wait for the next upkeep.
 - 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
 - 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
 
@@ -3718,7 +3715,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 Pyramids: saving a land regenerates it (taps it, and "can't be regenerated" beats it).
-- 🟡 Kitsune Mystic's Autumn-Tail: may move an Aura off a land or a player, and targets the new host.
 - 🟡 Steamflogger Boss: Riggers assemble one Contraption, not two (no Contraption is in the catalog).
 - 🟡 Riveteers Provocateur: may choose a card that already has blitz.
 - 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
@@ -3726,25 +3722,19 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Cathedral Membrane, Infernal Medusa, Defiant Vanguard: the turn's blocks, not the combat's (extra combats only).
 - 🟡 Jandor's Ring: the discard is in the effect, not the cost.
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
-- 🟡 Enchantment Alteration: the new host may be a land for an Aura on a creature. Reroute: an ability with several targets is legal. Spectral Shift: permanents only.
+- 🟡 Reroute: an ability with several targets is legal.
 - 🟡 Exotic Pets: the counters go round the two Fish in turn.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
-- 🟡 A fixed set where the text is a rule, so later arrivals escape: Predatory Rampage's must-block, Display of Dominance, Encircling Fissure, Ethersworn Shieldmage.
 - 🟡 The combat's blocks, once a partner has left: Venomous Breath, Steadfast Armasaur (its own last known blocks), Infinite Authority (a moved Aura).
-- 🟡 Spectral Force: the skipped untap is its controller's now, not yours. Meandering Towershell: another combat this turn brings it back.
 - 🟡 Molten Sentry: 5/2 or 2/5 isn't copiable.
 - 🟡 Glamer Spinners: may choose a host the Auras can't enchant.
-- 🟡 Covetous Elegy, Structural Collapse: the choices are made one after another, not at once.
-- 🟡 Memoricide: every card with the name, not "any number". Mindlock Orb: a search that can't happen doesn't shuffle.
 - 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
-- 🟡 Ceaseless Searblades: an Elemental card's ability off the battlefield. Swordsworn Cavalier: counts Knights by type as they entered.
-- 🟡 Kaya, Ghost Assassin: "Kaya or up to one target creature" is chosen as a mode, on activation. Etched Slith: the counter is removed by helpfulness.
-- 🟡 Laquatus's Champion, Soul Scourge: leaving before the enters trigger resolves refunds nobody.
-- 🟡 Not re-asked on resolution: Kozilek the Great Distortion, Krang & Shredder.
-- 🟡 Close Encounter, Muck Drubb, Time to Reflect, Gate Smasher, Oculus Whelp, Crumbling Colossus, Live Long and Prosper (a negative total), Case of the Burning Masks, Giant Oyster, Moment of Truth, Invasive Surgery: a ruling's corner each.
+- 🟡 Swordsworn Cavalier: counts Knights by type as they entered.
+- 🟡 Etched Slith: the counter is removed by helpfulness.
+- 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Oculus Whelp, Relic Vial: a condition met by what died with the creature. Giant Oyster: untapped in the draw step.
 
 ## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh and -eighth)
 
@@ -3752,28 +3742,25 @@ All 9,884 seated cards that have rulings of their own are read.
 
 - 🟡 Counted or read too late: Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host).
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke.
-- 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens, Relic Vial's last Cleric.
+- 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens.
 - 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded.
 - 🟡 World at War in a third main phase still adds a combat.
-- 🟡 Dragon's Fire: the chosen Dragon's power as cast.
-- 🟡 Craig Boone, Gaea's Blessing, Desperate Gambit, Dark Sphere, Orcus's return, Kodama of the Center Tree, Valgavoth, Cut Short, Conjurer's Mantle, Permeating Mass, Curie's copy, Mister Negative, Aegis of the Legion, Dancer's Chakrams, Bleeding Effect: a ruling's corner each.
-- 🟡 "You may search" that always searches (the find itself can be declined): Cleansing Wildfire, Guidelight Pathmaker. Earth Rumble: "up to one" is one.
-- 🟡 "A pinger's or a payoff's target, chosen by another player": Pandemonium, Necrotic Plague (`announced_pick.rs` does "of an opponent's choice").
-- 🟡 Basic land types only: Traveler's Cloak, Shimmer. Permanents only, not spells: Glamerdye, Sleight of Mind.
+- 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Kodama of the Center Tree (a pumped one), Valgavoth, Cut Short (abilities other than loyalty), Conjurer's Mantle (a wearer that left), Permeating Mass, Curie's copy, Aegis of the Legion (moved in response), Dancer's Chakrams: a ruling's corner each.
+- 🟡 Earth Rumble: "up to one" is one. Necrotic Plague: its target isn't announced.
+- 🟡 Permanents only, not spells: Spectral Shift, Glamerdye, Sleight of Mind.
 - 🟡 A death rider also covers a creature whose damage was all prevented: Skeletonize.
-- 🟡 A payoff resolved inside its ability, with no window to respond: Explosion of Riches, Resplendent Marshal, Ravenous Rotbelly, Savior of Ollenbock.
-- 🟡 The engine picks, nobody is asked: Monstrous Emergence.
-- 🟡 An amount or a count read at the wrong time: Reap, Monstrous Emergence, Impelled Giant (the cost's power).
+- 🟡 A payoff resolved inside its ability, with no window to respond: Savior of Ollenbock.
+- 🟡 A count read at the wrong time: Reap.
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
-- 🟡 Entering or leaving one after another, not together: Pyxis of Pandemonium, Stormfront Riders, Vaevictis Asmadi the Dire.
+- 🟡 Entering or leaving one after another, not together: Vaevictis Asmadi the Dire.
 - 🟡 Aphetto Dredging: one chosen type, not a shared one.
-- 🟡 Eye for an Eye: the next damage from any source. Reveka: skips its controller's untap, not yours. Fight or Flight: a later arrival can attack. Heliod's Punishment: two on one creature share counters.
+- 🟡 Heliod's Punishment: two on one creature share counters.
 - 🟡 Thirsting Axe: marks the Axe. Niko, Light of Hope: the Shards revert at cleanup. Damping Engine: may be paid twice, with an activated ability.
-- 🟡 Lightning Storm: no discard ability on the stack. Jet, Rebel Leader: attacks Jet's defender. Agadeem Occultist: the check restricts the target.
-- 🟡 Lodestone Bauble: with no target nobody draws. Assembled Alphas: a partner that left spares its controller. Doubling Chant: a search per creature. Goblin Flectomancer: may change only some targets.
-- 🟡 Acolyte's Reward: the original source deals the redirected damage. Rod of Absorption: a static, not a trigger. The Raven's Warning III does nothing.
+- 🟡 Lightning Storm: no discard ability on the stack. Jet, Rebel Leader: attacks Jet's defender.
+- 🟡 Goblin Flectomancer: may change only some targets.
+- 🟡 Rod of Absorption: a static, not a trigger.
 - 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Decaying Soil: triggers on the seventh card itself. Fortune's Favor: both piles are seen.
-- 🟡 Adeline (frozen): */4 is a 7c bonus. Supplant Form: copied before the bounce. Jester's Scepter: the exiled card is no cost. Chariot of the Sun: base power too. Devious Cover-Up: no shuffle without targets.
+- 🟡 Adeline (frozen): */4 is a 7c bonus. Jester's Scepter: the exiled card is no cost. Devious Cover-Up: no shuffle without targets.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
 

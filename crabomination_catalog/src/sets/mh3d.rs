@@ -53,12 +53,14 @@ pub fn ugins_binding() -> CardDefinition {
                     description: "Exile Ugin's Binding from your graveyard to bounce all?".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Exile { what: Selector::This },
-                        Effect::Move {
-                            what: Selector::EachMatching {
-                                zone: ZoneRef::Battlefield,
-                                filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
-                            },
-                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                        Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::Move {
+                                what: Selector::EachMatching {
+                                    zone: ZoneRef::Battlefield,
+                                    filter: R::Permanent.and(R::Nonland).and(R::ControlledByOpponent),
+                                },
+                                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                            }),
                         },
                     ])),
                 }),
@@ -934,7 +936,7 @@ pub fn charitable_levy() -> CardDefinition {
                             cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
                             then: Box::new(Effect::Seq(vec![
                                 Effect::Draw { who: Selector::You, amount: Value::ONE },
-                                Effect::Search {
+                                Effect::MaySearch {
                                     who: PlayerRef::You,
                                     filter: R::HasLandType(LandType::Plains),
                                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },

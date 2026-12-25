@@ -549,7 +549,7 @@ pub(crate) fn is_fixing_card(def: &crate::card::CardDefinition) -> bool {
     }
     fn searches_land(e: &Effect) -> bool {
         match e {
-            Effect::Search { filter, .. } => req_mentions_land(filter),
+            Effect::Search { filter, .. } | Effect::MaySearch { filter, .. } => req_mentions_land(filter),
             Effect::Seq(v) => v.iter().any(searches_land),
             Effect::MayDo { body, .. } => searches_land(body),
             Effect::If { then, else_, .. } => searches_land(then) || searches_land(else_),

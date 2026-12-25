@@ -91,7 +91,7 @@ pub fn micromancer() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::HasCardType(CardType::Instant)
                     .or(R::HasCardType(CardType::Sorcery))

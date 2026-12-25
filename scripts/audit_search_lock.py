@@ -25,7 +25,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GUARD = re.compile(r"begin_library_search|library_search_allowed(_by)?|Effect::Search(UpToN|PickedBy)? *\{")
+GUARD = re.compile(r"begin_library_search|library_search_allowed(_by)?|Effect::(?:May)?Search(UpToN|PickedBy)? *\{")
 ALLOW = {
     "SearchTheCityReturn": "searches an exile pile, not a library",
     "SearchTheirLibraryAgainstNamedCard": "delegates to search_against_named_card",

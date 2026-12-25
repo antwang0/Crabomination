@@ -159,6 +159,11 @@ impl GameState {
         legal.sort_by_cached_key(|t| {
             std::cmp::Reverse(match t {
                 Target::Player(p) => (if *p == me { 2 } else { i64::from(*p != chooser) - 1 }, 0, 0),
+                // A card of yours in a graveyard: the least of them (Mausoleum Turnkey).
+                Target::Permanent(id) if self.battlefield_find(*id).is_none() => {
+                    let mv = self.find_card_anywhere(*id).map_or(0, |c| i64::from(c.definition.cost.cmc()));
+                    (0, -mv, i64::from(id.0))
+                }
                 Target::Permanent(id) => {
                     let c = self.battlefield_find(*id);
                     let mv = c.map_or(0, |c| i64::from(c.definition.cost.cmc()));

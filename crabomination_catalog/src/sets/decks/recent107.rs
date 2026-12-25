@@ -123,7 +123,7 @@ pub fn asmoranomardicadaistinaculdacar() -> CardDefinition {
             }),
             ..Default::default()
         }),
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasName("The Underworld Cookbook".into()),
             to: ZoneDest::Hand(PlayerRef::You),

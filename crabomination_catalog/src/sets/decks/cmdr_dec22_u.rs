@@ -1192,7 +1192,10 @@ pub fn to_the_slaughter() -> CardDefinition {
             filter: R::Player,
             then: Box::new(Effect::If {
                 cond: Predicate::DeliriumActive { who: PlayerRef::You },
-                then: Box::new(Effect::Seq(vec![give(R::Creature), give(R::Planeswalker)])),
+                then: Box::new(Effect::SacrificeOneOfEach {
+                    who: Selector::Player(PlayerRef::Target(0)),
+                    filters: vec![R::Creature, R::Planeswalker],
+                }),
                 else_: Box::new(give(creature_or_walker())),
             }),
         },
@@ -1491,11 +1494,16 @@ pub fn invasive_surgery() -> CardDefinition {
         "Invasive Surgery",
         cost(&[u()]),
         CardType::Instant,
-        Effect::If {
-            cond: Predicate::DeliriumActive { who: PlayerRef::You },
-            then: Box::new(Effect::CounterSpellExileSameNamed { what: sorcery(), draw_for_hand: false }),
-            else_: Box::new(Effect::CounterSpell { what: sorcery() }),
-        },
+        // Delirium is asked once the spell is countered (ruling): a sorcery of
+        // your own in your graveyard counts.
+        Effect::Seq(vec![
+            Effect::CounterSpell { what: sorcery() },
+            Effect::If {
+                cond: Predicate::DeliriumActive { who: PlayerRef::You },
+                then: Box::new(Effect::ExileSameNameAsTarget { what: Selector::Target(0), draw_for_hand_exiles: false }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
     )
 }
 

@@ -969,17 +969,19 @@ pub fn mister_negative() -> CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Lifelink],
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Exchange life totals with target opponent?".into(),
+            // What was lost, not the difference: a replacement may change it,
+            // and a player who can't gain life exchanges nothing (rulings).
             body: Box::new(Effect::WithX {
-                x: Value::Max(
-                    std::sync::Arc::new(Value::Diff(
-                        std::sync::Arc::new(Value::LifeOf(PlayerRef::You)),
-                        std::sync::Arc::new(Value::LifeOf(PlayerRef::Target(0))),
-                    )),
-                    std::sync::Arc::new(Value::ZERO),
-                ),
+                x: Value::LifeLostThisTurn(PlayerRef::You),
                 body: Box::new(Effect::Seq(vec![
                     Effect::ExchangeLifeTotals { a: Selector::You, b: target_filtered(R::OpponentPlayer) },
-                    Effect::Draw { who: Selector::You, amount: Value::XFromCost },
+                    Effect::Draw {
+                        who: Selector::You,
+                        amount: Value::Diff(
+                            std::sync::Arc::new(Value::LifeLostThisTurn(PlayerRef::You)),
+                            std::sync::Arc::new(Value::XFromCost),
+                        ),
+                    },
                 ])),
             }),
         })],

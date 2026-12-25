@@ -8665,7 +8665,7 @@ fn may_discard_search_is_empty(state: &GameState, seat: usize, source: crate::ca
     let lib = &state.players[seat].library;
     card.definition.triggered_abilities.iter().any(|t| match &t.effect {
         Effect::MayDiscard { then, .. } => match then.as_ref() {
-            Effect::Search { filter, .. } => !lib.iter().any(|c| state.evaluate_requirement_on_card(filter, c, seat)),
+            Effect::Search { filter, .. } | Effect::MaySearch { filter, .. } => !lib.iter().any(|c| state.evaluate_requirement_on_card(filter, c, seat)),
             _ => false,
         },
         _ => false,
@@ -9475,7 +9475,7 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     // for a shuffle: Pia, Aether Ascetic took 73 of its 174 accepted discards
     // into an empty search (2026-11-23 FRA audit). The seat knows its own
     // deck's contents.
-    if let Some(Effect::Search { filter, .. }) = body
+    if let Some(Effect::Search { filter, .. } | Effect::MaySearch { filter, .. }) = body
         && let Some(ctrl) = state.battlefield.find_by_id(source).map(|c| c.controller)
         && !state.players[ctrl].library.iter().any(|c| state.evaluate_requirement_on_card(filter, c, ctrl))
     {
@@ -11236,7 +11236,7 @@ fn may_discard_overpays(state: &GameState, seat: usize, source: CardId, descript
     kept.sort_by_key(|(v, _)| *v);
     let pitch: i64 = kept.iter().take(n).map(|(v, _)| *v).sum();
     let gain = match then {
-        Effect::Search { who: PlayerRef::You, filter, to: ZoneDest::Hand(PlayerRef::You) } => {
+        Effect::Search { who: PlayerRef::You, filter, to: ZoneDest::Hand(PlayerRef::You) } | Effect::MaySearch { who: PlayerRef::You, filter, to: ZoneDest::Hand(PlayerRef::You) } => {
             let lands_in_play =
                 state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
             let sources = lands_in_play + hand.iter().filter(|c| c.definition.is_land()).count();
@@ -16813,7 +16813,7 @@ fn card_ability_kind(eff: &Effect) -> Option<CardAbility> {
     use crate::effect::{PlayerRef, Selector, ZoneDest};
     match eff {
         Effect::Seq(v) if matches!(v.first(), Some(Effect::Draw { who: Selector::You, .. })) => Some(CardAbility::Loot),
-        Effect::Search { who: PlayerRef::You, to: ZoneDest::Hand(PlayerRef::You), .. } => Some(CardAbility::Tutor),
+        Effect::Search { who: PlayerRef::You, to: ZoneDest::Hand(PlayerRef::You), .. } | Effect::MaySearch { who: PlayerRef::You, to: ZoneDest::Hand(PlayerRef::You), .. } => Some(CardAbility::Tutor),
         _ => None,
     }
 }
@@ -16877,7 +16877,7 @@ fn pick_card_draw_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Op
                     Some(CardAbility::Loot) => hand <= 2,
                     // Only with something to find.
                     Some(CardAbility::Tutor) => match e {
-                        Effect::Search { filter, .. } => state.players[seat]
+                        Effect::Search { filter, .. } | Effect::MaySearch { filter, .. } => state.players[seat]
                             .library
                             .iter()
                             .any(|c| state.evaluate_requirement_on_card(filter, c, seat)),
@@ -17608,7 +17608,7 @@ fn pick_crack_lander(state: &GameState, seat: usize) -> Option<GameAction> {
             continue;
         }
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
-            if !ab.sac_cost || !matches!(ab.effect, Effect::Search { .. }) {
+            if !ab.sac_cost || !matches!(ab.effect, Effect::Search { .. } | Effect::MaySearch { .. }) {
                 continue;
             }
             let action = GameAction::ActivateAbility {

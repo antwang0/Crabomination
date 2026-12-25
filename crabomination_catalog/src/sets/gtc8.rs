@@ -173,18 +173,15 @@ pub fn serene_remembrance() -> CardDefinition {
 /// Structural Collapse — {5}{R} Sorcery. Target player sacrifices an artifact
 /// and a land of their choice, then takes 2 damage.
 pub fn structural_collapse() -> CardDefinition {
-    let sac = |filter: R| Effect::Sacrifice {
-        who: Selector::Player(PlayerRef::Target(0)),
-        count: Value::ONE,
-        filter,
-    };
     CardDefinition {
         name: "Structural Collapse",
         cost: cost(&[generic(5), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            sac(R::Artifact),
-            sac(R::Land),
+            Effect::SacrificeOneOfEach {
+                who: Selector::Player(PlayerRef::Target(0)),
+                filters: vec![R::Artifact, R::Land],
+            },
             Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),

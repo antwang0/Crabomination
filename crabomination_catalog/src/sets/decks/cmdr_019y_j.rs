@@ -192,11 +192,11 @@ pub fn anointer_of_valor() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {3} to put a +1/+1 counter on the attacker?".into(),
                 mana_cost: cost(&[generic(3)]),
-                body: Box::new(Effect::AddCounter {
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
                     what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
-                }),
+                }) }),
                 else_: None,
             },
         }],

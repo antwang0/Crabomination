@@ -684,7 +684,7 @@ pub fn acolytes_reward() -> CardDefinition {
         name: "Acolyte's Reward",
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::RedirectNextDamage {
+        effect: Effect::PreventNextDamageAndDeal {
             target: target_filtered(R::Creature),
             to: Selector::TargetFiltered {
                 slot: 1,

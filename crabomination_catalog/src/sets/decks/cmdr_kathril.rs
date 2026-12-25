@@ -320,7 +320,7 @@ pub fn majestic_myriarch() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::AnyPlayer),
-            effect: Effect::GainKeywordsYourCreaturesHave { what: Selector::This, keywords: kws },
+            effect: Effect::GainKeywordsYourCreaturesHave { what: Selector::This, keywords: kws, in_graveyard: false },
         }],
         ..creature("Majestic Myriarch", cost(&[generic(4), g()]), vec![CreatureType::Chimera], 0, 0)
     }

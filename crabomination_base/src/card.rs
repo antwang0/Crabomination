@@ -7372,6 +7372,10 @@ pub struct EntersAsCopy {
     /// copiable characteristics are stamped, so they survive the rewrite.
     #[serde(default)]
     pub extra_card_types: Vec<CardType>,
+    /// Land types it has besides the copied ones ("except it's a Cave in
+    /// addition to its other types", Echoing Deeps).
+    #[serde(default)]
+    pub extra_land_types: Vec<LandType>,
     /// CR 707.2 — "except it's legendary in addition to its other types"
     /// (Sakashima the Impostor). Added after the copiable characteristics are
     /// stamped.
@@ -12025,6 +12029,10 @@ pub struct CardData {
     /// time; consumed (and the untap skipped) by `do_untap`.
     /// On the wire with the rest (`card_rest.rs`).
     pub skip_next_untap: bool,
+    /// CR 701.43a — whose untap step `skip_next_untap` names when it is "your
+    /// next untap step" (an exert, Reveka): under another player's control the
+    /// permanent untaps in theirs. `None`: its controller's, whoever that is.
+    pub untap_skip_seat: Option<u8>,
     /// Untap steps it also skips after that one (Telekinesis's "next two").
     pub untap_skips_after_next: u8,
     /// Entrancing Lyre — this permanent doesn't untap during its controller's
@@ -13147,6 +13155,7 @@ impl CardInstance {
             regeneration_control_grant: None,
             cant_regenerate_this_turn: false,
             skip_next_untap: false,
+            untap_skip_seat: None,
             untap_skips_after_next: 0,
             untap_locked_by: None,
             created_by: None,
@@ -14083,6 +14092,17 @@ impl CardInstance {
         true
     }
 
+    /// "It doesn't untap during your next untap step", `seat` being "you".
+    pub fn sleep_through_untap_of(&mut self, seat: usize) {
+        self.skip_next_untap = true;
+        self.untap_skip_seat = Some(seat as u8);
+    }
+
+    /// `skip_next_untap` holds this permanent down in its controller's untap step.
+    pub fn skips_controllers_untap(&self) -> bool {
+        self.skip_next_untap && self.untap_skip_seat.is_none_or(|s| usize::from(s) == self.controller)
+    }
+
     /// CR 302.1 / 506.4 — drop summoning sickness at the turn boundary. Guarded
     /// like [`clear_end_of_turn_effects`]: the untap step calls it on every
     /// permanent it untaps, and the flag is already `false` for all but last
@@ -14314,6 +14334,7 @@ impl CardInstance {
         }
         if self.skip_next_untap {
             self.skip_next_untap = false;
+            self.untap_skip_seat = None;
             self.untap_skips_after_next = 0;
         }
         if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {

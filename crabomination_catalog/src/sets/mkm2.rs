@@ -159,11 +159,28 @@ pub fn case_of_the_burning_masks() -> CardDefinition {
             to_solve: Predicate::SourcesYouControlledDealtDamageThisTurnAtLeast(3),
             solved_activated: vec![ActivatedAbility {
                 sac_cost: true,
-                effect: Effect::LookTopExileOneMayPlay {
-                    count: Value::Const(3),
-                    who: PlayerRef::You,
-                    grant: crate::effect::LookExileGrant::PlayThisTurn,
-                },
+                // All three are exiled; the two not chosen stay there.
+                effect: Effect::Seq(vec![
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::You,
+                        amount: Value::Const(3),
+                        link_to_source: false,
+                        face_down: false,
+                    },
+                    Effect::ChooseOneAmong {
+                        what: Selector::ExiledThisResolution { filter: R::Any },
+                        chooser: PlayerRef::You,
+                        chosen: Box::new(Effect::GrantMayPlay {
+                            what: Selector::SeparatedPile { chosen: true },
+                            duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                            to_owner: false,
+                            exile_after: false,
+                            pay_own_cost: true,
+                            any_color: false,
+                        }),
+                        other: Box::new(Effect::Noop),
+                    },
+                ]),
                 ..Default::default()
             }],
             ..Default::default()

@@ -2130,7 +2130,7 @@ pub fn omen_of_the_hunt() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Enchantment],
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Battlefield {

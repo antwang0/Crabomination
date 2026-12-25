@@ -135,7 +135,16 @@ impl GameState {
                     None => kind,
                 }
             };
-            self.put_counter_kind(recipients[i % recipients.len()], &kind, 1, ctx, events);
+            // "On either of those tokens" (Exotic Pets) is a choice for each kind.
+            let to = (recipients.len() > 1)
+                .then(|| {
+                    let ask = format!("Put the {} counter on which?", kind.label());
+                    self.person_picks(p, ctx.source, &ask, &recipients, (1, 1), crate::decision::PickValue::Gain)
+                })
+                .flatten()
+                .and_then(|picked| picked.first().copied())
+                .unwrap_or(recipients[i % recipients.len()]);
+            self.put_counter_kind(to, &kind, 1, ctx, events);
         }
     }
 

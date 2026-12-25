@@ -2102,7 +2102,7 @@ pub fn compass_gnome() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasSupertype(Supertype::Basic)
                 .and(SelectionRequirement::Land)

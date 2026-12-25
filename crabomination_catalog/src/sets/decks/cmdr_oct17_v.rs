@@ -68,7 +68,7 @@ pub fn jungle_wayfinder() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::Search {
+            body: Box::new(Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),

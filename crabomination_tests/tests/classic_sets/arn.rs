@@ -27,7 +27,7 @@ fn mana(g: &mut GameState, seat: usize) {
     g.players[seat].mana_pool.add_colorless(20);
 }
 
-fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
+fn cast_only(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
     mana(g, seat);
     g.priority.player_with_priority = seat;
     g.perform_action(GameAction::CastSpell {
@@ -38,6 +38,10 @@ fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
         x_value: None,
     })
     .expect("cast");
+}
+
+fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
+    cast_only(g, seat, id, target);
     drain_stack(g);
 }
 
@@ -879,10 +883,11 @@ fn jihad_watches_only_the_chosen_opponent() {
 #[test]
 fn eye_for_an_eye_pays_the_next_hit_back() {
     let mut g = main_phase();
+    // The source is chosen, so the Bolt is on the stack to be named (CR 609.7).
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    cast_only(&mut g, 1, bolt, Some(Target::Player(0)));
     let eye = g.add_card_to_hand(0, catalog::eye_for_an_eye());
     cast(&mut g, 0, eye, None);
-    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-    cast(&mut g, 1, bolt, Some(Target::Player(0)));
     assert_eq!(g.players[0].life, 17);
     assert_eq!(g.players[1].life, 17);
     // One mirror, one hit.

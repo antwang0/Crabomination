@@ -2403,6 +2403,10 @@ pub enum PendingEffectState {
         /// CR 701.23d — "a card", no quality stated: one must be found.
         #[serde(default)]
         must_find: bool,
+        /// "You may search": taking nothing is not searching, so nothing is
+        /// shuffled.
+        #[serde(default)]
+        may: bool,
         /// False for a zones-search that omits the library — no shuffle.
         #[serde(default = "crate::game::types::default_true")]
         include_library: bool,
@@ -2426,9 +2430,6 @@ pub enum PendingEffectState {
     /// Cabal Therapy: the named-card answer makes `who` discard every
     /// matching hand card.
     NameDiscardMatchingPending { who: usize },
-    /// Slaughter Games — exile every card named by the chooser from `who`'s
-    /// hand, graveyard, and library, then shuffle.
-    NameExileAllZonesPending { who: usize },
     /// Brain Pry: `who` discards one card with the named name; if they have
     /// none, `namer` draws a card.
     NameDiscardOneOrDrawPending { who: usize, namer: usize },

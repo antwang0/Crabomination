@@ -1006,7 +1006,7 @@ pub fn frontier_guide() -> CardDefinition {
 /// Kor Cartographer — {3}{W} 2/2 Kor Scout. ETB fetches a Plains tapped.
 pub fn kor_cartographer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::HasLandType(LandType::Plains),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },

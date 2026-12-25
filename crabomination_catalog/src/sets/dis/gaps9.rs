@@ -128,6 +128,7 @@ pub fn research_development() -> CardDefinition {
         cost: cost(&[g(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::WishToLibrary {
+            on_top: false,
             filter: R::Any,
             max: Value::Const(4),
         },

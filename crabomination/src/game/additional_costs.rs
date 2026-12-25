@@ -204,7 +204,13 @@ impl GameState {
             if let Some(id) = self.cost_tapped_for_cast.take()
                 && costs
                     .iter()
-                    .any(|c| matches!(c, crate::card::AdditionalCastCost::TapPermanents { .. }))
+                    .any(|c| {
+                        use crate::card::AdditionalCastCost as A;
+                        matches!(
+                            c,
+                            A::TapPermanents { .. } | A::BeholdPower { .. } | A::ChooseOrRevealCreature | A::ChooseCreatureOrWarped
+                        )
+                    })
             {
                 card.cost_tapped = Some(id);
             }

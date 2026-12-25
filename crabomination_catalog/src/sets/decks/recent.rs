@@ -3917,7 +3917,7 @@ pub fn fountainport_bell() -> CardDefinition {
         name: "Fountainport Bell",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {

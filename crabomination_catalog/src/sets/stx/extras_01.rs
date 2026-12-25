@@ -1645,7 +1645,7 @@ pub fn cleansing_wildfire() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Land),
             },
-            Effect::Search {
+            Effect::MaySearch {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {

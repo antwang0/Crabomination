@@ -3345,7 +3345,7 @@ mod recent27 {
         let mut g = two_player_game();
         let ally = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Amount(0), // the Bears, first in battlefield order
+            crabomination::decision::DecisionAnswer::Amount(1), // the Bears: the list goes cheapest first
         ]));
         g.move_card_to_battlefield_for_test(0, catalog::shrieking_drake());
         drain_stack(&mut g);

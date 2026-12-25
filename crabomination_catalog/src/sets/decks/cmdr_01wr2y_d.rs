@@ -63,7 +63,7 @@ pub fn h_m_s_bounty_unlikely_timeship() -> CardDefinition {
         },
     ]);
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: whale(),
             to: ZoneDest::Hand(PlayerRef::You),

@@ -991,14 +991,13 @@ pub fn time_reversal() -> CardDefinition {
 }
 
 /// Vengeful Archon — {4}{W}{W}{W} 7/7 Archon with flying; {X} turns damage
-/// aimed at you around onto a player or planeswalker. (The redirected damage
-/// keeps its original source rather than becoming the Archon's.)
+/// aimed at you around onto a player or planeswalker, dealt by the Archon.
 pub fn vengeful_archon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x()]),
-            effect: Effect::RedirectNextDamage {
+            effect: Effect::PreventNextDamageAndDeal {
                 target: Selector::You,
                 to: target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::XFromCost,

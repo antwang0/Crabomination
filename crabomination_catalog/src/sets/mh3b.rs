@@ -455,7 +455,7 @@ pub fn voltstorm_angel() -> CardDefinition {
                     description: "Pay {E}{E}?".into(),
                     body: Box::new(Effect::PayEnergy {
                         amount: 2,
-                        then: Box::new(Effect::ChooseMode(vec![
+                        then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::ChooseMode(vec![
                             Effect::Seq(vec![
                                 Effect::GrantKeyword {
                                     what: Selector::This,
@@ -476,7 +476,7 @@ pub fn voltstorm_angel() -> CardDefinition {
                                 toughness: Value::ONE,
                                 duration: Duration::EndOfTurn,
                             },
-                        ])),
+                        ])) }),
                     }),
                 },
             },

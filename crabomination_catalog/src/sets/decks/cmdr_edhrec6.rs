@@ -1773,28 +1773,14 @@ pub fn bleeding_effect() -> CardDefinition {
         Keyword::Trample,
         Keyword::Vigilance,
     ];
-    let mine = || Selector::EachMatching { zone: ZoneRef::Battlefield, filter: R::Creature.and(R::ControlledByYou) };
+    let mine = Selector::EachMatching { zone: ZoneRef::Battlefield, filter: R::Creature.and(R::ControlledByYou) };
     CardDefinition {
         name: "Bleeding Effect",
         cost: cost(&[generic(2), w(), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::Seq(
-                kws.into_iter()
-                    .map(|k| Effect::If {
-                        cond: Predicate::ValueAtLeast(
-                            Value::CardsInGraveyardMatching {
-                                who: PlayerRef::You,
-                                filter: R::Creature.and(R::HasKeyword(k.clone())),
-                            },
-                            Value::ONE,
-                        ),
-                        then: Box::new(until_eot(mine(), k)),
-                        else_: Box::new(Effect::Noop),
-                    })
-                    .collect(),
-            ),
+            effect: Effect::GainKeywordsYourCreaturesHave { what: mine, keywords: kws.into(), in_graveyard: true },
         }],
         ..Default::default()
     }

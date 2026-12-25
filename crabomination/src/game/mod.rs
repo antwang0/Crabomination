@@ -2279,6 +2279,10 @@ pub struct ColdState {
     #[serde(default)]
     pub(crate) combat_damage_prevented_to_matching_this_turn:
         Vec<(usize, crate::card::SelectionRequirement)>,
+    /// The same for all damage, combat or not (Ethersworn Shieldmage).
+    #[serde(default)]
+    pub(crate) all_damage_prevented_to_matching_this_turn:
+        Vec<(usize, crate::card::SelectionRequirement)>,
     /// CR 614 — "if `from` would draw a card, that player skips that draw and
     /// `to` draws instead", as `(from, to)` pairs (Plagiarize). Cleared at
     /// cleanup.
@@ -20344,12 +20348,14 @@ impl GameState {
                 continue;
             }
             match kind {
-                AttackingTokenCleanup::SacrificeAtEndOfCombat => {
+                AttackingTokenCleanup::SacrificeByAtEndOfCombat(seat) if usize::from(seat) != who => {}
+                AttackingTokenCleanup::SacrificeAtEndOfCombat | AttackingTokenCleanup::SacrificeByAtEndOfCombat(_) => {
                     // Shared sacrifice funnel — die snapshot included.
                     self.sacrifice_one(id, who, &mut events);
                 }
                 AttackingTokenCleanup::ExileAtEndOfCombat => {
                     self.remove_from_battlefield_to_exile(id);
+                    events.push(GameEvent::PermanentExiled { card_id: id });
                 }
                 // Registered as a next-end-step delayed trigger at the mint.
                 AttackingTokenCleanup::SacrificeAtNextEndStep | AttackingTokenCleanup::None => {}
@@ -31830,6 +31836,7 @@ impl GameState {
                 source,
                 hijacked_by,
                 must_find,
+                may,
             } => {
                 let DecisionAnswer::Search(chosen_id) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
@@ -31840,7 +31847,7 @@ impl GameState {
                 // Safe before the pick, which is extracted by id. A single search to
                 // the top shuffles first (Mystical / Vampiric Tutor: "then shuffle and
                 // put that card on top", one action — 2016-06-08 ruling).
-                if include_library {
+                if include_library && !(may && chosen_id.is_none()) {
                     let to_top = matches!(
                         to,
                         crate::effect::ZoneDest::Library { pos: crate::effect::LibraryPosition::Top, .. }
@@ -32618,46 +32625,6 @@ impl GameState {
                 for cid in matching {
                     self.discard_card(who, cid, &mut events);
                 }
-                Ok(events)
-            }
-            PendingEffectState::NameExileAllZonesPending { who } => {
-                
-                let DecisionAnswer::NamedCard(name) = answer else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
-                let mut events = vec![];
-                if !name.is_empty() {
-                    for zone in ["gy", "hand", "lib"] {
-                        let src: &[crate::card::CardInstance] = match zone {
-                            "gy" => &self.players[who].graveyard,
-                            "hand" => &self.players[who].hand,
-                            _ => &self.players[who].library,
-                        };
-                        let ids: Vec<CardId> = src
-                            .iter()
-                            // CR 201.4a — "choose a nonland card name".
-                            .filter(|c| c.definition.name == name && !c.definition.is_land())
-                            .map(|c| c.id)
-                            .collect();
-                        for id in ids {
-                            let taken = match zone {
-                                "gy" => Self::take_card(&mut self.players[who].graveyard, id),
-                                "hand" => Self::take_card(&mut self.players[who].hand, id),
-                                _ => Self::take_card(&mut self.players[who].library, id),
-                            };
-                            if let Some(card) = taken {
-                                self.exile.push(card);
-                                if zone == "gy" {
-                                    self.note_exiled_from_graveyard(who, id, &mut events);
-                                } else if zone != "hand" {
-                                    self.note_exiled_from_library(who, id, &mut events);
-                                }
-                            }
-                        }
-                    }
-                }
-                // That player shuffles (searched their library — CR 701.19).
-                self.shuffle_library(who, &mut events);
                 Ok(events)
             }
             PendingEffectState::NameDiscardOneOrDrawPending { who, namer } => {

@@ -473,7 +473,7 @@ pub fn hired_giant() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::EachPlayerDoes {
                 who: PlayerRef::EachOpponent,
-                body: Box::new(Effect::Search {
+                body: Box::new(Effect::MaySearch {
                     who: PlayerRef::You,
                     filter: R::Land,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
@@ -558,10 +558,12 @@ pub fn instigator() -> CardDefinition {
             mana_cost: cost(&[generic(1), b(), b()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::GrantKeyword {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
+            effect: Effect::AsPlayer {
+                who: PlayerRef::Target(0),
+                body: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByYou),
+                    keyword: Keyword::MustAttack,
+                }),
             },
             ..Default::default()
         }],

@@ -116,12 +116,15 @@ pub fn fight_or_flight() -> CardDefinition {
                 what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Creature },
                 splitter: PlayerRef::You,
                 chooser: PlayerRef::ActivePlayer,
-                chosen: Box::new(Effect::Noop),
-                other: Box::new(Effect::GrantKeyword {
-                    what: other_pile(),
-                    keyword: Keyword::CantAttack,
-                    duration: Duration::EndOfTurn,
+                // Whatever isn't in the chosen pile, later arrivals included, can't
+                // attack (ruling).
+                chosen: Box::new(Effect::WithTargets {
+                    what: Selector::SeparatedPile { chosen: true },
+                    body: Box::new(Effect::CantAttackThisTurn {
+                        what: Selector::EachPermanentExceptTargets(R::Creature.and(R::ControlledByActivePlayer)),
+                    }),
                 }),
+                other: Box::new(Effect::Noop),
             },
         }],
         ..enchantment("Fight or Flight", cost(&[generic(3), w()]))
@@ -850,7 +853,7 @@ pub fn travelers_cloak() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
+        as_enters_effect: Some(Effect::ChooseLandTypeForSource),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GrantChosenTypeLandwalk {
                 what: Selector::attached_to(Selector::This),

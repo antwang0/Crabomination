@@ -5518,7 +5518,7 @@ pub fn serpent_of_the_pass() -> CardDefinition {
 }
 
 /// Fatal Fissure — {1}{B} Instant. Choose target creature; when it dies this
-/// turn, you earthbend 4 (the delayed body auto-picks a land you control).
+/// turn, you earthbend 4 (its land is a target of that trigger).
 pub fn fatal_fissure() -> CardDefinition {
     CardDefinition {
         name: "Fatal Fissure",
@@ -5526,7 +5526,9 @@ pub fn fatal_fissure() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::WhenTargetDiesThisTurn {
             filter: Some(crate::card::SelectionRequirement::Creature),
-            body: Box::new(Effect::Earthbend { n: Value::Const(4) }),
+            body: Box::new(Effect::ReflexiveTrigger {
+                body: Box::new(Effect::Earthbend { n: Value::Const(4) }),
+            }),
             slot: 0,
         },
         ..Default::default()

@@ -251,7 +251,7 @@ pub fn fierce_empath() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::Creature.and(R::ManaValueAtLeast(6)),
             to: ZoneDest::Hand(PlayerRef::You),

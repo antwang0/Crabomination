@@ -1053,7 +1053,7 @@ pub fn the_war_games() -> CardDefinition {
                     PlayerRef::You,
                     Effect::Seq(vec![
                         Effect::Exile { what: chosen_one() },
-                        Effect::Exile { what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Warrior)) },
+                        Effect::ReflexiveTrigger { body: Box::new(Effect::Exile { what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Warrior)) }) },
                     ]),
                 )),
             }),

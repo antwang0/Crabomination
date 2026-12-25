@@ -861,15 +861,16 @@ pub fn maddening_imp() -> CardDefinition {
                 ]),
             ])),
             effect: Effect::Seq(vec![
-                Effect::GrantKeyword {
-                    what: Selector::ControlledBy {
-                        who: PlayerRef::ActivePlayer,
-                        filter: R::Creature
-                            .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
-                    },
+                // CR 611.2c — a rule for the turn: later arrivals attack too.
+                Effect::AsPlayer {
+                who: PlayerRef::ActivePlayer,
+                body: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature
+                        .and(R::ControlledByYou)
+                        .and(R::Not(std::sync::Arc::new(R::HasCreatureType(CreatureType::Wall)))),
                     keyword: Keyword::MustAttack,
-                    duration: Duration::EndOfTurn,
-                },
+                }),
+            },
                 // "Destroy each of those creatures": not one that came later.
                 Effect::ForEach {
                     selector: Selector::ControlledBy {
@@ -952,8 +953,23 @@ pub fn echo_chamber() -> CardDefinition {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
             sorcery_speed: true,
-            // "AN opponent chooses target creature they control" — one seat.
-            effect: Effect::TokenCopyOfOpponentChoice { who: PlayerRef::HostileOpponent },
+            // "An opponent chooses target creature they control": one of them,
+            // picked as the ability is activated (CR 602.2b).
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature,
+                chooser: None,
+                theirs: true,
+                untargeted: false,
+                body: Box::new(Effect::Seq(vec![
+                    crate::effect::shortcut::token_copy_of(PlayerRef::You, Value::ONE, Selector::Target(0)),
+                    Effect::GrantKeyword {
+                        what: Selector::LastCreatedTokens,
+                        keyword: Keyword::Haste,
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::ExileLastCreatedTokensAtNextEndStep,
+                ])),
+            },
             ..Default::default()
         }],
     )

@@ -321,10 +321,11 @@ pub fn display_of_dominance() -> CardDefinition {
         CardType::Instant,
         Effect::ChooseMode(vec![
             destroy(tgt(R::Permanent.and(R::Noncreature).and(blue_or_black()))),
-            grant_eot(
-                each(R::ControlledByYou),
-                Keyword::CantBeTargetedByOpponentSpellsMatching(arc(blue_or_black())),
-            ),
+            // A rule about whatever you control when it is asked (ruling).
+            Effect::GrantKeywordToMatchingThisTurn {
+                filter: R::ControlledByYou,
+                keyword: Keyword::CantBeTargetedByOpponentSpellsMatching(arc(blue_or_black())),
+            },
         ]),
     )
 }

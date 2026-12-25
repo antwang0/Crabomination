@@ -51,7 +51,7 @@ pub fn ancestral_katana() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {1} to attach Ancestral Katana to the attacker?".into(),
                 mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::Attach { what: Selector::This, to: Selector::TriggerSource }),
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::Attach { what: Selector::This, to: Selector::TriggerSource }) }),
                 else_: None,
             },
         }],

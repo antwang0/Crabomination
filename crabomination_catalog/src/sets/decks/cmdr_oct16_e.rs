@@ -1124,7 +1124,7 @@ pub fn captain_america_liberator() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::Search {
+            etb(Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ManaValueAtMost(3)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },

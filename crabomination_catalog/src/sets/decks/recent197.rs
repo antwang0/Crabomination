@@ -77,7 +77,7 @@ pub fn silver_deputy() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand.or(R::HasLandType(LandType::Desert)),
                 to: ZoneDest::Library {

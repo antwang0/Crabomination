@@ -207,7 +207,7 @@ pub fn sword_of_the_animist() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::Search {
+                effect: Effect::MaySearch {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::IsBasicLand,
                     to: ZoneDest::Battlefield {

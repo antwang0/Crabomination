@@ -507,7 +507,7 @@ pub fn dragons_fire() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::BeholdPower { filter: dragon(), at_least: 4 }],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker)),
-            amount: Value::Max(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::XFromCost)),
+            amount: Value::Max(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::ChosenForCostPower)),
         },
         ..Default::default()
     }
@@ -1299,7 +1299,7 @@ pub fn eclipsed_elf() -> CardDefinition {
 /// and put it on top after shuffling. {T}: Add one mana of any color.
 pub fn elvish_harbinger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: elf(),
             to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },

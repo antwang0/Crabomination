@@ -28,7 +28,7 @@ pub fn momir_vig_simic_visionary() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::CastSpellMatches(R::Creature.and(R::HasColor(Color::Green))),
                 ),
-                effect: Effect::Search {
+                effect: Effect::MaySearch {
                     who: PlayerRef::You,
                     filter: R::Creature,
                     to: ZoneDest::Library {

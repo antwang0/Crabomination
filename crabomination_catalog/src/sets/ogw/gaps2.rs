@@ -415,7 +415,7 @@ pub fn general_tazri() -> CardDefinition {
     );
     CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::Creature.and(R::HasCreatureType(CreatureType::Ally)),
             to: ZoneDest::Hand(PlayerRef::You),

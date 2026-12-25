@@ -24,6 +24,7 @@ pub fn crown_of_the_ages() -> CardDefinition {
             mana_cost: cost(&[generic(4)]),
             tap_cost: true,
             effect: Effect::ReattachAura {
+                lands_too: false,
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToCreature),

@@ -7,6 +7,7 @@
 //! keep the order their nets were trained on.
 
 use crate::effect::{Effect, PlayerRef, Selector, ZoneDest};
+use super::EffectContext;
 use crate::game::{GameEvent, GameState};
 
 /// Does `e` only deal damage, sweeping the dead after each delivery?
@@ -32,11 +33,39 @@ pub(super) fn one_removal(all: &Selector, body: &Effect) -> Option<Effect> {
         {
             Some(Effect::Move { what: what(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) })
         }
+        // "Put each of them onto the battlefield": they enter together.
+        Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Battlefield { controller, tapped } } => {
+            let controller = match controller {
+                PlayerRef::OwnerOf(it) if matches!(**it, Selector::TriggerSource) => PlayerRef::OwnerOfMoved,
+                PlayerRef::You => PlayerRef::You,
+                _ => return None,
+            };
+            Some(Effect::Move { what: what(), to: ZoneDest::Battlefield { controller, tapped: *tapped } })
+        }
+        Effect::DestroyNoRegen { what: Selector::TriggerSource } => Some(Effect::DestroyNoRegen { what: what() }),
         _ => None,
     }
 }
 
 impl GameState {
+    /// [`one_removal`] for "destroy each [permanent] with mana value X or less":
+    /// each is judged before any of them goes (Pernicious Deed, Wrath of the
+    /// Skies).
+    pub(super) fn one_judged_removal(&self, all: &Selector, body: &Effect, ctx: &EffectContext) -> Option<Effect> {
+        let Effect::If { cond, then, else_ } = body else { return None };
+        if !matches!(**else_, Effect::Noop) {
+            return None;
+        }
+        one_removal(all, then)?;
+        let hit: Vec<_> = self
+            .resolve_selector(all, ctx)
+            .into_iter()
+            .filter(|e| self.evaluate_predicate(cond, &EffectContext { trigger_source: Some(*e), ..ctx.clone() }))
+            .filter_map(|e| e.as_card_id())
+            .collect();
+        one_removal(&Selector::ExactObjects(hit), then)
+    }
+
     /// Hold the sweep for a run of damage steps; true when this call opened the
     /// run, whose caller owes [`Self::close_damage_run`].
     pub(super) fn open_damage_run(&mut self) -> bool {

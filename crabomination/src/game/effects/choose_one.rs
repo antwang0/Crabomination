@@ -124,6 +124,12 @@ impl GameState {
     /// an imprint of your own card (Prototype Portal's from hand, Idris's
     /// artifact) banks the best one.
     fn pick_cuts_as_gain(&self, ids: &[CardId], seat: usize, chosen: &Effect) -> (bool, bool) {
+        // Bouncing your own permanents is a cost, not a card back (Stormfront Riders).
+        if matches!(chosen, Effect::Move { to: ZoneDest::Hand(_), .. })
+            && ids.iter().all(|id| self.battlefield_find(*id).is_some_and(|c| c.controller == seat))
+        {
+            return (false, false);
+        }
         let keeps = matches!(chosen, Effect::Noop);
         let imprint = matches!(
             pick_head(chosen),

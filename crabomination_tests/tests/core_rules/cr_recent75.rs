@@ -165,6 +165,7 @@ fn cr_614_9_creature_damage_redirect_applies_once() {
 fn cr_615_1_half_prevention_soaks_only_its_share() {
     let mut g = main_phase();
     let sphere = g.add_card_to_battlefield(0, catalog::dark_sphere());
+    let foe = Some(g.add_card_to_battlefield(1, catalog::grizzly_bears()));
     mana(&mut g, 0);
     g.perform_action(GameAction::ActivateAbility {
         card_id: sphere,
@@ -176,9 +177,9 @@ fn cr_615_1_half_prevention_soaks_only_its_share() {
     })
     .expect("activate");
     drain_stack(&mut g);
-    g.deal_damage_to_from(EntityRef::Player(0), 7, None, &mut vec![]);
+    g.deal_damage_to_from(EntityRef::Player(0), 7, foe, &mut vec![]);
     assert_eq!(g.players[0].life, 16, "7 damage, 3 prevented");
-    g.deal_damage_to_from(EntityRef::Player(0), 7, None, &mut vec![]);
+    g.deal_damage_to_from(EntityRef::Player(0), 7, foe, &mut vec![]);
     assert_eq!(g.players[0].life, 9, "the shield is spent");
 }
 

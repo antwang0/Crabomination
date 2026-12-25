@@ -705,9 +705,29 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc3u8` routine) — every row of INCOMPLETE_CARDS' last ten lists
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc3u8` routine) — INCOMPLETE_CARDS' last ten lists, and the class behind each row
 
-From "Admitted approximations still open" to the end of the file. Pod seeds 34400-34459.
+Tests `core_rules::listed_corners`. Pod seeds 34400-34459. A row was one card; its class was usually more.
+
+- ✅ **CR 701.23 / 614: "search graveyard, hand and library for cards with that name" is one door**, `Effect::ExileNamesakes` (`named_exile.rs`, 33 cards):
+  a barred search still strips the other zones, a person takes any number, Aven Mindcensor cuts the depth.
+- ✅ **"May search" can be declined without a shuffle**: `Effect::MaySearch`, 47 cards.
+- ✅ **CR 101.4: an edict on several seats is chosen by all, then happens at once** (`table_choices.rs::seats_sacrifice`), and so are "all but N", "half",
+  forage and Living End. In Commander; a duel is unchanged.
+- ✅ **CR 611.2c: a rule for the turn binds what arrives later** ("can't attack", "blocks if able", a group's prevention). "Those creatures" (Call for Aid) is a
+  fixed set: the conversion is the card's, not the engine's. Two fogs no longer overwrite each other's scope (`raise_fog`).
+- ✅ **CR 701.43a: exert and "your next untap step" name a player** (`CardInstance::untap_skip_seat`, some fifty cards): a stolen creature untaps for its new
+  controller.
+- ✅ **CR 615.1 / 609.7: "a source of your choice"** for Eye for an Eye and Dark Sphere.
+- ✅ **CR 702.184a: the power of a creature tapped for a cost is read on resolution** (`Effect::WithTappedPower`; station, Impelled Giant); a chosen
+  creature's is `Value::ChosenForCostPower` (Close Encounter, Monstrous Emergence, Dragon's Fire).
+- ✅ **CR 603.12: "when you do" is a trigger of its own** on some twenty more cards.
+- ✅ **Several permanents leaving by one effect are one event** when each is judged (Pernicious Deed) or bounced (`damage_run.rs`; Commander).
+- ✅ **"Of an opponent's choice" is announced** for The Abyss, Magus of the Abyss, Echo Chamber, Mausoleum Turnkey: `OpponentChoosesPermanentThen`.
+  `PlayerChoosesToDestroy`, `TokenCopyOfOpponentChoice` and `ReattachTargetAura` are gone.
+- ✅ Doubling a negative life total; a lock's tap that taps nothing is no event; an exile at end of combat is heard; counters of each kind are asked per kind.
+- ✅ Some ninety more cards, each a ruling's corner (Enchantment Alteration, Mister Negative, Moment of Truth, Fight or Flight, Pyxis of Pandemonium, Assembled
+  Alphas, Bleeding Effect, Echoing Deeps, …).
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and fifty listed corners
 

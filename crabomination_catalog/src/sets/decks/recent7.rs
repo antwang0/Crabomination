@@ -261,7 +261,7 @@ pub fn krosan_tusker() -> CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[generic(2), g()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardCycled, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),

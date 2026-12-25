@@ -166,7 +166,7 @@ pub fn gatecreeper_vine() -> CardDefinition {
         vec![CreatureType::Plant],
         vec![Keyword::Defender],
     );
-    c.triggered_abilities = vec![etb(Effect::Search {
+    c.triggered_abilities = vec![etb(Effect::MaySearch {
         who: PlayerRef::You,
         filter: R::IsBasicLand.or(R::HasLandType(crate::card::LandType::Gate)),
         to: ZoneDest::Hand(PlayerRef::You),

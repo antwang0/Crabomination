@@ -350,6 +350,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CardTypesAmongCostSacrificed
         | V::CommandersSacrificedThisResolution
         | V::TappedForCostPower
+        | V::ChosenForCostPower
         | V::TreasureManaSpentToActivate
         | V::TimesPaidThisEffect
         | V::SacrificedToughness
@@ -969,6 +970,7 @@ impl Effect {
             | Effect::MayDo { body, .. }
             | Effect::RevealTopNamedToHandElse { miss: body, .. }
             | Effect::NameCardThenExileFromZones { per_hand_card: body, .. }
+            | Effect::ExileNamesakes { per_hand_card: body, .. }
             | Effect::IfTriggerDamageNoncombat { body }
             | Effect::MayDoBy { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
@@ -1409,7 +1411,6 @@ impl Effect {
             | Effect::BottomCardToGraveyardThenDeploy { .. }
             | Effect::EachPlayerDestroysChosenFromLeftNeighbor { .. }
             | Effect::EachPlayerChoosesToDestroy { .. }
-            | Effect::PlayerChoosesToDestroy { .. }
             | Effect::CastCommanderWithoutPaying
             | Effect::PutCommandersFromCommandZonesOntoBattlefield
             | Effect::NextSpellHasAffinityForArtifacts
@@ -1457,7 +1458,6 @@ impl Effect {
             Effect::AtYourNextUpkeep { body } | Effect::AtNextTurnsUpkeep { body } => {
                 body.requires_target()
             }
-            Effect::ReattachTargetAura { aura, to } => sel_has_target(aura) || sel_has_target(to),
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
             | Effect::MaySpendManaAsAnyTypeOnOneSpell { who }
@@ -1696,6 +1696,7 @@ impl Effect {
             // Group / each-player effects with no cast-time target slot.
             | Effect::EachPlayerPutsHandCardOnTop { .. }
             | Effect::ChooseBasicLandTypeForSource
+            | Effect::ChooseLandTypeForSource
             | Effect::ChooseLandTypeForSourceAmong { .. }
             | Effect::ExileTopSelfPumpIfCreature
             | Effect::RandomGraveyardCardToBattlefieldElse { .. }
@@ -1879,8 +1880,7 @@ impl Effect {
             }
             Effect::GrantSacrificedLandTypesLandwalk { what, .. } => sel_has_target(what),
             Effect::DestroyBlockPairWeakerSide { .. }
-            | Effect::ScrollRack
-            | Effect::TokenCopyOfOpponentChoice { .. } => false,
+            | Effect::ScrollRack => false,
             Effect::MoveChosenKeyword { from, to, .. } => {
                 sel_has_target(from) || sel_has_target(to)
             }
@@ -1931,7 +1931,7 @@ impl Effect {
             Effect::CycleRecurFromGraveyard { .. } => false,
             Effect::ReturnGraveyardPermanentsDifferentNames
             | Effect::ReturnAllMatchingFromGraveyardToBattlefield { .. } => false,
-            Effect::NameCardThenExileFromZones { who, .. } => player_has_target(who),
+            Effect::NameCardThenExileFromZones { who, .. } | Effect::ExileNamesakes { owner: who, .. } => player_has_target(who),
             Effect::ReturnGraveyardCardsToHand { .. }
             | Effect::PutGraveyardCardOntoBattlefield { .. }
             | Effect::RevealTopExileOnePerCardType { .. }
@@ -2449,7 +2449,8 @@ impl Effect {
             | Effect::WeldArtifacts { a, b } => {
                 sel_has_target(a) || sel_has_target(b)
             }
-            Effect::RedirectNextDamage { target, to, .. } => {
+            Effect::RedirectNextDamage { target, to, .. }
+            | Effect::PreventNextDamageAndDeal { target, to, .. } => {
                 sel_has_target(target) || sel_has_target(to)
             }
             Effect::ExchangeControlChoosing { with, .. } => sel_has_target(with),
@@ -2463,7 +2464,8 @@ impl Effect {
             | Effect::DiscardHalf { who, .. }
             | Effect::DoubleLife { who }
             | Effect::SacrificeHalf { who, .. }
-            | Effect::SacrificeAllButN { who, .. } => sel_has_target(who),
+            | Effect::SacrificeAllButN { who, .. }
+            | Effect::SacrificeOneOfEach { who, .. } => sel_has_target(who),
             Effect::ShuffleSelfIntoLibrary => false,
             Effect::ShuffleSelfRevealUntilSameNameToBattlefield => false,
             Effect::SetLifeTotal { who, amount } => {
@@ -2574,7 +2576,7 @@ impl Effect {
             | Effect::MoveWithinTotalManaValue { from, to, .. } => {
                 sel_has_target(from) || zonedest_has_target(to)
             }
-            Effect::Search { who, to, .. } | Effect::SearchZones { who, to, .. } => {
+            Effect::Search { who, to, .. } | Effect::MaySearch { who, to, .. } | Effect::SearchZones { who, to, .. } => {
                 player_has_target(who) || zonedest_has_target(to)
             }
             // `count` may name the target the search is keyed on ("the same
@@ -2843,7 +2845,7 @@ impl Effect {
             | Effect::GrantKeywordThroughControllersNextCombat { what, .. } => sel_has_target(what),
             Effect::GrantKeywords { what, .. } => sel_has_target(what),
             Effect::AnimateAsCreature { what, .. } => sel_has_target(what),
-            Effect::SetBasePower { what, power, .. } => {
+            Effect::SetBaseToughness { what, toughness: power, .. } | Effect::SetBasePower { what, power, .. } => {
                 sel_has_target(what) || value_has_target(power)
             }
             Effect::LoseKeyword { what, .. }
@@ -3626,8 +3628,8 @@ impl Effect {
             // to as well or the trigger binds nothing.
             Effect::MoveCounters { from, to, .. } => sel_filter(from).or_else(|| sel_filter(to)),
             Effect::PutCountersOf { from, to } => sel_filter(from).or_else(|| sel_filter(to)),
-            Effect::ReattachTargetAura { aura, to } => sel_filter(aura).or_else(|| sel_filter(to)),
-            Effect::RedirectNextDamage { target, to, .. } => {
+            Effect::RedirectNextDamage { target, to, .. }
+            | Effect::PreventNextDamageAndDeal { target, to, .. } => {
                 sel_filter(target).or_else(|| sel_filter(to))
             }
             Effect::PreventNextFromChosenSourceTo { what: to, .. }
@@ -3654,7 +3656,8 @@ impl Effect {
             | Effect::DiscardHalf { who, .. }
             | Effect::DoubleLife { who }
             | Effect::SacrificeHalf { who, .. }
-            | Effect::SacrificeAllButN { who, .. } => sel_filter(who),
+            | Effect::SacrificeAllButN { who, .. }
+            | Effect::SacrificeOneOfEach { who, .. } => sel_filter(who),
             Effect::SetLifeTotal { who, .. } => sel_filter(who),
             Effect::Destroy { what }
             | Effect::DestroyAndRemember { what }
@@ -3866,7 +3869,8 @@ impl Effect {
             Effect::AnimateAsCreature { what, .. } => sel_filter(what),
             // Riptide Mangler: the target hides in the power value ("base
             // power becomes target creature's power"), not in `what`.
-            Effect::SetBasePower { what, power, .. } => sel_filter(what).or_else(|| match power {
+            Effect::SetBaseToughness { what, toughness: power, .. }
+            | Effect::SetBasePower { what, power, .. } => sel_filter(what).or_else(|| match power {
                 Value::CountOf(s) | Value::PowerOf(s) | Value::ToughnessOf(s) => sel_filter(s),
                 _ => None,
             }),
@@ -4035,7 +4039,7 @@ impl Effect {
             | Effect::ReversalOfFortune
             | Effect::FertileImagination { .. }
             | Effect::OpponentRevealsPickToBattlefield { .. } => Some(&IMPLICIT_OPPONENT_TARGET),
-            Effect::Search { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
+            Effect::Search { who, .. } | Effect::MaySearch { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
                 implicit_player_if_bare_player_ref(who)
             }
             Effect::SacrificeAndRemember { who, .. } => implicit_player_if_bare_player_ref(who),
@@ -4446,7 +4450,7 @@ impl Effect {
                     *found |= gift && !effect.player_slot_is_hostile(0, None);
                     return;
                 }
-                Effect::Search { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
+                Effect::Search { who: PlayerRef::Target(n), .. } | Effect::MaySearch { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
                 Effect::GainLife { who, .. } | Effect::Draw { who, .. } if names(who, slot) => *found = true,
                 _ => {}
             }
@@ -4481,6 +4485,7 @@ impl Effect {
                 | Effect::Sacrifice { .. }
                 | Effect::SacrificeHalf { .. }
                 | Effect::SacrificeAllButN { .. }
+                | Effect::SacrificeOneOfEach { .. }
                 | Effect::EachCreatureSacrificedUnlessLife { .. }
                 | Effect::SacrificeAndRemember { .. }
                 | Effect::ExileFromHand { .. }
@@ -4641,7 +4646,7 @@ impl Effect {
             Effect::BecomeCreature { .. } | Effect::BecomeCreatureLosingTypes { .. } => true,
             Effect::AnimateAsCreature { .. } => true,
             // "Base power becomes equal to …" is a self-pump (Belligerent Yearling).
-            Effect::SetBasePower { .. } => true,
+            Effect::SetBasePower { .. } | Effect::SetBaseToughness { .. } => true,
             // Doubling a life total is a gift — point Beacon of Immortality at
             // the caster, not the opponent.
             Effect::DoubleLife { .. } => true,
@@ -5493,7 +5498,7 @@ impl Effect {
             Effect::Process { then, .. } => then.effect_short_text(),
             // Library tutor / dig — surfaced so modal pickers (Glimpse the Core,
             // the Confluence cycle) render a real label instead of a blank row.
-            Effect::Search { to, .. } => {
+            Effect::Search { to, .. } | Effect::MaySearch { to, .. } => {
                 use crate::effect::ZoneDest;
                 match to {
                     ZoneDest::Battlefield { .. } => {
@@ -5649,6 +5654,7 @@ impl Effect {
             | Effect::DiscardHalf { .. }
             | Effect::SacrificeHalf { .. }
             | Effect::SacrificeAllButN { .. }
+            | Effect::SacrificeOneOfEach { .. }
             | Effect::EachCreatureSacrificedUnlessLife { .. }
             | Effect::AddPoison { .. } => true,
             // Cross-library searches target the searched player.
@@ -5657,6 +5663,10 @@ impl Effect {
                 ..
             } => true,
             Effect::Search {
+                who: PlayerRef::Target(_),
+                ..
+            }
+            | Effect::MaySearch {
                 who: PlayerRef::Target(_),
                 ..
             } => true,
@@ -5795,6 +5805,7 @@ impl Effect {
             | Effect::GrantKeywordToMatchingThisTurn { .. }
             | Effect::AnimateAsCreature { .. }
             | Effect::SetBasePower { .. }
+            | Effect::SetBaseToughness { .. }
             | Effect::GrantKeyword { .. }
             | Effect::GrantKeywordThroughControllersNextCombat { .. }
             | Effect::GrantKeywords { .. }
@@ -6345,9 +6356,6 @@ impl Effect {
                 Effect::RedirectNextDamageBackAtSource { what, to } => {
                     sel_find(what, slot).or_else(|| sel_find(to, slot))
                 }
-                Effect::ReattachTargetAura { aura, to } => {
-                    sel_find(aura, slot).or_else(|| sel_find(to, slot))
-                }
                 Effect::PreventTargetingDamageThisTurn { what }
                 | Effect::RedirectSpellDamageToItsController { what }
                 | Effect::TapAndHoldWhileSourceTapped { what }
@@ -6517,7 +6525,8 @@ impl Effect {
                     sel_find(from, slot).or_else(|| sel_find(to, slot))
                 }
                 Effect::PutCountersOf { from, to } => sel_find(from, slot).or_else(|| sel_find(to, slot)),
-                Effect::RedirectNextDamage { target, to, .. } => {
+                Effect::RedirectNextDamage { target, to, .. }
+                | Effect::PreventNextDamageAndDeal { target, to, .. } => {
                     sel_find(target, slot).or_else(|| sel_find(to, slot))
                 }
                 Effect::PreventNextFromChosenSourceTo { what: to, .. }
@@ -6536,7 +6545,8 @@ impl Effect {
                 | Effect::MillThenDrawPerType { who, .. }
                 | Effect::DiscardHalf { who, .. }
                 | Effect::SacrificeHalf { who, .. }
-                | Effect::SacrificeAllButN { who, .. } => sel_find(who, slot),
+                | Effect::SacrificeAllButN { who, .. }
+                | Effect::SacrificeOneOfEach { who, .. } => sel_find(who, slot),
                 Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
                 Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
@@ -6743,6 +6753,7 @@ impl Effect {
                 | Effect::ExileHand { who }
                 | Effect::ShuffleGraveyardCardsIntoLibrary { who, .. }
                 | Effect::NameCardThenExileFromZones { who, .. }
+                | Effect::ExileNamesakes { owner: who, .. }
                 | Effect::RevealUntilFind { who, .. }
                 | Effect::RevealUntilNFound { who, .. }
                 | Effect::PutFromHandOntoBattlefield { who, .. }
@@ -6776,6 +6787,7 @@ impl Effect {
                 // "Target player searches their library" — the slot rides
                 // `who` (Scheming Symmetry's two target players).
                 | Effect::Search { who, .. }
+                | Effect::MaySearch { who, .. }
                 // "Target opponent becomes the monarch" (Jared Carthalion,
                 // Garland) reads its slot out of `ControllerOf(TargetFiltered)`.
                 | Effect::BecomeMonarch { who }
@@ -6841,7 +6853,8 @@ impl Effect {
                 }
                 Effect::BecomeCreature { what, .. } => sel_find(what, slot),
                 Effect::AnimateAsCreature { what, .. } => sel_find(what, slot),
-                Effect::SetBasePower { what, power, .. } => {
+                Effect::SetBaseToughness { what, toughness: power, .. }
+                | Effect::SetBasePower { what, power, .. } => {
                     sel_find(what, slot).or_else(|| match power {
                         Value::CountOf(s) | Value::PowerOf(s) | Value::ToughnessOf(s) => {
                             sel_find(s, slot)
@@ -7718,7 +7731,6 @@ impl Effect {
             | Effect::MayPayBy { who, .. }
             | Effect::MayPayRepeatedly { who, .. }
             | Effect::PlayerMayPayLifeElse { who, .. }
-            | Effect::TokenCopyOfOpponentChoice { who, .. }
             | Effect::Learn { who, .. }
             | Effect::AttackMandateNextTurn { who, .. }
             | Effect::UnlessPlayerPays { who, .. }
@@ -7734,7 +7746,6 @@ impl Effect {
             | Effect::ReturnDistinctManaValuesFromGraveyard { who, .. }
             | Effect::PlayerMayCastFromHandFree { who, .. }
             | Effect::RevealTopTakeOnePerCastType { who, .. }
-            | Effect::PlayerChoosesToDestroy { who, .. }
             | Effect::ExileFromHandWithTimeCountersThenTick { who }
             | Effect::MayExileFromHandSuspended { who, .. }
             | Effect::ChooseOneAmong { chooser: who, .. }

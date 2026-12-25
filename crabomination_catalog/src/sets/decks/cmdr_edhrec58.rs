@@ -305,7 +305,7 @@ pub fn dragonlord_silumgar() -> CardDefinition {
 pub fn maximus_knight_apparent() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(Effect::MaySearch {
             who: PlayerRef::You,
             filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment)
                 .and(R::ManaValueAtLeast(2))

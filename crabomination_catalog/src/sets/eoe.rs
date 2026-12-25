@@ -8227,7 +8227,7 @@ pub fn close_encounter() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::ChooseCreatureOrWarped],
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::XFromCost,
+            amount: Value::ChosenForCostPower,
         },
         ..Default::default()
     }

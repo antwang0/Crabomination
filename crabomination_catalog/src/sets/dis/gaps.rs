@@ -404,7 +404,7 @@ pub fn ratcatcher() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: R::HasCreatureType(CreatureType::Rat),
                 to: ZoneDest::Hand(PlayerRef::You),

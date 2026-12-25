@@ -2416,8 +2416,7 @@ pub fn ghalta_the_immovable() -> CardDefinition {
 }
 
 /// Echoing Deeps — Land — Cave. You may have it enter tapped as a copy of
-/// any land card in a graveyard (the "Cave in addition" rider is not
-/// stamped on the copy). {T}: Add {C}.
+/// any land card in a graveyard, except it's a Cave besides. {T}: Add {C}.
 pub fn echoing_deeps() -> CardDefinition {
     use crate::card::{EntersAsCopy, LandType};
     CardDefinition {
@@ -2429,6 +2428,7 @@ pub fn echoing_deeps() -> CardDefinition {
             filter: R::Land,
             from_graveyards: true,
             tapped: true,
+            extra_land_types: vec![LandType::Cave],
             ..Default::default()
         }),
         ..Default::default()

@@ -3097,10 +3097,9 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
             "Each player strips their left neighbour"
         }
         Effect::EachPlayerChoosesToDestroy { .. } => "Each player picks a creature to destroy",
-        Effect::PlayerChoosesToDestroy { .. } => "That player picks a creature to destroy",
         Effect::Populate { .. } => "Populate",
         Effect::LoseLife { .. } => "Pay life / fetch land",
-        Effect::Search { .. } => "Search library",
+        Effect::Search { .. } | Effect::MaySearch { .. } => "Search library",
         Effect::Move { .. } => "Move permanent",
         Effect::DealDamage { .. } => "Deal damage",
         Effect::Fight { .. } => "Fight",

@@ -3868,7 +3868,8 @@ pub fn ceaseless_searblades() -> CardDefinition {
                 EventScope::YourControl,
                 pump(Selector::This, 1, 0),
             ),
-            subject(kind(CreatureType::Elemental)),
+            // Of an Elemental permanent, not of a card elsewhere (ruling).
+            subject(kind(CreatureType::Elemental).and(R::OnBattlefield)),
         )],
         ..creature(
             "Ceaseless Searblades",

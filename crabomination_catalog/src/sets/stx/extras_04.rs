@@ -238,7 +238,7 @@ pub fn pilgrim_of_the_ages() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: Effect::MaySearch {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand
                     .and(SelectionRequirement::HasLandType(LandType::Plains)),

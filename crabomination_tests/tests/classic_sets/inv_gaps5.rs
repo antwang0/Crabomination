@@ -4,7 +4,7 @@
 use crabomination::card::{CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-use crabomination::game::types::{GameAction, Target};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, Target};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -116,11 +116,13 @@ fn fight_or_flight_locks_the_unchosen_pile_out_of_attacking() {
     g.step = TurnStep::BeginCombat;
     g.fire_step_triggers(TurnStep::BeginCombat);
     drain_stack(&mut g);
-    let has_lock = |g: &GameState, id| {
-        g.computed_permanent(id).unwrap().keywords().contains(&Keyword::CantAttack)
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    let mut swing = |attacker| {
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(0) }]))
     };
-    assert!(has_lock(&g, barred), "unchosen pile can't attack");
-    assert!(!has_lock(&g, free), "chosen pile still attacks");
+    assert!(swing(barred).is_err(), "unchosen pile can't attack");
+    assert!(swing(free).is_ok(), "chosen pile still attacks");
 }
 
 /// Barrin's Spite sacrifices the picked creature and bounces the other.

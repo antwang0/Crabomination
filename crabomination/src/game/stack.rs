@@ -4479,7 +4479,7 @@ impl GameState {
         }
         // Every other reason `do_untap` skips a permanent, so the client's
         // "won't untap" badge tells the same story the untap step will.
-        if card.skip_next_untap
+        if card.skips_controllers_untap()
             || self.computed_permanent(card.id).is_some_and(|cp| {
                 cp.keywords().iter().any(|k| {
                     matches!(k, crate::card::Keyword::DoesntUntapWhileCounter(kind)
@@ -5139,6 +5139,20 @@ impl GameState {
         // Track which permanents actually flip tapped→untapped so we can
         // fire CR 702.108 Inspired ("becomes untapped") triggers afterward.
         let mut untapped_now: Vec<GameEvent> = Vec::new();
+        // "Your next untap step" passes for a permanent that is another
+        // player's now, too.
+        let passed: SmallVec<[CardId; 4]> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.skip_next_untap && c.controller != p && c.untap_skip_seat.is_some_and(|s| usize::from(s) == p))
+            .map(|c| c.id)
+            .collect();
+        for id in passed {
+            if let Some(c) = self.battlefield_find_mut(id) {
+                c.skip_next_untap = false;
+                c.untap_skip_seat = None;
+            }
+        }
         for card in self.battlefield.iter_mut() {
             if untappers.contains(&card.controller) || filtered_untap.contains(&card.id) {
                 // Summoning sickness clears only for the *active* player at the
@@ -5160,7 +5174,7 @@ impl GameState {
                 // turn. No tapped→untapped flip, so no Inspired trigger. It
                 // names *its controller's* untap step: a Seedborn untap on
                 // another player's step neither honours nor spends it.
-                if card.skip_next_untap && active {
+                if active && card.skips_controllers_untap() {
                     if card.untap_skips_after_next > 0 {
                         card.untap_skips_after_next -= 1;
                     } else {
@@ -5873,8 +5887,12 @@ impl GameState {
         for pl in &mut self.players {
             let pl = &mut **pl;
             pl.lands_produce_color_this_turn = None;
-            pl.half_damage_shields = 0;
-            pl.damage_mirrors = 0;
+            if !pl.halved_sources.is_empty() {
+                pl.halved_sources.clear();
+            }
+            if !pl.mirrored_sources.is_empty() {
+                pl.mirrored_sources.clear();
+            }
             pl.creature_damage_to_you_this_turn = false;
         }
     }
@@ -6431,6 +6449,7 @@ impl GameState {
         clear_cold!(self.all_damage_prevented_by_this_turn);
         clear_cold!(self.all_damage_prevented_by_matching_this_turn);
         clear_cold!(self.combat_damage_prevented_to_matching_this_turn);
+        clear_cold!(self.all_damage_prevented_to_matching_this_turn);
         self.life_gain_punish_this_turn = 0;
         clear_cold!(self.draws_redirected_this_turn);
         clear_cold!(self.next_draw_impulse_this_turn);

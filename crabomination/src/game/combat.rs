@@ -2308,7 +2308,7 @@ impl GameState {
             }
             // The creature then skips its next untap step.
             if exerted_now {
-                card.skip_next_untap = true;
+                card.sleep_through_untap_of(p);
                 exerted.push(id);
             }
             // CR 702.121 — Melee: +1/+1 until end of turn per opponent attacked.
@@ -6875,25 +6875,8 @@ impl GameState {
                             self.take_initiative(ctrl, events);
                         }
                 }
-                // Eye for an Eye — the next hit this player takes is paid back
-                // to the source's controller, combat hits included (the
-                // funnel's arm, which combat damage to a player never reaches).
-                if amount > 0
-                    && self.players[p].damage_mirrors > 0
-                    && !self.in_damage_redirect
-                    && let Some(dealer) = self.damage_source_controller(atk.id)
-                    && dealer != p
-                {
-                    self.players[p].damage_mirrors -= 1;
-                    self.in_damage_redirect = true;
-                    self.deal_damage_to_from(
-                        crate::game::effects::EntityRef::Player(dealer),
-                        amount,
-                        Some(atk.id),
-                        events,
-                    );
-                    self.in_damage_redirect = false;
-                }
+                // Combat damage to a player never reaches the funnel's own call.
+                self.answer_eye_for_an_eye(p, Some(atk.id), amount, events);
                 self.fire_combat_damage_to_player_triggers(atk.id, p, amount);
                 amount
             }

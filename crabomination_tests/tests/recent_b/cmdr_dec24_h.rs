@@ -281,10 +281,9 @@ fn enchantment_alteration_keeps_to_the_hosts_type() {
     let to = ready(&mut g, 1, bear());
     let aura = ready(&mut g, 0, catalog::pacifism());
     g.battlefield_find_mut(aura).unwrap().attached_to = Some(from);
-    let land = ready(&mut g, 1, catalog::island());
-    cast(&mut g, catalog::enchantment_alteration(), &[perm(aura), perm(land)]);
-    assert_eq!(g.battlefield_find(aura).unwrap().attached_to, Some(from));
-    cast(&mut g, catalog::enchantment_alteration(), &[perm(aura), perm(to)]);
+    ready(&mut g, 1, catalog::island());
+    // Only the Aura is a target; the new host is chosen on resolution.
+    cast(&mut g, catalog::enchantment_alteration(), &[perm(aura)]);
     assert_eq!(g.battlefield_find(aura).unwrap().attached_to, Some(to));
 }
 

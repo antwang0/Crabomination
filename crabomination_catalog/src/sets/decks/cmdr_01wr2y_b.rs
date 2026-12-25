@@ -90,7 +90,7 @@ pub fn seventy_thousand_light_years_from_home() -> CardDefinition {
             Effect::Exile {
                 what: target_filtered(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Spacecraft))),
             },
-            Effect::Search {
+            Effect::MaySearch {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: R::IsBasicLand,
                 // "put it into their hand" — the searcher's, not the caster's.

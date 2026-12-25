@@ -84,7 +84,10 @@ pub fn dredge_the_mire() -> CardDefinition {
 /// Explosion of Riches — you draw, each other player may; every card drawn
 /// this way is 5 damage to an opponent chosen at random.
 pub fn explosion_of_riches() -> CardDefinition {
-    let boom = || Effect::DealDamage { to: Selector::Player(PlayerRef::RandomOpponent), amount: Value::Const(5) };
+    // "Whenever a card is drawn this way" triggers once the spell is done (ruling).
+    let boom = || Effect::ReflexiveTrigger {
+        body: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::RandomOpponent), amount: Value::Const(5) }),
+    };
     spell(
         "Explosion of Riches",
         cost(&[generic(5), r()]),

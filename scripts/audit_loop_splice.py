@@ -104,6 +104,8 @@ NEVER_ASKS = {
 # when there is none. `argument` is the run call's first argument,
 # whitespace-collapsed.
 ALLOW = {
+    ("OwnerShufflesInExilesTopPlaysOrCasts", "&free"):
+        "the arm returns it: the last act of the one iteration that gets here",
     ("gain_random_missing_color", "&paint"):
         "a fixed BecomeColor over one named object; none asks",
     # ── The split-out effect modules (read 2026-12-22) ────────────────────

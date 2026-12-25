@@ -1281,7 +1281,7 @@ impl GameState {
                 })
                 .filter(|c| c.definition.is_land())
                 .count() as i64,
-            Effect::Search { to: ZoneDest::Battlefield { .. }, .. } => 1,
+            Effect::Search { to: ZoneDest::Battlefield { .. }, .. } | Effect::MaySearch { to: ZoneDest::Battlefield { .. }, .. } => 1,
             // Land tokens are lands entering too (CR 111.1): Awaken the Woods
             // for X 14 under 830 Scute Swarms stacked 4,096 copies (6 seats
             // 32194 game 1176).
@@ -3320,6 +3320,16 @@ impl GameState {
                     .count() as i32
             }
             Value::TappedForCostPower => self.tapped_for_cost_power.unwrap_or(0),
+            Value::ChosenForCostPower => ctx
+                .source
+                .and_then(|s| {
+                    self.find_card_anywhere(s)
+                        .map(|c| c.cost_tapped)
+                        .or_else(|| self.resolving_spell(s).map(|r| r.cost_tapped))
+                        .flatten()
+                })
+                .and_then(|id| self.power_for_tap_cost(id, false))
+                .unwrap_or(ctx.x_value as i32),
             Value::TreasureManaSpentToActivate => self.scratch.treasure_mana_spent_to_activate as i32,
             Value::TimesPaidThisEffect => self.scratch.times_paid_this_effect as i32,
             Value::SacrificedToughness => self.sacrificed_toughness.unwrap_or(0),
