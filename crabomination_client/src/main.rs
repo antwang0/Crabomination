@@ -34,6 +34,7 @@ mod debug_export;
 mod deck_builder;
 mod deck_import;
 mod deck_picker;
+mod deck_tile;
 mod game;
 mod install;
 mod keybinds;
@@ -553,7 +554,7 @@ fn main() {
             (config::persist_stops, config::persist_animation_speed),
         )
         // Hot-swap freshly downloaded card art over its placeholder.
-        .add_systems(Update, scryfall::reload_completed_images)
+        .add_systems(Update, (scryfall::reload_completed_images, scryfall::round_card_corners, deck_tile::show_card_art))
         // Audit-mode card picker.
         .add_systems(OnEnter(AppState::Audit), audit::spawn_audit_picker)
         .add_systems(OnExit(AppState::Audit), audit::despawn_audit_picker)

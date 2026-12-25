@@ -115,6 +115,16 @@ impl ArtWindow {
     }
 }
 
+/// Where the art is on the picture of the card shown as `name`, `[left, right,
+/// top, bottom]` in shares of it, for a card that is shown upright as it is: of
+/// one printed to be turned, the upper half.
+pub fn upright_art(name: &str) -> [f32; 4] {
+    match ArtWindow::of(name) {
+        ArtWindow::Battle | ArtWindow::Room | ArtWindow::MiddleFlipped => ArtWindow::Usual.area(),
+        window => window.area(),
+    }
+}
+
 /// What a face on the table shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableFace {

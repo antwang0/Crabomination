@@ -45,6 +45,26 @@ pub fn reload_completed_images(
     }
 }
 
+/// Round the corners of every card picture on the screen as the card's are: a
+/// picture is square, and white outside of them.
+pub fn round_card_corners(
+    mut pictures: bevy::prelude::Query<
+        (&bevy::prelude::ImageNode, &mut bevy::prelude::Node),
+        bevy::prelude::Added<bevy::prelude::ImageNode>,
+    >,
+) {
+    use bevy::prelude::{BorderRadius, Val};
+    for (picture, mut node) in &mut pictures {
+        let is_card = picture.rect.is_none() && picture.image.path().is_some_and(|p| p.path().starts_with("cards"));
+        if is_card && node.border_radius == BorderRadius::default() {
+            node.border_radius = BorderRadius::all(Val::Percent(CORNER));
+        }
+    }
+}
+
+/// A card's corner radius, in hundredths of its width.
+const CORNER: f32 = 4.8;
+
 /// Generated placeholder dimensions: the 63 × 88 card proportion
 /// (`card::proxy`).
 #[cfg(test)]
