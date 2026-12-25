@@ -74,6 +74,12 @@
 //!                       resolves (CR 608.2b)
 //!   meta_sweep astray   nothing aims at a graveyard or exile unless its text
 //!                       names the zone (CR 109.2)
+//!   meta_sweep tinted, typed, arted, sworn, swamped  a board where every card is
+//!                       red (Painter's Servant), a Goblin, an artifact, legendary
+//!                       or a Swamp by an effect plays as one where it is printed
+//!                       (CR 613.1)
+//!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
+//!                       keywords, or an activated and a triggered ability
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -99,6 +105,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 mod leave;
 #[path = "meta_sweep_parts/aim.rs"]
 mod aim;
+#[path = "meta_sweep_parts/printed.rs"]
+mod printed;
 
 #[derive(Clone)]
 struct Yes;
@@ -1264,7 +1272,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1300,6 +1308,7 @@ fn main() {
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
+                    "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" => printed::given(&def, ev, &mode),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },

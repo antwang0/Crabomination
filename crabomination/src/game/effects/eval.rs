@@ -4725,9 +4725,7 @@ impl GameState {
                     ) {
                         continue;
                     }
-                    // Printed colours, not computed: this predicate gates an
-                    // anthem, and asking the layer system here would recurse.
-                    let colors = c.definition.printed_colors();
+                    let colors = self.colors_here(c);
                     shared = Some(match shared {
                         None => colors,
                         Some(prev) => prev.into_iter().filter(|k| colors.contains(k)).collect(),
@@ -10267,10 +10265,8 @@ impl GameState {
             | R::SharesCreatureTypeWithAttachedHost
             | R::SharesCreatureTypeWithSource
             | R::SharesColorWithSource => false,
-            // Empty-Shrine Kannushi — printed colours on both sides, since
-            // this is consulted from inside the layer gather.
             R::SharesColorWithSacrificed => {
-                let colors = card.definition.printed_colors();
+                let colors = self.colors_here(card);
                 self.sacrificed_colors
                     .as_ref()
                     .is_some_and(|cs| cs.iter().any(|c| colors.contains(c)))
@@ -10278,7 +10274,7 @@ impl GameState {
             R::ColorCountEqualsSacrificedPlus(n) => self
                 .sacrificed_colors
                 .as_ref()
-                .is_some_and(|cs| card.definition.printed_colors().len() == cs.len() + *n as usize),
+                .is_some_and(|cs| self.color_set_here(card).len() as usize == cs.len() + *n as usize),
             // Endemic Plague — "share a creature type with the sacrificed
             // creature". Changeling matches everything (CR 702.73a).
             // CR 205.3 — each side's current types (`creature_types_now`):
@@ -10730,13 +10726,7 @@ impl GameState {
                     || self.spell_granted_convoke(card.controller, card)
             }
             R::LoyaltyActivatedThisTurn => card.loyalty_uses_this_turn > 0,
-            R::AllColors => {
-                let n = match self.battlefield_find(card.id).and(self.computed_permanent(card.id)) {
-                    Some(cp) => cp.colors.len(),
-                    None => card.definition.printed_colors().len() as u32,
-                };
-                n >= 5
-            }
+            R::AllColors => self.color_set_here(card).len() >= 5,
             R::IsHostOfSource => true,
             // A card off the battlefield is attached to nothing.
             R::AttachedToThisSource => false,

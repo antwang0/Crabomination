@@ -4660,6 +4660,21 @@ pub mod pay_census {
 
 }
 
+/// A static whose live filter the gather asks in phase two (CR 613.8): `does`,
+/// for the permanents `filter` picks, of player `only` if one is named.
+struct LateStatic {
+    source: CardId,
+    timestamp: u64,
+    viewer: usize,
+    only: Option<usize>,
+    filter: crate::card::SelectionRequirement,
+    /// With its controller, read in phase two as well ("as long as they all
+    /// share a color").
+    condition: Option<(usize, crate::effect::Predicate)>,
+    does: Vec<(crate::game::layers::Layer, Option<crate::game::layers::PtSublayer>, crate::game::layers::Modification)>,
+    duration: crate::game::layers::EffectDuration,
+}
+
 /// CR 613.8's dependency ordering, for the one shape this engine can
 /// express: the continuous effects gathered **so far**, installed while the
 /// gather's condition-gated tail evaluates its predicates.
@@ -6428,7 +6443,7 @@ impl GameState {
         if is_cast {
             let pl = &self.players[caster];
             let is_creature =
-                cast_card.is_some_and(|c| c.definition.card_types.contains(&CardType::Creature));
+                cast_card.is_some_and(|c| self.computed_is_creature(c));
             let is_artifact =
                 cast_card.is_some_and(|c| c.definition.card_types.contains(&CardType::Artifact));
             let blocked = locks & cast_lock::ONE_SPELL != 0
@@ -6502,7 +6517,7 @@ impl GameState {
             // creature or planeswalker spell (CR 601 cast restriction).
             if !self.creature_pw_cast_locks.is_empty()
                 && cast_card.is_some_and(|c| {
-                    c.definition.card_types.contains(&CardType::Creature)
+                    self.computed_is_creature(c)
                         || c.definition.card_types.contains(&CardType::Planeswalker)
                 })
             {
@@ -11681,7 +11696,7 @@ impl GameState {
     /// granted one. `None` for a noncreature card or with no grant.
     pub(crate) fn graveyard_sneak_alt(&self, p: usize, card_id: CardId) -> Option<crate::card::AlternativeCost> {
         let card = self.players.get(p)?.graveyard.iter().find(|c| c.id == card_id)?;
-        if !card.definition.card_types.contains(&crate::card::CardType::Creature) {
+        if !self.computed_is_creature(card) {
             return None;
         }
         let cost = self.graveyard_sneak_cost(p)?;
@@ -12310,7 +12325,7 @@ impl GameState {
         events: &mut Vec<crate::game::GameEvent>,
     ) {
         events.push(crate::game::GameEvent::SpellCountered { card_id: card.id, player: counterer });
-        if card.definition.is_creature() && !self.same_team(caster, counterer) {
+        if self.computed_is_creature(card) && !self.same_team(caster, counterer) {
             self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
         }
     }
@@ -14780,15 +14795,16 @@ impl GameState {
         let prev = self.in_layer_gather.swap(true, Ordering::Relaxed);
         let mut out = self.gather_continuous_effects_inner(buf);
         // CR 613.8 — a size that counts the board (Cranial Plating, Master of
-        // Etherium) counts it after the type changes (Mycosynth Lattice), which
-        // the pass above read as printed: gather again over them.
-        if (self.card_type_change_in_scope()
-            || self.creature_type_change_in_scope()
-            || self.land_type_change_in_scope())
-            && self.battlefield.iter().any(counts_the_board)
+        // Etherium) counts it after the type and colour changes (Mycosynth
+        // Lattice), which the pass above read as printed: gather again over them.
+        if self.battlefield.iter().any(counts_the_board)
+            && (self.card_type_change_in_scope()
+                || self.creature_type_change_in_scope()
+                || self.land_type_change_in_scope()
+                || self.card_color_change_unscoped())
         {
             use crate::game::layers::Layer;
-            let types: Vec<ContinuousEffect> = out.iter().filter(|e| e.layer <= Layer::L4Type).cloned().collect();
+            let types: Vec<ContinuousEffect> = out.iter().filter(|e| e.layer <= Layer::L5Color).cloned().collect();
             if !types.is_empty() {
                 let _types = gather_partial::install(&types);
                 out.clear();
@@ -15353,10 +15369,10 @@ impl GameState {
                     }
                 } else if scale.count_host_colors {
                     // "+1/+1 for each of the host's colors" (Blessing of the
-                    // Nephilim) — read the host's printed colors.
+                    // Nephilim).
                     self.battlefield
                         .find_by_id(target)
-                        .map(|c| c.definition.printed_colors().len() as i32)
+                        .map(|c| self.colors_here(c).len() as i32)
                         .unwrap_or(0)
                 } else {
                     match (
@@ -17100,6 +17116,15 @@ impl GameState {
             .any(|p| !p.emblems.is_empty() || !p.command.is_empty());
         let anthem_open =
             sa_mask & gs::ANTHEM_FILTER != 0 || zone_anthem || cfg!(debug_assertions);
+        // CR 613.8 — a live filter that may read a type or colour an effect changes
+        // waits for phase two, which sees the layers below it.
+        let mut late: Vec<LateStatic> = Vec::new();
+        let characteristics_change = || {
+            self.card_type_change_in_scope()
+                || self.creature_type_change_in_scope()
+                || self.land_type_change_in_scope()
+                || self.card_color_change_unscoped()
+        };
         let before = all_effects.len();
         // CR 114 — emblems have no battlefield object, so synthesize one per anthem
         // emblem (Gideon, Ally of Zendikar's −4) and walk them with the real
@@ -17169,6 +17194,7 @@ impl GameState {
             .chain(face_up_schemes.iter().map(|c| (*c, EffectDuration::Indefinite)));
         for (card, source_duration) in anthem_walk {
             for sa in &card.definition.static_abilities {
+                let mut late_condition = None;
                 // `AnthemForFilterIf` shares this gather; its predicate gate is
                 // re-evaluated here so the anthem switches off live.
                 let (filter, power, toughness, keywords, opponents, all_players, only_your_turn,
@@ -17184,7 +17210,9 @@ impl GameState {
                         let ctx = crate::game::effects::EffectContext::for_ability(
                             card.id, card.controller, None,
                         );
-                        if !self.evaluate_predicate(condition, &ctx) {
+                        if characteristics_change() {
+                            late_condition = Some((card.controller, condition));
+                        } else if !self.evaluate_predicate(condition, &ctx) {
                             continue;
                         }
                         (filter, power, toughness, keywords, &false, all_players, &false, &None)
@@ -17219,7 +17247,7 @@ impl GameState {
                     // path; a stateful filter (e.g. `IsEnchanted`, which must scan
                     // the battlefield for attached Auras — A Tale for the Ages) is
                     // resolved here against live state and pinned to those ids.
-                    let affected = if crate::game::layers::requirement_is_card_only(filter) {
+                    let affected = if late_condition.is_none() && crate::game::layers::requirement_is_card_only(filter) {
                         let req = crate::card::SelectionRequirement::And(
                             std::sync::Arc::new(filter.clone()),
                             std::sync::Arc::new(crate::card::SelectionRequirement::ControlledByYou),
@@ -17228,6 +17256,27 @@ impl GameState {
                             source_controller: seat,
                             requirement: std::sync::Arc::new(req),
                         }
+                    } else if characteristics_change() {
+                        let mut does: Vec<(Layer, Option<PtSublayer>, Modification)> = Vec::new();
+                        if *power != 0 || *toughness != 0 {
+                            does.push((
+                                Layer::L7PowerTough,
+                                Some(PtSublayer::Modify),
+                                Modification::ModifyPowerToughness(*power, *toughness),
+                            ));
+                        }
+                        does.extend(keywords.iter().map(|kw| (Layer::L6Ability, None, Modification::AddKeyword(kw.clone()))));
+                        late.push(LateStatic {
+                            source: card.id,
+                            timestamp: card.object_timestamp(),
+                            viewer: seat,
+                            only: Some(seat),
+                            filter: filter.clone(),
+                            condition: late_condition.map(|(p, c)| (p, c.clone())),
+                            does,
+                            duration: source_duration.clone(),
+                        });
+                        continue;
                     } else {
                         let ids: crate::game::layers::AffectedIds = self
                             .battlefield
@@ -17296,21 +17345,16 @@ impl GameState {
                     if !self.computed_is_creature(top) {
                         continue;
                     }
-                    let colors = top.definition.printed_colors();
-                    let ids: crate::game::layers::AffectedIds = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == card.controller && self.computed_is_creature(c))
-                        .filter(|c| c.definition.printed_colors().iter().any(|x| colors.contains(x)))
-                        .map(|c| c.id)
-                        .collect();
-                    if ids.is_empty() {
-                        continue;
-                    }
+                    use crate::card::SelectionRequirement as R;
+                    let shared = self.colors_here(top).into_iter().map(R::HasColor).reduce(R::or);
+                    let Some(shared) = shared else { continue };
                     all_effects.push(ContinuousEffect {
                         timestamp: card.object_timestamp(),
                         source: card.id,
-                        affected: AffectedPermanents::Specific(ids),
+                        affected: AffectedPermanents::CardMatch {
+                            source_controller: card.controller,
+                            requirement: std::sync::Arc::new(R::Creature.and(R::ControlledByYou).and(shared)),
+                        },
                         layer: Layer::L7PowerTough,
                         sublayer: Some(PtSublayer::Modify),
                         duration: EffectDuration::WhileSourceOnBattlefield,
@@ -17392,6 +17436,22 @@ impl GameState {
                         ),
                         _ => continue,
                     };
+                    if let Sel::EachPermanent(req) = applies_to
+                        && layer != Layer::L4Type
+                        && characteristics_change()
+                    {
+                        late.push(LateStatic {
+                            source: card.id,
+                            timestamp: card.object_timestamp(),
+                            viewer: card.controller,
+                            only: None,
+                            filter: req.clone(),
+                            condition: None,
+                            does: vec![(layer, sublayer, modification)],
+                            duration: EffectDuration::WhileSourceOnBattlefield,
+                        });
+                        continue;
+                    }
                     let ids: crate::game::layers::AffectedIds = match applies_to {
                         Sel::EachPermanent(req) => self
                             .battlefield
@@ -18119,8 +18179,37 @@ impl GameState {
             || sa_open(sa_mask, gs::SET_BASE_PT_IF)
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
             || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
-            || sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE))
+            || sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE)
+            || !late.is_empty())
         .then(|| gather_partial::install(&all_effects));
+        for l in late {
+            if l.condition.as_ref().is_some_and(|(seat, p)| {
+                !self.evaluate_predicate(p, &crate::game::effects::EffectContext::for_ability(l.source, *seat, None))
+            }) {
+                continue;
+            }
+            let ids: crate::game::layers::AffectedIds = self
+                .battlefield
+                .iter()
+                .filter(|c| l.only.is_none_or(|s| c.controller == s))
+                .filter(|c| self.evaluate_requirement_static_on(&l.filter, c, l.viewer, Some(l.source)))
+                .map(|c| c.id)
+                .collect();
+            if ids.is_empty() {
+                continue;
+            }
+            for (layer, sublayer, modification) in l.does {
+                all_effects.push(ContinuousEffect {
+                    timestamp: l.timestamp,
+                    source: l.source,
+                    affected: AffectedPermanents::Specific(ids.clone()),
+                    layer,
+                    sublayer,
+                    duration: l.duration.clone(),
+                    modification,
+                });
+            }
+        }
         // "[Creatures the selector picks] get +X/+Y" with live Values
         // (`StaticEffect::PumpPTByValue`) — Meishin's hand-sized shrink. In
         // phase two because the count can read a characteristic a lower layer
@@ -32037,7 +32126,7 @@ impl GameState {
                         } else if rest_to_graveyard {
                             // Discerning Taste — track the greatest power
                             // among milled creature cards.
-                            if gain_life_greatest_power_rest && card.definition.is_creature() {
+                            if gain_life_greatest_power_rest && self.computed_is_creature(&card) {
                                 greatest_milled_power =
                                     Some(greatest_milled_power.unwrap_or(0).max(self.pt_here(&card, true)));
                             }
@@ -34391,7 +34480,7 @@ impl GameState {
         // A split card has both halves' colours (CR 709.4b), an Adventure spell
         // its own (CR 715.3b).
         let recolored = self.card_color_change_unscoped();
-        if !recolored && !c.has_face_view() {
+        if !recolored && !c.has_face_view() || self.layer_reads_are_printed() && self.battlefield_find(c.id).is_some() {
             return c.definition.printed_color_set();
         }
         if let Some(cp) = self.battlefield_find(c.id).and_then(|_| self.computed_permanent(c.id)) {
@@ -34554,7 +34643,10 @@ impl GameState {
         if self.layer_reads_are_printed()
             || (!card.bestowed && !self.card_type_change_in_scope())
         {
-            return card.definition.is_creature();
+            let printed = card.definition.is_creature();
+            // Grist is a creature card anywhere but the battlefield (CR 604.3).
+            return printed
+                || card.definition.creature_off_battlefield && self.battlefield.find_by_id(card.id).is_none();
         }
         self.computed_is_creature_slow(card)
     }
@@ -34564,9 +34656,11 @@ impl GameState {
     #[inline(never)]
     fn computed_is_creature_slow(&self, card: &CardInstance) -> bool {
         // Off the battlefield (a spell, a graveyard card) there is no layer
-        // view: the printed line, as the pre-layer readers had it.
+        // view: the printed line, what it says of itself and what a static adds.
         if self.battlefield.find_by_id(card.id).is_none() {
-            return card.definition.is_creature();
+            return card.definition.is_creature()
+                || card.definition.creature_off_battlefield
+                || self.card_off_battlefield_gains_card_type(card, crate::card::CardType::Creature);
         }
         self.computed_permanent_on(card)
             .map(|cp| cp.card_types().contains(&crate::card::CardType::Creature))

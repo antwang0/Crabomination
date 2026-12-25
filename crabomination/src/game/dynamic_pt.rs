@@ -230,7 +230,7 @@ impl GameState {
                         .iter()
                         .filter(|c| {
                             c.controller != card.controller
-                                && c.definition.printed_colors().contains(&color)
+                                && self.color_set_here(c).contains(color)
                         })
                         .count() as i32,
                     None => 0,
@@ -667,7 +667,7 @@ impl GameState {
                         && self.computed_is_creature(c)
                         && self.counts_as_type(c, crate::card::CreatureType::Ally)
                 }) {
-                    for col in c.definition.printed_colors() { colors.insert(col); }
+                    colors.extend(self.colors_here(c));
                 }
                 (base_p + colors.len() as i32, base_t)
             }

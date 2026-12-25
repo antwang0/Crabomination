@@ -4470,7 +4470,7 @@ impl GameState {
             let mut found = None;
             while !self.players[seat].library.is_empty() {
                 let card = self.players[seat].library.remove(0);
-                if card.definition.is_creature() {
+                if self.computed_is_creature(&card) {
                     found = Some(card);
                     break;
                 }
@@ -6801,7 +6801,7 @@ impl GameState {
                 let mut found: Option<(i32, i32)> = None;
                 while !self.players[p].library.is_empty() {
                     let card = self.players[p].library.remove(0);
-                    let is_creature = card.definition.is_creature();
+                    let is_creature = self.computed_is_creature(&card);
                     let pt = (self.pt_here(&card, true), self.pt_here(&card, false));
                     revealed.push(card);
                     if is_creature {
@@ -11543,7 +11543,7 @@ impl GameState {
                         .library
                         .iter()
                         .take(window)
-                        .find(|c| c.definition.name == name && (!*creature || c.definition.is_creature()))
+                        .find(|c| c.definition.name == name && (!*creature || self.computed_is_creature(c)))
                         .map(|c| c.id)
                     {
                         let hijacked_by = self.search_hijacker(p);
@@ -12045,7 +12045,7 @@ impl GameState {
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
                     let is_land = card.definition.is_land();
-                    let is_creature = card.definition.is_creature();
+                    let is_creature = self.computed_is_creature(&card);
                     if !self.route_to_graveyard(card, events) {
                         self.note_milled(p, cid);
                         events.push(GameEvent::CardMilled { player: p, card_id: cid });
@@ -12989,7 +12989,7 @@ impl GameState {
                 let size = self.players[p].library.first().map(|c| (self.pt_here(c, true), self.pt_here(c, false)));
                 if let Some((pow, tou)) = size {
                     let card = self.players[p].library.remove(0);
-                    let is_creature = card.definition.card_types.contains(&crate::card::CardType::Creature);
+                    let is_creature = self.computed_is_creature(&card);
                     let cid = card.id;
                     self.place_card_in_dest(card, p, &ZoneDest::Exile, events);
                     self.scratch.last_moved_cards.push(cid);
@@ -16950,7 +16950,7 @@ impl GameState {
                 for p in 0..self.players.len() {
                     let gy = std::mem::take(&mut *self.players[p].graveyard);
                     for card in gy {
-                        if card.definition.is_creature() {
+                        if self.computed_is_creature(&card) {
                             returning.push(card.id);
                             let cid = card.id;
                             self.exile.push(card);
@@ -17205,7 +17205,7 @@ impl GameState {
                 }
                 // The bottom card (index 0 is the top).
                 let deployable = self.players[seat].library.last().is_some_and(|c| {
-                    c.definition.is_creature() && self.pt_here(c, true) <= self.evaluate_value(max_power, ctx)
+                    self.computed_is_creature(c) && self.pt_here(c, true) <= self.evaluate_value(max_power, ctx)
                 });
                 // From the bottom.
                 let card = self.players[seat].library.pop().expect("nonempty");
@@ -18386,7 +18386,7 @@ impl GameState {
                 let candidates: Vec<(CardId, String)> = self.players[p]
                     .graveyard
                     .iter()
-                    .filter(|c| c.definition.card_types.contains(&crate::card::CardType::Creature))
+                    .filter(|c| self.computed_is_creature(c))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() { return Ok(()); }
@@ -18712,7 +18712,7 @@ impl GameState {
                 let mut rest: Vec<crate::card::CardInstance> = Vec::new();
                 while deploy.len() < want && !self.players[p].library.is_empty() {
                     let card = self.players[p].library.remove(0);
-                    if card.definition.is_creature() {
+                    if self.computed_is_creature(&card) {
                         deploy.push(card);
                     } else {
                         rest.push(card);
@@ -20298,7 +20298,6 @@ impl GameState {
             }
 
             Effect::ReturnTopCreatureFromGraveyard { who } => {
-                use crate::card::CardType;
                 let Some(seat) = self.resolve_player(who, ctx) else { return Ok(()); };
                 // The source itself (e.g. Mistmoon Griffin, which "exiles it,
                 // then returns the top creature card") is excluded so it never
@@ -20308,7 +20307,7 @@ impl GameState {
                     .iter()
                     .rev()
                     .find(|c| {
-                        c.definition.card_types.contains(&CardType::Creature)
+                        self.computed_is_creature(c)
                             && Some(c.id) != ctx.source
                     })
                     .map(|c| c.id);
@@ -29031,7 +29030,7 @@ impl GameState {
                     let hand: Vec<(CardId, String, bool, u32)> = self.players[p]
                         .hand
                         .iter()
-                        .map(|c| (c.id, c.definition.name.to_string(), c.definition.is_creature(), c.definition.cost.cmc()))
+                        .map(|c| (c.id, c.definition.name.to_string(), self.computed_is_creature(c), c.definition.cost.cmc()))
                         .collect();
                     let auto = hand.iter().max_by_key(|c| (c.2, c.3)).map_or(hand[0].0, |c| c.0);
                     let names = hand.iter().map(|c| (c.0, c.1.clone())).collect();
@@ -31240,7 +31239,7 @@ impl GameState {
                     // Vivien: "you may cast it if it's a creature spell" — a
                     // card in exile keeps its types, so the card decides now.
                     let grants = match grant {
-                        G::CreatureWhileExiled => card.definition.is_creature(),
+                        G::CreatureWhileExiled => self.computed_is_creature(&card),
                         G::CastFreeNonland | G::InstantSorceryMvAtMostCountFree => false,
                         _ => true,
                     };
@@ -32926,7 +32925,7 @@ impl GameState {
                     }
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
-                    let is_creature = card.definition.is_creature();
+                    let is_creature = self.computed_is_creature(&card);
                     if !self.route_to_graveyard(card, events) {
                         self.note_milled(p, cid);
                         events.push(GameEvent::CardMilled { player: p, card_id: cid });

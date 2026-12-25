@@ -548,3 +548,93 @@ fn a_split_card_counts_both_halves() {
     play(&mut g, 0, catalog::persecute(), Some(Target::Player(1)));
     assert!(buried(&g, 1, split));
 }
+
+/// CR 604.3 — Grist, the Hunger Tide is a creature card off the battlefield and a
+/// creature spell on the stack: Living End returns it, Mass Polymorph's kin find
+/// it, a creature-spell lock stops it.
+#[test]
+fn grist_is_a_creature_card_everywhere_but_play() {
+    // Living Death: back from the graveyard with the creatures.
+    let mut g = game(2);
+    let grist = g.add_card_to_graveyard(0, catalog::grist_the_hunger_tide());
+    play(&mut g, 0, catalog::living_death(), None);
+    assert!(on_board(&g, grist));
+
+    // Steel Golem: "you can't cast creature spells".
+    let mut g = game(2);
+    put(&mut g, 0, catalog::steel_golem());
+    let grist = g.add_card_to_hand(0, catalog::grist_the_hunger_tide());
+    assert!(!go(&mut g, 0, plain(grist, None)));
+
+    // On the battlefield it is no creature.
+    let mut g = game(2);
+    let grist = put(&mut g, 0, catalog::grist_the_hunger_tide());
+    assert!(!g.computed_permanent(grist).unwrap().card_types().contains(&CardType::Creature));
+}
+
+/// CR 613.8 — a live filter sees a color change below it: under Painter's Servant
+/// every creature shares a color with Konda's Banner's bearer. Mind Extraction
+/// reads the hand as painted too.
+#[test]
+fn live_filters_see_painted_colors() {
+    let mut g = game(2);
+    let host = put(&mut g, 0, body("Bearer", 2, 2, vec![]));
+    let other = put(&mut g, 1, catalog::serra_angel());
+    let banner = put(&mut g, 0, catalog::kondas_banner());
+    g.battlefield_find_mut(banner).unwrap().attached_to = Some(host);
+    assert_eq!(pt(&g, other), (4, 4));
+    painted(&mut g, Color::Blue);
+    assert_eq!(pt(&g, other), (5, 5));
+
+    // The opponent's Servant paints; seat 0 has one creature to sacrifice.
+    let mut g = game(2);
+    let servant = put(&mut g, 1, catalog::painters_servant());
+    g.battlefield_find_mut(servant).unwrap().chosen_color = Some(Color::Blue);
+    put(&mut g, 0, catalog::grizzly_bears());
+    g.players[1].hand.clear();
+    g.add_card_to_hand(1, catalog::sol_ring());
+    g.add_card_to_hand(1, catalog::serra_angel());
+    play(&mut g, 0, catalog::mind_extraction(), Some(Target::Player(1)));
+    assert!(g.players[1].hand.is_empty());
+}
+
+/// CR 613.8 — "attacking Goblins you control have …" hears a creature an effect
+/// made a Goblin.
+#[test]
+fn live_filters_see_an_added_creature_type() {
+    let mut g = game(2);
+    let arcane = put(&mut g, 0, catalog::arcane_adaptation());
+    g.battlefield_find_mut(arcane).unwrap().chosen_creature_type = Some(CreatureType::Bear);
+    let host = put(&mut g, 0, catalog::serra_angel());
+    let banner = put(&mut g, 0, catalog::kondas_banner());
+    g.battlefield_find_mut(banner).unwrap().attached_to = Some(host);
+    let elf = put(&mut g, 0, catalog::llanowar_elves());
+    let alien = put(&mut g, 1, catalog::llanowar_elves());
+    // A green Elf shares only the added type; the opponent's shares nothing.
+    assert_eq!((pt(&g, elf), pt(&g, alien)), ((2, 2), (1, 1)));
+}
+
+/// CR 613.8 / 613.4 — a size counting colors counts them after layer 5:
+/// Faeburrow Elder, Earthen Ally, Blessing of the Nephilim and Common Cause
+/// see what Painter's Servant (colourless, on seat 0's side) paints.
+#[test]
+fn color_counting_sizes_see_painted_colors() {
+    let mut g = game(2);
+    let elder = put(&mut g, 0, catalog::faeburrow_elder());
+    let ally = put(&mut g, 0, catalog::earthen_ally());
+    let host = put(&mut g, 0, catalog::grizzly_bears());
+    let aura = put(&mut g, 0, catalog::blessing_of_the_nephilim());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+    let before = [elder, ally, host].map(|id| pt(&g, id).0);
+    painted(&mut g, Color::Blue);
+    let after = [elder, ally, host].map(|id| pt(&g, id).0);
+    assert_eq!(after, before.map(|p| p + 1));
+
+    let mut g = game(2);
+    put(&mut g, 0, catalog::common_cause());
+    let bear = put(&mut g, 0, catalog::grizzly_bears());
+    put(&mut g, 1, catalog::serra_angel());
+    assert_eq!(pt(&g, bear), (2, 2));
+    painted(&mut g, Color::Blue);
+    assert_eq!(pt(&g, bear), (4, 4));
+}

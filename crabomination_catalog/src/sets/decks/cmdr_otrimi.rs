@@ -87,8 +87,7 @@ pub fn animists_awakening() -> CardDefinition {
 }
 
 /// Boneyard Mycodrax — {2}{B} */* Fungus: the other creature cards in your
-/// graveyard. Scavenge {4}{B} (CR 702.96): exiled as the cost, so the count
-/// it moves no longer includes itself.
+/// graveyard. Scavenge {4}{B} (CR 702.96).
 pub fn boneyard_mycodrax() -> CardDefinition {
     CardDefinition {
         dynamic_pt: Some(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 0 }),
@@ -97,9 +96,10 @@ pub fn boneyard_mycodrax() -> CardDefinition {
             from_graveyard: true,
             exile_self_cost: true,
             sorcery_speed: true,
+            // Its power there, less the one its count took it for ("other creature cards").
             effect: plus_counters(
                 target_filtered(R::Creature),
-                Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: R::Creature },
+                Value::Diff(std::sync::Arc::new(Value::SacrificedPower), std::sync::Arc::new(Value::ONE)),
             ),
             ..Default::default()
         }],

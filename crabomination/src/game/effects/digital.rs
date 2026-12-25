@@ -660,7 +660,7 @@ impl GameState {
     /// first in the library on a tie.
     pub(crate) fn most_prevalent_type(&self, seat: usize) -> Option<CreatureType> {
         let mut tally: Vec<(CreatureType, u32)> = Vec::new();
-        for c in self.players[seat].library.iter().filter(|c| c.definition.is_creature()) {
+        for c in self.players[seat].library.iter().filter(|c| self.computed_is_creature(c)) {
             for &t in &c.definition.subtypes.creature_types {
                 match tally.iter_mut().find(|(k, _)| *k == t) {
                     Some((_, n)) => *n += 1,

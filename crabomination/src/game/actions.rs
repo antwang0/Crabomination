@@ -2686,7 +2686,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 // Mistform Warchief — the shared type is read off the source's
                 // *computed* types, so its own {T} type-change counts.
                 StaticEffect::SharedCreatureTypeSpellCostReduction { amount }
-                    if src.controller == caster && card.definition.is_creature() =>
+                    if src.controller == caster && state.computed_is_creature(card) =>
                 {
                     if GameState::types_share(&state.creature_types_now(src), &state.creature_types_now(card)) {
                         reduction += amount;
@@ -2774,7 +2774,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 StaticEffect::CostReductionFirstCreatureSpell { amount }
                     if src.controller == caster
                         && state.players[caster].creatures_cast_this_turn == 0
-                        && card.definition.card_types.contains(&CardType::Creature) =>
+                        && state.computed_is_creature(card) =>
                 {
                     reduction += amount;
                 }
@@ -2846,7 +2846,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 }
                 StaticEffect::ChosenTypeSpellCostReduction { amount, any_caster }
                     if (*any_caster || src.controller == caster)
-                        && card.definition.is_creature()
+                        && state.computed_is_creature(card)
                         // CR 205.3 — off-battlefield type grants count (Maskwood Nexus).
                         && src.chosen_creature_type.is_some_and(|ct| state.card_off_battlefield_has_creature_type(card, ct)) =>
                 {
@@ -12480,7 +12480,7 @@ impl GameState {
         // spells, you may pay any amount of mana." Offered after the printed
         // cost is paid, capped by what's still floating; the amount rides
         // `pending_etb_counters` to the battlefield.
-        if card.definition.is_creature()
+        if self.computed_is_creature(&card)
             && self.battlefield.iter().any(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| {
@@ -14073,7 +14073,7 @@ impl GameState {
             card.cast_creature_mana = std::mem::take(&mut self.players[p].cast_paid_creature_mana).min(255) as u8;
         }
 
-        let was_creature_spell = !card.casting_alt_half() && card.definition.is_creature();
+        let was_creature_spell = !card.casting_alt_half() && self.computed_is_creature(&card);
         // CR 702.40 — Storm: when this spell is cast, copy it for each spell
         // cast before it this turn. `spells_cast_this_turn` already includes
         // this spell (bumped above), so prior spells = count - 1. Capture the
@@ -26507,7 +26507,7 @@ impl GameState {
             let creature_card = this.players[p]
                 .graveyard
                 .iter()
-                .any(|c| c.id == card_id && c.definition.card_types.contains(&crate::card::CardType::Creature));
+                .any(|c| c.id == card_id && self.computed_is_creature(c));
             let (total, creature_cut) = this
                 .battlefield
                 .iter()
@@ -27864,6 +27864,12 @@ impl GameState {
         // resolves *after* the source is in exile, mirroring `sac_cost`
         // for battlefield sources.
         if ability.exile_self_cost && source_in_gy {
+            // "Equal to this card's power" (scavenge) is what it was in the
+            // graveyard, as the cost was paid (CR 702.96a).
+            if cost_sac_pt.is_none() {
+                let pt = |power| self.off_battlefield_pt(card_id, power).unwrap_or(0);
+                cost_sac_pt = Some((pt(true), pt(false)));
+            }
             let owner = source_owner;
             if let Some(mut card) = Self::take_card(&mut self.players[owner].graveyard, card_id) {
                 card.controller = owner;

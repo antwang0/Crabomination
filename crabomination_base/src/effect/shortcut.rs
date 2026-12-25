@@ -3268,7 +3268,8 @@ pub fn scavenge(cost: crate::mana::ManaCost) -> ActivatedAbility {
         effect: Effect::AddCounter {
             what: target_filtered(SelectionRequirement::Creature),
             kind: CounterType::PlusOnePlusOne,
-            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            // Its power as it left the graveyard to pay for this.
+            amount: Value::SacrificedPower,
         },
         ..Default::default()
     }

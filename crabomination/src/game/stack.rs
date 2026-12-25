@@ -2918,7 +2918,7 @@ impl GameState {
                 // card is its instant/sorcery half, so it resolves down the
                 // spell path (not onto the battlefield) regardless of its
                 // creature card type.
-                let is_noncreature = card.casting_alt_half() || !card.definition.is_creature();
+                let is_noncreature = card.casting_alt_half() || !self.computed_is_creature(&card);
 
                 // CR 608.2b — an Aura spell re-checks its enchant target as
                 // it tries to resolve; if the target is illegal (gone,

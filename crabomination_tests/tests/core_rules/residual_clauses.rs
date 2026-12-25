@@ -399,3 +399,31 @@ fn ashayas_creatures_are_lands_everywhere() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Green), 2);
 }
+
+/// Scavenge's ruling — the counters are the card's power as it left the
+/// graveyard: destroying the big creature in response changes nothing.
+#[test]
+fn scavenge_counts_the_power_it_had() {
+    let mut g = game(2);
+    let big = g.add_card_to_battlefield(0, catalog::colossal_dreadmaw());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let jalopy = g.add_card_to_graveyard(0, catalog::dodgy_jalopy());
+    fund(&mut g, 0);
+    let i = (0..3).find(|&i| act(&mut g, 0, ability(jalopy, i, perm(bear)))).expect("scavenge");
+    let _ = i;
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    fund(&mut g, 0);
+    assert!(act(&mut g, 0, plain(murder, perm(big))));
+    drain_stack(&mut g);
+    assert_eq!(counters(&g, bear, CounterType::PlusOnePlusOne), 6);
+
+    // Boneyard Mycodrax counts the *other* creature cards.
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    (0..2).for_each(|_| {
+        g.add_card_to_graveyard(0, catalog::hill_giant());
+    });
+    let drax = g.add_card_to_graveyard(0, catalog::boneyard_mycodrax());
+    assert!(go(&mut g, 0, ability(drax, 0, perm(bear))));
+    assert_eq!(counters(&g, bear, CounterType::PlusOnePlusOne), 2);
+}
