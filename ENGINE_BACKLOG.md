@@ -705,6 +705,10 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-fourth, `01WRuXc6Hz` routine) — the Unknown Event cards (Scryfall set `unk` only, `decks/unknown_event_{a,b,c}`), a sentence-against-definition audit
+
+Pod seeds 34560-34619.
+
 ## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — INCOMPLETE_CARDS' last 🟡 rows, `meta_sweep` `swamped` / `arted` / `sworn` / `keyed` / `abled`, un-set cards (`decks/playtest_{f,g}`)
 
 Pod seeds 34500-34559.
