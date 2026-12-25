@@ -30,19 +30,21 @@
 //! A blank line ends a Commander section (Arena's `Commander` / card / blank /
 //! `Deck` shape). Other export markers — Moxfield's `*F*`, Archidekt's
 //! `[Category]` and `^Tag^` — are stripped; Maybeboard / Considering / Tokens
-//! sections are skipped. MTGO's commander-is-the-sideboard convention is
+//! sections are skipped, and Archidekt's `[Maybeboard]` / `[Sideboard]` tags
+//! file their card likewise. MTGO's commander-is-the-sideboard convention is
 //! handled (and a Commander import validated) by
 //! [`DecklistParse::commander_list`]. Unresolvable names are reported, not
 //! dropped, so an import UI can show what's missing.
 //!
 //! Names match ignoring case, accents, ligatures and typographic quotes and
 //! dashes ([`fold_name`]: "Lim-Dul", a pasted curly apostrophe); an unknown
-//! name carries likely matches ([`UnknownCard::suggestions`]).
+//! name carries likely matches ([`UnknownCard::suggestions`]). A split card
+//! goes by `A // B`, `A//B`, MTGO's `A/B`, or either half.
 
 use std::fmt;
 use std::sync::OnceLock;
 
-use crate::fxhash::HashMap;
+use crate::fxhash::{HashMap, HashSet};
 
 use crate::cube::CardFactory;
 
@@ -148,6 +150,16 @@ impl DecklistParse {
     }
 }
 
+/// The most repeated copies one list expands to; the lines past them land in
+/// [`DecklistParse::unknown`], unexpanded. A list comes from strangers too, and
+/// 64 KB of `99 Forest` is 700,000 cards. Above the most a cube has room for
+/// ([`crate::own_cube::MOST`]), so its own check still says why.
+const MOST_REPEATS: usize = crate::own_cube::MOST + 99;
+
+/// How many unknown names get [`UnknownCard::suggestions`]: each is a walk of
+/// the whole catalog.
+const MOST_SUGGESTED: usize = 20;
+
 /// Which part of the list a line belongs to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -199,10 +211,10 @@ fn section_header(line: &str) -> Option<Section> {
 }
 
 /// Strip trailing export markers — Moxfield's `*F*` / `*CMDR*`, Archidekt's
-/// `[Category]` / `[Commander{top}]` and `^Have,#37d67a^` — and report
-/// whether one of them designated the card a commander.
-fn strip_markers(mut name: &str) -> (&str, bool) {
-    let mut commander = false;
+/// `[Category]` / `[Commander{top}]` and `^Have,#37d67a^` — and report the
+/// section one of them puts the card in, if any.
+fn strip_markers(mut name: &str) -> (&str, Option<Section>) {
+    let mut section = None;
     loop {
         let t = name.trim_end();
         let open = match t.chars().last() {
@@ -211,33 +223,65 @@ fn strip_markers(mut name: &str) -> (&str, bool) {
             _ => None,
         };
         // A marker must follow a name, never be the whole line.
-        let Some(open) = open.filter(|&i| i > 0) else { return (t, commander) };
-        let marker = t[open..].to_ascii_lowercase();
-        if marker.contains("cmdr") || marker.contains("commander") {
-            commander = true;
-        }
+        let Some(open) = open.filter(|&i| i > 0) else { return (t, section) };
+        let marker = t[open + 1..t.len() - 1].to_ascii_lowercase();
+        let of_marker = match t.as_bytes()[open] {
+            b'[' => category_section(&marker),
+            b'*' if marker == "cmdr" || marker == "commander" => Some(Section::Commander),
+            _ => None,
+        };
+        section = of_marker.or(section);
         name = &t[..open];
     }
 }
 
-/// Strip an Arena-style trailing `(SET) 123` / `(SET) 123a` collector
-/// suffix from a card-name line.
-fn strip_arena_suffix(name: &str) -> &str {
+/// The section an Archidekt category list (lowercase: `ramp,commander{top}`)
+/// puts its card in. The first category is the one the card is filed under;
+/// `{noDeck}` marks one whose cards aren't in the deck. A category merely
+/// named after the commander ("Commander Protection") is only a label.
+fn category_section(categories: &str) -> Option<Section> {
+    let named = |c: &str| c.split('{').next().unwrap_or(c).trim().to_string();
+    if categories.split(',').any(|c| matches!(named(c).as_str(), "commander" | "commanders")) {
+        return Some(Section::Commander);
+    }
+    let first = categories.split(',').next()?;
+    match named(first).as_str() {
+        "sideboard" => Some(Section::Side),
+        "maybeboard" | "considering" => Some(Section::Ignored),
+        _ if first.contains("{nodeck}") => Some(Section::Ignored),
+        _ => None,
+    }
+}
+
+/// Strip a trailing printing: `(SET) 123`, whatever the number looks like
+/// (`(PLST) DOM-130`, `(SLD) 162★`), or a bare `(SET)`. A card may have a name
+/// of that shape, so the caller tries the whole line first.
+fn strip_printing(name: &str) -> &str {
     let trimmed = name.trim_end();
-    // Find a trailing "... (XXX) 999x?" — set code in parens then digits.
-    if let Some(open) = trimmed.rfind('(') {
-        let after = &trimmed[open..];
-        if let Some(close) = after.find(')') {
-            let tail = after[close + 1..].trim();
-            let is_collector = !tail.is_empty()
-                && tail.chars().all(|c| c.is_ascii_alphanumeric())
-                && tail.chars().next().is_some_and(|c| c.is_ascii_digit());
-            if is_collector {
-                return trimmed[..open].trim_end();
-            }
-        }
+    if let Some(open) = trimmed.rfind('(')
+        && let Some((set, number)) = trimmed[open + 1..].split_once(')')
+        && (2..=6).contains(&set.len())
+        && set.chars().all(|c| c.is_ascii_alphanumeric())
+        && !number.trim().contains(char::is_whitespace)
+    {
+        return trimmed[..open].trim_end();
     }
     trimmed
+}
+
+/// The catalog's card for `name` as a list writes it: whole, else a split
+/// card's halves however they are slashed, else a double-faced or prepare
+/// card's front face, which is what the catalog keys those by.
+fn resolve(by_key: &HashMap<String, CardFactory>, name: &str) -> Option<CardFactory> {
+    let key = fold_name(name);
+    if let Some(&f) = by_key.get(&key) {
+        return Some(f);
+    }
+    let halves: Vec<&str> = key.split('/').map(str::trim).filter(|h| !h.is_empty()).collect();
+    if halves.len() < 2 {
+        return None;
+    }
+    by_key.get(&halves.join(" // ")).or_else(|| by_key.get(halves[0])).copied()
 }
 
 /// Split a leading `4 ` / `4x ` count off a line; `None` count = 1.
@@ -301,7 +345,7 @@ pub fn fold_name(name: &str) -> String {
 struct ImportIndex {
     /// Every card under its folded name — and, where no card has that name,
     /// under its back face's (a list that names a double-faced card by its
-    /// back). A name two factories share goes to the later one, as the
+    /// back) or either half's of a split card. A name two factories share goes to the later one, as the
     /// per-parse map this replaced did.
     by_key: HashMap<String, CardFactory>,
     /// Each card name, folded and printed, for [`suggest`].
@@ -322,6 +366,9 @@ fn import_index() -> &'static ImportIndex {
             }
             if let Some(back) = def.back_face.as_ref() {
                 backs.push((fold_name(back.name), f));
+            }
+            if def.name.contains(" // ") {
+                backs.extend(def.name.split(" // ").map(|half| (fold_name(half), f)));
             }
         }
         for (key, f) in backs {
@@ -409,6 +456,8 @@ pub fn parse_decklist(text: &str) -> DecklistParse {
     };
     let mut section = Section::Main;
     let mut seen_cards = false;
+    let mut listed: HashSet<usize> = HashSet::default();
+    let mut repeats = 0;
 
     for raw in text.lines() {
         let mut line = raw.trim();
@@ -443,44 +492,45 @@ pub fn parse_decklist(text: &str) -> DecklistParse {
             line = rest.trim_start();
         }
         let (count, name_part) = split_count(line);
-        let (name_part, marked_commander) = strip_markers(name_part);
-        if marked_commander {
-            line_section = Section::Commander;
+        let (name, marked) = strip_markers(name_part);
+        match marked {
+            Some(Section::Ignored) => continue,
+            Some(Section::Side) => parse.sideboard_is_implicit = false,
+            _ => {}
         }
-        let name = strip_arena_suffix(name_part);
+        line_section = marked.unwrap_or(line_section);
         if name.is_empty() {
             continue;
         }
         seen_cards = true;
-        // `Front // Back` is how exports and humans write split, MDFC and
-        // prepare cards; the catalog keys them by front face. Try the full
-        // string first (a card truly named with a slash wins), then the part
-        // before the separator.
-        let name: &str = match by_key.contains_key(&fold_name(name)) {
-            true => name,
-            false => match name.split_once("//") {
+        let found = resolve(by_key, name).or_else(|| resolve(by_key, strip_printing(name)));
+        let Some(factory) = found else {
+            let name = strip_printing(name);
+            let name = match name.split_once("//") {
                 Some((front, _)) if !front.trim().is_empty() => front.trim(),
                 _ => name,
-            },
+            };
+            let suggestions =
+                if parse.unknown.len() < MOST_SUGGESTED { suggest(&fold_name(name)) } else { Vec::new() };
+            parse.unknown.push(UnknownCard { count, name: name.to_string(), suggestions });
+            continue;
         };
-        let key = fold_name(name);
-        match by_key.get(&key) {
-            Some(&factory) => {
-                let bucket = if !factory().attraction_lights.is_empty() {
-                    &mut parse.attractions
-                } else {
-                    match line_section {
-                        Section::Side => &mut parse.sideboard,
-                        Section::Commander => &mut parse.commanders,
-                        Section::Main | Section::Ignored => &mut parse.main,
-                    }
-                };
-                for _ in 0..count {
-                    bucket.push(factory);
-                }
-            }
-            None => parse.unknown.push(UnknownCard { count, name: name.to_string(), suggestions: suggest(&key) }),
+        repeats += count as usize - usize::from(listed.insert(factory as usize));
+        if repeats > MOST_REPEATS {
+            let name = format!("{name} (the list has too many cards)");
+            parse.unknown.push(UnknownCard { count, name, suggestions: Vec::new() });
+            break;
         }
+        let bucket = if !factory().attraction_lights.is_empty() {
+            &mut parse.attractions
+        } else {
+            match line_section {
+                Section::Side => &mut parse.sideboard,
+                Section::Commander => &mut parse.commanders,
+                Section::Main | Section::Ignored => &mut parse.main,
+            }
+        };
+        bucket.extend(std::iter::repeat_n(factory, count as usize));
     }
     parse
 }
@@ -633,6 +683,56 @@ SB: 1 Grizzly Bears
         let plain = parse_decklist("// a comment\n1 Studious First-Year\n");
         assert!(plain.unknown.is_empty());
         assert_eq!(plain.main.len(), 1);
+    }
+
+    /// The List's `DOM-130` numbers, a starred number, a bare set code, and
+    /// every way a split card is written find the card.
+    #[test]
+    fn odd_printings_and_split_spellings_resolve() {
+        let parsed = parse_decklist(
+            "1 Lightning Bolt (PLST) A25-141\n1 Lightning Bolt (SLD) 162★\n1 Lightning Bolt (M21)\n",
+        );
+        assert_eq!(parsed.unknown, []);
+        assert!(parsed.main.iter().all(|f| f().name == "Lightning Bolt"));
+        assert_eq!(parsed.main.len(), 3);
+
+        let parsed = parse_decklist(
+            "1 Hit/Run\n1 Hit//Run\n1 Hit // Run (DIS) 114\n1 Hit\n1 Run\n1 Studious First-Year/Rampant Growth\n",
+        );
+        assert_eq!(parsed.unknown, []);
+        let names: Vec<_> = parsed.main.iter().map(|f| f().name).collect();
+        let split = "Hit // Run";
+        assert_eq!(names, [split, split, split, split, split, "Studious First-Year"]);
+    }
+
+    /// Archidekt files a card by its category: a maybeboard card isn't in the
+    /// deck, and a category only named after the commander doesn't make one.
+    #[test]
+    fn archidekt_categories_file_their_cards() {
+        let parsed = parse_decklist(
+            "1x Grizzly Bears (lea) 201 [Commander{top}] ^Have,#37d67a^\n\
+             1x Lightning Bolt (lea) 162 [Commander Protection]\n\
+             1x Forest [Maybeboard{noDeck}{noPrice},Land]\n\
+             1x Forest [Cuts{noDeck}]\n\
+             2x Lightning Bolt [Sideboard]\n",
+        );
+        assert_eq!(parsed.unknown, []);
+        let of = |cards: &[CardFactory]| cards.iter().map(|f| f().name).collect::<Vec<_>>();
+        assert_eq!(of(&parsed.commanders), ["Grizzly Bears"]);
+        assert_eq!(of(&parsed.main), ["Lightning Bolt"]);
+        assert_eq!(of(&parsed.sideboard), ["Lightning Bolt"; 2]);
+        assert!(!parsed.sideboard_is_implicit);
+    }
+
+    /// A list from a stranger isn't expanded past what any format or cube
+    /// takes, and isn't taken for a shorter one either.
+    #[test]
+    fn a_huge_list_is_refused_before_it_is_expanded() {
+        let parsed = parse_decklist(&"99 Forest\n".repeat(6000));
+        assert!(parsed.main.len() <= MOST_REPEATS + 1, "{}", parsed.main.len());
+        assert_eq!(parsed.unknown.len(), 1, "{:?}", parsed.unknown);
+        let typos = parse_decklist(&"Lightnig Bolt\n".repeat(50));
+        assert_eq!(typos.unknown.iter().filter(|u| !u.suggestions.is_empty()).count(), MOST_SUGGESTED);
     }
 
     #[test]

@@ -11,7 +11,7 @@ did; **three in the server did not** (the lobby's match driver and
 overflow is a `SIGSEGV` with no message — strictly worse than the panic class
 `audit_panics.py` chases, because nothing prints and nothing unwinds.
 
-    python3 scripts/audit_engine_stack.py            # 0 = clean
+    python3 scripts/audit_engine_stack.py            # 0 = clean, as with --gate
     python3 scripts/audit_engine_stack.py --list     # every site it classified
 
 What it flags: a bare `thread::spawn(` in non-test code whose closure body, or

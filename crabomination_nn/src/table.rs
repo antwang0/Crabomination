@@ -112,11 +112,20 @@ impl Default for TableObject {
 /// shared by its rows (`Arc`) and encoded once; the belief head scores its
 /// cards (ML_NOTES "One model for every mode — the user's 2026-11-02
 /// additions").
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct TablePool {
     cards: Vec<u16>,
     desc_tokens: Vec<u16>,
     desc_ends: Vec<u32>,
+    /// [`id`](Self::id), once asked for: every forward of a game does.
+    id: std::sync::OnceLock<u64>,
+}
+
+/// By its cards, whether or not either's id has been asked for.
+impl PartialEq for TablePool {
+    fn eq(&self, other: &Self) -> bool {
+        self.cards == other.cards && self.desc_tokens == other.desc_tokens && self.desc_ends == other.desc_ends
+    }
 }
 
 impl TablePool {
@@ -125,6 +134,7 @@ impl TablePool {
         self.cards.push(card);
         self.desc_tokens.extend_from_slice(tokens);
         self.desc_ends.push(self.desc_tokens.len() as u32);
+        self.id = std::sync::OnceLock::new();
     }
 
     pub fn len(&self) -> usize {
@@ -149,6 +159,10 @@ impl TablePool {
     /// A content hash (FNV-1a over the cards and tokens): the engine's
     /// per-game embedding cache and the shard writer's dedup key.
     pub fn id(&self) -> u64 {
+        *self.id.get_or_init(|| self.hash())
+    }
+
+    fn hash(&self) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut eat = |x: u32| {
             for b in x.to_le_bytes() {
@@ -1138,6 +1152,21 @@ impl TableNet {
 mod tests {
     use super::*;
     use crate::to_safetensors;
+
+    /// The id is kept, but it is the content's: a card more is another pool,
+    /// and having been asked for it makes no two pools differ.
+    #[test]
+    fn a_pools_kept_id_follows_its_cards() {
+        let mut pool = TablePool::default();
+        pool.push(3, &[1, 2]);
+        let same = pool.clone();
+        let id = pool.id();
+        assert_eq!(pool, same);
+        assert_eq!(same.id(), id);
+        pool.push(4, &[]);
+        assert_ne!(pool.id(), id);
+        assert_ne!(pool, same);
+    }
 
     fn row(seats: usize) -> TableRow {
         let mut s = TableState::with_seats(seats);

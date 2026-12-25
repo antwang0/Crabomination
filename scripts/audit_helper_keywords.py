@@ -9,7 +9,7 @@ adds keywords to the definition it builds; a factory that then writes
 `CardDefinition { keywords: vec![..], ..helper(..) }` replaces the whole list,
 so the helper's keywords vanish (Donna Noble and Amy Pond lost Doctor's
 companion and could not be seated with their Doctor). Prints
-`file:line factory helper [helper keywords]` for each hit; exit 1 if any.
+`file:line factory helper [helper keywords]` for each hit; exit 1 if any (`--gate` or not).
 """
 import glob
 import os
@@ -62,6 +62,8 @@ def main():
             if not re.search(r"^        keywords:", body, re.M):
                 continue
             own = re.search(r"^        keywords: (vec!\[.*?\]),$", body, re.M | re.S)
+            # `[quick(), vec![Keyword::Crew(1)]].concat()` spells them out too.
+            own = own or re.search(r"^        keywords: (\[.*?\]\.concat\(\)),$", body, re.M | re.S)
             own = own.group(1) if own else ""
             for h in [x for x in re.findall(r"\.\.(?:legendary\()?(\w+)\(", body) if x in helpers]:
                 # The card's name is the first literal of the helper call

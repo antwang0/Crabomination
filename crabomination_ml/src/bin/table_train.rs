@@ -9,7 +9,10 @@
 //! Each checkpoint writes `latest.safetensors` (and `step<N>.safetensors`)
 //! and a `stats.jsonl` line: training losses, held-out value cross-entropy
 //! and slot-0 Brier per mode family, and belief read B1 (hand top-5 recall
-//! against the uniform pool and a base-rate ranking).
+//! against the uniform pool and a base-rate ranking). A run on the same
+//! `--out` goes on from there (`run_state.json`): `--steps` and `--games` are
+//! the whole run's. With `--games` it ends once they are played and the reuse
+//! cap is reached, `--steps` or not.
 //!
 //! ```text
 //! table_train --actors 8 --steps 20000 --out .ladder/table/run1
@@ -24,6 +27,7 @@ use std::time::Instant;
 
 use crabomination::recommend::Pilot;
 use crabomination::table_selfplay::{Mode, draw_mode, mode_pool, mode_template, record_table_game};
+use crabomination_ml::run::RunState;
 use crabomination_ml::table::{TableConfig, TableTrainer};
 use crabomination_nn::table::TableRow;
 use rand::rngs::StdRng;
@@ -184,7 +188,6 @@ fn actor(sh: &Shared, a: &Args) {
         let pilots = vec![Pilot::default(); t.players.len()];
         let max_actions = if matches!(mode, Mode::Pod(n) if n > 2) { 20_000 } else { 4_000 };
         let game = record_table_game(&t, &pilots, seed, max_actions, vocab, pool);
-        sh.games.fetch_add(1, Ordering::Relaxed);
         let (mut val, train): (Vec<TableRow>, Vec<TableRow>) =
             game.rows.into_iter().partition(|r| is_holdout(r.traj, a.holdout));
         let train: Vec<TableRow> = train.into_iter().filter(|_| rng.random_bool(a.row_keep.clamp(0.0, 1.0))).collect();
@@ -225,6 +228,9 @@ fn actor(sh: &Shared, a: &Args) {
             }
             w.push_back(r);
         }
+        drop(w);
+        // Last: once every game is done, the window has all it will.
+        sh.games.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -239,9 +245,13 @@ fn main() {
         .with_attn_budget(a.attn_budget);
     eprintln!("table_train: weight decay {}, win label smoothing {}", a.weight_decay, a.smooth);
     let latest = a.out.join("latest.safetensors");
+    let mut resumed = RunState::default();
     if latest.exists() {
         trainer.load(&latest).expect("resume latest.safetensors");
-        eprintln!("resumed from {}", latest.display());
+        // Without the step, this run would write over that one's step files.
+        resumed = RunState::load(&a.out)
+            .unwrap_or_else(|| panic!("{} is from a run that left no run_state.json: move it to a new --out to go on from it, or write that file ({{\"step\":N,\"next_game\":G,\"best\":null,\"best_policy\":false,\"stale\":0}})", latest.display()));
+        eprintln!("resumed from {} at step {} and game {}; the optimizer's moments start over", latest.display(), resumed.step, resumed.next_game);
     }
     eprintln!(
         "table_train: {} actors, device {:?}, pool {}, belief {}, blocks {}, window {}, batch {}, reuse cap {}x",
@@ -259,8 +269,8 @@ fn main() {
         val: Mutex::new((Vec::new(), 0)),
         hand_counts: Mutex::new(HashMap::new()),
         rows_pushed: AtomicU64::new(0),
-        games: AtomicU64::new(0),
-        next_game: AtomicU64::new(0),
+        games: AtomicU64::new(resumed.next_game),
+        next_game: AtomicU64::new(resumed.next_game),
         stop: AtomicBool::new(false),
     };
     let start = Instant::now();
@@ -274,13 +284,35 @@ fn main() {
                 .expect("spawn actor");
         }
         let mut rng = StdRng::seed_from_u64(a.seed ^ 0x7AB1E);
-        let (mut step, mut ema) = (0u64, [0f32; 6]);
+        let (mut step, mut ema) = (resumed.step, [0f32; 6]);
+        let mut save = |trainer: &TableTrainer, step: u64, ema: [f32; 6]| {
+            assert!(trainer.weights_finite().expect("read the weights"), "the weights at step {step} are not finite: the run has diverged");
+            let tmp = a.out.join("latest.safetensors.tmp");
+            trainer.save(&tmp).expect("save latest");
+            std::fs::rename(&tmp, &latest).expect("publish latest");
+            let next_game = sh.next_game.load(Ordering::Relaxed).min(a.games.unwrap_or(u64::MAX));
+            RunState { step, next_game, ..RunState::default() }.save(&a.out).expect("save run_state.json");
+            trainer.save(&a.out.join(format!("step{step}.safetensors"))).expect("save step");
+            let line = checkpoint(trainer, &sh, step, ema, start.elapsed().as_secs_f64());
+            eprintln!("{line}");
+            writeln!(stats, "{line}").ok();
+            if a.blocks > 0 {
+                let (splits, max) = trainer.attn_stats();
+                eprintln!("attn: {splits} batch splits so far, largest step b*n^2 {max}");
+            }
+        };
+        let mut saved = step;
         while step < a.steps {
+            // Before the window: what the last game pushed is then in it.
+            let actors_done = a.games.is_some_and(|n| sh.games.load(Ordering::SeqCst) >= n);
             let (wlen, pushed) = (sh.window.lock().unwrap().len(), sh.rows_pushed.load(Ordering::Relaxed));
-            let actors_done = a.games.is_some_and(|n| sh.games.load(Ordering::Relaxed) >= n);
-            let over_cap = (step + 1) as f64 * a.batch as f64 > a.reuse * pushed as f64;
-            if wlen < a.min_window.min(a.window) || (over_cap && !actors_done) {
-                if actors_done && wlen == 0 {
+            let too_few = wlen < a.min_window.min(a.window);
+            let over_cap = (step - resumed.step + 1) as f64 * a.batch as f64 > a.reuse * pushed as f64;
+            if too_few || over_cap {
+                // No more rows are coming: it can only wait for good, or fit
+                // the last window over and over.
+                if actors_done {
+                    eprintln!("stopping at step {step} of {}: the games are played and {}", a.steps, if too_few { "too few rows for --min-window" } else { "the reuse cap is reached" });
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -292,21 +324,18 @@ fn main() {
             };
             let refs: Vec<&TableRow> = batch.iter().collect();
             let l = trainer.train_step(&refs).expect("train step");
+            assert!(l.total.is_finite(), "the loss at step {step} is {}: the run has diverged, latest.safetensors is its last checkpoint", l.total);
             for (e, v) in ema.iter_mut().zip([l.total, l.win, l.life, l.len, l.hand, l.lib]) {
-                *e = if step == 0 { v } else { 0.99 * *e + 0.01 * v };
+                *e = if step == resumed.step { v } else { 0.99 * *e + 0.01 * v };
             }
             step += 1;
-            if step.is_multiple_of(a.checkpoint_every) || step == a.steps {
-                trainer.save(&latest).expect("save latest");
-                trainer.save(&a.out.join(format!("step{step}.safetensors"))).expect("save step");
-                let line = checkpoint(&trainer, &sh, step, ema, start.elapsed().as_secs_f64());
-                eprintln!("{line}");
-                writeln!(stats, "{line}").ok();
-                if a.blocks > 0 {
-                    let (splits, max) = trainer.attn_stats();
-                    eprintln!("attn: {splits} batch splits so far, largest step b*n^2 {max}");
-                }
+            if step.is_multiple_of(a.checkpoint_every) {
+                save(&trainer, step, ema);
+                saved = step;
             }
+        }
+        if step > saved {
+            save(&trainer, step, ema);
         }
         sh.stop.store(true, Ordering::Relaxed);
     });

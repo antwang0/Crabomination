@@ -802,29 +802,13 @@ pub fn is_free_land(name: &str) -> bool {
     matches!(name, "Plains" | "Island" | "Swamp" | "Mountain" | "Forest" | "Wastes")
 }
 
-/// Engine-invented cards with no Scryfall art. Cube play tolerates their
-/// cardback placeholder, but draft shows cards face-up, so they are filtered
-/// out of draft pools.
-///
-/// Keep in sync with `crabomination_client::scryfall::FICTIONAL_CARDS`.
-const FICTIONAL_CARD_NAMES: &[&str] = &[
-    "Sundering Eruption",
-    "Volcanic Fissure",
-];
-
-/// The cube pool as a draft pool, filtered to cards with real Scryfall art.
+/// The cube pool as a draft pool.
 pub fn draft_pool() -> Vec<CardFactory> {
     all_cube_cards()
-        .into_iter()
-        .filter(|f| {
-            let name = crate::cube::card_def(*f).name;
-            !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name))
-        })
-        .collect()
 }
 
 /// Secrets of Strixhaven draft pool: every ✅ SoS factory
-/// (`sos_mode::all_sos_cards()`), through the same fictional-card filter.
+/// (`sos_mode::all_sos_cards()`).
 pub fn sos_draft_pool() -> Vec<CardFactory> {
     sos_draft_pool_ref().to_vec()
 }
@@ -832,20 +816,11 @@ pub fn sos_draft_pool() -> Vec<CardFactory> {
 /// [`sos_draft_pool`] without the copy, computed once per process.
 ///
 /// The pool is a constant, but building it walks and dedups five colleges'
-/// sub-pools and looks up every definition; `sealed_pool_packs` used to
-/// rebuild it per pool, twice a game in a `selfplay_train` actor
-/// (PERF (-66)).
+/// sub-pools; `sealed_pool_packs` used to rebuild it per pool, twice a game in
+/// a `selfplay_train` actor (PERF (-66)).
 pub fn sos_draft_pool_ref() -> &'static [CardFactory] {
     static POOL: std::sync::OnceLock<Vec<CardFactory>> = std::sync::OnceLock::new();
-    POOL.get_or_init(|| {
-        crate::sos_mode::all_sos_cards()
-            .into_iter()
-            .filter(|f| {
-                let name = crate::cube::card_def(*f).name;
-                !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name))
-            })
-            .collect()
-    })
+    POOL.get_or_init(crate::sos_mode::all_sos_cards)
 }
 
 /// Which cards a draft draws from: the curated cube pool, or the Secrets of
@@ -1639,20 +1614,12 @@ mod tests {
         assert_eq!(capped.iter().filter(|f| crate::cube::card_def(**f).is_land()).count(), 17);
     }
 
+    /// Sundering Eruption was taken for an invented card and left out.
     #[test]
-    fn draft_pool_excludes_fictional_cards() {
+    fn draft_pool_has_every_cube_card() {
         let pool = draft_pool();
-        // None of the fictional names should appear in the draft pool.
-        for f in &pool {
-            let name = crate::cube::card_def(*f).name;
-            assert!(
-                !FICTIONAL_CARD_NAMES.iter().any(|x| x.eq_ignore_ascii_case(name)),
-                "fictional card {name:?} leaked into the draft pool"
-            );
-        }
-        // And the pool should still be substantial (well above the
-        // 360-card draft requirement).
-        assert!(pool.len() > 100, "draft pool too small after filtering");
+        assert!(pool.iter().any(|f| crate::cube::card_def(*f).name == "Sundering Eruption"));
+        assert!(pool.len() > 100, "draft pool too small: {}", pool.len());
     }
 
     #[test]
