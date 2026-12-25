@@ -6502,7 +6502,7 @@ impl GameState {
             let cast_colors = cast_card.map(|c| self.off_battlefield_colors(c)).unwrap_or_default();
             let locked = self.battlefield.iter().any(|c| {
                 !self.same_team(c.controller, caster)
-                    && c.chosen_color.is_some_and(|col| cast_colors.contains(&col))
+                    && c.chosen_color.is_some_and(|col| cast_colors.contains(col))
                     && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantCastChosenColor))

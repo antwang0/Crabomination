@@ -4085,10 +4085,10 @@ impl GameState {
                 || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, &regular_or_ds, events)?;
+        self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
-        self.spend_next_combat_damage(&computed, &regular_or_ds);
+        self.spend_next_combat_damage(&computed, regular_or_ds);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.

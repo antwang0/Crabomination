@@ -1035,10 +1035,16 @@ pub fn chameleon_spirit() -> CardDefinition {
 pub fn conspiracy() -> CardDefinition {
     CardDefinition {
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
-        static_abilities: vec![StaticAbility {
-            description: "Creatures you control are the chosen type.",
-            effect: StaticEffect::CreaturesYouControlAreChosenType,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "Creatures you control are the chosen type.",
+                effect: StaticEffect::CreaturesYouControlAreChosenType,
+            },
+            StaticAbility {
+                description: "The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+                effect: StaticEffect::OwnedCardsOffBattlefieldAreChosenTypeToo { filter: R::Creature },
+            },
+        ],
         ..enchantment("Conspiracy", cost(&[generic(3), b(), b()]))
     }
 }
