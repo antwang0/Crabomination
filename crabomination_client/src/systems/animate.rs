@@ -483,10 +483,9 @@ impl CardFaces<'_, '_> {
     /// the shared card back, which it leaves alone: tinting it would tint
     /// every card back on the table.
     fn tint(&mut self, children: &Children, tint: Color) {
-        let back = self.assets.as_ref().map(|a| a.back_material.id());
         for child in children.iter() {
             let Ok(face) = self.faces.get(child) else { continue };
-            if Some(face.0.id()) == back {
+            if self.assets.as_ref().is_some_and(|a| a.is_back(face.0.id())) {
                 continue;
             }
             if let Some(mut material) = self.materials.get_mut(&face.0) {

@@ -4,7 +4,7 @@
 //! They have no seat ([`SPECTATOR_SEAT`]), so nothing on the screen may ask
 //! them to act or call a player "You". What is for players only goes (the turn
 //! buttons, the prompt, Surrender and Take-backs in the Esc menu), and the
-//! left column says "Watching" with a way out. It was a banner across the top
+//! control column says "Watching" with a way out. It was a banner across the top
 //! of the window, over the pod's turn order.
 //!
 //! A match of bots alone is also slowed to a pace that can be followed
@@ -35,11 +35,11 @@ pub fn is_watching(cv: &ClientView) -> bool {
 #[derive(Component)]
 pub struct PlayersOnly;
 
-/// What the left column shows a watcher where a player has the turn buttons.
+/// What the control column shows a watcher where a player has the turn buttons.
 #[derive(Component)]
 pub struct WatchPanel;
 
-/// Fill the left column's place for [`WatchPanel`], hidden until a view says
+/// Fill the control column's place for [`WatchPanel`], hidden until a view says
 /// this is a watcher (`card::framing::hud_rects` keeps the table clear of it).
 pub fn spawn_watch_panel(column: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) {
     column
@@ -48,7 +48,7 @@ pub fn spawn_watch_panel(column: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) 
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
                 padding: UiRect::all(Val::Px(6.0)),
-                min_width: Val::Px(150.0),
+                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                 display: Display::None,
                 ..default()
             },
@@ -64,11 +64,7 @@ pub fn spawn_watch_panel(column: &mut ChildSpawnerCommands, ui_fonts: &UiFonts) 
                 Pickable::IGNORE,
             ));
             p.spawn((
-                Node {
-                    padding: UiRect::all(Val::Px(8.0)),
-                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                    ..default()
-                },
+                crate::systems::game_ui::action_node(32.0),
                 BackgroundColor(theme::BUTTON_NEUTRAL_BG),
                 HoverTint::new(theme::BUTTON_NEUTRAL_BG),
                 Button,

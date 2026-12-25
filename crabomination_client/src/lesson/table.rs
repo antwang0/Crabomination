@@ -64,6 +64,11 @@ pub fn deal(your_name: &str) -> GameState {
             }
         }
         state.players[seat].wants_ui = true;
+        // Stacked one card at a time, the library counted as cards put there
+        // by its owner, who may look: the next ten draws stood in their panel.
+        for card in state.players[seat].library.iter_mut() {
+            card.known_to = 0;
+        }
     }
     let bot = &mut state.players[1];
     (bot.life, bot.starting_life) = (BOT_LIFE, BOT_LIFE);

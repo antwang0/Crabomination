@@ -45,7 +45,7 @@ pub fn update_combat_preview_panel(
         }
         let new_life = p.life - dmg + gain;
         let who = if seat == cv.your_seat { "You".to_string() } else { player_name(cv, seat) };
-        let note = if gain > 0 { format!("  (+{gain} lifelink)") } else { String::new() };
+        let note = if gain > 0 { format!(" (+{gain} lifelink)") } else { String::new() };
         // Flag a projected death (CR 104.3a — life ≤ 0 loses) so the player
         // sees a lethal swing at a glance instead of decoding a negative total.
         let lethal = new_life <= 0;

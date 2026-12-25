@@ -176,7 +176,12 @@ pub fn update_hint(
     // opponent was "thinking", while the game sat waiting on the viewer.
     let you_have_priority = cv.priority == your_seat;
     let body = match (you_have_priority, cv.has_turn(your_seat), cv.step) {
-        (true, true, TurnStep::PreCombatMain) | (true, true, TurnStep::PostCombatMain) => {
+        // How to play at all, for each player's first two turns; it is on the
+        // "?" sheet from then on.
+        (true, true, TurnStep::PreCombatMain | TurnStep::PostCombatMain) => {
+            if cv.turn as usize > 2 * cv.players.len() {
+                return apply_hint(&mut t, String::new(), theme::ACCENT_GOLD, 13.0);
+            }
             format!("Click / Enter to play. Tab / ← →: select. {flip} flip · {alt} alt · {menu} ability. {pass} pass.")
         }
         // Declared once a combat (CR 508.1): what is left is the window after.
@@ -203,8 +208,7 @@ pub fn update_hint(
             format!("Your priority — respond, or {pass} to pass.")
         }
         // Someone else is to act: nothing for the viewer to do, and the
-        // "Ana is thinking…" chip at the top of the table (`systems::thinking`)
-        // says who — after a 0.6 s wait, so a quick pass doesn't flicker it,
+        // "Ana is thinking…" line over this one (`systems::thinking`) says who — after a 0.6 s wait, so a quick pass doesn't flicker it,
         // and naming a pending decision's chooser rather than the priority
         // holder. This line said "Bot 1 is thinking…" too, so a long think
         // read it twice on one screen.

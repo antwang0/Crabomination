@@ -28743,9 +28743,14 @@ impl GameState {
             self.settle_modal_instead(&mut pending);
             // CR 700.2a — "choose one that hasn't been chosen" is chosen as it
             // goes on the stack (`game/unchosen_mode.rs`).
-            if !force_auto && let Some(mode_texts) = self.unchosen_trigger_ask(&mut pending) {
+            if !force_auto && let Some(modes) = self.unchosen_trigger_ask(&mut pending) {
                 self.pending_decision = Some(Box::new(PendingDecision {
-                    decision: Decision::ChooseMode { source: pending.source, num_modes: mode_texts.len(), mode_texts },
+                    // The count from the modes: there are no texts in a bot's game.
+                    decision: Decision::ChooseMode {
+                        source: pending.source,
+                        num_modes: modes.len(),
+                        mode_texts: crate::game::mode_texts(&modes),
+                    },
                     resume: ResumeContext::TriggerModePick { pending, remaining: iter.collect() },
                 }));
                 return;

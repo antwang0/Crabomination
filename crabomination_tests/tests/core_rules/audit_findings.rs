@@ -833,20 +833,34 @@ fn cr_603_4_codespell_cleric_was_the_second_spell() {
     assert!(nth(&g, cleric, 1) && !nth(&g, cleric, 2) && nth(&g, first, 2));
 }
 
-/// CR 700.2b — a "hasn't been chosen" trigger with every mode spent never
-/// stops the game: it asks nothing, or takes an answer to an empty question
-/// (refusing one stopped six of 900 random pods, seed 34016).
+/// CR 700.2 — a "hasn't been chosen" trigger says how many modes are left
+/// where prompts carry no texts too (a bot's game). It said none there, so its
+/// answer was refused and six of 900 random pods stopped (seed 34016). With
+/// every mode spent nothing is asked.
 #[test]
-fn cr_700_2_a_spent_mode_menu_can_still_be_answered() {
-    let mut g = main_phase(2);
-    g.players[0].wants_ui = true;
-    let henrika = ready(&mut g, 0, catalog::henrika_domnathi());
-    g.battlefield_find_mut(henrika).unwrap().modes_chosen = vec![0, 1, 2].into();
-    g.step = TurnStep::BeginCombat;
-    g.fire_step_triggers(TurnStep::BeginCombat);
-    if g.pending_decision.is_some() {
-        g.submit_decision(crabomination::decision::DecisionAnswer::Mode(0)).expect("answered");
-    }
+fn cr_700_2_an_unchosen_mode_menu_counts_its_modes_without_texts() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    crabomination::game::set_prompt_text(false);
+    let combat = |spent: Vec<u8>| {
+        let mut g = main_phase(2);
+        g.players[0].wants_ui = true;
+        let henrika = ready(&mut g, 0, catalog::henrika_domnathi());
+        g.battlefield_find_mut(henrika).unwrap().modes_chosen = spent.into();
+        g.step = TurnStep::BeginCombat;
+        g.fire_step_triggers(TurnStep::BeginCombat);
+        g
+    };
+    let mut g = combat(vec![0]);
+    let asked = g.pending_decision.as_ref().map(|p| &p.decision);
+    assert!(matches!(asked, Some(Decision::ChooseMode { num_modes: 2, .. })), "{asked:?}");
+    assert!(g.submit_decision(DecisionAnswer::Mode(2)).is_err());
+    let hand = g.players[0].hand.len();
+    g.submit_decision(DecisionAnswer::Mode(0)).expect("the draw");
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].hand.len(), g.players[0].life), (hand + 1, 19));
+    let mut g = combat(vec![0, 1, 2]);
+    assert!(g.pending_decision.is_none(), "nothing to ask");
     drain_stack(&mut g);
     assert!(g.pending_decision.is_none() && g.stack.is_empty());
+    crabomination::game::set_prompt_text(true);
 }

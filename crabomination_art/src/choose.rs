@@ -122,6 +122,11 @@ pub fn chosen(assets_dir: &Path, name: &str) -> Option<String> {
     (!file.is_empty()).then_some(id)
 }
 
+/// The files whose picture the player has chosen.
+pub(super) fn chosen_files(cards_dir: &Path) -> std::collections::HashSet<String> {
+    lines(cards_dir).into_iter().map(|[file, ..]| file).collect()
+}
+
 /// The picture chosen for `spec`, for a dir that doesn't have it (any more).
 /// One that is gone is as good as none.
 pub(super) fn fetch_chosen(cards_dir: &Path, spec: &CardImage) -> Option<Vec<u8>> {

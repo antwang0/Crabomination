@@ -144,6 +144,7 @@ pub fn sync_talk_corner(
     ended: Res<MatchEnded>,
     fonts: Res<UiFonts>,
     existing: Query<Entity, With<TalkCorner>>,
+    column: Query<Entity, With<crate::systems::game_ui::ControlColumn>>,
     mut shown: Local<Option<(Corner, bool)>>,
 ) {
     let over = ended.0.is_some() || view.0.as_ref().is_some_and(|cv| cv.game_over.is_some());
@@ -154,22 +155,16 @@ pub fn sync_talk_corner(
     *shown = want;
     existing.iter().for_each(|e| commands.entity(e).despawn());
     let Some((corner, over)) = want else { return };
-    let row = Node {
-        position_type: PositionType::Absolute,
-        // Over "F1 / ?  Shortcuts".
-        bottom: Val::Px(32.0),
-        right: Val::Px(12.0),
-        column_gap: Val::Px(6.0),
-        ..default()
-    };
+    let row = Node { column_gap: Val::Px(6.0), ..default() };
     let layer = if over { theme::layer::BANNER } else { theme::layer::HUD - 1 };
-    commands.spawn((row, TalkCorner, InGameRoot, Pickable::IGNORE, GlobalZIndex(layer))).with_children(|row| {
+    // Last in the control column, under the turn buttons.
+    let mut corner_row = commands.spawn((row, TalkCorner, Pickable::IGNORE, GlobalZIndex(layer)));
+    if let Ok(column) = column.single() {
+        corner_row.insert(ChildOf(column));
+    }
+    corner_row.with_children(|row| {
         let mut button = |press: Press, action: Action, words: &'static str| {
-            let node = Node {
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                ..default()
-            };
+            let node = Node { flex_grow: 1.0, ..crate::systems::game_ui::action_node(26.0) };
             let bg = theme::BUTTON_NEUTRAL_BG;
             row.spawn((Button, press, node, BackgroundColor(bg), HoverTint::new(bg))).with_child((
                 key_text(action, words),
@@ -264,8 +259,9 @@ pub fn sync_reaction_panel(
     if let Some((corner, others)) = &want {
         let panel = Node {
             position_type: PositionType::Absolute,
-            bottom: Val::Px(66.0),
-            right: Val::Px(12.0),
+            // Beside the control column.
+            bottom: Val::Px(10.0),
+            right: Val::Px(crate::systems::game_ui::COLUMN_WIDTH + 18.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(5.0),
             padding: UiRect::all(Val::Px(8.0)),

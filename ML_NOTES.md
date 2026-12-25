@@ -12766,6 +12766,49 @@ binary, `CRAB_EMB_MATMUL=1` the old way, by turns, 1,500 steps of batch 256 on f
 Faster in every round of four. Loss and holdout AUC agree to four digits (0.2145, 0.8000). An earlier try of four rounds showed nothing
 at 19 to 25 ms a step: another job had the GPU then. No training run has used it yet.
 
+**x80, first readings (12-25).** 200 SOS sealed and 200 Cube games of the client's pilot, all replayable (`.ladder/x80`).
+
+- ⚠ `corpus_regret` left the asked player's own library in its real order at every pending question but a scry, so the alternatives of a
+  mulligan, a bottomed card or a discard were played out with the real next draws. It made mulligan bottoms look like the worst leak of
+  both formats (+5.1 +- 3.7 a choice in SOS, +6.7 +- 4.3 in Cube, one Plains for a creature "worth" 52 points). Fixed: the library is
+  redealt unless the question names a card of it. **Any `ask:` row priced before 2026-12-25 is hindsight; the other classes never were.**
+- A payable card held at the end of the turn is mostly a decided game: of the SOS turns read, every choice, casting included, won or lost
+  alike (0.5 % of playouts at one that looked worst). `mistakes`' `mana-unused` and `died-holding` count those too.
+- `into-deathtouch` in SOS, 54 of 125: 14 won the game that turn, 14 attackers lived, 18 of the 26 trades were in games won.
+- Going first won 53.0 +- 6.9 (SOS) and 51.0 +- 6.9 (Cube): no case for drawing outside FRA (x82).
+
+**x80, read (12-25): no kind of decision leaks outside FRA.** `corpus_regret` over both sets, 60 spots a class (the `ask:` classes again
+with the fixed tool, up to 100): the played move against the best alternative found by scripted playouts.
+
+- The common ones are as good or better than their alternatives in both: attacks -2.6 +- 2.5 (SOS) and -2.4 +- 2.0 (Cube), blocks -4.1
+  +- 2.9 and -2.4 +- 2.1, land drops -1.7 +- 2.0 and -1.9 +- 1.8, passes in the second main phase -0.8 +- 2.0 and -1.5 +- 2.7. Creatures
+  in the first main phase +1.3 +- 2.1 and +0.7 +- 1.1. The judge being the scripted bot, a small minus is not a proof of good play.
+- Above zero: `instant main1, stack` in SOS, +2.4 +- 2.0 at 0.3 a game (Cube 0). One of 78 classes, not followed up.
+- What a mulligan puts on the bottom, SOS +2.9 +- 2.1, Cube -0.2 +- 1.8. With four lands the bot always sends back a spell and the playouts
+  a land (15 of 18). The rule that does it, `bottom` (`RF_BOTTOM`, 49.2 in FRA on 12-02), against the bot: SOS +2.0 +- 2.6, Cube -2.3 +-
+  2.2, FRA +0.6 +- 1.8. **Stays off.**
+- Single places worth a look, gain in points: Cube g0068 @855 and @926 (Howl from Beyond held, +39 and +40), g0066 @347 to @421 (the
+  Equipment on the other creature, +25 to +36), SOS g0043 @661 (Titan's Grave not activated, +41).
+
+**x75, read (12-25): a tie, the client keeps EV9.** The four nets off one shared stream of 250,000 games against the client's leaf, FRA sealed,
+1,440 paired games a cell: g7603 50.6 +- 1.9, g7727 50.2 +- 1.9, pooled 50.40. No loss (bar 49.5, no cell under 48.5), so 250,000 shared games is
+a recipe that makes nets as strong as the shipped ones; no gain, so no swap is proposed. The holdout had said slightly worse (late AUC 0.9754
+against 0.9771) and the gate cannot tell. The four took 2,977 s to train.
+
+**x82, FRA half, not settled (12-25).** Counted by pairs, the first player won 46.6 +- 3.1 (g7603) and 49.0 +- 3.1 (g7727), together 47.8 +- 2.2,
+upper end 49.97: the rule is met by 0.03 of a point. `match.sh` had said, before x75 was read, that x76's FRA games count here too, and the first
+of them reads 52.1 +- 4.5; the three together 48.5 +- 2.0, not below 50. So, written before fra-7627 is known: **the reading is x75 and
+both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is wholly below 50.** Until then nothing changes.
+
+**x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
+`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
+
+**x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
+`with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
+`baseline`. Two-player Commander, which the lobby also gives the rule bot, was read first: 54.8 and 54.5 % of 8,000 games each (seeds 7857 /
+7867), 1.09x. Not measured: the lobby's `Search` bot, which has the fixes in its rollouts now too. The golden traces and the pod tables don't move:
+they play `EvalWeights::default()`, which is as it was, and so do the pods the precon power table was made from.
+
 **The audit's training rows (12-25).** What the trainers do differently; nothing was trained or re-read for it, and no recorded verdict
 is changed.
 
@@ -12786,3 +12829,11 @@ is changed.
   from before has no such order: generate it again before reading its holdout.
 - `deck_policy_train --expert-iter` exports the last generation, not the net from before the first, and saves each one's raw weights.
 - A loss or a weight that isn't finite ends the run before anything is saved.
+
+**x77, read (12-25): Hard against Medium** (240 games a cell, both seats of every pairing): **FRA 76.2 +- 4.6, SOS 68.3 +- 5.0.** With Medium over
+Easy at 87.0 and 72.3, the three settings are three clear steps in both formats. Going first won 45.0 % of the SOS games and 52.1 % of the
+FRA ones; with x80's 200 games SOS reads 48.6 +- 4.7, so by x82's rule no bot chooses to draw in SOS (Cube, 51.0 +- 6.9: neither).
+
+**An unchosen-mode question had no modes in a bot's game (12-25, engine).** "Choose one that hasn't been chosen" from the trigger queue took
+`num_modes` from the length of its text list, which `set_prompt_text(false)` empties: every `bot_ladder` game. The bots answered mode 0 to
+it always, and once answers were bounds-checked (12-25) the game stopped. It counts the modes now.

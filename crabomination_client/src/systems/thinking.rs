@@ -1,5 +1,5 @@
-//! "Ana is thinking…" — a chip at the top of the table while another seat
-//! has been deciding for a moment.
+//! "Ana is thinking…" — a line at the top of the control column while another
+//! seat has been deciding for a moment.
 //!
 //! A bot's search pauses the table for a second or more (the client pilot's
 //! 256-rollout menu search), and a remote player can take as long as they
@@ -49,6 +49,7 @@ pub fn sync_thinking_chip(
     ui_fonts: Res<UiFonts>,
     mut since: Local<f32>,
     chip: Query<Entity, With<ThinkingChip>>,
+    column: Query<Entity, With<crate::systems::game_ui::ControlColumn>>,
     mut text: Query<&mut Text, With<ThinkingChipText>>,
 ) {
     let now = time.elapsed_secs();
@@ -76,44 +77,29 @@ pub fn sync_thinking_chip(
             }
         }
         (Some(label), None) => {
-            commands
+            // The column's first line: it stands on the window's lower edge,
+            // so nothing in it moves when this comes and goes.
+            let Ok(column) = column.single() else { return };
+            let line = commands
                 .spawn((
                     Node {
-                        position_type: PositionType::Absolute,
-                        // The pending-cast banner's slot: that banner is up
-                        // only while the viewer holds priority, this chip
-                        // only while someone else does.
-                        top: Val::Px(64.0),
-                        left: Val::Px(0.0),
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::Center,
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                        border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
                         ..default()
                     },
+                    BackgroundColor(theme::panel_bg()),
                     ThinkingChip,
-                    crate::systems::game_ui::InGameRoot,
                     Pickable::IGNORE,
-                    GlobalZIndex(theme::layer::BANNER),
                 ))
-                .with_children(|row| {
-                    row.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                            border_radius: BorderRadius::all(Val::Px(12.0)),
-                            ..default()
-                        },
-                        BackgroundColor(theme::hud_bg()),
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|chip| {
-                        chip.spawn((
-                            Text::new(label),
-                            ui_fonts.tf(14.0),
-                            TextColor(theme::text_secondary()),
-                            ThinkingChipText,
-                            Pickable::IGNORE,
-                        ));
-                    });
-                });
+                .with_child((
+                    Text::new(label),
+                    ui_fonts.tf(14.0),
+                    TextColor(theme::text_secondary()),
+                    ThinkingChipText,
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(column).insert_children(0, &[line]);
         }
     }
 }

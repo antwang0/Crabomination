@@ -9,6 +9,7 @@ use crabomination::cube::{CardFactory, card_arc, card_def};
 use crabomination::deck_odds::{duel_score, odds, pod_score};
 use crabomination::format::CardPool;
 use crabomination::game::GameState;
+use crabomination::mana::ColorSet;
 use crabomination::pod::{SeatDeck, target_decks};
 use crabomination::series::{Cards, seat_sideboard};
 use crabomination::stock_decks::STOCK_DECKS;
@@ -16,6 +17,7 @@ use crabomination::variant::Variant;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 
+use crate::deck_tile::{DeckFace, colors_of};
 use crate::menu::{DraftedDecks, ImportedDeck, MatchFormat, MenuFields};
 use crate::saved_decks::{self, DeckName, SavedDeck};
 
@@ -63,6 +65,16 @@ impl DeckKind {
                 STOCK_DECKS.iter().map(|d| StockEntry::new(d.name, d.pool.label().into())).collect()
             }),
         }
+    }
+
+    /// What stands for the stock deck at that place.
+    pub(crate) fn face(self, stock: usize) -> DeckFace {
+        let colors = self.strengths().map(|all| all[stock].colors);
+        match self {
+            DeckKind::Pod => target_decks().get(stock).map(|d| DeckFace::of(d.commanders, d.main, colors)),
+            DeckKind::Sixty(_) => STOCK_DECKS.get(stock).map(|d| DeckFace::of(&[], &d.main, colors)),
+        }
+        .unwrap_or_default()
     }
 
     /// How good its stock decks are, by the same places, once [`Self::rate`] has
@@ -122,25 +134,28 @@ impl StockEntry {
     }
 }
 
-/// How good a deck is.
+/// How good a deck is, and its colors, found on the same way through its cards.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Strength {
     /// As `crabomination::deck_odds` scores it.
     pub(crate) score: f32,
     /// Its Commander bracket.
     pub(crate) bracket: Option<u8>,
+    pub(crate) colors: ColorSet,
 }
 
 impl Strength {
     pub(crate) fn of(commanders: &[CardFactory], main: &[CardFactory]) -> Self {
         let cards = |f: &CardFactory| card_def(*f);
+        let colors = colors_of(commanders, main);
         if commanders.is_empty() {
-            return Strength { score: duel_score(main.iter().map(cards)), bracket: None };
+            return Strength { score: duel_score(main.iter().map(cards)), bracket: None, colors };
         }
         let names = commanders.iter().chain(main).map(|f| card_def(*f).name);
         Strength {
             score: pod_score(commanders.iter().map(cards), main.iter().map(cards)),
             bracket: Some(bracket::check(names).bracket),
+            colors,
         }
     }
 
@@ -159,7 +174,7 @@ impl Strength {
 
 /// A seat's deck: a stock one by its place in [`DeckKind::stock`], one of the
 /// player's own ([`saved_decks`]), or one dealt at random.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) enum DeckChoice {
     #[default]
     Random,
@@ -187,7 +202,7 @@ impl DeckChoice {
 }
 
 /// The choice for every seat there can be: the player's, then the bots'.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Decks(pub(crate) [DeckChoice; MOST_SEATS]);
 
 impl Decks {

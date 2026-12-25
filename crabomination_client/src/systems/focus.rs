@@ -178,7 +178,6 @@ pub fn apply_focus_dim(
     let focus = view.0.as_ref().and_then(|cv| choices(cv, &targeting, &legal, &blocking));
     let context = view.0.as_ref().map(|cv| context(cv, &targeting, focus.as_ref())).unwrap_or_default();
     let step = crate::systems::animate::anim_dt(&time) / FADE_SECS;
-    let card_back = card_assets.as_ref().map(|a| a.back_material.id());
     for (entity, gid, children, dim, was_context) in &mut cards {
         let is_context = context.contains(&gid.0);
         if is_context != was_context {
@@ -226,7 +225,7 @@ pub fn apply_focus_dim(
             }
             // A face-down permanent shows the shared card back: dimming it
             // would dim every card back on the table.
-            if Some(face.0.id()) == card_back {
+            if card_assets.as_ref().is_some_and(|a| a.is_back(face.0.id())) {
                 continue;
             }
             if materials.get(&face.0).is_some_and(|m| m.base_color != tint)

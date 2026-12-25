@@ -5,6 +5,8 @@
 use super::*;
 use crabomination::net::{ClientView, PermanentView};
 
+use crate::looks::Looks;
+
 /// In-flight bf→{hand, graveyard} animation queries bundled together so
 /// `sync_game_visuals` stays under Bevy's 16-param tuple limit.
 /// `hand_zoom` rides along here for the same reason — sync_game_visuals
@@ -35,6 +37,7 @@ pub struct InFlightAnims<'w, 's> {
     /// Where card art is on disk, so an art-less token can be drawn a face
     /// (`battlefield_face_path`). Absent on the web build.
     pub art: Option<Res<'w, crate::scryfall::CardArtDir>>,
+    pub looks: Res<'w, Looks>,
 }
 
 /// The image a permanent entering the battlefield shows: its card art, or —
@@ -51,11 +54,15 @@ pub struct InFlightAnims<'w, 's> {
 /// simply hasn't downloaded yet keeps its art path, so the prefetch can
 /// hot-swap the real image in.
 ///
-/// A face-down permanent shows a card back, and a double-faced one the face
-/// that is up (`card_asset_path` knows a back face by its name).
-fn battlefield_face_path(c: &crabomination::net::PermanentView, art: Option<&crate::scryfall::CardArtDir>) -> String {
+/// A face-down permanent shows its owner's card back, and a double-faced one
+/// the face that is up (`card_asset_path` knows a back face by its name).
+fn battlefield_face_path(
+    c: &crabomination::net::PermanentView,
+    art: Option<&crate::scryfall::CardArtDir>,
+    looks: &Looks,
+) -> String {
     if c.face_down {
-        return crate::card::CARD_BACK_PATH.to_string();
+        return looks.back_path(c.owner);
     }
     // CR 123.6 — a name sticker changes the name, not the card it's on.
     let name = c.unstickered_name.as_deref().unwrap_or(&c.name);
@@ -130,6 +137,7 @@ pub fn sync_battlefield_faces(
     mut materials: ResMut<Assets<StandardMaterial>>,
     art: Option<Res<crate::scryfall::CardArtDir>>,
     gameplay: Res<crate::config::GameplayConfig>,
+    looks: Res<Looks>,
     cards: Query<(Entity, &GameCardId, Option<&ShownFace>), With<BattlefieldCard>>,
     gone: Query<(Entity, &crate::card::CardFrontTexture), (With<ShownFace>, Without<BattlefieldCard>)>,
 ) {
@@ -143,7 +151,7 @@ pub fn sync_battlefield_faces(
         if shown == Some(&now) {
             continue;
         }
-        let card = battlefield_face_path(c, art.as_deref());
+        let card = battlefield_face_path(c, art.as_deref(), &looks);
         let on_table = table_path(c, &card, now.whole);
         commands.entity(entity).insert((
             now,
@@ -428,7 +436,7 @@ pub fn sync_game_visuals(
                 let pos = Vec3::new(base.x, y, base.z);
                 commands.spawn((
                     Mesh3d(card_assets_ref.card_mesh.clone()),
-                    MeshMaterial3d(card_assets_ref.back_material.clone()),
+                    MeshMaterial3d(card_assets_ref.back_of(seat)),
                     Transform::from_translation(pos).with_rotation(rot),
                     Visibility::default(),
                     DeckPile { owner: seat, index: i },
@@ -656,7 +664,7 @@ pub fn sync_game_visuals(
             let back_mat = if let Some(back_name) = known.back_face_name.as_deref() {
                 card_back_face_material(back_name, &mut materials, &asset_server)
             } else {
-                card_assets.back_material.clone()
+                card_assets.back_of(viewer)
             };
             let entity = spawn_single_card(
                 &mut commands,
@@ -918,7 +926,7 @@ pub fn sync_game_visuals(
                 && !from_hand.contains(&c.id)
         });
         for c in to_spawn {
-            let face = battlefield_face_path(c, inflight.art.as_deref());
+            let face = battlefield_face_path(c, inflight.art.as_deref(), &inflight.looks);
             // Always animate to the *untapped* battlefield pose first. If the
             // engine state already has the card tapped (typical for a land
             // played-and-auto-tapped to pay a spell cost in the same tick),
@@ -959,7 +967,7 @@ pub fn sync_game_visuals(
                 &mut commands,
                 &card_assets.card_mesh,
                 front_mat,
-                card_assets.back_material.clone(),
+                card_assets.back_of(c.owner),
                 Transform::from_translation(start_pos).with_rotation(start_rot),
                 GameCardId(c.id),
                 &c.name,
@@ -1036,7 +1044,7 @@ pub fn sync_game_visuals(
             &mut commands,
             &card_assets.card_mesh,
             front_mat,
-            card_assets.back_material.clone(),
+            card_assets.back_of(seat),
             Transform::from_translation(start_pos).with_rotation(start_rot),
             GameCardId(k.source),
             &k.name,
@@ -1143,7 +1151,7 @@ pub fn sync_game_visuals(
             for slot in visual_count..target_hand_size {
                 // Opponent hand — zoom stays at 1.0.
                 let target = hand_card_transform(seat, viewer, n_seats, slot, target_hand_size, 1.0);
-                let back_mat = card_assets.back_material.clone();
+                let back_mat = card_assets.back_of(seat);
                 let card_mesh = card_assets.card_mesh.clone();
                 let start_transform = Transform::from_translation(deck_pos);
                 commands
@@ -1245,7 +1253,7 @@ pub fn sync_game_visuals(
     // a `library → battlefield` arc animation starting from the top of the
     // viewer's deck pile, instead of teleporting in.
     for c in viewer_to_spawn {
-        let face = battlefield_face_path(c, inflight.art.as_deref());
+        let face = battlefield_face_path(c, inflight.art.as_deref(), &inflight.looks);
         // Same untapped-spawn pattern as the opponent path above: land at
         // the untapped pose, let tap-state-sync animate the tap on the
         // next frame if the engine state has the card already tapped.
@@ -1255,7 +1263,7 @@ pub fn sync_game_visuals(
             &mut commands,
             &card_assets.card_mesh,
             front_mat,
-            card_assets.back_material.clone(),
+            card_assets.back_of(c.owner),
             Transform::from_translation(viewer_deck_top).with_rotation(viewer_deck_back_rot),
             GameCardId(c.id),
             &c.name,
@@ -1540,7 +1548,7 @@ pub fn sync_command_zone(
         let hidden = want_name.get(card_id).map(|n| n.is_none()).unwrap_or(false);
         let name = want_name.get(card_id).cloned().flatten().unwrap_or_default();
         let target = crate::card::command_zone_card_transform(*owner, viewer, n_seats, *slot, *count, &spread);
-        let back_mat = card_assets.back_material.clone();
+        let back_mat = card_assets.back_of(*owner);
         let front_mat = if hidden {
             back_mat.clone()
         } else {
@@ -1615,11 +1623,12 @@ mod tests {
     fn a_turned_over_permanent_shows_its_other_face() {
         let mut cv = table();
         let bear = &mut cv.battlefield[0];
-        assert_eq!(battlefield_face_path(bear, None), "cards/grizzly_bears.jpg");
+        let looks = Looks::default();
+        assert_eq!(battlefield_face_path(bear, None, &looks), "cards/grizzly_bears.jpg");
         bear.name = "Timbercrown Pathway".into();
-        assert_eq!(battlefield_face_path(bear, None), "cards/timbercrown_pathway_back.jpg");
+        assert_eq!(battlefield_face_path(bear, None, &looks), "cards/timbercrown_pathway_back.jpg");
         bear.face_down = true;
-        assert_eq!(battlefield_face_path(bear, None), crate::card::CARD_BACK_PATH);
+        assert_eq!(battlefield_face_path(bear, None, &looks), crate::card::CARD_BACK_PATH);
     }
 
     /// The table's sync over `state` as seat 0 sees it, with no animation run.
@@ -1629,10 +1638,11 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<Mesh>()
             .init_asset::<StandardMaterial>()
-            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default() })
+            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default(), seat_backs: default() })
             .init_resource::<crate::systems::camera_zoom::CameraHome>()
             .init_resource::<crate::card::HandZoom>()
             .init_resource::<crate::config::GameplayConfig>()
+            .init_resource::<Looks>()
             .insert_resource(CurrentView(None))
             .add_systems(Update, sync_game_visuals);
         see(&mut app, state);

@@ -32,16 +32,15 @@ pub fn init_shared_assets(
     // unlit faces (see `card_front_material`). A lit PBR face is dimmed by
     // the angled key light and has its blacks lifted by ambient, which reads
     // as washed-out / faint — exactly what we don't want on text-heavy art.
-    let back_material = materials.add(StandardMaterial {
-        base_color_texture: Some(back_texture),
-        unlit: true,
-        ..default()
-    });
+    let back = StandardMaterial { base_color_texture: Some(back_texture), unlit: true, ..default() };
+    let seat_backs = (0..CardMeshAssets::SEATS).map(|_| materials.add(back.clone())).collect();
+    let back_material = materials.add(back);
 
     commands.insert_resource(CardHighlightAssets::new(meshes, materials, segments));
     commands.insert_resource(CardMeshAssets {
         card_mesh: card_mesh_handle.clone(),
         back_material: back_material.clone(),
+        seat_backs,
     });
 
     // The shared exile pile (CR 406.2 — one zone, one pile). Hidden until
@@ -98,7 +97,7 @@ pub fn sync_seat_piles(
         commands
             .spawn((
                 Mesh3d(assets.card_mesh.clone()),
-                MeshMaterial3d(assets.back_material.clone()),
+                MeshMaterial3d(assets.back_of(seat)),
                 Transform::from_translation(pos).with_rotation(rot),
                 Visibility::Hidden,
                 GraveyardPile { owner: seat },
@@ -261,7 +260,7 @@ mod tests {
     fn every_seat_has_a_graveyard_turned_its_own_way() {
         let mut app = App::new();
         app.init_resource::<CurrentView>()
-            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default() })
+            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default(), seat_backs: Vec::new() })
             .add_systems(Update, sync_seat_piles);
         let pod = crabomination::demo::build_commander_state_seeded(7);
         let duel = crabomination::demo::build_demo_state_seeded(7);
@@ -278,7 +277,7 @@ mod tests {
 
         let mut app = App::new();
         app.insert_resource(CurrentView(Some(project(&duel, 1))))
-            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default() })
+            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default(), seat_backs: Vec::new() })
             .add_systems(Update, sync_seat_piles);
         app.update();
         let world = app.world_mut();

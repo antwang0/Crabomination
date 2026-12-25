@@ -60,6 +60,7 @@ pub fn show_hover_tips(
     tips: Query<(Entity, &HoverTip, &UiGlobalTransform, &ComputedNode, &InheritedVisibility)>,
     popups: Query<Entity, With<HoverTipPopup>>,
     state: Option<Res<State<AppState>>>,
+    menu: Option<Res<crate::systems::quality::SettingsOpen>>,
     mut dwell: Local<Dwell>,
 ) {
     let Ok(window) = windows.single() else { return };
@@ -109,14 +110,20 @@ pub fn show_hover_tips(
     let scale = node.inverse_scale_factor();
     let rect = Rect::from_center_size(at.translation * scale, node.size() * scale);
     let screen_w = window.physical_width() as f32 * scale;
+    let screen_h = window.physical_height() as f32 * scale;
     let mut popup = Node {
         position_type: PositionType::Absolute,
-        top: Val::Px(rect.max.y + 4.0),
         max_width: Val::Px(320.0),
         padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
         border_radius: BorderRadius::all(Val::Px(4.0)),
         ..default()
     };
+    // Under it, or over one near the lower edge.
+    if rect.max.y > screen_h - 90.0 {
+        popup.bottom = Val::Px(screen_h - rect.min.y + 4.0);
+    } else {
+        popup.top = Val::Px(rect.max.y + 4.0);
+    }
     if rect.center().x > screen_w / 2.0 {
         popup.right = Val::Px((screen_w - rect.max.x).max(0.0));
     } else {
@@ -125,6 +132,7 @@ pub fn show_hover_tips(
     // The menu's panels are prompts, over everything a match shows.
     let layer = match state.as_deref().map(State::get) {
         Some(AppState::Menu) => theme::layer::TOP_PROMPT + 1,
+        _ if menu.is_some_and(|open| open.0) => theme::layer::ESCAPE_MENU + 1,
         _ => theme::layer::HOVER_PREVIEW,
     };
     commands

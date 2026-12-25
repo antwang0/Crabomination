@@ -207,6 +207,9 @@ without being ticked; ⚠ check a row against the code before writing its fix. R
   so a client can't say "between 0 and N".
 - A land tapped before a spell's *first* payment bounce can still take its place (client).
 - A click on the next prompt's modal right after answering one is not guarded: decisions carry no number.
+- The client reads priority as its own seat's, so a person controlling another player's turn (CR 724) can answer
+  that player's prompts but isn't offered their priority.
+- The greedy blocker's fix (power, not toughness) was bisected, not laddered.
 - The browser build and the running client were not looked at (no display here).
 
 **The audit did not cover:** most of `run_effect_body`'s arms, `effects/targeting.rs` after 1600,
@@ -706,6 +709,10 @@ Claimed: pod seeds 33160-33199.
 
 Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
 `core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
+
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings
+
+`oracle_beside_def.py --seated --rulings DIR`, most seated first. Tests `recent_b::cmdr_dec25_{c,d}`. Pod seeds 34300-34339.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the unseated catalog read again, then against each card's own rulings
 

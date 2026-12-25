@@ -143,9 +143,9 @@ impl GameState {
         **effect = chosen;
     }
 
-    /// A prompting seat's queued unchosen-mode trigger: the menu's mode texts
-    /// when it has a choice to ask, after settling a one-mode menu in place.
-    pub(super) fn unchosen_trigger_ask(&mut self, pending: &mut PendingTriggerPush) -> Option<Vec<String>> {
+    /// A prompting seat's queued unchosen-mode trigger: the menu's modes when
+    /// it has a choice to ask, after settling a one-mode menu in place.
+    pub(super) fn unchosen_trigger_ask(&mut self, pending: &mut PendingTriggerPush) -> Option<Vec<Effect>> {
         let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes }) = &pending.effect
         else {
             return None;
@@ -160,7 +160,7 @@ impl GameState {
                 self.settle_unchosen_trigger(pending, 0);
                 None
             }
-            _ => Some(crate::game::mode_texts(&menu.iter().map(|(i, _)| modes[*i].clone()).collect::<Vec<_>>())),
+            _ => Some(menu.iter().map(|(i, _)| modes[*i].clone()).collect()),
         }
     }
 

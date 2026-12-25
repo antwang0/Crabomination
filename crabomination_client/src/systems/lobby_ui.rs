@@ -24,15 +24,17 @@ use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
 use crate::net_plugin::{leave_match, LobbyState, NetConnection, NetInbox, NetOutbox, RESUME_STORAGE_KEY, ResumeInfo, ServerLink};
 use crate::online::{Dial, Reach, Router};
-use crate::saved_decks::{SavedDeck, suggested_name};
+use crate::saved_decks::suggested_name;
 use crate::systems::draft::draft_is_online;
 use crate::systems::match_history::PlayedDeck;
 use crate::systems::reactions::Muted;
 use crate::ui_button::Interaction;
 use crate::ui_kit::{FieldEntered, TextField, TypingSet};
 
+mod own_deck;
 mod screen;
 mod talk;
+use own_deck::OwnDeck;
 use screen::CodeField;
 pub(crate) use screen::{deck_clock, draft_line, sentence};
 pub(crate) use talk::chat_button;
@@ -45,7 +47,7 @@ impl Plugin for LobbyUiPlugin {
             .init_resource::<Muted>()
             .add_plugins(talk::plugin)
             .add_systems(OnEnter(AppState::Lobby), connect_to_lobby_server)
-            .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit))
+            .add_systems(OnExit(AppState::Lobby), (screen::despawn, end_visit, put_away_chooser))
             .add_systems(
                 Update,
                 (
@@ -57,6 +59,7 @@ impl Plugin for LobbyUiPlugin {
                     bring_cube,
                     screen::show_view,
                     screen::fill_parts,
+                    own_deck::show_chooser,
                 )
                     .chain()
                     .run_if(in_state(AppState::Lobby)),
@@ -89,8 +92,10 @@ struct Visit {
     /// The invite last copied.
     copied: Option<String>,
     /// Your saved decks that are legal in the table's format, and what that is.
-    decks: Vec<SavedDeck>,
+    decks: Vec<OwnDeck>,
     decks_for: Option<MatchFormat>,
+    /// They are up, to choose one from.
+    choosing: bool,
     /// The table we host, by its code, and the list of the cube of ours that it
     /// has. Empty for the built-in one.
     cube: Option<(String, String)>,
@@ -208,6 +213,13 @@ fn connect_to_lobby_server(
         }
         None if link.remote && !link.lost || visit.arriving.is_some() => {}
         None => next.set(AppState::Menu),
+    }
+}
+
+fn put_away_chooser(mut commands: Commands, mut visit: ResMut<Visit>, chooser: Query<Entity, With<own_deck::Chooser>>) {
+    visit.choosing = false;
+    for e in &chooser {
+        commands.entity(e).despawn();
     }
 }
 
@@ -531,10 +543,7 @@ fn bring_cube(
 pub(crate) fn played_deck(world: &World) -> Option<PlayedDeck> {
     let lobby = world.get_resource::<LobbyState>()?;
     let (info, me) = lobby.joined.as_ref()?;
-    let label = screen::seats(info, *me).into_iter().find_map(|seat| match seat {
-        screen::Seat::Player { you: true, deck, .. } => deck,
-        _ => None,
-    })?;
+    let label = screen::own_label(info, *me)?;
     // A table for Commander goes by what leads the deck, not by its name.
     let saved = if info.format == LobbyFormat::Commander { crate::saved_decks::load_all() } else { Vec::new() };
     let name = saved.into_iter().find(|deck| deck.commanders() == label).map(|deck| deck.name.to_string());
@@ -621,6 +630,8 @@ enum Act {
     NextBot(usize),
     /// Move this seat's bot to this machine or the server.
     RunBot { slot: usize, here: bool },
+    /// Show the decks to choose from, or put them away.
+    ChooseDeck(bool),
     PlaySaved(usize),
     PlayFile,
     /// The clipboard's: the only way to bring a deck in the browser build,
@@ -679,9 +690,16 @@ fn act(
     if lobby.last_error.is_some() {
         lobby.last_error = None;
     }
+    if let Act::PlaySaved(_) | Act::PlayFile | Act::PlayPasted | Act::PlayStock = act {
+        visit.choosing = false;
+    }
     let settings = lobby.joined.as_ref().map_or(visit.new_table, |(info, _)| info.settings);
     let msg = match act {
         Act::ToMenu => return,
+        Act::ChooseDeck(open) => {
+            visit.choosing = open;
+            return;
+        }
         Act::Create if fields.format.to_lobby_format() == LobbyFormat::Sealed && !link.has_sealed() => {
             lobby.last_error = Some("this server runs an older version of the game, which has no Sealed".into());
             return;
@@ -785,7 +803,7 @@ fn act(
         // The server checks the list and names any problem with it.
         Act::PlaySaved(i) => {
             let Some(deck) = visit.decks.get(i) else { return };
-            ClientMsg::SetLobbyDeck { decklist: deck.text.clone(), name: deck.name.clone() }
+            ClientMsg::SetLobbyDeck { decklist: deck.saved.text.clone(), name: deck.saved.name.clone() }
         }
         Act::PlayFile => {
             let path = fields.deck_path.trim();

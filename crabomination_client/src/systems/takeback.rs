@@ -48,7 +48,7 @@ use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
 use crate::systems::match_stats::MatchStats;
 use crate::systems::puzzles::{PuzzleMark, PuzzleRun};
-use crate::systems::turn_recap::TurnRecap;
+use crate::systems::recap::Recap;
 use crate::theme::{self, HoverTint, UiFonts};
 
 /// A take-back message, in the order the server sent it.
@@ -70,7 +70,7 @@ struct Mark {
     log: LogCut,
     stats: MatchStats,
     life: HashMap<usize, Vec<(u32, i32)>>,
-    recap: TurnRecap,
+    recap: Recap,
     puzzle: PuzzleMark,
 }
 
@@ -199,7 +199,7 @@ pub struct UndoButton;
 #[derive(Component)]
 pub struct UndoButtonLabel;
 
-/// The line under it naming what Undo takes back.
+/// The words beside it naming what Undo takes back.
 #[derive(Component)]
 pub struct UndoButtonCaption;
 
@@ -250,7 +250,7 @@ fn can_ask(view: &CurrentView, takeback: &Takeback) -> bool {
 }
 
 /// The longest caption under the Undo button, in characters.
-const CAPTION_MAX: usize = 24;
+const CAPTION_MAX: usize = 26;
 
 /// The Undo button reads what it would take back, and greys out with
 /// nothing to, with the setting off, or while a request waits.
@@ -328,9 +328,9 @@ pub fn sync_undo_history(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                // Beside the action column, level with Undo.
-                left: Val::Px(190.0),
-                top: Val::Px(300.0),
+                // Beside the button.
+                right: Val::Px(crate::systems::game_ui::COLUMN_WIDTH + 18.0),
+                bottom: Val::Px(10.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(4.0),
                 padding: UiRect::all(Val::Px(10.0)),
@@ -580,10 +580,11 @@ pub fn apply_rewinds(
     cards: Query<Entity, Or<(With<Card>, With<crate::systems::game_ui::PhaseBanner>)>>,
     outbox: Option<Res<NetOutbox>>,
     mut resets: RewindResets,
-    mut pickers: crate::systems::game_ui::Pickers,
+    // The pickers read the run that a rewind changes.
+    mut puzzle: ParamSet<(ResMut<PuzzleRun>, crate::systems::game_ui::Pickers)>,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
-    (mut stats, mut life, mut recap, mut puzzle): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<TurnRecap>, ResMut<PuzzleRun>),
+    (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>),
 ) {
     if takeback.heard.is_empty() {
         return;
@@ -598,7 +599,7 @@ pub fn apply_rewinds(
                     stats: stats.clone(),
                     life: life.samples.clone(),
                     recap: recap.clone(),
-                    puzzle: puzzle.mark(),
+                    puzzle: puzzle.p0().mark(),
                 };
                 takeback.marks.push_back(mark);
                 if takeback.marks.len() > MARKS_KEPT {
@@ -617,7 +618,7 @@ pub fn apply_rewinds(
                     *stats = mark.stats.clone();
                     life.samples = mark.life.clone();
                     *recap = mark.recap.clone();
-                    puzzle.rewind_to(&mark.puzzle);
+                    puzzle.p0().rewind_to(&mark.puzzle);
                     life.revision = life.revision.wrapping_add(1);
                     takeback.marks.truncate(at);
                 }
@@ -644,7 +645,7 @@ pub fn apply_rewinds(
         commands.entity(e).despawn();
     }
     resets.reset();
-    pickers.close();
+    puzzle.p1().close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
         hold.0 = Some(outbox.deliberate_count());
@@ -697,7 +698,7 @@ mod tests {
             .init_resource::<RewindSnap>()
             .init_resource::<crate::game::GameLog>()
             .init_resource::<MatchStats>()
-            .init_resource::<TurnRecap>()
+            .init_resource::<Recap>()
             .init_resource::<PuzzleRun>()
             .init_resource::<LifeHistory>()
             .init_resource::<crate::game::TargetingState>()
@@ -894,7 +895,7 @@ mod tests {
         use crabomination::card::CardId;
         use crabomination::net::GameEventWire as E;
         let items = crabomination::server::blunder::items();
-        let (run, _) = crate::systems::puzzles::ActivePuzzle::new(0, &items[0]);
+        let (run, _) = crate::systems::puzzles::ActivePuzzle::new(&items[0]);
         let before = format!("{:?}", run.facts);
         let mut app = rewind_app();
         app.insert_resource(PuzzleRun { active: Some(run) });
