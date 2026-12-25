@@ -56,6 +56,15 @@ def _balanced(src: str, open_at: int) -> int:
     raise ValueError("unbalanced braces")
 
 
+def random_helpers(src: str) -> list[str]:
+    """The file's own `LookPick` helpers that set the flag (`dig(5, ..)`)."""
+    return [
+        m.group(1)
+        for m in re.finditer(r"\nfn (\w+)\([^)]*\) -> LookPick \{", src)
+        if "rest_bottom_random: true" in src[m.end() - 1 : _balanced(src, m.end() - 1)]
+    ]
+
+
 def wants_random(oracle: str) -> bool:
     """True when some sentence puts the rest on the *bottom* in a random order.
 
@@ -69,12 +78,13 @@ def wants_random(oracle: str) -> bool:
 
 
 def main() -> int:
-    check = "--check" in sys.argv
+    check = bool({"--check", "--gate"} & set(sys.argv))
     oracle = oracle_by_name()
     missing, spurious, seen, skipped = [], [], 0, 0
     missing_name: list[str] = []
     for f in sorted(CATALOG.rglob("*.rs")):
         src = f.read_text()
+        helpers = random_helpers(src)
         for m in re.finditer(r"pub fn (\w+)\(\) -> (?:[A-Za-z_]+::)*CardDefinition \{", src):
             start = m.end() - 1
             body = src[start : _balanced(src, start) + 1]
@@ -94,7 +104,9 @@ def main() -> int:
                 skipped += 1
                 continue
             seen += 1
-            has = "rest_bottom_random: true" in body
+            has = "rest_bottom_random: true" in body or (
+                "rest_bottom_random: false" not in body and any(re.search(rf"\b{h}\(", body) for h in helpers)
+            )
             if wants_random(text) and not has:
                 missing.append((nm.group(1), f.name))
             elif has and not wants_random(text):

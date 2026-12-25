@@ -29,7 +29,8 @@ variant deliberately does not cover. Those belong in `ALLOW` with the reason.
 What a hit always means is: the name is not in the catalog, so the reader of
 that doc cannot check it against anything.
 
-Run: `python3 scripts/audit_doc_card_names.py`
+Run: `python3 scripts/audit_doc_card_names.py` (`--gate`: the same; it always
+exits 1 on a stale allowance or an approximation).
 """
 
 import json
@@ -75,8 +76,10 @@ def shipped_names(cache_names):
     `equipment()` / `creature()` helper passes its name as an **argument**, so
     a `name:`-keyed search reports every one of them as missing.
     """
-    src = "\n".join(p.read_text() for p in CATALOG.rglob("*.rs"))
-    return {n for n in cache_names if f'"{n}"' in src}
+    # Between any two neighbouring quotes, whichever of them opens a string.
+    between = re.compile(r'(?="([^"\n]*)")')
+    literals = {t for p in CATALOG.rglob("*.rs") for t in between.findall(p.read_text())}
+    return literals.intersection(cache_names)
 
 
 def doc_block(lines, ln):
