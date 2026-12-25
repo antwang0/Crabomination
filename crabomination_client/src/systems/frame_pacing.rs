@@ -34,6 +34,9 @@
 //! `CRAB_CONTINUOUS=1` restores continuous rendering; a layout-harness
 //! screenshot run (`--screenshot`) always renders continuously, so its
 //! timed captures stay what they were.
+//!
+//! However often it draws, it never gets more than [`FRAMES_AHEAD`] frames
+//! ahead of the graphics device ([`wait_for_the_device`]).
 
 use std::time::Duration;
 
@@ -73,6 +76,12 @@ impl Plugin for FramePacingPlugin {
     fn build(&self, app: &mut App) {
         let enabled = !self.continuous && std::env::var_os("CRAB_CONTINUOUS").is_none();
         app.init_resource::<LightMotion>();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+            render
+                .init_resource::<BeingDrawn>()
+                .add_systems(bevy::render::Render, wait_for_the_device.in_set(bevy::render::RenderSystems::Cleanup));
+        }
         if !enabled {
             return;
         }
@@ -85,6 +94,44 @@ impl Plugin for FramePacingPlugin {
                 .run_if(resource_exists_and_changed::<crate::net_plugin::NetInbox>)
                 .before(crate::net_plugin::poll_net),
         );
+    }
+}
+
+/// One more than the window has room for, so a device that keeps up is never
+/// waited for here.
+#[cfg(not(target_arch = "wasm32"))]
+const FRAMES_AHEAD: usize = 3;
+
+/// The frames handed to the graphics device and not known to be finished,
+/// oldest first, each as what to wait for.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Resource, Default)]
+struct BeingDrawn(std::collections::VecDeque<bevy::render::render_resource::PollType>);
+
+/// Bevy system (render world, after a frame is handed over): wait for the
+/// frame [`FRAMES_AHEAD`] before it to be finished.
+///
+/// Waiting for room in the window is meant to do that, but on Windows without
+/// a graphics card (its software renderer, on GitHub's machines) it doesn't:
+/// frames were handed over several times faster than they were drawn. The
+/// screen fell minutes behind the game, and closing it took as long (nine
+/// minutes after a five-minute match, 2026-12-25).
+#[cfg(not(target_arch = "wasm32"))]
+fn wait_for_the_device(
+    device: Res<bevy::render::renderer::RenderDevice>,
+    queue: Res<bevy::render::renderer::RenderQueue>,
+    mut frames: ResMut<BeingDrawn>,
+) {
+    use bevy::render::render_resource::PollType;
+    // Handing over nothing gives the mark that everything before it is done.
+    let done = PollType::Wait { submission_index: Some(queue.submit([])), timeout: Some(Duration::from_secs(10)) };
+    frames.0.push_back(done);
+    if frames.0.len() > FRAMES_AHEAD
+        && let Some(oldest) = frames.0.pop_front()
+        && device.poll(oldest).is_err()
+    {
+        // The device hangs, or is another one than those frames went to.
+        frames.0.clear();
     }
 }
 

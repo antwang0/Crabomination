@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -127,12 +128,14 @@ def main():
 
     def run(*options, seconds):
         print(">", game.name, *options, flush=True)
+        started = time.monotonic()
         done = subprocess.run(
             [game, *options], cwd=empty, env=env, timeout=seconds,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
         said = done.stdout.decode("utf-8", "replace")
         print(said, flush=True)
+        print(f"It took {time.monotonic() - started:.0f} seconds.", flush=True)
         crash = data / "crash.txt"
         if crash.exists():
             sys.exit(f"It crashed:\n{crash.read_text(encoding='utf-8')}")
