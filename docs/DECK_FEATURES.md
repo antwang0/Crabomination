@@ -1012,7 +1012,7 @@ The **sixty-sixth** is Commander 2017's **Arcane Wizardry**
 before rebasing over Open Hostility and First Flight), whose eminence copies each nontoken Wizard that enters (from the command zone too).
 Sixteen cards were missing; the primitives: `EntersAsCopy::from_graveyards`
 (Body Double), `GraveyardCastOncePerTurn::exile_after` (Kess),
-`Effect::PlayerChoosesToDestroy` (Magus of the Abyss) and
+`Effect::OpponentChoosesPermanentThen` (Magus of the Abyss) and
 `StaticEffect::HasActivatedAbilitiesOfOwnedExiledWithCounter` + `CounterType::Cage`
 with `AddCounter` reaching exile (Mairsil, CR 122.1). It found four engine
 bugs: ⚠ **The Abyss destroyed every nonartifact creature** of the active player
@@ -1610,8 +1610,7 @@ power-7 payoffs under Cloud, Ex-SOLDIER (already in `fin.rs`),
 primitives: `Predicate::SpellWasCastFromExile` (the resolving spell's own
 `cast_from_exile`, stamped into `EffectContext.spell_cast_from_exile` — the
 foretold riders of Lifestream's Blessing and Ultimate Magic: Holy / Meteor),
-`Effect::DestroyOnePerOpponent` (Meteor — `PlayerChoosesToDestroy` only picks
-among the chooser's own permanents) and `CounterType::Cell` (Sephiroth). Pods
+`Effect::DestroyOnePerOpponent` (Meteor) and `CounterType::Cell` (Sephiroth). Pods
 (seed 157, 1,000 each): 4 seats 1,000 decided, Cloud 37.3 %; 6 seats against
 the Leinore / Sidar / Oloro / Prossh / Nalia precons 1,000 decided, 5.6 %;
 8 seats (seats 4-10) 1,000 decided, 14.6 % — the strongest of this run's

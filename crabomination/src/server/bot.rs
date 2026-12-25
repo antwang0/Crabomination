@@ -9505,6 +9505,14 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
         match e {
             Effect::Draw { who: Selector::You, amount: Value::Const(n) } => (*n).max(0) as usize,
             Effect::Draw { who: Selector::You, amount } => ctx.map_or(1, |c| state.evaluate_value(amount, c).max(0) as usize),
+            // "Exchange life totals … draw cards equal to the life lost": the loss is still to come.
+            Effect::Seq(v)
+                if let Some(c) = ctx
+                    && v.iter().any(|e| matches!(e, Effect::ExchangeLifeTotals { a: Selector::You, .. }))
+                    && let Some(Target::Player(them)) = c.targets.first() =>
+            {
+                (state.players[c.controller].life - state.players[*them].life).max(0) as usize
+            }
             Effect::Seq(v) => v.iter().map(|e| draws(state, e, ctx)).sum(),
             Effect::WithX { x, body } => match ctx {
                 Some(c) => {
