@@ -110,7 +110,7 @@ fn suspend_deep_sea_kraken_resolves() {
 }
 
 /// A creature free-cast off its last Suspend time counter gains haste
-/// (CR 702.62f) — it enters with a granted Haste keyword.
+/// (CR 702.62a).
 #[test]
 fn suspend_cast_creature_gains_haste() {
     use crabomination::card::Keyword;
@@ -123,8 +123,8 @@ fn suspend_cast_creature_gains_haste() {
     g.priority.player_with_priority = 0;
     for _ in 0..4 { let _ = g.process_suspend(); }
     drain_stack(&mut g);
-    let h = g.battlefield_find(id).expect("Halberdier on battlefield");
-    assert!(h.granted_keywords_eot.contains(&Keyword::Haste), "suspend-cast creature has haste");
+    let h = g.computed_permanent(id).expect("Halberdier on battlefield");
+    assert!(h.keywords().contains(&Keyword::Haste), "suspend-cast creature has haste");
 }
 
 /// Deep-Sea Kraken's accelerant: while it's suspended, an opponent casting a
