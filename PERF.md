@@ -16823,6 +16823,23 @@ callgrind release-fast, the pilot -it64 self-mirror, SOS sealed, CRAB_LADDER_ONL
 The sweep's 2-4 % estimate assumed more settled finalists than rollouts produce: a rollout's
 steps are mostly passes, declarations and prompts, which carry no dry run.
 
+### `(-394)` the price of reading current colours — fixed +0.171 / cube +0.378 / sealed -0.097 %, not a win; two repairs refuted
+
+The two-hundred-thirtieth's readers (`color_set_here`, `computed_is_creature`, CR 613.8's `late` list), 2026-12-25. A correctness row.
+
+```text
+callgrind --a gang --b gang --threads 1 --seed 1, --games 6 (sealed 1), profiling-fast, system allocator, base ee725706:
+              base             this run         + gate, + empty-`late` test
+  fixed   1,440,891,146    1,443,348,586    1,443,661,127
+  cube    5,065,924,329    5,085,069,855    5,086,442,777
+  sealed     37,269,116       37,232,799
+the same games in all three pools
+```
+
+- `card_color_change_unscoped` is 13.2 M of cube's 19.1 M: 24,336 -> 47,178 calls, 17,218 of the new ones `color_set_here`'s.
+- Refuted: a `PresenceGate::Color` memo and skipping an empty `late`'s by-value iterator, together: cube +0.027 %.
+- Open: a definition lane for colour changers beside the card-type one (`has_card_type_changer`).
+
 ### `(-393)` a parked view is written where it lies — **fixed -0.103 / cube -0.076 / sealed +0.028 %**; `(-392)` a static's scope is one walk of its filter — **cube -0.486 / sealed -0.028 / fixed +0.009 %**
 
 The two rows `(-380)` and `(-379)` left open, measured one on top of the other (batch 25, 2026-12-23).
