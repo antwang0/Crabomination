@@ -4524,10 +4524,20 @@ impl Effect {
                 | Effect::OptionalTargets { body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
                 | Effect::Repeat { body, .. } => hostile(body),
-                // Every step hostile ("each lose 2 life and sacrifice a
-                // creature" — Priest of Forgotten Gods); a mixed body ("draws
-                // two and loses 2 life") stays friendly.
-                Effect::Seq(v) => !v.is_empty() && v.iter().all(hostile),
+                // Every step that aims at anyone hostile ("each lose 2 life and
+                // sacrifice a creature" — Priest of Forgotten Gods; "exile the
+                // top card, then damage that player" — Soulfire Eruption); a
+                // mixed body ("draws two and loses 2 life") stays friendly.
+                Effect::Seq(v) => {
+                    let mut aimed = v.iter().filter(|e| e.requires_target()).peekable();
+                    aimed.peek().is_some() && aimed.all(hostile)
+                }
+                Effect::If { then, else_, .. } => match (then.requires_target(), else_.requires_target()) {
+                    (true, true) => hostile(then) && hostile(else_),
+                    (true, false) => hostile(then),
+                    (false, true) => hostile(else_),
+                    (false, false) => false,
+                },
                 _ => false,
             }
         }
@@ -4580,6 +4590,7 @@ impl Effect {
                 Effect::PlayersMayAccept { on_accept, otherwise, .. } => hostile(on_accept) || hostile(otherwise),
                 Effect::ApplyToTargets { effect, .. } => hostile(effect),
                 Effect::Seq(v) => v.iter().any(hostile),
+                Effect::If { then, else_, .. } => hostile(then) || hostile(else_),
                 _ => false,
             }
         }

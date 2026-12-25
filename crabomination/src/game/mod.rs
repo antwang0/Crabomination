@@ -29523,10 +29523,22 @@ impl GameState {
             } else {
                 std::iter::once(controller).chain(opps).collect()
             };
+            // "Any number of targets" (Soulfire Eruption) goes on to the
+            // opponents' permanents once the seats are named.
+            let theirs = (hostile && !filter.is_player_only() && eff.permanent_slot_is_hostile(1, None))
+                .then(|| self.legal_targets_for_filter(filter, false, controller, Some(source)))
+                .into_iter()
+                .flatten()
+                .filter(|t| {
+                    matches!(t, Target::Permanent(c) if self.battlefield_find(*c).is_some_and(|c| {
+                        c.controller != controller && !self.same_team(c.controller, controller)
+                    }))
+                });
             return order
                 .into_iter()
                 .filter(|&p| p != first)
                 .map(Target::Player)
+                .chain(theirs)
                 .filter(|t| {
                     self.evaluate_requirement_static(filter, t, controller, Some(source))
                         && self.check_target_legality(t, controller).is_ok()

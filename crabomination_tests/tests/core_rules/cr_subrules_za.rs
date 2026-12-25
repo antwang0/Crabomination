@@ -3,9 +3,10 @@
 
 use super::cr_subrules_a::*;
 use super::cr_subrules_u::*;
-use crabomination::card::{CardType, Keyword, SelectionRequirement, Zone};
+use crabomination::card::{CardDefinition, CardType, Keyword, SelectionRequirement, Zone};
 use crabomination::catalog;
-use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+use crabomination::effect::shortcut::etb;
+use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::*;
 
 fn tokens(g: &GameState, p: usize) -> Vec<CardId> {
@@ -255,4 +256,46 @@ fn cr_608_2j_ferocious_reads_live_power() {
         assert_eq!(has(&g, bear, &Keyword::Trample), pumped);
         assert!(has(&g, bear, &Keyword::DoubleStrike));
     }
+}
+
+/// A free cast's automatic targets (Etali finding Soulfire Eruption) are every
+/// opponent and their creatures, never the caster or their board (CR 601.2c).
+#[test]
+fn a_hostile_fan_out_spares_its_own_caster() {
+    let mut g = game(3);
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let theirs = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let (first, mut got) =
+        g.auto_targets_for_effect_all_slots_x(&catalog::soulfire_eruption().effect, 0, None, false, None, None);
+    got.extend(first);
+    for t in [Target::Player(1), Target::Player(2), Target::Permanent(theirs)] {
+        assert!(got.contains(&t), "{t:?} missing: {got:?}");
+    }
+    assert!(!got.contains(&Target::Player(0)) && !got.contains(&Target::Permanent(mine)), "{got:?}");
+}
+
+/// The same for an enters trigger: 1 damage to each of up to four targets, one
+/// of the steps aiming at nobody.
+#[test]
+fn a_hostile_trigger_goes_on_from_seats_to_creatures() {
+    let mut g = game(3);
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let theirs = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let pinger = CardDefinition {
+        triggered_abilities: vec![etb(Effect::ApplyToTargets {
+            max_targets: 4,
+            min_targets: 0,
+            filter: SelectionRequirement::Creature.or(SelectionRequirement::Player),
+            effect: Box::new(Effect::Seq(vec![
+                Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
+                Effect::DealDamage { to: Selector::Target(0), amount: Value::ONE },
+            ])),
+        })],
+        ..catalog::grizzly_bears()
+    };
+    let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    play(&mut g, 0, pinger, None);
+    let hurt = |g: &GameState, c| g.battlefield.iter().find(|x| x.id == c).unwrap().damage;
+    assert_eq!(g.players.iter().zip(&life).map(|(p, l)| l - p.life).collect::<Vec<_>>(), [0, 1, 1]);
+    assert_eq!((hurt(&g, mine), hurt(&g, theirs)), (0, 1));
 }
