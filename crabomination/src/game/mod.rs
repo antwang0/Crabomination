@@ -4380,6 +4380,8 @@ pub(crate) fn answer_log_level() -> u8 {
     *LEVEL.get_or_init(|| match std::env::var("CRAB_ANSWER_LOG") {
         Ok(v) if v == "strict" => 2,
         Ok(v) if !v.is_empty() && v != "0" => 1,
+        // The suite runs strict unless told otherwise.
+        Err(_) if std::env::var_os("NEXTEST").is_some() => 2,
         _ => 0,
     })
 }

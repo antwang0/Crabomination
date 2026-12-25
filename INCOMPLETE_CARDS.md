@@ -3692,6 +3692,7 @@ bar one row.
 What is left of "every card whose own comment admits a dropped clause" (some 100 read, the rest fixed or stale):
 
 - 🟡 Detective's Phoenix (frozen): bestow doesn't collect evidence.
+- 🟡 Ral Zarek, Guest Lecturer (frozen): −1 is each opponent, not any number of target players (a loyalty activation carries one target).
 - 🟡 Madcap Experiment (frozen): life loss where damage is printed.
 - 🟡 Atzocan Archer / Nessian Wilds Ravager (frozen): narrowed targets, on purpose.
 - 🟡 Rhystic Cave: its mana ability uses the stack (a payment can't stop to ask the table, and its errata bars it from one).
