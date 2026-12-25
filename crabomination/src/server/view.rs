@@ -2228,6 +2228,7 @@ fn trigger_event_label(event: &crate::card::EventSpec) -> &'static str {
         (EventKind::DealsCombatDamageToPlayer, EventScope::YourControl) => "Your combat dmg",
         (EventKind::DealsCombatDamageToPlaneswalker, EventScope::SelfSource) => "Combat dmg to PW",
         (EventKind::DealsCombatDamageToPlaneswalker, EventScope::YourControl) => "Your combat dmg to PW",
+        (EventKind::Performed(crate::effect::KeywordAct::DamagedNoncreature), _) => "Dmg to PW or battle",
         (EventKind::ControllerDealtCombatDamage, EventScope::SelfSource) => "You're hit",
         (EventKind::DealsCombatDamageToCreature, EventScope::SelfSource) => "Combat dmg to crea",
         (EventKind::YourInstantOrSorceryDealtDamage, _) => "Your spell deals dmg",
@@ -6033,14 +6034,20 @@ mod tests {
     #[test]
     fn trigger_label_covers_combat_damage_to_planeswalker() {
         let mut g = two_player_game();
-        let vraska = g.add_card_to_battlefield(0, catalog::vraska_swarms_eminence());
-        let view = project(&g, 0);
-        let perm = view.battlefield.iter().find(|p| p.id == vraska).unwrap();
-        assert!(
-            perm.triggered_ability_labels.iter().any(|s| s.contains("combat dmg to PW")),
-            "expected a combat-damage-to-planeswalker label; got {:?}",
-            perm.triggered_ability_labels,
-        );
+        // Vraska hears any damage to a planeswalker, the Apparition its own combat damage.
+        for (def, label) in [
+            (catalog::vraska_swarms_eminence(), "Dmg to PW or battle"),
+            (catalog::grateful_apparition(), "Combat dmg to PW"),
+        ] {
+            let id = g.add_card_to_battlefield(0, def);
+            let view = project(&g, 0);
+            let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
+            assert!(
+                perm.triggered_ability_labels.iter().any(|s| s.contains(label)),
+                "expected {label}; got {:?}",
+                perm.triggered_ability_labels,
+            );
+        }
     }
 
     /// A permanent animated into a creature (Awakening of Vitu-Ghazi's land)

@@ -14827,19 +14827,15 @@ impl GameState {
         // CR 613.8 — a size that counts the board (Cranial Plating, Master of
         // Etherium) counts it after the type and colour changes (Mycosynth
         // Lattice), which the pass above read as printed: gather again over them.
-        if self.battlefield.iter().any(counts_the_board)
-            && (self.card_type_change_in_scope()
-                || self.creature_type_change_in_scope()
-                || self.land_type_change_in_scope()
-                || self.card_color_change_unscoped())
+        // The gathered set says whether anything changed, for no walk of its own.
+        use crate::game::layers::Layer;
+        if out.iter().any(|e| matches!(e.layer, Layer::L4Type | Layer::L5Color))
+            && self.battlefield.iter().any(counts_the_board)
         {
-            use crate::game::layers::Layer;
-            let types: Vec<ContinuousEffect> = out.iter().filter(|e| e.layer <= Layer::L5Color).cloned().collect();
-            if !types.is_empty() {
-                let _types = gather_partial::install(&types);
-                out.clear();
-                out = self.gather_continuous_effects_inner(out);
-            }
+            let changes: Vec<ContinuousEffect> = out.iter().filter(|e| e.layer <= Layer::L5Color).cloned().collect();
+            let _changes = gather_partial::install(&changes);
+            out.clear();
+            out = self.gather_continuous_effects_inner(out);
         }
         self.in_layer_gather.store(prev, Ordering::Relaxed);
         // The one chokepoint every gather goes through — see `gather_census`.
