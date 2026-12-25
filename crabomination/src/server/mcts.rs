@@ -941,6 +941,20 @@ impl MctsConfig {
         Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
     }
 
+    /// Four fixes more from reading FRA games (ladder `-rw5-rx-cr2-cr3`):
+    /// the search picks the reply to an opponent's spell
+    /// ([`Self::reply_margin`]), the playouts cast the tricks that do more
+    /// than boost ([`Self::rollout_tricks`]), and the rule bot has
+    /// [`RF_RULE_FIXES_2`](super::bot::RF_RULE_FIXES_2) and
+    /// [`RF_DIG_LAND`](super::bot::RF_DIG_LAND). FRA only, adopted 2026-12-25
+    /// on top of [`Self::with_small_margin`] (ML_NOTES x74b: no loss, FRA
+    /// 51.11 +- 1.80, about 1.25x the bot's time a window).
+    pub fn with_reply_fixes(self) -> Self {
+        let rules = super::bot::RF_RULE_FIXES_2 | super::bot::RF_DIG_LAND;
+        let weights = EvalWeights { rating_fixes: self.weights.rating_fixes | rules, ..self.weights };
+        Self { reply_margin: 0.05, rollout_tricks: true, weights, ..self }
+    }
+
     /// The search checks a move against the rule bot's in sixteen played-out
     /// worlds before it overrules it, close combat picks too (ladder
     /// `-vf16-vp`, [`Self::verify`]). ML_NOTES x76.
@@ -4594,7 +4608,7 @@ mod tests {
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs").expect("x62's A");
         let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
         assert_eq!(format!("{gated:?}"), format!("{:?}", client.with_extra_slots()), "the builder is the profile gated");
-        // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
+        // x63's A sides, the lobby's (SOS) and the client's FRA one, x64's and x74b's.
         let sos = client.with_extra_slots().with_play_fixes();
         let fra = sos.with_wins_only_discount();
         let built = [
@@ -4602,6 +4616,7 @@ mod tests {
             ("-pf-wl", fra),
             ("-pf-anm5-ar", sos.with_small_margin()),
             ("-pf-wl-anm5-ar", fra.with_small_margin()),
+            ("-pf-rw5-rx-cr2-cr3-wl-anm5-ar", fra.with_small_margin().with_reply_fixes()),
             ("-pf-anm5-ar-vf16-vp", sos.with_small_margin().with_overrule_check()),
             ("-pf-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check()),
         ];

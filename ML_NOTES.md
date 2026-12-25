@@ -12655,7 +12655,7 @@ python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                   
 One pod game in about 20,000 blows up into a board of hundreds of tokens. Such a
 game took 18 minutes and more; since PERF `(-384)` it is about one.
 
-## x74b: this branch's leftover fixes on the app's bot, one match; PROPOSE, 51.11 +- 1.80 (2026-12-25)
+## x74b: this branch's leftover fixes on the app's bot, one match; PASSED as no loss, 51.11 +- 1.80, ON for FRA duels in the client and the lobby (2026-12-25)
 
 No training. It takes the place of x68b, whose base was the client before the merge and which was never played. `.ladder/x74b/run.sh` holds the
 rule, written before any game and before any piece was priced on today's client: the app's pilot plus the pieces against the app's pilot, FRA
@@ -12690,7 +12690,9 @@ The scored bot plays out both seats here, so the gains are what that bot makes o
 
 **Pooled 51.11 +- 1.80, no group under 46.0: PROPOSE.** "No loss" is shown (the lower end is 49.3), a gain is not; the pieces' own prices add up to
 some +1.45 a game a seat, which fits. FRA sealed only: SOS, Cube and Modern have not played it.
-Off until the user says otherwise.
+**On since 2026-12-25, the user's call**, in FRA duels only: `MctsConfig::with_reply_fixes`, on the client's pilot (now
+`mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs-pf-rw5-rx-cr2-cr3-wl-anm5-ar+evid`) and on the lobby's, which plays FRA without
+`-wl` as before. A gate against "the client's pilot" has this one as its base from here on; x76's last cell was played on the one before.
 
 *Cost* (12 games an arm, decks 1, 3, 5, 7, 9 and 11 of seed 7499, the same bot in both seats, one thread a move, `CRAB_MCTS_TIMING`):
 searches per window 1.16x (`-rw5`'s replies on the opponent's turn), time a search 1.30 -> 1.40 s, so **about 1.25x the bot's time a

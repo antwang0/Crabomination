@@ -11,8 +11,8 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63b
 
 `claude/modern_decks` read the same 600 games and fixed many of the same mistakes. Its set won more, so **the app plays that one**:
 `MctsConfig::with_play_fixes` and `with_small_margin` (ladder `-pf-wl-anm5-ar`; FRA 52.05 +- 1.10 for the margin alone, on top of a set
-that gated STRONGER; ML_NOTES x63 gate, x64, x67). This branch's versions stay on the ladder, off, and are to be deleted once nothing uses
-them. "On since 2026-12-23" below means this branch's version was on until the merge.
+that gated STRONGER; ML_NOTES x63 gate, x64, x67). In FRA it also has `with_reply_fixes` (`-rw5-rx-cr2-cr3`, x74b) since 2026-12-25. This
+branch's other versions stay on the ladder, off, and are to be deleted once nothing uses them. "On since 2026-12-23" below means this branch's version was on until the merge.
 
 | Mistake | In the app (`-pf` name) | This branch's version, off |
 |---|---|---|
@@ -27,11 +27,11 @@ them. "On since 2026-12-23" below means this branch's version was on until the m
 | The cheapest card back from the graveyard (12) | `grave` | `-cr` |
 | Surveil bins a land the hand waits for (13) | `surveil` | `-cr` |
 | Tokens worth nothing when sacrificed (14), haste (15), a trick's first strike (16) | `tokens`, `haste`, `strike` | `-cr` |
-| Auto-tap strands a castable card (17), a spell on an attacker after damage (18) | `autotap`, `late` | `-cr2` |
+| Auto-tap strands a castable card (17), a spell on an attacker after damage (18) | `autotap`, `late` | `-cr2` (on in FRA, x74b) |
 | A pass with a land in hand (25) | `land` | `-lp` |
 
-Only here, off, and next in line for a gate on top of the app's bot: four of the six rules of `-cr2` (7, 19, 20 and 30), `-cf3`, `-cr3`,
-`-wp`, `-rk`, `-rt`, `-rw5`, `-lh8`, `-rx`. The land picker's "enters tapped unless ..." (x64b) is on in both bots.
+Only here, and on in FRA since 2026-12-25 (x74b): four of the six rules of `-cr2` (7, 19, 20 and 30), `-cr3`, `-rw5` and `-rx`. Only here
+and off: `-cf3`, `-wp`, `-rk`, `-rt`, `-lh8`. The land picker's "enters tapped unless ..." (x64b) is on in both bots.
 
 ## Do these first
 
@@ -58,7 +58,8 @@ search (`-cf2`). From group B: 24 (`-pm3`), 25 (`-lp`) and 26 (`-wp`). The six r
 (x67b: FRA 50.30 +- 0.24, cube 50.88, SOS 50.55). The client has yet to play them: x68b was registered on the bot before the merge
 and never played. **x74b** took its place, on the app's bot of 12-24: `-rw5`, `-rx`, `-cr2` and `-cr3`.
 Priced on that bot, `-rx` and `-rw5` are worth about +0.7 a game each, `-cr3` +0.1, and `-cr2` changes 1 answer in 8,000.
-**x74b passed (12-25): FRA 51.11 +- 1.80 over 1,440 games, no loss.** Whether they go on in the client is the user's call.
+**x74b passed (FRA 51.11 +- 1.80 over 1,440 games, no loss), and the four are on for FRA duels in the client and the lobby since
+2026-12-25, at the user's word** (`MctsConfig::with_reply_fixes`). They take about 1.25x the bot's time.
 
 **The third round, built 2026-12-23, off** (ML_NOTES x69b): from group B, 27 (`-rw5`) and 28 (`-rk-rt`: playouts that hold cards for the
 other player's turn, so holding is priced by what it is for); from group C, 32 (`-rk`) and 34 (`-lh8`); and two small ones the findings
@@ -113,7 +114,7 @@ Rules the bot falls back on:
 27. Search replies to the opponent's spells. The client made about five replies on the opponent's turn in 600 games and never
     considers one by search. The last try (`-mic..-ia`) read 50.43 against a bar of 50.5, on older nets; FRA cells 51.5 / 49.7.
     **Built, off** (`-rw5`): at the 252 of 4,031 recorded reply windows where it changes the answer it gains 3.8 +- 1.9 points, about 0.8
-    a game (ML_NOTES x69b). Passed with the other leftovers (x74b, 51.11 +- 1.80); up to the user.
+    a game (ML_NOTES x69b). **On in FRA since 2026-12-25** (x74b).
 28. Search what to hold up: compare "cast now" with "keep the mana" through the opponent's turn. One-ply's `--reserve-main` does this
     for one instant at a time. **Built, off** another way (`-rk-rt`): the playouts hold such cards themselves. Waits for its games (x69b).
 29. Merge creatures into one option only if the pending spell doesn't touch them (seen in `fra_a_body_and_the_trick`). Moot with `-do`:
@@ -135,8 +136,8 @@ Rules the bot falls back on:
     exactly, and it gated flat (49.3 / 50.8). Only a bias that differs by position could still matter (C34, D39).
 35a. The playouts never cast a trick that does more than +X/+X (Tethermage's Advantage, Academic Ascent, Charge the Sanctum; in 134 of
     the 200 recorded decks), so the search values attacks and blocks as if nobody had one. Found by a puzzle. **Built, off** (`-rx`):
-    +5.2 +- 3.3 points a changed answer at 926 recorded spots, some 0.4 a game (ML_NOTES x72b). Passed in x74b's
-    bundle (51.11 +- 1.80); up to the user.
+    +5.2 +- 3.3 points a changed answer at 926 recorded spots, some 0.4 a game (ML_NOTES x72b). **On in FRA
+    since 2026-12-25** (x74b).
 36. A cheaper attack picker that gives the same answer: attacks are 40-53 % of the rollouts' work. Low: cheaper picks deep in a rollout
     were gated and lost (x53, 48.2 and 49.1), and twice the rollouts is worth only about 0.6 points (33).
 
