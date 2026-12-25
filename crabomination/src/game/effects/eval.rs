@@ -2109,7 +2109,7 @@ impl GameState {
             }
             // One copy each (The Sixth Doctor's non-legendary copy).
             if let Effect::CopySpellNonLegendary { what: Selector::TriggerSource }
-            | Effect::CopySpellNotLegendary { what: Selector::TriggerSource }
+            | Effect::CopySpellNotLegendary { what: Selector::TriggerSource, .. }
             | Effect::CopySpellAsOneOne { what: Selector::TriggerSource, .. }
             | Effect::CopySpellAddingTypes { what: Selector::TriggerSource, .. }
             | Effect::CopySpellForPlayer { what: Selector::TriggerSource, .. } = e
@@ -2209,9 +2209,11 @@ impl GameState {
                         && self.deaths.graveyard_from_battlefield_this_turn.contains(&c.id)
                 })
                 .count() as i32,
+            // CR 406.3a — a face-down card has no mana value anyone can read.
             Value::GreatestManaValueInExile => self
                 .exile
                 .iter()
+                .filter(|c| !c.face_down)
                 .map(|c| c.definition.cost.cmc() as i32)
                 .max()
                 .unwrap_or(0),
@@ -2414,11 +2416,6 @@ impl GameState {
                 .into_iter()
                 .filter(|&p| self.players[p].is_alive() && self.players[p].hand.len() >= *n as usize)
                 .count() as i32,
-            Value::OpponentsWithCardsInLibrary => self
-                .opponents_of(ctx.controller)
-                .into_iter()
-                .filter(|&p| self.players[p].is_alive() && !self.players[p].library.is_empty())
-                .count() as i32,
             Value::PlayersWithGreaterTally(tally) => {
                 let mine = self.player_tally(ctx.controller, *tally);
                 self.living_seats().filter(|&p| self.player_tally(p, *tally) > mine).count() as i32
@@ -2593,7 +2590,7 @@ impl GameState {
                     .count() as i32
             }
             Value::PlayersDealtCombatDamageThisTurn(p) => self
-                .resolve_players(p, ctx)
+                .seats_over_turn(p, ctx)
                 .iter()
                 .filter(|&&p| self.players[p].combat_damage_taken_this_turn > 0)
                 .count() as i32,
@@ -4302,7 +4299,7 @@ impl GameState {
                 .resolve_selector(what, ctx)
                 .into_iter()
                 .find_map(|e| e.as_card_id())
-                .and_then(|id| self.find_card_anywhere(id).map(|c| self.base_pt_of(c).0))
+                .and_then(|id| self.lki_snapshot(id).or_else(|| self.find_card_anywhere(id)).map(|c| self.base_pt_of(c).0))
                 .unwrap_or(0),
             Value::RadCountersAmong(who) => self
                 .resolve_players(who, ctx)
@@ -4328,8 +4325,9 @@ impl GameState {
             Value::PlayersWhoLostLifeThisTurn => {
                 self.players.iter().filter(|p| p.is_alive() && p.lost_life_this_turn).count() as i32
             }
+            // One who has left the game since still counts (Teysa, Opulent Oligarch).
             Value::OpponentsWhoLostLifeThisTurn => self
-                .opponents_of(ctx.controller)
+                .seats_over_turn(&crate::effect::PlayerRef::EachOpponent, ctx)
                 .into_iter()
                 .filter(|p| self.players[*p].lost_life_this_turn)
                 .count() as i32,
@@ -4878,8 +4876,19 @@ impl GameState {
             // (ENGINE_BACKLOG).
             Predicate::EntityMatches { what, filter } => {
                 let ents = self.resolve_selector(what, ctx);
+                // "If the exiled card is a God card": the card in exile, not the
+                // permanent it was (a sleeping God had no God type).
+                let exiled_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InExile);
                 !ents.is_empty()
                     && ents.into_iter().all(|e| match e {
+                        EntityRef::Permanent(cid) | EntityRef::Card(cid)
+                            if exiled_card && self.exile.iter().any(|c| c.id == cid) =>
+                        {
+                            self.exile
+                                .iter()
+                                .find(|c| c.id == cid)
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
                         EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                             .evaluate_requirement_static(
                                 filter,
@@ -5402,7 +5411,7 @@ impl GameState {
                 }),
             Predicate::SourceSaddled => ctx
                 .source
-                .and_then(|cid| self.battlefield.find_by_id(cid))
+                .and_then(|cid| self.source_or_last_known(cid))
                 .map(|c| c.saddled)
                 .unwrap_or(false),
             Predicate::SourceCastFromEscape => ctx
@@ -6032,9 +6041,10 @@ impl GameState {
                     .unwrap_or(false)
             }
             // An exiled or buried card keeps counters of its own (an egg, a flame).
+            // CR 608.2h — of a source that has left, as it last was.
             Predicate::SourceHasCountersAtLeast { counter, n } => ctx
                 .source
-                .and_then(|cid| self.find_card_anywhere(cid))
+                .and_then(|cid| self.source_or_last_known(cid).or_else(|| self.find_card_anywhere(cid)))
                 .map(|c| c.counter_count(*counter) >= *n)
                 .unwrap_or(false),
             Predicate::SourceHasKeywordCounter(kw) => ctx
@@ -7100,6 +7110,20 @@ impl GameState {
             .map(|c| c.definition.cost.cmc())
     }
 
+    /// CR 702.95 — `cid` is the creature `source` is paired with, or was as
+    /// either left the battlefield (CR 603.10a: lethal damage breaks the pair
+    /// before "is dealt damage" is heard — Donna Noble).
+    fn paired_with(&self, source: Option<CardId>, cid: CardId) -> bool {
+        let Some(s) = source else { return false };
+        let partner = |id: CardId| {
+            self.battlefield_find(id)
+                .or_else(|| self.died_card_snapshots.get(&id))
+                .or_else(|| self.leaves_bf_lki.get(&id))
+                .and_then(|c| c.soulbond_partner)
+        };
+        partner(s) == Some(cid) || (self.battlefield_find(cid).is_none() && partner(cid) == Some(s))
+    }
+
     /// Whose tallies "an opponent lost life / was dealt damage / drew … this
     /// turn" looks over: a player who has left the game since still counts
     /// (Light Up the Stage, Spinerock Knoll, Sygg, Thought Sponge rulings). "For
@@ -7748,7 +7772,7 @@ impl GameState {
             R::FoughtThisTurn => Some(self.turn.fought_this_turn.contains(&cid)),
             R::HasSuspend => Some(self.find_card_anywhere(cid).is_some_and(crate::card::CardInstance::has_suspend)),
             R::HasAdventure => Some(card.definition.adventure.is_some()),
-            R::PairedWithSource => Some(source.and_then(|s| self.battlefield_find(s)).and_then(|s| s.soulbond_partner) == Some(cid)),
+            R::PairedWithSource => Some(self.paired_with(source, cid)),
             R::IsRingBearer => Some(self.is_a_ring_bearer(cid)),
             R::PutOntoBattlefieldBySource => {
                 Some(source.is_some() && card.put_onto_battlefield_by == source)
@@ -8447,7 +8471,8 @@ impl GameState {
                 // same two, so with neither in scope all three paths give the
                 // printed line. No cell, for the reason above.
                 let has_ctype = |ct: &crate::card::CreatureType| {
-                    if !self.creature_type_change_in_scope() {
+                    // CR 205.1a — a lost card type takes its creature types along.
+                    if !self.creature_type_change_in_scope() && !self.card_type_change_in_scope() {
                         return card.definition.subtypes.creature_types.contains(ct);
                     }
                     match computed() {
@@ -8692,7 +8717,13 @@ impl GameState {
                     R::AuraWithEnchantCreature => card.definition.is_aura_with_enchant_creature(),
                     R::HasMorphAbility => card.definition.has_morph_ability(),
                     R::HasFreerunning => card.definition.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
-                    R::HasNoAbilities => card.definition.has_no_abilities(),
+                    R::HasNoAbilities => match computed() {
+                        Some(cp) => {
+                            cp.lost_all_abilities
+                                || (cp.keywords().is_empty() && card.definition.has_only_keyword_abilities())
+                        }
+                        None => card.definition.has_no_abilities(),
+                    },
                     R::HasCyclingAbility => card.definition.has_cycling_ability(),
                     R::HasKickerAbility => card.definition.has_kicker_ability(),
                     R::HasActivatedAbility => card.definition.has_activated_ability(),
@@ -9391,9 +9422,9 @@ impl GameState {
                     R::SharesNameWithAnotherPermanent => self
                         .battlefield
                         .iter()
-                        .any(|c| c.id != card.id && c.definition.name == card.definition.name),
+                        .any(|c| c.id != card.id && self.permanents_share_a_name(c, card)),
                     R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
-                        c.id != card.id && c.controller == controller && c.definition.name == card.definition.name
+                        c.id != card.id && c.controller == controller && self.permanents_share_a_name(c, card)
                     }),
                     R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
                         c.controller == controller && c.definition.name == card.definition.name
@@ -9454,9 +9485,7 @@ impl GameState {
                     R::HasAdventure => {
                         self.find_card_anywhere(*cid).is_some_and(|c| c.definition.adventure.is_some())
                     }
-                    R::PairedWithSource => {
-                        source.and_then(|s| self.battlefield_find(s)).and_then(|s| s.soulbond_partner) == Some(*cid)
-                    }
+                    R::PairedWithSource => self.paired_with(source, *cid),
                     R::IsRingBearer => self.is_a_ring_bearer(*cid),
                     R::PutOntoBattlefieldBySource => {
                         source.is_some()
@@ -9792,7 +9821,7 @@ impl GameState {
                     // (Circle of Confinement's Vampire name check).
                     R::SharesNameWithSource => source
                         .and_then(|sid| self.battlefield_find(sid).or_else(|| self.lki_snapshot(sid)))
-                        .is_some_and(|s| s.definition.name == card.definition.name),
+                        .is_some_and(|s| self.permanents_share_a_name(s, card)),
                     R::SameNameAsExiledWithSource => source.is_some_and(|sid| {
                         self.exile
                             .iter()
@@ -10573,6 +10602,8 @@ impl GameState {
             R::HasAdventure => card.definition.adventure.is_some(),
             // A card off the battlefield is nobody's soulbond partner.
             R::PairedWithSource => false,
+            // CR 406.3a — a card exiled face down.
+            R::FaceDown => card.face_down,
             R::IsRingBearer => self.is_a_ring_bearer(card.id),
             R::PutOntoBattlefieldBySource => false,
             R::NotSacrificedThisResolution => {
@@ -10806,7 +10837,7 @@ impl GameState {
             R::SpellTargetsOnlyOneOpponentOrTheirs => self.spell_targets_only_one_opponent_or_theirs(card.id, controller),
             R::Tapped | R::TappedAsCastTarget | R::Untapped | R::Unattached | R::AttachedToYou
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
-            | R::FaceDown | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
+            | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
             | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent
             | R::SpellTargetsControllerOrControlled
             | R::SpellTargetsCreature
@@ -10890,7 +10921,7 @@ impl GameState {
     /// "another creature you control": the searching `source` never names itself.
     fn same_name_as_a_creature_of(&self, card: &CardInstance, seat: usize, source: Option<CardId>) -> bool {
         self.battlefield.iter().any(|p| {
-            p.id != card.id && Some(p.id) != source && p.controller == seat && p.definition.name == card.definition.name && self.permanent_is_creature(p.id)
+            p.id != card.id && Some(p.id) != source && p.controller == seat && self.permanents_share_a_name(p, card) && self.permanent_is_creature(p.id)
         })
     }
 

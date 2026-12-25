@@ -770,9 +770,6 @@ pub fn elesh_norn_mother_of_machines() -> CardDefinition {
 ///     clears it on the controller's next turn.
 ///   * **-3**: bounce a target nonland opponent permanent to its owner's
 ///     hand, then draw a card.
-///
-/// The static "each opponent can cast spells only at sorcery speed" half
-/// still needs a per-spell timing veto and isn't wired.
 pub fn teferi_time_raveler() -> CardDefinition {
     use crate::card::{LoyaltyAbility, StaticAbility};
     use crate::effect::StaticEffect;

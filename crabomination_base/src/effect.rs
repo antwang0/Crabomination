@@ -758,9 +758,6 @@ pub enum Value {
     /// Opponents of the controller holding at least N cards (Wolfcaller's
     /// Howl).
     OpponentsWithHandSizeAtLeast(u32),
-    /// Living opponents with a card in their library — those who can draw
-    /// (CR 121.4; Cut a Deal's "each opponent who drew a card this way").
-    OpponentsWithCardsInLibrary,
     /// Living players whose `tally` is strictly greater than the source
     /// controller's (Oreskos Explorer: "the number of players who control
     /// more lands than you").
@@ -7245,9 +7242,6 @@ pub enum Effect {
     /// damage, destroy it". The lethal-damage SBA treats *any* marked damage as
     /// lethal for the rest of the turn (indestructible still survives).
     DamagedCreaturesDieThisTurn,
-    /// Poison Breath: `DamagedCreaturesDieThisTurn` limited to your opponents'
-    /// creatures.
-    DamagedOpponentCreaturesDieThisTurn,
     /// Seasons Past: return any graveyard cards with different mana values to
     /// hand (at most one per value); `max` caps the count (Long Rest). Returns
     /// are on `Selector::LastMoved`.
@@ -8093,10 +8087,10 @@ pub enum Effect {
     /// at the beginning of their next upkeep" (Phytotitan). Fired from a
     /// dies-trigger; registers a `DelayedKind::YourNextUpkeep` return.
     ReturnSelfAtNextUpkeepTapped,
-    /// CR 702.55 Haunt: exile the source haunting a creature (the policy: an
-    /// opponent's) with a
+    /// CR 702.55a — haunt's triggered ability (`shortcut::haunt`,
+    /// `haunt_spell`): exile the source haunting `what`, with a
     /// `DelayedKind::WhenHauntedCreatureDies` trigger running `body`.
-    HauntCreature { body: Box<Effect> },
+    HauntCreature { what: Selector, body: Box<Effect> },
     Tap     { what: Selector },
     /// CR 702.171 — "Target Mount you control becomes saddled" (Guidelight
     /// Matrix). Sets `CardInstance.saddled` on each `what` and fires
@@ -8427,6 +8421,10 @@ pub enum Effect {
     /// toughness": your life becomes its toughness and its base toughness
     /// becomes your former life total (a layer-7b set, CR 613.4b).
     ExchangeLifeWithSourceToughness,
+    /// CR 702.95a — a resolving soulbond trigger: pair the source with the
+    /// creature that entered, or, when it is the one that entered, with an
+    /// unpaired creature of its controller's choice.
+    SoulbondPair,
     /// Evra, Halcyon Witness — "Exchange your life total with this creature's
     /// power": your life becomes its power and its base power becomes your
     /// former life total (layer 7b, CR 613.4b).
@@ -9975,7 +9973,12 @@ pub enum Effect {
     /// CR 707.9b — copy the spell `what` once, "except it isn't legendary if
     /// the spell is legendary" (Double Major); the token it resolves into
     /// keeps the exception.
-    CopySpellNotLegendary { what: Selector },
+    CopySpellNotLegendary {
+        what: Selector,
+        /// "You may choose new targets for the copy" (Storm of Saruman).
+        #[serde(default)]
+        may_choose_targets: bool,
+    },
     /// CR 707.9b — copy the spell `what` once, "except the copy is [types] in
     /// addition to its other types" (Tawnos, the Toymaker's artifact copy);
     /// the token it resolves into keeps the exception.

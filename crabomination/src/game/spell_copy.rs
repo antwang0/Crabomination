@@ -33,6 +33,9 @@ pub(crate) struct CastChoices {
     warped: bool,
     cast_converted: bool,
     impending_counters: u32,
+    /// CR 601.2d — the announced split.
+    #[serde(default)]
+    cast_division: Vec<u32>,
 }
 
 impl CastChoices {
@@ -62,6 +65,7 @@ impl CastChoices {
             warped: c.warped,
             cast_converted: c.cast_converted,
             impending_counters: c.impending_counters,
+            cast_division: c.cast_division.clone(),
         }
     }
 
@@ -88,6 +92,7 @@ impl CastChoices {
         c.blitzed = self.blitzed;
         c.warped = self.warped;
         c.cast_converted = self.cast_converted;
+        c.cast_division = self.cast_division.clone();
         c.impending_counters = self.impending_counters;
     }
 }

@@ -267,8 +267,9 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == self.active_player_idx)
-            .filter_map(|c| {
-                c.definition.keywords.iter().find_map(|k| match k {
+            // CR 702.63c — one tick an instance.
+            .flat_map(|c| {
+                c.definition.keywords.iter().filter_map(|k| match k {
                     Keyword::Fading(_) => Some((c.id, true)),
                     Keyword::Vanishing(_) => Some((c.id, false)),
                     _ => None,

@@ -2,9 +2,11 @@
 # for Linux. Each is tried on a machine that didn't build it.
 #
 # To release a version: set it in `crabomination_client/Cargo.toml` and
-# `crabomination_server/Cargo.toml`, and push the tag `v<version>`. That leaves
-# a draft on the repository's Releases page. Publishing it there puts it up for
-# download, and tells everyone who has an older one.
+# `crabomination_server/Cargo.toml`, and publish a release with the new tag
+# `v<version>` on the repository's Releases page. It is held back as a
+# pre-release until its downloads are built and tried; then they are put on it,
+# and everyone who has an older version is told. Pushing the tag instead leaves
+# a draft with the downloads, to publish on that page.
 #
 # A push that changes how downloads are made builds them too, to see whether
 # that works; what it makes is under the run's Artifacts for two weeks.
@@ -57,8 +59,14 @@ jobs:
     name: The tag is the version
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
+      # First, so that a wrong tag isn't the latest release either.
+      - run: packaging/release.sh hold
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: |
           for crate in client server; do
             grep -qx "version = \"${GITHUB_REF_NAME#v}\"" "crabomination_$crate/Cargo.toml" ||
@@ -252,7 +260,7 @@ jobs:
           retention-days: 14
 
   release:
-    name: Draft the release
+    name: Release it
     needs: [try-linux, try-windows, try-mac]
     if: ${{ startsWith(github.ref, 'refs/tags/') && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
@@ -265,8 +273,6 @@ jobs:
           pattern: "{linux,windows,mac}"
           path: downloads
           merge-multiple: true
-      - run: >
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag
-          --title "Crabomination ${GITHUB_REF_NAME#v}" --notes-file packaging/release.md downloads/*
+      - run: packaging/release.sh fill downloads/*
         env:
           GH_TOKEN: ${{ github.token }}

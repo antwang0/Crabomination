@@ -507,14 +507,8 @@ pub fn roar_of_resistance() -> CardDefinition {
 pub fn silverwing_squadron() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Vigilance],
-        static_abilities: vec![StaticAbility {
-            description: "Its power and toughness are each equal to the number of creatures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: R::Creature.and(R::ControlledByYou),
-                per_power: 1,
-                per_toughness: 1,
-            },
-        }],
+        // CR 604.3 — a CDA: a later base P/T overwrites it.
+        dynamic_pt: Some(crate::card::DynamicPt::CreaturesControlled { base: 0 }),
         triggered_abilities: vec![on_attack(make(
             PlayerRef::You,
             Value::OpponentCount,

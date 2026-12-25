@@ -49216,11 +49216,11 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-25 — the greedy block plan queues a blocker's power,
-        // not its toughness (bisected; 18 of 4242's actions are the combat sim
-        // seeing animated creatures).
+        // Latest: 2026-12-25 — a transformed face has its front's mana value
+        // (CR 202.3b), so seat 2 disturbs Beloved Beggar before casting
+        // Encouraging Aviator (first divergence, action 2338).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 87, 4598),
+            (0xC0FFEE, Some(1), 58, 2891),
             (43, Some(0), 52, 2603),
             (4242, Some(0), 78, 4035),
         ];

@@ -1177,24 +1177,28 @@ pub fn tempt_with_discovery() -> CardDefinition {
 /// Cut a Deal — {2}{W} Sorcery. "Each opponent draws a card, then you draw a
 /// card for each opponent who drew a card this way." (EDHREC 990.)
 ///
-/// Nobody may decline, so "each opponent who drew" is each opponent with a
-/// library to draw from; it scales with the pod.
+/// Each opponent's own draw count is read across their draw: an empty library,
+/// a can't-draw static or a replaced draw draws you nothing.
 pub fn cut_a_deal() -> CardDefinition {
     CardDefinition {
         name: "Cut a Deal",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
-        // Counted before the draws: an opponent with an empty library
-        // doesn't draw (CR 121.4), so it isn't one "who drew".
-        effect: Effect::WithX {
-            x: Value::OpponentsWithCardsInLibrary,
-            body: Box::new(Effect::Seq(vec![
-                Effect::Draw {
-                    who: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::ONE,
-                },
-                Effect::Draw { who: Selector::You, amount: Value::XFromCost },
-            ])),
+        effect: Effect::ForEachOpponent {
+            body: Box::new(Effect::WithX {
+                x: Value::CardsDrawnThisTurn(PlayerRef::Triggerer),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Draw { who: Selector::Player(PlayerRef::Triggerer), amount: Value::ONE },
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(
+                            Value::CardsDrawnThisTurn(PlayerRef::Triggerer),
+                            Value::Sum(vec![Value::XFromCost, Value::ONE]),
+                        ),
+                        then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
+            }),
         },
         ..Default::default()
     }

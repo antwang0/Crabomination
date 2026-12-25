@@ -268,16 +268,21 @@ pub fn sharp_eyed_rookie() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::Creature,
                     },
-                    bigger,
+                    bigger.clone(),
                 ])),
-            effect: Effect::Seq(vec![
-                Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                },
-                investigate(1),
-            ]),
+            // CR 603.4 — compared again as it resolves.
+            effect: Effect::If {
+                cond: bigger,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::AddCounter {
+                        what: Selector::This,
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::ONE,
+                    },
+                    investigate(1),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..Default::default()
     }

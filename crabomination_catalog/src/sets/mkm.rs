@@ -991,10 +991,10 @@ pub fn officious_interrogation() -> CardDefinition {
         cost: cost(&[w(), u()]),
         card_types: vec![CardType::Instant],
         // "Choose any number of target players" — {W}{U} more for each target
-        // beyond the first (CR 601.2f); a Clue per creature each controls.
+        // beyond the first (CR 601.2f), none included; a Clue per creature each controls.
         effect: Effect::ApplyToTargets {
             max_targets: 20,
-            min_targets: 1,
+            min_targets: 0,
             filter: SelectionRequirement::Player,
             effect: Box::new(crate::effect::shortcut::investigate_by(PlayerRef::You, Value::CountMatching {
                 sel: std::sync::Arc::new(Selector::ControlledBy {

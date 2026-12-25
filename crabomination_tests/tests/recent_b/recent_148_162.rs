@@ -718,7 +718,7 @@ mod recent153 {
         let mut g = two_player_game();
         g.add_card_to_battlefield(0, catalog::baron_bertram_graywater());
         let tok = g.add_token_to_battlefield(0, &crabomination_base::tokens::treasure_token());
-        g.dispatch_triggers_for_events(&[GameEvent::TokenCreated { card_id: tok }]);
+        g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: tok }]);
         drain_stack(&mut g);
         assert!(g.battlefield.iter().any(|c| c.definition.name == "Vampire" && c.controller == 0),
             "a token entering minted a Vampire");

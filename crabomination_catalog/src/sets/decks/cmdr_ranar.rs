@@ -78,7 +78,10 @@ pub fn arcane_artisan() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileAtNextEndStep { what: Selector::TokensCreatedBySource },
+            // Read then, not now: a token made after it left goes too (ruling).
+            effect: Effect::AtNextEndStep {
+                body: Box::new(Effect::Exile { what: Selector::TokensCreatedBySource }),
+            },
         }],
         ..creature("Arcane Artisan", cost(&[generic(2), u()]), vec![CreatureType::Human, CreatureType::Wizard], 0, 3)
     }

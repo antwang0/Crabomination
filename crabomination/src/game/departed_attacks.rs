@@ -121,7 +121,7 @@ impl GameState {
     /// second trigger of its own (Oblivion Ring, Fiend Hunter): that one has gone by with nothing to
     /// return, so the exile is for good (Fiend Hunter, 2011-09-22).
     pub(crate) fn departed_source_returns_by_trigger(&self, ctx: &crate::game::effects::EffectContext) -> bool {
-        ctx.source.and_then(|s| self.departed_snapshot(s)).is_some_and(|c| {
+        ctx.source.and_then(|s| self.departed_snapshot(s).or_else(|| self.find_card_anywhere(s))).is_some_and(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))

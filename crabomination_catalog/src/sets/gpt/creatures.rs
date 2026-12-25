@@ -2,15 +2,14 @@ use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     SelectionRequirement, Subtypes, TriggeredAbility,
 };
-use crate::effect::shortcut::on_dies;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::mana::{Color, b, cost, generic, hybrid, w};
 
 // CR 702.55 — Haunt. A haunt creature is exiled (haunting a creature) when it
 // dies instead of going to the graveyard; a haunt instant/sorcery does the same
 // after it resolves. When the haunted creature dies, the haunt body fires.
-// `Effect::HauntCreature { body }` performs the exile + death-watch; `body` is
-// the "when the haunted creature dies" effect.
+// `shortcut::haunt(body)` / `haunt_spell(body)`: `body` is the "when the haunted
+// creature dies" effect.
 
 /// Mourning Thrull — {1}{W/B} 1/1 Thrull. Flying; "whenever this creature
 /// deals damage, you gain that much life."
@@ -67,9 +66,7 @@ pub fn absolver_thrull() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: destroy.clone(),
             },
-            on_dies(Effect::HauntCreature {
-                body: Box::new(destroy),
-            }),
+            crate::effect::shortcut::haunt(destroy),
         ],
         ..Default::default()
     }
@@ -117,13 +114,11 @@ pub fn cry_of_contrition() -> CardDefinition {
                 amount: Value::Const(1),
                 random: false,
             },
-            Effect::HauntCreature {
-                body: Box::new(Effect::Discard {
-                    who: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Player),
-                    amount: Value::Const(1),
-                    random: false,
-                }),
-            },
+            crate::effect::shortcut::haunt_spell(Effect::Discard {
+                who: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Player),
+                amount: Value::Const(1),
+                random: false,
+            }),
         ]),
         ..Default::default()
     }

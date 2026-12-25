@@ -98,12 +98,15 @@ pub fn biting_palm_ninja() -> CardDefinition {
                             keyword: Keyword::Menace,
                             amount: Value::Const(1),
                         },
-                        Effect::ExileChosenFromHand {
-                            from: Selector::Player(PlayerRef::TriggerEventPlayer),
-                            count: Value::Const(1),
-                            filter: R::Nonland,
-                            link_to_source: false,
-                            face_down: false,
+                        // CR 603.12 — a trigger of its own, answerable.
+                        Effect::Reflexive {
+                            body: Box::new(Effect::ExileChosenFromHand {
+                                from: Selector::Player(PlayerRef::TriggerEventPlayer),
+                                count: Value::Const(1),
+                                filter: R::Nonland,
+                                link_to_source: false,
+                                face_down: false,
+                            }),
                         },
                     ])),
                         else_: Box::new(Effect::Noop),
@@ -284,14 +287,18 @@ pub fn norika_yamazaki_the_poet() -> CardDefinition {
                     },
                 ]),
             ),
-            effect: Effect::GrantMayPlay {
-                what: target_filtered(R::Enchantment.and(R::InYourGraveyard)),
-                duration: MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: false,
-            },
+            effect: Effect::Seq(vec![
+                Effect::GrantMayPlay {
+                    what: target_filtered(R::Enchantment.and(R::InYourGraveyard)),
+                    duration: MayPlayDuration::EndOfThisTurn,
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: true,
+                    any_color: false,
+                },
+                // "Cast": not an enchantment land.
+                Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
+            ]),
         }],
         ..Default::default()
     }

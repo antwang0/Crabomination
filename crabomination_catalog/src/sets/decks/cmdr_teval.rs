@@ -329,7 +329,8 @@ pub fn river_kelpie() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::EnteredFromGraveyardThisTurn,
+                        // A spell cast from there enters from the stack.
+                        filter: R::EnteredFromGraveyardThisTurn.and(R::Not(Arc::new(R::EnteredByCast))),
                     }),
                 effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             },

@@ -105,13 +105,11 @@ pub fn tend_the_pests() -> CardDefinition {
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             count: 1,
         }],
-        effect: Effect::Repeat {
+        // One creation: "one or more tokens would be created" is asked once.
+        effect: Effect::CreateToken {
+            who: PlayerRef::You,
             count: Value::XFromCost,
-            body: Box::new(Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::Const(1),
-                definition: std::sync::Arc::new(pest),
-            }),
+            definition: std::sync::Arc::new(pest),
         },
         ..Default::default()
     }

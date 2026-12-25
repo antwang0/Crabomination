@@ -153,7 +153,7 @@ fn manifold_mouse_may_grant_trample() {
     use crabomination::card::Keyword;
     let mut g = two_player_game();
     let mm = g.add_card_to_battlefield(0, catalog::manifold_mouse());
-    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Mode(1)]));
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Amount(1)]));
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
     g.step = TurnStep::PreCombatMain;

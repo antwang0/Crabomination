@@ -104,7 +104,8 @@ pub fn baron_bertram_graywater() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::IsToken,
                 }),
-                ..EventSpec::new(EventKind::TokenCreated, EventScope::YourControl)
+                // "Enter", not "are created": a copy of a permanent spell counts (CR 707.10f).
+                ..EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
             },
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

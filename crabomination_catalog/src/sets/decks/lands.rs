@@ -2168,7 +2168,7 @@ pub fn hinterland_harbor() -> CardDefinition {
 // ── Worldwake / BFZ manlands (modern_decks-19) ───────────────────────────────
 
 /// Raging Ravine — RG manland: 3/3 that grows a +1/+1 counter whenever it
-/// attacks.
+/// attacks. Each activation grants its own instance of that ability.
 pub fn raging_ravine() -> CardDefinition {
     use crate::card::{CounterType, EventKind, EventScope, EventSpec, TriggeredAbility};
     let mut d = manland(
@@ -2180,14 +2180,23 @@ pub fn raging_ravine() -> CardDefinition {
         3,
         vec![],
     );
-    d.triggered_abilities.push(TriggeredAbility {
-        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-        effect: Effect::AddCounter {
+    let animate = &mut d.activated_abilities[2];
+    let become_ = std::mem::replace(&mut animate.effect, Effect::Noop);
+    animate.effect = Effect::Seq(vec![
+        become_,
+        Effect::GrantTriggeredAbility {
             what: Selector::This,
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::ONE,
+            trigger: Box::new(TriggeredAbility {
+                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
+                effect: Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                },
+            }),
+            duration: crate::effect::Duration::EndOfTurn,
         },
-    });
+    ]);
     d
 }
 

@@ -284,7 +284,8 @@ pub fn moku_meandering_drummer() -> CardDefinition {
 /// +X/+X until end of turn, X its power". Equip {3}.
 pub fn dragon_throne_of_tarkir() -> CardDefinition {
     let others = || Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) };
-    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    // Negative power makes X 0 (ruling).
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         ..equipment(

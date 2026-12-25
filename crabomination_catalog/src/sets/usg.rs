@@ -816,7 +816,7 @@ pub fn redeem() -> CardDefinition {
     )
 }
 
-/// Rewind — {2}{U}{U}. A counter that pays you back.
+/// Rewind — {2}{U}{U}. A counter that pays you back: up to four lands, anyone's.
 pub fn rewind() -> CardDefinition {
     instant(
         "Rewind",
@@ -824,7 +824,7 @@ pub fn rewind() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack) },
             Effect::Untap {
-                what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land },
+                what: Selector::EachPermanent(R::Land),
                 up_to: Some(Value::Const(4)),
             },
         ]),

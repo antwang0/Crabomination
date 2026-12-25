@@ -510,7 +510,11 @@ pub fn shirei_shizos_caretaker() -> CardDefinition {
                     body: Box::new(Effect::If {
                         cond: Predicate::SourceOnBattlefield,
                         then: Box::new(Effect::Move {
-                            what: Selector::TriggerSource,
+                            // "That card": not once it has left the graveyard.
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::TriggerSource),
+                                filter: R::InGraveyard,
+                            },
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::You,
                                 tapped: false,

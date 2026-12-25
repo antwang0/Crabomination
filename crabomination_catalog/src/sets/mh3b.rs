@@ -752,6 +752,8 @@ pub fn tricksters_elk() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             set_base_pt: Some((3, 3)),
             remove_abilities: true,
+            // Its other card types go too (its ruling).
+            set_card_types: Some(vec![CardType::Creature]),
             set_colors: Some(vec![Color::Green]),
             set_creature_types: Some(vec![CreatureType::Elk]),
             ..Default::default()
@@ -1658,16 +1660,11 @@ pub fn muster_the_departed() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::SelfSource)
-                    .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
-                effect: Effect::If {
-                    cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
-                        at_least: Value::ONE,
-                    },
-                    then: Box::new(Effect::Populate {
-                        who: PlayerRef::You,
-                    }),
-                    else_: Box::new(Effect::Noop),
-                },
+                    .with_filter(Predicate::All(vec![
+                        Predicate::IsTurnOf(PlayerRef::You),
+                        Predicate::CreaturesDiedThisTurnTotalAtLeast { at_least: Value::ONE },
+                    ])),
+                effect: Effect::Populate { who: PlayerRef::You },
             },
         ],
         ..Default::default()

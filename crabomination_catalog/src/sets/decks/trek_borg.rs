@@ -280,7 +280,11 @@ pub fn conquest_mission() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
                 Effect::If {
-                    cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Quest, n: 6 },
+                    // Reads the last known counters once it has left.
+                    cond: Predicate::ValueAtLeast(
+                        Value::CountersOn { what: Arc::new(Selector::This), kind: CounterType::Quest },
+                        Value::Const(6),
+                    ),
                     then: Box::new(borgs(Value::Const(2))),
                     else_: Box::new(borgs(Value::ONE)),
                 },

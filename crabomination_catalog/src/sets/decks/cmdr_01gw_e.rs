@@ -212,16 +212,21 @@ pub fn maulfist_doorbuster() -> CardDefinition {
 /// {E}: +2/-2 or -2/+2 until end of turn.
 pub fn multiform_wonder() -> CardDefinition {
     let grant = |k: Keyword| Effect::GrantKeyword { what: Selector::This, keyword: k, duration: Duration::EndOfTurn };
+    // Chosen as the ability resolves.
+    let picked = |options: Vec<(&'static str, Effect)>| Effect::PlayerChoosesOne {
+        who: PlayerRef::You,
+        options: options.into_iter().map(|(label, e)| crate::effect::VoteOption::new(label, e)).collect(),
+    };
     let shift = |p: i32| Effect::PumpPT { what: Selector::This, power: Value::Const(p), toughness: Value::Const(-p), duration: Duration::EndOfTurn };
     CardDefinition {
         triggered_abilities: vec![etb(energy(3))],
         activated_abilities: vec![
             ActivatedAbility {
                 energy_cost: 1,
-                effect: Effect::ChooseMode(vec![grant(Keyword::Flying), grant(Keyword::Vigilance), grant(Keyword::Lifelink)]),
+                effect: picked(vec![("Flying", grant(Keyword::Flying)), ("Vigilance", grant(Keyword::Vigilance)), ("Lifelink", grant(Keyword::Lifelink))]),
                 ..Default::default()
             },
-            ActivatedAbility { energy_cost: 1, effect: Effect::ChooseMode(vec![shift(2), shift(-2)]), ..Default::default() },
+            ActivatedAbility { energy_cost: 1, effect: picked(vec![("+2/-2", shift(2)), ("-2/+2", shift(-2))]), ..Default::default() },
         ],
         ..creature("Multiform Wonder", cost(&[generic(5)]), vec![CardType::Artifact, CardType::Creature], vec![CreatureType::Construct], 3, 3)
     }

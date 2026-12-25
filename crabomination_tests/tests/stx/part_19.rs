@@ -1673,6 +1673,7 @@ fn cr_603_4_intervening_if_re_checked_at_resolve_time() {
         trigger_source: None,
         gone: 0,
         target_bound: false,
+        division: vec![],
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -1720,6 +1721,7 @@ fn cr_603_4_intervening_if_runs_when_true_at_resolve_time() {
         trigger_source: None,
         gone: 0,
         target_bound: false,
+        division: vec![],
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -1785,6 +1787,7 @@ fn cr_705_3_coin_flip_advantage_lets_tails_be_recovered() {
         trigger_source: None,
         gone: 0,
         target_bound: false,
+        division: vec![],
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -1837,6 +1840,7 @@ fn cr_705_3_no_advantage_means_one_flip_one_result() {
         trigger_source: None,
         gone: 0,
         target_bound: false,
+        division: vec![],
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -2183,6 +2187,7 @@ fn cr_705_3_static_grants_coin_flip_advantage() {
         bf_slots: 0,
         gone: 0,
         target_bound: false,
+        division: vec![],
     });
     let life_before = g.players[0].life;
     drain_stack(&mut g);

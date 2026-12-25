@@ -237,6 +237,7 @@ pub fn double_major() -> CardDefinition {
                     .and(SelectionRequirement::HasCardType(CardType::Creature))
                     .and(SelectionRequirement::ControlledByYou),
             ),
+            may_choose_targets: false,
         },
         ..Default::default()
     }

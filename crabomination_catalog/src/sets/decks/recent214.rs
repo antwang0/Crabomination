@@ -496,19 +496,19 @@ pub fn immersturm_predator() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                },
-            },
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 // "Up to one": optional, so it never takes its controller's own card (CR 601.2c).
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
-                    what: target_filtered(R::InGraveyard),
-                    to: ZoneDest::Exile,
-                }) },
+                // One ability: a chosen card gone by resolution takes the counter with it.
+                effect: Effect::OptionalTargets {
+                    min: 0,
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Move { what: target_filtered(R::InGraveyard), to: ZoneDest::Exile },
+                        Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::ONE,
+                        },
+                    ])),
+                },
             },
         ],
         activated_abilities: vec![ActivatedAbility {

@@ -71,15 +71,14 @@ pub fn vicious_battlerager() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::TakeInitiative { who: PlayerRef::You }),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: Effect::ForEach {
-                    selector: Selector::BlockingCreatures,
-                    body: Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
-                            Selector::TriggerSource,
-                        ))),
-                        amount: Value::Const(5),
-                    }),
+                // One trigger per blocker, whatever becomes of it.
+                event: EventSpec::new(EventKind::Blocks, EventScope::AnyPlayer)
+                    .with_filter(Predicate::TriggerBlocksSource),
+                effect: Effect::LoseLife {
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
+                        Selector::TriggerSource,
+                    ))),
+                    amount: Value::Const(5),
                 },
             },
         ],

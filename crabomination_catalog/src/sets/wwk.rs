@@ -971,8 +971,8 @@ pub fn canopy_cover() -> CardDefinition {
                 Keyword::CantBeBlockedExceptBy(std::sync::Arc::new(
                     R::HasKeyword(Keyword::Flying).or(R::HasKeyword(Keyword::Reach)),
                 )),
-                Keyword::Hexproof,
             ],
+            untargetable_by_opponents: true,
             ..Default::default()
         }),
         ..Default::default()

@@ -1487,7 +1487,8 @@ pub fn grappling_hook() -> CardDefinition {
                     description: "Target creature blocks the equipped creature if able".into(),
                     body: Box::new(Effect::MustBlockTarget {
                         blocker: target_filtered(R::Creature),
-                        attacker: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        // The creature that attacked, even if the Hook has moved on (ruling).
+                        attacker: Selector::TriggerSource,
                     }),
                 },
             }],

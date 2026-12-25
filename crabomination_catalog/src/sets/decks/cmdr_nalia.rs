@@ -66,7 +66,7 @@ pub fn nalia_dearnise() -> CardDefinition {
             },
             StaticAbility {
                 description: "You may cast Cleric, Rogue, Warrior, and Wizard spells from the top of your library.",
-                effect: StaticEffect::PlayFromLibraryTop { filter: R::Creature.and(party_role()) },
+                effect: StaticEffect::PlayFromLibraryTop { filter: party_role() },
             },
         ],
         triggered_abilities: vec![TriggeredAbility {

@@ -988,15 +988,12 @@ pub fn the_moment() -> CardDefinition {
                 mana_cost: cost(&[generic(3)]),
                 sorcery_speed: true,
                 effect: Effect::Seq(vec![
-                    Effect::ForEach {
-                        selector: Selector::EachPermanent(R::Nonland.and(R::OtherThanSource)),
-                        body: Box::new(Effect::If {
-                            cond: Predicate::ValueAtMost(
-                                Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
-                                time_counters_on_self(),
-                            ),
-                            then: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-                            else_: Box::new(Effect::Noop),
+                    // One sweep, The Moment itself included: at two counters it
+                    // is destroyed, not sacrificed (ruling).
+                    Effect::WithX {
+                        x: time_counters_on_self(),
+                        body: Box::new(Effect::Destroy {
+                            what: Selector::EachPermanent(R::Nonland.and(R::ManaValueAtMostXFromCost)),
                         }),
                     },
                     Effect::SacrificeSource,
@@ -1130,15 +1127,24 @@ pub fn the_war_doctor() -> CardDefinition {
                 effect: time_counter_on_self(),
             },
             TriggeredAbility {
+                // "Other cards": a token isn't one.
                 event: EventSpec::new(EventKind::CardExiled, EventScope::AnyPlayer)
-                    .with_filter(Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)))
+                    .with_filter(Predicate::All(vec![
+                        Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)),
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
+                    ]))
                     .once_per_batch(),
                 effect: time_counter_on_self(),
             },
-            on_attack(Effect::Seq(vec![
-                Effect::ExileIfWouldDieThisTurn { what: target_filtered(R::any_target()) },
-                Effect::DealDamage { to: Selector::Target(0), amount: time_counters_on_self() },
-            ])),
+            // No counters, no damage, and so no creature "dealt damage this way".
+            on_attack(Effect::If {
+                cond: Predicate::ValueAtLeast(time_counters_on_self(), Value::ONE),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::ExileIfWouldDieThisTurn { what: target_filtered(R::any_target()) },
+                    Effect::DealDamage { to: Selector::Target(0), amount: time_counters_on_self() },
+                ])),
+                else_: Box::new(Effect::Noop),
+            }),
         ],
         ..legend(creature(
             "The War Doctor",

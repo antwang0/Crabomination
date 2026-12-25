@@ -1520,7 +1520,8 @@ pub fn dockworker_drone() -> CardDefinition {
         power: 1,
         toughness: 1,
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(1))),
-        triggered_abilities: vec![on_dies(Effect::MoveAllCounters {
+        triggered_abilities: vec![on_dies(Effect::CopyCountersOnto {
+            // Put, not moved (ruling): counter replacements apply.
             from: Selector::This,
             to: target_filtered(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
@@ -4362,10 +4363,10 @@ pub fn emissary_escort() -> CardDefinition {
         },
         power: 0,
         toughness: 4,
-        dynamic_pt: Some(DynamicPt::BasePlusGreatestOtherArtifactMv {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusGreatestOtherArtifactMv {
             base_p: 0,
             base_t: 4,
-        }),
+        }))),
         ..Default::default()
     }
 }
@@ -7412,6 +7413,7 @@ pub fn loading_zone() -> CardDefinition {
                     .or(SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft))
                     .or(SelectionRequirement::HasLandType(crate::card::LandType::Planet))
                     .and(SelectionRequirement::ControlledByYou),
+                by_you: false,
             },
         }],
         alternative_cost: Some(warp(cost(&[g()]))),

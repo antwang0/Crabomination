@@ -661,16 +661,8 @@ pub fn wayfaring_temple() -> CardDefinition {
             creature_types: vec![CreatureType::Elemental],
             ..Default::default()
         },
-        power: 0,
-        toughness: 0,
-        static_abilities: vec![StaticAbility {
-            description: "Wayfaring Temple's power and toughness are each equal to the number of creatures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: R::Creature.and(R::ControlledByYou),
-                per_power: 1,
-                per_toughness: 1,
-            },
-        }],
+        // CR 604.3 — a characteristic, which an effect setting its base P/T replaces.
+        dynamic_pt: Some(crate::card::DynamicPt::CreaturesControlled { base: 0 }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Populate {

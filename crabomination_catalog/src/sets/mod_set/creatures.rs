@@ -4036,6 +4036,10 @@ pub fn tidehollow_sculler() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::ExileChosenUntilSourceLeaves {
@@ -6733,7 +6737,7 @@ pub fn primeval_titan() -> CardDefinition {
 
 /// Archon of Cruelty — {6}{B}{B} Creature — Archon 6/6, Flying. "Whenever Archon
 /// of Cruelty enters or attacks, target opponent sacrifices a creature or
-/// planeswalker, loses 3 life, and discards a card. You draw a card and gain 3
+/// planeswalker, discards a card, and loses 3 life. You draw a card and gain 3
 /// life." (MH2.)
 pub fn archon_of_cruelty() -> CardDefinition {
     let body = || {
@@ -6743,15 +6747,15 @@ pub fn archon_of_cruelty() -> CardDefinition {
                 count: Value::Const(1),
                 filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
             },
-            Effect::LoseLife {
-                who: target_filtered(SelectionRequirement::OpponentPlayer),
-                amount: Value::Const(3),
-            },
             // "Discards a card" — the opponent's pick, not a Thoughtseize.
             Effect::Discard {
                 who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(1),
                 random: false,
+            },
+            Effect::LoseLife {
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
+                amount: Value::Const(3),
             },
             Effect::Draw {
                 who: Selector::You,
@@ -9680,7 +9684,8 @@ pub fn esper_sentinel() -> CardDefinition {
 }
 
 /// Birgi, God of Storytelling // Harnfel, Horn of Bounty — {2}{R} Legendary
-/// Creature — God 3/3. "Whenever you cast a spell, add {R}." The DFC back face
+/// Creature — God 3/3. "Whenever you cast a spell, add {R}" (kept all turn);
+/// your creatures boast twice a turn. The DFC back face
 /// Harnfel ({4}{R} Legendary Artifact — "Discard a card: Exile the top two
 /// cards of your library. You may play those cards this turn.") is wired via
 /// `back_face` and cast from hand through
@@ -10216,10 +10221,10 @@ pub fn wight_of_precinct_six() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        dynamic_pt: Some(DynamicPt::BasePlusOpponentGraveyards {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusOpponentGraveyards {
             base: 1,
             creatures_only: true,
-        }),
+        }))),
         ..Default::default()
     }
 }

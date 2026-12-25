@@ -639,9 +639,7 @@ pub fn connecting_the_dots() -> CardDefinition {
             discard_hand_cost: true,
             effect: Effect::Move {
                 what: Selector::CardExiledWithSource,
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(
-                    Selector::CardExiledWithSource,
-                ))),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
             ..Default::default()
         }],

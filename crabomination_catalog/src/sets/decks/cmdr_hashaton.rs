@@ -81,7 +81,7 @@ fn black_zombie_copy(source: Selector, tapped: bool) -> Effect {
         },
         // Per the rulings, a Zombie *instead of* its other creature types
         // (unlike eternalize) — CR 707.9b.
-        Effect::SetCopiableCreatureTypes { what: Selector::LastCreatedToken, creature_types: vec![CreatureType::Zombie] },
+        Effect::SetCopiableCreatureTypes { what: Selector::LastCreatedTokens, creature_types: vec![CreatureType::Zombie] },
     ])
 }
 
@@ -229,7 +229,7 @@ pub fn god_pharaohs_gift() -> CardDefinition {
                             Effect::Move { what: chosen_one(), to: ZoneDest::Exile },
                             black_zombie_copy(Selector::LastMoved, false),
                             Effect::GrantKeyword {
-                                what: Selector::LastCreatedToken,
+                                what: Selector::LastCreatedTokens,
                                 keyword: Keyword::Haste,
                                 duration: Duration::EndOfTurn,
                             },

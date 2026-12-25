@@ -1044,7 +1044,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
 /// not a drifting copy.
 pub fn effect_could_add_mana(e: &Effect) -> bool {
     match e {
-        Effect::AddMana { .. } => true,
+        Effect::AddMana { .. } | Effect::DoubleUnspentMana => true,
         Effect::Seq(steps) => steps.iter().any(effect_could_add_mana),
         Effect::If { then, else_, .. } => {
             effect_could_add_mana(then) || effect_could_add_mana(else_)
@@ -2193,13 +2193,23 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 }
                 // Jubilant Skybonder: opponents' spells targeting a qualifying
                 // permanent the source controls cost {amount} more.
-                // Each targeted permanent carries the ability, so a spell
-                // targeting two of them pays twice; one targeted twice, once.
-                StaticEffect::TaxOpponentSpellsTargeting { target_filter, amount }
+                // One targeted twice pays once.
+                StaticEffect::TaxOpponentSpellsTargeting { target_filter, amount, per_target }
                     if !state.same_team(src.controller, caster) =>
                 {
                     let mut seen: smallvec::SmallVec<[crate::card::CardId; 2]> = smallvec::SmallVec::new();
                     for t in target.into_iter().chain(additional) {
+                        if !per_target && !seen.is_empty() {
+                            break;
+                        }
+                        if let crate::game::Target::Player(p) = t
+                            && *p == src.controller
+                            && !per_target
+                            && state.evaluate_requirement_static(target_filter, t, src.controller, Some(src.id))
+                        {
+                            tax += amount;
+                            break;
+                        }
                         if let crate::game::Target::Permanent(pid) = t
                             && !seen.contains(pid)
                             && let Some(tc) = state.battlefield_find(*pid)
@@ -9390,7 +9400,7 @@ impl GameState {
         use crate::card::{CounterType, Keyword};
         let p = self.priority.player_with_priority;
         // Locate the card in the priority player's hand and its Suspend params.
-        let (n, cost, is_instant) = {
+        let (n, cost) = {
             let card = self.players[p]
                 .hand
                 .iter()
@@ -9403,12 +9413,14 @@ impl GameState {
             let Some((n, cost)) = suspend else {
                 return Err(GameError::CardNotInHand(card_id));
             };
-            (n, cost, card.definition.is_instant_speed())
+            // CR 702.62a / 702.62c — only when you could begin to cast it: its
+            // timing (a Vedalken Orrery's too) and every lock on casting it.
+            if self.sorcery_timing_bars(p, card, u32::MAX) {
+                return Err(GameError::SorcerySpeedOnly);
+            }
+            self.zone_cast_lock(p, card_id)?;
+            (n, cost)
         };
-        // CR 702.62a — you may suspend only when you could cast the card.
-        if !is_instant && !self.can_cast_sorcery_speed(p) {
-            return Err(GameError::SorcerySpeedOnly);
-        }
         // Suspend X (N = 0, an {X} in the cost): X names both the cost's X and
         // the time counters, and can't be 0; a fixed suspend takes no X.
         let (n, cost) = match (n == 0 && cost.has_x(), x) {
@@ -10854,7 +10866,7 @@ impl GameState {
     /// by the CR 608.2b resolution re-checks, so a Veil cast in response
     /// fizzles the spell.
     pub(crate) fn spell_color_hexproof_blocks(&self, card: &CardInstance, p: usize, target: &Target) -> bool {
-        let spell_colors = card.printed_color_set();
+        let spell_colors = self.off_battlefield_colors(card);
         // Autumn's Veil — any spell of a shielded colour, the controller's own too.
         if let Target::Permanent(cid) = *target
             && let Some(tc) = self.battlefield_find(cid)
@@ -10871,14 +10883,6 @@ impl GameState {
                 .battlefield_find(cid)
                 .filter(|tc| !self.same_team(tc.controller, p))
                 .is_some_and(|tc| {
-                    let controller = tc.controller;
-                    if self.players[controller]
-                        .hexproof_from_colors_this_turn
-                        .iter()
-                        .any(|c| spell_colors.contains(c))
-                    {
-                        return true;
-                    }
                     let cp = self.computed_permanent(cid);
                     let kws: &[Keyword] = match &cp {
                         Some(cp) => cp.keywords(),
@@ -10918,7 +10922,7 @@ impl GameState {
     /// fizzle) both read it, so the two can't drift.
     pub(crate) fn spell_protection_blocks(&self, card: &CardInstance, p: usize, cid: CardId) -> bool {
         let Some(target_card) = self.battlefield_find(cid) else { return false };
-        let spell_colors = card.printed_color_set();
+        let spell_colors = self.off_battlefield_colors(card);
         // Read computed keywords so granted protection (Mother of Runes,
         // Gods Willing) is honored, not just printed protection.
         let cp = self.computed_permanent(cid);
@@ -11173,7 +11177,8 @@ impl GameState {
                     .hand
                     .iter()
                     .find(|c| c.id == card_id)
-                    .map(|c| c.definition.name)
+                    // CR 709.4b — on the stack a split card is the half cast.
+                    .map(|c| if c.definition.split.is_some() { c.definition.half_name(0) } else { c.definition.name })
             })
             .flatten();
         debug_assert!(
@@ -14092,23 +14097,23 @@ impl GameState {
         if next_storm {
             self.players[p].next_is_spell_storm_this_turn = false;
         }
-        let granted_storm = is_spell
-            && (next_storm
-                || self.battlefield.iter().any(|c| {
-                    c.controller == p
-                        && self.live_statics(c).iter().any(|sa| {
-                            matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells)
-                        })
-                }));
-        let storm_copies = (card
-            .definition
-            .keywords
-            .has_kw(&Keyword::Storm)
-            || granted_storm)
+        // CR 702.40b — each instance triggers, printed or granted.
+        let mut storms = card.definition.keywords.iter().filter(|k| **k == Keyword::Storm).count();
+        if is_spell {
+            storms += usize::from(next_storm)
+                + self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller == p)
+                    .flat_map(|c| self.live_statics(c).iter())
+                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                    .count();
+        }
+        let storm_copies = (storms > 0)
             .then(|| {
                 (
                     card.definition.arc(),
-                    self.spells_cast_this_turn.saturating_sub(1),
+                    self.spells_cast_this_turn.saturating_sub(1) * storms as u32,
                 )
             })
             // CR 702.69 — Gravestorm: copy for each permanent put into a
@@ -14769,10 +14774,7 @@ impl GameState {
         // Flip to the back face — the transformed spell goes on the stack
         // (CR 702.146a) and resolves as the back-face permanent; presence was
         // checked before payment above.
-        let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-        card.front_face = Some(card.definition.arc());
-        card.set_definition(std::sync::Arc::new(back));
-        card.transformed = true;
+        card.turn_back_face_up();
         // The back face is usually a creature (no target); when it's an Aura it
         // needs an enchant target chosen as the spell goes on the stack (CR
         // 601.2c). Resolution re-checks the target's legality (608.2b).
@@ -18103,9 +18105,18 @@ impl GameState {
         })
     }
 
-    /// Vines of Vastwood — `cid` can't be targeted by `caster` this turn when
-    /// `caster` is an opponent of a seat that resolved the grant.
+    /// `cid` can't be targeted by `caster`, an opponent of a seat that said so: Vines of
+    /// Vastwood this turn, or the controller of an Aura on it (Shielding Plax).
     fn untargeted_by_opponents_of(&self, cid: CardId, caster: usize) -> bool {
+        if self.attachment_in_scope()
+            && self.battlefield.iter().any(|a| {
+                a.attached_to == Some(cid)
+                    && !self.same_team(a.controller, caster)
+                    && self.live_bonus(a).is_some_and(|b| b.untargetable_by_opponents)
+            })
+        {
+            return true;
+        }
         !self.untargetable_by_opponents_of.is_empty()
             && self
                 .untargetable_by_opponents_of
@@ -18155,8 +18166,7 @@ impl GameState {
         // above: a board with none of them (nearly every one) skips the
         // layer read.
         let asked = |k: &Keyword| matches!(k, Keyword::Shroud | Keyword::Hexproof) || ability_protection_keyword(k);
-        if self.players[card.controller].hexproof_from_colors_this_turn.is_empty()
-            && !self.layers_memoized()
+        if !self.layers_memoized()
             && !self.card_keyword_possible_on(card, asked)
         {
             return false;
@@ -18181,8 +18191,7 @@ impl GameState {
     pub(crate) fn ability_protection_on(&self, c: &CardInstance, source: CardId) -> bool {
         let pl = &self.players[c.controller];
         // Autumn's Veil is a spell-source shield with no keyword.
-        if pl.hexproof_from_colors_this_turn.is_empty()
-            && pl.creatures_untargetable_by_spell_colors_this_turn.is_empty()
+        if pl.creatures_untargetable_by_spell_colors_this_turn.is_empty()
             && !self.layers_memoized()
             && !self.card_keyword_possible_on(c, ability_protection_keyword)
         {
@@ -18268,9 +18277,6 @@ impl GameState {
                     | Keyword::HexproofFromItsColors
             )
         });
-        let turn_hexproof_color = !self.players[tgt_controller]
-            .hexproof_from_colors_this_turn
-            .is_empty();
         if !tgt.keywords().iter().any(|kw| {
             matches!(
                 kw,
@@ -18292,7 +18298,7 @@ impl GameState {
                     | Keyword::ShroudExceptColors(_)
                     | Keyword::HexproofFromCardTypes(_)
             )
-        }) && !(src_is_opponent && (printed_hexproof_color || turn_hexproof_color))
+        }) && !(src_is_opponent && printed_hexproof_color)
         {
             return false;
         }
@@ -18313,15 +18319,6 @@ impl GameState {
         // Hexproof from [color] (printed or Veil's turn grant) blocks an
         // opponent's same-color ability.
         if src_is_opponent {
-            let blocks_color = |color: &ManaColor| src.colors.contains(color);
-            if turn_hexproof_color
-                && self.players[tgt_controller]
-                    .hexproof_from_colors_this_turn
-                    .iter()
-                    .any(blocks_color)
-            {
-                return true;
-            }
             if tgt.keywords().iter().any(|kw| match kw {
                 Keyword::HexproofFromColor(c) => src.colors.contains(c),
                 // CR 702.11f — an exactly-one-color source.
@@ -19367,11 +19364,11 @@ impl GameState {
         x: u32,
     ) -> bool {
         let flash_granted = self.flash_granted_for_at(p, card, cost_statics, x);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        must_be_sorcery_speed
-            && !self.can_cast_sorcery_speed(p)
-            && !self.players[p].sorceries_as_flash
+        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted);
+        // Time Raveler's static holds against any "as though it had flash".
+        !self.can_cast_sorcery_speed(p)
+            && (self.player_locked_to_sorcery_timing(p)
+                || must_be_sorcery_speed && !self.players[p].sorceries_as_flash)
     }
 
     /// [`flash_granted_for`](Self::flash_granted_for) with [`cast_cost_scan`]'s
@@ -26112,6 +26109,12 @@ impl GameState {
             if have < x_value.unwrap_or(0) {
                 return Err(GameError::SelectionRequirementViolated);
             }
+        }
+
+        // CR 118.3 — a cost that puts a counter where none can go isn't
+        // payable (Devoted Druid under Solemnity).
+        if ability.add_counter_cost.is_some() && self.counters_locked_on(card_id) {
+            return Err(GameError::SelectionRequirementViolated);
         }
 
         // CR 701.68 — a blight cost needs a creature to put the counters on;

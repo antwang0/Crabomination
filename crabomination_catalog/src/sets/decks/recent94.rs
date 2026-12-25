@@ -330,10 +330,10 @@ pub fn akiri_line_slinger() -> CardDefinition {
         power: 0,
         toughness: 3,
         keywords: vec![Keyword::FirstStrike, Keyword::Vigilance, Keyword::Partner],
-        dynamic_pt: Some(DynamicPt::ArtifactsControlledPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::ArtifactsControlledPower {
             base_p: 0,
             base_t: 3,
-        }),
+        }))),
         ..Default::default()
     }
 }

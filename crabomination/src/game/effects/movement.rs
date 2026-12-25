@@ -3205,6 +3205,28 @@ impl GameState {
         (Some(owner), from_hand)
     }
 
+    /// CR 614.12a — "enters with a counter for each … card in your graveyard" is
+    /// counted before the card leaves: one returned from there counts itself
+    /// (Diregraf Colossus; Ulamog, the Defiler from exile).
+    fn count_entering_counters_in_place(&mut self, cid: CardId, dest: &ZoneDest, ctx: &EffectContext) {
+        let ZoneDest::Battlefield { controller, .. } = dest else { return };
+        let card = self.exile.iter().chain(self.players.iter().flat_map(|p| p.graveyard.iter())).find(|c| c.id == cid);
+        let Some(card) = card else { return };
+        let Some((_, value)) = card.definition.enters_with_counters.clone() else { return };
+        // Only a count of cards where it is: the battlefield is read as it enters.
+        let counts_there = |v: &crate::effect::Value| {
+            let text = format!("{v:?}");
+            text.contains("Graveyard") || text.contains("Exile")
+        };
+        if matches!(value, crate::effect::Value::Const(_)) || !counts_there(&value) {
+            return;
+        }
+        let owner = card.owner;
+        let seat = self.resolve_player(controller, ctx).unwrap_or(owner);
+        let n = self.evaluate_value(&value, &EffectContext::for_ability(cid, seat, None));
+        self.scratch.entering_counters_counted = Some((cid, n));
+    }
+
     pub fn move_card_to(
         &mut self,
         cid: CardId,
@@ -3223,6 +3245,14 @@ impl GameState {
         // The Master, Multiplied — your own trigger can't exile your creature
         // token.
         if matches!(dest, ZoneDest::Exile) && self.trigger_shields_token(cid) {
+            return;
+        }
+        // CR 111.8 — a token that has left the battlefield can't move again
+        // (Eldrazi Displacer), though it is still in its new zone until the
+        // next state-based actions.
+        if self.exile.iter().chain(self.players.iter().flat_map(|p| p.graveyard.iter().chain(p.hand.iter())))
+            .any(|c| c.id == cid && c.is_token)
+        {
             return;
         }
         // CR 400.7 — the trigger's subject left the graveyard it triggered
@@ -3289,7 +3319,10 @@ impl GameState {
                     .map(|c| (c, Zone::Graveyard))
                     .chain(pl.library.iter().map(|c| (c, Zone::Library)))
                     .any(|(c, zone)| {
-                        c.id == cid && self.battlefield_entry_from_zone_blocked(&c.definition, zone)
+                        // CR 701.40f — a card about to be manifested is still
+                        // the card it was in this zone.
+                        c.id == cid
+                            && self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone)
                     })
             });
             if blocked {
@@ -3301,6 +3334,9 @@ impl GameState {
         // `PlayerRef::OwnerOf(Target(0))` can't see the card after we remove
         // it. The resolved dest uses concrete `PlayerRef::You`-anchored refs.
         let resolved_dest = self.resolve_zonedest_player(dest, ctx);
+        if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
+            self.count_entering_counters_in_place(cid, &resolved_dest, ctx);
+        }
         // CR 800.4b — an object that would be put onto the battlefield under
         // the control of a player who has left the game remains in its zone
         // (a delayed "return it under the chosen opponent's control" whose
@@ -3777,6 +3813,14 @@ impl GameState {
                 // A one-shot top reveal (Aven Windreader) only covers the card
                 // that was on top; any insertion can displace it.
                 retain_cold!(self.library_tops_revealed, |s| *s != p);
+                // CR 111.7 — a token is gone before anyone looks at the
+                // library it went to; the shuffle still happens (Chaos Warp).
+                if card.is_token {
+                    if matches!(pos, LibraryPosition::Shuffled) {
+                        self.shuffle_library(p, events);
+                    }
+                    return;
+                }
                 match pos {
                     // Unflattened only when no effect context reached it: no
                     // X, so the top.
@@ -3982,6 +4026,7 @@ impl GameState {
                         card.counters.remove(&CounterType::Loyalty);
                     }
                 }
+                self.turn_daybound_arrival(&mut card);
                 // CR 310.4b — a battle enters with defense counters equal to
                 // its printed defense, and (CR 310.9a / 310.12a) its
                 // controller chooses one of their opponents to protect it.
@@ -4037,8 +4082,9 @@ impl GameState {
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
                 // CR 614.12 / 113.10b — none from a stripped entrant's own ability.
-                if let Some(spec) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
-                    counter_specs.push(spec);
+                let counted = take_opt_scratch!(self.entering_counters_counted).filter(|(id, _)| *id == cid);
+                if let Some((kind, value)) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
+                    counter_specs.push((kind, counted.map_or(value, |(_, n)| crate::effect::Value::Const(n))));
                 }
                 // Metallic Mimic-style chosen-type ETB counters (any matching
                 // creature entry — tokens, reanimation, search-to-battlefield).

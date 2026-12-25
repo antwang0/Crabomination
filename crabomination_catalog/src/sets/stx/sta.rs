@@ -195,21 +195,21 @@ pub fn mizzixs_mastery() -> CardDefinition {
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(5), r(), r(), r()]),
-            // `ForEach` binds each graveyard card to `TriggerSource`; reference
-            // it directly (not `LastMoved`, which accumulates across the loop).
-            effect_override: Some(Effect::ForEach {
-                selector: Selector::EachMatching {
-                    zone: ZoneRef::Graveyard(PlayerRef::You),
-                    filter: is_filter.clone(),
-                },
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Exile,
+            // All are exiled before the first copy is cast: no copy can aim at
+            // a card still waiting its turn in the graveyard.
+            effect_override: Some(Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::EachMatching {
+                        zone: ZoneRef::Graveyard(PlayerRef::You),
+                        filter: is_filter.clone(),
                     },
-                    free_cast(Selector::TriggerSource),
-                ])),
-            }),
+                    to: ZoneDest::Exile,
+                },
+                Effect::ForEach {
+                    selector: Selector::LastMoved,
+                    body: Box::new(free_cast(Selector::TriggerSource)),
+                },
+            ])),
             ..Default::default()
         }),
         ..Default::default()

@@ -8791,10 +8791,10 @@ pub fn knight_of_the_reliquary() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
         name: "Knight of the Reliquary",
-        dynamic_pt: Some(DynamicPt::BasePlusLandsInAllGraveyards {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusLandsInAllGraveyards {
             base_p: 2,
             base_t: 2,
-        }),
+        }))),
         cost: cost(&[generic(1), g(), w()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -20989,10 +20989,7 @@ pub fn wight_of_the_reliquary() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
         name: "Wight of the Reliquary",
-        // ⚠ Printed count is creature cards, not lands: `base` 1 gives the
-        // 1/1 base plus the graveyard count, which is the printed 2/2 with
-        // one creature card down.
-        dynamic_pt: Some(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 1 }),
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 2 }))),
         cost: cost(&[b(), g()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
@@ -32980,31 +32977,21 @@ pub fn stonework_packbeast() -> CardDefinition {
         name: "Stonework Packbeast",
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact, CardType::Creature],
+        // CR 604.3 — "is also a Cleric, Rogue, Warrior, and Wizard" is a
+        // characteristic-defining ability: it holds in every zone, so the types
+        // are printed ones. Four types, not changeling's every one.
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Beast],
+            creature_types: vec![
+                CreatureType::Beast,
+                CreatureType::Cleric,
+                CreatureType::Rogue,
+                CreatureType::Warrior,
+                CreatureType::Wizard,
+            ],
             ..Default::default()
         },
         power: 2,
         toughness: 1,
-        // NOT changeling: the printed line is "is also a Cleric, Rogue,
-        // Warrior, and Wizard" — four types, where changeling is every one of
-        // them. A `Changeling` Packbeast was a Sliver, a Dragon and an Eldrazi
-        // for every lord on the board.
-        static_abilities: [
-            CreatureType::Cleric,
-            CreatureType::Rogue,
-            CreatureType::Warrior,
-            CreatureType::Wizard,
-        ]
-        .into_iter()
-        .map(|creature_type| StaticAbility {
-            description: "Stonework Packbeast is also a Cleric, Rogue, Warrior, and Wizard.",
-            effect: StaticEffect::AddCreatureTypeToMatching {
-                applies_to: Selector::This,
-                creature_type,
-            },
-        })
-        .collect(),
         // Printed "{2}: Add one mana of any color" — a mana cost, no tap
         // (it shipped as `{T}` until the helper-inlining audit column read it).
         activated_abilities: vec![ActivatedAbility {
@@ -34539,7 +34526,14 @@ pub fn manifold_mouse() -> CardDefinition {
                     keyword,
                     duration: Duration::EndOfTurn,
                 };
-                Effect::ChooseMode(vec![grant(Keyword::DoubleStrike), grant(Keyword::Trample)])
+                // Chosen as it resolves.
+                Effect::PlayerChoosesOne {
+                    who: PlayerRef::You,
+                    options: vec![
+                        crate::effect::VoteOption::new("Double strike", grant(Keyword::DoubleStrike)),
+                        crate::effect::VoteOption::new("Trample", grant(Keyword::Trample)),
+                    ],
+                }
             },
         }],
         ..Default::default()
@@ -38004,10 +37998,10 @@ pub fn ezuri_renegade_leader() -> CardDefinition {
 
 /// Kiki-Jiki, Mirror Breaker — {2}{R}{R}{R} 2/2 Legendary Goblin Shaman with
 /// Haste. {T}: create a token that's a copy of target nonlegendary creature you
-/// control, except it has haste. (Modeled, like Saheeli's copy, as exile at the
-/// next end step.)
+/// control, except it has haste (copiable, CR 707.2). Sacrifice it at the next
+/// end step.
 pub fn kiki_jiki_mirror_breaker() -> CardDefinition {
-    use crate::effect::{DelayedTriggerKind, Duration};
+    use crate::effect::DelayedTriggerKind;
     CardDefinition {
         name: "Kiki-Jiki, Mirror Breaker",
         cost: cost(&[generic(2), r(), r(), r()]),
@@ -38024,7 +38018,7 @@ pub fn kiki_jiki_mirror_breaker() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
-                    extra_keywords: vec![],
+                    extra_keywords: vec![Keyword::Haste],
                     who: PlayerRef::You,
                     count: Value::Const(1),
                     source: target_filtered(
@@ -38042,11 +38036,6 @@ pub fn kiki_jiki_mirror_breaker() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                },
-                Effect::GrantKeyword {
-                    what: Selector::LastCreatedToken,
-                    keyword: Keyword::Haste,
-                    duration: Duration::Permanent,
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
@@ -45837,7 +45826,8 @@ pub fn lurrus_of_the_dream_den() -> CardDefinition {
 
 /// Gyruda, Doom of Depths — {4}{U/B}{U/B} 6/6 Demon Kraken. ETB: each player
 /// mills four, then you put a creature card with an even mana value from
-/// among the milled cards onto the battlefield under your control.
+/// among the milled cards (one a replacement exiled included) onto the
+/// battlefield under your control.
 /// Companion: deck contains only even-mana-value cards.
 pub fn gyruda_doom_of_depths() -> CardDefinition {
     CardDefinition {
@@ -45865,7 +45855,7 @@ pub fn gyruda_doom_of_depths() -> CardDefinition {
                     inner: std::sync::Arc::new(Selector::LastMoved),
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ManaValueParity { odd: false })
-                        .and(SelectionRequirement::InGraveyard),
+                        .and(SelectionRequirement::InGraveyard.or(SelectionRequirement::InExile)),
                 },
                 chooser: PlayerRef::You,
                 chosen: Box::new(Effect::Move {
@@ -47024,7 +47014,7 @@ pub fn grafdiggers_cage() -> CardDefinition {
 
 /// Duplicant — {6} 2/4 Artifact Creature Shapeshifter. Imprint — ETB: you may
 /// exile target nontoken creature; while a creature card is exiled with this,
-/// Duplicant has its power and toughness (CDA via `ExiledWithSourcePt`).
+/// Duplicant has its power, toughness and creature types (`ExiledWithSourcePt`).
 pub fn duplicant() -> CardDefinition {
     CardDefinition {
         name: "Duplicant",
@@ -47865,7 +47855,7 @@ pub fn reflection_of_kiki_jiki() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             effect: Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
-                    extra_keywords: vec![],
+                    extra_keywords: vec![Keyword::Haste],
                     who: PlayerRef::You,
                     count: Value::Const(1),
                     source: target_filtered(
@@ -47884,11 +47874,6 @@ pub fn reflection_of_kiki_jiki() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                },
-                Effect::GrantKeyword {
-                    what: Selector::LastCreatedToken,
-                    keyword: Keyword::Haste,
-                    duration: Duration::Permanent,
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
@@ -48131,15 +48116,24 @@ pub fn valakut_the_molten_pinnacle() -> CardDefinition {
                         n: Value::Const(6),
                     },
                 ])),
-            // CR 603.4 — rechecked on resolution (2009-10-01 ruling).
+            // CR 603.4 — rechecked on resolution (2009-10-01 ruling): five
+            // Mountains other than the entrant, which may itself be gone.
             effect: Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
-                        SelectionRequirement::HasLandType(LandType::Mountain)
-                            .and(SelectionRequirement::ControlledByYou),
+                cond: Predicate::ValueAtLeast(
+                    Value::Diff(
+                        std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                            SelectionRequirement::HasLandType(LandType::Mountain)
+                                .and(SelectionRequirement::ControlledByYou),
+                        )))),
+                        std::sync::Arc::new(Value::CountMatching {
+                            sel: std::sync::Arc::new(Selector::TriggerSource),
+                            filter: SelectionRequirement::OnBattlefield
+                                .and(SelectionRequirement::HasLandType(LandType::Mountain))
+                                .and(SelectionRequirement::ControlledByYou),
+                        }),
                     ),
-                    n: Value::Const(6),
-                },
+                    Value::Const(5),
+                ),
                 then: Box::new(Effect::MayDo {
                     description: "Deal 3 damage to any target?".into(),
                     body: Box::new(Effect::DealDamage {
@@ -55006,11 +55000,15 @@ pub fn vedalken_plotter() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::ExchangeControlChoosing {
-            filter: SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
-            with: target_filtered(
+        triggered_abilities: vec![etb(Effect::ExchangeControl {
+            a: target_filtered(
                 SelectionRequirement::Land.and(SelectionRequirement::ControlledByOpponent),
             ),
+            // Targeted too: gone by resolution, there is no exchange (its ruling).
+            b: Selector::TargetFiltered {
+                slot: 1,
+                filter: SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
+            },
         })],
         ..Default::default()
     }
@@ -55046,7 +55044,7 @@ pub fn oblivion_sower() -> CardDefinition {
                     what: Selector::CardsInZone {
                         who: PlayerRef::Target(0),
                         zone: crate::card::Zone::Exile,
-                        filter: SelectionRequirement::Land,
+                        filter: SelectionRequirement::Land.and(SelectionRequirement::FaceDown.negate()),
                     },
                     chooser: PlayerRef::You,
                     count: Value::Const(99),
@@ -56410,7 +56408,14 @@ pub fn daybreak_coronet() -> CardDefinition {
 
 /// Kor Spiritdancer — {1}{W} 0/2. +2/+2 per Aura attached; draw on Aura cast.
 pub fn kor_spiritdancer() -> CardDefinition {
-    use crate::card::{DynamicPt, EnchantmentSubtype};
+    use crate::card::EnchantmentSubtype;
+    let per_aura = || Value::Times(
+        std::sync::Arc::new(Value::AttachmentsOn {
+            what: std::sync::Arc::new(Selector::This),
+            filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+        }),
+        std::sync::Arc::new(Value::Const(2)),
+    );
     CardDefinition {
         name: "Kor Spiritdancer",
         cost: cost(&[generic(1), w()]),
@@ -56421,11 +56426,15 @@ pub fn kor_spiritdancer() -> CardDefinition {
         },
         power: 0,
         toughness: 2,
-        dynamic_pt: Some(DynamicPt::BasePlusPerAttachedAura {
-            base_p: 0,
-            base_t: 2,
-            per: 2,
-        }),
+        // CR 613.4c — a bonus, so it survives a base-power-and-toughness setter.
+        static_abilities: vec![StaticAbility {
+            description: "This creature gets +2/+2 for each Aura attached to it.",
+            effect: StaticEffect::PumpPTByValue {
+                applies_to: Selector::This,
+                power: per_aura(),
+                toughness: per_aura(),
+            },
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::CastSpellMatches(SelectionRequirement::HasEnchantmentSubtype(
@@ -57951,7 +57960,7 @@ pub fn sword_of_sinew_and_steel() -> CardDefinition {
 }
 
 /// Sword of Hearth and Home — protection from green and from white. On combat
-/// damage: flicker up to one creature you own + fetch a basic land tapped.
+/// damage: flicker up to one creature you own + fetch a basic land.
 pub fn sword_of_hearth_and_home() -> CardDefinition {
     sword(
         "Sword of Hearth and Home",
@@ -63271,54 +63280,54 @@ pub fn kogla_the_titan_ape() -> CardDefinition {
 /// Mythos of Illuna — {2}{U}{U} Sorcery. Create a token that's a copy of
 /// target permanent. If {R}{G} was spent to cast it, the token instead has
 /// "when this token enters, if it's a creature, it fights up to one target
-/// creature you don't control". The fight is resolved as part of the spell
-/// (targets chosen on cast, slot 1 declinable), not as a separate trigger
-/// on the token — the one gap is responding between the entry and the fight.
+/// creature you don't control", its target chosen as that triggers. (Gap: a
+/// later copy of the token lacks the ability.)
 pub fn mythos_of_illuna() -> CardDefinition {
     CardDefinition {
         name: "Mythos of Illuna",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::OptionalTargets {
-            min: 1,
-            body: Box::new(Effect::Seq(vec![
-                Effect::CreateTokenCopyOf {
-                    extra_keywords: vec![],
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                    source: target_filtered(SelectionRequirement::Permanent),
-                    extra_creature_types: vec![],
-                    extra_card_types: vec![],
-                    override_pt: None,
-                    override_colors: None,
-                    enters_tapped: false,
-                    non_legendary: false,
-                    legendary: false,
-                    no_mana_cost: false,
-                    enters_with_counters: None,
-                    remove_keywords: vec![],
-                },
-                Effect::If {
-                    cond: Predicate::All(vec![
-                        Predicate::ManaSpentOfColorAtLeast { color: Color::Red, at_least: 1 },
-                        Predicate::ManaSpentOfColorAtLeast { color: Color::Green, at_least: 1 },
-                        Predicate::EntityMatches {
-                            what: Selector::LastCreatedToken,
-                            filter: SelectionRequirement::Creature,
-                        },
-                    ]),
-                    then: Box::new(Effect::Fight {
-                        attacker: Selector::LastCreatedToken,
-                        defender: Selector::TargetFiltered {
-                            slot: 1,
-                            filter: SelectionRequirement::Creature
-                                .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::ControlledByYou))),
-                        },
+        effect: Effect::Seq(vec![
+            Effect::CreateTokenCopyOf {
+                extra_keywords: vec![],
+                who: PlayerRef::You,
+                count: Value::Const(1),
+                source: target_filtered(SelectionRequirement::Permanent),
+                extra_creature_types: vec![],
+                extra_card_types: vec![],
+                override_pt: None,
+                override_colors: None,
+                enters_tapped: false,
+                non_legendary: false,
+                legendary: false,
+                no_mana_cost: false,
+                enters_with_counters: None,
+                remove_keywords: vec![],
+            },
+            Effect::If {
+                cond: Predicate::All(vec![
+                    Predicate::ManaSpentOfColorAtLeast { color: Color::Red, at_least: 1 },
+                    Predicate::ManaSpentOfColorAtLeast { color: Color::Green, at_least: 1 },
+                ]),
+                then: Box::new(Effect::EachPushesTrigger {
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::LastCreatedTokens),
+                        filter: SelectionRequirement::Creature,
+                    },
+                    body: Box::new(Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::Creature },
+                        then: Box::new(crate::effect::shortcut::up_to_one(Effect::Fight {
+                            attacker: Selector::This,
+                            defender: target_filtered(
+                                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                            ),
+                        })),
+                        else_: Box::new(Effect::Noop),
                     }),
-                    else_: Box::new(Effect::Noop),
-                },
-            ])),
-        },
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
         ..Default::default()
     }
 }
@@ -63599,7 +63608,7 @@ pub fn jubilant_skybonder() -> CardDefinition {
             effect: StaticEffect::TaxOpponentSpellsTargeting {
                 target_filter: SelectionRequirement::Creature
                     .and(SelectionRequirement::HasKeyword(Keyword::Flying)),
-                amount: 2,
+                amount: 2, per_target: true,
             },
         }],
         ..Default::default()
@@ -65173,7 +65182,7 @@ pub fn keep_safe() -> CardDefinition {
             Effect::CounterSpell {
                 // "a spell that targets a permanent you control" — not you.
                 what: target_filtered(SelectionRequirement::SpellTargetsMatching(std::sync::Arc::new(
-                    SelectionRequirement::ControlledByYou,
+                    SelectionRequirement::OnBattlefield.and(SelectionRequirement::ControlledByYou),
                 ))),
             },
             Effect::Draw {
@@ -65466,7 +65475,7 @@ pub fn fiend_artisan() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        dynamic_pt: Some(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 1 }),
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCreaturesInControllerGraveyard { base: 1 }))),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x(), hybrid(Color::Black, Color::Green)]),
             tap_cost: true,

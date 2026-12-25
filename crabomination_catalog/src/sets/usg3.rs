@@ -836,7 +836,8 @@ pub fn argothian_wurm() -> CardDefinition {
 /// Lifeline — {5}. Nothing stays dead while another creature is out.
 pub fn lifeline() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — the "if another creature" is asked again on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
                 Predicate::SelectorExists(Selector::EachPermanent(R::Creature)),
             ),
@@ -851,7 +852,7 @@ pub fn lifeline() -> CardDefinition {
                     },
                 }),
             },
-        }],
+        })],
         ..artifact("Lifeline", cost(&[generic(5)]))
     }
 }
@@ -904,6 +905,10 @@ pub fn phyrexian_processor() -> CardDefinition {
 /// Carpet of Flowers — {G}. Each of your main phases, cash in an opponent's
 /// Islands for mana — once a turn, counted only when the mana was added.
 pub fn carpet_of_flowers() -> CardDefinition {
+    let islands = || Value::CountMatching {
+        sel: std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Any }),
+        filter: R::HasLandType(LandType::Island),
+    };
     let main = |step| TriggeredAbility {
         // CR 603.4 — "if you haven't added mana with this ability this turn".
         event: EventSpec::new(EventKind::StepBegins(step), EventScope::YourControl)
@@ -913,12 +918,13 @@ pub fn carpet_of_flowers() -> CardDefinition {
             body: Box::new(crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::AddMana {
                     who: PlayerRef::You,
-                    pool: ManaPayload::AnyOneColor(Value::CountMatching {
-                        sel: std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Any }),
-                        filter: R::HasLandType(LandType::Island),
-                    }),
+                    pool: ManaPayload::AnyOneColor(islands()),
                 },
-                Effect::MarkSourceThisTurn,
+                Effect::If {
+                    cond: Predicate::ValueAtLeast(islands(), Value::ONE),
+                    then: Box::new(Effect::MarkSourceThisTurn),
+                    else_: Box::new(Effect::Noop),
+                },
             ]))),
         },
     };

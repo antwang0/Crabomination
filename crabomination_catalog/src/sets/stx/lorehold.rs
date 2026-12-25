@@ -413,7 +413,7 @@ pub fn lorehold_warrior_priest() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+                event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
                 effect: Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
@@ -641,7 +641,7 @@ pub fn lorehold_spiritcaller() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+                event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
                 effect: Effect::GainLife {
                     who: Selector::You,
                     amount: Value::Const(1),
@@ -1346,7 +1346,7 @@ pub fn lorehold_reliquary() -> CardDefinition {
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
             effect: Effect::AddCounter {
                 what: target_filtered(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
@@ -3055,7 +3055,7 @@ pub fn lorehold_pyrescholar() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(1),
@@ -4689,7 +4689,7 @@ pub fn lorehold_relicbearer() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl).once_per_batch(),
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,

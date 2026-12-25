@@ -7980,6 +7980,11 @@ pub struct EquipBonus {
     /// `sacrifice_host_when_unattached`, with no controller check.
     #[serde(default)]
     pub destroy_host_when_unattached: bool,
+    /// "Enchanted creature can't be the target of spells or abilities your opponents
+    /// control": the attachment's controller's opponents, where hexproof is the host's
+    /// (Canopy Cover, Shielding Plax).
+    #[serde(default)]
+    pub untargetable_by_opponents: bool,
     /// CR 702.16k — "This effect doesn't remove this Aura" (Pledge of
     /// Loyalty): the narrower sibling of `protection_keeps_auras`, exempting
     /// only the granting Aura itself from the 704.5m shed.
@@ -8317,6 +8322,9 @@ pub enum DynamicPt {
     /// `inner` during the controller's turn, `base_p`/`base_t` on every other
     /// turn (Angry Mob).
     OnlyDuringYourTurn { inner: Box<DynamicPt>, base_p: i32, base_t: i32 },
+    /// "This creature gets +1/+1 for each …" over a formula `*/*` cards also use
+    /// (Knight of the Reliquary beside Terravore): see [`Self::bonus_base`].
+    Gets(Box<DynamicPt>),
     /// `base_p`/`base_t` plus one for each untapped permanent the controller's
     /// *opponents* control (Copperhoof Vorrac).
     BasePlusOpponentsUntappedPermanents { base_p: i32, base_t: i32 },
@@ -8592,6 +8600,49 @@ pub enum DynamicPt {
     GreatestNoncreatureManaValueYoursAndGraveyard { toughness: i32 },
 }
 
+impl DynamicPt {
+    /// The printed P/T of a "gets +N/+N for each …" static (CR 613.4c: a layer-7c
+    /// change, on the battlefield only), which a base-P/T setter leaves alone.
+    /// `None` for a characteristic-defining `*/*` (CR 604.3, layer 7a).
+    pub fn bonus_base(&self) -> Option<(i32, i32)> {
+        use DynamicPt as D;
+        Some(match *self {
+            D::Gets(ref inner) => match **inner {
+                D::BasePlusLandsInAllGraveyards { base_p, base_t }
+                | D::CreatureCardsInAllGraveyards { base_p, base_t }
+                | D::ArtifactsControlledPower { base_p, base_t }
+                | D::LandsControlledPower { base_p, base_t }
+                | D::BasePlusLandsOfTypeControlled { base_p, base_t, .. }
+                | D::BasePlusGreatestOtherArtifactMv { base_p, base_t }
+                | D::BasePlusCountersOnSelf { base_p, base_t, .. }
+                | D::PermanentsControlledMatchingPower { base_p, base_t, .. } => (base_p, base_t),
+                D::BasePlusCreaturesInControllerGraveyard { base } | D::BasePlusOpponentGraveyards { base, .. } => {
+                    (base, base)
+                }
+                D::InstantsSorceriesInControllerGraveyard { base_t } => (0, base_t),
+                ref other => return other.bonus_base(),
+            },
+            D::BaseMinusControllerLife { base_p, base_t }
+            | D::BaseMinusOpponentsHandTotal { base_p, base_t }
+            | D::BaseMinusPerCardInHand { base_p, base_t, .. }
+            | D::ControllerExperience { base_p, base_t }
+            | D::EnchantmentsInPlay { base_p, base_t }
+            | D::BasePlusUnspentMana { base_p, base_t }
+            | D::BasePlusUnspentColorMana { base_p, base_t, .. }
+            | D::BasePlusNoncreatureNonlandInControllerGraveyard { base_p, base_t }
+            | D::BasePlusOpponentsUntappedPermanents { base_p, base_t }
+            | D::BasePlusPerAttachedAura { base_p, base_t, .. }
+            | D::BasePlusPerAttachedEquipment { base_p, base_t, .. }
+            | D::BasePlusPerAttached { base_p, base_t, .. }
+            | D::ColorsAmongAlliesControlledPower { base_p, base_t } => (base_p, base_t),
+            D::LandsControlledPlusLandsInControllerGraveyard { base }
+            | D::BasePlusOtherFlyersControlled { base }
+            | D::BasePlusOtherFlyersOnBattlefield { base } => (base, base),
+            _ => return None,
+        })
+    }
+}
+
 /// The sources whose mana alone may pay a cost (`only_mana_from`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ManaFrom {
@@ -8834,7 +8885,27 @@ pub(crate) mod debug_flag {
     pub const OWN_COMBAT_DAMAGE: u8 = 1 << 7;
 }
 
+/// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
+/// (costless) back has its front's mana value, carried as generic mana. The
+/// printed face stays under it (`unmodified`), so a copy's mana value is 0.
+#[inline(never)]
+fn back_face_with_mana_value(front: &CardDefinition) -> Option<Arc<CardDefinition>> {
+    Some(front.back_face.as_ref()?.clone_arc().with_mana_value(front.cost.cmc()))
+}
+
 impl CardDefinition {
+    /// CR 202.3b-c — this costless face with the mana value its other faces
+    /// give it (a melded permanent's two fronts'); a copy of it has none.
+    pub fn with_mana_value(self: Arc<Self>, mana_value: u32) -> Arc<Self> {
+        if mana_value == 0 || !self.cost.symbols.is_empty() {
+            return self;
+        }
+        let mut face = self.boxed_clone();
+        face.cost.symbols.push(crate::mana::ManaSymbol::Generic(mana_value));
+        face.unmodified = Some(self);
+        Arc::from(face)
+    }
+
     /// CR 712.1 — a transforming double-faced card, told apart from a modal one
     /// (CR 712.8b) by an ability on either face that transforms it or returns
     /// it transformed (Search for Azcanta, the Ojer gods). Only a modal DFC's
@@ -8921,8 +8992,12 @@ impl CardDefinition {
     /// "…with no abilities" — no printed keywords and no static, triggered,
     /// activated or state-triggered ability (Rise from the Wreck).
     pub fn has_no_abilities(&self) -> bool {
-        self.keywords.is_empty()
-            && self.static_abilities.is_empty()
+        self.keywords.is_empty() && self.has_only_keyword_abilities()
+    }
+
+    /// Nothing printed but keywords, if that.
+    pub fn has_only_keyword_abilities(&self) -> bool {
+        self.static_abilities.is_empty()
             && self.triggered_abilities.is_empty()
             && self.activated_abilities.is_empty()
             && self.state_trigger.is_none()
@@ -9244,6 +9319,7 @@ impl CardDefinition {
                 .station
                 .iter()
                 .any(|band| band.statics.iter().any(static_effect_changes_creature_types))
+            || matches!(self.dynamic_pt, Some(DynamicPt::ExiledWithSourcePt { .. }))
         {
             m |= b::CREATURE;
         }
@@ -10200,7 +10276,6 @@ macro_rules! eot_wear_off_hot {
         $m!(scalar toughness_bonus, 0);
         $m!(scalar loyalty_uses_this_turn, 0);
         $m!(scalar loyalty_twice_this_turn, false);
-        $m!(scalar loyalty_extra_this_turn, 0);
         $m!(scalar dealt_deathtouch_damage, false);
         $m!(scalar dealt_damage_this_turn, false);
         $m!(scalar dealt_noncombat_damage_this_turn, false);
@@ -10289,6 +10364,7 @@ macro_rules! cast_history {
         $m!(scalar cast_bf_slots, 0);
         $m!(empty kicked_options);
         $m!(empty spree_modes);
+        $m!(empty cast_division);
     };
 }
 
@@ -10387,6 +10463,9 @@ pub struct CardCold {
     /// non-Spree spells). Stamped by `GameAction::CastSpellSpree` and read at
     /// resolution by `Effect::Spree`.
     pub spree_modes: Vec<u8>,
+    /// CR 601.2d — the division announced as this spell was cast, one share a
+    /// target slot; empty when nothing is divided.
+    pub cast_division: Vec<u32>,
     /// CR 702.47 — rules text gained by splicing cards onto this spell,
     /// resolved after the main effect (each entry reads its target from the
     /// matching `additional_targets` slot). Cleared when the spell leaves
@@ -11620,8 +11699,6 @@ pub struct CardData {
     /// One-turn "activate loyalty abilities twice" grant (Kaito, Dancing
     /// Shadow's combat-damage rider). Cleared at end-of-turn cleanup.
     pub loyalty_twice_this_turn: bool,
-    /// Extra loyalty activations The Chain Veil gave this planeswalker this turn.
-    pub loyalty_extra_this_turn: u8,
     /// True if this card was cast via an evoke alternative cost — it will
     /// be sacrificed on ETB after its ETB triggers fire.
     pub evoked: bool,
@@ -12942,7 +13019,6 @@ impl CardInstance {
             is_token: false,
             loyalty_uses_this_turn: 0,
             loyalty_twice_this_turn: false,
-            loyalty_extra_this_turn: 0,
             evoked: false,
             dashed: false,
             cast_from_suspend: false,
@@ -13598,11 +13674,17 @@ impl CardInstance {
         if self.licid_creature_def.is_some() {
             return false;
         }
-        let Some(end_cost) = self.definition.activated_abilities.iter().find_map(|a| match &a.effect
-        {
-            Effect::LicidAttach { end_cost, .. } => Some(end_cost.clone()),
-            _ => None,
-        }) else {
+        // Alone, or the first step of what else it does (Dominating Licid).
+        fn end_cost_of(e: &Effect) -> Option<&crate::mana::ManaCost> {
+            match e {
+                Effect::LicidAttach { end_cost, .. } => Some(end_cost),
+                Effect::Seq(steps) => steps.iter().find_map(end_cost_of),
+                _ => None,
+            }
+        }
+        let Some(end_cost) =
+            self.definition.activated_abilities.iter().find_map(|a| end_cost_of(&a.effect)).cloned()
+        else {
             return false;
         };
         let mut def = (**self.definition).clone();
@@ -13614,7 +13696,7 @@ impl CardInstance {
         // The attach ability is what's lost; any other printed activation
         // (Nurturing Licid's regenerate) rides along on the Aura.
         def.activated_abilities
-            .retain(|a| !matches!(a.effect, Effect::LicidAttach { .. }));
+            .retain(|a| end_cost_of(&a.effect).is_none());
         def.activated_abilities.insert(
             0,
             crate::effect::ActivatedAbility {
@@ -13722,6 +13804,17 @@ impl CardInstance {
     /// CR 712.6a — a transforming double-faced permanent that leaves the
     /// battlefield has only its front-face characteristics in the new zone.
     /// Restore the front face (no-op for a permanent showing its front).
+    /// CR 712 — turn a double-faced card its back face up (presence checked by
+    /// the caller); `false` with no back face.
+    pub fn turn_back_face_up(&mut self) -> bool {
+        let Some(back) = back_face_with_mana_value(&self.definition) else { return false };
+        // CR 701.27c — what the permanent gained stays with it.
+        self.front_face = Some(self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc()));
+        self.set_face_under_grants(back);
+        self.transformed = true;
+        true
+    }
+
     pub fn revert_transform(&mut self) {
         if self.front_face.is_none() {
             return;
@@ -14960,11 +15053,8 @@ impl CardInstance {
         // CR 712 — restore a transformed permanent: stash the front, flip the
         // active definition to the back face.
         if wire.transformed
-            && let Some(back) = c.definition.back_face.as_ref().map(|b| (**b).clone())
         {
-            c.front_face = Some(c.definition.arc());
-            c.set_definition(Arc::new(back));
-            c.transformed = true;
+            c.turn_back_face_up();
         }
         // CR 710 — restore a flipped permanent: stash the top, swap the active
         // definition to the flip face.

@@ -177,6 +177,23 @@ pub fn draw(n: i32) -> Effect {
 pub fn discard(who: Selector, n: i32, random: bool) -> Effect {
     Effect::Discard { who, amount: Value::Const(n), random }
 }
+/// CR 702.55a — haunt on a permanent: "when this dies, exile it haunting
+/// target creature"; `body` runs when that creature dies.
+pub fn haunt(body: Effect) -> TriggeredAbility {
+    on_dies(Effect::HauntCreature { what: target_filtered(SelectionRequirement::Creature), body: Box::new(body) })
+}
+
+/// Haunt on an instant or sorcery: "when this spell is put into a graveyard
+/// during its resolution, exile it haunting target creature."
+pub fn haunt_spell(body: Effect) -> Effect {
+    Effect::ReflexiveTrigger {
+        body: Box::new(Effect::HauntCreature {
+            what: target_filtered(SelectionRequirement::Creature),
+            body: Box::new(body),
+        }),
+    }
+}
+
 pub fn exile_target() -> Effect { Effect::Exile { what: target() } }
 /// "Destroy target **creature**. It can't be regenerated." Filtered: an
 /// unfiltered slot 0 enumerates every permanent — Terminate, written with an
@@ -961,12 +978,30 @@ pub fn evolve() -> TriggeredAbility {
                     .and(SelectionRequirement::OtherThanSource)
                     .and(SelectionRequirement::GreaterPowerOrToughnessThanSource),
             }),
-        effect: Effect::AddCounter {
-            what: Selector::This,
-            kind: crate::card::CounterType::PlusOnePlusOne,
-            amount: Value::Const(1),
+        effect: Effect::If {
+            cond: outgrows_this(),
+            then: Box::new(evolve_counter()),
+            else_: Box::new(Effect::Noop),
         },
     }
+}
+
+fn evolve_counter() -> Effect {
+    Effect::AddCounter {
+        what: Selector::This,
+        kind: crate::card::CounterType::PlusOnePlusOne,
+        amount: Value::ONE,
+    }
+}
+
+/// CR 702.100b — the entrant's power or toughness (as it last was, once it has
+/// left) is still the greater as evolve resolves.
+fn outgrows_this() -> Predicate {
+    let more = |stat: fn(std::sync::Arc<Selector>) -> Value| {
+        let of = |s: Selector| stat(std::sync::Arc::new(s));
+        Predicate::ValueAtLeast(of(Selector::TriggerSource), Value::Sum(vec![of(Selector::This), Value::ONE]))
+    };
+    Predicate::Any(vec![more(Value::PowerOf), more(Value::ToughnessOf)])
 }
 
 /// Evolve with a "whenever this creature evolves, [rider]" payoff. CR 702.100b:
@@ -978,10 +1013,11 @@ pub fn evolve() -> TriggeredAbility {
 pub fn evolve_then(rider: Effect) -> TriggeredAbility {
     let mut t = evolve();
     let landed = Predicate::CounterWouldLand { what: Selector::This, kind: crate::card::CounterType::PlusOnePlusOne };
-    t.effect = Effect::Seq(vec![
-        t.effect,
+    let body = Effect::Seq(vec![
+        evolve_counter(),
         Effect::If { cond: landed, then: Box::new(rider), else_: Box::new(Effect::Noop) },
     ]);
+    t.effect = Effect::If { cond: outgrows_this(), then: Box::new(body), else_: Box::new(Effect::Noop) };
     t
 }
 
@@ -2472,21 +2508,25 @@ pub fn tribute(n: u32, otherwise: Effect) -> TriggeredAbility {
 /// does something if a creature is actually sacrificed). AutoDecider
 /// declines; a value-aware bot / scripted decider accepts.
 pub fn exploit(payoff: Effect) -> TriggeredAbility {
+    let sacrifice =
+        || Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: SelectionRequirement::Creature };
     etb(Effect::MayDo {
         description: "Exploit — sacrifice a creature?".into(),
-        body: Box::new(Effect::Seq(vec![
-            Effect::Sacrifice {
-                who: Selector::You,
-                count: Value::Const(1),
-                filter: SelectionRequirement::Creature,
-            },
-            // "When this exploits a creature": only once one was sacrificed.
-            Effect::If {
-                cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                then: Box::new(Effect::Seq(vec![Effect::NoteExploited, payoff])),
-                else_: Box::new(Effect::Noop),
-            },
-        ])),
+        // CR 702.110b — it exploits only what is sacrificed while it is still here;
+        // it may be the one sacrificed.
+        body: Box::new(Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::OnBattlefield },
+            then: Box::new(Effect::Seq(vec![
+                sacrifice(),
+                // "When this exploits a creature": only once one was sacrificed.
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::Seq(vec![Effect::NoteExploited, payoff])),
+                    else_: Box::new(Effect::Noop),
+                },
+            ])),
+            else_: Box::new(sacrifice()),
+        }),
     })
 }
 
@@ -2716,8 +2756,8 @@ pub fn bolster_then(body: Effect) -> Effect {
 }
 
 /// Fabricate N (CR 702.122) — ETB: "put N +1/+1 counters on this creature, or
-/// create N 1/1 colorless Servo artifact creature tokens," as
-/// `etb(ChooseMode([AddCounter, CreateToken]))`. AutoDecider takes the
+/// create N 1/1 colorless Servo artifact creature tokens." A creature gone by
+/// then can't take the counters, so it is the Servos. AutoDecider takes the
 /// counters; a scripted decider can pick the Servos.
 pub fn fabricate(n: i32) -> TriggeredAbility {
     use crate::card::CounterType;
@@ -2737,18 +2777,21 @@ pub fn fabricate(n: i32) -> TriggeredAbility {
         triggered_abilities: vec![],
         ..Default::default()
     };
-    etb(Effect::ChooseMode(vec![
-        Effect::AddCounter {
-            what: Selector::This,
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::Const(n),
-        },
-        Effect::CreateToken {
-            who: PlayerRef::You,
-            count: Value::Const(n),
-            definition: std::sync::Arc::new(servo),
-        },
-    ]))
+    let servos = Effect::CreateToken {
+        who: PlayerRef::You,
+        count: Value::Const(n),
+        definition: std::sync::Arc::new(servo),
+    };
+    let counters = Effect::AddCounter {
+        what: Selector::This,
+        kind: CounterType::PlusOnePlusOne,
+        amount: Value::Const(n),
+    };
+    etb(Effect::If {
+        cond: Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::OnBattlefield },
+        then: Box::new(Effect::ChooseMode(vec![counters, servos.clone()])),
+        else_: Box::new(servos),
+    })
 }
 
 /// "When this creature enters, create `count` copies of `definition`, then put

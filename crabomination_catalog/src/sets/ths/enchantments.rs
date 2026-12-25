@@ -535,11 +535,23 @@ pub fn xenagos_god_of_revels() -> CardDefinition {
 /// Phenax, God of Deception — {3}{U}{B} 4/7. Creatures you control have
 /// "{T}: Target player mills X cards, where X is this creature's toughness."
 pub fn phenax_god_of_deception() -> CardDefinition {
+    use crate::card::Predicate;
     let mill_ability = crate::card::ActivatedAbility {
         tap_cost: true,
         effect: Effect::Mill {
             who: target_filtered(SelectionRequirement::Player),
-            amount: Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
+            // CR 208.3 — a Phenax that stopped being a creature has no toughness (ruling).
+            amount: Value::IfPred {
+                pred: Box::new(Predicate::All(vec![
+                    Predicate::SourceOnBattlefield,
+                    Predicate::Not(Box::new(Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: SelectionRequirement::Creature,
+                    })),
+                ])),
+                then: std::sync::Arc::new(Value::Const(0)),
+                else_: std::sync::Arc::new(Value::ToughnessOf(std::sync::Arc::new(Selector::This))),
+            },
         },
         ..Default::default()
     };

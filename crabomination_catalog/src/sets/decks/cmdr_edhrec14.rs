@@ -109,8 +109,15 @@ pub fn see_beyond() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             draw(2),
-            Effect::PutOnLibraryFromHand { who: PlayerRef::You, count: Value::ONE },
-            Effect::ShuffleLibrary { who: PlayerRef::You },
+            // An empty hand shuffles nothing (ruling).
+            Effect::If {
+                cond: crate::card::Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::ONE),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::PutOnLibraryFromHand { who: PlayerRef::You, count: Value::ONE },
+                    Effect::ShuffleLibrary { who: PlayerRef::You },
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         ]),
     )
 }
@@ -948,7 +955,11 @@ pub fn phantom_blade() -> CardDefinition {
 /// Sigil of Valor — {2} Equipment. Whenever equipped creature attacks alone,
 /// it gets +1/+1 for each other creature you control. Equip {1}.
 pub fn sigil_of_valor() -> CardDefinition {
-    let others = || Value::count(Selector::EachPermanent(yours(R::Creature).and(R::Not(std::sync::Arc::new(R::IsAttacking)))));
+    // Every creature you control but the attacker, attacking tokens included.
+    let others = || Value::Diff(
+        Arc::new(Value::count(Selector::EachPermanent(yours(R::Creature)))),
+        Arc::new(Value::CountMatching { sel: Arc::new(Selector::TriggerSource), filter: yours(R::Creature) }),
+    );
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
@@ -957,7 +968,7 @@ pub fn sigil_of_valor() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
-                effect: Effect::PumpPT { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)), power: others(), toughness: others(), duration: Duration::EndOfTurn },
+                effect: Effect::PumpPT { what: Selector::TriggerSource, power: others(), toughness: others(), duration: Duration::EndOfTurn },
             }],
             ..Default::default()
         }),
@@ -1183,10 +1194,24 @@ pub fn angrath_the_flame_chained() -> CardDefinition {
                 -3,
                 threaten(
                     R::Creature,
-                    vec![Effect::If {
-                        cond: Predicate::ValueAtMost(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))), Value::Const(3)),
-                        then: Box::new(Effect::SacrificeAtNextEndStep { what: Selector::Target(0) }),
-                        else_: Box::new(Effect::Noop),
+                    // Its mana value is read only as the delayed trigger resolves.
+                    vec![Effect::DelayUntilWithCapture {
+                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                        capture: Selector::Target(0),
+                        body: Box::new(Effect::If {
+                            cond: Predicate::ValueAtMost(
+                                Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                                Value::Const(3),
+                            ),
+                            // CR 701.21a — only if you control it.
+                            then: Box::new(Effect::SacrificePermanent {
+                                what: Selector::MatchingAmong {
+                                    inner: std::sync::Arc::new(Selector::Target(0)),
+                                    filter: R::ControlledByYou,
+                                },
+                            }),
+                            else_: Box::new(Effect::Noop),
+                        }),
                     }],
                 ),
             ),

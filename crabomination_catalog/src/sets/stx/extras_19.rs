@@ -42,11 +42,8 @@ pub fn emergent_sequence() -> CardDefinition {
             Effect::AddCounter {
                 what: Selector::LastMoved,
                 kind: crate::card::CounterType::PlusOnePlusOne,
-                amount: Value::count(Selector::EachPermanent(
-                    SelectionRequirement::Land
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::EnteredThisTurn),
-                )),
+                // A fetch land cracked this turn entered too.
+                amount: Value::LandsEnteredThisTurn(PlayerRef::You),
             },
         ]),
         ..Default::default()

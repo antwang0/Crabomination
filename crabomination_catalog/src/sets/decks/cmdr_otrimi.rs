@@ -201,7 +201,11 @@ pub fn endless_sands() -> CardDefinition {
                 tap_cost: true,
                 sac_cost: true,
                 effect: Effect::Move {
-                    what: Selector::CardExiledWithSource,
+                    // "Each creature card": an animated land stays in exile.
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        filter: R::Creature,
+                    },
                     to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
                 },
                 ..Default::default()

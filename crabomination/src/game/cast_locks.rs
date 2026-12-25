@@ -207,6 +207,8 @@ impl GameState {
         if pl.silenced_this_turn
             || !pl.epic_spells.is_empty()
             || self.hand_card_locked(p, card.id)
+            // Teferi — never "any time they could cast a sorcery" mid-resolution.
+            || self.player_locked_to_sorcery_timing(p)
         {
             return true;
         }

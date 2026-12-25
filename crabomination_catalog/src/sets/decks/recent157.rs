@@ -131,10 +131,14 @@ pub fn fecund_greenshell() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::ToughnessGreaterThanPower),
-                }),
+                // "This creature or another …": its own entry has no condition.
+                .with_filter(Predicate::Any(vec![
+                    Predicate::TriggerSourceIsSelf,
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::Creature.and(R::ToughnessGreaterThanPower),
+                    },
+                ])),
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: true,

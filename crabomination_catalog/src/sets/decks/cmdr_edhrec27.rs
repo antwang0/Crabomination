@@ -8,7 +8,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, MayPlayDuration, Predicate, SelectionRequirement as R, Selector,
     StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, on_attack, target_any, target_filtered};
+use crate::effect::shortcut::{etb, on_attack, recheck_filter, target_any, target_filtered};
 use crate::effect::{Effect, LookPick, ManaPayload, PlayerRef, StaticEffect, ZoneDest, ZoneRef};
 use crate::mana::{b, cost, g, generic, r, Color, ManaCost};
 use std::sync::Arc;
@@ -59,23 +59,28 @@ pub fn sarulf_realm_eater() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl)
                     .with_filter(Predicate::ValueAtLeast(counters(), Value::ONE)),
-                effect: Effect::MayDo {
-                    description: "Remove Sarulf's counters to exile cheaper permanents?".into(),
-                    body: Box::new(Effect::WithX {
-                        x: counters(),
-                        body: Box::new(Effect::Seq(vec![
-                            Effect::RemoveCounter {
-                                what: Selector::This,
-                                kind: CounterType::PlusOnePlusOne,
-                                amount: Value::XFromCost,
-                            },
-                            Effect::Exile {
-                                what: Selector::EachPermanent(
-                                    R::Nonland.and(R::OtherThanSource).and(R::ManaValueAtMostXFromCost),
-                                ),
-                            },
-                        ])),
+                // Gone from the battlefield, it has no counters to remove: nothing is exiled.
+                effect: Effect::If {
+                    cond: Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::MayDo {
+                        description: "Remove Sarulf's counters to exile cheaper permanents?".into(),
+                        body: Box::new(Effect::WithX {
+                            x: counters(),
+                            body: Box::new(Effect::Seq(vec![
+                                Effect::RemoveCounter {
+                                    what: Selector::This,
+                                    kind: CounterType::PlusOnePlusOne,
+                                    amount: Value::XFromCost,
+                                },
+                                Effect::Exile {
+                                    what: Selector::EachPermanent(
+                                        R::Nonland.and(R::OtherThanSource).and(R::ManaValueAtMostXFromCost),
+                                    ),
+                                },
+                            ])),
+                        }),
                     }),
+                    else_: Box::new(Effect::Noop),
                 },
             },
         ],
@@ -347,7 +352,8 @@ pub fn acererak_the_archlich() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            // CR 603.4 — the "if" is asked again on resolution.
+            recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                     .with_filter(Predicate::Not(Box::new(Predicate::CompletedDungeon {
                         who: PlayerRef::You,
@@ -357,7 +363,7 @@ pub fn acererak_the_archlich() -> CardDefinition {
                     Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
                     Effect::Venture,
                 ]),
-            },
+            }),
             on_attack(Effect::EachPlayerDoes {
                 who: PlayerRef::EachOpponent,
                 body: Box::new(Effect::If {

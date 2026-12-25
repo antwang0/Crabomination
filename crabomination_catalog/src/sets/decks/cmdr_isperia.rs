@@ -110,7 +110,10 @@ pub fn cartographers_hawk() -> CardDefinition {
                 Value::Diff(std::sync::Arc::new(lands(PlayerRef::Target(0))), std::sync::Arc::new(lands(PlayerRef::You))),
                 Value::ONE,
             )),
-            effect: Effect::Seq(vec![
+            // "If you do": a Hawk gone from the battlefield isn't returned.
+            effect: Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
                     Effect::MayDo {
                         description: "Search your library for a Plains card?".into(),
@@ -121,7 +124,9 @@ pub fn cartographers_hawk() -> CardDefinition {
                             count: Value::ONE,
                         }),
                     },
-                ]),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..flier("Cartographer's Hawk", cost(&[generic(1), w()]), vec![CreatureType::Bird], 2, 1)
     }

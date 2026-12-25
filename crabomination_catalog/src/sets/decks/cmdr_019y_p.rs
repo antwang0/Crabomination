@@ -80,16 +80,19 @@ pub fn blood_on_the_snow() -> CardDefinition {
         .and(R::OwnedByYou)
         .and(R::Creature.or(R::Planeswalker))
         .and(R::ManaValueAtMostXFromCost);
-    let then_return = Effect::MoveChosen {
-        from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Any },
-        filter: Some(returnable),
-        count: Value::ONE,
-        up_to: false,
-        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+    // Read as it resolves: no mana was spent on a copy (ruling), so its X is 0.
+    let then_return = Effect::WithX {
+        x: Value::SnowManaSpentToCastSource,
+        body: Box::new(Effect::MoveChosen {
+            from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Any },
+            filter: Some(returnable),
+            count: Value::ONE,
+            up_to: false,
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        }),
     };
     CardDefinition {
         supertypes: vec![Supertype::Snow],
-        x_as_cast: Some(Value::SnowManaSpentToCastSource),
         ..spell(
             "Blood on the Snow",
             cost(&[generic(4), b(), b()]),

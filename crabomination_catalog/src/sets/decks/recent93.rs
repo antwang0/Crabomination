@@ -120,7 +120,7 @@ pub fn rielle_the_everwise() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        dynamic_pt: Some(DynamicPt::InstantsSorceriesInControllerGraveyard { base_t: 3 }),
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::InstantsSorceriesInControllerGraveyard { base_t: 3 }))),
         // `DiscardedOneOrMore` fires once per resolution and carries the
         // count. "For the first time each turn" is this batch being every
         // discard you've made this turn — not merely Rielle's first trigger

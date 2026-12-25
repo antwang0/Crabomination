@@ -1,6 +1,6 @@
 //! Ravnica batch 3: guild spells and creatures exercising established
 //! primitives — Transmute (`shortcut::transmute`), Haunt
-//! (`Effect::HauntCreature`), Graft, Dredge, and the counter/bounce/library
+//! (`shortcut::haunt`), Graft, Dredge, and the counter/bounce/library
 //! effects. Tests in `recent_b/recent_293`.
 
 use crate::card::{
@@ -8,7 +8,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector,
     Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{on_dies, target_filtered, transmute};
+use crate::effect::shortcut::{target_filtered, transmute};
 use crate::effect::{Duration, Effect, LibraryPosition, PlayerRef, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
@@ -196,9 +196,7 @@ pub fn blind_hunter() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: drain.clone(),
             },
-            on_dies(Effect::HauntCreature {
-                body: Box::new(drain),
-            }),
+            crate::effect::shortcut::haunt(drain),
         ],
         ..Default::default()
     }
@@ -228,9 +226,7 @@ pub fn belfry_spirit() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: make_bats.clone(),
             },
-            on_dies(Effect::HauntCreature {
-                body: Box::new(make_bats),
-            }),
+            crate::effect::shortcut::haunt(make_bats),
         ],
         ..Default::default()
     }

@@ -269,8 +269,9 @@ fn volcanic_wind_scales_with_the_board() {
     let mut g = two_player_game();
     let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let wind = g.add_card_to_hand(0, catalog::volcanic_wind());
-    script(&mut g, vec![DecisionAnswer::DamageDivision(vec![2, 0])]);
+    script(&mut g, vec![DecisionAnswer::DamageDivision(vec![2, 1])]);
     mana(&mut g, 0);
     g.perform_action(GameAction::CastSpell {
         card_id: wind,
@@ -281,8 +282,8 @@ fn volcanic_wind_scales_with_the_board() {
     })
     .expect("cast");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(a).is_none(), "took both points");
-    assert!(g.battlefield_find(b).is_some());
+    assert!(g.battlefield_find(a).is_none(), "took two of three");
+    assert_eq!(g.battlefield_find(b).unwrap().damage, 1);
 }
 
 /// Puppet's Verdict sweeps the small creatures on heads.

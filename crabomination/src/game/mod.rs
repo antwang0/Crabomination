@@ -218,6 +218,7 @@ mod unattach;
 mod empty_draw;
 pub(crate) mod token_scale_memo;
 // CR 702.63a — vanishing's last-counter sacrifice trigger.
+mod soulbond;
 mod vanishing;
 mod commander_comes_back;
 mod commander_return;
@@ -239,6 +240,7 @@ mod graveyard_cast;
 mod helper_cast;
 mod rebound;
 mod declare_trigger_order;
+mod announced_division;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
@@ -1626,11 +1628,6 @@ pub struct TurnRegistries {
     /// turn (CR 120.4a/120.10 — Rith, Liberated Primeval). Cleared at cleanup.
     #[serde(default)]
     pub(crate) excess_damaged_seats: Vec<usize>,
-    /// Green Dragon's Poison Breath — seats (bits) whose OPPONENTS' damaged
-    /// creatures die this turn (the per-seat sibling of
-    /// `damaged_creatures_die_this_turn`). Cleared at cleanup.
-    #[serde(default)]
-    pub(crate) damaged_opponent_creatures_die_for: u64,
     /// Sources whose "cast a spell from among them" grant group was spent
     /// this turn (`clear_one_cast_group`). Read by
     /// `Effect::OneCastPerTurnAmongGranted` (Maralen, Fae Ascendant's "once
@@ -2855,6 +2852,20 @@ pub struct ResolutionScratch {
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
     pub(crate) held_trigger_order: Option<(usize, usize)>,
+    /// CR 614.12a — the entrant's own "enters with N counters", counted while it was
+    /// still in the graveyard or exile it comes from.
+    #[serde(default)]
+    pub(crate) entering_counters_counted: Option<(CardId, i32)>,
+    /// The ability this resolution countered, and its controller (Ertai Resurrected).
+    #[serde(default)]
+    pub(crate) countered_ability: Option<(CardId, usize)>,
+    /// CR 601.2d — a prompting seat has yet to divide something on the stack.
+    #[serde(default)]
+    pub(crate) divisions_held: bool,
+    /// The resolving item's announced split, one share a target slot
+    /// (`announced_division.rs`).
+    #[serde(default)]
+    pub(crate) resolving_division: Vec<u32>,
     /// Jinnie Fay's answer for the creation event in progress: (the token
     /// definition's address, its controller, the ballot index). Cleared at
     /// each resolution's start (CR 614.1a, "that many" share one choice).
@@ -2954,18 +2965,6 @@ pub struct ResolutionScratch {
     #[serde(default)]
     pub(crate) nonland_cards_discarded_per_player_this_resolution:
         crate::game::types::IdMap<usize, u32>,
-    /// CR 702.55 — Haunt. Set by `Effect::HauntCreature` while an instant/
-    /// sorcery resolves to the creature it should haunt plus the haunt body;
-    /// the post-resolution routing exiles the spell card (instead of the
-    /// graveyard) and registers the `WhenHauntedCreatureDies` delayed trigger.
-    /// Cleared once consumed. (Creature haunt is handled inline since the card
-    /// is already in the graveyard when its dies-trigger resolves.)
-    #[serde(default)]
-    /// Boxed: an `Effect` is 448 bytes, and inline it was ~45 % of this
-    /// struct — enough to push the CoW copy's `Arc` allocation past glibc's
-    /// small-bin ceiling on every unshare, for a field set only while a
-    /// haunt spell resolves (PERF `(-281)`).
-    pub(crate) haunt_pending: Option<Box<(CardId, crate::effect::Effect)>>,
     /// Transient: the cards discarded in the current resolution, filled beside
     /// the count fields above. Mind Roots' "put up to one land card discarded
     /// this way onto the battlefield tapped" walks it
@@ -5544,20 +5543,17 @@ impl GameState {
         }
         let Some(c) = self.battlefield_find_mut(id) else { return };
         if !c.transformed {
-            let Some(back) = c.definition.back_face.as_ref().map(|b| (**b).clone()) else { return };
-            if back.is_instant() || back.is_sorcery() {
+            if c.definition.back_face.as_ref().is_none_or(|b| b.is_instant() || b.is_sorcery()) {
                 return;
             }
-            c.front_face = Some(c.definition.arc());
-            c.set_definition(std::sync::Arc::new(back));
-            c.transformed = true;
+            c.turn_back_face_up();
         } else {
             let Some(front) = c.front_face.clone() else { return };
             if front.is_instant() || front.is_sorcery() {
                 return;
             }
             c.front_face = None;
-            c.set_definition(front);
+            c.set_face_under_grants(front);
             c.transformed = false;
         }
         // CR 701.27g — an ability of a permanent "transforms it only if it hasn't
@@ -5661,10 +5657,9 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) {
         let Some(c) = self.exile.iter_mut().find(|c| c.id == id) else { return };
-        let Some(back) = c.definition.back_face.clone() else { return };
-        c.front_face = Some(c.definition.arc());
-        c.set_definition(std::sync::Arc::new(*back));
-        c.transformed = true;
+        if !c.turn_back_face_up() {
+            return;
+        }
         match self.cast_card_aimed(controller, id, crate::card::Zone::Exile, aim, None, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(id) != Some(crate::card::Zone::Exile) => events.append(&mut ev),
@@ -5686,14 +5681,45 @@ impl GameState {
         }
     }
 
-    /// CR 732 — set the game's day/night designation, emitting
-    /// `DayNightChanged` on a real change.
     /// The turns `p` has begun this game, the first one included (the game's
     /// opening turn never passes through the untap that counts them).
     pub(crate) fn turns_begun_by(&self, p: usize) -> u32 {
         self.players[p].turns_begun + u32::from(p == self.starting_player)
     }
 
+    /// CR 702.145b — a daybound permanent entering at night enters
+    /// transformed; `card` is about to be put onto the battlefield.
+    pub(crate) fn turn_daybound_arrival(&self, card: &mut CardInstance) {
+        if self.day_night == Some(crate::game::types::DayNight::Night)
+            && !card.transformed
+            && card.definition.keywords.contains(&Keyword::Daybound)
+        {
+            card.turn_back_face_up();
+        }
+    }
+
+    /// CR 702.145d / 702.145g — with neither day nor night yet, a daybound
+    /// arrival makes it day, and a nightbound one, no daybound about, night.
+    fn start_day_or_night(&mut self, entered: CardId) {
+        use crate::game::types::DayNight;
+        if self.day_night.is_some() {
+            return;
+        }
+        let Some(c) = self.battlefield_find(entered) else { return };
+        let to = if c.definition.keywords.contains(&Keyword::Daybound) {
+            DayNight::Day
+        } else if c.definition.keywords.contains(&Keyword::Nightbound)
+            && !self.battlefield.iter().any(|c| c.definition.keywords.contains(&Keyword::Daybound))
+        {
+            DayNight::Night
+        } else {
+            return;
+        };
+        self.set_day_night(to, &mut Vec::new());
+    }
+
+    /// CR 732 — set the game's day/night designation, emitting
+    /// `DayNightChanged` on a real change.
     pub fn set_day_night(&mut self, dn: crate::game::types::DayNight, events: &mut Vec<GameEvent>) {
         use crate::game::types::DayNight;
         if dn == DayNight::Night
@@ -7047,22 +7073,6 @@ impl GameState {
             .sum()
     }
 
-    /// Whether a damaged creature `controller` controls dies to a Poison
-    /// Breath (`damaged_opponent_creatures_die_for`) one of its opponents set.
-    pub(crate) fn damaged_dies_to_opponent_breath(&self, controller: usize) -> bool {
-        self.an_opponent_in(self.turn.damaged_opponent_creatures_die_for, controller)
-    }
-
-    /// Whether the seat mask `mask` holds an opponent of `controller`.
-    pub(crate) fn an_opponent_in(&self, mask: u64, controller: usize) -> bool {
-        mask != 0
-            && (0..self.players.len().min(64)).any(|s| {
-                mask & (1u64 << s) != 0
-                    && s != controller
-                    && (self.teams.is_empty() || self.team_of(s) != self.team_of(controller))
-            })
-    }
-
     /// Seats on every team other than `seat`'s that are **still in the game**.
     ///
     /// CR 102.1 / 800.4a — a player who has left is not an opponent. This used
@@ -7518,10 +7528,13 @@ impl GameState {
         // `life_gained_this_turn` bump. The check ORs the settable
         // `Player.cannot_gain_life` flag (emblems, once-per-game effects) with
         // `player_cannot_gain_life_now`'s battlefield scan.
+        // CR 614.17c — a gain that can't happen can't be replaced either.
+        if delta > 0 && self.player_cannot_gain_life_now(seat) {
+            return self.effective_life(seat);
+        }
         // CR 614 — Tainted Remedy-style replacement: a would-be gain becomes an
-        // equal loss. Applied before the cannot-gain drop (replaced, not prevented)
-        // and re-routed as a negative delta so it honors cannot-lose-life / shared
-        // pools.
+        // equal loss, re-routed as a negative delta so it honors
+        // cannot-lose-life / shared pools.
         if delta > 0 && self.life_gain_becomes_loss_now(seat) {
             return self.adjust_life(seat, -delta);
         }
@@ -7532,9 +7545,6 @@ impl GameState {
             let mut events = Vec::new();
             self.draw_n(seat, delta as usize, &mut events);
             self.queue_payment_events(events);
-            return self.effective_life(seat);
-        }
-        if delta > 0 && self.player_cannot_gain_life_now(seat) {
             return self.effective_life(seat);
         }
         // CR 119.10 — a genuine life *gain* is increased by any active
@@ -8199,6 +8209,16 @@ impl GameState {
             c.named_card_2 = Some(second.to_string());
         }
         id
+    }
+
+    /// CR 201.2 — do two objects have a name in common? One with no name (a
+    /// face-down permanent) shares none; a Spy Kit's wearer has every
+    /// nonlegendary creature card's.
+    pub(crate) fn permanents_share_a_name(&self, a: &CardInstance, b: &CardInstance) -> bool {
+        let (an, bn) = (a.definition.name, b.definition.name);
+        (an == bn && !an.is_empty())
+            || self.has_all_creature_names(a.id, bn)
+            || self.has_all_creature_names(b.id, an)
     }
 
     /// CR 613.1c — true when `id` wears a `GrantsAllNonlegendaryCreatureNames`
@@ -8954,6 +8974,11 @@ impl GameState {
         if kind.is_designation() {
             return base;
         }
+        // CR 704.5r — Rasputin Dreamweaver "can't have more than seven dream
+        // counters": the one card with a cap, so what is over it never lands.
+        if kind == CounterType::Dream && c.definition.name == "Rasputin Dreamweaver" && !self.lost_all_abilities(cid) {
+            return base.min(7u32.saturating_sub(c.counter_count(kind)));
+        }
         // CR 122.1 / 614.17 — Solemnity, "can't have counters put on it" (Melira's Keepers).
         if base > 0 && self.counters_locked_on(cid) {
             return 0;
@@ -9000,9 +9025,11 @@ impl GameState {
             for src in self.battlefield.iter().filter(|s| s.controller == ctrl) {
                 for sa in self.live_statics(src) {
                     let filter = match &sa.effect {
-                        StaticEffect::DoubleCountersMatching { filter } => filter,
-                        // Lt. Cmdr. Geordi La Forge — one kind only.
-                        StaticEffect::DoubleCountersOfKindMatching { kind: k, filter } if *k == kind => filter,
+                        StaticEffect::DoubleCountersMatching { filter, by_you } if !by_you || placed_by(ctrl) => filter,
+                        // "If you would put": Lt. Cmdr. Geordi La Forge, one kind only.
+                        StaticEffect::DoubleCountersOfKindMatching { kind: k, filter } if *k == kind && placed_by(ctrl) => {
+                            filter
+                        }
                         _ => continue,
                     };
                     if self.evaluate_requirement_static(filter, &crate::game::Target::Permanent(cid), ctrl, Some(src.id)) {
@@ -9601,8 +9628,9 @@ impl GameState {
         let mut devour = None;
         for k in card.definition.keywords.iter() {
             match k {
-                Keyword::Fading(n) if spec.is_none() => spec = Some((CounterType::Fade, *n)),
-                Keyword::Vanishing(n) if spec.is_none() => spec = Some((CounterType::Time, *n)),
+                // CR 702.63c — each instance works separately.
+                Keyword::Fading(n) => spec = Some((CounterType::Fade, spec.map_or(0, |(_, m)| m) + *n)),
+                Keyword::Vanishing(n) => spec = Some((CounterType::Time, spec.map_or(0, |(_, m)| m) + *n)),
                 Keyword::Bloodthirst(n) => bloodthirst += *n,
                 Keyword::Devour(n) => devour = Some(*n),
                 _ => {}
@@ -9675,10 +9703,7 @@ impl GameState {
         if !std::mem::take(&mut card.cast_converted) || card.definition.back_face.is_none() {
             return;
         }
-        let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-        card.front_face = Some(card.definition.arc());
-        card.set_definition(std::sync::Arc::new(back));
-        card.transformed = true;
+        card.turn_back_face_up();
         events.push(crate::game::GameEvent::Transformed { card_id: cid });
     }
 
@@ -11828,6 +11853,7 @@ impl GameState {
         }
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         inst.battlefield_timestamp = self.next_timestamp();
+        self.turn_daybound_arrival(&mut inst);
         self.battlefield.push(inst);
         // CR 707.2 — a token minted from a clone-y definition (Vizier of
         // Many Faces' embalm token) applies its `enters_as_copy` replacement
@@ -12326,7 +12352,6 @@ impl GameState {
         if self.cipher_encode_pending.is_some() {
             self.cipher_encode_pending = None;
         }
-        clear_opt_scratch!(self.haunt_pending);
     }
 
     /// Quintorius, Loremaster's "if that spell would be put into a graveyard,
@@ -17486,16 +17511,37 @@ impl GameState {
         };
         for card in if any_dynamic_pt { &self.battlefield[..] } else { &[] } {
             let Some(formula) = card.definition.dynamic_pt.clone() else { continue };
+            // Duplicant takes the card's creature types with its size.
+            if matches!(formula, crate::card::DynamicPt::ExiledWithSourcePt { .. })
+                && let Some(c) = self.last_creature_exiled_with(card.id)
+            {
+                all_effects.extend(c.definition.subtypes.creature_types.iter().map(|ct| ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::Source,
+                    layer: Layer::L4Type,
+                    sublayer: None,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::AddCreatureType(*ct),
+                }));
+            }
+            let base = formula.bonus_base();
             let (power, toughness) =
                 self.dynamic_pt_value(card, formula, (goyf_n, lands_in_gys, creatures_in_gys));
+            let (sublayer, modification) = match base {
+                Some((p, t)) => {
+                    (PtSublayer::Modify, Modification::ModifyPowerToughness(power - p, toughness - t))
+                }
+                None => (PtSublayer::CharDefining, Modification::SetPowerToughness(power, toughness)),
+            };
             all_effects.push(ContinuousEffect {
                 timestamp: card.object_timestamp(),
                 source: card.id,
                 affected: AffectedPermanents::Source,
                 layer: Layer::L7PowerTough,
-                sublayer: Some(PtSublayer::CharDefining),
+                sublayer: Some(sublayer),
                 duration: EffectDuration::WhileSourceOnBattlefield,
-                modification: Modification::SetPowerToughness(power, toughness),
+                modification,
             });
         }
         // Ulamog, the Defiler — annihilator X where X = +1/+1 counters,
@@ -17857,9 +17903,19 @@ impl GameState {
                         continue;
                     };
                     let (land_subtype, kw) = (*land_type, keyword.clone());
+                    // CR 305.7 — Blood Moon's Mountains wake Anger.
+                    let retyped =
+                        all_effects.iter().any(|e| crate::game::layers::changes_land_types(&e.modification));
                     let controller_has_land = self.battlefield.iter().any(|c| {
                         c.controller == card.owner
-                            && c.definition.subtypes.land_types.iter().any(|lt| lt == &land_subtype)
+                            && if retyped {
+                                crate::game::layers::apply_layers_one(c, &all_effects)
+                                    .subtypes()
+                                    .land_types
+                                    .contains(&land_subtype)
+                            } else {
+                                c.definition.has_land_type(land_subtype)
+                            }
                     });
                     if controller_has_land {
                         all_effects.push(ContinuousEffect {
@@ -18259,6 +18315,31 @@ impl GameState {
         // Gated on a strip being present: one scan of the gathered set
         // otherwise.
         if all_effects.iter().any(ability_strip::is_strip) {
+            // CR 305.7 / 613.8 — a land set to a basic type loses its abilities
+            // there and then, in layer 4: Urborg under Blood Moon makes no Swamp.
+            let retyped: SmallVec<[CardId; 4]> = all_effects
+                .iter()
+                .filter(|e| {
+                    matches!(e.modification, Modification::AddLandType(_) | Modification::SetLandTypes(_))
+                        && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                })
+                .filter_map(|e| self.battlefield.find_by_id(e.source).filter(|c| c.definition.is_land()))
+                .filter(|c| {
+                    all_effects.iter().any(|o| {
+                        o.source != c.id
+                            && matches!(o.modification, Modification::SetLandTypes(_))
+                            && crate::game::layers::affected_includes(&o.affected, o.source, c)
+                    })
+                })
+                .map(|c| c.id)
+                .collect();
+            if !retyped.is_empty() {
+                all_effects.retain(|e| {
+                    !(retyped.contains(&e.source)
+                        && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                        && e.layer as u8 >= Layer::L4Type as u8)
+                });
+            }
             let stripped = ability_strip::stripped_by(self.battlefield.iter(), &all_effects);
             if !stripped.is_empty() {
                 // CR 613.6 — an effect that started in an earlier layer keeps
@@ -18266,6 +18347,13 @@ impl GameState {
                 // left Enduring Courage a 0/0 that died on every return, a
                 // CR 104.4b draw (6 seats 32174 game 856). Parts of one static
                 // share source, timestamp and affected set.
+                // The strip's own base power and toughness too: Opalescence
+                // makes Humility a creature, and it still makes itself 1/1.
+                let stripper: SmallVec<[(CardId, u64); 4]> = all_effects
+                    .iter()
+                    .filter(|e| ability_strip::is_strip(e) && stripped.contains(&e.source))
+                    .map(|e| (e.source, e.timestamp))
+                    .collect();
                 let started: SmallVec<[(CardId, u64, String); 4]> = all_effects
                     .iter()
                     .filter(|e| {
@@ -18280,6 +18368,7 @@ impl GameState {
                         && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
                         && e.layer as u8 >= Layer::L6Ability as u8
                         && !matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)
+                        && !(matches!(e.modification, Modification::SetPowerToughness(..)) && stripper.contains(&(e.source, e.timestamp)))
                         && !started.iter().any(|(s, ts, a)| {
                             *s == e.source && *ts == e.timestamp && *a == format!("{:?}", e.affected)
                         }))
@@ -21520,6 +21609,7 @@ impl GameState {
         // CR 704.5j — likewise a prompting controller's legend-rule choice.
         if result.is_ok() {
             self.pose_legend_choice();
+            self.pose_held_division();
         }
         result
     }
@@ -25283,77 +25373,6 @@ impl GameState {
         }
     }
 
-    /// CR 702.95 — when creature `entered` comes onto the battlefield, pair it
-    /// with an eligible unpaired creature its controller controls. The "may" is
-    /// auto-resolved (pairing is value-positive); the lowest CardId partner is
-    /// chosen for determinism. A non-Soulbond creature pairs only with a
-    /// waiting unpaired Soulbond creature.
-    pub fn apply_soulbond_pairing(&mut self, entered: CardId) {
-        use crate::card::Keyword;
-        let Some(card) = self.battlefield_find(entered) else { return };
-        if card.soulbond_partner.is_some() {
-            return;
-        }
-        let controller = card.controller;
-        let entered_has_soulbond = card.definition.keywords.has_kw(&Keyword::Soulbond);
-        // CR 702.95 — a pair needs Soulbond on one of its two halves, and the
-        // walk below reads the *printed* keywords, so the zone's gate-keyword
-        // lane is the exact superset of its second disjunct: `false` there and
-        // no Soulbond on the entering creature means no partner exists, on
-        // every board that does not play the mechanic (PERF `(-327)`).
-        if !entered_has_soulbond && !self.battlefield.has_gate_keyword() {
-            return;
-        }
-        // The lane is shared with other keywords, so on a board it can't settle
-        // ask the printed walk exactly before any `computed_is_creature` gather:
-        // a doubled Food board spent half its time on this pairing check, one
-        // gather per permanent per token entry (4-seat sweep seed 925292).
-        if !entered_has_soulbond
-            && !self.battlefield.iter().any(|c| {
-                c.id != entered
-                    && c.controller == controller
-                    && c.soulbond_partner.is_none()
-                    && c.definition.keywords.has_kw(&Keyword::Soulbond)
-            })
-        {
-            return;
-        }
-        if !self.computed_is_creature(card) {
-            return;
-        }
-        let mut partners: Vec<CardId> = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                c.id != entered
-                    && c.controller == controller
-                    && self.computed_is_creature(c)
-                    && c.soulbond_partner.is_none()
-                    && (entered_has_soulbond
-                        || c.definition.keywords.has_kw(&Keyword::Soulbond))
-            })
-            .map(|c| c.id)
-            .collect();
-        partners.sort_unstable_by_key(|id| id.0);
-        // CR 702.95a — "you may pair": a person's pick, or nobody.
-        let asked = self.person_picks(
-            controller,
-            Some(entered),
-            "Soulbond: pair it with which creature?",
-            &partners,
-            (0, 1),
-            crate::decision::PickValue::Gain,
-        );
-        let partner = asked.as_ref().unwrap_or(&partners).first().copied();
-        let Some(p) = partner else { return };
-        if let Some(c) = self.battlefield.find_by_id_mut(entered) {
-            c.soulbond_partner = Some(p);
-        }
-        if let Some(c) = self.battlefield.find_by_id_mut(p) {
-            c.soulbond_partner = Some(entered);
-        }
-    }
-
     /// The `delayed_triggers` watchers an event batch can fire: the event-keyed
     /// "when [card] dies this turn" set, Tamiyo's "whenever a creature attacks
     /// you", and the two turn-scoped CR 603.4 watchers (First Day of Class,
@@ -26228,20 +26247,14 @@ impl GameState {
         // never a `SmallVec`: `collect` cost more than the leg saved, and many
         // batches exceed four events. Events past the array re-derive in the loop.
         // ⚠ **This is the only unconditional pass over `events` this function
-        // needs.** Five later passes (`CardLeftGraveyard` count, stamping, exile
-        // check, LifeGained/graveyard walk, LKI walk) each used to walk `events`;
-        // they are gated on this mask now and the count folded in (PERF `(-294)`).
+        // needs.** Four later passes (stamping, exile check, LifeGained/graveyard
+        // walk, LKI walk) are gated on this mask (PERF `(-294)`).
         const KEPT_BITS: usize = 8;
-        const GY_LEFT_BITS: u128 = crate::effect::EventKind::CardLeftGraveyard.bit();
         let mut event_bits = [0u128; KEPT_BITS];
         let mut batch_bits = 0u128;
-        let mut gy_left = 0usize;
         for (i, ev) in events.iter().enumerate() {
             let b = crate::game::effects::events::event_kind_bits(ev);
             batch_bits |= b;
-            // `GameEvent::CardLeftGraveyard` is the only variant that reaches
-            // this kind, so the bit is the variant test.
-            gy_left += usize::from(b & GY_LEFT_BITS != 0);
             if i < KEPT_BITS {
                 event_bits[i] = b;
             }
@@ -26249,44 +26262,9 @@ impl GameState {
         if batch_bits & crate::effect::EventKind::SpellCast.bit() != 0 {
             self.fire_sticker_kickers(events);
         }
-        // "Whenever one or more cards leave your graveyard" fires once per
-        // simultaneous batch (every catalog `CardLeftGraveyard` listener is
-        // of that shape). The emission sites push one event per card — the
-        // per-turn tally and the client event mirror want the per-card
-        // granularity — so collapse to the first event per player here, at
-        // trigger dispatch only.
-        // `batch_subjects` ("those cards") reads every card of the batch.
+        // "Whenever one or more cards leave your graveyard" is `once_per_batch`;
+        // Syr Konrad and Murktide Regent hear each card.
         let all_events = events;
-        let gy_batched: Vec<GameEvent>;
-        let events: &[GameEvent] = if gy_left > 1 {
-            let mut seen_players: Vec<usize> = Vec::new();
-            gy_batched = events
-                .iter()
-                .filter(|e| match e {
-                    GameEvent::CardLeftGraveyard { player, .. } => {
-                        if seen_players.contains(player) {
-                            false
-                        } else {
-                            seen_players.push(*player);
-                            true
-                        }
-                    }
-                    _ => true,
-                })
-                .cloned()
-                .collect();
-            // The collapse only drops duplicate `CardLeftGraveyard`s, so
-            // `batch_bits` is unchanged by it — but the per-index masks are,
-            // and the pair loop reads them by position. Re-derived for the
-            // survivors only; entries past the new length are never read
-            // (the loop enumerates `events`), so nothing else is cleared.
-            for (i, ev) in gy_batched.iter().take(KEPT_BITS).enumerate() {
-                event_bits[i] = crate::game::effects::events::event_kind_bits(ev);
-            }
-            &gy_batched
-        } else {
-            events
-        };
         // The same mask folded to one word, against each permanent's memoized
         // printed-trigger fold (PERF `(-196)`): with no grant in play, a
         // permanent whose fold misses the batch's has no trigger to walk.
@@ -26401,8 +26379,8 @@ impl GameState {
                         self.players[p].face_down_activity_this_turn = true;
                         self.players[p].face_down_entered_this_turn = true;
                     }
-                    self.apply_soulbond_pairing(*card_id);
                     self.apply_permanent_ascend(*card_id);
+                    self.start_day_or_night(*card_id);
                 }
                 // CR 613.7e/f/g — attach, turn face up, and transform each
                 // give the object a new timestamp.
@@ -26524,6 +26502,7 @@ impl GameState {
         // Restored exiles itself for an extra turn before it is sacrificed).
         let mut candidates: Vec<TriggerCandidate> = self.vanishing_sacrifice_candidates(events);
         candidates.extend(self.madness_candidates(events));
+        candidates.extend(self.soulbond_candidates(events));
         // One battlefield pass for the four board-level facts below: Hushbringer
         // (CR 614) suppression of "whenever a creature dies" while a
         // `SuppressCreatureEtbTriggers { also_dies }` static is out (self-death +
@@ -27838,13 +27817,14 @@ impl GameState {
                         .flat_map(|c| {
                             // CR 113.10b — a creature that lost its abilities lost this one.
                             let lost = self.lost_all_abilities(c.id);
-                            let printed = !lost && c.has_keyword(&Keyword::Prowess);
+                            let instances = c.definition.keywords.iter().filter(|k| **k == Keyword::Prowess).count();
+                            let printed = !lost && instances > 0;
                             let all = if granter || lost {
                                 self.computed_permanent(c.id).map_or(0, |cp| {
                                     cp.keywords().iter().filter(|k| **k == Keyword::Prowess).count()
                                 })
                             } else {
-                                printed as usize
+                                instances
                             };
                             let written = printed && c.definition.triggered_abilities.iter().any(is_prowess_pump);
                             std::iter::repeat_n(c.id, all.saturating_sub(written as usize))
@@ -29815,10 +29795,9 @@ impl GameState {
         } else {
             1
         };
-        // The Chain Veil's extra uses are this planeswalker's own, on top of
-        // the CR 606.3 cap.
-        let chain_veil_spent = self.battlefield[pos].loyalty_uses_this_turn >= allowed;
-        if self.battlefield[pos].loyalty_uses_this_turn >= allowed + self.battlefield[pos].loyalty_extra_this_turn {
+        // The Chain Veil's extra uses are each planeswalker's, on top of the CR 606.3 cap.
+        let extra = self.players[p].extra_loyalty_activations;
+        if u32::from(self.battlefield[pos].loyalty_uses_this_turn) >= allowed + extra {
             return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
@@ -30088,10 +30067,6 @@ impl GameState {
         } else {
             pos
         };
-        if chain_veil_spent {
-            let left = &mut self.players[p].extra_loyalty_activations;
-            *left = left.saturating_sub(1);
-        }
         self.battlefield[pos]
             .counters
             .insert(crate::card::CounterType::Loyalty, new_loyalty as u32);
@@ -30741,6 +30716,13 @@ impl GameState {
                 if let Some(all) = self.continue_trigger_ordering(ordered, rest) {
                     self.push_ordered_trigger_candidates(all);
                 }
+                vec![]
+            }
+            ResumeContext::Division { index, .. } => {
+                if !matches!(answer, DecisionAnswer::DamageDivision(_)) {
+                    return Err(GameError::DecisionAnswerMismatch);
+                }
+                self.apply_division(index, &decision, answer);
                 vec![]
             }
             ResumeContext::StackTriggerOrder { player, base } => {
@@ -31649,10 +31631,13 @@ impl GameState {
                 include_library,
                 source,
                 hijacked_by,
+                must_find,
             } => {
                 let DecisionAnswer::Search(chosen_id) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
+                let first = eligible.as_ref().filter(|_| must_find).and_then(|e| e.first().copied());
+                let chosen_id = &chosen_id.or(first);
                 let mut events = vec![];
                 // Safe before the pick, which is extracted by id. A single search to
                 // the top shuffles first (Mystical / Vampiric Tutor: "then shuffle and
@@ -33298,10 +33283,7 @@ impl GameState {
         {
             let (owner, cid) = (card.owner, card.id);
             let mut card = card;
-            let back = card.definition.back_face.as_ref().map(|b| (**b).clone()).unwrap();
-            card.front_face = Some(card.definition.arc());
-            card.set_definition(std::sync::Arc::new(back));
-            card.transformed = true;
+            card.turn_back_face_up();
             events.push(GameEvent::Transformed { card_id: cid });
             self.place_card_in_dest(
                 card,
@@ -33450,27 +33432,6 @@ impl GameState {
                     what: crate::effect::Selector::This,
                     to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(caster)),
                 },
-                target: None,
-                bound_token: None,
-                bound_subject: None,
-                fires_once: true,
-                expires_after_turn: None,
-            });
-            return Ok(events);
-        }
-        // CR 702.55 — Haunt. `Effect::HauntCreature` set `haunt_pending` to the
-        // creature this resolving instant/sorcery should haunt. Exile the spell
-        // card (not the graveyard) and register the death-watch delayed trigger.
-        if let Some(pending) = take_opt_scratch!(self.haunt_pending) {
-            use crate::game::types::{DelayedKind, DelayedTrigger};
-            let (haunted, body) = *pending;
-            let src = card.id;
-            self.exile.push(card);
-            self.delayed_triggers.push(DelayedTrigger {
-                controller: caster,
-                source: src,
-                kind: DelayedKind::WhenHauntedCreatureDies(haunted),
-                effect: body,
                 target: None,
                 bound_token: None,
                 bound_subject: None,
@@ -34382,7 +34343,7 @@ impl GameState {
     /// graveyard / hand / exile instance, not an LKI snapshot, whose P/T is
     /// baked) answers its `SelfBasePtFromValue` value. `None` otherwise.
     pub(crate) fn zoned_cda_pt(&self, card: &CardInstance, power: bool) -> Option<i32> {
-        if card.definition.dynamic_pt.is_none()
+        if card.definition.dynamic_pt.as_ref().is_none_or(|f| f.bonus_base().is_some())
             && !card.definition.static_abilities.iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
             })
@@ -34877,7 +34838,11 @@ impl GameState {
                 return Some(i);
             }
         }
-        self.leaves_bf_lki.get(&id).map(|c| c.owner)
+        // A token shuffled into a library is nowhere (CR 608.2h).
+        self.leaves_bf_lki
+            .get(&id)
+            .or_else(|| self.scratch.target_lki_this_resolution.iter().find(|c| c.id == id))
+            .map(|c| c.owner)
     }
 
     /// Look up the caster (current controller) of a stack-resident spell
@@ -37811,7 +37776,6 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::PairedWithSource
         | R::IsRingBearer
         | R::IsCommander
-        | R::HasNoAbilities
         // Not `HasName`: it is card-only (`layers::requirement_is_card_only`),
         // so `CardMatch` routes it, and listing it here too applied a
         // name-scoped `PumpPT` twice (Brothers Yamazaki was +4/+4).

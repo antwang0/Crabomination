@@ -17,7 +17,10 @@ fn bear() -> CardDefinition {
 fn on_theirs(g: &mut GameState, def: CardDefinition, host: CardDefinition) -> (CardId, CardId) {
     let host = ready(g, 1, host);
     let id = ready(g, 0, def);
-    g.battlefield_find_mut(id).unwrap().attached_to = Some(host);
+    let c = g.battlefield_find_mut(id).unwrap();
+    c.attached_to = Some(host);
+    // An enchantment creature is attached only while bestowed (CR 704.5p).
+    c.bestowed = c.definition.is_enchantment() && c.definition.is_creature();
     (id, host)
 }
 

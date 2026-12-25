@@ -129,20 +129,27 @@ pub fn change_of_plans() -> CardDefinition {
         "Change of Plans",
         cost(&[x(), generic(1), u()]),
         true,
-        Effect::TargetsExactlyX {
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 20,
-                min_targets: 0,
-                filter: R::Creature.and(R::ControlledByYou),
-                effect: Box::new(Effect::Seq(vec![
-                    Effect::Connive { what: Selector::Target(0), amount: Value::ONE },
-                    Effect::MayDo {
-                        description: "Phase it out?".into(),
-                        body: Box::new(Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: false }),
-                    },
-                ])),
-            }),
-        },
+        Effect::Seq(vec![
+            Effect::TargetsExactlyX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::ControlledByYou),
+                    effect: Box::new(Effect::Connive { what: Selector::Target(0), amount: Value::ONE }),
+                }),
+            },
+            // Chosen once every one of them has connived.
+            Effect::ForEach {
+                selector: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AllTargets),
+                    filter: R::Creature.and(R::ControlledByYou),
+                },
+                body: Box::new(Effect::MayDo {
+                    description: "Phase it out?".into(),
+                    body: Box::new(Effect::PhaseOut { what: Selector::TriggerSource, until_source_leaves: false }),
+                }),
+            },
+        ]),
     )
 }
 

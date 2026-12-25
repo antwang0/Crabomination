@@ -6,7 +6,7 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     Predicate, SelectionRequirement as R, Subtypes, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{on_attack, on_dies};
+use crate::effect::shortcut::on_attack;
 use crate::effect::{Duration, Effect, PlayerRef, Selector, ZoneDest};
 use crate::mana::{b, cost, g, r, u, w};
 
@@ -137,9 +137,7 @@ pub fn orzhov_pontiff() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: modal.clone(),
             },
-            on_dies(Effect::HauntCreature {
-                body: Box::new(modal),
-            }),
+            crate::effect::shortcut::haunt(modal),
         ],
         ..Default::default()
     }

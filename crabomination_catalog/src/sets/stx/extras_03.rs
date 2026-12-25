@@ -1781,34 +1781,19 @@ pub fn hindering_light() -> CardDefinition {
 
 // ── Soul Shatter (STX Lorehold/Witherbloom flavor) ─────────────────────────
 
-/// Soul Shatter — {2}{B} Instant (THB). "Each opponent sacrifices a creature
-/// or planeswalker with the greatest mana value **among creatures and
-/// planeswalkers they control**." The body is the printed card; the doc used
-/// to call it a synthesised one and to widen the comparison to every
-/// permanent.
-///
-/// Push (modern_decks): A 4-mana symmetric sweeper — each opp picks
-/// their highest-MV creature/PW to sacrifice. The "greatest mana
-/// value" restriction is **now wired** via the new
-/// `Effect::SacrificeGreatestMV` primitive (engine variant added
-/// alongside this card). The picker sorts each opp's matching
-/// permanents by descending CMC, picking the most-expensive match.
-/// Tests: `soul_shatter_each_opp_sacrifices_a_creature`,
-/// `soul_shatter_is_a_four_mana_br_instant`,
-/// `soul_shatter_picks_greatest_mana_value_creature`.
+/// Soul Shatter — {2}{B} Instant. "Each opponent sacrifices a creature or
+/// planeswalker with the greatest mana value among creatures and
+/// planeswalkers they control" — all at once (CR 101.4).
 pub fn soul_shatter() -> CardDefinition {
     CardDefinition {
         name: "Soul Shatter",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
-            selector: Selector::Player(PlayerRef::EachOpponent),
-            body: Box::new(Effect::SacrificeGreatestMV {
-                who: Selector::Player(PlayerRef::Triggerer),
-                count: Value::Const(1),
-                filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                by_power: false,
-            }),
+        effect: Effect::SacrificeGreatestMV {
+            who: Selector::Player(PlayerRef::EachOpponent),
+            count: Value::Const(1),
+            filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
+            by_power: false,
         },
         ..Default::default()
     }

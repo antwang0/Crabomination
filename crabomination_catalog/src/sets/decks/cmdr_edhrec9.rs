@@ -1182,6 +1182,7 @@ pub fn stenn_paranoid_partisan() -> CardDefinition {
                 CardType::Instant,
                 CardType::Sorcery,
                 CardType::Planeswalker,
+                CardType::Battle,
             ],
         }),
         static_abilities: vec![static_ab(
@@ -1676,7 +1677,8 @@ pub fn riders_of_the_mark() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                 .with_filter(Predicate::SourceAttackedThisTurn),
             effect: Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Creature },
+                // Gone, it isn't returned and makes nothing (ruling).
+                cond: Predicate::SourceOnBattlefield,
                 then: Box::new(Effect::Seq(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,

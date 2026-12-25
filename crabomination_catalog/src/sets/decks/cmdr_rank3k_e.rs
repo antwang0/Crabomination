@@ -233,15 +233,17 @@ pub fn madame_null_power_broker() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours).with_filter(Predicate::All(vec![
-                trigger_is(R::Creature),
-                Predicate::ValueAtLeast(power(), Value::ONE),
-            ])),
-            effect: Effect::MayPayLife {
-                description: "Pay life equal to its power for that many +1/+1 counters?".into(),
-                amount: power(),
-                body: Box::new(counters(Selector::TriggerSource, power())),
-                else_: None,
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours).with_filter(trigger_is(R::Creature)),
+            // Its power is read as this resolves (its ruling); at 0 there's nothing to ask.
+            effect: Effect::If {
+                cond: Predicate::ValueAtLeast(power(), Value::ONE),
+                then: Box::new(Effect::MayPayLife {
+                    description: "Pay life equal to its power for that many +1/+1 counters?".into(),
+                    amount: power(),
+                    body: Box::new(counters(Selector::TriggerSource, power())),
+                    else_: None,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..legend(
@@ -702,7 +704,8 @@ pub fn elektra_daughter_of_the_hand() -> CardDefinition {
 /// Syr Faren, the Hengehammer — {G}{G} legendary 2/2. Attacks: another target
 /// attacking creature gets +X/+X until end of turn, X Syr Faren's power.
 pub fn syr_faren_the_hengehammer() -> CardDefinition {
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    // A negative power is an X of 0 (ruling).
+    let x = || Value::NonNeg(Arc::new(Value::PowerOf(Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: target_filtered(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
@@ -727,7 +730,8 @@ pub fn hardy_outlander() -> CardDefinition {
             description: "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has more life than that player, another target creature you control gets +X/+X until end of turn, where X is this creature's power.\"",
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: your_commanders(),
-                ability: Box::new(TriggeredAbility {
+                // CR 603.4 — the "if" is asked again on resolution.
+                ability: Box::new(crate::effect::shortcut::recheck_if(TriggeredAbility {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
                         trigger_is(R::IsAttackingOpponentPlayer),
                         Predicate::PlayerHasMostLifeAmongOpponents { who: PlayerRef::DefendingPlayer },
@@ -738,7 +742,7 @@ pub fn hardy_outlander() -> CardDefinition {
                         toughness: x(),
                         duration: Duration::EndOfTurn,
                     },
-                }),
+                })),
             },
         }],
         ..spell("Hardy Outlander", cost(&[generic(1), g()]), CardType::Enchantment, Effect::Noop)

@@ -124,7 +124,7 @@ pub fn deathmist_raptor() -> CardDefinition {
                 description: "Return Deathmist Raptor from your graveyard to the battlefield?".into(),
                 body: Box::new(Effect::ChooseMode(vec![
                     back(),
-                    Effect::Seq(vec![back(), Effect::TurnFaceDown { what: Selector::This }]),
+                    Effect::PutFaceDownOntoBattlefield { what: Selector::This, owners: true },
                 ])),
             },
         }],
@@ -416,7 +416,8 @@ pub fn shriekwood_devourer() -> CardDefinition {
             effect: Effect::Untap {
                 what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land.and(R::Tapped) },
                 up_to: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
-                    R::IsAttacking.and(R::ControlledByYou),
+                    // Not one that entered attacking.
+                    R::IsAttacking.and(R::AttackedThisTurn).and(R::ControlledByYou),
                 )))),
             },
         }],

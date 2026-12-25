@@ -1253,6 +1253,9 @@ pub fn adorned_crocodile() -> CardDefinition {
 /// graveyard: Put X +1/+1 counters on target creature, where X is the number of
 /// land cards in your graveyard. Sorcery speed.`
 pub fn lasyd_prowler() -> CardDefinition {
+    let lands = || {
+        Value::count(Selector::EachPermanent(SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou)))
+    };
     CardDefinition {
         name: "Lasyd Prowler",
         cost: cost(&[generic(2), g(), g()]),
@@ -1263,14 +1266,14 @@ pub fn lasyd_prowler() -> CardDefinition {
         },
         power: 5,
         toughness: 5,
-        triggered_abilities: vec![etb(Effect::MayDo {
-            description: "Mill cards equal to the number of lands you control?".into(),
-            body: Box::new(Effect::Mill {
-                who: Selector::You,
-                amount: Value::count(Selector::EachPermanent(
-                    SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
-                )),
+        // A library too small to mill that many can't be chosen (ruling).
+        triggered_abilities: vec![etb(Effect::If {
+            cond: Predicate::ValueAtLeast(Value::LibrarySizeOf(PlayerRef::You), lands()),
+            then: Box::new(Effect::MayDo {
+                description: "Mill cards equal to the number of lands you control?".into(),
+                body: Box::new(Effect::Mill { who: Selector::You, amount: lands() }),
             }),
+            else_: Box::new(Effect::Noop),
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),

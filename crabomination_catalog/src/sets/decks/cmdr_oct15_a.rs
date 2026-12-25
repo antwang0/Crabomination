@@ -500,12 +500,17 @@ pub fn the_royal_scions() -> CardDefinition {
                 loyalty_cost: -8,
                 effect: Effect::Seq(vec![
                     Effect::Draw { who: Selector::You, amount: Value::Const(4) },
-                    // CR 603.7c — the reflexive trigger targets as it triggers.
-                    Effect::ReflexiveTrigger {
-                        body: Box::new(Effect::DealDamage {
-                            to: crate::effect::shortcut::target_any(),
-                            amount: Value::HandSizeOf(PlayerRef::You),
+                    // CR 603.7c — targets as it triggers; fewer than four drawn
+                    // triggers nothing (ruling).
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::Const(4)),
+                        then: Box::new(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::DealDamage {
+                                to: crate::effect::shortcut::target_any(),
+                                amount: Value::HandSizeOf(PlayerRef::You),
+                            }),
                         }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ]),
                 ..Default::default()

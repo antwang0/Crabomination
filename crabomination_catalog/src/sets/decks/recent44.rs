@@ -204,14 +204,18 @@ pub fn harsh_mentor() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            // "an ability of an artifact, creature, or land on the battlefield".
+            // "an ability of an artifact, creature, or land on the battlefield": one
+            // sacrificed to pay for it (a fetch land, a Clue) was there.
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).with_filter(
                 crate::effect::Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: crate::card::SelectionRequirement::Artifact
                         .or(crate::card::SelectionRequirement::Creature)
                         .or(crate::card::SelectionRequirement::Land)
-                        .and(crate::card::SelectionRequirement::OnBattlefield),
+                        .and(
+                            crate::card::SelectionRequirement::OnBattlefield
+                                .or(crate::card::SelectionRequirement::PutIntoGraveyardFromBattlefieldThisTurn),
+                        ),
                 },
             ),
             effect: Effect::DealDamage {

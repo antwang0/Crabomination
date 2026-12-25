@@ -249,8 +249,18 @@ pub fn tricksters_talisman() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Sacrifice Trickster's Talisman to create a token copy of this creature?".into(),
                     body: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSelected { what: Selector::AttachmentGranting },
-                        crate::effect::shortcut::token_copy_of(PlayerRef::You, Value::ONE, Selector::This),
+                        // "You" is the creature's controller, who may not control the Talisman (ruling).
+                        Effect::SacrificeSelected {
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::AttachmentGranting),
+                                filter: R::ControlledByYou,
+                            },
+                        },
+                        Effect::If {
+                            cond: Predicate::SelectorExists(Selector::SacrificedThisResolution { filter: R::Any }),
+                            then: Box::new(crate::effect::shortcut::token_copy_of(PlayerRef::You, Value::ONE, Selector::This)),
+                            else_: Box::new(Effect::Noop),
+                        },
                     ])),
                 },
             }],

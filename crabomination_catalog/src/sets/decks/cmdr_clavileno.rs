@@ -238,25 +238,19 @@ pub fn timothar_baron_of_bats() -> CardDefinition {
                     filter: vampire().and(R::NotToken).and(R::OtherThanSource),
                 },
             ),
-            effect: Effect::MayPay {
-                description: "Pay {1} to exile it and make a Bat?".into(),
-                mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::If {
-                    // "If you do": the card has to be there to exile.
-                    cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::InGraveyard },
-                    else_: Box::new(Effect::Noop),
-                    then: Box::new(Effect::Seq(vec![
-                    Effect::CreateToken {
-                        who: PlayerRef::You,
-                        count: Value::ONE,
-                        definition: Arc::new(bat),
-                    },
-                    Effect::ExileLinkedTo {
-                        what: Selector::TriggerSource,
-                        link: Selector::LastCreatedToken,
-                    },
-                ])) }),
-                else_: None,
+            effect: Effect::If {
+                // A card that can't be exiled can't be paid for.
+                cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::InGraveyard },
+                then: Box::new(Effect::MayPay {
+                    description: "Pay {1} to exile it and make a Bat?".into(),
+                    mana_cost: cost(&[generic(1)]),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(bat) },
+                        Effect::ExileLinkedTo { what: Selector::TriggerSource, link: Selector::LastCreatedToken },
+                    ])),
+                    else_: None,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..creature(

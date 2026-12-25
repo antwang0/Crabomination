@@ -455,7 +455,7 @@ impl GameState {
             Effect::Seq(steps) => steps.iter().find_map(Self::governing_modal),
             // A haunt body is a single-child wrapper like the ones above —
             // Orzhov Pontiff's "choose one" rides both its ETB and its haunt.
-            Effect::HauntCreature { body } => Self::governing_modal(body),
+            Effect::HauntCreature { body, .. } => Self::governing_modal(body),
             // Only ONE branch of an `If` can run, and in every catalog card
             // with this shape only one carries the modal (the other is the
             // "choose both" / `Noop` half), so first-match is unambiguous.
@@ -2809,6 +2809,8 @@ impl GameState {
                     card.exiled_with = None;
                 }
                 let card_id = card.id;
+                let division = card.cast_division.clone();
+                self.note_resolving_division(division);
                 // CR 706 — stash the copy-relevant fields before anything else
                 // runs; a "copy this spell" rider resolves after the stack
                 // entry is already popped (the Chain cycle).
@@ -2981,6 +2983,8 @@ impl GameState {
                     return Ok(events);
                 }
                 if card.definition.is_permanent() && !card.casting_alt_half() {
+                    let mut card = card;
+                    self.turn_daybound_arrival(&mut card);
                     // Collect ETB triggers before the card moves (`mut` so the
                     // enters-as-copy path can swap in the copied object's,
                     // CR 707.5). Each keeps its intervening-`if`
@@ -3005,7 +3009,7 @@ impl GameState {
                     // we apply the counters immediately after pushing,
                     // BEFORE the next state-based-action sweep, so a printed
                     // 0/0 body (Pterafractyl, Symmathematics) survives ETB.
-                    let enters_spec = entering_def.enters_with_counters.clone();
+                    let mut enters_spec = entering_def.enters_with_counters.clone();
                     // CR 614.12 — Patched Plaything's "enters with two -1/-1
                     // counters if you cast it from your hand" reads the cast
                     // zone via `Predicate::CastFromHand`.
@@ -3017,6 +3021,8 @@ impl GameState {
                     // cards: Gonti, Hostage Taker).
                     card.controller = caster;
                     card.controller = self.apply_etb_control_replacement(&card, card.controller);
+                    // CR 616.1b — whoever it enters under gets its abilities.
+                    let caster = card.controller;
                     // Stamp the cast cost so ETB riders can read it after the
                     // spell leaves the stack (Astelli Reclaimer's MV-≤-X return).
                     card.cast_mana_spent = mana_spent;
@@ -3132,8 +3138,12 @@ impl GameState {
                     // effect never dies as a 0/0, and before the counter specs
                     // below so an enters-with count can read what it did
                     // (Mimeoplasm's three counters per card it exiled).
+                    // A copier's own wait for what it copies (CR 616.1c, 707.6).
                     let name_before = self.battlefield.find_by_id(card_id).map(|c| c.definition.name);
-                    self.apply_as_enters_replacements(card_id);
+                    let copier = self.battlefield_find(card_id).is_some_and(|c| c.definition.enters_as_copy.is_some());
+                    if !copier {
+                        self.apply_as_enters_replacements(card_id);
+                    }
                     if let Some(i) = self.graveyard_play_riders.iter().position(|(id, _)| *id == card_id) {
                         let (_, rider) = self.graveyard_play_riders.remove(i);
                         self.bake_graveyard_play_rider(card_id, rider);
@@ -3166,6 +3176,8 @@ impl GameState {
                                 && matches!(t.event.scope, EventScope::SelfSource))
                             .map(|t| (t.effect.clone(), t.event.filter.clone()))
                             .collect();
+                        // … and its "enters with N counters" (Triskelion).
+                        enters_spec = c.definition.enters_with_counters.clone();
                     }
                     // Collect the printed `enters_with_counters` spec and
                     // any active `ExtraEtbCountersForCreatureCasts` static
@@ -3287,19 +3299,22 @@ impl GameState {
                     // spent (a +1/+1 counter when it enters as a creature, a
                     // charge counter otherwise). The cast's converge count is
                     // exactly "colors of mana spent".
-                    if converged_value > 0
-                        && self.battlefield.iter().any(|c| {
-                            c.id == card_id
-                                && c.definition.keywords.has_kw(&crate::card::Keyword::Sunburst)
+                    let sunbursts = if converged_value == 0 {
+                        0
+                    } else {
+                        // CR 702.44d — each instance works separately.
+                        self.battlefield_find(card_id).map_or(0, |c| {
+                            c.definition.keywords.iter().filter(|k| **k == crate::card::Keyword::Sunburst).count()
                         })
-                    {
+                    };
+                    if sunbursts > 0 {
                         let kind = if is_creature_resolve {
                             crate::card::CounterType::PlusOnePlusOne
                         } else {
                             crate::card::CounterType::Charge
                         };
                         counter_specs
-                            .push((kind, crate::effect::Value::Const(converged_value as i32)));
+                            .push((kind, crate::effect::Value::Const(converged_value as i32 * sunbursts as i32)));
                     }
                     // CR 122.1 — Solemnity drops enters-with-counters.
                     if self.counters_locked_on(card_id) { counter_specs.clear(); }
@@ -3359,11 +3374,21 @@ impl GameState {
                     // CR 707 — "enters as a copy of [filter]" replacement.
                     // Applied here, before the first SBA sweep, so a 0/0
                     // copier (Clone, Phantasmal Image) never dies as a 0/0.
+                    // "Enter tapped as a copy" is the copy replacement's own.
+                    let enters_tapped_as_copy = self
+                        .battlefield_find(card_id)
+                        .and_then(|c| c.definition.enters_as_copy.as_ref())
+                        .is_some_and(|s| s.tapped);
                     if self.apply_enters_as_copy(card_id, caster, &mut events) {
                         // CR 616.1c/616.1g — the copy replacement outranks the
                         // enters-tapped one, so re-decide tappedness against the
                         // copied characteristics.
                         self.reapply_enters_tapped_after_copy(card_id);
+                        if enters_tapped_as_copy
+                            && let Some(c) = self.battlefield_find_mut(card_id)
+                        {
+                            c.tapped = true;
+                        }
                         // CR 306.5b / 310.7 — and the entering counters, for
                         // the same reason and at the same point.
                         self.reseed_entering_counters_after_copy(card_id);
@@ -3383,6 +3408,10 @@ impl GameState {
                                     .collect()
                             })
                             .unwrap_or_default();
+                    }
+
+                    if copier {
+                        self.apply_as_enters_replacements(card_id);
                     }
 
                     // Statics-granted ETBs ("Slivers you control have 'When
@@ -3582,14 +3611,20 @@ impl GameState {
                         });
                     }
 
-                    // Suspend (CR 702.62f): a creature cast off its last time
-                    // counter gains haste. The flag rode the instance from
-                    // exile; clear it once consumed.
+                    // CR 702.62a — a creature cast off its last time counter
+                    // has haste until its caster loses control of it. The flag
+                    // rode the instance from exile; clear it once consumed.
                     if let Some(c) = self.battlefield.find_by_id_mut(card_id)
                         && c.cast_from_suspend
                     {
                         c.cast_from_suspend = false;
-                        self.grant_keyword_eot(card_id, Keyword::Haste);
+                        self.keyword_layer_effect(
+                            card_id,
+                            crate::game::layers::Modification::AddKeyword(Keyword::Haste),
+                            crate::effect::Duration::WhileYouControlSource,
+                            caster,
+                            card_id,
+                        );
                     }
 
                     // Storied (and ascend) latch the moment the permanent is
@@ -3603,6 +3638,12 @@ impl GameState {
                     // suppressed by an opponent's Norn, 1+N with N of yours).
                     // `x_value` is threaded so `Value::XFromCost` ETBs
                     // (Pterafractyl, Static Prison) read the paid X.
+                    // CR 603.6d / 613.1f — stripped as it enters (Humility), it
+                    // has no such ability; one a static or its spell was
+                    // granted is judged with the rest.
+                    if self.lost_all_abilities(card_id) {
+                        etb_triggers.clear();
+                    }
                     let base_mult = crate::game::actions::etb_trigger_multiplier(
                         self,
                         caster,
@@ -3830,7 +3871,9 @@ impl GameState {
                 bf_slots,
                 gone,
                 target_bound,
+                division,
             } => {
+                self.note_resolving_division(division);
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
                 // already empty from `take_scratch!`; an unguarded `&mut`
@@ -4551,9 +4594,19 @@ impl GameState {
     /// CR 502.2-502.4 — phasing and untapping. Returns what became untapped
     /// (CR 702.108 Inspired) and the counters that came off instead.
     fn untap_permanents(&mut self, skip_step: bool) -> Vec<GameEvent> {
+        let p = self.active_player_idx;
+        // CR 614.10 / 702.26m — a skipped step (Yosei) phases and untaps
+        // nothing, another player's Seedborn Muse included; what ends or ticks
+        // in "the next untap step" waits. CR 302.6 — sickness is about control
+        // since the turn began, so it lifts all the same.
+        if skip_step {
+            for c in self.battlefield.iter_mut().filter(|c| c.controller == p && c.summoning_sick) {
+                c.clear_summoning_sickness();
+            }
+            return Vec::new();
+        }
         // CR 502.1 — phasing happens first, as a turn-based action.
         self.do_phasing();
-        let p = self.active_player_idx;
         // Untap permanents you CONTROL (a stolen creature untaps on its
         // thief's turn), not ones you own.
         //
@@ -4568,21 +4621,6 @@ impl GameState {
         // CR 502.3 — Seedborn Muse: any player *other* than the active player
         // who controls an `UntapAllYoursEachUntapStep` permanent also untaps
         // their permanents during this untap step.
-        // CR 502.3 — a player who's been made to skip their next untap step
-        // (Yosei) doesn't untap; consume one charge. Seedborn-style other
-        // untappers still untap their own permanents.
-        let active_skips_untap = if skip_step {
-            // CR 302.6 — sickness is about control since the turn began, so it
-            // lifts without the untap (as `advance_step`'s skipped-step arm
-            // has it); the untap loop below never visits this seat (a pod's
-            // Kotori stayed sick all turn, seed 818652).
-            for c in self.battlefield.iter_mut().filter(|c| c.controller == p && c.summoning_sick) {
-                c.clear_summoning_sickness();
-            }
-            true
-        } else {
-            false
-        };
         // Bontu's Last Reckoning — the active player's lands skip this untap.
         let active_lands_skip_untap = if self.players[p].lands_dont_untap_next_untap > 0 {
             self.players[p].lands_dont_untap_next_untap -= 1;
@@ -4662,9 +4700,7 @@ impl GameState {
         // Inline: seats, and the list dies with the untap step. PERF `(-366)`.
         let untappers: SmallVec<[usize; 4]> = {
             let mut u: SmallVec<[usize; 4]> = SmallVec::new();
-            if !active_skips_untap {
-                u.push(p);
-            }
+            u.push(p);
             // `any_static` was the first term of the per-permanent condition,
             // so a static-free board walked the whole battlefield to answer
             // "no" 23 times. It is a board-level answer: ask it once.
@@ -6443,9 +6479,6 @@ impl GameState {
         clear_turn!(self.double_next_damage_from);
         clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
-        if self.turn.damaged_opponent_creatures_die_for != 0 {
-            self.turn.damaged_opponent_creatures_die_for = 0;
-        }
         self.creature_deaths_drain_toughness_this_turn = false;
         self.no_search_this_turn = false;
         clear_cold!(self.skipped_steps_this_turn);
@@ -7597,7 +7630,6 @@ impl GameState {
             self.no_other_sacrifice_armed.len(),
             self.steal_penalty_armed.len(),
             self.damaged_creatures_die_this_turn,
-            self.turn.damaged_opponent_creatures_die_for,
         )
             .hash(&mut h);
         sba_census::tick(h.finish());
@@ -7806,8 +7838,7 @@ impl GameState {
             || (c.damage > 0
                 && ((c.damage as i32) >= t
                     || c.dealt_deathtouch_damage
-                    || self.damaged_creatures_die_this_turn
-                    || self.damaged_dies_to_opponent_breath(c.controller)))
+                    || self.damaged_creatures_die_this_turn))
     }
 
     /// CR 704.5f/g/h for one permanent, against a computed view the caller
@@ -7872,7 +7903,7 @@ impl GameState {
         // Shriveling Rot — "whenever a creature is dealt damage, destroy it"
         // for the rest of the turn. Indestructible has already returned above,
         // matching "destroy".
-        if (self.damaged_creatures_die_this_turn || self.damaged_dies_to_opponent_breath(c.controller)) && c.damage > 0 {
+        if self.damaged_creatures_die_this_turn && c.damage > 0 {
             return true;
         }
         c.dealt_deathtouch_damage && c.damage > 0
@@ -7942,7 +7973,15 @@ impl GameState {
     /// player would receive priority, so the CR 903.9a commander return waits
     /// for the real sweep after the resolution: Danse Macabre can reanimate a
     /// commander it made someone sacrifice.
+    ///
+    /// CR 704.4 — in truth nothing is checked until the resolution is over (a
+    /// Tarmogoyf survives the Bolt that is about to be the first instant in a
+    /// graveyard). A Commander game waits; a duel keeps the sweep its nets
+    /// were trained under.
     pub(crate) fn check_state_based_actions_mid_resolution(&mut self, events: &mut Vec<GameEvent>) {
+        if self.resolution_depth > 0 && self.commander_game() {
+            return;
+        }
         // More of the same damage event is coming (`damage_run.rs`).
         if self.scratch.damage_run {
             return;
@@ -8527,7 +8566,23 @@ impl GameState {
         // The `&mut` walk unshares the zone, so skip it unless a permanent
         // actually holds both kinds.
         if scan.pm_both {
+            // CR 704.3 / 704.8 — one that dies in this same sweep keeps both piles,
+            // for its last known information (Grakmaw).
+            let dying: Vec<CardId> = self
+                .battlefield
+                .iter()
+                .filter(|c| {
+                    c.counter_count(crate::card::CounterType::PlusOnePlusOne) > 0
+                        && c.counter_count(crate::card::CounterType::MinusOneMinusOne) > 0
+                        && self.computed_is_creature(c)
+                        && self.effective_toughness_on(c) <= 0
+                })
+                .map(|c| c.id)
+                .collect();
             for card in self.battlefield.iter_mut() {
+                if dying.contains(&card.id) {
+                    continue;
+                }
                 let plus = card
                     .counters
                     .get(&crate::card::CounterType::PlusOnePlusOne)
@@ -9271,7 +9326,10 @@ impl GameState {
                     // it would not have been created; 961 Virtuous Roles
                     // reached a pod's board cap, seed 29761 game 646).
                     None => c.definition.attaches_itself() || c.is_token,
-                    Some(attached_id) => self.battlefield.find_by_id(attached_id).is_none(),
+                    // CR 303.4d — an Aura that is also a creature enchants nothing.
+                    Some(attached_id) => {
+                        self.battlefield.find_by_id(attached_id).is_none() || self.computed_is_creature(c)
+                    }
                 }
             })
             .map(|c| c.id)
@@ -9446,12 +9504,20 @@ impl GameState {
             .filter(|c| !c.definition.is_aura())
             .filter_map(|c| {
                 let attached = c.attached_to?;
+                // CR 704.5p — a creature is attached to nothing (an Equipment
+                // March of the Machines animated); one with reconfigure is no
+                // creature while attached.
+                if self.computed_is_creature(c) {
+                    return Some(c.id);
+                }
                 if !c.definition.is_equipment() {
                     return self.battlefield.find_by_id(attached).is_none().then_some(c.id);
                 }
                 // Layer-aware: an animated land (Quirion Druid) is a legal
                 // host, and a creature that lost the type stops being one.
                 let is_still_legal = self.permanent_is_creature(attached)
+                    // CR 702.16d — protection sheds it.
+                    && !self.protection_bars_attaching(c, c.controller, attached)
                     // CR 301.5c — the printed "only to a [filter]" restriction
                     // is checked continuously (Konda's Banner).
                     && c.definition.attach_only_filter.as_ref().is_none_or(|f| {
@@ -10878,6 +10944,12 @@ impl GameState {
         let Some(owner) = (0..self.players.len()).find(|&p| self.players[p].graveyard.iter().any(|c| c.id == id)) else {
             return;
         };
+        // CR 614.17 — Grafdigger's Cage and Soulless Jailer keep it there.
+        if self.players[owner].graveyard.iter().any(|c| {
+            c.id == id && self.battlefield_entry_from_zone_blocked(&c.definition, crate::card::Zone::Graveyard)
+        }) {
+            return;
+        }
         // CR 603.6a — the return is an entry like any other: its own enters
         // trigger (Kitchen Finks), its replacements (Geralf's Messenger enters
         // tapped) and "enters from a graveyard" all apply. ⚠ A two-player game

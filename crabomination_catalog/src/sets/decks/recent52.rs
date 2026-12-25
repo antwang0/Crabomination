@@ -161,7 +161,7 @@ pub fn vexing_bauble() -> CardDefinition {
         name: "Vexing Bauble",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::ValueEquals(Value::CastSpellManaSpent, Value::Const(0)),
@@ -170,7 +170,7 @@ pub fn vexing_bauble() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             tap_cost: true,

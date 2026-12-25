@@ -1343,7 +1343,7 @@ fn stonework_packbeast_is_four_named_roles_not_a_changeling() {
     let mut g = two_player_game();
     let pb = g.add_card_to_battlefield(0, catalog::stonework_packbeast());
     let def = &g.battlefield_find(pb).unwrap().definition;
-    assert_eq!(def.subtypes.creature_types, vec![CreatureType::Beast], "printed type only");
+    assert_eq!(def.subtypes.creature_types.len(), 5, "Beast and the four, in every zone (CR 604.3)");
     assert!(!def.keywords.contains(&Keyword::Changeling), "NOT changeling: four named roles");
     let cp = g.computed_permanent(pb).unwrap();
     for ct in [CreatureType::Cleric, CreatureType::Rogue,

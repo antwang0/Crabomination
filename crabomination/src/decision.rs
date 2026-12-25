@@ -674,6 +674,16 @@ pub fn even_damage_split(total: u32, n: usize) -> Vec<u32> {
         .collect()
 }
 
+/// CR 601.2d — each target of a divided effect gets at least one: a zero share
+/// takes one from the largest, while there is enough to go round.
+pub fn one_to_each(division: &mut [u32]) {
+    while let Some(zero) = division.iter().position(|&n| n == 0) {
+        let Some(most) = (0..division.len()).max_by_key(|&i| division[i]).filter(|&i| division[i] > 1) else { return };
+        division[most] -= 1;
+        division[zero] += 1;
+    }
+}
+
 pub trait Decider {
     fn decide(&mut self, decision: &Decision) -> DecisionAnswer;
     /// Project this decider to its serializable form. Default impl

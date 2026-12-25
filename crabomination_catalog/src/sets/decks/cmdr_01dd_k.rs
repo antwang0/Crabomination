@@ -1292,7 +1292,6 @@ pub fn lightning_core_excavator() -> CardDefinition {
 /// additional creature.
 pub fn tangleclaw_werewolf() -> CardDefinition {
     let entangler = CardDefinition {
-        color_indicator: vec![Color::Green],
         keywords: vec![Keyword::Vigilance, Keyword::MustBeBlocked, Keyword::CanBlockAdditional(1)],
         ..creature(
             "Fibrous Entangler",

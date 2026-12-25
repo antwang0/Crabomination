@@ -172,6 +172,12 @@ pub fn sothera_the_supervoid() -> CardDefinition {
                 .with_filter(Predicate::AnyPlayerControlsNoCreatures),
                 effect: Effect::Seq(vec![
                     Effect::SacrificeSource,
+                    // CR 614.1c — it enters with them.
+                    Effect::EntryCounterRider {
+                        filter: R::Creature,
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::Const(2),
+                    },
                     // "a creature card exiled with it" — your pick.
                     crate::effect::shortcut::choose_one_then(
                         Selector::CardExiledWithSource,
@@ -181,11 +187,6 @@ pub fn sothera_the_supervoid() -> CardDefinition {
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                         },
                     ),
-                    Effect::AddCounter {
-                        what: Selector::LastMoved,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(2),
-                    },
                 ]),
             },
         ],
