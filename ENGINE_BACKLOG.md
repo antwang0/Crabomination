@@ -705,10 +705,33 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
 
-Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
-`core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
+Tests `core_rules::cr_subrules_{a..s}` (408, one interaction each). Method: list the CR subrules no test cites, write a test where the
+engine could plausibly be wrong, then the same with famous rulings of old staples; run a batch, fix the failures. **About one test in seven
+failed on a real bug** in the first half, one in ten at the end; the batches on layers, new objects and keyword instances paid best, tribal and
+combat staples were clean.
+💡 **A test belongs where an effect changes what another reads** (type changers with counters, locks, costs); a famous card alone rarely fails.
+
+- ✅ **Layers (613):** the second pass hands a set its computed land types (Kormus Bell under Urborg, Conversion after Blood Moon), card types
+  after the *other* changers (March of the Machines under Mycosynth Lattice), and "no abilities" (Muraganda Petroglyphs, Ruxa); a land set to a
+  basic type loses its statics (305.7); a size that counts the board (Cranial Plating, Master of Etherium, Heedless One) counts it as changed: the
+  gather runs again over its own type changes when both share a board (`counts_the_board`); subtypes go with their card type (205.1a); Anger's cycle wakes for Blood Moon's Mountains.
+- ✅ **New objects (400.7) and tokens (111.8):** a token off the battlefield never comes back and never sits in a library; a flickered creature is
+  free of its old thief; "until this leaves" by a source that blinked exiles nothing; Fiend Hunter and Tidehollow Sculler gone first exile for good.
+- ✅ **Copies and faces (202.3b, 707, 712):** a back face has its front's mana value, a copy of one 0; as-enters choices are made after the copy;
+  a Copy Enchantment that became an Aura picks a host.
+- ✅ **State-based actions:** a creature Aura or Equipment comes off (303.4d, 704.5p); protection sheds Equipment (702.16d). In a Commander game
+  they wait for the resolution to end (704.4); a duel keeps the sweep its nets saw.
+- ✅ **Keyword instances:** prowess, storm, sunburst, vanishing, fading each count; soulbond uses the stack (`game/soulbond.rs`); haunt is its own
+  targeted trigger; suspend's haste lasts while you control the creature (702.62a); daybound enters transformed at night.
+- ✅ **Costs, casts, steps:** no counter to put, no cost paid (118.3: Devoted Druid and blight under Solemnity); a skipped untap step untaps and
+  phases nothing, Seedborn Muse's included (614.10); each target of a divided effect gets one (601.2d); a split card on the stack has the name of
+  the half cast; "a card" searched for must be found (701.23d); Time Raveler stops casts mid-resolution.
+- ✅ **Zones:** persist and undying ask Grafdigger's Cage; a land can be manifested under it (701.40f); Helm of Obedience counts cards that reach the
+  graveyard; Necropotence leaves a madness card alone; Gather Specimens' thief gets the enters ability.
+- **OPEN:** Animate Dead cast with its target named fizzles (it is cast untargeted and picks on entering). `Keyword::Modular` / `Cascade` alone do
+  nothing, so a grant of either is a no-op. Volrath's Shapeshifter changes at the next state-based check, not at once.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings, and dividing on cast
 
