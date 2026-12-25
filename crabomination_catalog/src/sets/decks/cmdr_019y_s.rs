@@ -184,16 +184,16 @@ pub fn twists_and_turns() -> CardDefinition {
             effect: StaticEffect::ScryBeforeExploring,
         }],
         triggered_abilities: vec![
-            crate::effect::shortcut::etb(Effect::Explore {
+            crate::effect::shortcut::recheck_if(crate::effect::shortcut::etb(Effect::Explore {
                 who: crate::effect::shortcut::target_filtered(R::Creature.and(R::ControlledByYou)),
-            }),
-            TriggeredAbility {
+            })),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                     Predicate::ValueAtLeast(lands, Value::Const(7)),
                 ])),
                 effect: Effect::Transform { what: Selector::This },
-            },
+            }),
         ],
         back_face: Some(Box::new(maze)),
         ..Default::default()

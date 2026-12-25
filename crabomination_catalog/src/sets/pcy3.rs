@@ -57,7 +57,7 @@ fn instant(name: &'static str, c: ManaCost, effect: Effect) -> CardDefinition {
 /// "Unless any player pays {n}, [then]" — the Rhystic tax shape.
 fn unless_anyone_pays(n: u32, then: Effect) -> Effect {
     Effect::UnlessPlayerPays {
-        who: PlayerRef::EachOpponent,
+        who: PlayerRef::EachPlayer,
         cost: WardCost::Mana(cost(&[generic(n)])),
         then: Box::new(then),
         if_paid: None,
@@ -541,7 +541,7 @@ fn informer(
 /// Reveille Squad — {2}{W}{W} 3/3. Untaps your whole board on their attack.
 pub fn reveille_squad() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::Attacks,
                 EventScope::ControllerAttackedDirectlyByOpponent,
@@ -561,7 +561,7 @@ pub fn reveille_squad() -> CardDefinition {
                     up_to: None,
                 }),
             },
-        }],
+        })],
         ..creature(
             "Reveille Squad",
             cost(&[generic(2), w(), w()]),

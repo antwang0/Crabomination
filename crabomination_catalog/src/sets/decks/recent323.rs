@@ -792,7 +792,7 @@ pub fn myr_quadropod() -> CardDefinition {
 /// Myr Servitor — every copy in every graveyard comes back together.
 pub fn myr_servitor() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![your_upkeep(Effect::Move {
+        triggered_abilities: vec![your_upkeep(Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Move {
             what: Selector::EachMatching {
                 zone: crate::effect::ZoneRef::Graveyard(PlayerRef::EachPlayer),
                 filter: R::HasName("Myr Servitor".into()),
@@ -801,7 +801,7 @@ pub fn myr_servitor() -> CardDefinition {
                 controller: PlayerRef::OwnerOfMoved,
                 tapped: false,
             },
-        })],
+        }) })],
         ..artifact_creature(
             "Myr Servitor",
             cost(&[generic(1)]),

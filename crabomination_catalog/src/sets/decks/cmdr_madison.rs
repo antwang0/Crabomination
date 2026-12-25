@@ -1073,7 +1073,7 @@ pub fn nerd_rage() -> CardDefinition {
         }],
         triggered_abilities: vec![
             etb(draw(Value::Const(2))),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource).with_filter(
                     // "you" is the creature's controller (the granted ability's).
                     Predicate::ValueAtLeast(
@@ -1087,7 +1087,7 @@ pub fn nerd_rage() -> CardDefinition {
                     toughness: Value::Const(10),
                     duration: Duration::EndOfTurn,
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

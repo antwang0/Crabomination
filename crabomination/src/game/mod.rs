@@ -37594,6 +37594,7 @@ fn static_effect_to_effects(
             | StaticEffect::FirstPowerUpEachYourTurnFree
             | StaticEffect::OtherPowerUpsCostLess { .. }
             | StaticEffect::BoastsCostLessPer { .. }
+            | StaticEffect::SideAttacksIfThisAttacks
             | StaticEffect::PowerUpOnceMore
             | StaticEffect::CrewByRemovingLoyaltyCounter
             | StaticEffect::AttachedDealsDoubleDamage

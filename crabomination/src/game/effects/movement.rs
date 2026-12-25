@@ -490,7 +490,12 @@ impl GameState {
             .iter()
             .find(|(c, _)| *c == cid)
             .and_then(|(_, to)| to.as_permanent_id())
-            .filter(|id| self.battlefield_find(*id).is_some())
+            // CR 614.9 — only something damage can still be dealt to.
+            .filter(|id| {
+                use crate::card::CardType as T;
+                self.computed_permanent(*id)
+                    .is_some_and(|c| [T::Creature, T::Planeswalker, T::Battle].iter().any(|t| c.card_types().contains(t)))
+            })
             .or_else(|| self.creature_damage_bearer(cid))
     }
 
@@ -1598,6 +1603,15 @@ impl GameState {
         let chain: Option<Vec<RedirectKey>> =
             REDIRECT_CHAIN.with(|c| (!c.borrow().is_empty()).then(|| c.borrow().clone()));
         let mut redirect_keys: Vec<RedirectKey> = Vec::new();
+        // A redirection whose new recipient is gone redirects nothing (Harm's
+        // Way, Captain's Maneuver): the damage is dealt as it was going to be.
+        let gone: Vec<crate::card::CardId> = self
+            .turn
+            .prevention_shields
+            .iter()
+            .filter_map(|s| s.redirect_to)
+            .filter(|id| self.battlefield_find(*id).is_none())
+            .collect();
         for (i, shield) in self
             .turn
             .prevention_shields
@@ -1616,6 +1630,7 @@ impl GameState {
                     && (!src_known || s.source_color.is_none_or(|c| src_colors.contains(&c)))
                     && s.not_from_controller.is_none_or(|p| src_ctrl.is_some_and(|c| c != p))
                     && (combat || !s.combat_only)
+                    && !s.redirect_to.is_some_and(|id| gone.contains(&id))
                     && chain.as_ref().is_none_or(|ch| !re_deals(s) || !ch.contains(&redirect_key(s)))
             })
         {

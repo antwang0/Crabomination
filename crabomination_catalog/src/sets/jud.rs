@@ -155,11 +155,11 @@ pub fn chastise() -> CardDefinition {
         "Chastise",
         cost(&[generic(3), w()]),
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
-            Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
         ]),
     )
 }

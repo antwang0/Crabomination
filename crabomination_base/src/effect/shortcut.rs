@@ -547,6 +547,33 @@ pub fn recheck_filter(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
+/// CR 603.4 — [`recheck_filter`] for a filter that also names its event: "Whenever a
+/// land enters, if you control seven …" asks the "if" again on resolution, and
+/// not the conjuncts about the event itself. Idempotent; a filter that is all
+/// event is left alone.
+pub fn recheck_if(mut t: TriggeredAbility) -> TriggeredAbility {
+    const EVENT: [&str; 6] =
+        ["TriggerSource", "TriggerEvent", "AttackedWith", "IsAttackingOpponentPlayer", "SourceFirstAttack", "CastSpell"];
+    let Some(Predicate::All(all)) = &t.event.filter else {
+        return match &t.event.filter {
+            Some(f) if !format!("{f:?}").contains("TriggerSource") => recheck_filter(t),
+            _ => t,
+        };
+    };
+    let mut state: Vec<Predicate> =
+        all.iter().filter(|p| !EVENT.iter().any(|e| format!("{p:?}").contains(e))).cloned().collect();
+    let cond = match state.len() {
+        0 => return t,
+        1 => state.remove(0),
+        _ => Predicate::All(state),
+    };
+    if !matches!(&t.effect, Effect::If { cond: c, .. } if *c == cond) {
+        let body = std::mem::replace(&mut t.effect, Effect::Noop);
+        t.effect = Effect::If { cond, then: Box::new(body), else_: Box::new(Effect::Noop) };
+    }
+    t
+}
+
 /// "Up to one target …" (CR 601.2c): `body` with every target slot omittable, so its
 /// untargeted half still happens over an empty board.
 pub fn up_to_one(body: Effect) -> Effect {

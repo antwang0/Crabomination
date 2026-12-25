@@ -707,9 +707,27 @@ Claimed: pod seeds 33160-33199.
 Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
 `core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the phrase census's other names, the unseated catalog's second read
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the unseated catalog read again, then against each card's own rulings
 
-Also INCOMPLETE_CARDS' last three lists and pod seeds 34100-34139. The whole-codebase audit (2026-12-22) stays the two-hundred-twenty-fourth's.
+Tests `recent_b::cmdr_dec25_{a,b}`. Method: read-only readers over the phrase census's other 917 names, a second read of the
+unseated cards (3,100 long ones ~1.1 % wrong, 6,187 short ones ~0.7 %), then `oracle_beside_def.py --rulings DIR` (new: each
+card's Scryfall rulings under its text) over 2,752 of them: ~110 finds, **4 %**, the best rate of any read so far. ~230 cards
+put right; what is left is INCOMPLETE_CARDS' last two lists.
+
+- ✅ **CR 510.2: "whenever this is dealt damage" triggered once per blocker**; once a combat step now, with the total (`EventSpec.per_damage_source`
+  for "whenever a source deals damage to this"). Gate: `audit_damage_binding.py`.
+- ✅ **CR 603.4: an event trigger's "if" wasn't asked again on resolution** (58 cards; only step triggers were). `shortcut::recheck_if` keeps the
+  conjuncts about the event out of the second asking.
+- ✅ **CR 701.21a: "sacrifice this" sacrificed a permanent its controller had lost** (`Effect::SacrificeSource`, an opponent's Equipment as a cost).
+  "Its controller sacrifices it" is `AsPlayer { ControllerOf(This) }` (Soul Ransom).
+- ✅ **CR 613.11: maximum hand size is one fold in timestamp order**, no longer "no maximum" first and the shifts last.
+- ✅ **"Can't be countered" also spared the namesakes** (Counterbore, Quash) and stopped an exile that counters nothing (Ashiok's Erasure).
+- ✅ **CR 614.9: a redirection whose new recipient is gone, or no longer something damage can be dealt to, still took the damage.**
+- ✅ **Shuriken never changed hands**: unattached for the cost, it was no longer the attachment that granted the ability. The activation carries it.
+- ✅ **CR 611.2c: "creatures … can't block this turn" reaches later arrivals** (Ember Gale, Predatory Focus, Rumbling Ruin).
+- ✅ **CR 508.1d: "if this attacks, all creatures you control attack"** binds its own declaration (Viashino Bey).
+- ✅ **"If you don't" ran only when there was nothing to take** (`MillThenToHand`), and Angel of Grace, a damage floor, kept its player from losing.
+- ✅ Removal before the life it pays, 16 cards (a dies trigger's order, an indestructible target).
 
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-third, `01WRuXc2Vx` routine) — attachments' own triggers, two-trigger exiles, and a census of phrases
 

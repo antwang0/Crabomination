@@ -1361,7 +1361,7 @@ pub fn writ_of_passage() -> CardDefinition {
         },
         equipped_bonus: Some(EquipBonus {
             triggers_on_equipment: true,
-            triggered_abilities: vec![TriggeredAbility {
+            triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
@@ -1373,7 +1373,7 @@ pub fn writ_of_passage() -> CardDefinition {
                     keyword: Keyword::Unblockable,
                     duration: Duration::EndOfTurn,
                 },
-            }],
+            })],
             ..Default::default()
         }),
         activated_abilities: vec![forecast(

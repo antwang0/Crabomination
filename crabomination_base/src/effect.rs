@@ -704,6 +704,8 @@ pub enum Value {
     /// permanent or its CR 603.10 LKI, so a dies-trigger can read "damage dealt
     /// to it this turn". Damage removed mid-turn is missed: [`Value::DamageDealtToSourceThisTurn`] isn't.
     MarkedDamageOn(std::sync::Arc<Selector>),
+    /// "The damage already dealt to it this turn", healed or not (Whipkeeper).
+    DamageDealtThisTurnTo(std::sync::Arc<Selector>),
     /// As the X of a trigger's root `WithX`: read as a cast triggers it, not as it resolves ("for each other
     /// instant and sorcery spell you've cast before it", Thousand-Year Storm). Elsewhere the value itself.
     AsTriggered(std::sync::Arc<Value>),
@@ -5326,6 +5328,9 @@ pub enum Effect {
     /// CR 104.3d — Angel's Grace: this turn the controller can't lose and
     /// opponents can't win; with `damage_floor`, damage stops at 1 life. Cleared
     /// by `do_untap`.
+    /// "Until end of turn, damage that would reduce your life total to less
+    /// than 1 reduces it to 1 instead", and nothing more (Angel of Grace).
+    DamageFloorThisTurn,
     CantLoseThisTurn { damage_floor: bool },
     /// CR 614 / 104.3 — "The next time you would lose the game this turn,
     /// instead draw seven cards and your life total becomes 1" (Stunning
@@ -8355,6 +8360,8 @@ pub enum Effect {
     /// "Target player skips their next draw step" (Fatigue). Adds one charge to
     /// `Player.skip_next_draw_step`.
     SkipPlayerDrawStep { player: PlayerRef },
+    /// "Skip your draw step this turn" (Elfhame Sanctuary): twice is once.
+    SkipDrawStepThisTurn,
     /// CR 728 — restart the game: no winner, a fresh game from every card, the
     /// controller starting (727.1a). Cards exiled with the source are exempt
     /// (727.5) and with `deploy_source_exiles` enter under the controller (Karn
@@ -9857,7 +9864,13 @@ pub enum Effect {
     /// Test of Talents: counter the spell, exile every same-named card from its
     /// controller's graveyard, hand and library; they shuffle and draw one per
     /// card exiled from hand.
-    CounterSpellExileSameNamed { what: Selector },
+    CounterSpellExileSameNamed {
+        what: Selector,
+        /// "… draws a card for each card exiled from their hand this way"
+        /// (Test of Talents; not Counterbore).
+        #[serde(default)]
+        draw_for_hand: bool,
+    },
     /// Counter target spell; if the mana spent to cast it was less than its
     /// mana value, the controller draws a card (Unravel).
     CounterSpellDrawIfUnderpaid { what: Selector },

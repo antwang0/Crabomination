@@ -254,7 +254,10 @@ pub fn pyretic_rebirth() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::OptionalTargets {
             min: 1,
-            body: Box::new(Effect::Seq(vec![
+            // The card gone, its mana value is nothing: no damage either.
+            body: Box::new(Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard },
+                then: Box::new(Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 0,
@@ -270,6 +273,8 @@ pub fn pyretic_rebirth() -> CardDefinition {
                     amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
+                else_: Box::new(Effect::Noop),
+            }),
         },
         ..Default::default()
     }

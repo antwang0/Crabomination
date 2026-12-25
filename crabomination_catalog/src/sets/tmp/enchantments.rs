@@ -664,7 +664,12 @@ pub fn recycle() -> CardDefinition {
         ],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
+                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
+                // Playing a copy of a card is not playing a card (ruling).
+                .with_filter(crate::effect::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::NotToken,
+                }),
                 effect: draw(1),
             },
             TriggeredAbility {

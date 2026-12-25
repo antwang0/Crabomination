@@ -905,7 +905,7 @@ pub fn chainflail_centipede() -> CardDefinition {
         triggered_abilities: vec![on_attack(pump(Selector::This, 2, 0))],
         equipped_bonus: Some(EquipBonus {
             triggers_on_equipment: true,
-            triggered_abilities: vec![on_attack(pump(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), 2, 0))],
+            triggered_abilities: vec![on_attack(pump(Selector::TriggerSource, 2, 0))],
             ..Default::default()
         }),
         ..creature("Chainflail Centipede", cost(&[generic(2), b()]), vec![], 2, 2)
@@ -1493,7 +1493,7 @@ pub fn invasive_surgery() -> CardDefinition {
         CardType::Instant,
         Effect::If {
             cond: Predicate::DeliriumActive { who: PlayerRef::You },
-            then: Box::new(Effect::CounterSpellExileSameNamed { what: sorcery() }),
+            then: Box::new(Effect::CounterSpellExileSameNamed { what: sorcery(), draw_for_hand: false }),
             else_: Box::new(Effect::CounterSpell { what: sorcery() }),
         },
     )

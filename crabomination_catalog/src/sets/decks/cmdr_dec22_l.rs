@@ -1731,12 +1731,12 @@ pub fn spreading_rot() -> CardDefinition {
         cost(&[generic(4), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(target_filtered(R::Land)))),
-                amount: Value::Const(2),
-            },
             Effect::Destroy {
-                what: Selector::Target(0),
+                what: target_filtered(R::Land),
+            },
+            Effect::LoseLife {
+                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
         ]),
     )

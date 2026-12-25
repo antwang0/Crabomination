@@ -208,17 +208,23 @@ fn next_upkeep_draw(n: i32) -> Effect {
 /// "Target player shuffles up to `max` target cards from their graveyard into
 /// their library."
 fn shuffle_back(max: u8) -> Effect {
-    up_to(
-        max,
-        R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-        Effect::Move {
-            what: Selector::Target(0),
-            to: ZoneDest::Library {
-                who: PlayerRef::OwnerOfMoved,
-                pos: LibraryPosition::Shuffled,
-            },
-        },
-    )
+    Effect::Seq(vec![
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            up_to(
+                max,
+                R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Library {
+                        who: PlayerRef::OwnerOfMoved,
+                        pos: LibraryPosition::Shuffled,
+                    },
+                },
+            ),
+        ]),
+        Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
+    ])
 }
 
 /// Power Sink — {X}{U}. Counter target spell unless its controller pays {X}; if they don't, their lands

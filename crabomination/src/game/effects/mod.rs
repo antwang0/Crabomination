@@ -10767,6 +10767,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::DamageFloorThisTurn => {
+                self.players[ctx.controller].damage_floor_this_turn = true;
+                Ok(())
+            }
+
             Effect::CantLoseThisTurn { damage_floor } => {
                 let p = ctx.controller;
                 self.players[p].cant_lose_this_turn = true;
@@ -12206,7 +12211,19 @@ impl GameState {
                 if self.poses_choices(p) {
                     self.scratch.last_moved_cards.clear();
                     let ids = cands.into_iter().map(|(id, _)| id).collect();
-                    return self.run_effect(&choices::pick_to_hand(ids, 1, *optional), ctx, events);
+                    let mut pick = choices::pick_to_hand(ids, 1, *optional);
+                    // "If you don't": a declined pick too (Tomakul Scrapsmith).
+                    if let Some(otherwise) = otherwise {
+                        pick = Effect::Seq(vec![
+                            pick,
+                            Effect::If {
+                                cond: crate::effect::Predicate::SelectorExists(Selector::LastMoved),
+                                then: Box::new(Effect::Noop),
+                                else_: otherwise.clone(),
+                            },
+                        ]);
+                    }
+                    return self.run_effect(&pick, ctx, events);
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
                 // A Commander seat's headless pick takes the priciest card, not
@@ -12247,6 +12264,11 @@ impl GameState {
                     self.put_in_hand(p, card, crate::card::Zone::Graveyard);
                     self.scratch.last_moved_cards.push(*cid);
                     self.note_returned_to_hand_from_graveyard(p, *cid, events);
+                }
+                if self.scratch.last_moved_cards.is_empty()
+                    && let Some(otherwise) = otherwise
+                {
+                    return self.run_effect(otherwise, ctx, events);
                 }
                 Ok(())
             }
@@ -19419,7 +19441,7 @@ impl GameState {
                     .map(|v| self.evaluate_value(v, ctx).max(0) as usize);
                 let mut ents = self.resolve_selector(what, ctx);
                 // "Untap up to six lands" (Time Spiral): which is the
-                // player's pick; a bot takes them in board order.
+                // player's pick; a bot takes its team's, in board order.
                 if let Some(cap) = cap {
                     let tapped: Vec<CardId> = ents
                         .iter()
@@ -19427,10 +19449,16 @@ impl GameState {
                         .filter(|id| self.battlefield_find(*id).is_some_and(|c| c.tapped))
                         .collect();
                     let prompt = format!("Untap up to {cap}");
-                    if tapped.len() > cap
+                    let theirs = |g: &Self, id| {
+                        g.battlefield_find(id).is_some_and(|c| !g.same_team(c.controller, ctx.controller))
+                    };
+                    let others = tapped.iter().any(|&id| theirs(self, id));
+                    if (tapped.len() > cap || others)
                         && let Some(ids) = self.person_picks(ctx.controller, ctx.source, prompt, &tapped, (0, cap), PickValue::Gain)
                     {
                         ents = ids.into_iter().map(EntityRef::Permanent).collect();
+                    } else if others {
+                        ents.retain(|e| e.as_permanent_id().is_none_or(|id| !theirs(self, id)));
                     }
                 }
                 let mut count = 0usize;
@@ -22110,6 +22138,7 @@ impl GameState {
             }
 
             Effect::OpponentWeakCreaturesCantBlockByYourCounters => {
+                use crate::card::SelectionRequirement as R;
                 let ctrl = ctx.controller;
                 let n: u32 = self
                     .battlefield
@@ -22117,18 +22146,9 @@ impl GameState {
                     .filter(|c| c.controller == ctrl && self.computed_is_creature(c))
                     .map(|c| c.counter_count(CounterType::PlusOnePlusOne))
                     .sum();
-                let foes: Vec<crate::card::CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| self.computed_is_creature(c) && !self.same_team(c.controller, ctrl))
-                    .map(|c| c.id)
-                    .collect();
-                for cid in foes {
-                    let pow = self.computed_permanent(cid).map_or(0, |p| p.power).max(0) as u32;
-                    if pow <= n {
-                        self.grant_keyword_eot(cid, crate::card::Keyword::CantBlock);
-                    }
-                }
+                // The number is fixed, the creatures aren't (ruling).
+                let weak = R::Creature.and(R::ControlledByOpponent).and(R::PowerAtMost(n as i32));
+                self.run_effect(&Effect::MatchingCantBlockThisTurn { filter: weak, live: true }, ctx, events)?;
                 Ok(())
             }
 
@@ -26196,35 +26216,43 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CounterSpellExileSameNamed { what } => {
+            Effect::CounterSpellExileSameNamed { what, draw_for_hand } => {
                 // Test of Talents: counter (same machinery as CounterSpell),
                 // then strip every same-named card from the owner's
                 // graveyard / hand / library, shuffle, and draw per
                 // hand-exile. The countered copy itself lands in the
                 // graveyard first, so the sweep exiles it too.
                 
+                // The counter may fail: the spell's controller's zones are
+                // searched either way (Counterbore's rulings).
                 let targets = self.resolve_selector(what, ctx);
-                let mut to_remove: Vec<usize> = Vec::new();
-                for t in &targets {
-                    if let Some(cid) = t.as_card_id()
-                        && let Some(pos) = self.stack.iter().position(|si| matches!(
-                            si,
-                            StackItem::Spell { card, caster, uncounterable, x_value, .. }
-                                if !self.counter_proof(card, *caster, *uncounterable, *x_value, ctx) && card.id == cid
-                        ))
+                let named: Vec<(CardId, &'static str, usize)> = targets
+                    .iter()
+                    .filter_map(|t| t.as_card_id())
+                    .filter_map(|cid| {
+                        self.stack.iter().find_map(|si| match si {
+                            StackItem::Spell { card, caster, .. } if card.id == cid => {
+                                Some((cid, card.definition.name, *caster))
+                            }
+                            _ => None,
+                        })
+                    })
+                    .collect();
+                for (cid, name, owner) in named {
+                    let pos = self.stack.iter().position(|si| matches!(
+                        si,
+                        StackItem::Spell { card, caster, uncounterable, x_value, .. }
+                            if card.id == cid && !self.counter_proof(card, *caster, *uncounterable, *x_value, ctx)
+                    ));
+                    if let Some(pos) = pos
+                        && let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.lift_stack_item(pos)
                     {
-                        to_remove.push(pos);
-                    }
-                }
-                to_remove.sort_unstable_by(|a, b| b.cmp(a));
-                for pos in to_remove {
-                    if let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.lift_stack_item(pos) {
                         self.countered_spell_mana_spent = mana_spent;
                         self.countered_spell_controller = Some(caster);
                         self.countered_spell_mana_value = Self::spell_mana_value(&card, x_value);
-                        let name = card.definition.name;
-                        let owner = card.owner;
                         self.countered_spell_off_stack(*card, ctx.controller, events);
+                    }
+                    {
                         let mut hand_exiled = 0usize;
                         for zone in ["gy", "hand", "lib"] {
                             let src: &[crate::card::CardInstance] = match zone {
@@ -26259,7 +26287,9 @@ impl GameState {
                         // That player shuffles (searched their library —
                         // CR 701.19), then draws per hand-exile.
                         self.shuffle_library(owner, events);
-                        self.draw_n(owner, hand_exiled, events);
+                        if *draw_for_hand {
+                            self.draw_n(owner, hand_exiled, events);
+                        }
                     }
                 }
                 Ok(())
@@ -26528,7 +26558,8 @@ impl GameState {
                 let Some(cid) = target_id else { return Ok(()); };
                 let Some(pos) = self.stack.iter().position(|si| matches!(
                     si,
-                    StackItem::Spell { card, caster, uncounterable, x_value, .. } if !self.counter_proof(card, *caster, *uncounterable, *x_value, ctx) && card.id == cid
+                    // Exiled, not countered: "can't be countered" is no help (ruling).
+                    StackItem::Spell { card, .. } if card.id == cid
                 )) else { return Ok(()); };
                 if let StackItem::Spell { card, .. } = self.lift_stack_item(pos) {
                     let name = card.definition.name.to_string();
@@ -27669,10 +27700,11 @@ impl GameState {
             Effect::SacrificeSource => {
                 // CR 701.21 — through the shared sacrifice (its gate, events
                 // and the per-resolution record "if you do" reads: Standstill).
+                // CR 701.21a — only what you control: stolen in response, it stays.
                 if let Some(id) = ctx.source
-                    && let Some(p) = self.battlefield_find(id).map(|c| c.controller)
+                    && self.battlefield_find(id).is_some_and(|c| c.controller == ctx.controller)
                 {
-                    self.sacrifice_by(ctx, id, p, events);
+                    self.sacrifice_by(ctx, id, ctx.controller, events);
                 }
                 Ok(())
             }
@@ -43423,7 +43455,18 @@ impl GameState {
                     .stack
                     .iter()
                     .position(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid));
-                let (name, victim) = if let Some(pos) = stack_pos {
+                // Quash can't counter it: the other copies still go (ruling).
+                let proof = stack_pos.and_then(|pos| match &self.stack[pos] {
+                    StackItem::Spell { card, caster, uncounterable, x_value, .. }
+                        if self.counter_proof(card, *caster, *uncounterable, *x_value, ctx) =>
+                    {
+                        Some((card.definition.name, *caster))
+                    }
+                    _ => None,
+                });
+                let (name, victim) = if let Some(stands) = proof {
+                    stands
+                } else if let Some(pos) = stack_pos {
                     let StackItem::Spell { card, caster, .. } = self.lift_stack_item(pos) else {
                         return Ok(());
                     };
@@ -43458,6 +43501,11 @@ impl GameState {
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
                 }
                 self.shuffle_library(victim, events);
+                Ok(())
+            }
+
+            Effect::SkipDrawStepThisTurn => {
+                self.skipped_steps_this_turn.push((ctx.controller, crate::game::TurnStep::Draw));
                 Ok(())
             }
 
@@ -50026,14 +50074,23 @@ impl GameState {
 
             Selector::AttachmentGranting => {
                 let Some(host) = ctx.source else { return vec![] };
+                let grants = |c: &CardInstance| {
+                    c.definition
+                        .equipped_bonus
+                        .as_ref()
+                        .is_some_and(|b| !b.activated_abilities.is_empty() || !b.triggered_abilities.is_empty())
+                };
+                // Unattached as the cost (Shuriken, Razor Boomerang): the
+                // activation carries it as the cost's card.
+                if let Some(c) = self.sacrificed_card.and_then(|id| self.battlefield_find(id))
+                    && c.attached_to.is_none()
+                    && grants(c)
+                {
+                    return vec![EntityRef::Permanent(c.id)];
+                }
                 self.battlefield
                     .iter()
-                    .filter(|c| c.attached_to == Some(host))
-                    .filter(|c| {
-                        c.definition.equipped_bonus.as_ref().is_some_and(|b| {
-                            !b.activated_abilities.is_empty() || !b.triggered_abilities.is_empty()
-                        })
-                    })
+                    .filter(|c| c.attached_to == Some(host) && grants(c))
                     .map(|c| EntityRef::Permanent(c.id))
                     .collect()
             }

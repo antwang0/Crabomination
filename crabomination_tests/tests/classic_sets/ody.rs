@@ -600,7 +600,8 @@ fn whipkeeper_doubles_marked_damage() {
     let keeper = g.add_card_to_battlefield(0, catalog::whipkeeper());
     g.battlefield_find_mut(keeper).unwrap().summoning_sick = false;
     let victim = g.add_card_to_battlefield(1, catalog::colossal_dreadmaw());
-    g.battlefield_find_mut(victim).unwrap().damage = 2;
+    let hurt = g.battlefield_find_mut(victim).unwrap();
+    (hurt.damage, hurt.damage_dealt_to_this_turn) = (2, 2);
     activate(&mut g, 0, keeper, 0, Some(Target::Permanent(victim)));
     assert_eq!(g.battlefield_find(victim).unwrap().damage, 4);
 }

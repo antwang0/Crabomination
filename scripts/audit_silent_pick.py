@@ -30,7 +30,6 @@ ORDER = "an order, not a choice"
 REVIEWED = {
     "RollAndStoreDice": ORDER,
     "CounterSpell": ORDER,
-    "CounterSpellExileSameNamed": ORDER,
     "CounterSpellExileMayPlayFree": ORDER,
     "CounterAbility": ORDER,
     "NoteSpentManaTypeOnSource": "a type of mana spent, not a choice",

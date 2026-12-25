@@ -998,10 +998,13 @@ pub fn desolation() -> CardDefinition {
                             filter: R::Land,
                         },
                         Effect::If {
-                            cond: crate::effect::Predicate::EntityMatches {
-                                what: Selector::SacrificedCard,
-                                filter: R::HasLandType(LandType::Plains),
-                            },
+                            cond: crate::effect::Predicate::All(vec![
+                                crate::effect::Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                                crate::effect::Predicate::EntityMatches {
+                                    what: Selector::SacrificedCard,
+                                    filter: R::HasLandType(LandType::Plains),
+                                },
+                            ]),
                             then: Box::new(Effect::DealDamage {
                                 to: Selector::You,
                                 amount: Value::Const(2),

@@ -1193,15 +1193,22 @@ pub fn cannibalize() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            // "two target creatures controlled by the same player".
-            Effect::Exile { what: target_filtered(R::Creature) },
-            Effect::AddCounter {
-                what: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: R::Creature.and(R::OtherThanTargetSlot(0)).and(R::SameControllerAsTargetSlot(0)),
-                },
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(2),
+            Effect::ApplyToTargets {
+                max_targets: 2,
+                min_targets: 2,
+                filter: R::Creature.and(R::SameControllerAsTargetSlot(0)),
+                effect: Box::new(Effect::Noop),
+            },
+            // "Exile one … put two +1/+1 counters on the other": chosen now.
+            Effect::ChooseOneAmong {
+                what: Selector::Both(std::sync::Arc::new(Selector::Target(0)), std::sync::Arc::new(Selector::Target(1))),
+                chooser: PlayerRef::You,
+                chosen: Box::new(Effect::Exile { what: Selector::SeparatedPile { chosen: true } }),
+                other: Box::new(Effect::AddCounter {
+                    what: Selector::SeparatedPile { chosen: false },
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::Const(2),
+                }),
             },
         ]),
         ..Default::default()
@@ -1714,7 +1721,7 @@ pub fn portcullis() -> CardDefinition {
         name: "Portcullis",
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                 .with_filter(Predicate::All(vec![
                     Predicate::EntityMatches {
@@ -1730,7 +1737,7 @@ pub fn portcullis() -> CardDefinition {
                 what: Selector::TriggerSource,
                 return_to: crate::card::ExileReturnZone::Battlefield,
             },
-        }],
+        })],
         ..Default::default()
     }
 }

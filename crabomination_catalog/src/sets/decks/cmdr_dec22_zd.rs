@@ -418,10 +418,10 @@ pub fn maulfist_revolutionary() -> CardDefinition {
 /// strike until end of turn.
 pub fn bull_rush_bruiser() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(filtered(
             this_event(EventKind::Attacks, grant_eot(Selector::This, Keyword::FirstStrike)),
             control(kind(CreatureType::Warrior).and(R::OtherThanSource)),
-        )],
+        ))],
         ..creature(
             "Bull-Rush Bruiser",
             cost(&[generic(3), r()]),

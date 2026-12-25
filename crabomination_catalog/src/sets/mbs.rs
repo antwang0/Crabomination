@@ -804,7 +804,7 @@ pub fn scourge_servant() -> CardDefinition {
 pub fn septic_rats() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Infect],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::ValueAtLeast(
                     Value::PoisonCountersOf(PlayerRef::DefendingPlayer),
@@ -817,7 +817,7 @@ pub fn septic_rats() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..creature(
             "Septic Rats",
             cost(&[generic(1), b(), b()]),

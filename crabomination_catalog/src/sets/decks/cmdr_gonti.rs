@@ -334,9 +334,9 @@ pub fn smirking_spelljacker() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![
-            etb(Effect::ExileSpellLinked {
+            crate::effect::shortcut::recheck_if(etb(Effect::ExileSpellLinked {
                 what: target_filtered(R::IsSpellOnStack.and(R::ControlledByOpponent)),
-            }),
+            })),
             attack,
         ],
         ..creature(

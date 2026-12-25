@@ -748,7 +748,7 @@ pub fn elfhame_sanctuary() -> CardDefinition {
                         filter: R::Land.and(R::IsBasicLand),
                         to: ZoneDest::Hand(PlayerRef::You),
                     },
-                    Effect::SkipPlayerDrawStep { player: PlayerRef::You },
+                    Effect::SkipDrawStepThisTurn,
                 ])),
             },
         }],

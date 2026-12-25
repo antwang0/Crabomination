@@ -802,7 +802,7 @@ pub fn somberwald_stag() -> CardDefinition {
 pub fn apothecary_geist() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
                 Predicate::SelectorExists(each(yours(
                     R::HasCreatureType(CreatureType::Spirit).and(R::OtherThanSource),
@@ -812,7 +812,7 @@ pub fn apothecary_geist() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             },
-        }],
+        })],
         ..creature(
             "Apothecary Geist",
             cost(&[generic(3), w()]),
@@ -1903,12 +1903,12 @@ pub fn certain_death() -> CardDefinition {
         cost(&[generic(5), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(target_filtered(R::Creature)))),
-                amount: Value::Const(2),
-            },
             Effect::Destroy {
-                what: Selector::Target(0),
+                what: target_filtered(R::Creature),
+            },
+            Effect::LoseLife {
+                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
             Effect::GainLife {
                 who: Selector::You,

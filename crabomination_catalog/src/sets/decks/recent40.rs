@@ -284,7 +284,7 @@ pub fn field_of_the_dead() -> CardDefinition {
         static_abilities: vec![crate::sets::enters_tapped()],
         activated_abilities: vec![tap_for_colorless(1)],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                     .with_filter(Predicate::All(vec![
                         Predicate::EntityMatches {
@@ -301,7 +301,7 @@ pub fn field_of_the_dead() -> CardDefinition {
                     count: Value::Const(1),
                     definition: std::sync::Arc::new(zombie),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
