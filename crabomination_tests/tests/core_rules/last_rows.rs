@@ -319,8 +319,8 @@ fn a_headless_seat_aims_each_class_at_the_right_side() {
         catalog::stunted_growth, catalog::rivers_rebuke, catalog::arms_of_hadar, catalog::polymorphists_jest, catalog::mass_diminish,
         catalog::primeval_light, catalog::hint_of_insanity, catalog::lobotomy, catalog::ego_erasure, catalog::vensers_diffusion,
     ];
-    let mine: [fn() -> CardDefinition; 5] =
-        [catalog::revive_the_fallen, catalog::pulse_of_murasa, catalog::disturbing_plot, catalog::exponential_growth, catalog::mine_excavation];
+    let mine: [fn() -> CardDefinition; 7] =
+        [|| CardDefinition { effect: catalog::vault_plunderer().triggered_abilities[0].effect.clone(), ..catalog::vault_plunderer() }, catalog::atrocious_experiment, catalog::revive_the_fallen, catalog::pulse_of_murasa, catalog::disturbing_plot, catalog::exponential_growth, catalog::mine_excavation];
     let mut g = game(2);
     for p in 0..2 {
         g.players[p].hostile_player_targets = true;
@@ -444,4 +444,16 @@ fn a_sacrificed_creature_was_legendary() {
     put_on_stack(&mut g, 0, catalog::nasty_end(), None);
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 3);
+}
+
+/// Saltwater Stalwart — "target player draws a card" is a choice: its controller's, not whom it hit.
+#[test]
+fn saltwater_stalwart_draws_for_its_own_side() {
+    let mut g = game(2);
+    let a = g.add_card_to_battlefield(0, catalog::saltwater_stalwart());
+    let hands = [0, 1].map(|p| g.players[p].hand.len());
+    attack(&mut g, &[a], 1);
+    step_to(&mut g, TurnStep::PostCombatMain);
+    drain_stack(&mut g);
+    assert_eq!([0, 1].map(|p| g.players[p].hand.len()), [hands[0] + 1, hands[1]]);
 }

@@ -4372,6 +4372,9 @@ impl Effect {
     /// `target_filter_for_slot_in_mode_kicked`); with no single owner, the
     /// whole-effect answer stands.
     pub fn prefers_friendly_target_for_slot(&self, slot: u8, mode: Option<usize>) -> bool {
+        if self.slot_draws_for_its_price(slot) {
+            return true;
+        }
         // "Untap target creature and gain control of it": the untap declares the
         // slot, the theft says whose it should be.
         let steals = |e: &Effect| {
@@ -4486,6 +4489,31 @@ impl Effect {
         let mut found = false;
         walk(self, slot, &mut found);
         found
+    }
+
+    /// "Target player [mills a few,] draws N cards and loses at most N life"
+    /// (Sign in Blood, Atrocious Experiment, Vault Plunderer): a gift, whichever
+    /// step declares the slot.
+    fn slot_draws_for_its_price(&self, slot: u8) -> bool {
+        let steps = match self {
+            Effect::TargetPlayerThen { then, .. } if slot == 0 => return then.slot_draws_for_its_price(0),
+            Effect::Seq(v) => v,
+            _ => return false,
+        };
+        let names = |sel: &Selector| match sel {
+            Selector::Target(n) | Selector::Player(PlayerRef::Target(n)) | Selector::TargetFiltered { slot: n, .. } => *n == slot,
+            _ => false,
+        };
+        let (mut drawn, mut lost) = (0, 0);
+        for e in steps {
+            match e {
+                Effect::Draw { who, amount: Value::Const(n) } if names(who) => drawn += n,
+                Effect::LoseLife { who, amount: Value::Const(n) } if names(who) => lost += n,
+                Effect::Mill { who, amount: Value::Const(n) } if names(who) && *n <= 4 => {}
+                _ => return false,
+            }
+        }
+        drawn > 0 && drawn >= lost
     }
 
     /// Slot `slot` is a player target the effect wants to hurt: a discard,
@@ -4646,7 +4674,7 @@ impl Effect {
                 _ => false,
             }
         }
-        self.slot_owner(slot, mode).is_some_and(|e| {
+        !self.slot_draws_for_its_price(slot) && self.slot_owner(slot, mode).is_some_and(|e| {
             // "Target player reveals their hand, then discards …": the reveal
             // declares the slot, the rest says what it is for.
             hostile(if neutral(e) && matches!(self, Effect::Seq(_)) { self } else { e })
@@ -4730,6 +4758,7 @@ impl Effect {
     /// ambiguous effects.
     pub fn prefers_friendly_target(&self) -> bool {
         match self {
+            e @ (Effect::Seq(_) | Effect::TargetPlayerThen { .. }) if e.slot_draws_for_its_price(0) => true,
             Effect::PumpPT {
                 power, toughness, ..
             } => {

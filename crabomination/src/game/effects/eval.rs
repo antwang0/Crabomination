@@ -4916,6 +4916,16 @@ impl GameState {
                                 .find(|c| c.id == cid)
                                 .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                         }
+                        // CR 608.2h — the sacrificed permanent as it was.
+                        EntityRef::Card(cid)
+                            if matches!(what, crate::effect::Selector::SacrificedCard)
+                                && self.scratch.sacrificed_token_lki.as_ref().is_some_and(|c| c.id == cid) =>
+                        {
+                            self.scratch
+                                .sacrificed_token_lki
+                                .as_deref()
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
                         EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                             .evaluate_requirement_static(
                                 filter,

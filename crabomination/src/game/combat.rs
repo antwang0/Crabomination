@@ -8846,8 +8846,12 @@ impl GameState {
                         && !f.is_player_only()
                         && !matches!(f, crate::card::SelectionRequirement::Any | crate::card::SelectionRequirement::Not(_))
                 });
+                // So is a printed "target player draws a card" (Saltwater
+                // Stalwart): a gift isn't for whom it hit.
+                let slot0_is_gift = slot0_filter.is_some_and(|f| f.is_player_only()) && view.prefers_friendly_target_for_slot(0, None);
                 let picked = default_misfits
                     || slot0_is_choice
+                    || slot0_is_gift
                     || (!slot0_accepts_player && (view.prefers_graveyard_target() || slot0_rejects_player));
                 let target = if picked {
                     // Concretize any X-from-cost gate against the damage dealt
