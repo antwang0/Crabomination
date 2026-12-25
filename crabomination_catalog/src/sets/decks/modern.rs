@@ -55279,11 +55279,15 @@ pub fn the_ozolith() -> CardDefinition {
         cost: cost(&[generic(1)]),
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Artifact],
-        static_abilities: vec![StaticAbility {
-            description: "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.",
-            effect: StaticEffect::CollectsLeaverCounters,
-        }],
         triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::YourControl).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::WithAnyCounter),
+                },
+            ),
+            effect: Effect::PutCountersOf { from: Selector::TriggerSource, to: Selector::This },
+        }, TriggeredAbility {
             event: EventSpec {
                 filter: Some(Predicate::IsTurnOf(PlayerRef::You)),
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)

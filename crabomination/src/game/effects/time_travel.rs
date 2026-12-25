@@ -216,10 +216,7 @@ impl GameState {
             // (label, effect, remove?, good for the permanent's controller)
             let target = || Selector::ExactObjects(vec![id]);
             let mut options: Vec<(String, Effect, bool, bool)> = Vec::new();
-            for (&k, &n) in c.counters.iter() {
-                if n == 0 {
-                    continue;
-                }
+            for (k, _) in c.counter_kinds() {
                 let good = !(k.is_harmful() || k == CounterType::Time && removal_rewarded);
                 options.push((format!("Remove a {k:?} counter"), Effect::RemoveCounter { what: target(), kind: k, amount: Value::ONE }, true, good));
                 options.push((format!("Add a {k:?} counter"), Effect::AddCounter { what: target(), kind: k, amount: Value::ONE }, false, good));

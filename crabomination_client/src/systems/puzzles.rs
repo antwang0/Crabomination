@@ -33,7 +33,7 @@ use crate::ui_kit::{Look, button, row};
 #[derive(Default, Debug, Clone)]
 pub struct Facts {
     casts: Vec<CardId>,
-    /// `(card, permanent it targeted)`, paired within one batch.
+    /// `(card, permanent it targeted)`.
     cast_targets: Vec<(CardId, CardId)>,
     attacks: Vec<CardId>,
     blocks: Vec<CardId>,
@@ -41,21 +41,21 @@ pub struct Facts {
 }
 
 impl Facts {
-    /// Fold one batch of events: only the viewer's casts (and the targets
-    /// they named), and attacks / blocks / activations of the viewer's
-    /// permanents.
-    pub fn fold(&mut self, events: &[GameEventWire], viewer: usize, mine: impl Fn(CardId) -> bool) {
-        let mut cast_now = Vec::new();
+    /// Fold one batch of events: only the viewer's casts, and attacks /
+    /// blocks / activations of the viewer's permanents. `aimed_at` is what a
+    /// spell on the stack targets: no event says so in the batch of its cast.
+    pub fn fold(
+        &mut self,
+        events: &[GameEventWire],
+        viewer: usize,
+        mine: impl Fn(CardId) -> bool,
+        aimed_at: impl Fn(CardId) -> Vec<CardId>,
+    ) {
         for ev in events {
             match ev {
                 GameEventWire::SpellCast { player, card_id, .. } if *player == viewer => {
                     self.casts.push(*card_id);
-                    cast_now.push(*card_id);
-                }
-                GameEventWire::BecameTarget { target, caster } if *caster == viewer => {
-                    for c in &cast_now {
-                        self.cast_targets.push((*c, *target));
-                    }
+                    self.cast_targets.extend(aimed_at(*card_id).into_iter().map(|at| (*card_id, at)));
                 }
                 GameEventWire::AttackerDeclared(id) if mine(*id) => self.attacks.push(*id),
                 GameEventWire::BlockerDeclared { blocker, .. } if mine(*blocker) => self.blocks.push(*blocker),
@@ -67,6 +67,22 @@ impl Facts {
             }
         }
     }
+}
+
+/// The permanents the spell `id` on `cv`'s stack targets.
+fn spell_targets(cv: &crabomination::net::ClientView, id: CardId) -> Vec<CardId> {
+    use crabomination::net::{StackItemKind, StackItemView};
+    let spell = cv.stack.iter().find_map(|item| match item {
+        StackItemView::Known(k) if k.source == id && k.kind == StackItemKind::Spell => Some(k),
+        _ => None,
+    });
+    let targets = spell.into_iter().flat_map(|k| k.target.iter().chain(&k.additional_targets));
+    targets
+        .filter_map(|t| match t {
+            crabomination::game::Target::Permanent(id) => Some(*id),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether `check` holds for the viewer (seat 0) given what they did and
@@ -99,6 +115,24 @@ pub struct PuzzleRun {
     pub active: Option<ActivePuzzle>,
 }
 
+/// Where the run was at an undo point ([`PuzzleRun::mark`]).
+#[derive(Clone, Default)]
+pub struct PuzzleMark(Option<(Facts, Option<Vec<String>>)>);
+
+impl PuzzleRun {
+    pub fn mark(&self) -> PuzzleMark {
+        PuzzleMark(self.active.as_ref().map(|p| (p.facts.clone(), p.result.clone())))
+    }
+
+    /// Take back what was done since `mark`: the judge went on counting it.
+    pub fn rewind_to(&mut self, mark: &PuzzleMark) {
+        if let (Some(p), Some((facts, result))) = (&mut self.active, &mark.0) {
+            p.facts = facts.clone();
+            p.result = result.clone();
+        }
+    }
+}
+
 pub struct ActivePuzzle {
     /// Its place in `blunder::items()`.
     index: usize,
@@ -107,7 +141,7 @@ pub struct ActivePuzzle {
     checks: Vec<(Check, String)>,
     start_turn: u32,
     horizon: u32,
-    facts: Facts,
+    pub(super) facts: Facts,
     /// `None` while playing; the checks missed once judged (empty = solved).
     pub result: Option<Vec<String>>,
 }
@@ -150,8 +184,7 @@ const STORAGE_KEY: &str = "puzzles_solved";
 
 impl Solved {
     pub fn load() -> Solved {
-        let kept = crate::storage::load(STORAGE_KEY).and_then(|kept| serde_json::from_str(&kept).ok());
-        Solved(kept.unwrap_or_default())
+        Solved(crate::storage::load_json(STORAGE_KEY).unwrap_or_default())
     }
 
     fn add(&mut self, id: &str) {
@@ -192,7 +225,7 @@ pub fn track_puzzle(
     }
     if !events.0.is_empty() {
         let mine = |id: CardId| cv.battlefield.iter().any(|c| c.id == id && c.controller == cv.your_seat);
-        p.facts.fold(&events.0, cv.your_seat, mine);
+        p.facts.fold(&events.0, cv.your_seat, mine, |id| spell_targets(cv, id));
     }
     if cv.game_over.is_some() || cv.turn > p.start_turn + p.horizon {
         let missed = p.missed(cv);
@@ -611,14 +644,47 @@ mod tests {
         f.fold(
             &[
                 GameEventWire::SpellCast { player: 0, card_id: bolt, face: Default::default() },
-                GameEventWire::BecameTarget { target: bear, caster: 0 },
                 GameEventWire::AttackerDeclared(CardId(5)),
             ],
             0,
             |id| id == CardId(5),
+            |id| if id == bolt { vec![bear] } else { vec![] },
         );
         assert_eq!(f.casts, vec![bolt]);
         assert_eq!(f.cast_targets, vec![(bolt, bear)]);
         assert_eq!(f.attacks, vec![CardId(5)]);
+    }
+
+    /// Making the play a puzzle asks for is seen. The target of a cast is in
+    /// no event of its batch, so those judged by one could not be solved.
+    #[test]
+    fn the_right_cast_is_seen() {
+        use crabomination::game::{GameAction, Target};
+        let mut seen = 0;
+        for (index, item) in blunder::items().iter().enumerate() {
+            let (run, state) = ActivePuzzle::new(index, item);
+            for (check, _) in &run.checks {
+                let Check::CastOn(card_id, at) = *check else { continue };
+                // One is to be held until its target has come.
+                if state.battlefield_find(at).is_none() {
+                    continue;
+                }
+                let mut state = state.clone();
+                let cast = GameAction::CastSpell {
+                    card_id,
+                    target: Some(Target::Permanent(at)),
+                    additional_targets: vec![],
+                    mode: None,
+                    x_value: None,
+                };
+                let events = state.perform_action(cast).unwrap_or_else(|e| panic!("{}: {e}", item.id));
+                let cv = crabomination::server::view::project(&state, 0);
+                let mut facts = Facts::default();
+                facts.fold(&crabomination::net::wire_events(&events), 0, |_| false, |id| spell_targets(&cv, id));
+                assert!(holds(*check, &facts, &cv), "{}", item.id);
+                seen += 1;
+            }
+        }
+        assert!(seen >= 5, "{seen}");
     }
 }

@@ -750,6 +750,17 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 amount: Value::PowerOf(arc(Selector::Target(0))),
             }
         }),
+        ("Ral Zarek, Guest Lecturer", |d| {
+            // "Flip five coins. Target opponent skips …": the target is announced, not picked by the engine.
+            d.loyalty_abilities[3].effect = Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(Effect::FlipCoin {
+                    count: Value::Const(5),
+                    on_heads: Box::new(Effect::SkipTurns { who: PlayerRef::Target(0), count: Value::ONE }),
+                    on_tails: Box::new(Effect::Noop),
+                }),
+            };
+        }),
         ("Ranger of Eos", |d| one_search(&mut d.triggered_abilities[0].effect)),
         ("Rapid Hybridization", removal_first),
         ("Reality Shift", removal_first),

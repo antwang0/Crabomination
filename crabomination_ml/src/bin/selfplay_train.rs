@@ -40,7 +40,9 @@
 //! With `--games`/`--steps` unset it runs until killed; the latest
 //! checkpoint is at most `--checkpoint-every` steps stale, and a fresh run
 //! with the same `--out` resumes from `latest.safetensors` if the shapes
-//! still match.
+//! still match: `run_state.json` beside it has the step, the next game and the
+//! best metric, so `--steps` and `--games` are the whole run's. The optimizer's
+//! moments start over.
 //!
 //! First smoke run (22 actors, debug build, defaults): ~10 SOS sealed
 //! games/s (~36 rows each), and the reuse throttle engaged within 3 % of the
@@ -67,6 +69,7 @@ use crabomination::selfplay::{
 use crabomination::recommend::StopReason;
 use crabomination::server::bot::EvalWeights;
 use crabomination::server::encode::{Vocab, encode_deck};
+use crabomination_ml::run::{DECKS_PER_POOL, RunState, auc, pool_verdict, split_by_pool};
 use crabomination_ml::{DeckNetConfig, DeckTrainer, NetConfig, SampleWindow, Trainer};
 use crabomination_nn::{DeckNet, DeckRow, TrainRow};
 use rand::rngs::StdRng;
@@ -846,6 +849,10 @@ fn parse_args() -> Args {
         assert!(a.steps_per_game > 0.0, "--lr-cosine auto needs --steps-per-game (the horizon is steps/game x games)");
         a.lr_cosine = (a.steps_per_game * a.games.expect("--lr-cosine auto needs --games") as f64).round().max(1.0) as u64;
     }
+    assert!(
+        !(a.pg_only && (a.ema.is_some() || a.reset_unseen)),
+        "--ema and --reset-unseen follow the value steps, and --pg-only takes none: it would save the initial weights"
+    );
     if !a.member_seeds.is_empty() {
         let mut distinct = a.member_seeds.clone();
         distinct.sort_unstable();
@@ -1010,7 +1017,10 @@ struct Shared {
     decisions_searched: AtomicU64,
     /// Next self-play game index to claim — also the per-game seed salt.
     next_game: AtomicU64,
+    /// Games finished, an earlier part of a resumed run's included.
     games_done: AtomicU64,
+    /// Where this process began (`RunState::next_game`).
+    first_game: u64,
     /// Run start, and how far in the last game finished (ms). A `--steps`-bound
     /// run outlives its actors, so `games / elapsed` divides by the learner's
     /// time (identical actor work read 242.6 vs 92.6 games/s at `--steps 1`
@@ -1361,11 +1371,13 @@ fn actor_loop(shared: &Shared, args: &Args, vocab: &Vocab, deck_judge: Option<&D
         }
         // A whole game's rows share a trajectory pair and `is_holdout`
         // hashes the game half of the id, so both seats land on one side.
-        // A frozen holdout replaces the actors' own: every row trains.
+        // A frozen holdout replaces the actors' own, and every row trains; but
+        // for a game whose decisions are held out (above), which would no
+        // longer be unseen: its rows go to neither.
         let frozen = args.holdout_file.is_some();
         let (val_rows, train_rows): (Vec<TrainRow>, Vec<TrainRow>) =
-            rec.rows.into_iter().partition(|r| !frozen && is_holdout(r.traj, args.holdout));
-        if !val_rows.is_empty() {
+            rec.rows.into_iter().partition(|r| (!frozen || args.record_decisions) && is_holdout(r.traj, args.holdout));
+        if !frozen && !val_rows.is_empty() {
             const VAL_CAP: usize = 20_000;
             let mut v = shared.val.write().unwrap();
             for row in val_rows {
@@ -1462,38 +1474,6 @@ fn sample_owned(shared: &Shared, member: usize, n: usize, rng: &mut StdRng, labe
     draws.into_iter().map(|(r, t)| (r.clone(), t)).collect()
 }
 
-/// Wilson score interval (z = 1.96), same construction as bot_ladder's.
-fn wilson(wins: u32, n: u32) -> (f64, f64) {
-    if n == 0 {
-        return (0.0, 1.0);
-    }
-    let z = 1.96f64;
-    let (n, p) = (n as f64, wins as f64 / n as f64);
-    let z2 = z * z;
-    let denom = 1.0 + z2 / n;
-    let center = (p + z2 / (2.0 * n)) / denom;
-    let half = (z / denom) * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt();
-    ((center - half).max(0.0), (center + half).min(1.0))
-}
-
-/// Two-sided 95% Student-t critical value: exact through 30 degrees of
-/// freedom, then coarse steps (±2·se at small n overstated round 41).
-fn t95(df: usize) -> f64 {
-    const TABLE: [f64; 30] = [
-        12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179,
-        2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064,
-        2.060, 2.056, 2.052, 2.048, 2.045, 2.042,
-    ];
-    match df {
-        0 => f64::INFINITY,
-        1..=30 => TABLE[df - 1],
-        31..=40 => 2.021,
-        41..=60 => 2.000,
-        61..=120 => 1.980,
-        _ => 1.960,
-    }
-}
-
 /// Run `per_pool` for pool indices `0..n` on up to `threads` workers (32 MB
 /// stacks, like every game-simulating thread), results in pool order. Deck
 /// construction matches the sequential loop exactly; game tallies drift a
@@ -1528,6 +1508,21 @@ fn parallel_pools<T: Send>(
     v.into_iter().map(|(_, r)| r).collect()
 }
 
+/// Pools a builder gate races over (`CRAB_GATE_POOLS`). Pools, not games per
+/// pool, buy precision: each side fields one draw from its builder per pool,
+/// so pool-level spread (sd ~15 points) dominates. 12 pools × 800 games gave
+/// ±6.5 points; 192 × 50 gave ~±2.3.
+fn gate_pools() -> u64 {
+    std::env::var("CRAB_GATE_POOLS").ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(12)
+}
+
+/// Race `a` against `b` over [`gate_pools`] pools, and print each pool's line
+/// and the verdict of them all.
+fn race_pools(a: &str, b: &str, threads: usize, per_pool: impl Fn(u64) -> (String, [u32; 3]) + Sync) {
+    let (lines, pools): (Vec<String>, Vec<[u32; 3]>) = parallel_pools(gate_pools(), threads, per_pool).into_iter().unzip();
+    println!("{}\n{}", lines.join("\n"), pool_verdict(a, b, &pools));
+}
+
 /// The builder gate: over paired pools, both judges rank the *same*
 /// best-of-N candidate set — net win-prob vs the heuristic's static
 /// score — and their picks race with identical pilots. Whatever
@@ -1536,10 +1531,10 @@ fn gate_builder(args: &Args, vocab: &Vocab, games_per_pool: usize) {
     use crabomination::recommend::{Pilot, simulate_match_games_piloted};
     let path = args.out.join("deck-latest.safetensors");
     let net = load_deck_net(&path, vocab, "train a deck net first");
-    const POOLS: u64 = 12;
+    let pools = gate_pools();
     const CANDS: usize = 32;
     println!(
-        "builder gate: net-judged vs static-judged best-of-{CANDS}, {games_per_pool} games x {POOLS} pools, seed {}",
+        "builder gate: net-judged vs static-judged best-of-{CANDS}, {games_per_pool} games x {pools} pools, seed {}",
         args.seed
     );
     let per_pool = |i: u64| {
@@ -1564,42 +1559,16 @@ fn gate_builder(args: &Args, vocab: &Vocab, games_per_pool: usize) {
                 "pool #{i}: net {} - {} static ({} n/d)",
                 tally.wins_a, tally.wins_b, tally.undecided
             ),
-            tally.wins_a,
-            tally.wins_b,
-            tally.undecided,
+            [tally.wins_a, tally.wins_b, tally.undecided],
         )
     };
-    let (mut wins_net, mut wins_static, mut undecided) = (0u32, 0u32, 0u32);
-    for (line, a, b, nd) in parallel_pools(POOLS, args.actors, per_pool) {
-        println!("{line}");
-        wins_net += a;
-        wins_static += b;
-        undecided += nd;
-    }
-    let decided = wins_net + wins_static;
-    let pct = 100.0 * wins_net as f64 / decided.max(1) as f64;
-    let (lo, hi) = wilson(wins_net, decided);
-    println!(
-        "TOTAL: net {wins_net} - {wins_static} static ({undecided} n/d) = {pct:.1}% [{:.1}%, {:.1}%]",
-        lo * 100.0,
-        hi * 100.0
-    );
-    println!(
-        "verdict: {}",
-        if lo > 0.5 {
-            "net-judged builds are stronger — the interval clears 50%"
-        } else if hi < 0.5 {
-            "static-judged builds are stronger — the interval is below 50%"
-        } else {
-            "inconclusive — the interval straddles 50%"
-        }
-    );
+    race_pools("net-judged", "static-judged", args.actors, per_pool);
 }
 
 /// Generate gauntlet-labelled decks for distillation. Eight variants per
 /// pool spanning builder-distribution and search-visited space, each
 /// labelled by win rate over 240 games against a fixed 20-deck field,
-/// parallelised across pools.
+/// parallelised across pools. Whole pools: `n_decks` is rounded up.
 fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
     use crabomination::cube::CardFactory;
     use crabomination::recommend::{Pilot, simulate_match_games_piloted};
@@ -1614,18 +1583,30 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
         })
         .collect();
 
-    let pools_n = n_decks.div_ceil(8);
+    let labels_path = args.out.join("deck_labels.bin");
+    let mut all = std::fs::read(&labels_path)
+        .ok()
+        .and_then(|b| crabomination_nn::read_deck_shard(&b))
+        .unwrap_or_default();
+    // A pool is a function of the seed, so another run on it opens the ones the
+    // file already has; the first variant's build tells.
+    let labelled: std::collections::HashSet<Vec<u16>> = all.iter().step_by(DECKS_PER_POOL).map(|r| r.cards.clone()).collect();
+    let pools_n = n_decks.div_ceil(DECKS_PER_POOL);
     let mut jobs: Vec<(u64, Vec<CardFactory>)> = Vec::new();
     for pi in 0..pools_n as u64 {
         let salt = args.seed ^ pi.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0xD157);
         let pool = sealed_pool(salt);
+        let first = heuristic_sealed_build(&pool, salt ^ 2);
+        if labelled.contains(&encode_deck(&first, vocab).0) {
+            continue;
+        }
         let judge = |d: &[CardFactory]| {
             let (cards, feats) = encode_deck(d, vocab);
             net.forward(&cards, &feats) as f64
         };
         let pick32 = best_build_by(&pool, 32, salt ^ 1, judge);
-        let variants: Vec<Vec<CardFactory>> = vec![
-            heuristic_sealed_build(&pool, salt ^ 2),
+        let variants: [Vec<CardFactory>; DECKS_PER_POOL] = [
+            first,
             heuristic_sealed_build(&pool, salt ^ 3),
             pick32.clone(),
             mutate_build(&pool, pick32.clone(), 3, salt ^ 4),
@@ -1638,7 +1619,6 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
             jobs.push((salt ^ (0x100 + vi as u64), v));
         }
     }
-    jobs.truncate(n_decks);
     println!(
         "distill-gen: {} decks x {} games vs {FIELD} field decks, {} threads",
         jobs.len(),
@@ -1648,7 +1628,7 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
 
     let next = AtomicU64::new(0);
     let done = AtomicU64::new(0);
-    let results: Mutex<Vec<DeckRow>> = Mutex::new(Vec::new());
+    let results: Mutex<Vec<(usize, DeckRow)>> = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..args.actors {
             std::thread::Builder::new()
@@ -1672,7 +1652,7 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
                         }
                         let (cards, feats) = encode_deck(deck, vocab);
                         let win = wins as f32 / decided.max(1) as f32;
-                        results.lock().unwrap().push(DeckRow { cards, feats, win });
+                        results.lock().unwrap().push((j, DeckRow { cards, feats, win }));
                         let d = done.fetch_add(1, Ordering::Relaxed) + 1;
                         if d.is_multiple_of(50) {
                             eprintln!("  {d}/{} labelled", jobs.len());
@@ -1682,12 +1662,10 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
                 .expect("spawn labeller");
         }
     });
-    let fresh = results.into_inner().unwrap();
-    let labels_path = args.out.join("deck_labels.bin");
-    let mut all = std::fs::read(&labels_path)
-        .ok()
-        .and_then(|b| crabomination_nn::read_deck_shard(&b))
-        .unwrap_or_default();
+    // In job order, a pool's decks together: `split_by_pool` goes by it.
+    let mut fresh = results.into_inner().unwrap();
+    fresh.sort_by_key(|(j, _)| *j);
+    let fresh: Vec<DeckRow> = fresh.into_iter().map(|(_, r)| r).collect();
     let (lo, hi) = fresh.iter().fold((1.0f32, 0.0f32), |(l, h), r| (l.min(r.win), h.max(r.win)));
     let mean = fresh.iter().map(|r| r.win).sum::<f32>() / fresh.len().max(1) as f32;
     all.extend(fresh);
@@ -1700,16 +1678,13 @@ fn distill_gen(args: &Args, vocab: &Vocab, n_decks: usize) {
     );
 }
 
-/// Fit the deck net to the gauntlet labels; holdout is every 10th row.
+/// Fit the deck net to the gauntlet labels; holdout is every 10th pool.
 fn distill_train(args: &Args, vocab: &Vocab) {
     let labels_path = args.out.join("deck_labels.bin");
     let bytes = std::fs::read(&labels_path)
         .unwrap_or_else(|e| panic!("{}: {e} (run --distill-gen first)", labels_path.display()));
     let rows = crabomination_nn::read_deck_shard(&bytes).expect("readable deck_labels.bin");
-    let (mut train, mut hold): (Vec<DeckRow>, Vec<DeckRow>) = (Vec::new(), Vec::new());
-    for (i, r) in rows.into_iter().enumerate() {
-        if i % 10 == 0 { hold.push(r) } else { train.push(r) }
-    }
+    let (train, hold) = split_by_pool(rows);
     println!("distill-train: {} train / {} holdout rows", train.len(), hold.len());
     let mut trainer =
         DeckTrainer::new(&DeckNetConfig::standard(vocab.size()), args.lr).expect("deck trainer");
@@ -1759,11 +1734,11 @@ fn gate_builder_hc(args: &Args, vocab: &Vocab, games_per_pool: usize) {
     use crabomination::recommend::{Pilot, simulate_match_games_piloted};
     let path = args.out.join("deck-latest.safetensors");
     let net = load_deck_net(&path, vocab, "train a deck net first");
-    const POOLS: u64 = 12;
+    let pools = gate_pools();
     const CANDS: usize = 32;
     const PASSES: usize = 6;
     println!(
-        "builder gate: hill-climbed vs best-of-{CANDS} (same net judge), {games_per_pool} games x {POOLS} pools, seed {}",
+        "builder gate: hill-climbed vs best-of-{CANDS} (same net judge), {games_per_pool} games x {pools} pools, seed {}",
         args.seed
     );
     let per_pool = |i: u64| {
@@ -1797,45 +1772,19 @@ fn gate_builder_hc(args: &Args, vocab: &Vocab, games_per_pool: usize) {
                 judge(&pick),
                 judge(&climbed),
             ),
-            tally.wins_a,
-            tally.wins_b,
-            tally.undecided,
+            [tally.wins_a, tally.wins_b, tally.undecided],
         )
     };
-    let (mut wins_hc, mut wins_pick, mut undecided) = (0u32, 0u32, 0u32);
-    for (line, a, b, nd) in parallel_pools(POOLS, args.actors, per_pool) {
-        println!("{line}");
-        wins_hc += a;
-        wins_pick += b;
-        undecided += nd;
-    }
-    let decided = wins_hc + wins_pick;
-    let pct = 100.0 * wins_hc as f64 / decided.max(1) as f64;
-    let (lo, hi) = wilson(wins_hc, decided);
-    println!(
-        "TOTAL: climbed {wins_hc} - {wins_pick} pick ({undecided} n/d) = {pct:.1}% [{:.1}%, {:.1}%]",
-        lo * 100.0,
-        hi * 100.0
-    );
-    println!(
-        "verdict: {}",
-        if lo > 0.5 {
-            "hill-climbed builds are stronger — the interval clears 50%"
-        } else if hi < 0.5 {
-            "the plain pick is stronger — the interval is below 50%"
-        } else {
-            "inconclusive — the interval straddles 50%"
-        }
-    );
+    race_pools("hill-climbed", "plain-pick", args.actors, per_pool);
 }
 
 /// Race the repaired builder against the one it replaces: same pool,
 /// same pilots, same seeds — only the build differs.
 fn gate_builder_v2(args: &Args, games_per_pool: usize) {
     use crabomination::recommend::{Pilot, simulate_match_games_piloted};
-    const POOLS: u64 = 12;
+    let pools = gate_pools();
     println!(
-        "builder gate: builder_v2 vs legacy builder, {games_per_pool} games x {POOLS} pools, seed {}",
+        "builder gate: builder_v2 vs legacy builder, {games_per_pool} games x {pools} pools, seed {}",
         args.seed
     );
     let per_pool = |i: u64| {
@@ -1856,36 +1805,10 @@ fn gate_builder_v2(args: &Args, games_per_pool: usize) {
                 "pool #{i}: v2 {} - {} legacy ({} n/d)",
                 tally.wins_a, tally.wins_b, tally.undecided
             ),
-            tally.wins_a,
-            tally.wins_b,
-            tally.undecided,
+            [tally.wins_a, tally.wins_b, tally.undecided],
         )
     };
-    let (mut wins_v2, mut wins_old, mut undecided) = (0u32, 0u32, 0u32);
-    for (line, a, b, nd) in parallel_pools(POOLS, args.actors, per_pool) {
-        println!("{line}");
-        wins_v2 += a;
-        wins_old += b;
-        undecided += nd;
-    }
-    let decided = wins_v2 + wins_old;
-    let pct = 100.0 * wins_v2 as f64 / decided.max(1) as f64;
-    let (lo, hi) = wilson(wins_v2, decided);
-    println!(
-        "TOTAL: v2 {wins_v2} - {wins_old} legacy ({undecided} n/d) = {pct:.1}% [{:.1}%, {:.1}%]",
-        lo * 100.0,
-        hi * 100.0
-    );
-    println!(
-        "verdict: {}",
-        if lo > 0.5 {
-            "builder_v2 is stronger — the interval clears 50%"
-        } else if hi < 0.5 {
-            "the legacy builder is stronger — the interval is below 50%"
-        } else {
-            "inconclusive — the interval straddles 50%"
-        }
-    );
+    race_pools("builder_v2", "legacy", args.actors, per_pool);
 }
 
 /// Two races against the single-sample v2 build (the training field's
@@ -1894,14 +1817,7 @@ fn gate_builder_v2(args: &Args, games_per_pool: usize) {
 fn gate_builder_v3(args: &Args, games_per_pool: usize) {
     use crabomination::cube::CardFactory;
     use crabomination::recommend::{Pilot, simulate_match_games_piloted};
-    // Pools, not games per pool, buy precision: each side fields one draw
-    // from its builder per pool, so pool-level spread (sd ~15 points)
-    // dominates. 12 pools × 800 games gave ±6.5 points; 192 × 50 gave ~±2.3.
-    // Default matches the v2 gate; CRAB_GATE_POOLS overrides.
-    let pools: u64 = std::env::var("CRAB_GATE_POOLS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(12);
+    let pools = gate_pools();
     type Builder = dyn Fn(&[CardFactory], u64) -> Vec<CardFactory> + Sync;
     let race = |title: &str, name_a: &str, build_a: &Builder| {
         println!(
@@ -1926,55 +1842,10 @@ fn gate_builder_v3(args: &Args, games_per_pool: usize) {
                     "pool #{i}: {name_a} {} - {} v2 ({} n/d)",
                     tally.wins_a, tally.wins_b, tally.undecided
                 ),
-                tally.wins_a,
-                tally.wins_b,
-                tally.undecided,
+                [tally.wins_a, tally.wins_b, tally.undecided],
             )
         };
-        let (mut wins_a, mut wins_v2, mut undecided) = (0u32, 0u32, 0u32);
-        let mut pool_pcts: Vec<f64> = Vec::new();
-        for (line, a, b, nd) in parallel_pools(pools, args.actors, per_pool) {
-            println!("{line}");
-            wins_a += a;
-            wins_v2 += b;
-            undecided += nd;
-            if a + b > 0 {
-                pool_pcts.push(100.0 * a as f64 / (a + b) as f64);
-            }
-        }
-        let decided = wins_a + wins_v2;
-        let pct = 100.0 * wins_a as f64 / decided.max(1) as f64;
-        let (lo, hi) = wilson(wins_a, decided);
-        println!(
-            "TOTAL: {name_a} {wins_a} - {wins_v2} v2 ({undecided} n/d) = {pct:.1}% [{:.1}%, {:.1}%] (Wilson, games as units)",
-            lo * 100.0,
-            hi * 100.0
-        );
-        // Wilson treats games as independent, but each pool is one draw from
-        // each builder (sd ~15 pts between pools), so the verdict reads this
-        // pool-level t-interval instead.
-        let n = pool_pcts.len() as f64;
-        let mean = pool_pcts.iter().sum::<f64>() / n.max(1.0);
-        let sd = (pool_pcts.iter().map(|p| (p - mean).powi(2)).sum::<f64>()
-            / (n - 1.0).max(1.0))
-        .sqrt();
-        let half = t95(pool_pcts.len().saturating_sub(1)) * sd / n.max(1.0).sqrt();
-        println!(
-            "POOLS: mean {mean:.2}% over {} pools, sd {sd:.1}, 95% t-interval [{:.2}%, {:.2}%]",
-            pool_pcts.len(),
-            mean - half,
-            mean + half
-        );
-        println!(
-            "verdict: {}",
-            if mean - half > 50.0 {
-                "the candidate builds are stronger — the pool-level interval clears 50%"
-            } else if mean + half < 50.0 {
-                "the v2 builds are stronger — the pool-level interval is below 50%"
-            } else {
-                "inconclusive — the pool-level interval straddles 50%"
-            }
-        );
+        race_pools(name_a, "v2", args.actors, per_pool);
     };
     race("builder_v3 vs builder_v2 (single sample each, same seed)", "v3", &|pool, seed| {
         crabomination::selfplay::heuristic_sealed_build_v3(pool, seed)
@@ -2323,6 +2194,14 @@ fn main() {
     }
 
     let members = members(&args);
+    // A resumed run goes on from the game it was at.
+    let first_game = members
+        .iter()
+        .filter(|m| m.args.out.join("latest.safetensors").exists())
+        .filter_map(|m| RunState::load(&m.args.out))
+        .map(|state| state.next_game)
+        .max()
+        .unwrap_or(0);
     let shared = Shared {
         window: Mutex::new(SampleWindow::with_members(args.window, members.len())),
         val: RwLock::new(match &args.holdout_file {
@@ -2341,8 +2220,9 @@ fn main() {
         rows_pushed: AtomicU64::new(0),
         decisions_pushed: AtomicU64::new(0),
         decisions_searched: AtomicU64::new(0),
-        next_game: AtomicU64::new(0),
-        games_done: AtomicU64::new(0),
+        next_game: AtomicU64::new(first_game),
+        games_done: AtomicU64::new(first_game),
+        first_game,
         run_start: Instant::now(),
         actor_ms: AtomicU64::new(0),
         actor_pin_wait_ms: AtomicU64::new(0),
@@ -2488,7 +2368,7 @@ fn main() {
     });
 
     let secs = start.elapsed().as_secs_f64();
-    let games = shared.games_done.load(Ordering::Relaxed);
+    let games = shared.games_done.load(Ordering::Relaxed) - shared.first_game;
     // Two rates: `--steps` can outlast the actors, leaving games/elapsed
     // ~3x under the actors' own rate. The gap is the learner.
     let actor_s = shared.actor_ms.load(Ordering::Relaxed) as f64 / 1000.0;
@@ -2546,9 +2426,6 @@ fn new_trainer(args: &Args, cfg: &crabomination_ml::NetConfig) -> Trainer {
         trainer.set_weight_decay(wd);
     }
     trainer.set_label_smooth(args.label_smooth);
-    if let Some(d) = args.ema {
-        trainer.enable_ema(d).expect("--ema");
-    }
     if let Some(std) = args.emb_init_std {
         trainer.set_embedding_init_std(std).expect("--emb-init-std");
         eprintln!("embeddings and group tags re-drawn at N(0, {std})");
@@ -2564,6 +2441,8 @@ struct Learner {
     /// A frozen copy of the pilot, for the `pilot_policy` reference.
     pilot_trainer: Option<Trainer>,
     pg_cfg: crabomination_ml::PgConfig,
+    /// Where the run left off.
+    resumed: RunState,
 }
 
 /// Build a member's nets and load what the run starts from (a resume,
@@ -2656,9 +2535,29 @@ fn new_learner(m: &Member, vocab: &Vocab) -> Learner {
     );
     std::fs::create_dir_all(&args.out).expect("create --out dir");
     let latest = args.out.join("latest.safetensors");
+    let mut resumed = RunState::default();
     if latest.exists() {
         trainer.load(&latest).expect("resume from latest.safetensors (delete it to start fresh)");
-        eprintln!("{tag}resumed weights from {}", latest.display());
+        eprintln!("{tag}resumed weights from {}; the optimizer's moments start over", latest.display());
+        if let Some(state) = RunState::load(&args.out) {
+            eprintln!(
+                "{tag}at step {} and game {}, best metric {:?} (--steps and --games count from the run's start)",
+                state.step, state.next_game, state.best
+            );
+            resumed = state;
+            if resumed.best_policy != args.best_policy {
+                eprintln!("{tag}--best-metric is not the earlier run's: its best doesn't count");
+                (resumed.best, resumed.stale) = (None, 0);
+            }
+        } else {
+            eprintln!("{tag}no run_state.json: steps, games and the lr schedule start from 0");
+        }
+        let best = args.out.join("best.safetensors");
+        if resumed.best.is_none() && best.exists() {
+            let kept = args.out.join("best-before-resume.safetensors");
+            std::fs::rename(&best, &kept).expect("keep the earlier best.safetensors");
+            eprintln!("{tag}the earlier best net is now {}", kept.display());
+        }
     } else if let Some(init) = args.init_from.as_ref().filter(|_| !args.pg) {
         // A file that already carries the policy head (a previous imitation
         // run) loads whole; one without it gets the head seeded from the
@@ -2734,7 +2633,11 @@ fn new_learner(m: &Member, vocab: &Vocab) -> Learner {
         deck_trainer.load(&deck_latest).expect("resume deck-latest.safetensors");
         eprintln!("resumed deck weights from {}", deck_latest.display());
     }
-    Learner { trainer, deck_trainer, pilot_trainer, pg_cfg }
+    // After every load: the average starts from what the run starts from.
+    if let Some(d) = args.ema {
+        trainer.enable_ema(d).expect("--ema");
+    }
+    Learner { trainer, deck_trainer, pilot_trainer, pg_cfg, resumed }
 }
 
 /// The teacher ensemble's (mean, spread) win probability per row.
@@ -2754,22 +2657,22 @@ fn teach_rows(teachers: &[Trainer], rows: &[&TrainRow]) -> Option<(Vec<f32>, Vec
 fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach_inline: bool) {
     let (args, tag, side) = (&m.args, &m.tag, &shared.learners[m.idx]);
     let start = shared.run_start;
-    let Learner { mut trainer, mut deck_trainer, pilot_trainer, pg_cfg } = new_learner(m, vocab);
+    let Learner { mut trainer, mut deck_trainer, pilot_trainer, pg_cfg, resumed } = new_learner(m, vocab);
     // Owned outside the scope so the prefetch worker can borrow it.
     let prefetch_stop_cell = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let mut rng = StdRng::seed_from_u64(args.seed ^ 0x1EA4);
         let mut consumed = 0u64;
-        let mut step = 0u64;
+        let mut step = resumed.step;
         // EMAs of [total, win, life, len] — decomposed so a regime change
         // in one head (or in effective sample reuse) is visible.
         let mut loss_ema = [f32::NAN; 5];
         let mut bucket_queue: Vec<Vec<Draw>> = Vec::new();
         let mut deck_loss_ema = f32::NAN;
         // Best held-out AUC seen so far; drives `best.safetensors`.
-        let mut best_auc = f32::NEG_INFINITY;
+        let mut best_auc = resumed.best.unwrap_or(f32::NEG_INFINITY);
         // Scored checkpoints since the last new best — `--stop-after-stale`.
-        let mut stale = 0u64;
+        let mut stale = resumed.stale;
         let mut timing = LearnerTiming::default();
         let mut policy_ema = f32::NAN;
         let mut policy_loss_ema = f32::NAN;
@@ -2781,7 +2684,13 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
         let labelled_draws = !args.pg_only && args.lambda < 1.0 && (args.sample_labelled || args.hard_beta > 0.0);
         let (mut was_labelled, mut raw_steps) = (false, 0u64);
         let stats_path = args.out.join("stats.jsonl");
-        let mut prev_interval = Interval::default();
+        let mut prev_interval = Interval { games: shared.first_game, step, ..Interval::default() };
+        let save_state = |step: u64, best: f32, stale: u64| {
+            let next_game = shared.next_game.load(Ordering::Relaxed).min(args.games.unwrap_or(u64::MAX));
+            let best = best.is_finite().then_some(best);
+            let state = RunState { step, next_game, best, best_policy: args.best_policy, stale };
+            state.save(&args.out).expect("save run_state.json");
+        };
         // Round 72: EMAs of [loss, adv_mean, adv_std, entropy, rho_mean,
         // clip_frac, det_frac], the wide-row skip count, and the one-shot
         // temperature sanity.
@@ -2868,7 +2777,7 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
             let pin_ahead = args.steps_per_game > 0.0 && actors_live && {
                 let origin = shared.pin_origin.load(Ordering::Relaxed);
                 origin != u64::MAX
-                    && step as f64
+                    && (step - resumed.step) as f64
                         >= args.steps_per_game * (games_done.saturating_sub(origin) + pin_slack(args)) as f64
             };
             if pushed < args.min_window || consumed + unit > budget || pin_ahead {
@@ -2989,10 +2898,11 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                 }
                 let t0 = Instant::now();
                 let loss = trainer.train_step_with_targets(&refs).expect("train step");
+                assert!(loss.total.is_finite(), "{tag}the loss at step {step} is {}: the run has diverged, latest.safetensors is its last checkpoint", loss.total);
                 timing.step += t0.elapsed();
                 consumed += args.batch as u64;
                 step += 1;
-                side.step.store(step, Ordering::Relaxed);
+                side.step.store(step - resumed.step, Ordering::Relaxed);
                 for (ema, part) in loss_ema
                     .iter_mut()
                     .zip([loss.total, loss.win, loss.life, loss.len, loss.opp])
@@ -3114,7 +3024,7 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                     if pg_only {
                         consumed += args.pg_batch as u64;
                         step += 1;
-                        side.step.store(step, Ordering::Relaxed);
+                        side.step.store(step - resumed.step, Ordering::Relaxed);
                     }
                 }
             }
@@ -3139,6 +3049,7 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                 if !rows.is_empty() {
                     let refs: Vec<&DeckRow> = rows.iter().collect();
                     let dl = deck_trainer.train_step(&refs).expect("deck step");
+                    assert!(dl.is_finite(), "{tag}the deck net's loss at step {step} is {dl}: it has diverged");
                     deck_loss_ema =
                         if deck_loss_ema.is_nan() { dl } else { 0.99 * deck_loss_ema + 0.01 * dl };
                 }
@@ -3146,7 +3057,6 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
             }
 
             if step.is_multiple_of(args.checkpoint_every) {
-                trainer.swap_ema().expect("swap in the averaged weights");
                 let improved = checkpoint(
                     &trainer,
                     deck_trainer.as_ref(),
@@ -3166,12 +3076,12 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                     &mut timing,
                     &mut prev_interval,
                 );
-                trainer.swap_ema().expect("swap the live weights back");
                 match improved {
                     Some(true) => stale = 0,
                     Some(false) => stale += 1,
                     None => {} // no holdout scored: says nothing either way
                 }
+                save_state(step, best_auc, stale);
                 if args.stop_after_stale > 0 && stale >= args.stop_after_stale {
                     eprintln!(
                         "{tag}early stop at step {step}: no holdout-AUC improvement in {stale} \
@@ -3191,8 +3101,8 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
         // dropping the receiver covers a send blocked on a full channel.
         prefetch_stop.store(true, Ordering::Relaxed);
         drop(pg_rx);
-        if step > 0 && !step.is_multiple_of(args.checkpoint_every) {
-            checkpoint(
+        if step > resumed.step && !step.is_multiple_of(args.checkpoint_every) {
+            let improved = checkpoint(
                 &trainer,
                 deck_trainer.as_ref(),
                 deck_loss_ema,
@@ -3211,6 +3121,8 @@ fn learn(m: &Member, vocab: &Vocab, shared: &Shared, teachers: &[Trainer], teach
                 &mut timing,
                 &mut prev_interval,
             );
+            stale = improved.map_or(stale, |better| if better { 0 } else { stale + 1 });
+            save_state(step, best_auc, stale);
         }
         side.done.store(true, Ordering::SeqCst);
         eprintln!(
@@ -3260,7 +3172,8 @@ fn pg_temperature_sanity(pb: &crabomination_ml::PgBatch, temp: i32) {
 // run's state, and a struct would be the same fields one indirection away (as
 // with the server's wide helpers, `server/mod.rs`, `recommend.rs`).
 /// Publishes `latest` / `deck-latest`, appends a `stats.jsonl` line, and
-/// publishes `best` on a new holdout best. Returns whether the holdout metric
+/// publishes `best` on a new holdout best, all of the averaged weights under
+/// `--ema`. Returns whether the holdout metric
 /// improved — `None` when none was scored, so `--stop-after-stale` counts only
 /// checkpoints that actually said something.
 #[allow(clippy::too_many_arguments)]
@@ -3284,6 +3197,10 @@ fn checkpoint(
     prev: &mut Interval,
 ) -> Option<bool> {
     let args = &member.args;
+    // Not over the last good one: a step's loss is from before its update, and
+    // a policy step's isn't looked at.
+    assert!(trainer.weights_finite().expect("read the weights"), "{}the weights at step {step} are not finite: the run has diverged", member.tag);
+    trainer.swap_ema().expect("swap in the averaged weights");
     let tmp = args.out.join("latest.safetensors.tmp");
     trainer.save(&tmp).expect("save checkpoint");
     std::fs::rename(&tmp, args.out.join("latest.safetensors")).expect("publish checkpoint");
@@ -3402,13 +3319,14 @@ fn checkpoint(
     let dc = consumed.saturating_sub(prev.consumed) as f64 / dt;
     let ds = step.saturating_sub(prev.step) as f64 / dt;
     *prev = Interval { secs, games, rows, consumed, step };
-    let cum_g = games as f64 / secs.max(1e-9);
+    let here = games - shared.first_game;
+    let cum_g = here as f64 / secs.max(1e-9);
     let cum_r = rows as f64 / secs.max(1e-9);
     // The actors' own window. Equal to `secs` while they are still
     // playing; smaller once `--steps` outlives them, and the gap is what
     // separates simulator throughput from run throughput.
     let actor_s = shared.actor_ms.load(Ordering::Relaxed) as f64 / 1000.0;
-    let actor_g = games as f64 / actor_s.max(1e-9);
+    let actor_g = here as f64 / actor_s.max(1e-9);
     let pin_wait = shared.actor_pin_wait_ms.load(Ordering::Relaxed) as f64 / 1000.0;
     let lock_wait = shared.actor_lock_wait_ms.load(Ordering::Relaxed) as f64 / 1000.0;
     let teach_wait = shared.actor_teach_wait_ms.load(Ordering::Relaxed) as f64 / 1000.0;
@@ -3509,6 +3427,7 @@ fn checkpoint(
         100 * t_relabel / busy,
         100 * t_sleep / busy
     );
+    trainer.swap_ema().expect("swap the live weights back");
     if scored { Some(improved) } else { None }
 }
 
@@ -4439,37 +4358,6 @@ fn brier(it: impl Iterator<Item = (f32, f32)>) -> f32 {
         n += 1;
     }
     sum / n.max(1) as f32
-}
-
-/// Rank-based AUC. Scale-free, so the heuristic's raw score can be scored
-/// against the net's probability without fitting anything.
-fn auc(it: impl Iterator<Item = (f32, f32)>) -> f32 {
-    let mut v: Vec<(f32, f32)> = it.collect();
-    v.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut pos, mut neg, mut rank_sum) = (0.0f64, 0.0f64, 0.0f64);
-    // Ties share the mean rank, which is what keeps a constant predictor
-    // at exactly 0.5 instead of whatever the sort order happened to be.
-    let mut i = 0;
-    while i < v.len() {
-        let mut j = i;
-        while j < v.len() && v[j].0 == v[i].0 {
-            j += 1;
-        }
-        let mean_rank = (i + j + 1) as f64 / 2.0;
-        for item in &v[i..j] {
-            if item.1 > 0.5 {
-                pos += 1.0;
-                rank_sum += mean_rank;
-            } else {
-                neg += 1.0;
-            }
-        }
-        i = j;
-    }
-    if pos == 0.0 || neg == 0.0 {
-        return 0.5;
-    }
-    ((rank_sum - pos * (pos + 1.0) / 2.0) / (pos * neg)) as f32
 }
 
 // ───────────────────────── local discrimination ──────────────────────────

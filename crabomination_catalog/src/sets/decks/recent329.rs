@@ -451,9 +451,10 @@ pub fn kaito_bane_of_nightmares() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "During your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.",
-                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: true,
+                effect: StaticEffect::SelfIsCreatureIf {
                     condition: live.clone(),
                     creature_types: vec![CreatureType::Ninja],
+                    sheds_planeswalker: true,
                 },
             },
             StaticAbility {

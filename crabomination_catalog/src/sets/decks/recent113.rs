@@ -414,8 +414,8 @@ pub fn rain_of_revelation() -> CardDefinition {
     }
 }
 
-/// Pyrophobia — {1}{R} Sorcery. Deals 3 damage to target creature. (The
-/// "Cowards can't block" rider is a benign creature-type flavor line.)
+/// Pyrophobia — {1}{R} Sorcery. Deals 3 damage to target creature. Cowards
+/// can't block this turn.
 pub fn pyrophobia() -> CardDefinition {
     CardDefinition {
         name: "Pyrophobia",

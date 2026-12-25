@@ -4302,7 +4302,7 @@ impl GameState {
                 .resolve_selector(what, ctx)
                 .into_iter()
                 .find_map(|e| e.as_card_id())
-                .and_then(|id| self.find_card_anywhere(id).map(|c| c.definition.power))
+                .and_then(|id| self.find_card_anywhere(id).map(|c| self.base_pt_of(c).0))
                 .unwrap_or(0),
             Value::RadCountersAmong(who) => self
                 .resolve_players(who, ctx)
@@ -4826,8 +4826,7 @@ impl GameState {
             Predicate::ExcessDamageDealtThisResolution => self.excess_damage_this_resolution > 0,
             Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx).is_some_and(|p| self.on_active_team(p)),
             Predicate::CanPlayLandNow(pref) => self.resolve_player(pref, ctx).is_some_and(|p| {
-                let pl = &self.players[p];
-                self.on_active_team(p) && pl.lands_played_this_turn <= pl.extra_land_plays
+                self.on_active_team(p) && self.can_player_play_land(p)
             }),
             Predicate::CostReturnedHadNonbasicLandType => self.cost_returned_nonbasic_land_type,
             Predicate::CastForetold => ctx.source.is_some_and(|id| self.foretold_casts_this_turn.contains(&id)),
@@ -5661,9 +5660,6 @@ impl GameState {
                 .trigger_source
                 .and_then(|e| e.as_card_id())
                 .is_some_and(|id| self.turn.counter_batches.iter().any(|&(c, n)| c == id && n == 1)),
-            Predicate::SourceWasNthSpellThisTurn(n) => ctx.source.is_some()
-                && self.players[ctx.controller].spell_ids_cast_this_turn.get((*n as usize).wrapping_sub(1)).copied()
-                    == ctx.source,
             Predicate::FirstNoncreatureSpellThisTurn => self.noncreature_spells_cast_this_turn == 1,
             Predicate::NoSpellsCastLastTurn => self.spells_cast_last_turn == 0,
             Predicate::TwoOrMoreSpellsCastLastTurn => self.spells_cast_last_turn >= 2,
@@ -6304,7 +6300,7 @@ impl GameState {
                 };
                 self.died_card_snapshots
                     .get(&cid)
-                    .is_some_and(|c| !c.counters.is_empty() || !c.keyword_counters.is_empty())
+                    .is_some_and(|c| c.has_any_counter())
             }
             Predicate::TriggerSourceHadCounter(kind) => {
                 let cid = match ctx.trigger_source {
@@ -6372,6 +6368,10 @@ impl GameState {
                         self.battlefield.iter().any(|c| c.controller == p && self.is_commander_instance(c))
                     })
             }
+            Predicate::SourceWasNthSpellThisTurn(n) => ctx.source.is_some_and(|src| {
+                let cast = &self.players[ctx.controller].spell_ids_cast_this_turn;
+                cast.iter().rposition(|id| *id == src) == (*n as usize).checked_sub(1)
+            }),
             Predicate::SpellWasKickedWith(n) => ctx.kicked_options.contains(n),
             Predicate::SpellWasKicked => {
                 // CR 702.32 — true iff the kicker cost was paid at cast
@@ -8760,16 +8760,16 @@ impl GameState {
                         self.computed_is_creature(card)
                             && self.effective_toughness(card) != self.effective_power(card)
                     }
-                    // "…has power greater than its *base* power": the left
-                    // half is the CR 613 answer, the right half is the
-                    // printed line the wording names.
+                    // "…power greater than its base power": what layers 7a/7b
+                    // left (CR 613.4), not the printed box, which reads 0 for
+                    // every `*`.
                     R::PowerGreaterThanBasePower => {
                         self.computed_is_creature(card)
-                            && self.effective_power(card) > card.definition.power
+                            && self.effective_power(card) > self.base_pt_of(card).0
                     }
                     R::PowerDifferentFromBasePower => {
                         self.computed_is_creature(card)
-                            && self.effective_power(card) != card.definition.power
+                            && self.effective_power(card) != self.base_pt_of(card).0
                     }
                     R::PowerPlusToughnessAtMost(n) => {
                         self.computed_is_creature(card)
@@ -8996,11 +8996,7 @@ impl GameState {
                     // CR 700.9 — counters, equipped, or enchanted by an Aura
                     // the permanent's own controller controls.
                     R::IsModified => {
-                        // `values().any(n > 0)`, not `!is_empty()`: a stored
-                        // zero is not a counter (CR 122.1). The accessors keep
-                        // the invariant, this keeps the reader honest if a
-                        // direct `entry()` site ever breaks it again.
-                        card.counters.values().any(|&n| n > 0)
+                        card.has_any_counter()
                             || self.battlefield.iter().any(|o| {
                                 o.attached_to == Some(*cid)
                                     && (self.computed_has_card_type(o, crate::card::CardType::Artifact)
@@ -9983,7 +9979,7 @@ impl GameState {
             R::Any => true,
             // No slots in scope: the candidate's own mana value is the floor.
             R::SlotsTotalManaValueAtMost(cap) => card.definition.cost.cmc() <= *cap,
-            R::SlotsTotalPowerAtMost(cap) => card.definition.power.max(0) as u32 <= *cap,
+            R::SlotsTotalPowerAtMost(cap) => self.pt_here(card, true).max(0) as u32 <= *cap,
             R::SlotsTotalManaValueAtMostX => false,
             // No slots in scope: the card alone takes a type it has.
             R::TargetsTakeDistinctTypeSlots(types) => types.iter().any(|t| card.definition.card_types.contains(t)),
@@ -10162,10 +10158,10 @@ impl GameState {
                 self.computed_is_creature(card) && self.pt_here(card, false) != self.pt_here(card, true)
             }
             R::PowerGreaterThanBasePower => {
-                self.computed_is_creature(card) && self.pt_here(card, true) > card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) > self.base_pt_of(card).0
             }
             R::PowerDifferentFromBasePower => {
-                self.computed_is_creature(card) && self.pt_here(card, true) != card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) != self.base_pt_of(card).0
             }
             R::PowerPlusToughnessAtMost(n) => {
                 self.computed_is_creature(card)
@@ -10770,7 +10766,7 @@ impl GameState {
             // counters and what rode it as it left (`auras_at_death`): "a
             // modified creature died this turn" (Intermediate Chirography).
             R::IsModified => {
-                card.counters.values().any(|&n| n > 0) || self.left_modified_by_attachments(card)
+                card.has_any_counter() || self.left_modified_by_attachments(card)
             }
             R::IsCommander => self.is_commander_instance(card),
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
@@ -10881,7 +10877,7 @@ impl GameState {
 
     /// `card`'s power (`power`) or toughness where it sits off the battlefield
     /// — its CDA's (CR 604.3), else the instance's.
-    fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
+    pub(crate) fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
         self.zoned_cda_pt(card, power).unwrap_or_else(|| if power { card.power() } else { card.toughness() })
     }
 

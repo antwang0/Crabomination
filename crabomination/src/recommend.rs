@@ -3101,10 +3101,22 @@ pub(crate) fn cap_diagnosis(g: &GameState, actions: usize) -> String {
     let mut s = String::new();
     let _ = write!(
         s,
-        "cap: {actions} actions, turn {}, stack {}",
+        "cap: {actions} actions, turn {} {:?}, priority p{}, stack {}",
         g.turn_number,
+        g.step,
+        g.priority.player_with_priority,
         g.stack.len()
     );
+    // A stuck game: what is asked, and what becomes of the bot's answer.
+    if let Some(p) = &g.pending_decision {
+        let seat = p.acting_player();
+        let w = crate::server::bot::EvalWeights::default();
+        let answer = crate::server::bot::decide_pending_policy(g, seat, &w, &p.decision, true);
+        let took = g.clone().submit_decision(answer.clone()).err();
+        let mut asked = format!("{:?}", p.decision);
+        asked.truncate(asked.floor_char_boundary(400));
+        let _ = write!(s, "\n  asks p{seat}: {asked}\n  answer {answer:?}: {took:?}");
+    }
     // ⚠ The one known shape, named so it isn't re-diagnosed: a seat near
     // `i32::MAX` life (Beacon of Immortality doubling; `cube` 1018, 1069,
     // 1076, via `CRAB_LIFE_WATCH`) can't be killed, so the cap is the

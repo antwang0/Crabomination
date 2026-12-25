@@ -255,11 +255,18 @@ impl GameState {
             && amount > 0
             && let Some(dealer) = dealer
             && self.damage_to_opponent_becomes_mill(dealer, p)
-            && !self.damage_is_unpreventable_now(source)
         {
-            events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+            // CR 615.12 — damage that can't be prevented is dealt, and the rest
+            // of the replacement still happens: this mill, Nine Lives' counter,
+            // Angel of Suffering's and Immortal Coil's toll.
+            let prevented = !self.damage_is_unpreventable_now(source);
+            if prevented {
+                events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+            }
             self.mill_each_live_opponent(dealer, amount, events);
-            return true;
+            if prevented {
+                return true;
+            }
         }
         // CR 614.1b — Crumbling Sanctuary: damage to a player becomes
         // exiling that many cards off their library instead.
@@ -330,8 +337,7 @@ impl GameState {
             return true;
         }
         // CR 615 — Angel of Suffering: the damage is prevented and its
-        // controller mills twice that many (no prevention under a "damage
-        // can't be prevented" static).
+        // controller mills twice that many, dealt or not.
         if amount > 0
             && self.battlefield.iter().any(|c| {
                 c.controller == p
@@ -339,7 +345,6 @@ impl GameState {
                         matches!(sa.effect, crate::effect::StaticEffect::PreventDamageToYouMillTwice)
                     })
             })
-            && prevent_static_scan(self) & prevent_static::CANT_PREVENT == 0
         {
             for _ in 0..amount.saturating_mul(2) {
                 if self.players[p].library.is_empty() {
@@ -352,7 +357,9 @@ impl GameState {
                     events.push(GameEvent::CardMilled { player: p, card_id: cid });
                 }
             }
-            return true;
+            if !self.damage_is_unpreventable_now(source) {
+                return true;
+            }
         }
         // CR 615 — Immortal Coil: the damage is prevented and its controller
         // exiles a graveyard card per point, as many as there are. Running
@@ -364,7 +371,6 @@ impl GameState {
                         matches!(sa.effect, crate::effect::StaticEffect::PreventDamageToYouExileFromGraveyard)
                     })
             })
-            && prevent_static_scan(self) & prevent_static::CANT_PREVENT == 0
         {
             // Top first, for a seat nobody asks.
             let yard: Vec<crate::card::CardId> = self.players[p].graveyard.iter().rev().map(|c| c.id).collect();
@@ -378,7 +384,9 @@ impl GameState {
                 events.push(GameEvent::PermanentExiled { card_id: cid });
                 self.note_exiled_from_graveyard(p, cid, events);
             }
-            return true;
+            if !self.damage_is_unpreventable_now(source) {
+                return true;
+            }
         }
         // CR 614 — Nefarious Lich: damage to its controller exiles
         // that many graveyard cards instead; failing that, they lose.
@@ -684,6 +692,62 @@ impl GameState {
             return excess;
         }
         0
+    }
+
+    /// CR 120.3c — damage takes that many loyalty counters off `cid`.
+    pub(crate) fn remove_loyalty_for_damage(&mut self, cid: CardId, amount: u32, events: &mut Vec<GameEvent>) {
+        let current = self.battlefield_find(cid).map_or(0, |c| c.counter_count(CounterType::Loyalty));
+        let new_loyalty = self.loyalty_after_damage(cid, current, amount);
+        let Some(c) = self.battlefield_find_mut(cid) else { return };
+        c.counters.insert(CounterType::Loyalty, new_loyalty);
+        events.push(GameEvent::LoyaltyChanged { card_id: cid, new_loyalty: new_loyalty as i32 });
+        let count = current.saturating_sub(new_loyalty);
+        if count > 0 {
+            events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: CounterType::Loyalty, count });
+        }
+    }
+
+    /// CR 120.3 — a creature that is a planeswalker too, just dealt damage as a
+    /// creature, loses the loyalty as well.
+    pub(crate) fn damage_walker_creature(&mut self, cid: CardId, amount: u32, events: &mut Vec<GameEvent>) {
+        if amount > 0
+            && self.battlefield_find(cid).is_some_and(|c| {
+                c.counter_count(CounterType::Loyalty) > 0
+                    && self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+            })
+        {
+            self.remove_loyalty_for_damage(cid, amount, events);
+        }
+    }
+
+    /// The other half: a planeswalker that is a creature too, just dealt damage
+    /// as a planeswalker, has it marked (or gets the wither counters) as well.
+    pub(crate) fn mark_creature_walker(
+        &mut self,
+        cid: CardId,
+        amount: u32,
+        as_counters: bool,
+        deathtouch: bool,
+        events: &mut Vec<GameEvent>,
+    ) {
+        if amount == 0 || !self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c)) {
+            return;
+        }
+        let n = if as_counters { self.place_counters(cid, CounterType::MinusOneMinusOne, amount) } else { 0 };
+        if n > 0 {
+            events.push(GameEvent::CounterAdded {
+                card_id: cid,
+                counter_type: CounterType::MinusOneMinusOne,
+                count: n,
+                placer: self.resolution_causer,
+            });
+        }
+        if let Some(c) = self.battlefield_find_mut(cid) {
+            if !as_counters {
+                c.damage = c.damage.saturating_add(amount);
+            }
+            c.dealt_deathtouch_damage |= deathtouch;
+        }
     }
 
     /// CR 120.10 / 120.4a — announce `excess` damage just noted on `cid` (a
@@ -1983,6 +2047,7 @@ impl GameState {
         // "Prevent all damage that would be dealt to this by [filter] sources"
         // (Argothian Treefolk / Pixies, Artifact Ward's host).
         if let (EntityRef::Permanent(tgt), Some(src)) = (ent, source)
+            && !self.prevention_off()
             && let cp = self.computed_permanent(tgt)
             && cp
                 .iter()
@@ -2544,13 +2609,8 @@ impl GameState {
                     .unwrap_or(false);
                 if is_pw {
                     let excess = self.note_planeswalker_excess(cid, amount);
-                    self.push_excess_damage_event(cid, excess, false, events);
-                    let current = self.battlefield_find(cid).map_or(0, |c| c.counter_count(CounterType::Loyalty));
-                    let floored = self.loyalty_after_damage(cid, current, amount);
+                    self.push_excess_damage_event(cid, excess, combat, events);
                     if let Some(c) = self.battlefield_find_mut(cid) {
-                        let new_loyalty = floored;
-                        c.counters
-                            .insert(CounterType::Loyalty, new_loyalty);
                         // The creature branch's per-victim record, so a
                         // planeswalker's `LastDamagerOf` (Vraska the Unseen)
                         // resolves off noncombat damage too.
@@ -2569,18 +2629,8 @@ impl GameState {
                             from_controller,
                             from_card: source,
                         });
-                        events.push(GameEvent::LoyaltyChanged {
-                            card_id: cid,
-                            new_loyalty: new_loyalty as i32,
-                        });
-                        let removed = current.saturating_sub(new_loyalty);
-                        if removed > 0 {
-                            events.push(GameEvent::CounterRemoved {
-                                card_id: cid,
-                                counter_type: CounterType::Loyalty,
-                                count: removed,
-                            });
-                        }
+                        self.remove_loyalty_for_damage(cid, amount, events);
+                        self.mark_creature_walker(cid, amount, source_has_wither, source_has_deathtouch, events);
                     }
                 } else if is_battle {
                     if let Some(c) = self.battlefield_find_mut(cid) {
@@ -2605,7 +2655,7 @@ impl GameState {
                     self.excess_damage_this_resolution =
                         self.excess_damage_this_resolution.saturating_add(excess);
                     if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c)) {
-                        self.push_excess_damage_event(cid, excess, false, events);
+                        self.push_excess_damage_event(cid, excess, combat, events);
                     }
                     // Name of the damaging source, read before the mutable
                     // borrow (Blazing Effigy's per-name tally).
@@ -3306,7 +3356,6 @@ impl GameState {
                 .then(|| self.lki_clone(&self.battlefield[pos]));
             let mut card = self.battlefield.remove(pos);
             self.remove_effects_from_source(cid);
-            self.collect_leaver_counters(&card);
             // CR 708.10 — a face-down permanent is turned face up as it leaves
             // the battlefield (no-op unless it carries a stashed real def).
             card.turn_face_up();

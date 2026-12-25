@@ -25,6 +25,16 @@ if [[ "${1:-}" == "--debug" ]]; then
 fi
 TARGET_DIR=$PROFILE
 
+# The CLI refuses a wasm made with any other version of the crate, after the
+# whole build.
+WANT=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+HAVE=$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2 || true)
+if [[ "$HAVE" != "$WANT" ]]; then
+    echo "web/build.sh needs wasm-bindgen $WANT (found: ${HAVE:-none}). Install it with:" >&2
+    echo "    cargo install wasm-bindgen-cli --version $WANT --locked" >&2
+    exit 1
+fi
+
 echo "==> cargo build (--profile $PROFILE)"
 cargo build --target wasm32-unknown-unknown --profile "$PROFILE" -p crabomination_client
 

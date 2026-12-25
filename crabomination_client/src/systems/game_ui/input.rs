@@ -53,8 +53,7 @@ pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabo
 fn check_reveal_wire(events: &[crabomination::net::GameEventWire], reveal: &mut RevealPopupState) {
     for ev in events {
         if let crabomination::net::GameEventWire::TopCardRevealed { player, card_name, .. } = ev {
-            reveal.card_path = Some(crate::scryfall::card_asset_path(card_name));
-            reveal.revealed_player = Some(*player);
+            reveal.add(*player, card_name);
         }
     }
 }
@@ -590,14 +589,7 @@ pub fn handle_game_input(
                         targeting.pending_ability_source,
                         targeting.pending_ability_index,
                     ) {
-                        outbox.submit(GameAction::ActivateAbility {
-                            card_id: src,
-                            ability_index: idx,
-                            target: Some(target),
-                            additional_targets: Vec::new(),
-                            x_value: None,
-                            mode: targeting.pending_ability_mode,
-                        });
+                        outbox.submit(ability_target_action(targeting, src, idx, target));
                         cancel_targeting(targeting, legal_targets);
                         return;
                     }
@@ -1577,6 +1569,38 @@ mod mana_tap_pick_tests {
 mod attack_all_tests {
     use super::*;
     use crabomination::catalog;
+
+    /// A planeswalker's ability aimed at a player goes out as one, wherever
+    /// the player was clicked: their panel sent `ActivateAbility`.
+    #[test]
+    fn a_loyalty_ability_is_sent_as_one() {
+        let aimed = |loyalty| {
+            let targeting = TargetingState { pending_ability_is_loyalty: loyalty, ..Default::default() };
+            ability_target_action(&targeting, CardId(3), 1, Target::Player(1))
+        };
+        assert!(matches!(aimed(true), GameAction::ActivateLoyaltyAbility { target: Some(Target::Player(1)), .. }));
+        assert!(matches!(aimed(false), GameAction::ActivateAbility { target: Some(Target::Player(1)), .. }));
+    }
+
+    /// Each reveal stays up beside the others, with whose it was; the oldest
+    /// makes room.
+    #[test]
+    fn reveals_are_shown_together() {
+        let mut reveal = RevealPopupState::default();
+        let event = |player, name: &str| crabomination::net::GameEventWire::TopCardRevealed {
+            player,
+            card_name: name.into(),
+            is_land: false,
+        };
+        check_reveal_wire(&[event(0, "Opt"), event(1, "Forest")], &mut reveal);
+        check_reveal_wire(&[event(1, "Island")], &mut reveal);
+        assert_eq!(reveal.cards, [(0, "Opt".into()), (1, "Forest".into()), (1, "Island".into())]);
+        assert_eq!(reveal.to_turn, [0, 1]);
+        for _ in 0..9 {
+            reveal.add(0, "Opt");
+        }
+        assert_eq!(reveal.cards.len(), 5);
+    }
 
     /// Attack All sends exactly the server's `legal_attackers`: a creature
     /// under Pacifism stays home instead of getting the whole batch

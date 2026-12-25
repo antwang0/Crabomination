@@ -15,7 +15,8 @@
 //! Every other seat's hand is mixed back into its library and redealt, and
 //! the bot's own library is shuffled, so the volunteer learns the bot's hand
 //! and the other seats' unseen card pools (as the bot does), never another
-//! player's hand or anyone's library order. Running a bot is trusted: the
+//! player's hand or anyone's library order. The ids don't say either
+//! ([`redacted`]). Running a bot is trusted: the
 //! volunteer can see the bot's hand and could answer for it however they
 //! like. `CRAB_VOLUNTEER_BOTS=0` turns volunteering off on a server.
 //!
@@ -175,14 +176,73 @@ impl RemoteBot {
     }
 }
 
-/// The state `seat` may know, as JSON, with its hash.
-fn redacted_json(state: &GameState, seat: usize) -> Option<(String, u64)> {
-    use std::hash::{Hash, Hasher};
+/// `state` as `seat` may know it: the hidden zones redealt, and nothing left
+/// that says how they really lie.
+///
+/// The volunteer's own view gives the ids in a hidden hand, so an id must not
+/// come with its card's name. The other seats' unseen cards take their ids in
+/// order of name before the redeal (which goes by id), and after it the ids go
+/// back to the zones they are in. Cards `seat` knows, and those its pending
+/// decision names, keep theirs: the answer goes by them.
+fn redacted(state: &GameState, seat: usize) -> GameState {
+    use crate::card::{CardId, CardInstance};
+    use std::collections::HashSet;
+    fn numbers(v: &serde_json::Value, out: &mut HashSet<u64>) {
+        match v {
+            serde_json::Value::Number(n) => out.extend(n.as_u64()),
+            serde_json::Value::Array(a) => a.iter().for_each(|v| numbers(v, out)),
+            serde_json::Value::Object(o) => o.values().for_each(|v| numbers(v, out)),
+            _ => {}
+        }
+    }
+    let mut keeps = HashSet::new();
+    if let Some(pending) = &state.pending_decision {
+        numbers(&serde_json::to_value(&pending.decision).unwrap_or_default(), &mut keeps);
+    }
+    let others = || state.players.iter().enumerate().filter(|(p, _)| *p != seat);
+    let hidden = || others().flat_map(|(_, p)| p.hand.iter().chain(p.library.iter()));
+    keeps.extend(hidden().filter(|c| super::known::knows(c, seat)).map(|c| u64::from(c.id.0)));
+    let unseen = |c: &CardInstance| !keeps.contains(&u64::from(c.id.0));
+    let ids = |cards: &[CardInstance]| -> Vec<CardId> {
+        let mut ids: Vec<CardId> = cards.iter().filter(|c| unseen(c)).map(|c| c.id).collect();
+        ids.sort_unstable();
+        ids
+    };
+
     let mut view = state.clone();
+    for (p, real) in others() {
+        let p: &mut crate::player::PlayerData = &mut view.players[p];
+        let mut all = [ids(&real.hand), ids(&real.library)].concat();
+        all.sort_unstable();
+        let mut cards: Vec<&mut CardInstance> =
+            p.hand.iter_mut().chain(p.library.iter_mut()).filter(|c| unseen(c)).collect();
+        cards.sort_by_key(|c| c.definition.name);
+        for (card, id) in cards.into_iter().zip(all) {
+            card.id = id;
+        }
+    }
     // A fixed salt: the same position redeals the same way, so asking it
     // again is recognisable by hash.
     super::bot::determinize_hidden(&mut view, seat, 0);
-    let json = serde_json::to_string(&view)
+    for (p, real) in others() {
+        let p: &mut crate::player::PlayerData = &mut view.players[p];
+        let places = p.hand.iter_mut().chain(p.library.iter_mut()).filter(|c| unseen(c));
+        for (card, id) in places.zip([ids(&real.hand), ids(&real.library)].concat()) {
+            card.id = id;
+            // Marks of the zone the card was really in.
+            card.known_to = 0;
+            card.hand_evidence = 0;
+        }
+    }
+    // The dice to come are nobody's to know either.
+    view.rng.reseed(0);
+    view
+}
+
+/// The state `seat` may know, as JSON, with its hash.
+fn redacted_json(state: &GameState, seat: usize) -> Option<(String, u64)> {
+    use std::hash::{Hash, Hasher};
+    let json = serde_json::to_string(&redacted(state, seat))
         .inspect_err(|e| eprintln!("remote bot: can't send seat {seat}'s position ({e}); the server plays it"))
         .ok()?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -271,5 +331,46 @@ impl Bot for RemoteBot {
         self.answered = None;
         self.rewound = true;
         self.fallback.rewound();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog;
+
+    /// The volunteer's own view gives the ids of the cards in a hidden hand,
+    /// so the state they run the bot on must not say which card has which.
+    #[test]
+    fn the_payload_does_not_say_whose_id_is_whose() {
+        let mut state = crate::game::two_player_game();
+        let held = state.add_card_to_hand(0, catalog::lightning_bolt());
+        let known = state.add_card_to_hand(0, catalog::grizzly_bears());
+        state.players[0].hand.iter_mut().find(|c| c.id == known).unwrap().known_to |= crate::card::seat_bit(1);
+        for _ in 0..30 {
+            state.add_card_to_library(0, catalog::island());
+        }
+        let own = state.add_card_to_hand(1, catalog::forest());
+        let (json, hash) = redacted_json(&state, 1).expect("json");
+        let sent: GameState = serde_json::from_str(&json).expect("readable");
+        assert_eq!(sent.players[0].hand.len(), 2);
+        let name = |id| {
+            let mut cards = sent.players.iter().flat_map(|p| p.hand.iter().chain(p.library.iter()));
+            cards.find(|c| c.id == id).expect("still there").definition.name
+        };
+        assert_eq!((name(own), name(known)), ("Forest", "Grizzly Bears"), "what the bot knows stands");
+        let mut ids: Vec<u32> =
+            sent.players[0].hand.iter().chain(sent.players[0].library.iter()).map(|c| c.id.0).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 32);
+        assert_ne!(sent.rng.position(), state.rng.position());
+        // The Bolt and an Island change places, and only the ids stay where
+        // they were: it looks the same from here.
+        let mut other = state.clone();
+        let bolt = other.players[0].hand.iter().position(|c| c.id == held).unwrap();
+        let p: &mut crate::player::PlayerData = &mut other.players[0];
+        std::mem::swap(&mut p.hand[bolt].definition, &mut p.library[7].definition);
+        assert_eq!(redacted_json(&other, 1).expect("json").1, hash);
     }
 }

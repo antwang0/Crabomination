@@ -492,16 +492,18 @@ pub fn foul_renewal() -> CardDefinition {
 /// Blood Beckoning — {B} sorcery, kicker {3}: return target creature card from
 /// your graveyard to your hand; kicked, two target creature cards instead.
 pub fn blood_beckoning() -> CardDefinition {
+    let back = |n| Effect::ApplyToTargets {
+        max_targets: n,
+        min_targets: n,
+        filter: R::Creature.and(R::InYourGraveyard),
+        effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+    };
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(3)]))],
-        effect: Effect::CapTargetsAt {
-            amount: Value::Sum(vec![Value::ONE, Value::OneIf(Box::new(Predicate::SpellWasKicked))]),
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 2,
-                min_targets: 1,
-                filter: R::Creature.and(R::InYourGraveyard),
-                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
-            }),
+        effect: Effect::If {
+            cond: Predicate::SpellWasKicked,
+            then: Box::new(back(2)),
+            else_: Box::new(back(1)),
         },
         ..spell("Blood Beckoning", cost(&[b()]), CardType::Sorcery, Effect::Noop)
     }

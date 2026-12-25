@@ -49216,12 +49216,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-24 — one action fewer in the first two: Yavimaya Elder
-        // asks once for its one search (`commander_texts.rs`).
+        // Latest: 2026-12-25 — the greedy block plan queues a blocker's power,
+        // not its toughness (bisected; 18 of 4242's actions are the combat sim
+        // seeing animated creatures).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 74, 3956),
+            (0xC0FFEE, Some(2), 87, 4598),
             (43, Some(0), 52, 2603),
-            (4242, Some(0), 63, 3074),
+            (4242, Some(0), 78, 4035),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

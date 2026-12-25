@@ -4,7 +4,7 @@
 CR 115.7 — "change the target(s) of" (115.7a), "change a target" (115.7b),
 "change any targets" (115.7c) and "choose new targets for" (115.7d) are four
 permissions to *move* a spell or ability that is already on the stack. None of
-them counters it, none of them copies it, and none of them is a fizzle.
+them counters it, none of them copies it, and none of them is a fizzle. Exits 1 on a **pure** row (`--gate` or not).
 
 The class this found: **Deflecting Swat** — "You may choose new targets for
 target spell or ability", a top-100 EDHREC Commander staple and the red member
@@ -58,6 +58,8 @@ COPY_PRINTED = re.compile(r"\bcopy\b|\bcopies\b", re.I)
 MOVES = re.compile(
     r"Effect::(ChooseNewTargetsForSpell|ChooseNewTargetsForAnyNumber|ChangeSpellTarget|ChangeTargetOfAbility"
     r"|RedirectSpellTargetToSelf|RevealTopGreatestMayChangeTargets"
+    # Captured by the Consulate: the spell's one target becomes the host.
+    r"|RedirectSpellTargetToHost"
     # Sudden Substitution: the exchange lets the new controller retarget.
     r"|ExchangeSpellAndCreatureControl)"
 )

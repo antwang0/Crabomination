@@ -149,17 +149,20 @@ impl Accept {
                     eprintln!("host: refusing {peer}: {MAX_CONNS} connections already");
                     continue;
                 }
-                // Some platforms hand down the listener's mode.
-                let seated = stream.set_nonblocking(false).and_then(|()| seat(stream));
-                match seated {
-                    Ok(ch) => {
-                        let id = ConnId(self.next_id.fetch_add(1, Ordering::Relaxed));
-                        if self.conn_tx.send((id, ch, place)).is_err() {
-                            return;
+                // On its own thread: a browser's handshake waits for the
+                // browser. Nobody is there to hear of it once the lobby is
+                // gone, and then `stop` ends this loop.
+                let (conn_tx, next_id) = (self.conn_tx.clone(), Arc::clone(&self.next_id));
+                thread::spawn(move || {
+                    // Some platforms hand down the listener's mode.
+                    match stream.set_nonblocking(false).and_then(|()| seat(stream)) {
+                        Ok(ch) => {
+                            let id = ConnId(next_id.fetch_add(1, Ordering::Relaxed));
+                            let _ = conn_tx.send((id, ch, place));
                         }
+                        Err(e) => eprintln!("host: {peer} didn't connect: {e}"),
                     }
-                    Err(e) => eprintln!("host: {peer} didn't connect: {e}"),
-                }
+                });
             }
         })?;
         Ok(())

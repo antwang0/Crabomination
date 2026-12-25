@@ -112,6 +112,7 @@ BIN=${4:-target-audit/overflow/bot_ladder}
 # that reads it. Raise it only with a board that justifies the number.
 BIG_BOARD=${BIG_BOARD:-500}
 cd "$(dirname "$0")/.."
+. scripts/undecided_by.sh
 [ -x "$BIN" ] || { echo "no $BIN — build it (header)"; exit 1; }
 cells=0 games=0 cap=0 board=0 stuck=0 draw=0 fail=0 sat=0 slow=0 known_board=0
 for pool in $POOLS; do
@@ -130,16 +131,16 @@ for pool in $POOLS; do
       echo "$out" | grep -A6 "^cap: " | head -40
       games=$((games + $(echo "$line" | awk '{print $1 + $3}')))
       if [ -n "$by" ]; then
-        # `undecided_by   cap N / board N / stuck N / draw N`
-        set -- $(echo "$by" | awk '{print $3, $6, $9, $12}')
-        cap=$((cap + $1)) board=$((board + $2)) stuck=$((stuck + $3)) draw=$((draw + $4))
+        capped=$(undecided_by "$by" cap)
+        cap=$((cap + capped)) board=$((board + $(undecided_by "$by" board)))
+        stuck=$((stuck + $(undecided_by "$by" stuck))) draw=$((draw + $(undecided_by "$by" draw)))
         # `sat` is DIAGNOSTIC ONLY — which board the cap was on, printed in the
         # closing line so a reader can tell the Beacon boards from the rest. It
         # decides nothing: the verdict is the re-run's, below. (`cube` 1018,
         # 1069, 1076 and `all` 1090 / 1159 are the seeds that carry it, i.e. a
         # pool property rather than a seed one.)
         known=$(echo "$out" | grep -c "SATURATED LIFE")
-        if [ "$known" -gt 0 ]; then sat=$((sat + $1)); fi
+        if [ "$known" -gt 0 ]; then sat=$((sat + capped)); fi
         # A cap this cell cannot explain: RE-RUN IT AT THE PRODUCTION ACTION
         # CAP before reporting it. `CRAB_MAX_ACTIONS=6000` is a tenth of what
         # production allows and is set that low so a real loop ends in under a
@@ -169,12 +170,12 @@ for pool in $POOLS; do
         # known runaway and the re-run is skipped, with the number printed.
         big=$(echo "$out" | grep -oE "^  p[0-9]: life -?[0-9]+ bf [0-9]+" \
               | grep -oE "bf [0-9]+" | grep -oE "[0-9]+" | sort -rn | head -1)
-        if [ "$1" -gt 0 ] && [ "${big:-0}" -ge "${BIG_BOARD:-500}" ]; then
+        if [ "$capped" -gt 0 ] && [ "${big:-0}" -ge "${BIG_BOARD:-500}" ]; then
           echo "  cap — NOT re-run: a runaway board (${big} permanents), which is what"
           echo "     MAX_BATTLEFIELD is for. Counted with the board caps, not as a defect."
           echo "$out" | grep -A7 "^cap: " | head -30
-          known_board=$((known_board + $1))
-        elif [ "$1" -gt 0 ]; then
+          known_board=$((known_board + capped))
+        elif [ "$capped" -gt 0 ]; then
           echo "  cap — re-running this cell at CRAB_MAX_ACTIONS=50000 …"
           re=$(RUST_MIN_STACK=33554432 CRAB_CAP_DIAG=20000 CRAB_MAX_ACTIONS=50000 \
             timeout 7200 "$BIN" --a dflt --b dflt --games "$GAMES" --threads 3 \
@@ -182,7 +183,7 @@ for pool in $POOLS; do
           rerc=$?
           reby=$(echo "$re" | grep -E "^  undecided_by" | tail -1)
           redec=$(echo "$re" | grep -E "^[0-9]+ decided" | tail -1)
-          recap=$(echo "$reby" | awk '{print $3}')
+          recap=$(undecided_by "$reby" cap)
           # ⚠ AN ABSENT `undecided_by` MEANS TWO THINGS AND ONLY ONE OF THEM IS
           # GOOD. The line is absent when every game decided — the cleared case
           # — and also when the re-run never printed a summary at all: a
@@ -197,7 +198,7 @@ for pool in $POOLS; do
           elif [ -z "$reby" ] || [ "${recap:-0}" -eq 0 ]; then
             echo "  -> the ACTION BUDGET, not the board: $(echo "$re" | grep -E '^[0-9]+ decided' | tail -1)"
             echo "     $reby"
-            slow=$((slow + $1))
+            slow=$((slow + capped))
           else
             # ⚠ **A SURVIVED CAP IS A DEFECT, SATURATED OR NOT — and the
             # carve-out that used to stand here is gone with the board that
@@ -240,3 +241,4 @@ novel=$((cap - slow - known_board))
 echo "SWEEP DONE cells=$cells games=$games failures=$fail   undecided cap $cap (of which $slow slow-not-stuck, $known_board a MAX_BATTLEFIELD runaway not re-run; $sat carried the saturated label, which decides nothing) / board $board / stuck $stuck / draw $draw"
 echo "  stuck and ANY cap that SURVIVES the re-run ($novel) are defects;"
 echo "  a draw is CR 104.4 and a BOARD cap is the 1,024-permanent bound doing its job"
+[ "$fail" -eq 0 ]

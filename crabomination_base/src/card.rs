@@ -13346,7 +13346,7 @@ impl CardInstance {
     /// so: three hand-written copies disagreed about the second map, and a
     /// creature with only a keyword counter answered false to both.
     pub fn has_any_counter(&self) -> bool {
-        self.counters.iter().any(|(k, &n)| n > 0 && !k.is_designation())
+        self.counter_kinds().next().is_some()
             || self.keyword_counters.values().any(|&n| n > 0)
     }
 
@@ -14040,20 +14040,29 @@ impl CardInstance {
         cast_history!(reset);
     }
 
+    /// The kinds of ordinary counter on it with how many of each: no stored
+    /// zero and no designation (prepared), neither of which is a counter
+    /// (CR 122.1).
+    pub fn counter_kinds(&self) -> impl Iterator<Item = (CounterType, u32)> + '_ {
+        self.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, n)| (*k, *n))
+    }
+
     /// Its ordinary counters (no keyword counters), saturating.
     pub fn counter_sum(&self) -> u32 {
-        self.counters.iter().filter(|(k, _)| !k.is_designation()).fold(0u32, |a, (_, &n)| a.saturating_add(n))
+        self.counter_kinds().fold(0u32, |a, (_, n)| a.saturating_add(n))
     }
 
     /// Every counter on it, keyword counters included (CR 122.1), saturating:
     /// a doubling loop can stack more than a `u32` holds.
     pub fn total_counters(&self) -> u32 {
-        self.counters
-            .iter()
-            .filter(|(k, _)| !k.is_designation())
-            .map(|(_, n)| n)
-            .chain(self.keyword_counters.values())
-            .fold(0u32, |a, &n| a.saturating_add(n))
+        self.keyword_counters.values().fold(self.counter_sum(), |a, &n| a.saturating_add(n))
+    }
+
+    /// CR 702.34a / 702.127a — cast with flashback (or its kin), or as an
+    /// aftermath half: exiled whenever it leaves the stack.
+    pub fn exiled_off_the_stack(&self) -> bool {
+        self.cast_via_flashback
+            || self.split_cast == Some(1) && self.definition.split.as_ref().is_some_and(|s| s.aftermath)
     }
 
     /// CR 400.7 — the leave-side half: what an object's next zone must not

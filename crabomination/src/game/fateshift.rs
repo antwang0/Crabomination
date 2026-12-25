@@ -341,11 +341,11 @@ impl GameState {
             return Ok(());
         };
         // CR 305.2 — playing the land uses a land play: own turn, one left.
-        let pl = &self.players[p];
-        if land_or_hand && land && self.on_active_team(p) && pl.lands_played_this_turn < 1 + pl.extra_land_plays {
+        if land_or_hand && land && self.on_active_team(p) && self.can_player_play_land(p) {
             self.players[p].lands_played_this_turn += 1;
             let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
             self.move_card_to(top, &dest, ctx, events);
+            events.push(GameEvent::LandPlayed { player: p, card_id: top, played: true, from_hand: false });
             return Ok(());
         }
         let castable = self.players[p].library.first().is_some_and(|c| {
@@ -392,8 +392,7 @@ impl GameState {
         effect: &Effect,
     ) -> Result<(), GameError> {
         let p = ctx.controller;
-        let pl = &self.players[p];
-        if !self.on_active_team(p) || pl.lands_played_this_turn > pl.extra_land_plays {
+        if !self.on_active_team(p) || !self.can_player_play_land(p) {
             return Ok(());
         }
         let lands: Vec<(CardId, String)> = self
@@ -448,9 +447,8 @@ impl GameState {
             return Ok(());
         };
         if land {
-            let pl = &self.players[p];
             if self.on_active_team(p)
-                && pl.lands_played_this_turn < 1 + pl.extra_land_plays
+                && self.can_player_play_land(p)
                 && self
                     .choose_up_to_cards(
                         p,
