@@ -12801,7 +12801,7 @@ of them reads 52.1 +- 4.5; the three together 48.5 +- 2.0, not below 50. So, wri
 both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is wholly below 50.** Until then nothing changes.
 
 **x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
-`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four.
+`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
 
 **x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
 `with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
@@ -12829,3 +12829,11 @@ is changed.
   from before has no such order: generate it again before reading its holdout.
 - `deck_policy_train --expert-iter` exports the last generation, not the net from before the first, and saves each one's raw weights.
 - A loss or a weight that isn't finite ends the run before anything is saved.
+
+**x77, read (12-25): Hard against Medium** (240 games a cell, both seats of every pairing): **FRA 76.2 +- 4.6, SOS 68.3 +- 5.0.** With Medium over
+Easy at 87.0 and 72.3, the three settings are three clear steps in both formats. Going first won 45.0 % of the SOS games and 52.1 % of the
+FRA ones; with x80's 200 games SOS reads 48.6 +- 4.7, so by x82's rule no bot chooses to draw in SOS (Cube, 51.0 +- 6.9: neither).
+
+**An unchosen-mode question had no modes in a bot's game (12-25, engine).** "Choose one that hasn't been chosen" from the trigger queue took
+`num_modes` from the length of its text list, which `set_prompt_text(false)` empties: every `bot_ladder` game. The bots answered mode 0 to
+it always, and once answers were bounds-checked (12-25) the game stopped. It counts the modes now.
