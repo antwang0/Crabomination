@@ -44,7 +44,6 @@ residual; bodies are otherwise verbatim.
 
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - A debug state that fails to load silently becomes a bot game.
-- The UI font draws Q almost like O: "Hint (Q)" reads as "Hint (O)", which is the game log's key.
 - Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
@@ -95,7 +94,8 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   peek and a draft-pack zoom (`draft::update_draft_sideways_zoom`, beside
   the hovered tile) to landscape (`ui::spawn_card_image`). Aftermath cards
   stay upright: their first half reads that way.
-- **The draft pack's empty bands are geometry, not scaling.** First filed
+- ✅ **The draft pack's empty bands are geometry, not scaling** (2026-12-25, the
+  picks beside the pack). First filed
   as "uses half the screen"; read: `compute_pack_card_width` already sizes
   the tiles to the window, and at 8 columns the width binds, so the
   ~200 px above and below is what's left. The fix is the D list's "picks
@@ -106,7 +106,8 @@ fixtures (`scripts/client_shot.sh`), not in a played game.
   symbol and the dark tag beside it shows the quantity and type together.
   Checked Walking Ballista’s “11× +1/+1” in the 1920×1080 duel fixture
   with `--stack-depth 5`.
-- **The hand sits on the land row.** Seen: in a duel at 1080p the fan covers
+- ✅ **The hand sits on the land row** (2026-12-25: the table is drawn larger and
+  the rows sit clear of the fan). Seen: in a duel at 1080p the fan covers
   the lower third of the viewer's land / artifact row. Sink the hand below
   the edge until hovered (rises on hover), which also frees room for the
   camera fit. Not taken in the 12-13 batch: it moves the camera fit, which
@@ -176,10 +177,10 @@ screenshot, "read" = in the code; nothing here was played by hand.
   `decision_ui` / `modal_keys`). Hold a key to fade the modal. Same family:
   the discard / put-back banner sits over the viewer's creature row while the
   pick is in the hand below — dock it above the hand.
-- **Library search: filter and group.** Read: `card_pick` scrolls a flat
+- ✅ **Library search: filter and group** (2026-12-25). Read: `card_pick` scrolls a flat
   grid. A 99-card search wants a type-to-filter box and choosable cards
   first (unchoosable ones folded away, not dimmed in place).
-- **Scry / surveil / order by drag.** Seen: per-tile ← → buttons and a
+- ✅ **Scry / surveil / order by drag** (2026-12-25). Seen: per-tile ← → buttons and a
   click-to-toggle "Top" caption. Two rows (top, bottom) and drag between.
 - **Remember a trigger order.** No "always this order" for the same set of
   sources (grep: nothing stores one).
@@ -195,14 +196,14 @@ screenshot, "read" = in the code; nothing here was played by hand.
   zone, life and vitals chips. Harness: `--hover-tip TEXT`. As filed: "⬯7/7 ▤60 ↟4 ⌧2 ☣3/10";
   F1 legends the six colours, not the glyphs. `player_stats.rs` has no
   tooltip. One line each ("Hand 7, maximum 7").
-- **"Why not?" on a hand card with no ring.** Hover says what the card is,
+- ✅ **"Why not?" on a hand card with no ring** (2026-12-25). Hover says what the card is,
   not why it can't be cast now (short {U}, sorcery timing, no legal target).
   The engine's rejection of the same cast carries the reason; today it only
   reaches the log, raw, after a click.
-- **Far-side cards upright (option).** Seen: every opponent permanent is
+- ✅ **Far-side cards upright** (2026-12-24, for everyone, not an option). Seen: every opponent permanent is
   drawn rotated 180°, so its name and text are upside down until hovered.
   A "cards face me" setting, as Arena does; table realism stays the default.
-- **What happened on their turn.** No recap anywhere (grep): at the start
+- ✅ **What happened on their turn** (2026-12-25). No recap anywhere (grep): at the start
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
@@ -224,31 +225,31 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Opponent strength.** Read (`menu/bots.rs`): one pilot, env vars only.
   Random, heuristic and the net search all exist; the menu needs the
   dial (TODO's "Multiple Difficulty Levels" predates the bots).
-- **Deck picker rows.** Seen: text only, "(GU)" where the client has mana
+- ✅ **Deck picker rows** (2026-12-25: tiles, without the side pane). Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
 - **Drop a decklist on the window.** The import is a typed path field (C
   above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
-- **Continue.** Leaving a local game loses it. The state export / load the
+- ✅ **Continue** (2026-12-25). Leaving a local game loses it. The state export / load the
   dev row has ("Load Latest Debug State") as an autosave + "Continue".
 - ✅ **The menu shows no cards.** Three of the format's cards are fanned beside
   the menu, where the window is wide enough (2026-12-22).
 
 **D. Learning and review**
-- **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
+- ✅ **Puzzles keep score** (2026-12-25). Read: nothing is stored; seen: the banner is the
   benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
   written titles, groups by theme (lethal, hold the answer, blocks).
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
 - **Spectate controls.** A bots-only match follows the Settings speed slider
   (`systems::watching`); it still has no pause or step. Its replay has both.
-- **Log: copy / save / search.** None; with the event filter ⏳.
-- **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
+- ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
+- ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
   chip, a picks column by mana value beside the pack, bars for the curve.
 
 **E. Polish**
-- **One settings panel.** Seen: the in-game Esc panel has speed, quality,
+- ✅ **One settings panel** (2026-12-25). Seen: the in-game Esc panel has speed, quality,
   UI size, colors, take-backs; sound volume, reduced motion, the win meter and the
   shortcuts list are main-menu only.
 - ✅ **Body text** — see "Text font" below.
@@ -520,6 +521,59 @@ stand-in.
 - 🟡 On Linux a crash is only told in the terminal and in `crash.txt`.
 - 🟡 Two builds that can't play together say which is too old, not which versions
   they are: the handshake has only the protocol's number.
+
+## Fourteen at once (2026-12-25) — shipped, with residuals
+
+Seen under Xvfb at 1600x900 and 1024x640, in fixtures and in games clicked
+through; 14 with two clients at a table online.
+
+At the table:
+
+- ✅ **1. Cards you can read.** A permanent is its art under a large name
+  (`card/table_face.rs`, drawn into an asset path that says what is on it and
+  served by `scryfall::CardPlaceholderReader`), its power and toughness are always
+  on it (`systems/pt_label.rs`). Hovering shows the whole card, and **Cards on the
+  table** in the settings has whole cards back.
+- ✅ **2. Opponents' cards face you.**
+- ✅ **3. Larger cards.** The steps run along the top under the turn line. What you
+  act with is one column at the lower right: the stack's text, how the combat
+  stands, the prompt, your life and mana, the turn buttons. The camera fits the
+  table to what is left (`card/framing.rs`).
+- ✅ **4. Nothing written over a card covers something else written there**
+  (`card/cover.rs`): stats, counters, combat chips, counts and keywords are fitted
+  onto their card, clear of its neighbours and of cards lying over it.
+- ✅ **5. Why a hand card can't be played**, over its text (`systems/why_not.rs`):
+  the engine's own refusal (`ClientView::why_not`), or whose move it waits for.
+- ✅ **6. A recap** of the others' turns as yours begins (`systems/recap.rs`).
+- ✅ **7. Choices**: drag cards to order them or to the other pile, and a library
+  search has a field that takes the deck builder's queries.
+- ✅ **8. Every setting during a game too**: one list for both
+  (`systems/settings_menu.rs`). **Card pictures** is new, full art or usual frames.
+
+Around it:
+
+- ✅ **9. Decks as tiles** with their commander's art and colors (`deck_tile.rs`).
+- ✅ **10. Draft**: the picks beside the pack by mana value, and larger cards.
+- ✅ **11. The lobby** has your deck, and the button for another, in your seat.
+- ✅ **12. Continue** (`unfinished.rs`): every local game against bots keeps its
+  journal, and the menu offers the last one that wasn't finished, after a crash as
+  well. The log, the stats and the replay come back with the board.
+- ✅ **13. Puzzles** are grouped by what they are about and remember which you
+  solved. The verdict has its own buttons: the next one, the same again, the list.
+- ✅ **14. Your Look** (`looks/`): the art of any card as your portrait, playmat or
+  card back. Only the cards' names are sent (`crabomination::look`,
+  `ClientMsg::SetLook`, protocol 11), so nobody can show anyone a picture of their
+  own. **Others' looks** hides their playmats and backs. Backs are drawn like the
+  faces (`card/back.rs`): the usual one, with the art in its oval. Harness:
+  `--looks` gives every seat one, `--menu --your-look` opens the page.
+
+Left:
+
+- ⏳ A chosen printing of a card (**Art** in the deck builder) shows in your look for
+  you only; others see the picture they have of it.
+- ⏳ Bots have no looks.
+- ⏳ A player's look is read when the match starts: change it during one and only you
+  see it until the next.
 
 ## Twelve at once (2026-12-24) — shipped, with residuals
 
@@ -1054,7 +1108,8 @@ pool-building screen with the rated builder's 40 is not built. Harness:
 
 Main menu → **Puzzles** (`systems::puzzles`) lists the blunder benchmark's
 items (`server::blunder::items`) as challenges; picking one starts a local
-match from its position with you in seat 0. The banner asks the question
+match from its position with you in seat 0. The list and the verdict's buttons
+are under "Fourteen at once". The banner asks the question
 (the prompt's "situation" half — the "— answer" half is the benchmark
 report's, and shows only once judged); when the item's turn window closes
 it says solved, or which checks the right play needed. Judged from the

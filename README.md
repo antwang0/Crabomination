@@ -19,7 +19,8 @@ duels and four-player Commander pods, and bots trained by self-play.
   Commander for 2 to 4 players.
 - **Client:** a 3D table with targeting arrows, combat planning, stack and
   decision modals, a game log, undo/take-back, a guided first game (menu →
-  Learn to Play), puzzles, and a deck importer. Settings has color blind
+  Learn to Play), puzzles, a deck builder, and a portrait, playmat and card
+  backs of your choice. Settings has color blind
   friendly colors, high contrast, UI size and reduced motion.
   It runs natively or [in the browser](web/README.md) (WebAssembly, lobby play).
 - **Multiplayer:** lobbies hosted from the client or by a standalone server,
@@ -35,11 +36,11 @@ duels and four-player Commander pods, and bots trained by self-play.
 | | |
 | --- | --- |
 | ![Four-player Commander pod](docs/media/pod4.jpg) | ![Casting Lightning Bolt at a creature, with a targeting arrow](docs/media/target.jpg) |
-| A four-player Commander pod | Targeting: Lightning Bolt aimed at a Serra Angel |
+| A four-player Commander pod, with playmats and card backs the players picked | Targeting: Lightning Bolt aimed at a Serra Angel |
 | ![Three spells on the stack](docs/media/stack.jpg) | ![Attackers and blocks in a pod](docs/media/podcombat.jpg) |
 | Responding to a three-deep stack | Combat across a pod: three seats attacked at once |
 | ![The scry decision modal](docs/media/scry.jpg) | ![Planning blocks](docs/media/blocks.jpg) |
-| Decisions (here a scry) open as modals over the board | Planning blocks against an incoming attack |
+| Decisions open over the board: here a scry, whose cards you drag where you want them | Planning blocks against an incoming attack |
 
 Combat damage, deaths and mana, animated:
 
@@ -159,6 +160,18 @@ them after a restart. The
 files hold every player's hand and library: anyone who can read them can cheat. The
 other options are at the top of
 [`crabomination_server/src/main.rs`](crabomination_server/src/main.rs).
+
+## Your look
+
+**Your Look** in the menu picks the cards whose art is your portrait, your playmat
+and the backs of your cards. The players you meet online see them too. They are
+told only which cards it is, so nobody can send you a picture of their own, and
+**Others' looks** hides their playmats and card backs.
+
+## Coming back to a game
+
+A game against bots is kept when you leave it, or if the program closes: the menu
+offers **Continue**, with the log and the replay from its first turn.
 
 ## Watching a game again
 

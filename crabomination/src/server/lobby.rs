@@ -3889,7 +3889,7 @@ mod tests {
         let deck = |m: &mut LobbyManager, conn, text: &str| {
             m.handle(ConnId(conn), ClientMsg::SetLobbyDeck { decklist: text.into(), name: String::new() })
         };
-        let out = deck(&mut m, 2, &armed);
+        let out = deck(&mut m, 2, armed);
         assert!(!refused(&out), "{:?}", lobby_error(&out));
         let seen = |out: &LobbyOutcome, conn| info_for(out, ConnId(conn)).brackets;
         let (anns, bobs) = (seen(&out, 1), seen(&out, 2));
@@ -3909,7 +3909,7 @@ mod tests {
         let why = lobby_error(&out).expect("Bob is told");
         assert!(why.starts_with("this table is for decks up to bracket 3, and yours is a 5: mass land denial"), "{why}");
         assert!(seen(&out, 1).iter().flatten().all(|deck| deck.bracket <= 3));
-        assert!(refused(&deck(&mut m, 2, &armed)));
+        assert!(refused(&deck(&mut m, 2, armed)));
         assert!(!refused(&deck(&mut m, 2, &armed.replace("Armageddon", "Wrath of God"))));
     }
 
