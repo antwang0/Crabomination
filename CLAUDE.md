@@ -22,7 +22,7 @@ root.
   nightly with the parallel frontend (`-Zthreads=8`):
 
       scripts/fast.sh check --workspace --exclude crabomination_client --all-targets
-      scripts/fast.sh nextest run --workspace --exclude crabomination_client
+      CARGO=scripts/fast.sh scripts/suite.sh
 
   Cold `check` 77 -> 36.5 s, cold `test --no-run` 111 -> 72 s, warm rebuild
   55.6 -> ~27 s (2026-09-08). Stable and nightly artifacts coexist in
@@ -63,8 +63,13 @@ root.
 
 - Install `cargo-nextest`: `curl -sSLf https://get.nexte.st/latest/linux | tar
   zx -C ~/.cargo/bin`.
-- The suite is `cargo nextest run --workspace --exclude crabomination_client`.
-  The client needs four apt packages to build (listed in `docs/CLIENT_BACKLOG.md`'s
+- The suite is `scripts/suite.sh`, in two halves CI runs side by side: `rules`
+  (the 28,000 card tests in a process a program, `core_rules` under nextest) and
+  `engine` (its own tests and the precon sample, at opt-level 1). ⚠ Under plain
+  `cargo test` the engine's strict checks need `CRAB_ANSWER_LOG=strict`, which
+  the script sets. One test: `cargo nextest run -p crabomination_tests --test
+  recent_b -E 'test(NAME)'`.
+- The client needs four apt packages to build (listed in `docs/CLIENT_BACKLOG.md`'s
   header) and pulls in all of Bevy.
 - **Build `profiling-fast`/`overflow` with nothing else compiling** — two rustc
   on the engine is a memcg OOM (`signal: 9`) that cargo reports as a compile
@@ -167,5 +172,8 @@ The suite is a few grouped integration-test binaries in
 - **Regression tests are sacred.** A test whose comment cites a CR rule, bug
   fix, or ruling stays, even if it looks redundant.
 - The cost is compile + link, not execution: optimize for less code.
+  New card tests go in `recent_b`; when it is well past the others' size, move
+  its oldest modules into `recent_a` (PERF "the test programs evened out"): the
+  largest is what every engine change waits for.
   ⚠ **Don't merge the existing eight binaries** — four link in parallel, so
   merging halves link count but doubles each compile (PERF build-time section).

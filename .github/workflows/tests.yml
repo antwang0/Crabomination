@@ -2,8 +2,9 @@
 # lints, and the two builds nothing else compiles (the browser's, and the one
 # without debug assertions).
 #
-# One long test, a sample of the official Commander precons each played out in
-# a pod, takes about as long as everything else together, so it runs apart.
+# The suite is in two halves (`scripts/suite.sh`): the engine's own tests, some
+# of which play whole games, run apart from the rest, against an engine that is
+# lightly optimized.
 #
 # The libraries (Bevy, mostly) are most of what there is to compile, 85 % of the
 # client's build, and change only with `Cargo.lock` or a manifest. `main` keeps
@@ -32,7 +33,6 @@ env:
   # Nothing is built twice here, and it is the largest thing in `target/`.
   CARGO_INCREMENTAL: "0"
   NEXTEST: https://get.nexte.st/0.9/linux
-  PRECONS: test(cr_903_5a_a_sample_of_the_official_precon)
 
 jobs:
   once:
@@ -80,9 +80,10 @@ jobs:
       - name: Install nextest
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
-        run: >
-          cargo nextest run --workspace --exclude crabomination_client
-          --no-fail-fast -E "not $PRECONS"
+        run: scripts/suite.sh rules
+      - name: The example programs compile
+        if: ${{ !cancelled() }}
+        run: cargo build --workspace --exclude crabomination_client --examples
       # A run started by hand keeps its branch a set too.
       - &clean
         name: Keep only the libraries
@@ -98,7 +99,7 @@ jobs:
           key: *key
 
   precons:
-    name: Commander precons, played
+    name: Engine, and Commander precons played
     needs: once
     if: *once
     runs-on: ubuntu-latest
@@ -109,13 +110,7 @@ jobs:
       - name: Install nextest
         run: curl -sSLf "$NEXTEST" | tar xz -C ~/.cargo/bin
       - name: Test
-        # The same test with the same assertions, but the games go faster. Only
-        # the engine: with the catalog optimized too the games took 230 s
-        # rather than 276, and the build 844 s rather than 575 (2026-12-25).
-        run: >
-          cargo nextest run -p crabomination --lib -E "$PRECONS"
-          --config profile.dev.package.crabomination.opt-level=1
-          --config profile.dev.package.crabomination_base.opt-level=1
+        run: scripts/suite.sh engine
       - *clean
       - *keep
 

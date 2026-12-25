@@ -77,7 +77,7 @@ For a server of your own there is
 ```sh
 cargo play                  # the client, with the engine optimized (alias in .cargo/config.toml)
 cargo run -p crabomination_server            # a LAN lobby server on :7777
-cargo nextest run --workspace --exclude crabomination_client   # the test suite
+scripts/suite.sh   # the test suite (needs cargo-nextest)
 ```
 
 `cargo play` is `cargo run --profile play -p crabomination_client`. A plain
