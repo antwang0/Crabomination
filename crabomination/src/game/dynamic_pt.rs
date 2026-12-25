@@ -196,7 +196,7 @@ impl GameState {
                     .players
                     .iter()
                     .flat_map(|p| p.graveyard.iter())
-                    .filter(|c| c.definition.card_types.contains(&ty))
+                    .filter(|c| c.definition.card_types.contains(&ty) || self.card_off_battlefield_gains_card_type(c, ty.clone()))
                     .count() as i32;
                 (n, n)
             }

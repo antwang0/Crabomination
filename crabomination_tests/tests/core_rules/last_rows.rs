@@ -489,3 +489,36 @@ fn a_headless_seat_aims_a_paid_body_as_its_body() {
     let inkling = trigger(catalog::emeritus_of_truce(), 0);
     assert_eq!(g.auto_target_for_effect(&inkling, 0), Some(Target::Player(0)));
 }
+
+/// Xyris — "you and that player each draw that many cards": that player is whom it hit.
+#[test]
+fn xyris_deals_cards_to_both_sides() {
+    let mut g = game(2);
+    let a = g.add_card_to_battlefield(0, catalog::xyris_the_writhing_storm());
+    let hands = [0, 1].map(|p| g.players[p].hand.len());
+    attack(&mut g, &[a], 1);
+    step_to(&mut g, TurnStep::PostCombatMain);
+    drain_stack(&mut g);
+    assert_eq!([0, 1].map(|p| g.players[p].hand.len()), [hands[0] + 3, hands[1] + 3]);
+}
+
+/// A size that counts artifacts counts what a static makes one, in play and in a graveyard; a base
+/// size for "nonlegendary creatures" skips the creature made legendary (CR 613.8).
+#[test]
+fn counted_sizes_see_the_current_types() {
+    let mut g = game(2);
+    let armor = g.add_card_to_battlefield(0, catalog::iron_man_armor());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let fiend = g.add_card_to_battlefield(0, catalog::slag_fiend());
+    g.add_card_to_graveyard(0, catalog::llanowar_elves());
+    let my_curse = g.add_card_to_battlefield(1, catalog::curse_of_conformity());
+    g.battlefield_find_mut(my_curse).unwrap().attached_to_player = Some(0);
+    g.add_card_to_battlefield(0, catalog::encroaching_mycosynth());
+    g.add_card_to_battlefield(0, catalog::leyline_of_singularity());
+    fund(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility { card_id: armor, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None }).expect("animate");
+    drain_stack(&mut g);
+    let pt = |id| g.computed_permanent(id).map(|c| (c.power, c.toughness)).unwrap();
+    assert_eq!(pt(fiend), (1, 1), "the Elves, and no curse on a legendary creature");
+    assert_eq!(pt(armor), (5, 5), "all five nonland permanents");
+}

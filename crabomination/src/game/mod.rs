@@ -15109,9 +15109,6 @@ impl GameState {
         let mut whiles: SmallVec<[Gated<'_>; 4]> = SmallVec::new();
         all_effects.reserve(base.len() + sa_cards.len());
         all_effects.extend_from_slice(base);
-        if self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT) {
-            self.settle_live_pt(&mut all_effects);
-        }
         // Bludgeon Brawl's pass calls `granted_equipment` per card, which re-scans
         // the board for `ArtifactsAreEquipment` — O(cards²) per gather for a card
         // almost never out. The mask above already asked; the bit over-approximates
@@ -17180,6 +17177,7 @@ impl GameState {
                 || self.creature_type_change_in_scope()
                 || self.land_type_change_in_scope()
                 || self.card_color_change_unscoped()
+                || self.supertype_change_in_scope()
         };
         let before = all_effects.len();
         // CR 114 — emblems have no battlefield object, so synthesize one per anthem
@@ -17498,15 +17496,23 @@ impl GameState {
                         ),
                         _ => continue,
                     };
-                    if let Sel::EachPermanent(req) = applies_to
-                        && layer != Layer::L4Type
+                    let set = match applies_to {
+                        Sel::EachPermanent(req) if layer != Layer::L4Type => Some((req, None)),
+                        // Curse of Conformity's seat, for its base P/T.
+                        Sel::ControlledBy { who, filter } if layer == Layer::L7PowerTough => {
+                            let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
+                            self.resolve_player(who, &ctx).map(|seat| (filter, Some(seat)))
+                        }
+                        _ => None,
+                    };
+                    if let Some((req, only)) = set
                         && characteristics_change()
                     {
                         late.push(LateStatic {
                             source: card.id,
                             timestamp: card.object_timestamp(),
                             viewer: card.controller,
-                            only: None,
+                            only,
                             filter: req.clone(),
                             condition: None,
                             does: vec![(layer, sublayer, modification)],
@@ -18242,7 +18248,9 @@ impl GameState {
         // their counts. Within the five, an earlier one's pushes are *not*
         // visible to a later one (one snapshot) —
         // the genuinely ambiguous case CR 613.8 leaves to dependency ordering.
-        let _phase_two = (sa_open(sa_mask, gs::PUMP_SELF_IF)
+        let live_pt = self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT);
+        let _phase_two = (live_pt
+            || sa_open(sa_mask, gs::PUMP_SELF_IF)
             || sa_open(sa_mask, gs::SET_BASE_PT_IF)
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
             || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
@@ -18252,6 +18260,9 @@ impl GameState {
             || (!whiles.is_empty()
                 && all_effects.iter().any(|e| matches!(e.layer, Layer::L4Type | Layer::L5Color))))
         .then(|| gather_partial::install(&all_effects));
+        if live_pt {
+            self.settle_live_pt(&mut all_effects);
+        }
         for g in whiles {
             let (card, target, cond) = match g {
                 Gated::While(card, condition, inner) => {
