@@ -12765,3 +12765,14 @@ binary, `CRAB_EMB_MATMUL=1` the old way, by turns, 1,500 steps of batch 256 on f
 
 Faster in every round of four. Loss and holdout AUC agree to four digits (0.2145, 0.8000). An earlier try of four rounds showed nothing
 at 19 to 25 ms a step: another job had the GPU then. No training run has used it yet.
+
+**x80, first readings (12-25).** 200 SOS sealed and 200 Cube games of the client's pilot, all replayable (`.ladder/x80`).
+
+- ⚠ `corpus_regret` left the asked player's own library in its real order at every pending question but a scry, so the alternatives of a
+  mulligan, a bottomed card or a discard were played out with the real next draws. It made mulligan bottoms look like the worst leak of
+  both formats (+5.1 +- 3.7 a choice in SOS, +6.7 +- 4.3 in Cube, one Plains for a creature "worth" 52 points). Fixed: the library is
+  redealt unless the question names a card of it. **Any `ask:` row priced before 2026-12-25 is hindsight; the other classes never were.**
+- A payable card held at the end of the turn is mostly a decided game: of the SOS turns read, every choice, casting included, won or lost
+  alike (0.5 % of playouts at one that looked worst). `mistakes`' `mana-unused` and `died-holding` count those too.
+- `into-deathtouch` in SOS, 54 of 125: 14 won the game that turn, 14 attackers lived, 18 of the 26 trades were in games won.
+- Going first won 53.0 +- 6.9 (SOS) and 51.0 +- 6.9 (Cube): no case for drawing outside FRA (x82).
