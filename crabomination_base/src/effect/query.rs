@@ -291,7 +291,6 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SourceActivationsThisTurn
         | V::SourceResolutionsThisTurn
         | V::OpponentsWithHandSizeAtLeast(_)
-        | V::OpponentsWithCardsInLibrary
         | V::PlayersWithGreaterTally(_)
         | V::PlayersWithFewerTally(_)
         | V::OpponentCount
@@ -3105,7 +3104,6 @@ impl Effect {
             Effect::BecomeDay | Effect::BecomeNight | Effect::EndTheTurn | Effect::EndTheCombatPhase => false,
             Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
             | Effect::DamagedCreaturesDieThisTurn
-            | Effect::DamagedOpponentCreaturesDieThisTurn
             | Effect::CreatureDeathsDrainToughnessThisTurn => false,
             Effect::ReturnDistinctManaValuesFromGraveyard { who, .. } => player_has_target(who),
             Effect::AddCountersOfChosenKind { amount, .. } => value_has_target(amount),

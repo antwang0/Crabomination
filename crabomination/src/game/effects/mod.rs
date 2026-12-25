@@ -30254,13 +30254,6 @@ impl GameState {
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
             }
-            Effect::DamagedOpponentCreaturesDieThisTurn => {
-                if ctx.controller < 64 {
-                    self.turn.damaged_opponent_creatures_die_for |= 1u64 << ctx.controller;
-                }
-                self.check_state_based_actions_mid_resolution(events);
-                Ok(())
-            }
             Effect::ReturnDistinctManaValuesFromGraveyard { who, max } => {
                 self.return_distinct_mana_values_from_graveyard(who, max.as_ref(), effect, ctx, events)
             }

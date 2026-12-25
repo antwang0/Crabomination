@@ -1540,3 +1540,17 @@ fn teferis_lock_holds_mid_resolution() {
         assert_eq!(cards(&g, 0), if locked { had } else { had + 2 }, "{locked}");
     }
 }
+
+/// Shielding Plax and Canopy Cover keep out the opponents of the Aura's controller, not of the
+/// creature's: on an opponent's creature, its own controller can't target it and you can.
+#[test]
+fn an_auras_shield_is_its_controllers() {
+    for aura in [catalog::shielding_plax(), catalog::canopy_cover()] {
+        let name = aura.name;
+        let mut g = pod(2);
+        let theirs = ready(&mut g, 1, bear());
+        cast(&mut g, aura, &[perm(theirs)]);
+        assert!(legal(&g, catalog::lightning_bolt(), &[perm(theirs)]), "{name}");
+        assert!(g.check_target_legality(&perm(theirs), 1).is_err(), "{name}");
+    }
+}

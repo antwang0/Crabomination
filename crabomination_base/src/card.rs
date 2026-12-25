@@ -7980,6 +7980,11 @@ pub struct EquipBonus {
     /// `sacrifice_host_when_unattached`, with no controller check.
     #[serde(default)]
     pub destroy_host_when_unattached: bool,
+    /// "Enchanted creature can't be the target of spells or abilities your opponents
+    /// control": the attachment's controller's opponents, where hexproof is the host's
+    /// (Canopy Cover, Shielding Plax).
+    #[serde(default)]
+    pub untargetable_by_opponents: bool,
     /// CR 702.16k — "This effect doesn't remove this Aura" (Pledge of
     /// Loyalty): the narrower sibling of `protection_keeps_auras`, exempting
     /// only the granting Aura itself from the 704.5m shed.

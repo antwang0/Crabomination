@@ -1627,11 +1627,6 @@ pub struct TurnRegistries {
     /// turn (CR 120.4a/120.10 — Rith, Liberated Primeval). Cleared at cleanup.
     #[serde(default)]
     pub(crate) excess_damaged_seats: Vec<usize>,
-    /// Green Dragon's Poison Breath — seats (bits) whose OPPONENTS' damaged
-    /// creatures die this turn (the per-seat sibling of
-    /// `damaged_creatures_die_this_turn`). Cleared at cleanup.
-    #[serde(default)]
-    pub(crate) damaged_opponent_creatures_die_for: u64,
     /// Sources whose "cast a spell from among them" grant group was spent
     /// this turn (`clear_one_cast_group`). Read by
     /// `Effect::OneCastPerTurnAmongGranted` (Maralen, Fae Ascendant's "once
@@ -7060,22 +7055,6 @@ impl GameState {
                 _ => 0,
             })
             .sum()
-    }
-
-    /// Whether a damaged creature `controller` controls dies to a Poison
-    /// Breath (`damaged_opponent_creatures_die_for`) one of its opponents set.
-    pub(crate) fn damaged_dies_to_opponent_breath(&self, controller: usize) -> bool {
-        self.an_opponent_in(self.turn.damaged_opponent_creatures_die_for, controller)
-    }
-
-    /// Whether the seat mask `mask` holds an opponent of `controller`.
-    pub(crate) fn an_opponent_in(&self, mask: u64, controller: usize) -> bool {
-        mask != 0
-            && (0..self.players.len().min(64)).any(|s| {
-                mask & (1u64 << s) != 0
-                    && s != controller
-                    && (self.teams.is_empty() || self.team_of(s) != self.team_of(controller))
-            })
     }
 
     /// Seats on every team other than `seat`'s that are **still in the game**.

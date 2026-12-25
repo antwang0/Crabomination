@@ -6459,9 +6459,6 @@ impl GameState {
         clear_turn!(self.double_next_damage_from);
         clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
-        if self.turn.damaged_opponent_creatures_die_for != 0 {
-            self.turn.damaged_opponent_creatures_die_for = 0;
-        }
         self.creature_deaths_drain_toughness_this_turn = false;
         self.no_search_this_turn = false;
         clear_cold!(self.skipped_steps_this_turn);
@@ -7613,7 +7610,6 @@ impl GameState {
             self.no_other_sacrifice_armed.len(),
             self.steal_penalty_armed.len(),
             self.damaged_creatures_die_this_turn,
-            self.turn.damaged_opponent_creatures_die_for,
         )
             .hash(&mut h);
         sba_census::tick(h.finish());
@@ -7822,8 +7818,7 @@ impl GameState {
             || (c.damage > 0
                 && ((c.damage as i32) >= t
                     || c.dealt_deathtouch_damage
-                    || self.damaged_creatures_die_this_turn
-                    || self.damaged_dies_to_opponent_breath(c.controller)))
+                    || self.damaged_creatures_die_this_turn))
     }
 
     /// CR 704.5f/g/h for one permanent, against a computed view the caller
@@ -7888,7 +7883,7 @@ impl GameState {
         // Shriveling Rot — "whenever a creature is dealt damage, destroy it"
         // for the rest of the turn. Indestructible has already returned above,
         // matching "destroy".
-        if (self.damaged_creatures_die_this_turn || self.damaged_dies_to_opponent_breath(c.controller)) && c.damage > 0 {
+        if self.damaged_creatures_die_this_turn && c.damage > 0 {
             return true;
         }
         c.dealt_deathtouch_damage && c.damage > 0

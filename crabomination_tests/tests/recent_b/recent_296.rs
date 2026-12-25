@@ -151,7 +151,7 @@ fn shadow_lance_grants_first_strike() {
 }
 
 #[test]
-fn shielding_plax_draws_and_grants_hexproof() {
+fn shielding_plax_draws_and_shields() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let aura = g.add_card_to_battlefield(0, catalog::shielding_plax());
@@ -161,7 +161,7 @@ fn shielding_plax_draws_and_grants_hexproof() {
     g.resolve_effect(&catalog::shielding_plax().effect, &ctx).unwrap();
     g.resolve_effect(&catalog::shielding_plax().triggered_abilities[0].effect, &ctx).unwrap();
     drain_stack(&mut g);
-    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Hexproof));
+    assert!(g.check_target_legality(&Target::Permanent(bear), 1).is_err());
     assert_eq!(g.players[0].hand.len(), hand + 1, "ETB drew a card");
 }
 

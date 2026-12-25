@@ -3725,7 +3725,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 Pyramids: saving a land regenerates it (taps it, and "can't be regenerated" beats it).
-- 🟡 Canopy Cover: `Hexproof` is judged for the creature's controller; the text is the Aura's.
 - 🟡 Kitsune Mystic's Autumn-Tail: may move an Aura off a land or a player, and targets the new host.
 - 🟡 Steamflogger Boss: Riggers assemble one Contraption, not two (no Contraption is in the catalog).
 - 🟡 Riveteers Provocateur: may choose a card that already has blitz.
@@ -3761,7 +3760,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 The 6,000 most-seated cards that have rulings of their own; 3,884 are unread.
 
 - 🟡 A target an opponent chooses, announced with the spell: Arena, Magus of the Arena, Volcanic Offering, Cuombajj Witches, Karplusan Minotaur, Mogg Assassin.
-- 🟡 "Can't be targeted by opponents of the Aura's controller" is `Hexproof`, the creature's controller's: Canopy Cover, Shielding Plax.
 - 🟡 Counted or read too late: Subira (power 2 or less), Boneyard Mycodrax and Dodgy Jalopy (scavenge), Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host), Medomai's Prophecy.
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke, Curse of Hospitality.
 - 🟡 Damage dealers: Vraska the Unseen +1 and Tephraderm hear one of two; Foot Chopper reads the current host; Ghyrson Starn and Kelermorph miss planeswalkers and battles.

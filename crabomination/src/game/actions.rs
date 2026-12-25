@@ -18106,9 +18106,18 @@ impl GameState {
         })
     }
 
-    /// Vines of Vastwood — `cid` can't be targeted by `caster` this turn when
-    /// `caster` is an opponent of a seat that resolved the grant.
+    /// `cid` can't be targeted by `caster`, an opponent of a seat that said so: Vines of
+    /// Vastwood this turn, or the controller of an Aura on it (Shielding Plax).
     fn untargeted_by_opponents_of(&self, cid: CardId, caster: usize) -> bool {
+        if self.attachment_in_scope()
+            && self.battlefield.iter().any(|a| {
+                a.attached_to == Some(cid)
+                    && !self.same_team(a.controller, caster)
+                    && self.live_bonus(a).is_some_and(|b| b.untargetable_by_opponents)
+            })
+        {
+            return true;
+        }
         !self.untargetable_by_opponents_of.is_empty()
             && self
                 .untargetable_by_opponents_of

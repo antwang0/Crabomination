@@ -217,7 +217,7 @@ pub fn shielding_plax() -> CardDefinition {
             amount: Value::ONE,
         })],
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::Hexproof],
+            untargetable_by_opponents: true,
             ..Default::default()
         }),
         ..Default::default()
