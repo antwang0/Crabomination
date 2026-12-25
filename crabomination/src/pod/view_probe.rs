@@ -89,9 +89,8 @@ fn hidden_from(g: &GameState, viewer: Option<usize>) -> Vec<(&CardInstance, Stri
     let bit = viewer.map_or(0, crate::card::seat_bit);
     let mut out = Vec::new();
     for (q, p) in g.players.iter().enumerate() {
-        if !g.hand_visible_to(me, q) {
-            out.extend(p.hand.iter().filter(|c| c.known_to & bit == 0).map(|c| (c, format!("p{q}'s hand"))));
-        }
+        let hidden = p.hand.iter().filter(|c| !view::hand_card_visible(g, c, q, me));
+        out.extend(hidden.map(|c| (c, format!("p{q}'s hand"))));
         let top = view::library_top_known_to(g, q, me);
         let library = p.library.iter().enumerate().filter(|&(i, c)| !(top && i == 0) && c.known_to & bit == 0);
         out.extend(library.map(|(_, c)| (c, format!("p{q}'s library"))));
@@ -99,8 +98,7 @@ fn hidden_from(g: &GameState, viewer: Option<usize>) -> Vec<(&CardInstance, Stri
     // A name the viewer legitimately has elsewhere is no evidence.
     let seats = || g.players.iter().enumerate();
     let own: HashSet<&str> = seats()
-        .filter(|&(q, _)| g.hand_visible_to(me, q))
-        .flat_map(|(_, p)| p.hand.iter())
+        .flat_map(|(q, p)| p.hand.iter().filter(move |c| view::hand_card_visible(g, c, q, me)))
         .chain(seats().flat_map(|(_, p)| p.hand.iter().chain(p.library.iter())).filter(|c| c.known_to & bit != 0))
         .chain(seats().filter(|&(q, _)| view::library_top_known_to(g, q, me)).filter_map(|(_, p)| p.library.first()))
         .map(|c| c.definition.name)
