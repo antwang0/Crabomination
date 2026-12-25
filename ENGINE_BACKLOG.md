@@ -712,7 +712,7 @@ list). Tests `recent_b::cmdr_dec25_{e,f}`. Pod seeds 34300-34339.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
 
-Tests `core_rules::cr_subrules_{a..s}` (408, one interaction each). Method: list the CR subrules no test cites, write a test where the
+Tests `core_rules::cr_subrules_{a..t}` (420, one interaction each). Method: list the CR subrules no test cites, write a test where the
 engine could plausibly be wrong, then the same with famous rulings of old staples; run a batch, fix the failures. **About one test in seven
 failed on a real bug** in the first half, one in ten at the end; the batches on layers, new objects and keyword instances paid best, tribal and
 combat staples were clean.
