@@ -12696,6 +12696,10 @@ which plays FRA without `-wl` as before. x76's double-check went on the same day
 plays that. **The two have not played together**: each passed on the pilot without the other. They meet in few places: the double-check looks at
 our own main phases and combat, never at a reply (`-rw5`).
 
+*The four on top of the double-check* (both sides with `-vf16-vp`; no match): the blunder set, FRA cards, 3 repeats, **45.0 of 49 with them, 43.7
+without**: Charm saves the frog and the trick after the block are solved every time, nothing is lost. Time, 14 games an arm: searches per window
+1.15x, a search 0.96x, so 1.11x a window, below the 1.25x read without the double-check; both are rough.
+
 *Cost* (12 games an arm, decks 1, 3, 5, 7, 9 and 11 of seed 7499, the same bot in both seats, one thread a move, `CRAB_MCTS_TIMING`):
 searches per window 1.16x (`-rw5`'s replies on the opponent's turn), time a search 1.30 -> 1.40 s, so **about 1.25x the bot's time a
 window**. Rough: the games differ between the arms, and single decks read from 0.4x to 4x.
