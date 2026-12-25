@@ -12655,7 +12655,7 @@ python scripts/deck_odds_fit.py DIR --out nets/deck-odds.json                   
 One pod game in about 20,000 blows up into a board of hundreds of tokens. Such a
 game took 18 minutes and more; since PERF `(-384)` it is about one.
 
-## x74b: this branch's leftover fixes on the app's bot, one match; REGISTERED (2026-12-24)
+## x74b: this branch's leftover fixes on the app's bot, one match; PROPOSE, 51.11 +- 1.80 (2026-12-25)
 
 No training. It takes the place of x68b, whose base was the client before the merge and which was never played. `.ladder/x74b/run.sh` holds the
 rule, written before any game and before any piece was priced on today's client: the app's pilot plus the pieces against the app's pilot, FRA
@@ -12678,6 +12678,27 @@ answers: joins as it is). Candidates: `-rw5` (replies), `-rx` (tricks in the pla
 `-cr2` does next to nothing in the client: `tapplan` and `lategift` repeat `-pf` fixes, the search picks its land drops itself (x67b), and
 `fivelands` acts on opening hands, which these samples do not hold. It joins by the rule (under 10 changed answers), as harmless, not as a gain.
 The scored bot plays out both seats here, so the gains are what that bot makes of the changed answer; the match is what counts.
+
+**The match, played 2026-12-24/25** (`.ladder/x74b/out.txt`, 1,440 games, the binary of x73b):
+
+| cells | seeds | A win % | group |
+|---|---|---|---|
+| 1-3 | 7411 7433 7451 | 54.2 55.0 50.0 | 53.1 |
+| 4-6 | 7477 7481 7487 | 46.7 48.3 50.0 | 48.3 |
+| 7-9 | 7499 7517 7523 | 55.8 46.7 51.7 | 51.4 |
+| 10-12 | 7529 7537 7541 | 50.8 54.2 50.0 | 51.7 |
+
+**Pooled 51.11 +- 1.80, no group under 46.0: PROPOSE.** "No loss" is shown (the lower end is 49.3), a gain is not; the pieces' own prices add up to
+some +1.45 a game a seat, which fits. FRA sealed only: SOS, Cube and Modern have not played it.
+Off until the user says otherwise.
+
+*Cost* (12 games an arm, decks 1, 3, 5, 7, 9 and 11 of seed 7499, the same bot in both seats, one thread a move, `CRAB_MCTS_TIMING`):
+searches per window 1.16x (`-rw5`'s replies on the opponent's turn), time a search 1.30 -> 1.40 s, so **about 1.25x the bot's time a
+window**. Rough: the games differ between the arms, and single decks read from 0.4x to 4x.
+Not played together with x76's double-check, which costs 1.27x of its own.
+
+From cell 7 on, the cells were played a deck at a time and joined (`join.py`): the container had restarted twice in two hours and a cell took
+four. Field, deck index and seeds are the cell's own, so the games are the registered ones. The order, the groups and the rule did not change.
 
 ## x75 to x80: REGISTERED (2026-12-24, on the user's machine; every rule in `.ladder/xNN/run.sh`, written before its first game)
 
