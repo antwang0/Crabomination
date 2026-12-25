@@ -45,7 +45,8 @@ residual; bodies are otherwise verbatim.
 - `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
   after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
-- Opponent strength (Easy / Medium / Hard) is not measured, and a pod's Medium and Hard are the same bot.
+- A pod's Medium and Hard are the same bot. In a duel Medium beats Easy 87 % (FRA) and 72 % (SOS) of the time (2026-12-24); Hard
+  against Medium is being measured (ML_NOTES x77).
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
 
@@ -1160,7 +1161,8 @@ The menu's "Opponent: Easy / Medium / Hard" button (`menu::BotStrength`,
 saved as `gameplay.bot_strength`, default Hard) picks the bots of a local
 game: Hard is the search pilot, Medium the rule-based bot with the FRA
 fixes, Easy the same bot on `EvalWeights::baseline`. No bot searches in a
-pod, so Medium and Hard are one bot there and the button says so. Hints,
+pod, so Medium and Hard are one bot there (the rule-based one with the
+same fixes, since 2026-12-25) and the button says so. Hints,
 spectated bot games and a LAN host's bot seats don't read it. The gaps
 between the three have not been measured.
 

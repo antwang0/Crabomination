@@ -45,7 +45,7 @@ impl BotStrength {
         use crabomination::server::EvalWeights;
         match self {
             BotStrength::Easy => Some(EvalWeights::baseline()),
-            BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::default()),
+            BotStrength::Medium | BotStrength::Hard if n_seats > 2 => Some(EvalWeights::commander()),
             // The play fixes on their own, 2026-12-23 (ML_NOTES "x63"): SOS
             // sealed +1.9 and FRA +0.5 over the same bot without them.
             BotStrength::Medium => {
@@ -70,9 +70,11 @@ impl BotStrength {
 /// and forty September replays showed its attack judgment two generations
 /// behind the lobby's (ML_NOTES "Round 65").
 ///
-/// A pod (more than two seats) gets the heuristic default, as the lobby's
-/// does: the net reads only two-seat games, and the search on the material
-/// leaf is unmeasured in a pod.
+/// A pod (more than two seats) gets the rule bot with the duel bots' fixes
+/// ([`EvalWeights::commander`]), as the lobby's does: the net reads only
+/// two-seat games, and the search on the material leaf is unmeasured in a pod.
+///
+/// [`EvalWeights::commander`]: crabomination::server::EvalWeights::commander
 ///
 /// An FRA game plays with the FRA bot fixes ([`EvalWeights::with_fra_fixes`]:
 /// burn at creatures and for lethal, no X=0 Hydra, trades and free attacks,
@@ -406,7 +408,7 @@ mod tests {
         assert_eq!(easy, EvalWeights::baseline());
         assert_ne!(easy, medium);
         assert_ne!(medium.play_fixes, 0, "Medium has Hard's play fixes");
-        assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::default()));
+        assert_eq!(BotStrength::Hard.rule_based(4), Some(EvalWeights::commander()));
         assert_eq!(BotStrength::Medium.rule_based(4), BotStrength::Hard.rule_based(4));
         assert_ne!(BotStrength::Easy.rule_based(4), BotStrength::Hard.rule_based(4));
         assert!(BotStrength::Medium.note(4).contains("alike"));

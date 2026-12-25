@@ -12802,3 +12802,9 @@ both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is
 
 **x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
 `--stop-bar`, which flatters the size. Three cells to go; the rule reads all four.
+
+**x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
+`with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
+`baseline`. Two-player Commander, which the lobby also gives the rule bot, was read first: 54.8 and 54.5 % of 8,000 games each (seeds 7857 /
+7867), 1.09x. Not measured: the lobby's `Search` bot, which has the fixes in its rollouts now too. The golden traces and the pod tables don't move:
+they play `EvalWeights::default()`, which is as it was, and so do the pods the precon power table was made from.

@@ -61,9 +61,10 @@ use super::{
 ///   `nets/champion.safetensors` (or `CRAB_NET`) into `SLOT_BEST`, and
 ///   without the file `net_on_default` falls through to the material leaf
 ///   (the round-64 pilot `mcts-dflt-256`).
-/// - Commander: the heuristic default, as in a local game. The net's encoder
-///   is two-seat (`net_eval::net_for_state`), and neither it nor the
-///   material-leaf search has been measured in a pod or a Commander duel.
+/// - Commander: the rule bot with the duel bots' fixes ([`rule_bot`]), as in
+///   a local game. The net's encoder is two-seat (`net_eval::net_for_state`),
+///   and neither it nor the material-leaf search has been measured in a
+///   Commander duel.
 /// - Cube duels add the FRA fixes bundle
 ///   ([`super::EvalWeights::with_fra_fixes`], round 85, +3.3 / +4.1).
 /// - Reality Fracture cards (`fra`, a Sealed game's) have a leaf net of their
@@ -81,7 +82,7 @@ use super::{
 ///   (`menu::bots::local_bot`): the fixes bundle with the search or without.
 fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudget) -> Box<dyn super::Bot> {
     if seats > 2 || format == LobbyFormat::Commander {
-        return Box::new(super::HeuristicBot::new());
+        return rule_bot(format);
     }
     let weights = super::EvalWeights::net_on_default();
     let mut cfg = MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() };
@@ -106,6 +107,15 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
     }
     budget.apply(&mut cfg);
     Box::new(MctsBot::new(cfg))
+}
+
+/// The rule-based bot of a `format` table.
+fn rule_bot(format: LobbyFormat) -> Box<dyn super::Bot> {
+    Box::new(super::HeuristicBot::with_weights(rule_weights(format)))
+}
+
+fn rule_weights(format: LobbyFormat) -> super::EvalWeights {
+    if format == LobbyFormat::Commander { super::EvalWeights::commander() } else { super::EvalWeights::default() }
 }
 
 /// How much machine a bot seat's search may use: [`MctsConfig`]'s
@@ -159,13 +169,13 @@ pub fn build_bot_with(kind: BotKind, state: &GameState, format: LobbyFormat, bud
 fn bot_for(kind: BotKind, seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudget) -> Box<dyn super::Bot> {
     match kind {
         BotKind::Standard => default_bot(seats, fra, format, budget),
-        BotKind::Heuristic => Box::new(super::HeuristicBot::new()),
+        BotKind::Heuristic => rule_bot(format),
         // `default_bot`'s search without the policy net's move list. The
         // net leaf reads only duels (`net_eval::net_for_state`), so a pod
         // searches on the material count.
         BotKind::Search => {
             let mut weights = super::EvalWeights::net_on_default();
-            if matches!(format, LobbyFormat::Cube | LobbyFormat::Sealed) {
+            if matches!(format, LobbyFormat::Cube | LobbyFormat::Sealed | LobbyFormat::Commander) {
                 weights = weights.with_fra_fixes();
             }
             let mut cfg = MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() };
@@ -3158,8 +3168,7 @@ fn bot_occupant(
     let (fallback, flags) = if policy.server {
         (build_bot(kind, state, format), None)
     } else {
-        let heuristic: Box<dyn super::Bot> = Box::new(super::HeuristicBot::new());
-        (heuristic, Some(build_bot(kind, state, format)))
+        (rule_bot(format), Some(build_bot(kind, state, format)))
     };
     SeatOccupant::RemoteBot(super::RemoteBot::new(kind, format, runner_seat, fallback, flags))
 }
@@ -3647,6 +3656,17 @@ mod tests {
                 _ => None,
             })
             .expect("the member is re-notified")
+    }
+
+    /// Commander's rule bot has the duel bots' fixes (x78, 2026-12-25), and no
+    /// other table's.
+    #[test]
+    fn a_commander_tables_rule_bot_has_the_fixes() {
+        use crate::server::EvalWeights;
+        assert_eq!(rule_weights(LobbyFormat::Commander), EvalWeights::default().with_fra_fixes());
+        for format in [LobbyFormat::Constructed, LobbyFormat::Cube, LobbyFormat::Sos, LobbyFormat::Sealed] {
+            assert_eq!(rule_weights(format), EvalWeights::default(), "{format:?}");
+        }
     }
 
     /// A member may run a server bot or their own; the host any. A leaver's

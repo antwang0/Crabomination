@@ -4060,6 +4060,14 @@ impl EvalWeights {
         }
     }
 
+    /// The rule bot of a Commander table, in the client and the lobby: the
+    /// default with the duel bots' fixes. 1.08x [1.06, 1.11] the wins its seat
+    /// is due among three without them, 1.06x [1.01, 1.10] among five
+    /// (2026-12-24, ML_NOTES "x78"; adopted 2026-12-25). About 1 ms an action.
+    pub const fn commander() -> Self {
+        Self::default_const().with_fra_fixes()
+    }
+
     /// The other player as a cast-time arm (profile `player-arms`).
     pub const fn player_target_arms_on() -> Self {
         Self { player_target_arms: true, ..Self::default_const() }
