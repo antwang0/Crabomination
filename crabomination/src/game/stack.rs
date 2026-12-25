@@ -3242,14 +3242,10 @@ impl GameState {
                     // Brynhildr Gestalt); its counters rode the spell from its
                     // cast. The take sits behind a read: a `PlayerCold` field,
                     // and an unguarded one deep-copies the group (PERF `(-284)`).
-                    if is_creature_resolve {
-                        if !self.players[caster].pending_creature_etb_keywords.is_empty() {
-                            let kws = std::mem::take(
-                                &mut self.players[caster].pending_creature_etb_keywords,
-                            );
-                            for kw in kws {
-                                self.grant_keyword_eot(card_id, kw);
-                            }
+                    if is_creature_resolve && !self.players[caster].pending_creature_etb_keywords.is_empty() {
+                        let kws = std::mem::take(&mut self.players[caster].pending_creature_etb_keywords);
+                        for kw in kws {
+                            self.grant_keyword_eot(card_id, kw);
                         }
                     }
                     // Cast-time ETB-counter riders stamped on the instance

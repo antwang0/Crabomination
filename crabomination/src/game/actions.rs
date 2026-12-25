@@ -18309,8 +18309,8 @@ impl GameState {
             .unwrap_or(0);
         // Hexproof from [color] (printed or Veil's turn grant) blocks an
         // opponent's same-color ability.
-        if src_is_opponent {
-            if tgt.keywords().iter().any(|kw| match kw {
+        if src_is_opponent
+            && tgt.keywords().iter().any(|kw| match kw {
                 Keyword::HexproofFromColor(c) => src.colors.contains(c),
                 // CR 702.11f — an exactly-one-color source.
                 Keyword::HexproofFromMonocolored => src.colors.len() == 1,
@@ -18318,9 +18318,9 @@ impl GameState {
                 Keyword::HexproofFromItsColors => tgt.colors.iter().any(|c| src.colors.contains(c)),
                 Keyword::HexproofFromCardTypes(ts) => src.card_types().iter().any(|t| ts.contains(t)),
                 _ => false,
-            }) {
-                return true;
-            }
+            })
+        {
+            return true;
         }
         tgt.keywords().iter().any(|kw| match kw {
             Keyword::Protection(color) => src.colors.contains(color),
