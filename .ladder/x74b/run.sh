@@ -20,8 +20,17 @@ export RUST_MIN_STACK=33554432 CRAB_SEALED_SET=fra CRAB_SEALED_DECKS=12 CRAB_POL
 export CRAB_NET=nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors
 L=${LADDER:-.ladder/x73b/bot_ladder}; P=mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs-pf; E=wl-anm5-ar+evid
 NEW=$(cat .ladder/x74b/pieces) || exit 1
+# Since 2026-12-25 05:40 UTC (the container restarted twice in two hours, and a cell takes four) an unfinished cell is played one deck at
+#   a time: `CRAB_LADDER_ONLY` keeps the field, the deck's index and its seeds, so the games are the same ones. `run.sh SEED/DECK` plays
+#   one deck into decks/; `run.sh SEED` puts the twelve together. Cells, order of the groups and the rule are as registered.
+play(){ "$L" --a $P-$NEW-$E --b $P-$E --decks sealed --games 10 --seed "$1" --threads "$2" --pin-search "${@:3}"; }
 for s in "$@"; do
+  if [[ $s == */* ]]; then
+    d=.ladder/x74b/decks/${s/\//-}; [ -s "$d.jsonl" ] && continue
+    rm -f "$d.tmp"; CRAB_LADDER_ONLY=${s#*/} play "${s%/*}" 1 --ledger "$d.tmp" > "$d.txt" 2>&1
+    [ "$(grep -c '"pair":' "$d.tmp")" = 5 ] && mv "$d.tmp" "$d.jsonl"; continue
+  fi
   f=.ladder/x74b/fra-$s.txt
-  [ -s "$f" ] || { "$L" --a $P-$NEW-$E --b $P-$E --decks sealed --games 10 --seed "$s" --threads "${T:-4}" --pin-search > "$f.tmp" 2>&1 && mv "$f.tmp" "$f"; }
+  [ -s "$f" ] || python3 .ladder/x74b/join.py "$s" "$f" || continue
   echo "fra-$s $(grep -a -A1 "^paired" "$f" | tr '\n' ' ')"
 done

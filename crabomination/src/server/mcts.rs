@@ -941,6 +941,13 @@ impl MctsConfig {
         Self { menu_anchor: 0.05, menu_anchor_rules: true, ..self }
     }
 
+    /// The search checks a move against the rule bot's in sixteen played-out
+    /// worlds before it overrules it, close combat picks too (ladder
+    /// `-vf16-vp`, [`Self::verify`]). ML_NOTES x76.
+    pub fn with_overrule_check(self) -> Self {
+        Self { verify: 16, verify_close: true, ..self }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -3201,10 +3208,20 @@ impl MctsBot {
         let jobs: Vec<usize> = (0..self.cfg.verify).flat_map(|_| [0, 1]).collect();
         let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|k| [crn_seed(base, k); 2]).collect();
         let (mut sum, mut n) = ([0.0; 2], [0u32; 2]);
-        for (i, r) in judge.arm_rollouts_seeded(state, seat, &two, holding, &jobs, Some(&seeds)) {
-            if let Some(r) = r {
-                sum[i] += r;
-                n[i] += 1;
+        // Under a deadline the check has half of it again for itself, past the
+        // search's own: it stops between batches of whole worlds.
+        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
+        let batch = if self.cfg.deadline_ms > 0 { threads.max(1).next_multiple_of(2) } else { jobs.len().max(1) };
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2));
+        for (jobs, seeds) in jobs.chunks(batch).zip(seeds.chunks(batch)) {
+            if self.cfg.deadline_ms > 0 && n[0] > 0 && std::time::Instant::now() >= until {
+                break;
+            }
+            for (i, r) in judge.arm_rollouts_seeded(state, seat, &two, holding, jobs, Some(seeds)) {
+                if let Some(r) = r {
+                    sum[i] += r;
+                    n[i] += 1;
+                }
             }
         }
         let gap = (n[0] > 0 && n[1] > 0).then(|| sum[0] / f64::from(n[0]) - sum[1] / f64::from(n[1]));
@@ -3997,6 +4014,9 @@ mod tests {
         let gap = |pick, rule| bot.overrule_gap(&g, 0, &arms, None, pick, rule).expect("both have playouts");
         assert_eq!(gap(0, 2), 0.0);
         assert!(gap(0, 1) > 0.0 && gap(1, 0) < 0.0, "{} {}", gap(0, 1), gap(1, 0));
+        // Out of time it still has the first worlds to go by.
+        let hasty = MctsBot::new(MctsConfig { deadline_ms: 1, ..bot.cfg });
+        assert!(hasty.overrule_gap(&g, 0, &arms, None, 0, 1).is_some_and(|gap| gap > 0.0));
         // Waiting wins as surely, so only the bad one is ruled out.
         assert!(bot.menu_window(&g, 0).is_some_and(|a| a != arms[1]));
     }
@@ -4577,7 +4597,15 @@ mod tests {
         // x63's A sides, the lobby's (SOS) and the client's FRA one, and x64's.
         let sos = client.with_extra_slots().with_play_fixes();
         let fra = sos.with_wins_only_discount();
-        for (suffix, built) in [("-pf", sos), ("-pf-wl", fra), ("-pf-anm5-ar", sos.with_small_margin()), ("-pf-wl-anm5-ar", fra.with_small_margin())] {
+        let built = [
+            ("-pf", sos),
+            ("-pf-wl", fra),
+            ("-pf-anm5-ar", sos.with_small_margin()),
+            ("-pf-wl-anm5-ar", fra.with_small_margin()),
+            ("-pf-anm5-ar-vf16-vp", sos.with_small_margin().with_overrule_check()),
+            ("-pf-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check()),
+        ];
+        for (suffix, built) in built {
             let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");
             let gated = MctsConfig { weights: gated.weights.evidence(), ..gated };
             assert_eq!(format!("{gated:?}"), format!("{built:?}"), "the builder is the profile gated");

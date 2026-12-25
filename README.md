@@ -259,11 +259,13 @@ GitHub runs the tests, lints and the browser build on every push that touches
 code ([`tests.yml`](.github/workflows/tests.yml)).
 
 To release a version, set it in `crabomination_client/Cargo.toml` and
-`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`), then push the
-tag `v` and that version. GitHub builds the downloads, starts each on a machine
-that didn't build it, and leaves a draft on the Releases page
-([`downloads.yml`](.github/workflows/downloads.yml)). Players are told about it
-once the draft is published.
+`crabomination_server/Cargo.toml` (and let cargo update `Cargo.lock`). Then publish a
+release on the [Releases page](https://github.com/antwang0/crabomination/releases/new),
+with a new tag: `v` and that version. GitHub builds the downloads, starts each on a
+machine that didn't build it, and puts them on the release
+([`downloads.yml`](.github/workflows/downloads.yml)). Until then, a few hours, it is
+marked as a pre-release; after that the links above lead to it and players are told.
+Pushing the tag with git works too, and leaves a draft to publish.
 
 ## Documentation
 
