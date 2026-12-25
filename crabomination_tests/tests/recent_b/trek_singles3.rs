@@ -379,7 +379,7 @@ fn guardian_of_forever_returns_the_sacrificed_card_at_end_step() {
 }
 
 /// Deep Space Scan: a card per differently named land, and no maximum hand
-/// size until your next turn — seven again at your next upkeep.
+/// size until your next turn — seven again as it begins.
 #[test]
 fn deep_space_scan_lifts_the_hand_limit_until_your_next_turn() {
     let mut g = pod(2);
@@ -393,12 +393,10 @@ fn deep_space_scan_lifts_the_hand_limit_until_your_next_turn() {
         .expect("cast");
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand - 1 + 2, "two land names");
-    assert_eq!(g.players[0].max_hand_size, None);
-    g.turn_number += 2;
-    g.step = TurnStep::Upkeep;
-    g.fire_step_triggers(TurnStep::Upkeep);
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].max_hand_size, Some(7));
+    assert_eq!(g.effective_max_hand_size(0), None);
+    g.step = TurnStep::Untap;
+    g.do_untap();
+    assert_eq!(g.effective_max_hand_size(0), Some(7));
 }
 
 /// Command Chair (CR 903.3): its second ability makes X mana of one color, X

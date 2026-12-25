@@ -247,6 +247,8 @@ pub fn altar_of_the_wretched() -> CardDefinition {
     let copied = [
         K::Flying, K::FirstStrike, K::DoubleStrike, K::Deathtouch, K::Haste, K::Hexproof, K::Indestructible,
         K::Lifelink, K::Menace, K::Reach, K::Trample, K::Vigilance,
+        K::Protection(Color::White), K::Protection(Color::Blue), K::Protection(Color::Black),
+        K::Protection(Color::Red), K::Protection(Color::Green),
     ];
     let has_while_crafted_with = |k: K| crate::card::StaticAbility {
         description: "This creature has [keyword] as long as an exiled card used to craft it has [keyword].",

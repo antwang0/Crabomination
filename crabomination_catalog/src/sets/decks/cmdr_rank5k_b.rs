@@ -753,7 +753,7 @@ pub fn spider_verse() -> CardDefinition {
                     what: Selector::TriggerSource,
                     count: Value::ONE,
                     grant_haste: true,
-                    sacrifice_eot: false,
+                    sacrifice_eot: false, sacrifice_your_eot: false,
                     may_choose_new_targets: true,
                 }),
             },

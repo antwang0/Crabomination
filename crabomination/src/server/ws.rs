@@ -18,7 +18,7 @@
 //! latest-View-wins behaviour.
 
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
@@ -27,8 +27,8 @@ use tungstenite::protocol::{Message, WebSocket};
 
 use crate::net::{ClientMsg, ServerMsg};
 
-use super::tcp::{receive_client_msg, OutStream, Outbox};
-use super::wire::{Link, MAX_PAYLOAD, PING_EVERY, SILENCE_LIMIT};
+use super::tcp::{enable_keepalive, receive_client_msg, OutStream, Outbox, MAX_PENDING_IN};
+use super::wire::{Link, MAX_CLIENT_PAYLOAD, PING_EVERY, SILENCE_LIMIT};
 use super::SeatChannel;
 
 /// Read-timeout tick for the multiplexing socket thread: the upper bound on
@@ -36,38 +36,55 @@ use super::SeatChannel;
 /// the blocked `read` to time out before being written).
 const TICK: Duration = Duration::from_millis(15);
 
+/// How long the whole HTTP upgrade may take. Seconds are plenty for a request
+/// of a few hundred bytes; one sent byte by byte would take for ever.
+const HANDSHAKE_LIMIT: Duration = Duration::from_secs(5);
+
 /// Perform the server side of the WebSocket handshake on `stream` and wrap
 /// the connection into a [`SeatChannel`]. Mirrors
-/// [`tcp_seat`](super::tcp::tcp_seat); the handshake itself runs on the
-/// caller's thread and is bounded by a 5s read timeout so a
-/// connect-and-stall peer can't wedge the accept loop. `#[inline]` for the
+/// [`tcp_seat`](super::tcp::tcp_seat), but the handshake waits for the peer,
+/// up to [`HANDSHAKE_LIMIT`]: call it off the accept loop. `#[inline]` for the
 /// reason `tcp_seat` gives: the `ClientMsg` decoder is codegen'd by the
 /// binary that calls this, not by the engine lib.
 #[inline]
 pub fn ws_seat(stream: TcpStream) -> io::Result<SeatChannel> {
-    ws_seat_with(stream, PING_EVERY, SILENCE_LIMIT)
+    ws_seat_with(stream, PING_EVERY, SILENCE_LIMIT, HANDSHAKE_LIMIT)
 }
 
 #[inline]
-fn ws_seat_with(stream: TcpStream, ping_every: Duration, silence_limit: Duration) -> io::Result<SeatChannel> {
+fn ws_seat_with(
+    stream: TcpStream,
+    ping_every: Duration,
+    silence_limit: Duration,
+    handshake_limit: Duration,
+) -> io::Result<SeatChannel> {
     stream.set_nodelay(true)?;
-    // Bound the HTTP upgrade: without a timeout a peer that connects and
-    // sends nothing blocks accept-loop progress indefinitely.
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let mut ws = tungstenite::accept_with_config(
+    enable_keepalive(&stream)?;
+    // A read timeout alone starts over with every byte, so a second thread
+    // cuts the connection when the time is up. `done` is dropped, either way,
+    // before the upgrade's result is used.
+    let (done, is_done) = mpsc::channel::<()>();
+    let watched = stream.try_clone()?;
+    thread::spawn(move || {
+        if is_done.recv_timeout(handshake_limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+            let _ = watched.shutdown(Shutdown::Both);
+        }
+    });
+    let upgraded = tungstenite::accept_with_config(
         stream,
         Some(
             tungstenite::protocol::WebSocketConfig::default()
-                .max_message_size(Some(MAX_PAYLOAD))
-                .max_frame_size(Some(MAX_PAYLOAD)),
+                .max_message_size(Some(MAX_CLIENT_PAYLOAD))
+                .max_frame_size(Some(MAX_CLIENT_PAYLOAD)),
         ),
-    )
-    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    );
+    drop(done);
+    let mut ws = upgraded.map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
     // Post-handshake: switch to the short multiplexing tick.
     ws.get_ref().set_read_timeout(Some(TICK))?;
     ws.get_ref().set_write_timeout(Some(silence_limit))?;
 
-    let (in_tx, in_rx) = mpsc::channel::<ClientMsg>();
+    let (in_tx, in_rx) = mpsc::sync_channel::<ClientMsg>(MAX_PENDING_IN);
     let (out_tx, out_rx) = mpsc::channel::<ServerMsg>();
 
     // Coalescer: actor mpsc → bounded outbox (same shape as the TCP
@@ -106,7 +123,7 @@ fn ws_seat_with(stream: TcpStream, ping_every: Duration, silence_limit: Duration
 fn run_socket_loop<S: Read + Write>(
     ws: &mut WebSocket<S>,
     outbox: &Outbox<ServerMsg>,
-    in_tx: &mpsc::Sender<ClientMsg>,
+    in_tx: &mpsc::SyncSender<ClientMsg>,
     link: &Arc<Link>,
     ping_every: Duration,
     silence_limit: Duration,
@@ -290,7 +307,7 @@ mod tests {
         let seat = || {
             let stream = thread::spawn(move || ws_connect(addr));
             let (far, _) = listener.accept().expect("accept");
-            let seat = ws_seat_with(far, Duration::from_millis(20), Duration::from_millis(300)).expect("ws_seat");
+            let seat = ws_seat_with(far, Duration::from_millis(20), Duration::from_millis(300), HANDSHAKE_LIMIT).expect("ws_seat");
             (seat, stream.join().unwrap())
         };
         let (vanished, _silent) = seat();
@@ -339,6 +356,26 @@ mod tests {
         assert!(matches!(got[0].0, ServerMsg::Welcome { compression: true, .. }));
         assert!(matches!(&got[1].0, ServerMsg::Notice { text } if text.len() == 10_000));
         assert!(got[1].1 < 100, "{} bytes", got[1].1);
+    }
+
+    /// An upgrade request that trickles in is cut off at the limit.
+    #[test]
+    fn a_slow_handshake_runs_out_of_time() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let mut s = TcpStream::connect(addr).expect("connect");
+            for byte in b"GET / HTTP/1.1\r\n".iter().cycle() {
+                if s.write_all(&[*byte]).is_err() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let (stream, _) = listener.accept().expect("accept");
+        let began = std::time::Instant::now();
+        assert!(ws_seat_with(stream, PING_EVERY, SILENCE_LIMIT, Duration::from_millis(200)).is_err());
+        assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
     }
 
     #[test]

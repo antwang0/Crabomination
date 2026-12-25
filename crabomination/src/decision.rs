@@ -191,9 +191,9 @@ pub enum OptionalKind {
     /// offerer's next turn (CR 508.1a). Free while another opponent remains;
     /// with `offerer` the last one, yes forfeits every attack.
     PeaceOffer { offerer: usize },
-    /// Ad Nauseam's per-reveal ask — the one stateful policy, answered on the
-    /// bot struct across the series.
-    RevealTopLoseLife,
+    /// Ad Nauseam's "repeat this process?": `committed` life goes for the cards
+    /// taken so far, lost once the last answer is in.
+    RevealTopLoseLife { committed: i32 },
     /// "As many times as you choose, exile the top card; if the total is
     /// `limit` or less, …" (Dance with Calamity): `total` is what is already
     /// exiled. Yes risks going over.
@@ -229,7 +229,7 @@ impl OptionalKind {
             | OptionalKind::KeepByGivingUp
             | OptionalKind::ExileGraveyard { .. }
             | OptionalKind::SelfCost
-            | OptionalKind::RevealTopLoseLife
+            | OptionalKind::RevealTopLoseLife { .. }
             | OptionalKind::DigForLife { .. }
             | OptionalKind::GiveUpToAvoidLifeLoss { .. } => true,
             OptionalKind::MayBody

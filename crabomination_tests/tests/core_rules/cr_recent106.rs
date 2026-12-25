@@ -674,8 +674,6 @@ fn cr_205_4e_a_legendary_sorcery_needs_a_legendary_creature_or_planeswalker() {
 #[test]
 fn cr_608_2_table_choices_spend_their_answer_log() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-    // SAFETY: set before any thread reads the environment.
-    unsafe { std::env::set_var("CRAB_ANSWER_LOG", "strict") };
     let mut g = multi_player_game(3);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;

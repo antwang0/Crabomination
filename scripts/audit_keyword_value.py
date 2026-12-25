@@ -203,6 +203,7 @@ def scan():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", type=int, default=40)
+    ap.add_argument("--gate", action="store_true", help="exit 1 on any row")
     args = ap.parse_args()
     checked, rows = scan()
     print(f"=== keyword payloads: {len(rows)} wrong of {checked} comparable")
@@ -212,7 +213,7 @@ def main():
         print(f"  {'':<42} {path}")
     if len(shown) < len(rows):
         print(f"  … {len(rows) - len(shown)} more (--rows 0)")
-    return 0
+    return 1 if args.gate and rows else 0
 
 
 if __name__ == "__main__":

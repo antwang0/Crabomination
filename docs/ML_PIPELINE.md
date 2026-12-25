@@ -334,6 +334,7 @@ Every `--checkpoint-every` steps (default 2,000), by atomic rename:
 
 - `latest.safetensors`, `deck-latest.safetensors` — resume points
 - `best.safetensors` — republished on any holdout-AUC improvement
+- `run_state.json` — step, next game, best metric, stale count
 - one JSON line to `stats.jsonl`
 
 `best` matters: a run that overfits ends on its worst net. In round 11,
@@ -347,7 +348,9 @@ window, once it has 4,000 rows.
 ### Resume and seeding
 
 A run with an existing `--out` resumes from `latest.safetensors` if the
-shapes still match. `--seed-emb DECK.safetensors` initialises the play
+shapes still match, at the step, game and best metric `run_state.json` has:
+`--steps` and `--games` are the whole run's. The optimizer's moments start
+over. `--seed-emb DECK.safetensors` initialises the play
 net's embedding table from a trained deck net instead of from noise —
 same vocabulary, same width, so the tensors are drop-in — and refuses on
 any shape mismatch, since a moved vocabulary would silently scramble card

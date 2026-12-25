@@ -49,6 +49,7 @@ use crate::game::{Attack, AttackTarget, GameAction, GameState};
 use super::bot::{Bot, EvalWeights};
 use super::decision_capture::{self, Provenance};
 use super::decision_menu::{self, Kind};
+use super::mcts::is_declaration;
 
 /// Most candidates one recorded row carries (the trainer's
 /// `POLICY_MAX_CANDIDATES`).
@@ -248,7 +249,7 @@ fn combat_step(g: &GameState, seat: usize, kind: Kind, set: &[Member]) -> (Vec<V
                 targets.push(AttackTarget::Battle(c.id));
             }
         }
-        for c in g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_creature() && !used.contains(&c.id)) {
+        for c in g.battlefield.iter().filter(|c| c.controller == seat && g.computed_is_creature(c) && !used.contains(&c.id)) {
             for &target in &targets {
                 let m = Member::Attack(Attack { attacker: c.id, target });
                 let mut s = set.to_vec();
@@ -263,7 +264,7 @@ fn combat_step(g: &GameState, seat: usize, kind: Kind, set: &[Member]) -> (Vec<V
         let mine: Vec<CardId> = g
             .battlefield
             .iter()
-            .filter(|c| c.controller == seat && c.definition.is_creature() && !c.tapped && !used.contains(&c.id))
+            .filter(|c| c.controller == seat && g.computed_is_creature(c) && !c.tapped && !used.contains(&c.id))
             .map(|c| c.id)
             .collect();
         let attackers: Vec<CardId> = g.attacking().iter().map(|a| a.attacker).collect();
@@ -543,6 +544,15 @@ fn pick(scores: &[f32], temp: f32, rng: &mut StdRng) -> usize {
     scores.len() - 1
 }
 
+/// One combat step of the game: its turn, the step, and which of the turn's
+/// combats it is in (CR 506.1: an extra one has declarations of its own).
+pub(super) type CombatStep = (u32, TurnStep, u32);
+
+/// The [`CombatStep`] `g` is in, for a pilot to remember where it declared.
+pub(super) fn combat_step_of(g: &GameState) -> CombatStep {
+    (g.turn_number, g.step, g.combat_phases_this_turn)
+}
+
 /// The policy pilot. Makes every decision with the policy head of the
 /// net in `weights.net_slot`; a slot without a policy head is a
 /// configuration error the constructor reports.
@@ -551,10 +561,10 @@ pub struct PolicyBot {
     /// Softmax temperature over a decision's logits; 0 plays the best.
     pub temp: f32,
     rng: StdRng,
-    /// The (turn, step) this pilot last declared in: a declaration —
+    /// The combat step this pilot last declared in: a declaration —
     /// above all an empty one — leaves the step where it was, and without
     /// the latch the same declaration would be offered again forever.
-    declared: Option<(u32, TurnStep)>,
+    declared: Option<CombatStep>,
     /// Decisions made, and how many fell to the forced-move shortcut.
     pub decisions: u64,
     pub forced: u64,
@@ -608,16 +618,19 @@ impl PolicyBot {
         if !self.delegate.is_empty() && self.delegate.iter().any(|k| k == m.kind.name()) {
             return self.fallback.next_action(g, seat);
         }
-        let latched = self.declared == Some((g.turn_number, g.step));
+        let here = combat_step_of(g);
+        let latched = self.declared == Some(here);
         if latched && matches!(m.kind, Kind::Attack | Kind::Block) {
             m.moves.retain(|a| !matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_)));
             m.kind = Kind::Priority;
         }
         self.decisions += 1;
-        if matches!(m.kind, Kind::Attack | Kind::Block) {
-            self.declared = Some((g.turn_number, g.step));
+        let pick = self.choose_from(g, seat, m);
+        // Only a declaration: a spell cast first leaves it still to make.
+        if pick.as_ref().is_some_and(is_declaration) {
+            self.declared = Some(here);
         }
-        self.choose_from(g, seat, m)
+        pick
     }
 
     /// The pilot's pick from the list `m` (built for `seat` in `g`), with
@@ -896,7 +909,7 @@ pub fn agreement_game(
 ) -> Vec<AgreeRow> {
     let mut g = super::action_gap::start_game(template, w, seed);
     let mut out = Vec::new();
-    let mut declared: [Option<(u32, TurnStep)>; 2] = [None, None];
+    let mut declared: [Option<CombatStep>; 2] = [None, None];
     let passed = |a: &GameAction| match a {
         GameAction::PassPriority => true,
         GameAction::DeclareAttackers(v) => v.is_empty(),
@@ -910,7 +923,7 @@ pub fn agreement_game(
         for seat in 0..2 {
             let mut m = decision_menu::menu(&g, seat, w);
             if let Some(mm) = m.as_mut()
-                && declared[seat] == Some((g.turn_number, g.step))
+                && declared[seat] == Some(combat_step_of(&g))
                 && matches!(mm.kind, Kind::Attack | Kind::Block)
             {
                 mm.moves.retain(|a| !matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_)));
@@ -926,8 +939,8 @@ pub fn agreement_game(
                 && m.moves.len() >= 2
             {
                 let (kind, moves) = (m.kind, m.moves.len());
-                if matches!(kind, Kind::Attack | Kind::Block) {
-                    declared[seat] = Some((before.turn_number, before.step));
+                if matches!(kind, Kind::Attack | Kind::Block) && is_declaration(&a) {
+                    declared[seat] = Some(combat_step_of(&before));
                 }
                 if let Some(p) = policy.choose_from(&before, seat, m) {
                     let canon = |x: &GameAction| match x {
@@ -1473,6 +1486,30 @@ mod tests {
         assert!(after.stack.is_empty(), "resolved");
         assert!(after.battlefield_find(bear).is_none(), "the bear died");
         assert_eq!(after.player_with_priority(), 0, "and it's our priority again");
+    }
+
+    /// An extra combat in the same turn has a declaration of its own; one
+    /// already made isn't offered again in its step.
+    #[test]
+    fn the_policy_pilot_declares_in_each_combat() {
+        let _g = SLOT.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = super::super::net_eval::SLOT_FRA;
+        super::super::net_eval::set_slot(slot, Some(std::sync::Arc::new(HashPolicy)));
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.combat_phases_this_turn = 1;
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let mut bot = PolicyBot::new(EvalWeights { net_slot: slot, ..EvalWeights::default() }, 0.0, 1);
+        let first = bot.next_action(&g, 0);
+        let again = bot.next_action(&g, 0);
+        g.combat_phases_this_turn = 2;
+        let second = bot.next_action(&g, 0);
+        super::super::net_eval::set_slot(slot, None);
+        assert!(first.as_ref().is_some_and(is_declaration), "{first:?}");
+        assert!(!again.as_ref().is_some_and(is_declaration), "{again:?}");
+        assert!(second.as_ref().is_some_and(is_declaration), "{second:?}");
     }
 
     /// Round 88: under `-ia` the instant window's anchor (a fresh heuristic

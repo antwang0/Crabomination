@@ -41,7 +41,7 @@ use crate::ui_button::{Button, Interaction};
 use crabomination::cube::CardFactory;
 use crabomination::draft::{
     DraftPod, DraftPool, PACKS_PER_SEAT, PACK_SIZE, POD_SIZE, PickAction, basic_land_factory,
-    enforce_copy_cap, suggest_basic_split,
+    suggest_basic_split,
 };
 use crabomination::net::{ClientMsg, DraftView};
 use crabomination::own_cube::OwnCube;
@@ -510,7 +510,7 @@ impl DraftSession {
                 deck.push(basic);
             }
         }
-        enforce_copy_cap(deck)
+        deck
     }
 
     /// Build a deck for an opponent bot seat. Same auto-suggestion
@@ -519,7 +519,7 @@ impl DraftSession {
     pub fn build_opponent_deck(&self, seat: usize) -> (Vec<CardFactory>, [ManaColor; 2]) {
         let picks = &self.pod.picks[seat];
         let built = draft_deck_build(picks, pile_seed(picks));
-        (enforce_copy_cap(built.deck()), built.colors)
+        (built.deck(), built.colors)
     }
 }
 
@@ -2227,6 +2227,12 @@ mod tests {
         let by_hand = session.basics.clone();
         session.move_to_main(0);
         assert_eq!(session.basics, by_hand);
+
+        // Limited has no copy limit (CR 100.2b): a fifth copy the player
+        // moves in is dealt with the rest.
+        let bear: CardFactory = crabomination::catalog::grizzly_bears;
+        session.main.extend([bear; 5]);
+        assert_eq!(session.build_player_deck().len() as u32, session.main_total());
 
         // The picker names the colours of the deck the match will deal.
         session.confirm_deck();

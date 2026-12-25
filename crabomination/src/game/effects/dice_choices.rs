@@ -235,7 +235,7 @@ impl GameState {
         use crate::card::Predicate;
         use crate::decision::{Decision, DecisionAnswer};
         use crate::effect::{EventKind, KeywordAct, StaticEffect};
-        if self.players[seat].die_shift_used_this_turn || self.players[seat].life < 6 {
+        if self.players[seat].die_shift_used_this_turn || self.life_to_pay(seat) < 6 {
             return;
         }
         let mine = || self.battlefield.iter().filter(|c| c.controller == seat);

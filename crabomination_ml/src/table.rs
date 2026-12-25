@@ -547,10 +547,10 @@ pub struct TableLoss {
 /// One belief group's cross-entropy (hand, or `lib` the library) against
 /// the recorder's truth, read sparsely: per (row, slot ≥ 1) with a non-empty
 /// truth, `−Σ_c t_c · log softmax(logits)_c` over just the true cards (`t`
-/// the normalised counts), averaged over those slots. Sparse because dense
-/// targets over a 22,907-card pool were most of a pod step. `None` when no
-/// slot carries a truth.
-fn belief_ce(rows: &[&TableRow], g: &BeliefOut, logits: &Tensor, slots: usize, lib: bool, dev: &Device) -> CResult<Option<Tensor>> {
+/// the normalised counts), averaged over those slots, and how many there are.
+/// Sparse because dense targets over a 22,907-card pool were most of a pod
+/// step. `None` when no slot carries a truth.
+fn belief_ce(rows: &[&TableRow], g: &BeliefOut, logits: &Tensor, slots: usize, lib: bool, dev: &Device) -> CResult<Option<(Tensor, usize)>> {
     let (n, p) = (g.rows.len(), logits.dim(2)?);
     let mut lists: Vec<Vec<(u32, f32)>> = vec![Vec::new(); n * slots];
     let mut weighted = 0usize;
@@ -600,7 +600,26 @@ fn belief_ce(rows: &[&TableRow], g: &BeliefOut, logits: &Tensor, slots: usize, l
     let ws = Tensor::from_vec(ws, (t, width), dev)?;
     let logp = candle_nn::ops::log_softmax(logits, D::Minus1)?.reshape((t, p))?;
     let picked = logp.gather(&ids, 1)?; // [t, width]
-    Ok(Some(picked.mul(&ws)?.sum_all()?.neg()?.affine(1.0 / weighted as f64, 0.0)?))
+    Ok(Some((picked.mul(&ws)?.sum_all()?.neg()?.affine(1.0 / weighted as f64, 0.0)?, weighted)))
+}
+
+/// [`belief_ce`] of a whole batch: the mean over every slot with a truth,
+/// whichever pool it plays with. `None` when there is none.
+fn belief_loss(rows: &[&TableRow], out: &[BeliefOut], slots: usize, lib: bool, dev: &Device) -> CResult<Option<Tensor>> {
+    let mut ces = Vec::with_capacity(out.len());
+    for g in out {
+        ces.extend(belief_ce(rows, g, if lib { &g.lib } else { &g.hand }, slots, lib, dev)?);
+    }
+    let all: usize = ces.iter().map(|(_, n)| n).sum();
+    let mut sum = None::<Tensor>;
+    for (ce, n) in ces {
+        let part = ce.affine(n as f64 / all as f64, 0.0)?;
+        sum = Some(match sum {
+            Some(s) => s.add(&part)?,
+            None => part,
+        });
+    }
+    Ok(sum)
 }
 
 pub struct TableTrainer {
@@ -720,17 +739,12 @@ impl TableTrainer {
             .add(&loss_len.affine(AUX_WEIGHT, 0.0)?)?;
         // The belief head's two cross-entropies, at the auxiliary weight,
         // averaged over the batch's pools by the slots each carries.
-        let (mut hand_v, mut lib_v, mut groups) = (0f32, 0f32, 0f32);
-        for g in &out.belief {
-            if let Some(h) = belief_ce(rows, g, &g.hand, slots, false, &self.dev)? {
-                hand_v += h.to_scalar::<f32>()?;
-                loss = loss.add(&h.affine(AUX_WEIGHT, 0.0)?)?;
+        let mut belief = [0f32; 2];
+        for (v, lib) in belief.iter_mut().zip([false, true]) {
+            if let Some(ce) = belief_loss(rows, &out.belief, slots, lib, &self.dev)? {
+                *v = ce.to_scalar::<f32>()?;
+                loss = loss.add(&ce.affine(AUX_WEIGHT, 0.0)?)?;
             }
-            if let Some(l) = belief_ce(rows, g, &g.lib, slots, true, &self.dev)? {
-                lib_v += l.to_scalar::<f32>()?;
-                loss = loss.add(&l.affine(AUX_WEIGHT, 0.0)?)?;
-            }
-            groups += 1.0;
         }
         let t_loss = t0.elapsed();
         self.opt.backward_step(&loss)?;
@@ -754,8 +768,8 @@ impl TableTrainer {
             win: loss_win.to_scalar::<f32>()?,
             life: loss_life.to_scalar::<f32>()?,
             len: loss_len.to_scalar::<f32>()?,
-            hand: if groups > 0.0 { hand_v / groups } else { 0.0 },
-            lib: if groups > 0.0 { lib_v / groups } else { 0.0 },
+            hand: belief[0],
+            lib: belief[1],
         })
     }
 
@@ -810,6 +824,11 @@ impl TableTrainer {
 
     pub fn save(&self, path: &std::path::Path) -> CResult<()> {
         self.varmap.save(path)
+    }
+
+    /// See [`Trainer::weights_finite`](crate::Trainer::weights_finite).
+    pub fn weights_finite(&self) -> CResult<bool> {
+        crate::vars_finite(&self.varmap)
     }
 
     /// Resume from an export of the same shape.
@@ -1124,6 +1143,49 @@ mod tests {
         assert!(n > 50, "{n} opponent slots");
         assert!((uni - 0.25).abs() < 0.01, "uniform baseline {uni}");
         assert!(head > 0.40, "belief recall {head} vs uniform {uni}");
+    }
+
+    /// The belief loss is a mean over the batch's slots, not a sum over the
+    /// pools they play with: a batch of two pools reads as its halves do,
+    /// weighted by their opponents.
+    #[test]
+    fn the_belief_loss_averages_over_pools() {
+        let cfg = TableConfig { pool: true, belief: true, ..small(0) };
+        let mut rng = StdRng::seed_from_u64(23);
+        let mut of_pool = |cards: u16, seats: usize| {
+            let mut pool = TablePool::default();
+            for c in 0..cards {
+                pool.push(c % 12, &[c]);
+            }
+            let mut state = random_table(&mut rng, cfg.vocab);
+            while state.seat_count() != seats {
+                state = random_table(&mut rng, cfg.vocab);
+            }
+            state.pool = Some(std::sync::Arc::new(pool));
+            let mut hand = vec![vec![1u16, 2]; seats];
+            hand[0].clear();
+            TableRow {
+                state,
+                win: vec![1.0 / seats as f32; seats],
+                life: vec![0.5; seats],
+                game_len: 0.5,
+                traj: 0,
+                ply: 0,
+                seat_ids: (0..seats as u8).collect(),
+                hand,
+                library: vec![Vec::new(); seats],
+            }
+        };
+        let (small_pool, big_pool) = (of_pool(5, 2), of_pool(40, 4));
+        // Learning rate 0: every step reads the same net.
+        let mut t = TableTrainer::new(&cfg, 0.0).expect("trainer");
+        let one = t.train_step(&[&small_pool]).expect("step").hand;
+        let three = t.train_step(&[&big_pool]).expect("step").hand;
+        let both = t.train_step(&[&small_pool, &big_pool]).expect("step");
+        let want = (one + 3.0 * three) / 4.0;
+        assert!((both.hand - want).abs() < 1e-3, "{} for {want}", both.hand);
+        let total = both.win + AUX_WEIGHT as f32 * (both.life + both.len + both.hand + both.lib);
+        assert!((both.total - total).abs() < 1e-3, "{} for {total}", both.total);
     }
 
     #[test]

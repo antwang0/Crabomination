@@ -64,8 +64,10 @@ fn turn_rotates_through_all_four_seats() {
 #[test]
 fn eliminated_player_is_skipped_in_turn_rotation() {
     let mut g = multi_player_game(4);
-    // Eliminate seat 2 mid-table.
+    // Eliminate seat 2 mid-table; its departure is swept before any cleanup
+    // (CR 514.3a would hold the first one open).
     g.players[2].eliminated = true;
+    g.check_state_based_actions();
 
     g.do_cleanup(&mut Vec::new());
     assert_eq!(g.active_player_idx, 1, "0 → 1");

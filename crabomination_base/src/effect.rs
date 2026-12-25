@@ -5551,6 +5551,9 @@ pub enum Effect {
     /// `Player.max_hand_size = None`, skipping the CR 514.1 discard in
     /// `do_cleanup`.
     SetNoMaxHandSize { who: Selector },
+    /// "No maximum hand size until your next turn" (Enter the Infinite), laid
+    /// over whatever limit the player has (CR 402.2).
+    NoMaxHandSizeUntilNextTurn { who: Selector },
     /// `who` chooses a card from their hand and puts it on top of their library
     /// (CR 701). No-op if the hand is empty. Enter the Infinite's "then put a
     /// card from your hand on top of your library."
@@ -8722,6 +8725,10 @@ pub enum Effect {
     /// trigger, baked onto it until it leaves (Olivia, Crimson Bride's
     /// "When you don't control a legendary Vampire, exile this creature").
     GrantStateTrigger { what: Selector, trigger: Box<crate::card::StateTriggeredAbility> },
+    /// `what` gains `ability` for as long as it's this object (Nog, Ambitious
+    /// Cadet's "gains 'You may play lands from your graveyard'"): baked, so
+    /// no copiable value and gone when it leaves (CR 400.7).
+    GainStaticAbility { what: Selector, ability: Box<StaticAbility> },
     /// "Loses all abilities": a layer-6 `Modification::RemoveAllAbilities`, which
     /// clears keywords and sets `lost_all_abilities` so triggers and activations
     /// skip printed abilities (CR 113.10b). Turn to Frog, Lignify.
@@ -9943,6 +9950,10 @@ pub enum Effect {
         count: Value,
         grant_haste: bool,
         sacrifice_eot: bool,
+        /// "At the beginning of *your* end step, sacrifice this permanent", an
+        /// ability the copy has (Mizzix, Replica Rider).
+        #[serde(default)]
+        sacrifice_your_eot: bool,
         /// CR 707.10c — "you may choose new targets for the copy" (Nalfeshnee
         /// copying an Aura spell).
         #[serde(default)]
@@ -10512,6 +10523,10 @@ pub enum Effect {
     /// `PlayerRef::HighestLifeOpponent`); `then` reads `ChosenPlayerOfSource`.
     /// Galactus, The Black Gate, The Master, Gallifrey's End.
     ChooseOpponentWithMostLifeThen { then: Box<Effect> },
+    /// "The player with the lowest life total … if two or more are tied, you
+    /// choose one of them" (Loxodon Peacekeeper); headless as
+    /// `PlayerRef::LowestLife`, bound as `ChosenPlayerOfSource`.
+    ChoosePlayerWithLowestLifeThen { then: Box<Effect> },
     /// "Choose an opponent at random. [body]" with one pick for the whole
     /// body (Truth or Consequences: one opponent takes every consequences
     /// vote's damage), read back by `PlayerRef::ChosenPlayerOfSource`.

@@ -10,7 +10,7 @@ use crate::card::{
     Selector, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{encore, etb, on_attack, on_you_attack, target_filtered};
-use crate::effect::{DelayedTriggerKind, Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
+use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{cost, g, generic, hybrid, w, x, Color, ManaCost};
 
@@ -492,23 +492,12 @@ pub fn song_of_freyalise() -> CardDefinition {
         effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyOneColor(Value::ONE) },
         ..Default::default()
     };
-    // CR 611.2c — the grant reaches the creatures you control as it resolves;
-    // it ends at your next upkeep, the first point in your next turn a
-    // delayed trigger can reach.
-    let grant = Effect::Seq(vec![
-        Effect::GrantActivatedAbilityToMatching {
-            filter: R::Creature.and(R::ControlledByYou),
-            ability: Box::new(any_color.clone()),
-            duration: Duration::Permanent,
-        },
-        Effect::DelayUntil {
-            kind: DelayedTriggerKind::YourNextUpkeep,
-            body: Box::new(Effect::RevokeGrantedActivatedAbility {
-                filter: R::Creature,
-                ability: Box::new(any_color),
-            }),
-        },
-    ]);
+    // CR 611.2c — the grant reaches the creatures you control as it resolves.
+    let grant = Effect::GrantActivatedAbilityToMatching {
+        filter: R::Creature.and(R::ControlledByYou),
+        ability: Box::new(any_color),
+        duration: Duration::UntilNextTurn,
+    };
     CardDefinition {
         name: "Song of Freyalise",
         cost: cost(&[generic(1), g()]),

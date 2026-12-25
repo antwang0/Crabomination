@@ -97,8 +97,8 @@ impl GameState {
         // at least that much life). A headless seat keeps five life back.
         let life_cost = if pay_life {
             let mv = self.find_card_anywhere(card_id).map_or(0, |c| c.definition.cost.cmc());
-            let life = self.players[ctx.controller].life;
-            if life < mv as i32 {
+            let life = self.life_to_pay(ctx.controller);
+            if !self.can_pay_life(ctx.controller, mv) {
                 return Ok(());
             }
             if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)

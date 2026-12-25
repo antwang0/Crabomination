@@ -1030,7 +1030,11 @@ impl SecondPass {
         for e in effects {
             match &e.affected {
                 AffectedPermanents::CardMatchPowerGated { .. } => g.power = true,
-                AffectedPermanents::AllWithCreatureType { .. } => g.type_lord = true,
+                // "Goblin creatures": an animated Mutavault is one.
+                AffectedPermanents::AllWithCreatureType { .. } => {
+                    g.type_lord = true;
+                    g.card_type_filtered = true;
+                }
                 AffectedPermanents::All { card_types, .. }
                 | AffectedPermanents::AllOpponents { card_types, .. }
                 | AffectedPermanents::AllWithCounter { card_types, .. }
@@ -1936,7 +1940,7 @@ fn affected_includes_gated(
                 return false;
             }
             controller.is_none_or(|c| c == card.controller)
-                && card.definition.card_types.contains(&CardType::Creature)
+                && computed_types.contains(&CardType::Creature)
                 // CR 613.8 — match against computed types when a type-changer
                 // is in play (pass 2), else the printed type line.
                 && (match gate_types {

@@ -48,10 +48,12 @@
 # "nothing obvious moved".
 #
 # ⚠ `undecided_by draw` is a **rules outcome, not a stall** — two players
-# losing at once is a legal game end. Only `cap` (turn limit) and `stuck` (no
-# legal progress) are defects, so the totals below keep the three apart.
+# losing at once is a legal game end, and `board` is the 1,024-permanent bound
+# doing its job. Only `cap` (turn limit) and `stuck` (no legal progress) are
+# defects, so the totals below keep the four apart.
 set -u
 cd "$(dirname "$0")/.."
+. scripts/undecided_by.sh
 
 POOLS="${POOLS:-fixed cube sos sealed all}"
 SEEDS="${SEEDS:-1 3 7 11 23 97}"
@@ -123,14 +125,14 @@ if [ "$ladder" = 1 ]; then
   fi
   check_asserts "$BIN"
 
-  cells=0 games=0 cap=0 stuck=0 draw=0
+  cells=0 games=0 cap=0 board=0 stuck=0 draw=0
   for pool in $POOLS; do
     for seed in $SEEDS; do
       out=$(RUST_MIN_STACK=33554432 timeout 1800 "$BIN" \
         --a gang --b gang --games "$GAMES" --threads 3 --seed "$seed" --decks "$pool" 2>&1)
       rc=$?
       line=$(echo "$out" | grep -E "^[0-9]+ decided" | tail -1)
-      # `undecided_by cap N / stuck N / draw N` — printed whenever the run has
+      # `undecided_by cap N / board N / stuck N / draw N` — printed whenever the run has
       # any undecided game. Split here so a moving rate names its own cause
       # without a second run.
       by=$(echo "$out" | grep -E "^  undecided_by" | tail -1)
@@ -139,10 +141,8 @@ if [ "$ladder" = 1 ]; then
       else
         echo "ok pool=$pool seed=$seed  $line ${by:+ |$by}"
         games=$((games + $(echo "$line" | awk '{print $1 + $3}')))
-        if [ -n "$by" ]; then
-          set -- $(echo "$by" | awk '{print $3, $6, $9}')
-          cap=$((cap + $1)) stuck=$((stuck + $2)) draw=$((draw + $3))
-        fi
+        cap=$((cap + $(undecided_by "$by" cap))) board=$((board + $(undecided_by "$by" board)))
+        stuck=$((stuck + $(undecided_by "$by" stuck))) draw=$((draw + $(undecided_by "$by" draw)))
       fi
       cells=$((cells + 1))
     done
@@ -152,7 +152,7 @@ if [ "$ladder" = 1 ]; then
   # read as "failures=1" on the actor and pilots lines with every cell ok.
   [ $((cap + stuck)) -eq 0 ] || fail=$((fail + 1))
   echo "GRID DONE cells=$cells games=$games failures=$fail"
-  echo "  undecided      cap $cap / stuck $stuck / draw $draw   (only cap+stuck are defects)"
+  echo "  undecided      cap $cap / board $board / stuck $stuck / draw $draw   (only cap+stuck are defects)"
 fi
 
 if [ "$actor" = 1 ]; then
@@ -192,8 +192,11 @@ if [ "$pilots" = 1 ]; then
       --seed "$PILOT_SEED" --decks all 2>&1)
     rc=$?
     line=$(echo "$out" | grep -E "^[0-9]+ decided" | tail -1)
+    by=$(echo "$out" | grep -E "^  undecided_by" | tail -1)
     if [ $rc -ne 0 ] || [ -z "$line" ]; then
       echo "FAIL pilot=$pilot rc=$rc"; echo "$out" | tail -20; pfail=$((pfail + 1))
+    elif [ $(($(undecided_by "$by" cap) + $(undecided_by "$by" stuck))) -ne 0 ]; then
+      echo "FAIL pilot=$pilot  $line |$by"; pfail=$((pfail + 1))
     else
       echo "ok pilot=$pilot  $line"
     fi

@@ -7,6 +7,8 @@ cards whose printed text names a target opponent while the body reaches
 `EachOpponent` and never an opponent target (`OpponentPlayer`, a player
 `Target(..)` slot).
 
+`--gate`: exit 1 on a row not in `READ`.
+
 `--picked`: the sibling class — the body reaches `HostileOpponent` (the
 engine's pick, so ward / hexproof / shroud never apply) instead of a target.
 """
@@ -60,7 +62,17 @@ for p in root.rglob('*.rs'):
         if FANOUT in body and not TARGET.search(body):
             rows.append((nm, mm.group(1), str(p).split('sets/')[-1]))
 rows.sort()
+# Known and not fixed: gate on what is new. A card that leaves the list must
+# leave this one too.
+READ = {
+    # "Any number of target players each discard" is each opponent.
+    "Ral Zarek, Guest Lecturer",
+}
 what = "pick the most hostile opponent" if PICKED else "fan out to each opponent"
 print(f"{len(rows)} cards print \"target opponent\" and {what} instead\n")
 for nm, ident, f in rows:
     print(f"- {nm}  [{f}::{ident}]")
+if "--gate" in sys.argv and not PICKED:
+    new, stale = [nm for nm, _, _ in rows if nm not in READ], READ - {nm for nm, _, _ in rows}
+    print(f"\nunread: {new}  stale READ entries: {sorted(stale)}")
+    sys.exit(1 if new or stale else 0)

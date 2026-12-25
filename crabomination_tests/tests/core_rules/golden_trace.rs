@@ -309,7 +309,10 @@ const DIGESTS: &[(u64, Option<usize>, u32, usize, u64)] = &[
     // seed 4 keeps its winner and runs shorter (24 -> 22, 580 -> 541);
     // seed 5 keeps its winner and races faster (9 -> 7, 223 -> 181).
     // Seeds 2 and 3 and the full committed trace are untouched.
-    (1, Some(1), 24, 576, 0x792f_cda5_8a1d_9738),
+    // Re-blessed 2026-12-25 (bisected): the greedy block plan queues the damage
+    // a blocker deals, not its toughness, so a wall no longer counts as the
+    // kill. Seed 1 flips to seat 0 and is shorter (24 -> 11 turns).
+    (1, Some(0), 11, 273, 0xd801_a5e3_a234_896d),
     // Re-blessed Aug 2026 for the CR 510.4/510.5 combat-damage fix: the step
     // loop used to skip a whole attacker/blocker pairing whenever the attacker
     // dealt no damage in that step, so a first striker that failed to kill its
@@ -594,7 +597,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-24: 2008 -> 2027 actions, 311 -> 324 plays — Yavimaya Elder and
     // Ranger of Eos search once, Loran's draw is an opponent's (`commander_texts.rs`,
     // the only definitions changed in these decks; not bisected further).
-    (3, 0x903_0001, Some(0), 2027, 324, 58),
+    // 2026-12-25: 2027 -> 2026 actions — a blocker's power, not its toughness,
+    // is what the greedy block plan deals (bisected).
+    (3, 0x903_0001, Some(0), 2026, 323, 58),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

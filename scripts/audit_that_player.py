@@ -5,7 +5,7 @@ The reverse of `audit_each_opponent.py`: a single-opponent clause coded as a
 fan-out is invisible in two-player games and wrong in every pod. Lists the
 cards whose printed text names a target opponent while the body reaches
 `EachOpponent` and never an opponent target (`OpponentPlayer`, a player
-`Target(..)` slot).
+`Target(..)` slot). `--gate`: exit 1 on a row not in `READ`.
 """
 import json, re, pathlib, sys
 
@@ -51,6 +51,20 @@ for p in root.rglob('*.rs'):
         if re.search(r'EachOpponent|ControlledByOpponent\b|InOpponentGraveyard', body) and not re.search(r'TriggerEventPlayer|TriggerPlayer|DefendingPlayer|Triggerer|ControllerOf|OwnerOf|Target\(|CombatDamagerController|OpponentPlayer|SameControllerAsTargetSlot|DifferentControllerFromTargetSlot|SameGraveyardAsTargetSlot|ExileSameNameAsTarget|ForEachOpponentTarget|ForEachPlayerTarget', body):
             rows.append((nm, mm.group(1), str(p).split('sets/')[-1]))
 rows.sort()
+# Read, and the body is right.
+READ = {
+    "Blessed Reincarnation",  # the exiled creature's controller (`target_controller()`)
+    "Indoraptor, the Perfect Hybrid",  # the opponent picked at random; bloodthirst reads them all
+    "Ludevic, Necro-Alchemist",  # the active player draws; the condition is any other player's
+    "Mimeofacture",  # the effect reads the target's controller
+    "Plague Drone",  # a static on every opponent, each on their own life
+    "Sin Prodder",  # the opponent who accepts
+    "Tainted Remedy",  # as Plague Drone
+}
 print(f"{len(rows)} cards print \"that player\" and read every opponent instead\n")
 for nm, ident, f in rows:
     print(f"- {nm}  [{f}::{ident}]")
+if "--gate" in sys.argv:
+    new, stale = [nm for nm, _, _ in rows if nm not in READ], READ - {nm for nm, _, _ in rows}
+    print(f"\nunread: {new}  stale READ entries: {sorted(stale)}")
+    sys.exit(1 if new or stale else 0)
