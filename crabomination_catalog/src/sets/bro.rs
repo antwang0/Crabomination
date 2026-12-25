@@ -309,18 +309,25 @@ pub fn steel_seraph() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::YourControl,
             ),
-            effect: Effect::ChooseMode(
-                [Keyword::Flying, Keyword::Vigilance, Keyword::Lifelink]
+            // The ability is chosen as this resolves.
+            effect: Effect::PlayerChoosesOne {
+                who: PlayerRef::You,
+                options: [("Flying", Keyword::Flying), ("Vigilance", Keyword::Vigilance), ("Lifelink", Keyword::Lifelink)]
                     .into_iter()
-                    .map(|keyword| Effect::GrantKeyword {
-                        what: target_filtered(
-                            SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                        ),
-                        keyword,
-                        duration: Duration::EndOfTurn,
+                    .map(|(label, keyword)| {
+                        crate::effect::VoteOption::new(
+                            label,
+                            Effect::GrantKeyword {
+                                what: target_filtered(
+                                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                                ),
+                                keyword,
+                                duration: Duration::EndOfTurn,
+                            },
+                        )
                     })
                     .collect(),
-            ),
+            },
         }],
         prototype: proto(cost(&[generic(1), w(), w()]), 3, 3),
         ..Default::default()

@@ -138,10 +138,10 @@ fn each_upkeep(effect: Effect) -> TriggeredAbility {
 /// Nim Lasher — {2}{B} 1/1 that grows with your artifact count.
 pub fn nim_lasher() -> CardDefinition {
     CardDefinition {
-        dynamic_pt: Some(DynamicPt::ArtifactsControlledPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::ArtifactsControlledPower {
             base_p: 1,
             base_t: 1,
-        }),
+        }))),
         ..creature(
             "Nim Lasher",
             cost(&[generic(2), b()]),
@@ -156,10 +156,10 @@ pub fn nim_lasher() -> CardDefinition {
 /// Nim Shrieker — a 0/1 flier that grows with your artifact count.
 pub fn nim_shrieker() -> CardDefinition {
     CardDefinition {
-        dynamic_pt: Some(DynamicPt::ArtifactsControlledPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::ArtifactsControlledPower {
             base_p: 0,
             base_t: 1,
-        }),
+        }))),
         ..creature(
             "Nim Shrieker",
             cost(&[generic(3), b()]),
@@ -174,10 +174,10 @@ pub fn nim_shrieker() -> CardDefinition {
 /// Nim Shambler — grows with your artifacts; sacrifice a creature to regenerate.
 pub fn nim_shambler() -> CardDefinition {
     CardDefinition {
-        dynamic_pt: Some(DynamicPt::ArtifactsControlledPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::ArtifactsControlledPower {
             base_p: 2,
             base_t: 1,
-        }),
+        }))),
         activated_abilities: vec![ActivatedAbility {
             sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),

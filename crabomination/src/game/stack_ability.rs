@@ -63,6 +63,7 @@ impl GameState {
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);
         self.stamp_trigger_source_in_graveyard(&mut item);
+        self.announce_division_on_push(&mut item);
         self.stack.push(item);
     }
 

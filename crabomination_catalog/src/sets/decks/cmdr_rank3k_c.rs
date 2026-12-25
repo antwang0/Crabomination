@@ -871,18 +871,26 @@ pub fn leatherhead_swamp_stalker() -> CardDefinition {
                         what: Selector::This,
                         filter: R::HasNoCounters,
                     }))),
-                effect: Effect::MayDo {
-                    description: "Remove a counter to destroy an artifact or enchantment?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RemoveAnyCounter { what: Selector::This },
-                        Effect::Reflexive {
-                            body: Box::new(Effect::Destroy {
-                                what: target_filtered(
-                                    R::Artifact.or(R::Enchantment).and(R::ControlledByTriggerPlayer),
-                                ),
-                            }),
-                        },
-                    ])),
+                // "When you do": a Leatherhead gone by then has no counter to give up.
+                effect: Effect::If {
+                    cond: Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: R::OnBattlefield.and(R::WithAnyCounter),
+                    },
+                    then: Box::new(Effect::MayDo {
+                        description: "Remove a counter to destroy an artifact or enchantment?".into(),
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::RemoveAnyCounter { what: Selector::This },
+                            Effect::Reflexive {
+                                body: Box::new(Effect::Destroy {
+                                    what: target_filtered(
+                                        R::Artifact.or(R::Enchantment).and(R::ControlledByTriggerPlayer),
+                                    ),
+                                }),
+                            },
+                        ])),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             },
         ],

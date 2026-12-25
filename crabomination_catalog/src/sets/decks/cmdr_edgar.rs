@@ -1486,7 +1486,7 @@ pub fn gleaming_splendor() -> CardDefinition {
                 draw(
                     Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Player,
+                        filter: R::Player.and(R::OtherThanTargetSlot(0)),
                     },
                     Value::ONE,
                 ),
@@ -1531,12 +1531,13 @@ pub fn necropotence() -> CardDefinition {
                         to: ZoneDest::ExileWithSourceStamp,
                     }),
                 },
-                // One delayed trigger per activation; the first returns every
-                // card still stamped as exiled with Necropotence.
-                Effect::DelayUntil {
+                // "That card": one exiled in response to these triggers waits
+                // for the next end step.
+                Effect::DelayUntilWithCapture {
                     kind: DelayedTriggerKind::YourNextEndStep,
+                    capture: Selector::LastMoved,
                     body: Box::new(Effect::Move {
-                        what: Selector::CardExiledWithSource,
+                        what: Selector::Target(0),
                         to: ZoneDest::Hand(PlayerRef::You),
                     }),
                 },
@@ -1760,26 +1761,27 @@ pub fn sorin_lord_of_innistrad() -> CardDefinition {
             ),
             loyalty(
                 -6,
-                Effect::ApplyToTargets {
-                    max_targets: 3,
-                    min_targets: 0,
-                    filter: R::Creature.or(R::Planeswalker.and(R::OtherThanSource)),
-                    effect: Box::new(Effect::Seq(vec![
-                        Effect::Destroy {
+                // All are destroyed before any returns.
+                Effect::Seq(vec![
+                    Effect::ApplyToTargets {
+                        max_targets: 3,
+                        min_targets: 0,
+                        filter: R::Creature.or(R::Planeswalker.and(R::OtherThanSource)),
+                        effect: Box::new(Effect::Destroy {
                             what: Selector::Target(0),
+                        }),
+                    },
+                    Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Any }),
+                            filter: R::InGraveyard,
                         },
-                        Effect::Move {
-                            what: Selector::MatchingAmong {
-                                inner: std::sync::Arc::new(Selector::DestroyedThisResolution { filter: R::Any }),
-                                filter: R::InGraveyard,
-                            },
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: false,
-                            },
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::You,
+                            tapped: false,
                         },
-                    ])),
-                },
+                    },
+                ]),
             ),
         ],
     )

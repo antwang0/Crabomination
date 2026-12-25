@@ -908,6 +908,8 @@ fn every_card_has_the_subtypes_its_printing_has() {
                 // Modelled as a creature everywhere but the battlefield
                 // (CR 306.1), which is what the printed Insect type buys.
                 | "Grist, the Hunger Tide"
+                // "Is also a Cleric, Rogue, Warrior, and Wizard", in every zone (CR 604.3).
+                | "Stonework Packbeast"
                 // The types are the animation: "during your turn, Gideon
                 // Blackblade is a 4/4 Human Soldier that's still a
                 // planeswalker", wired as `StaticEffect::SelfIsCreatureIf`.
@@ -2559,8 +2561,9 @@ fn every_creature_carries_its_printed_subtypes() {
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
 
-    // The cache holds the Vanguard avatar under this name, not the creature.
-    const HOMONYMS: &[&str] = &["Maraxus of Keld"];
+    // The cache holds the Vanguard avatar under this name, not the creature; the
+    // Packbeast "is also" four more types in its text (CR 604.3).
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Stonework Packbeast"];
     // CR 205.3m — "Time Lord" is the one creature type printed as two words,
     // so the whitespace split below would read it as two types it has never
     // heard of. Glue it back into the enum's spelling first.

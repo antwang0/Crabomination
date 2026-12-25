@@ -413,8 +413,8 @@ pub fn skyship_stalker() -> CardDefinition {
 /// combat damage, roll a d12 and double its +1/+1 counters on a 12 or a
 /// result above the damage. Equip {2}.
 pub fn sword_of_hours() -> CardDefinition {
-    let wearer = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
-    let double = || Effect::DoubleCountersOnEach { what: wearer(), kind: CounterType::PlusOnePlusOne };
+    // "It" is the creature that attacked or dealt the damage, wherever the Sword is by then.
+    let double = || Effect::DoubleCountersOnEach { what: Selector::TriggerSource, kind: CounterType::PlusOnePlusOne };
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
@@ -424,7 +424,7 @@ pub fn sword_of_hours() -> CardDefinition {
             triggered_abilities: vec![
                 TriggeredAbility {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                    effect: plus_one(wearer(), Value::ONE),
+                    effect: plus_one(Selector::TriggerSource, Value::ONE),
                 },
                 TriggeredAbility {
                     event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),

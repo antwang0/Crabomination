@@ -227,7 +227,7 @@ pub fn gix_yawgmoth_praetor() -> CardDefinition {
                 .dealt_by(R::Creature)
                 .with_filter(Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
             effect: Effect::EachPlayerDoes {
-                who: PlayerRef::Triggerer,
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                 body: Box::new(Effect::MayPayLife {
                     description: "Pay 1 life to draw a card?".into(),
                     amount: Value::ONE,

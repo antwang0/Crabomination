@@ -127,7 +127,8 @@ pub fn trepanation_blade() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::MillUntilLands { who: Selector::Player(PlayerRef::DefendingPlayer), lands: Value::ONE },
                     Effect::PumpPT {
-                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        // The attacker, wherever the Blade is by now.
+                        what: Selector::TriggerSource,
                         power: Value::CardsMilledThisEffectMatching { filter: R::Any },
                         toughness: Value::Const(0),
                         duration: Duration::EndOfTurn,

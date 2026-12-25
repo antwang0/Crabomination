@@ -1519,7 +1519,7 @@ impl PendingDecision {
             }
             ResumeContext::LandEntry { player, .. } => *player,
             ResumeContext::Rehearsed { player, .. } => *player,
-            ResumeContext::StackTriggerOrder { player, .. } => *player,
+            ResumeContext::StackTriggerOrder { player, .. } | ResumeContext::Division { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
             ResumeContext::LegendRule { player, .. } => *player,
@@ -1792,6 +1792,12 @@ pub enum ResumeContext {
     StackTriggerOrder {
         player: usize,
         base: usize,
+    },
+    /// CR 601.2d — `player` divides what the stack item at `index` deals or
+    /// puts among its targets (`announced_division.rs`).
+    Division {
+        player: usize,
+        index: usize,
     },
     Spell {
         card: Box<CardInstance>,
@@ -3609,6 +3615,10 @@ pub enum StackItem {
         /// [`TriggerPush::target_bound`].
         #[serde(default)]
         target_bound: bool,
+        /// CR 603.3d — the announced split over its targets, one share a slot
+        /// (`announced_division.rs`); empty when nothing is divided.
+        #[serde(default)]
+        division: Vec<u32>,
     },
 }
 
@@ -3760,6 +3770,7 @@ impl TriggerPush {
             bf_slots: 0,
             gone: 0,
             target_bound: self.target_bound,
+            division: Vec::new(),
         }
     }
 }

@@ -142,7 +142,9 @@ pub fn grievous_wound() -> CardDefinition {
                 .with_filter(Predicate::SamePlayer(
                     PlayerRef::TriggerEventPlayer,
                     PlayerRef::EnchantedPlayer,
-                )),
+                ))
+                // Once however many creatures connect at the same time (its ruling).
+                .once_per_batch(),
             effect: Effect::LoseHalfLife {
                 who: Selector::Player(PlayerRef::EnchantedPlayer),
                 rounded_up: true,

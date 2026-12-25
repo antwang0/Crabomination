@@ -864,3 +864,66 @@ fn cr_700_2_an_unchosen_mode_menu_counts_its_modes_without_texts() {
     assert!(g.pending_decision.is_none() && g.stack.is_empty());
     crabomination::game::set_prompt_text(true);
 }
+
+/// A main phase of a Commander game: divisions are announced there.
+fn commander_phase(n: usize) -> GameState {
+    let mut g = main_phase(n);
+    for p in 0..n {
+        let id = g.add_card_to_library(p, catalog::isamaru_hound_of_konda());
+        g.players[p].commanders.push(id);
+    }
+    g.players[0].mana_pool.add(Color::Red, 5);
+    g.players[0].mana_pool.add_colorless(5);
+    g
+}
+
+fn divide(shares: &[u32]) -> crabomination::decision::DecisionAnswer {
+    crabomination::decision::DecisionAnswer::DamageDivision(shares.to_vec())
+}
+
+/// CR 601.2d — the division is chosen as the spell is cast: a target gone by
+/// resolution takes its share with it, and a copy keeps the split (CR 707.10).
+#[test]
+fn cr_601_2d_a_lost_target_takes_its_share_with_it() {
+    for (copied, person) in [(false, false), (false, true), (true, false)] {
+        let mut g = commander_phase(2);
+        g.players[0].wants_ui = person;
+        let [a, b] = [0, 1].map(|_| ready(&mut g, 1, body(4, 4, vec![])));
+        if !person {
+            g.decider = Box::new(crabomination::decision::ScriptedDecider::new([divide(&[2, 1])]));
+        }
+        let arc = g.add_card_to_hand(0, catalog::arc_lightning());
+        g.cast_spell(arc, Some(Target::Permanent(a)), vec![Target::Permanent(b)], None, None).unwrap();
+        if person {
+            g.submit_decision(crabomination::decision::DecisionAnswer::DeclineTarget).unwrap(); // a third target
+            assert_eq!(g.pending_decision.as_ref().unwrap().acting_player(), 0, "asked before anyone gets priority");
+            g.submit_decision(divide(&[2, 1])).unwrap();
+            assert!(g.pending_decision.is_none());
+        }
+        if copied {
+            let copy = EffectContext::for_ability(a, 0, Some(Target::Permanent(arc)));
+            let effect = Effect::CopySpell { what: Selector::Target(0), count: Value::Const(1) };
+            g.resolve_effect(&effect, &copy).unwrap();
+            assert_eq!(g.stack.len(), 2);
+        }
+        g.remove_from_battlefield_to_graveyard_raw(a);
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(b).unwrap().damage, if copied { 2 } else { 1 }, "copied {copied}, person {person}");
+    }
+}
+
+/// CR 603.3d — a triggered ability divides as it is put on the stack.
+#[test]
+fn cr_603_3d_a_trigger_divides_as_it_goes_on_the_stack() {
+    let mut g = commander_phase(2);
+    let [a, b] = [0, 1].map(|_| ready(&mut g, 1, body(4, 4, vec![])));
+    let titan = ready(&mut g, 0, catalog::inferno_titan());
+    let effect = catalog::inferno_titan().triggered_abilities[0].effect.clone();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([divide(&[1, 2])]));
+    g.push_stack(
+        TriggerPush::new(titan, 0, effect).target(Some(Target::Permanent(a))).additional_targets(vec![Target::Permanent(b)]).build(),
+    );
+    g.remove_from_battlefield_to_graveyard_raw(b);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(a).unwrap().damage, 1);
+}

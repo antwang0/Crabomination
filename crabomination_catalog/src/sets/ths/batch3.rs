@@ -765,10 +765,10 @@ pub fn nighthowler() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Enchantment, CardType::Creature],
         bestow: Some(cost(&[generic(2), b(), b()])),
-        dynamic_pt: Some(DynamicPt::CreatureCardsInAllGraveyards {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::CreatureCardsInAllGraveyards {
             base_p: 0,
             base_t: 0,
-        }),
+        }))),
         equipped_bonus: Some(EquipBonus {
             scale: Some(EquipScale {
                 per_power: 1,

@@ -140,7 +140,7 @@ pub fn disciples_of_gix() -> CardDefinition {
 
 /// Golem Artisan — {5} 3/3 artifact creature Golem. {2}: target artifact
 /// creature gets +1/+1 until end of turn. {2}: it gains your choice of
-/// flying, trample or haste until end of turn.
+/// flying, trample or haste until end of turn, picked as it resolves.
 pub fn golem_artisan() -> CardDefinition {
     let artifact_creature = || target_filtered(R::Artifact.and(R::Creature));
     CardDefinition {
@@ -158,16 +158,18 @@ pub fn golem_artisan() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
-                effect: Effect::ChooseMode(
-                    [Keyword::Flying, Keyword::Trample, Keyword::Haste]
+                effect: Effect::PlayerChoosesOne {
+                    who: PlayerRef::You,
+                    options: [("Flying", Keyword::Flying), ("Trample", Keyword::Trample), ("Haste", Keyword::Haste)]
                         .into_iter()
-                        .map(|keyword| Effect::GrantKeyword {
-                            what: artifact_creature(),
-                            keyword,
-                            duration: Duration::EndOfTurn,
+                        .map(|(label, keyword)| {
+                            crate::effect::VoteOption::new(
+                                label,
+                                Effect::GrantKeyword { what: artifact_creature(), keyword, duration: Duration::EndOfTurn },
+                            )
                         })
                         .collect(),
-                ),
+                },
                 ..Default::default()
             },
         ],

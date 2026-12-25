@@ -92,10 +92,16 @@ pub fn feldon_of_the_third_path() -> CardDefinition {
                     enters_tapped: false,
                     non_legendary: false,
                     legendary: false,
-                    extra_keywords: vec![Keyword::Haste],
+                    extra_keywords: vec![],
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
+                },
+                // Gained, not part of the copy: a copy of the token has no haste.
+                Effect::GrantKeyword {
+                    what: Selector::LastCreatedTokens,
+                    keyword: Keyword::Haste,
+                    duration: Duration::Permanent,
                 },
                 Effect::SacrificeLastCreatedTokensAtNextEndStep,
             ]),

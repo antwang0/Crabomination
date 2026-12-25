@@ -472,7 +472,7 @@ pub fn razorfield_ripper() -> CardDefinition {
             },
         ],
         triggered_abilities: vec![surge(Selector::This)],
-        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![surge(Selector::AttachedTo(std::sync::Arc::new(Selector::This)))], ..Default::default() }),
+        equipped_bonus: Some(EquipBonus { triggers_on_equipment: true, triggered_abilities: vec![surge(Selector::TriggerSource)], ..Default::default() }),
         ..creature("Razorfield Ripper", cost(&[generic(2), w()]), vec![CreatureType::Rhino], 3, 3)
     }
 }

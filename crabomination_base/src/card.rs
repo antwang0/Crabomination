@@ -7980,6 +7980,11 @@ pub struct EquipBonus {
     /// `sacrifice_host_when_unattached`, with no controller check.
     #[serde(default)]
     pub destroy_host_when_unattached: bool,
+    /// "Enchanted creature can't be the target of spells or abilities your opponents
+    /// control": the attachment's controller's opponents, where hexproof is the host's
+    /// (Canopy Cover, Shielding Plax).
+    #[serde(default)]
+    pub untargetable_by_opponents: bool,
     /// CR 702.16k — "This effect doesn't remove this Aura" (Pledge of
     /// Loyalty): the narrower sibling of `protection_keeps_auras`, exempting
     /// only the granting Aura itself from the 704.5m shed.
@@ -8317,6 +8322,9 @@ pub enum DynamicPt {
     /// `inner` during the controller's turn, `base_p`/`base_t` on every other
     /// turn (Angry Mob).
     OnlyDuringYourTurn { inner: Box<DynamicPt>, base_p: i32, base_t: i32 },
+    /// "This creature gets +1/+1 for each …" over a formula `*/*` cards also use
+    /// (Knight of the Reliquary beside Terravore): see [`Self::bonus_base`].
+    Gets(Box<DynamicPt>),
     /// `base_p`/`base_t` plus one for each untapped permanent the controller's
     /// *opponents* control (Copperhoof Vorrac).
     BasePlusOpponentsUntappedPermanents { base_p: i32, base_t: i32 },
@@ -8590,6 +8598,49 @@ pub enum DynamicPt {
     /// permanents and the noncreature cards in their graveyard (Dragon Man,
     /// Reformed Robot); toughness fixed.
     GreatestNoncreatureManaValueYoursAndGraveyard { toughness: i32 },
+}
+
+impl DynamicPt {
+    /// The printed P/T of a "gets +N/+N for each …" static (CR 613.4c: a layer-7c
+    /// change, on the battlefield only), which a base-P/T setter leaves alone.
+    /// `None` for a characteristic-defining `*/*` (CR 604.3, layer 7a).
+    pub fn bonus_base(&self) -> Option<(i32, i32)> {
+        use DynamicPt as D;
+        Some(match *self {
+            D::Gets(ref inner) => match **inner {
+                D::BasePlusLandsInAllGraveyards { base_p, base_t }
+                | D::CreatureCardsInAllGraveyards { base_p, base_t }
+                | D::ArtifactsControlledPower { base_p, base_t }
+                | D::LandsControlledPower { base_p, base_t }
+                | D::BasePlusLandsOfTypeControlled { base_p, base_t, .. }
+                | D::BasePlusGreatestOtherArtifactMv { base_p, base_t }
+                | D::BasePlusCountersOnSelf { base_p, base_t, .. }
+                | D::PermanentsControlledMatchingPower { base_p, base_t, .. } => (base_p, base_t),
+                D::BasePlusCreaturesInControllerGraveyard { base } | D::BasePlusOpponentGraveyards { base, .. } => {
+                    (base, base)
+                }
+                D::InstantsSorceriesInControllerGraveyard { base_t } => (0, base_t),
+                ref other => return other.bonus_base(),
+            },
+            D::BaseMinusControllerLife { base_p, base_t }
+            | D::BaseMinusOpponentsHandTotal { base_p, base_t }
+            | D::BaseMinusPerCardInHand { base_p, base_t, .. }
+            | D::ControllerExperience { base_p, base_t }
+            | D::EnchantmentsInPlay { base_p, base_t }
+            | D::BasePlusUnspentMana { base_p, base_t }
+            | D::BasePlusUnspentColorMana { base_p, base_t, .. }
+            | D::BasePlusNoncreatureNonlandInControllerGraveyard { base_p, base_t }
+            | D::BasePlusOpponentsUntappedPermanents { base_p, base_t }
+            | D::BasePlusPerAttachedAura { base_p, base_t, .. }
+            | D::BasePlusPerAttachedEquipment { base_p, base_t, .. }
+            | D::BasePlusPerAttached { base_p, base_t, .. }
+            | D::ColorsAmongAlliesControlledPower { base_p, base_t } => (base_p, base_t),
+            D::LandsControlledPlusLandsInControllerGraveyard { base }
+            | D::BasePlusOtherFlyersControlled { base }
+            | D::BasePlusOtherFlyersOnBattlefield { base } => (base, base),
+            _ => return None,
+        })
+    }
 }
 
 /// The sources whose mana alone may pay a cost (`only_mana_from`).
@@ -10225,7 +10276,6 @@ macro_rules! eot_wear_off_hot {
         $m!(scalar toughness_bonus, 0);
         $m!(scalar loyalty_uses_this_turn, 0);
         $m!(scalar loyalty_twice_this_turn, false);
-        $m!(scalar loyalty_extra_this_turn, 0);
         $m!(scalar dealt_deathtouch_damage, false);
         $m!(scalar dealt_damage_this_turn, false);
         $m!(scalar dealt_noncombat_damage_this_turn, false);
@@ -10314,6 +10364,7 @@ macro_rules! cast_history {
         $m!(scalar cast_bf_slots, 0);
         $m!(empty kicked_options);
         $m!(empty spree_modes);
+        $m!(empty cast_division);
     };
 }
 
@@ -10412,6 +10463,9 @@ pub struct CardCold {
     /// non-Spree spells). Stamped by `GameAction::CastSpellSpree` and read at
     /// resolution by `Effect::Spree`.
     pub spree_modes: Vec<u8>,
+    /// CR 601.2d — the division announced as this spell was cast, one share a
+    /// target slot; empty when nothing is divided.
+    pub cast_division: Vec<u32>,
     /// CR 702.47 — rules text gained by splicing cards onto this spell,
     /// resolved after the main effect (each entry reads its target from the
     /// matching `additional_targets` slot). Cleared when the spell leaves
@@ -11645,8 +11699,6 @@ pub struct CardData {
     /// One-turn "activate loyalty abilities twice" grant (Kaito, Dancing
     /// Shadow's combat-damage rider). Cleared at end-of-turn cleanup.
     pub loyalty_twice_this_turn: bool,
-    /// Extra loyalty activations The Chain Veil gave this planeswalker this turn.
-    pub loyalty_extra_this_turn: u8,
     /// True if this card was cast via an evoke alternative cost — it will
     /// be sacrificed on ETB after its ETB triggers fire.
     pub evoked: bool,
@@ -12967,7 +13019,6 @@ impl CardInstance {
             is_token: false,
             loyalty_uses_this_turn: 0,
             loyalty_twice_this_turn: false,
-            loyalty_extra_this_turn: 0,
             evoked: false,
             dashed: false,
             cast_from_suspend: false,

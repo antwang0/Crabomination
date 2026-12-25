@@ -81,10 +81,10 @@ pub fn brutal_hordechief() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), rw(), rw()]),
             effect: Effect::Seq(vec![
-                Effect::GrantKeyword {
-                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+                // A rule for the turn: later arrivals must block too (ruling).
+                Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByOpponent),
                     keyword: Keyword::MustBlock,
-                    duration: Duration::EndOfTurn,
                 },
                 Effect::ChooseBlocksThisTurn,
             ]),

@@ -5418,11 +5418,12 @@ mod recent {
     #[test]
     fn repository_skaab_exploit_returns_spell() {
         let mut g = two_player_game();
+        let me = g.add_card_to_battlefield(0, catalog::repository_skaab());
         let fodder = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
         let etb = catalog::repository_skaab().triggered_abilities[0].effect.clone();
-        let mut ctx = crabomination::game::effects::EffectContext::for_trigger(crabomination::card::CardId(99), 0, None, 0);
+        let mut ctx = crabomination::game::effects::EffectContext::for_trigger(me, 0, None, 0);
         ctx.targets = vec![Target::Permanent(bolt)];
         g.resolve_effect(&etb, &ctx).unwrap();
         assert!(g.battlefield_find(fodder).is_none(), "fodder exploited");
@@ -5925,7 +5926,7 @@ mod recent {
         let dc = g.move_card_to_battlefield_for_test(0, catalog::diregraf_colossus());
         drain_stack(&mut g);
         let cp = g.computed_permanent(dc).unwrap();
-        assert_eq!((cp.power, cp.toughness), (3, 3), "2/2 + one Zombie counter");
+        assert_eq!((cp.power, cp.toughness), (4, 4), "2/2 + the Horde and itself, which entered from there");
     }
 
     /// Wilhelt makes a decayed Zombie when a non-decayed Zombie dies.

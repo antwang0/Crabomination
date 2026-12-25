@@ -150,7 +150,8 @@ pub fn crown_of_skemfar() -> CardDefinition {
 /// Cultivator of Blades — fabricate 2; attacking, it may pump the other
 /// attackers by its power.
 pub fn cultivator_of_blades() -> CardDefinition {
-    let power = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    // CR 107.1b — a negative X is 0.
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![
             fabricate(2),

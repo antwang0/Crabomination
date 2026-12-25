@@ -1,7 +1,10 @@
 //! Commander: the 2026-10-17 (`01Htv6cF`) engine-blocked one-card gaps —
 //! cards that needed a new primitive. Tests in `tests/recent_b/cmdr_oct17_b.rs`.
 
-use crate::card::{CardDefinition, CardType, CreatureType, Keyword, Subtypes};
+use crate::card::{
+    CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R,
+    Selector, Subtypes, TriggeredAbility,
+};
 use crate::effect::shortcut::etb;
 use crate::effect::{Effect, PlayerRef};
 use crate::mana::{ManaCost, cost, g, generic};
@@ -24,7 +27,14 @@ fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32
 pub fn green_dragon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::DamagedOpponentCreaturesDieThisTurn)],
+        // A trigger on damage dealt from now on, not a sweep of the already damaged.
+        triggered_abilities: vec![etb(Effect::GrantTriggeredAbilityThisTurnToMatching {
+            filter: R::Creature.and(R::ControlledByOpponent),
+            trigger: Box::new(TriggeredAbility {
+                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+                effect: Effect::Destroy { what: Selector::This },
+            }),
+        })],
         ..creature("Green Dragon", cost(&[generic(4), g(), g()]), vec![CreatureType::Dragon], 4, 4)
     }
 }

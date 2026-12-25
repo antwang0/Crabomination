@@ -209,8 +209,9 @@ pub fn vraska_the_unseen() -> CardDefinition {
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            // The damaged player, who needn't be the one it attacked (its ruling).
             effect: Effect::LoseGame {
-                who: PlayerRef::DefendingPlayer,
+                who: PlayerRef::TriggerEventPlayer,
             },
         }],
         ..Default::default()

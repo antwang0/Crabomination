@@ -87,28 +87,32 @@ pub fn gimbal_gremlin_prodigy() -> CardDefinition {
 /// permanent card may go onto the battlefield, anything else may go to the
 /// bottom.
 pub fn aid_from_the_cowl() -> CardDefinition {
+    let bottom = || Effect::MayDo {
+        description: "Put the revealed card on the bottom of your library?".into(),
+        body: Box::new(Effect::Move {
+            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+            to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Bottom },
+        }),
+    };
     CardDefinition {
         name: "Aid from the Cowl",
         cost: cost(&[generic(3), g(), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: your_step(TurnStep::End).with_filter(Predicate::RevoltActive { who: PlayerRef::You }),
+            // A permanent card you decline may go to the bottom too (ruling).
             effect: Effect::RevealTopThenIf {
                 who: PlayerRef::You,
                 filter: R::Permanent,
-                then: Box::new(Effect::RevealTopMayPutOntoBattlefield {
-                    who: PlayerRef::You,
-                    filter: R::Permanent,
-                    counter: None,
-                    extra_types: vec![],
-                }),
-                else_: Some(Box::new(Effect::MayDo {
-                    description: "Put the revealed card on the bottom of your library?".into(),
+                then: Box::new(Effect::MayDoElse {
+                    description: "Put the revealed card onto the battlefield?".into(),
                     body: Box::new(Effect::Move {
                         what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                        to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Bottom },
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     }),
-                })),
+                    else_: Box::new(bottom()),
+                }),
+                else_: Some(Box::new(bottom())),
             },
         }],
         ..Default::default()

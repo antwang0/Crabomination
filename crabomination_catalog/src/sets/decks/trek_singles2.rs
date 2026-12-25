@@ -173,7 +173,7 @@ pub fn dr_joseph_mbenga() -> CardDefinition {
             },
             StaticAbility {
                 description: "If you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.",
-                effect: StaticEffect::DoubleCountersMatching { filter: R::Creature.and(R::ControlledByYou) },
+                effect: StaticEffect::DoubleCountersMatching { filter: R::Creature.and(R::ControlledByYou), by_you: true },
             },
         ],
         ..legend("Dr. Joseph M'Benga", cost(&[generic(2), g(), g()]), vec![CreatureType::Human, CreatureType::Doctor], 3, 3)

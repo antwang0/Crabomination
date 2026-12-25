@@ -584,6 +584,15 @@ pub fn claim_jumper() -> CardDefinition {
         }),
         else_: Box::new(Effect::Noop),
     };
+    // "Then if an opponent controls more lands than you, repeat this process
+    // once."
+    let mut catch_up = etb(Effect::RepeatWhile {
+        body: Box::new(fetch()),
+        again: Predicate::OpponentControlsMoreLandsThanYou,
+        max: 2,
+    });
+    // CR 603.4 — nobody ahead on lands as it enters, no trigger.
+    catch_up.event = catch_up.event.with_filter(Predicate::OpponentControlsMoreLandsThanYou);
     CardDefinition {
         name: "Claim Jumper",
         cost: cost(&[generic(2), w()]),
@@ -595,13 +604,7 @@ pub fn claim_jumper() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Vigilance],
-        // "Then if an opponent controls more lands than you, repeat this
-        // process once." — two entry passes (CR 603.2).
-        triggered_abilities: vec![etb(Effect::RepeatWhile {
-            body: Box::new(fetch()),
-            again: Predicate::OpponentControlsMoreLandsThanYou,
-            max: 2,
-        })],
+        triggered_abilities: vec![catch_up],
         ..Default::default()
     }
 }

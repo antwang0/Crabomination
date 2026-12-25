@@ -540,6 +540,12 @@ pub fn the_queen_of_dale() -> CardDefinition {
 /// power grows it.
 pub fn liberator_urzas_battlethopter() -> CardDefinition {
     use crate::card::{CounterType, StaticAbility, StaticEffect};
+    let outspent = || {
+        Predicate::ValueAtLeast(
+            Value::CastSpellManaSpent,
+            Value::Sum(vec![Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::ONE]),
+        )
+    };
     CardDefinition {
         name: "Liberator, Urza's Battlethopter",
         cost: cost(&[generic(3)]),
@@ -554,11 +560,13 @@ pub fn liberator_urzas_battlethopter() -> CardDefinition {
             effect: StaticEffect::ControllerSpellsHaveFlash { filter: R::Colorless.or(R::Artifact) },
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::ValueAtLeast(
-                Value::CastSpellManaSpent,
-                Value::Sum(vec![Value::PowerOf(std::sync::Arc::new(Selector::This)), Value::ONE]),
-            )),
-            effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(outspent()),
+            // CR 603.4 — asked again against its power as this resolves.
+            effect: Effect::If {
+                cond: outspent(),
+                then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..Default::default()
     }
@@ -2641,10 +2649,12 @@ pub fn zur_eternal_schemer() -> CardDefinition {
 pub fn karn_legacy_reforged() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::mana::SpendRestriction;
-    let greatest_mv = Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
-        who: PlayerRef::You,
-        filter: R::Artifact,
-    }));
+    let greatest_mv = || {
+        Value::ManaValueOf(std::sync::Arc::new(Selector::GreatestManaValueControlledMatching {
+            who: PlayerRef::You,
+            filter: R::Artifact,
+        }))
+    };
     CardDefinition {
         name: "Karn, Legacy Reforged",
         cost: cost(&[generic(5)]),
@@ -2655,7 +2665,8 @@ pub fn karn_legacy_reforged() -> CardDefinition {
         toughness: 0,
         static_abilities: vec![StaticAbility {
             description: "Karn's power and toughness are each equal to the greatest mana value among artifacts you control.",
-            effect: StaticEffect::PumpSelfByValue { amount: greatest_mv, per_power: 1, per_toughness: 1 },
+            // A CDA (CR 604.3): it works in every zone, and a base-P/T setter overwrites it.
+            effect: StaticEffect::SelfBasePtFromValue { power: greatest_mv(), toughness: greatest_mv() },
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
@@ -2844,21 +2855,25 @@ pub fn rabble_rousing() -> CardDefinition {
 }
 
 /// Tinybones, Bauble Burglar — {1}{B} 1/3. An opponent's discarded card is
-/// exiled with a stash counter. During your turn you may play stashed cards
-/// you don't own, spending mana as though of any type: each of your upkeeps
-/// grants this turn's play on all of them, and a card stashed on your turn is
-/// granted at once (a grant outlives Tinybones leaving mid-turn). {3}{B},
-/// {T} (sorcery speed): each opponent discards a card.
+/// exiled with a stash counter. On your turns, while you control Tinybones, you
+/// may play stashed cards you don't own, spending mana as though of any type:
+/// granted as they are stashed and as it enters, and again each upkeep (a stolen
+/// Tinybones is its new controller's). {3}{B}, {T} (sorcery speed): each
+/// opponent discards a card.
 pub fn tinybones_bauble_burglar() -> CardDefinition {
     use crate::card::{CounterType, MayPlayDuration};
     use crate::effect::ZoneRef;
     let grant = |what: Selector| Effect::GrantMayPlay {
         what,
-        duration: MayPlayDuration::EndOfThisTurn,
+        duration: MayPlayDuration::WhileHolderControlsSource { source: crate::card::CardId(0), your_turn: true },
         to_owner: false,
         exile_after: false,
         pay_own_cost: true,
         any_color: true,
+    };
+    let stashed = || Selector::EachMatching {
+        zone: ZoneRef::Exile,
+        filter: R::WithCounter(CounterType::Stash).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
     };
     CardDefinition {
         name: "Tinybones, Bauble Burglar",
@@ -2868,34 +2883,19 @@ pub fn tinybones_bauble_burglar() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Skeleton, CreatureType::Rogue]),
         power: 1,
         toughness: 3,
-        // Cards stashed before it (re)entered are playable right away.
-        as_enters_effect: Some(Effect::If {
-            cond: Predicate::IsTurnOf(PlayerRef::You),
-            then: Box::new(grant(Selector::EachMatching {
-                zone: ZoneRef::Exile,
-                filter: R::WithCounter(CounterType::Stash).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
-            })),
-            else_: Box::new(Effect::Noop),
-        }),
+        as_enters_effect: Some(grant(stashed())),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl),
                 effect: Effect::Seq(vec![
                     Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
                     Effect::AddCounter { what: Selector::LastMoved, kind: CounterType::Stash, amount: Value::ONE },
-                    Effect::If {
-                        cond: Predicate::IsTurnOf(PlayerRef::You),
-                        then: Box::new(grant(Selector::LastMoved)),
-                        else_: Box::new(Effect::Noop),
-                    },
+                    grant(Selector::LastMoved),
                 ]),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-                effect: grant(Selector::EachMatching {
-                    zone: ZoneRef::Exile,
-                    filter: R::WithCounter(CounterType::Stash).and(R::Not(std::sync::Arc::new(R::OwnedByYou))),
-                }),
+                effect: grant(stashed()),
             },
         ],
         activated_abilities: vec![ActivatedAbility {

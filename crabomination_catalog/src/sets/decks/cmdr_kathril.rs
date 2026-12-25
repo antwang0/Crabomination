@@ -344,7 +344,7 @@ pub fn nesting_grounds() -> CardDefinition {
                 sorcery_speed: true,
                 effect: Effect::MoveOneCounter {
                     from: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::WithAnyCounter)),
-                    to: Selector::TargetFiltered { slot: 1, filter: R::Permanent },
+                    to: Selector::TargetFiltered { slot: 1, filter: R::Permanent.and(R::OtherThanTargetSlot(0)) },
                 },
                 ..Default::default()
             },

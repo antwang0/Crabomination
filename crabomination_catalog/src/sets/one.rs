@@ -827,13 +827,13 @@ pub fn evolving_adaptive() -> CardDefinition {
         power: 0,
         toughness: 0,
         enters_with_counters: Some((CounterType::Oil, Value::ONE)),
-        dynamic_pt: Some(DynamicPt::BasePlusCountersOnSelf {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCountersOnSelf {
             per_p: 1,
             per_t: 1,
             counter_type: CounterType::Oil,
             base_p: 0,
             base_t: 0,
-        }),
+        }))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::All(vec![
@@ -3560,13 +3560,13 @@ pub fn trawler_drake() -> CardDefinition {
         },
         keywords: vec![Keyword::Flying],
         enters_with_counters: Some((CounterType::Oil, Value::ONE)),
-        dynamic_pt: Some(DynamicPt::BasePlusCountersOnSelf {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCountersOnSelf {
             counter_type: CounterType::Oil,
             base_p: 0,
             base_t: 0,
             per_p: 1,
             per_t: 1,
-        }),
+        }))),
         triggered_abilities: vec![oil_on_noncreature_cast()],
         ..Default::default()
     }
@@ -3585,13 +3585,13 @@ pub fn necrosquito() -> CardDefinition {
         },
         keywords: vec![Keyword::Flying],
         enters_with_counters: Some((CounterType::Oil, Value::Const(2))),
-        dynamic_pt: Some(DynamicPt::BasePlusCountersOnSelf {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCountersOnSelf {
             counter_type: CounterType::Oil,
             base_p: 0,
             base_t: 0,
             per_p: 1,
             per_t: 1,
-        }),
+        }))),
         triggered_abilities: vec![oil_on_another_dying()],
         ..Default::default()
     }
@@ -3614,13 +3614,13 @@ pub fn exuberant_fuseling() -> CardDefinition {
         },
         toughness: 1,
         keywords: vec![Keyword::Trample],
-        dynamic_pt: Some(DynamicPt::BasePlusCountersOnSelf {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusCountersOnSelf {
             counter_type: CounterType::Oil,
             base_p: 0,
             base_t: 1,
             per_p: 1,
             per_t: 0,
-        }),
+        }))),
         triggered_abilities: vec![
             etb(Effect::AddCounter {
                 what: Selector::This,
@@ -6913,43 +6913,31 @@ pub fn red_suns_twilight() -> CardDefinition {
         name: "Red Sun's Twilight",
         cost: cost(&[crate::mana::x(), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::CapTargetsAtX { body: Box::new(Effect::ApplyToTargets {
-            max_targets: 20,
-            min_targets: 0,
-            filter: SelectionRequirement::Artifact,
-            effect: Box::new(Effect::Seq(vec![
-                Effect::Destroy {
-                    what: Selector::Target(0),
-                },
-                Effect::If {
-                    cond: Predicate::All(vec![
-                        Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-                        // "for each artifact destroyed this way".
-                        Predicate::EntityMatches { what: Selector::Target(0), filter: SelectionRequirement::InGraveyard },
-                    ]),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::CreateTokenCopyOf {
-                            who: PlayerRef::You,
-                            count: Value::ONE,
-                            source: Selector::Target(0),
-                            extra_creature_types: vec![],
-                            extra_card_types: vec![],
-                            override_pt: None,
-                            override_colors: None,
-                            enters_tapped: false,
-                            non_legendary: false,
-                            legendary: false,
-                            extra_keywords: vec![Keyword::Haste],
-                            no_mana_cost: false,
-                            enters_with_counters: None,
-                            remove_keywords: vec![],
-                        },
-                        Effect::ExileLastCreatedTokensAtNextEndStep,
-                    ])),
-                    else_: Box::new(Effect::Noop),
-                },
-            ])),
-        }) },
+        effect: Effect::Seq(vec![
+            Effect::CapTargetsAtX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: SelectionRequirement::Artifact,
+                    effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                }),
+            },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
+                // "For each artifact destroyed this way", whatever zone it went to; the
+                // haste isn't copiable.
+                then: Box::new(Effect::ForEach {
+                    selector: Selector::DestroyedThisResolution { filter: SelectionRequirement::Any },
+                    body: Box::new(Effect::CreateTokenCopiesHasteSac {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        source: Selector::TriggerSource,
+                        exile: true,
+                    }),
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]),
         ..Default::default()
     }
 }

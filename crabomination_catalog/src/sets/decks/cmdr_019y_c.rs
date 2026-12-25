@@ -161,7 +161,7 @@ pub fn seraphic_greatsword() -> CardDefinition {
                     count: Value::ONE,
                     definition: Arc::new(angel),
                     cleanup: Default::default(),
-                    defender: Some(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                    defender: Some(PlayerRef::DefendingPlayerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 },
             }],
             ..Default::default()

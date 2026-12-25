@@ -6956,7 +6956,7 @@ pub fn callaphe_beloved_of_the_sea() -> CardDefinition {
             description: "Spells opponents cast targeting your creatures/enchantments cost {1} more.",
             effect: StaticEffect::TaxOpponentSpellsTargeting {
                 target_filter: SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
-                amount: 1,
+                amount: 1, per_target: true,
             },
         }],
         ..Default::default()

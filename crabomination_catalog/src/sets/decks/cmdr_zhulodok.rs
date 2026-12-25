@@ -35,19 +35,20 @@ fn artifact(name: &'static str, mana: ManaCost) -> CardDefinition {
 /// Zhulodok, Void Gorger — colorless spells of mana value 7 or more cast from
 /// your hand cascade twice.
 pub fn zhulodok_void_gorger() -> CardDefinition {
-    let cascade = || Effect::Cascade { max_mv: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), filter: None };
+    // CR 702.85c — each instance of cascade triggers separately.
+    let cascade = || TriggeredAbility {
+        event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
+            Predicate::CastFromHand,
+            Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: colorless_obj().and(R::ManaValueAtLeast(7)),
+            },
+        ])),
+        effect: Effect::Cascade { max_mv: Value::ManaValueOf(Arc::new(Selector::TriggerSource)), filter: None },
+    };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::CastFromHand,
-                Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: colorless_obj().and(R::ManaValueAtLeast(7)),
-                },
-            ])),
-            effect: Effect::Seq(vec![cascade(), cascade()]),
-        }],
+        triggered_abilities: vec![cascade(), cascade()],
         ..creature("Zhulodok, Void Gorger", cost(&[generic(5), colorless(1)]), vec![CreatureType::Eldrazi], 7, 4)
     }
 }

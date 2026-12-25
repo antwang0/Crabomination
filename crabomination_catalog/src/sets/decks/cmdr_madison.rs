@@ -759,16 +759,15 @@ pub fn the_motherlode_excavator() -> CardDefinition {
                 pay_energy(
                     4,
                     Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
-                        Effect::Destroy { what: target_filtered(nonbasic().and(R::ControlledByDefendingPlayer)) },
-                        Effect::GrantKeyword {
-                            what: Selector::EachPermanent(
-                                R::Creature
-                                    .and(R::ControlledByDefendingPlayer)
-                                    .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
-                            ),
-                            keyword: Keyword::CantBlock,
-                            duration: Duration::EndOfTurn,
+                        // A rule for the turn: later arrivals and lost flying count (ruling).
+                        // First, while the land still names "that player".
+                        Effect::MatchingCantBlockThisTurn {
+                            filter: R::Creature
+                                .and(R::SameControllerAsTargetSlot(0))
+                                .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
+                            live: true,
                         },
+                        Effect::Destroy { what: target_filtered(nonbasic().and(R::ControlledByDefendingPlayer)) },
                     ])) },
                 ),
             )),

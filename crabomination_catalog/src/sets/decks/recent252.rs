@@ -57,11 +57,11 @@ pub fn flourishing_bloom_kin() -> CardDefinition {
         },
         power: 0,
         toughness: 0,
-        dynamic_pt: Some(DynamicPt::BasePlusLandsOfTypeControlled {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusLandsOfTypeControlled {
             land_type: LandType::Forest,
             base_p: 0,
             base_t: 0,
-        }),
+        }))),
         keywords: vec![Keyword::Disguise(cost(&[generic(4), g()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),

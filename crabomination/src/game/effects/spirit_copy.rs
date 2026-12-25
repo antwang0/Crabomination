@@ -30,10 +30,17 @@ impl GameState {
         }
     }
 
-    /// Copy the spell `cid` once for `controller`, the copy not legendary.
-    pub(crate) fn copy_spell_not_legendary(&mut self, cid: CardId, controller: usize, events: &mut Vec<GameEvent>) {
+    /// Copy the spell `cid` once for `controller`, the copy not legendary, aimed
+    /// anew when `may_choose_targets`.
+    pub(crate) fn copy_spell_not_legendary(
+        &mut self,
+        cid: CardId,
+        controller: usize,
+        may_choose_targets: bool,
+        events: &mut Vec<GameEvent>,
+    ) {
         let before = self.stack.len();
-        self.copy_stack_spell_controlled(cid, 1, false, Some(controller), None, events);
+        self.copy_stack_spell_controlled(cid, 1, may_choose_targets, Some(controller), None, events);
         for item in self.stack.iter_mut().skip(before) {
             if let StackItem::Spell { card, .. } = item
                 && card.definition.supertypes.contains(&Supertype::Legendary)

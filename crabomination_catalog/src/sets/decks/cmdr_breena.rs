@@ -155,7 +155,7 @@ pub fn bold_plagiarist() -> CardDefinition {
 
 /// Boreas Charger — flying; leaving the battlefield fetches as many Plains as
 /// the land gap to the opponent with the most lands: one onto the battlefield
-/// tapped, the rest to hand.
+/// tapped, the rest to hand. With no gap the search finds nothing, and still shuffles (ruling).
 pub fn boreas_charger() -> CardDefinition {
     let gap = Value::NonNeg(std::sync::Arc::new(Value::Diff(
         std::sync::Arc::new(Value::MostControlledByAnOpponent(R::Land)),
@@ -185,7 +185,7 @@ pub fn boreas_charger() -> CardDefinition {
                         },
                     ]))),
                 }),
-                else_: Box::new(Effect::Noop),
+                else_: Box::new(Effect::ShuffleLibrary { who: PlayerRef::You }),
             },
         }],
         ..creature("Boreas Charger", cost(&[generic(2), w()]), vec![CreatureType::Pegasus], 2, 1)

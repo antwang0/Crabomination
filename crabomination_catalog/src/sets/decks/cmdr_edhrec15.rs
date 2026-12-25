@@ -1068,7 +1068,10 @@ pub fn iron_lad_diverging_destiny() -> CardDefinition {
 /// X = the greatest power among other creatures you control.
 pub fn tuya_bearclaw() -> CardDefinition {
     let x = || {
-        Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource))))
+        // 0 when the greatest is negative (its ruling).
+        Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(
+            Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)),
+        ))))
     };
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::PumpPT {
@@ -1732,10 +1735,8 @@ pub fn sarinth_greatwurm() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(trigger_is(R::Land)),
-            effect: Effect::Seq(vec![
-                make(Value::ONE, crabomination_base::tokens::powerstone_token()),
-                Effect::Tap { what: Selector::LastCreatedToken },
-            ]),
+            // It enters tapped; nothing "becomes tapped".
+            effect: make(Value::ONE, TokenDefinition { tapped: true, ..crabomination_base::tokens::powerstone_token() }),
         }],
         ..creature("Sarinth Greatwurm", cost(&[generic(4), r(), g()]), vec![CreatureType::Wurm], 7, 6)
     }
@@ -2104,7 +2105,7 @@ pub fn themberchaud() -> CardDefinition {
 /// Mountaincycling {2}.
 pub fn last_light_of_durins_day() -> CardDefinition {
     let to_bf = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
-    let dragon = || R::HasCreatureType(CreatureType::Dragon);
+    let dragon = || R::PermanentCard.and(R::HasCreatureType(CreatureType::Dragon));
     CardDefinition {
         keywords: vec![Keyword::Landcycling(cost(&[generic(2)]), LandType::Mountain)],
         triggered_abilities: vec![TriggeredAbility {
@@ -2113,10 +2114,14 @@ pub fn last_light_of_durins_day() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Quest },
-                        Value::Const(6),
-                    ),
+                    // A second Mountain's trigger finds it already sacrificed.
+                    cond: Predicate::All(vec![
+                        Predicate::SourceOnBattlefield,
+                        Predicate::ValueAtLeast(
+                            Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Quest },
+                            Value::Const(6),
+                        ),
+                    ]),
                     then: Box::new(Effect::Seq(vec![
                         Effect::SacrificeSelected { what: Selector::This },
                         // A Dragon in hand comes first; otherwise the library.
@@ -2238,6 +2243,14 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
                     .with_filter(trigger_is(R::InYourGraveyard)),
+                effect: payoff(),
+            },
+            // Embalm / eternalize exile their card as the cost.
+            TriggeredAbility {
+                event: EventSpec::new(
+                    EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Embalm),
+                    EventScope::YourControl,
+                ),
                 effect: payoff(),
             },
         ],
@@ -2652,7 +2665,31 @@ pub fn long_road_home() -> CardDefinition {
         "Long Road Home",
         cost(&[generic(1), w()]),
         CardType::Instant,
-        Effect::ExileReturnNextEndStep { loyalty: false, what: target_filtered(R::Creature) },
+        // The counter is on whatever comes back, creature or not (ruling).
+        Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(R::Creature) },
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::InExile },
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::SpellEntersWithCounters {
+                            what: Selector::Target(0),
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::ONE,
+                        },
+                        Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Battlefield {
+                                controller: PlayerRef::OwnerOf(Arc::new(Selector::Target(0))),
+                                tapped: false,
+                            },
+                        },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
+            },
+        ]),
     )
 }
 
@@ -2667,13 +2704,12 @@ pub fn vraska_the_cutting_glare() -> CardDefinition {
                 Predicate::ValueAtLeast(Value::count(Selector::EachPermanent(yours(R::Land))), Value::Const(6)),
             ),
             effect: Effect::Seq(vec![
-                // Their Treasure first, while the target still names its controller.
+                Effect::Destroy { what: target_filtered(R::Permanent.and(R::ControlledByOpponent)) },
                 Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Permanent.and(R::ControlledByOpponent)))),
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(crabomination_base::tokens::treasure_token()),
                 },
-                Effect::Destroy { what: Selector::Target(0) },
             ]),
         })],
         ..legend("Vraska, the Cutting Glare", cost(&[b(), b(), g()]), vec![CreatureType::Gorgon, CreatureType::Assassin], 4, 4)
@@ -2995,7 +3031,7 @@ pub fn gauntlet_of_power() -> CardDefinition {
 
 /// Storm Cauldron — {5} artifact. Each player may play an additional land
 /// each turn. Whenever a land is tapped for mana, return it to its owner's
-/// hand.
+/// hand (one sacrificed for that mana stays in the graveyard).
 pub fn storm_cauldron() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![static_ab(
@@ -3005,7 +3041,10 @@ pub fn storm_cauldron() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer).with_filter(trigger_is(R::Land)),
             effect: Effect::Move {
-                what: Selector::TriggerSource,
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::TriggerSource),
+                    filter: R::OnBattlefield,
+                },
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource))),
             },
         }],
@@ -3706,7 +3745,7 @@ pub fn jackal_genius_geneticist() -> CardDefinition {
                 ),
             ])),
             effect: Effect::Seq(vec![
-                Effect::CopySpellNotLegendary { what: Selector::TriggerSource },
+                Effect::CopySpellNotLegendary { what: Selector::TriggerSource, may_choose_targets: false },
                 Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             ]),
         }],

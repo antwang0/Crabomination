@@ -6737,7 +6737,7 @@ pub fn primeval_titan() -> CardDefinition {
 
 /// Archon of Cruelty — {6}{B}{B} Creature — Archon 6/6, Flying. "Whenever Archon
 /// of Cruelty enters or attacks, target opponent sacrifices a creature or
-/// planeswalker, loses 3 life, and discards a card. You draw a card and gain 3
+/// planeswalker, discards a card, and loses 3 life. You draw a card and gain 3
 /// life." (MH2.)
 pub fn archon_of_cruelty() -> CardDefinition {
     let body = || {
@@ -6747,15 +6747,15 @@ pub fn archon_of_cruelty() -> CardDefinition {
                 count: Value::Const(1),
                 filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
             },
-            Effect::LoseLife {
-                who: target_filtered(SelectionRequirement::OpponentPlayer),
-                amount: Value::Const(3),
-            },
             // "Discards a card" — the opponent's pick, not a Thoughtseize.
             Effect::Discard {
                 who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(1),
                 random: false,
+            },
+            Effect::LoseLife {
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
+                amount: Value::Const(3),
             },
             Effect::Draw {
                 who: Selector::You,
@@ -10221,10 +10221,10 @@ pub fn wight_of_precinct_six() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        dynamic_pt: Some(DynamicPt::BasePlusOpponentGraveyards {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(DynamicPt::BasePlusOpponentGraveyards {
             base: 1,
             creatures_only: true,
-        }),
+        }))),
         ..Default::default()
     }
 }

@@ -920,7 +920,15 @@ pub enum StaticEffect {
     /// continuous target-tax read off the source's controller. Evaluated in
     /// `extra_cost_for_spell` against the spell's chosen target; the tax only
     /// applies to spells cast by an opponent of the source's controller.
-    TaxOpponentSpellsTargeting { target_filter: SelectionRequirement, amount: u32 },
+    /// `per_target`: each such permanent has the ability, so a spell aimed at two
+    /// of them pays twice (Jubilant Skybonder, Callaphe); "that target a … you
+    /// control" is one tax (Kopala). `target_filter` may name you (Monastery Siege).
+    TaxOpponentSpellsTargeting {
+        target_filter: SelectionRequirement,
+        amount: u32,
+        #[serde(default)]
+        per_target: bool,
+    },
     /// The activated-ability half of `TaxOpponentSpellsTargeting`: "abilities
     /// your opponents activate that target a [filter] you control cost {N}
     /// more to activate" (Kopala, Warden of Waves).
@@ -1798,7 +1806,12 @@ pub enum StaticEffect {
     /// [filter] you control, twice that many … instead" (Loading Zone's
     /// "creature, Spacecraft, or Planet"). Read against the receiving
     /// permanent in `scaled_counter_count_on`.
-    DoubleCountersMatching { filter: crate::card::SelectionRequirement },
+    /// `by_you`: only counters its controller puts (Dr. Joseph M'Benga).
+    DoubleCountersMatching {
+        filter: crate::card::SelectionRequirement,
+        #[serde(default)]
+        by_you: bool,
+    },
     /// CR 614.16, additive — "If one or more +1/+1 counters would be put on a
     /// creature you control, that many plus one are put on it instead"
     /// (Hardened Scales). Each copy adds one; applied before any

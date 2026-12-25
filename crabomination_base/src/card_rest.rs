@@ -83,7 +83,6 @@ macro_rules! rest {
 }
 
 rest! {
-    loyalty_extra_this_turn: u8,
     damaged_by_this_turn: CopyVec<[CardId; 4]>,
     damage_by_source_this_turn: CopyVec<[(CardId, u32); 2]>,
     cast_converted: bool,
@@ -128,6 +127,7 @@ rest! {
     damage_prevention_off_eot: bool,
     sector: Option<Sector>,
     spree_modes: Vec<u8>,
+    cast_division: Vec<u32>,
     stored_die_results: Vec<u8>,
     chosen_numbers: Vec<u8>,
     noted_creature_types: Vec<CreatureType>,

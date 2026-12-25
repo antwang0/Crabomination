@@ -174,7 +174,9 @@ pub fn verdant_command() -> CardDefinition {
                     definition: std::sync::Arc::new(tapped_squirrel()),
                 },
                 Effect::CounterAbility {
-                    what: target_filtered(R::Planeswalker),
+                    what: target_filtered(
+                        R::Planeswalker.and(R::HasAbilityOnStack).and(R::HasTriggeredAbilityOnStack.negate()),
+                    ),
                 },
                 Effect::Move {
                     what: target_filtered(R::InGraveyard),

@@ -451,14 +451,18 @@ pub fn ghost_of_ramirez_depietro() -> CardDefinition {
 /// creature or planeswalker card from each graveyard. II, III: you may cast
 /// those this turn, with mana of any color.
 pub fn king_narfis_betrayal() -> CardDefinition {
-    let cast_them = || Effect::GrantMayPlay {
-        what: Selector::CardExiledWithSource,
-        duration: MayPlayDuration::EndOfThisTurn,
-        to_owner: false,
-        exile_after: false,
-        pay_own_cost: true,
-        any_color: true,
-    };
+    let cast_them = || Effect::Seq(vec![
+        Effect::GrantMayPlay {
+            what: Selector::CardExiledWithSource,
+            duration: MayPlayDuration::EndOfThisTurn,
+            to_owner: false,
+            exile_after: false,
+            pay_own_cost: true,
+            any_color: true,
+        },
+        // "Cast": not a land creature.
+        Effect::RestrictMayPlayToCasting { what: Selector::CardExiledWithSource },
+    ]);
     CardDefinition {
         name: "King Narfi's Betrayal",
         cost: cost(&[generic(1), u(), b()]),
@@ -619,7 +623,11 @@ pub fn skeleton_crew() -> CardDefinition {
             event: EventSpec {
                 once_per_batch: true,
                 ..EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature })
+                    // Not its own return: it wasn't here to see the card leave.
+                    .with_filter(Predicate::All(vec![
+                        Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)),
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+                    ]))
             },
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

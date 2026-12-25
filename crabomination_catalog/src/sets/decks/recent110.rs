@@ -615,7 +615,7 @@ pub fn tempest_djinn() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Flying],
         // "+1/+0 for each BASIC Island you control".
-        dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatchingPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(crate::card::DynamicPt::PermanentsControlledMatchingPower {
             base_p: 0,
             base_t: 4,
             filter: std::sync::Arc::new(
@@ -623,7 +623,7 @@ pub fn tempest_djinn() -> CardDefinition {
                     .and(SelectionRequirement::HasLandType(LandType::Island))
                     .and(SelectionRequirement::HasSupertype(Supertype::Basic)),
             ),
-        }),
+        }))),
         ..Default::default()
     }
 }

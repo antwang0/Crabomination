@@ -305,7 +305,7 @@ pub fn dino_dna() -> CardDefinition {
                         remove_keywords: vec![],
                     },
                     Effect::AmendCopiableValues {
-                        what: Selector::LastCreatedToken,
+                        what: Selector::LastCreatedTokens,
                         name: None,
                         set_creature_types: Some(vec![CreatureType::Dinosaur]),
                         add_creature_types: vec![],

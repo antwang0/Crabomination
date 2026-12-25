@@ -429,7 +429,12 @@ pub fn rankle_master_of_pranks() -> CardDefinition {
                 modes: vec![
                     each(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
                     each(Effect::Seq(vec![Effect::LoseLife { who: Selector::You, amount: Value::ONE }, draw(1)])),
-                    each(Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature }),
+                    // Chosen in turn order, sacrificed together (CR 101.4).
+                    Effect::Sacrifice {
+                        who: Selector::Player(PlayerRef::EachPlayer),
+                        count: Value::ONE,
+                        filter: R::Creature,
+                    },
                 ],
             },
         }],

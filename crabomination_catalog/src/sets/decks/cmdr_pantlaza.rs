@@ -331,12 +331,18 @@ pub fn rampaging_brontodon() -> CardDefinition {
 }
 
 /// Runic Armasaur — whenever an opponent activates a non-mana ability of a
-/// creature or land, you may draw a card.
+/// creature or land, you may draw a card. Permanents only (ruling), one
+/// sacrificed as the cost included; not a card cycled or unearthed.
 pub fn runic_armasaur() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.or(R::Land) },
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::Creature
+                        .or(R::Land)
+                        .and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
+                },
             ),
             effect: Effect::MayDo {
                 description: "Draw a card".into(),
@@ -528,7 +534,11 @@ pub fn wrathful_raptors() -> CardDefinition {
             effect: Effect::DealDamageFrom {
                 source: Selector::TriggerSource,
                 to: target_filtered(
-                    R::Creature.and(not_dino()).or(R::Player).or(R::Planeswalker.and(not_dino())),
+                    R::Creature
+                        .or(R::Planeswalker)
+                        .or(R::HasCardType(CardType::Battle))
+                        .and(not_dino())
+                        .or(R::Player),
                 ),
                 amount: Value::TriggerEventAmount,
             },

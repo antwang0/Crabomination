@@ -199,11 +199,13 @@ fn cr_702_16d_protection_sheds_and_refuses_equipment() {
     assert_eq!(g.battlefield_find(axe).unwrap().attached_to, None);
 }
 
-/// CR 608.2b / 601.2d — Electrolyze split between two creatures, one gone: the
+/// CR 608.2b / 601.2d — an Electrolyze split between two creatures, one gone: the
 /// other takes only its own share.
 #[test]
 fn cr_608_2b_a_divided_spell_keeps_its_division() {
     let mut g = game(2);
+    // Divided on cast in a Commander game; a duel still divides on resolution.
+    g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()]);
     let a = g.add_card_to_battlefield(1, body("A", 1, 4, vec![]));
     let b = g.add_card_to_battlefield(1, body("B", 1, 4, vec![]));
     let e = g.add_card_to_hand(0, catalog::electrolyze());

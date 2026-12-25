@@ -591,7 +591,8 @@ pub fn rush_of_blood() -> CardDefinition {
         CardType::Instant,
         Effect::PumpPT {
             what: target_filtered(R::Creature),
-            power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+            // CR 107.1b — a negative power counts as 0.
+            power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         },

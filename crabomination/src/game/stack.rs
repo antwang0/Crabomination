@@ -2809,6 +2809,8 @@ impl GameState {
                     card.exiled_with = None;
                 }
                 let card_id = card.id;
+                let division = card.cast_division.clone();
+                self.note_resolving_division(division);
                 // CR 706 — stash the copy-relevant fields before anything else
                 // runs; a "copy this spell" rider resolves after the stack
                 // entry is already popped (the Chain cycle).
@@ -3007,7 +3009,7 @@ impl GameState {
                     // we apply the counters immediately after pushing,
                     // BEFORE the next state-based-action sweep, so a printed
                     // 0/0 body (Pterafractyl, Symmathematics) survives ETB.
-                    let enters_spec = entering_def.enters_with_counters.clone();
+                    let mut enters_spec = entering_def.enters_with_counters.clone();
                     // CR 614.12 — Patched Plaything's "enters with two -1/-1
                     // counters if you cast it from your hand" reads the cast
                     // zone via `Predicate::CastFromHand`.
@@ -3174,6 +3176,8 @@ impl GameState {
                                 && matches!(t.event.scope, EventScope::SelfSource))
                             .map(|t| (t.effect.clone(), t.event.filter.clone()))
                             .collect();
+                        // … and its "enters with N counters" (Triskelion).
+                        enters_spec = c.definition.enters_with_counters.clone();
                     }
                     // Collect the printed `enters_with_counters` spec and
                     // any active `ExtraEtbCountersForCreatureCasts` static
@@ -3370,11 +3374,21 @@ impl GameState {
                     // CR 707 — "enters as a copy of [filter]" replacement.
                     // Applied here, before the first SBA sweep, so a 0/0
                     // copier (Clone, Phantasmal Image) never dies as a 0/0.
+                    // "Enter tapped as a copy" is the copy replacement's own.
+                    let enters_tapped_as_copy = self
+                        .battlefield_find(card_id)
+                        .and_then(|c| c.definition.enters_as_copy.as_ref())
+                        .is_some_and(|s| s.tapped);
                     if self.apply_enters_as_copy(card_id, caster, &mut events) {
                         // CR 616.1c/616.1g — the copy replacement outranks the
                         // enters-tapped one, so re-decide tappedness against the
                         // copied characteristics.
                         self.reapply_enters_tapped_after_copy(card_id);
+                        if enters_tapped_as_copy
+                            && let Some(c) = self.battlefield_find_mut(card_id)
+                        {
+                            c.tapped = true;
+                        }
                         // CR 306.5b / 310.7 — and the entering counters, for
                         // the same reason and at the same point.
                         self.reseed_entering_counters_after_copy(card_id);
@@ -3851,7 +3865,9 @@ impl GameState {
                 bf_slots,
                 gone,
                 target_bound,
+                division,
             } => {
+                self.note_resolving_division(division);
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
                 // already empty from `take_scratch!`; an unguarded `&mut`
@@ -6457,9 +6473,6 @@ impl GameState {
         clear_turn!(self.double_next_damage_from);
         clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
-        if self.turn.damaged_opponent_creatures_die_for != 0 {
-            self.turn.damaged_opponent_creatures_die_for = 0;
-        }
         self.creature_deaths_drain_toughness_this_turn = false;
         self.no_search_this_turn = false;
         clear_cold!(self.skipped_steps_this_turn);
@@ -7611,7 +7624,6 @@ impl GameState {
             self.no_other_sacrifice_armed.len(),
             self.steal_penalty_armed.len(),
             self.damaged_creatures_die_this_turn,
-            self.turn.damaged_opponent_creatures_die_for,
         )
             .hash(&mut h);
         sba_census::tick(h.finish());
@@ -7820,8 +7832,7 @@ impl GameState {
             || (c.damage > 0
                 && ((c.damage as i32) >= t
                     || c.dealt_deathtouch_damage
-                    || self.damaged_creatures_die_this_turn
-                    || self.damaged_dies_to_opponent_breath(c.controller)))
+                    || self.damaged_creatures_die_this_turn))
     }
 
     /// CR 704.5f/g/h for one permanent, against a computed view the caller
@@ -7886,7 +7897,7 @@ impl GameState {
         // Shriveling Rot — "whenever a creature is dealt damage, destroy it"
         // for the rest of the turn. Indestructible has already returned above,
         // matching "destroy".
-        if (self.damaged_creatures_die_this_turn || self.damaged_dies_to_opponent_breath(c.controller)) && c.damage > 0 {
+        if self.damaged_creatures_die_this_turn && c.damage > 0 {
             return true;
         }
         c.dealt_deathtouch_damage && c.damage > 0
@@ -8549,7 +8560,23 @@ impl GameState {
         // The `&mut` walk unshares the zone, so skip it unless a permanent
         // actually holds both kinds.
         if scan.pm_both {
+            // CR 704.3 / 704.8 — one that dies in this same sweep keeps both piles,
+            // for its last known information (Grakmaw).
+            let dying: Vec<CardId> = self
+                .battlefield
+                .iter()
+                .filter(|c| {
+                    c.counter_count(crate::card::CounterType::PlusOnePlusOne) > 0
+                        && c.counter_count(crate::card::CounterType::MinusOneMinusOne) > 0
+                        && self.computed_is_creature(c)
+                        && self.effective_toughness_on(c) <= 0
+                })
+                .map(|c| c.id)
+                .collect();
             for card in self.battlefield.iter_mut() {
+                if dying.contains(&card.id) {
+                    continue;
+                }
                 let plus = card
                     .counters
                     .get(&crate::card::CounterType::PlusOnePlusOne)

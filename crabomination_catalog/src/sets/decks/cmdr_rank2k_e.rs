@@ -153,7 +153,8 @@ pub fn mirror_mockery() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Create a token copy of the enchanted creature?".into(),
                     body: Box::new(Effect::Seq(vec![
-                        copy_of(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
+                        // "That creature": the attacker, wherever the Aura is by now.
+                        copy_of(Selector::TriggerSource),
                         Effect::StampTokenCopyExceptions {
                             artifact_subtypes: vec![],
                             activated: vec![],

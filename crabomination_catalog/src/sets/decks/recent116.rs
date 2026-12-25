@@ -82,7 +82,7 @@ pub fn manaform_hellkite() -> CardDefinition {
                     count: Value::ONE,
                     definition: std::sync::Arc::new(illusion),
                 },
-                Effect::ExileAtNextEndStep { what: Selector::LastCreatedToken },
+                Effect::ExileLastCreatedTokensAtNextEndStep,
             ]),
         }],
         ..Default::default()

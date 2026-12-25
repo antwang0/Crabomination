@@ -2368,7 +2368,7 @@ pub fn kasmina_enigmatic_mentor() -> CardDefinition {
             description: "Spells your opponents cast that target a creature or planeswalker you control cost {2} more.",
             effect: StaticEffect::TaxOpponentSpellsTargeting {
                 target_filter: (R::Creature.or(R::Planeswalker)).and(R::ControlledByYou),
-                amount: 2,
+                amount: 2, per_target: false,
             },
         }],
         loyalty_abilities: vec![LoyaltyAbility {

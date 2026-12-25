@@ -1594,7 +1594,7 @@ fn mythos_of_illuna_fights_only_with_red_and_green_spent() {
         }
         g.perform_action(GameAction::CastSpell {
             card_id: m, target: Some(Target::Permanent(orig)),
-            additional_targets: vec![Target::Permanent(victim)], mode: None, x_value: None,
+            additional_targets: vec![], mode: None, x_value: None,
         }).expect("cast Mythos of Illuna");
         drain_stack(&mut g);
         let angels = g.battlefield.iter().filter(|c| c.definition.name == "Serra Angel").count();

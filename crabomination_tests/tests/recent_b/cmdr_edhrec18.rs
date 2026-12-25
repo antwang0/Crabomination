@@ -783,7 +783,7 @@ fn seat_residuals_steel_seraph_axe_firebolt() {
     let seraph = ready(&mut g, 0, catalog::steel_seraph());
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let _ = seraph;
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(2)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
     g.step = TurnStep::BeginCombat;
     g.fire_step_triggers(TurnStep::BeginCombat);
     drain_stack(&mut g);

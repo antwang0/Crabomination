@@ -334,10 +334,11 @@ pub fn mimic_vat() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 copy_of(Selector::CardExiledWithSource),
+                // For good: a Vat used in an end step leaves its token a turn.
                 Effect::GrantKeyword {
                     what: Selector::LastCreatedToken,
                     keyword: Keyword::Haste,
-                    duration: Duration::EndOfTurn,
+                    duration: Duration::Permanent,
                 },
                 Effect::ExileLastCreatedTokensAtNextEndStep,
             ]),

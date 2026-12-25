@@ -862,6 +862,7 @@ fn criminal_past_grows_your_commander() {
     ready(&mut g, 0, catalog::criminal_past());
     g.add_card_to_graveyard(0, catalog::hill_giant());
     g.add_card_to_graveyard(0, catalog::craw_wurm());
+    g.check_state_based_actions();
     assert_eq!(pt(&g, cmdr), (4, 2));
     assert!(g.permanent_has_keyword(cmdr, &Keyword::Menace));
     assert_eq!(pt(&g, other), (2, 2));

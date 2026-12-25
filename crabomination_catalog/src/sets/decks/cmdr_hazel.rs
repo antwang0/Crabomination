@@ -235,10 +235,18 @@ pub fn gourmands_talent() -> CardDefinition {
 /// any colors; at your end step, copy target token you control (twice for a
 /// Squirrel). X is the activator's (the auto-tapper sizes it to the cost).
 pub fn hazel_of_the_rootbloom() -> CardDefinition {
-    let copy = |source: Selector| Effect::CreateTokenCopyOf {
+    // "If that token is a Squirrel, instead create two": one event.
+    let copy = Effect::CreateTokenCopyOf {
         who: PlayerRef::You,
-        count: Value::ONE,
-        source,
+        count: Value::IfPred {
+            pred: Box::new(Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: R::HasCreatureType(CreatureType::Squirrel),
+            }),
+            then: Arc::new(Value::Const(2)),
+            else_: Arc::new(Value::ONE),
+        },
+        source: target_filtered(R::IsToken.and(R::ControlledByYou)),
         extra_creature_types: vec![],
         extra_card_types: vec![],
         override_pt: None,
@@ -263,18 +271,7 @@ pub fn hazel_of_the_rootbloom() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
-            effect: Effect::Seq(vec![
-                copy(target_filtered(R::IsToken.and(R::ControlledByYou))),
-                // "If that token is a Squirrel, instead create two."
-                Effect::If {
-                    cond: Predicate::EntityMatches {
-                        what: Selector::Target(0),
-                        filter: R::HasCreatureType(CreatureType::Squirrel),
-                    },
-                    then: Box::new(copy(Selector::Target(0))),
-                    else_: Box::new(Effect::Noop),
-                },
-            ]),
+            effect: copy,
         }],
         ..creature(
             "Hazel of the Rootbloom",

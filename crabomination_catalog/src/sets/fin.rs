@@ -937,10 +937,10 @@ pub fn zell_dincht() -> CardDefinition {
         },
         power: 0,
         toughness: 3,
-        dynamic_pt: Some(crate::card::DynamicPt::LandsControlledPower {
+        dynamic_pt: Some(crate::card::DynamicPt::Gets(Box::new(crate::card::DynamicPt::LandsControlledPower {
             base_p: 0,
             base_t: 3,
-        }),
+        }))),
         static_abilities: vec![StaticAbility {
             description: "You may play an additional land on each of your turns.",
             effect: StaticEffect::ExtraLandPerTurn,
@@ -5172,11 +5172,16 @@ pub fn aerith_rescue_mission() -> CardDefinition {
                         what: Selector::Target(0),
                     }),
                 },
-                Effect::AddCounter {
-                    what: Selector::Target(0),
-                    kind: CounterType::Stun,
-                    amount: Value::ONE,
-                },
+                // "One of them": picked on resolution (ruling).
+                crate::effect::shortcut::choose_one_then(
+                    Selector::AllTargets,
+                    PlayerRef::You,
+                    Effect::AddCounter {
+                        what: crate::effect::shortcut::chosen_one(),
+                        kind: CounterType::Stun,
+                        amount: Value::ONE,
+                    },
+                ),
             ]),
         ]),
         ..Default::default()
@@ -8217,8 +8222,8 @@ pub fn summon_knights_of_round() -> CardDefinition {
     }
 }
 
-/// The Lunar Whale — {3}{U} Legendary Vehicle 3/5, flying, crew 1. Whenever it
-/// attacks you may play the top card of your library for the rest of the turn.
+/// The Lunar Whale — {3}{U} Legendary Vehicle 3/5, flying, crew 1. As long as it
+/// attacked this turn, you may play the top card of your library.
 /// You may look at the top card of your library any time.
 pub fn the_lunar_whale() -> CardDefinition {
     CardDefinition {
@@ -8233,14 +8238,22 @@ pub fn the_lunar_whale() -> CardDefinition {
         power: 3,
         toughness: 5,
         keywords: vec![Keyword::Flying, Keyword::Crew(1)],
-        static_abilities: vec![StaticAbility {
-            description: "You may look at the top card of your library any time.",
-            effect: StaticEffect::MayLookAtOwnLibraryTop,
-        }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::GrantPlayFromTopThisTurn,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
+            },
+            StaticAbility {
+                description: "As long as The Lunar Whale attacked this turn, you may play the top card of your library.",
+                effect: StaticEffect::WhileCondition {
+                    condition: Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: SelectionRequirement::AttackedThisTurn,
+                    },
+                    inner: Box::new(StaticEffect::PlayFromLibraryTop { filter: SelectionRequirement::Any }),
+                },
+            },
+        ],
         ..Default::default()
     }
 }
@@ -9360,11 +9373,10 @@ pub fn noctis_prince_of_lucis() -> CardDefinition {
 
 /// Vaan, Street Thief — {2}{R} 2/2 Human Scout. Whenever one or more Scouts,
 /// Pirates, and/or Rogues you control deal combat damage to a player, exile
-/// that player's library top; you may cast it this turn, else mint a Treasure.
+/// that player's library top; you may cast it then and there, else a Treasure.
 /// Whenever you cast a spell you don't own, put a +1/+1 counter on each
 /// Scout, Pirate, and Rogue you control.
 pub fn vaan_street_thief() -> CardDefinition {
-    use crate::card::MayPlayDuration;
     use crate::effect::shortcut::mint_treasures;
     let thief_types = || {
         SelectionRequirement::HasCreatureType(CreatureType::Scout)
@@ -9398,17 +9410,26 @@ pub fn vaan_street_thief() -> CardDefinition {
                     })
                 },
                 effect: Effect::Seq(vec![
-                    Effect::ExileTopAndGrantMayPlay {
-                        who: PlayerRef::Target(0),
-                        count: Value::ONE,
-                        duration: MayPlayDuration::EndOfThisTurn,
-                        pay_any_color: false,
-                        max_mana_value: None,
-                        pay_own_cost: true,
-                        uncast_penalty: Some(Box::new(mint_treasures(1))),
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        amount: Value::ONE,
+                        link_to_source: false,
+                        face_down: false,
                     },
-                    // "You may CAST": an exiled land can't be played.
-                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
+                    // Cast as this resolves or not at all (ruling); a land can't be.
+                    Effect::CastWithoutPayingImmediate {
+                        what: Selector::ExiledThisResolution { filter: SelectionRequirement::Any },
+                        source_zone: Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: true,
+                    },
+                    Effect::If {
+                        cond: Predicate::CastImmediatelyThisResolution,
+                        then: Box::new(Effect::Noop),
+                        else_: Box::new(mint_treasures(1)),
+                    },
                 ]),
             },
             TriggeredAbility {

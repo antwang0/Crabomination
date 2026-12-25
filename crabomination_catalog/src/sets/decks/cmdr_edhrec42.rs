@@ -248,7 +248,8 @@ pub fn tilonallis_summoner() -> CardDefinition {
 
 /// Tom, Bert, and William — {3}{B}{G} legendary 5/5 Troll. {1}, sacrifice
 /// another creature: draw its power, then discard a card. Dying as a creature,
-/// they return to the battlefield as an artifact, no longer a creature.
+/// they return to the battlefield (under your control, CR 110.2a) as an
+/// artifact, no longer a creature.
 pub fn tom_bert_and_william() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -266,7 +267,7 @@ pub fn tom_bert_and_william() -> CardDefinition {
                 Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
+                        controller: PlayerRef::You,
                         tapped: false,
                     },
                 },

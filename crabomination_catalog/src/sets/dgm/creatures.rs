@@ -264,8 +264,8 @@ pub fn thrashing_mossdog() -> CardDefinition {
     }
 }
 
-/// Zhur-Taa Druid — {R}{G} 1/1 mana dork; tapping it for mana pings each
-/// opponent for 1.
+/// Zhur-Taa Druid — {R}{G} 1/1. {T}: Add {G}. Tapping it for mana triggers a
+/// 1-damage ping to each opponent, which uses the stack.
 pub fn zhur_taa_druid() -> CardDefinition {
     CardDefinition {
         name: "Zhur-Taa Druid",
@@ -274,22 +274,20 @@ pub fn zhur_taa_druid() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Druid]),
         power: 1,
         toughness: 1,
-        // Zhur-Taa Druid has a single tap-for-mana ability, so the "whenever you
-        // tap it for mana, it deals 1 to each opponent" trigger folds exactly
-        // into that ability's resolution.
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::AddMana {
-                    who: PlayerRef::You,
-                    pool: ManaPayload::OfColors(vec![Color::Green], Value::ONE),
-                },
-                Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::ONE,
-                },
-            ]),
+            effect: Effect::AddMana {
+                who: PlayerRef::You,
+                pool: ManaPayload::Colors(vec![Color::Green]),
+            },
             ..Default::default()
+        }],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::TappedForMana, EventScope::SelfSource),
+            effect: Effect::DealDamage {
+                to: Selector::Player(PlayerRef::EachOpponent),
+                amount: Value::ONE,
+            },
         }],
         ..Default::default()
     }

@@ -632,18 +632,23 @@ pub fn sutina_speaker_of_the_tajuru() -> CardDefinition {
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
             }),
-            on_attack(Effect::MayDo {
-                description: "Return a land you control to its owner's hand?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::ReturnOneYouControl { filter: R::Land, keep_best: false },
-                    Effect::Reflexive {
-                        body: Box::new(Effect::AddCounter {
-                            what: target_filtered(R::Creature),
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::ONE,
-                        }),
-                    },
-                ])),
+            // No land, nothing returned: "when you do" never comes (CR 603.12).
+            on_attack(Effect::If {
+                cond: Predicate::SelectorExists(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
+                then: Box::new(Effect::MayDo {
+                    description: "Return a land you control to its owner's hand?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::ReturnOneYouControl { filter: R::Land, keep_best: false },
+                        Effect::Reflexive {
+                            body: Box::new(Effect::AddCounter {
+                                what: target_filtered(R::Creature),
+                                kind: CounterType::PlusOnePlusOne,
+                                amount: Value::ONE,
+                            }),
+                        },
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             }),
         ],
         ..legend(

@@ -1155,19 +1155,19 @@ pub fn formless_genesis() -> CardDefinition {
     }
 }
 
-/// Open the Way — {X}{G}{G} Sorcery. X can't exceed the number of players.
-/// Reveal until X lands; put them onto the battlefield tapped, the rest on the
-/// bottom in a random order. (The cap bounds the lands revealed for.)
+/// Open the Way — {X}{G}{G} Sorcery. X can't exceed the number of players,
+/// asked only as X is chosen. Reveal until X lands; put them onto the
+/// battlefield tapped, the rest on the bottom in a random order.
 pub fn open_the_way() -> CardDefinition {
-    spell(
-        "Open the Way",
-        cost(&[x(), g(), g()]),
-        true,
-        Effect::RevealUntilLandsToBattlefield {
-            count: Value::Min(std::sync::Arc::new(Value::XFromCost), std::sync::Arc::new(Value::PlayerCount)),
-            tapped: true,
-        },
-    )
+    CardDefinition {
+        x_max: Some(Value::PlayerCount),
+        ..spell(
+            "Open the Way",
+            cost(&[x(), g(), g()]),
+            true,
+            Effect::RevealUntilLandsToBattlefield { count: Value::XFromCost, tapped: true },
+        )
+    }
 }
 
 /// Afterlife from the Loam — {5}{B}{B}{B} Sorcery. Delve. For each player,

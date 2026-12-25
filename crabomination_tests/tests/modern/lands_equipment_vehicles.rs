@@ -209,11 +209,11 @@ fn wight_of_the_reliquary_sacrifices_a_creature_to_fetch_a_land() {
 fn wight_of_the_reliquary_grows_with_creatures_in_your_graveyard() {
     let mut g = two_player_game();
     let wight = g.add_card_to_battlefield(0, catalog::wight_of_the_reliquary());
-    // Base 1/1 with no creature cards in graveyard.
+    // Printed 2/2 with no creature cards in graveyard.
     let c = g.compute_battlefield();
     let w = c.iter().find(|c| c.id == wight).unwrap();
-    assert_eq!((w.power, w.toughness), (1, 1), "base 1/1");
-    // Two creature cards in your graveyard → 3/3. Lands and the opponent's
+    assert_eq!((w.power, w.toughness), (2, 2), "printed 2/2");
+    // Two creature cards in your graveyard → 4/4. Lands and the opponent's
     // graveyard don't count.
     g.add_card_to_graveyard(0, catalog::grizzly_bears());
     g.add_card_to_graveyard(0, catalog::hill_giant());
@@ -221,7 +221,7 @@ fn wight_of_the_reliquary_grows_with_creatures_in_your_graveyard() {
     g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let c = g.compute_battlefield();
     let w = c.iter().find(|c| c.id == wight).unwrap();
-    assert_eq!((w.power, w.toughness), (3, 3),
+    assert_eq!((w.power, w.toughness), (4, 4),
         "1 base + 2 creature cards in your graveyard (land and opp's ignored)");
     assert!(w.keywords().contains(&crabomination::card::Keyword::Vigilance), "printed vigilance");
 }
@@ -1766,12 +1766,11 @@ fn every_conditional_tapland_taps_by_replacement_not_by_trigger() {
         );
         assert_eq!(def.static_abilities.len(), 1, "{name} has the one replacement");
     }
-    // ⚠ The two families spell their mana differently and that is not a
-    // defect: a slow land prints no basic land type and carries two explicit
-    // `{T}: Add {C}` abilities, while a battle land is a TYPED dual whose
-    // colours also come from its land types, and models the pair as one.
-    for (factory, name) in slow {
+    // One mana a tap, of either colour: two abilities on both families.
+    for (factory, name) in slow.iter().chain(battle.iter()) {
         assert_eq!(factory().activated_abilities.len(), 2, "{name}: two abilities");
+    }
+    for (factory, name) in slow {
         assert!(factory().subtypes.land_types.is_empty(), "{name}: untyped");
     }
     for (factory, name) in battle {

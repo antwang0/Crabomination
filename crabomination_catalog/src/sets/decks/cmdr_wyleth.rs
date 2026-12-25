@@ -305,23 +305,24 @@ pub fn on_serras_wings() -> CardDefinition {
 /// Relic Seeker — renown 1; when it becomes renowned, you may search for an
 /// Equipment card.
 pub fn relic_seeker() -> CardDefinition {
-    let mut trigger = renown(1);
-    // Renown is the only way it becomes renowned, so the search rides the
-    // renown trigger's "if it isn't renowned" branch.
-    if let Effect::If { then, .. } = &mut trigger.effect
-        && let Effect::Seq(steps) = then.as_mut()
-    {
-        steps.push(Effect::MayDo {
+    // Its own trigger: a Seeker gone before renown resolves never becomes
+    // renowned and finds nothing (ruling).
+    let found = TriggeredAbility {
+        event: EventSpec::new(
+            EventKind::Performed(crate::effect::KeywordAct::BecameRenowned),
+            EventScope::SelfSource,
+        ),
+        effect: Effect::MayDo {
             description: "Search for an Equipment card?".into(),
             body: Box::new(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
-        });
-    }
+        },
+    };
     CardDefinition {
-        triggered_abilities: vec![trigger],
+        triggered_abilities: vec![renown(1), found],
         ..creature("Relic Seeker", cost(&[generic(1), w()]), vec![CreatureType::Human, CreatureType::Soldier], 2, 2)
     }
 }

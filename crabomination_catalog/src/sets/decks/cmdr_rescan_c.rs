@@ -1365,7 +1365,11 @@ pub fn spry_and_mighty() -> CardDefinition {
         name: "Spry and Mighty",
         cost: cost(&[generic(4), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ChooseSomeAmong {
+        // "Exactly two": with fewer it does nothing (ruling).
+        effect: Effect::If { else_: Box::new(Effect::Noop), cond: Predicate::SelectorCountAtLeast {
+            sel: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            n: Value::Const(2),
+        }, then: Box::new(Effect::ChooseSomeAmong {
             what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
             chooser: PlayerRef::You,
             count: Value::Const(2),
@@ -1379,7 +1383,7 @@ pub fn spry_and_mighty() -> CardDefinition {
                     Effect::GrantKeyword { what: pile(), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
                 ])),
             }),
-        },
+        }) },
         ..Default::default()
     }
 }

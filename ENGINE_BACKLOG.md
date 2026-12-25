@@ -710,9 +710,31 @@ Claimed: pod seeds 33160-33199.
 Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
 `core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings, and dividing on cast
 
-`oracle_beside_def.py --seated --rulings DIR`, most seated first. Tests `recent_b::cmdr_dec25_{c,d}`. Pod seeds 34300-34339.
+Tests `recent_b::cmdr_dec25_{c,d}`, `core_rules::audit_findings`. Method: `oracle_beside_def.py --seated --slim --rulings DIR`, most seated
+first, twelve readers of 500 cards who fixed what an existing primitive could and reported the rest: ~200 of 6,000 (3.3 %), 16-28 a part in the second
+three thousand against 10-19 in the first. What is left is INCOMPLETE_CARDS' last list.
+
+- ✅ **CR 601.2d / 603.3d: damage, counters and prevention are divided as they are announced** (`announced_division.rs`, Commander games): a target gone by
+  resolution takes its share with it, a copy keeps the split (`cast_division`, `StackItem::Trigger::division`), a person is asked before anyone gets priority.
+- ✅ **Ten battle lands tapped for two mana** (`ManaPayload::Colors` adds each colour once): two abilities now.
+- ✅ **CR 613.4c: "gets +1/+1 for each …" was a layer-7a characteristic** on ~40 cards (Knight of the Reliquary, Death's Shadow, Multani, Uril): a base-P/T
+  setter wiped the bonus, and the card was that big in a hand or library. `DynamicPt::bonus_base`, `DynamicPt::Gets` where `*/*` cards share the formula.
+- ✅ **"Whenever a card leaves your graveyard" heard one card a batch** (Syr Konrad, Murktide Regent, Along the Crooked Way, Erebos's Titan): the
+  dispatcher collapsed the events; "one or more" is each card's own `once_per_batch`.
+- ✅ CR 702.100b / 702.110b / 702.123a: evolve asks again on resolution, exploit pays only for a creature still here, fabricate without its creature
+  makes the Servos.
+- ✅ CR 614.12a: "enters with a counter for each … in your graveyard" counts the card coming from there (Diregraf Colossus, Ulamog).
+- ✅ CR 611.2c: Veil of Summer covers the permanents you have, not later ones. CR 704.8: a creature dying with both ±1/±1 piles keeps them as LKI.
+- ✅ Last known information: what was attached to a source that left (Valduk, Kemba, Wyleth), a paired creature (Donna Noble), "saddled", counters on the
+  source, a countered spell's targets, who controlled a countered ability (Ertai), a returned or exiled Clone's types and mana value (Lukka, Reality Scramble).
+- ✅ Teferi's lock holds mid-resolution, and suspend asks the card's real timing. "Spells that target a Merfolk you control cost {2} more" taxes once
+  (`per_target` for Skybonder and Callaphe) and Monastery Siege taxes "you". The Chain Veil reaches planeswalkers that arrive later. A player who left still
+  "lost life this turn". "If you would put counters" isn't an opponent's (`by_you`). Odric shares "hexproof from". A face-down exiled card has no
+  characteristics (Oblivion Sower, Ulamog).
+- 💡 The readers' most common finds, in order: an attachment's trigger reading `AttachedTo(This)` for the creature that attacked (`TriggerSource`); an
+  "if" not asked again; a negative power used as X; only the last of a doubler's tokens touched; a reflexive "when you do" with nothing done.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the unseated catalog read again, then against each card's own rulings
 

@@ -1316,7 +1316,8 @@ pub fn gruul_beastmaster() -> CardDefinition {
                     what: target_filtered(
                         R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     ),
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    // CR 107.1b — a negative power counts as 0.
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                     toughness: Value::ZERO,
                     duration: Duration::EndOfTurn,
                 },
@@ -4404,7 +4405,11 @@ pub fn immolation_shaman() -> CardDefinition {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Artifact.or(R::Creature).or(R::Land),
+                    // Not a card cycled or unearthed (ruling); one sacrificed as the cost counts.
+                    filter: R::Artifact
+                        .or(R::Creature)
+                        .or(R::Land)
+                        .and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
                 }),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),

@@ -206,7 +206,7 @@ pub fn cavalier_of_dawn() -> CardDefinition {
             }),
             on_dies(Effect::ApplyToTargets {
                 max_targets: 1,
-                min_targets: 0,
+                min_targets: 1,
                 filter: R::Artifact.or(R::Enchantment).from_your_graveyard(),
                 effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
             }),

@@ -236,14 +236,10 @@ pub fn squirrel_mob() -> CardDefinition {
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::This,
                 power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    R::Creature
-                        .and(R::HasCreatureType(CreatureType::Squirrel))
-                        .and(R::OtherThanSource),
+                    R::HasCreatureType(CreatureType::Squirrel).and(R::OtherThanSource),
                 ))),
                 toughness: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    R::Creature
-                        .and(R::HasCreatureType(CreatureType::Squirrel))
-                        .and(R::OtherThanSource),
+                    R::HasCreatureType(CreatureType::Squirrel).and(R::OtherThanSource),
                 ))),
             },
         }],

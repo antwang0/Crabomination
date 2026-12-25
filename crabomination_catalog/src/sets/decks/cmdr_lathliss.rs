@@ -164,9 +164,8 @@ pub fn hit_the_mother_lode() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Diff(std::sync::Arc::new(Value::Const(10)), std::sync::Arc::new(Value::DiscoveredManaValue)),
-                definition: treasure(),
+                definition: Arc::new(TokenDefinition { tapped: true, ..crabomination_base::tokens::treasure_token() }),
             },
-            Effect::Tap { what: Selector::LastCreatedTokens },
         ]),
         ..Default::default()
     }

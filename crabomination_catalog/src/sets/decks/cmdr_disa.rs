@@ -124,7 +124,8 @@ pub fn barrowgoyf() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch, Keyword::Lifelink],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::MayDo {
+            // CR 701.17b — a mill the library can't cover can't be chosen.
+            effect: Effect::If { else_: Box::new(Effect::Noop), cond: Predicate::ValueAtLeast(Value::LibrarySizeOf(PlayerRef::You), Value::TriggerEventAmount), then: Box::new(Effect::MayDo {
                 description: "Mill that many cards?".into(),
                 body: Box::new(Effect::MillThenToHandN {
                     amount: Value::TriggerEventAmount,
@@ -132,7 +133,7 @@ pub fn barrowgoyf() -> CardDefinition {
                     take: Value::ONE,
                     otherwise: None,
                 }),
-            },
+            }) },
         }],
         ..goyf("Barrowgoyf", cost(&[generic(2), b()]))
     }

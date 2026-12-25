@@ -64,6 +64,18 @@ impl GameState {
         item
     }
 
+    /// Who controlled the spell or ability `id`, countered this turn (CR 608.2h): a
+    /// stolen or borrowed card's owner is somebody else.
+    pub(crate) fn countered_controller(&self, id: CardId) -> Option<usize> {
+        if let Some((_, seat)) = self.scratch.countered_ability.filter(|(c, _)| *c == id) {
+            return Some(seat);
+        }
+        self.countered_activations_this_turn.iter().rev().find_map(|si| match si {
+            StackItem::Spell { card, caster, .. } if card.id == id => Some(*caster),
+            _ => None,
+        })
+    }
+
     /// The spell `id` to copy: on the stack, or as it last was there.
     pub(crate) fn spell_to_copy(&self, id: CardId) -> Option<&StackItem> {
         let is_it = |si: &&StackItem| matches!(si, StackItem::Spell { card, .. } if card.id == id);

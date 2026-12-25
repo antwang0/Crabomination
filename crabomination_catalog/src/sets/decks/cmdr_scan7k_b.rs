@@ -352,17 +352,22 @@ pub fn paramecia_coloniex() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Mill { who: Selector::You, amount: Value::Const(3) }),
-            on_dies(Effect::MayDo {
-                description: "Exile Paramecia Coloniex to put a creature card from your graveyard on top of your library?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                    Effect::ReflexiveTrigger {
-                        body: Box::new(Effect::Move {
-                            what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                            to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-                        }),
-                    },
-                ])),
+            // "When you do": it has to be in the graveyard to exile.
+            on_dies(Effect::If {
+                cond: crate::effect::Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                then: Box::new(Effect::MayDo {
+                    description: "Exile Paramecia Coloniex to put a creature card from your graveyard on top of your library?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Move { what: Selector::This, to: ZoneDest::Exile },
+                        Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::Move {
+                                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                                to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
+                            }),
+                        },
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             }),
         ],
         ..creature("Paramecia Coloniex", cost(&[generic(1), b()]), vec![CreatureType::Zombie, CreatureType::Worm], 2, 2)

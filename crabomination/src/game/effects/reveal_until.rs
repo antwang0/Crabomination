@@ -301,7 +301,7 @@ impl GameState {
     }
 
     /// Reality Scramble's reveal: until a card sharing a card type with the
-    /// card `with` resolves to (CR 205.2a), onto the battlefield; the rest on
+    /// card `with` resolves to (CR 205.2a; a permanent that left, as it last was), onto the battlefield; the rest on
     /// the bottom in a random order.
     pub(super) fn reveal_until_shares_card_type_to_battlefield(
         &mut self,
@@ -313,7 +313,7 @@ impl GameState {
             .resolve_selector(with, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
-            .and_then(|id| self.find_card_anywhere(id))
+            .and_then(|id| self.leaves_bf_lki.get(&id).or_else(|| self.find_card_anywhere(id)))
             .map(|c| c.definition.card_types.clone())
             .unwrap_or_default();
         let Some(filter) = types

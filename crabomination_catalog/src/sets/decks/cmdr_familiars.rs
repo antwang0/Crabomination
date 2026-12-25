@@ -110,7 +110,7 @@ pub fn esior_wardwing_familiar() -> CardDefinition {
     d.keywords.push(Keyword::Flying);
     d.static_abilities.push(StaticAbility {
         description: "Spells your opponents cast that target one or more commanders you control cost {3} more to cast.",
-        effect: StaticEffect::TaxOpponentSpellsTargeting { target_filter: your_commanders(), amount: 3 },
+        effect: StaticEffect::TaxOpponentSpellsTargeting { target_filter: your_commanders(), amount: 3, per_target: false },
     });
     d
 }

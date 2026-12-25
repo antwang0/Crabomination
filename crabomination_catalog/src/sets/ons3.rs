@@ -234,7 +234,8 @@ pub fn quicksilver_dragon() -> CardDefinition {
     }
 }
 
-/// Read the Runes — draw X, then pay for each card with a permanent or a discard.
+/// Read the Runes — draw X, then pay for each card with a permanent or a
+/// discard: the sacrifices first, then the discards as one event.
 pub fn read_the_runes() -> CardDefinition {
     instant(
         "Read the Runes",
@@ -248,12 +249,16 @@ pub fn read_the_runes() -> CardDefinition {
                     filter: R::Permanent,
                     count: Value::ONE,
                     then: Box::new(Effect::Noop),
-                    else_: Some(Box::new(crate::effect::shortcut::discard(
-                        Selector::You,
-                        1,
-                        false,
-                    ))),
+                    else_: None,
                 }),
+            },
+            Effect::Discard {
+                who: Selector::You,
+                amount: Value::Diff(
+                    std::sync::Arc::new(Value::XFromCost),
+                    std::sync::Arc::new(Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Any }),
+                ),
+                random: false,
             },
         ]),
     )

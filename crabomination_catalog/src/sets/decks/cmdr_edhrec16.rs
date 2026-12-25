@@ -831,7 +831,8 @@ pub fn skeleton_key() -> CardDefinition {
 /// Akroma, Vision of Ixidor — {5}{W}{W} 6/6 Angel, flying, first strike,
 /// vigilance, trample, partner. At the beginning of each combat, each other
 /// creature you control gets +1/+1 until end of turn for each listed keyword
-/// it has (any protection counts once; partner is partner or "partner with").
+/// it has (any protection or hexproof counts once; partner is partner or
+/// "partner with").
 pub fn akroma_vision_of_ixidor() -> CardDefinition {
     let listed = [
         Keyword::Flying,
@@ -839,7 +840,6 @@ pub fn akroma_vision_of_ixidor() -> CardDefinition {
         Keyword::DoubleStrike,
         Keyword::Deathtouch,
         Keyword::Haste,
-        Keyword::Hexproof,
         Keyword::Indestructible,
         Keyword::Lifelink,
         Keyword::Menace,
@@ -847,10 +847,16 @@ pub fn akroma_vision_of_ixidor() -> CardDefinition {
         Keyword::Trample,
         Keyword::Vigilance,
     ];
+    let any_hexproof = Color::ALL.into_iter().map(Keyword::HexproofFromColor).fold(
+        R::HasKeyword(Keyword::Hexproof)
+            .or(R::HasKeyword(Keyword::HexproofFromMonocolored))
+            .or(R::HasKeyword(Keyword::HexproofFromMulticolored)),
+        |f, k| f.or(R::HasKeyword(k)),
+    );
     let per_keyword: Vec<Effect> = listed
         .into_iter()
         .map(R::HasKeyword)
-        .chain([R::HasProtection, R::HasPartner])
+        .chain([any_hexproof, R::HasProtection, R::HasPartner])
         .map(|filter| Effect::If {
             cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter },
             then: Box::new(Effect::PumpPT {

@@ -207,7 +207,12 @@ pub fn elspeths_talent() -> CardDefinition {
             event: EventSpec::new(
                 EventKind::AbilityActivatedWith(ActivationTrait::Loyalty),
                 EventScope::EnchantedBySource,
-            ),
+            )
+            // "Whenever *you* activate": not its controller, when that's someone else.
+            .with_filter(Predicate::SamePlayer(
+                PlayerRef::ControllerOf(Arc::new(Selector::TriggerSource)),
+                PlayerRef::You,
+            )),
             effect: Effect::Seq(vec![
                 Effect::PumpPT { what: team(), power: Value::Const(2), toughness: Value::Const(2), duration: Duration::EndOfTurn },
                 Effect::GrantKeyword { what: team(), keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },

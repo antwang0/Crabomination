@@ -30,6 +30,7 @@ impl GameState {
                 }
                 *inner
             }
+            crate::card::DynamicPt::Gets(inner) => *inner,
             other => other,
         };
         match formula {
@@ -721,12 +722,14 @@ impl GameState {
             crate::card::DynamicPt::OnlyDuringYourTurn { base_p, base_t, .. } => {
                 (base_p, base_t)
             }
+            crate::card::DynamicPt::Gets(inner) => self.dynamic_pt_value(card, *inner, tallies),
         }
     }
 
     /// `dynamic_pt_value` outside the gather, its tallies counted here.
     pub(crate) fn dynamic_pt_now(&self, card: &CardInstance) -> Option<(i32, i32)> {
-        let formula = card.definition.dynamic_pt.clone()?;
+        // "Gets +1/+1 for each …" works on the battlefield alone.
+        let formula = card.definition.dynamic_pt.clone().filter(|f| f.bonus_base().is_none())?;
         let count = |f: &dyn Fn(&CardInstance) -> bool| -> i32 {
             self.players.iter().map(|p| p.graveyard.iter().filter(|c| f(c)).count() as i32).sum()
         };

@@ -240,6 +240,7 @@ mod graveyard_cast;
 mod helper_cast;
 mod rebound;
 mod declare_trigger_order;
+mod announced_division;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
@@ -1627,11 +1628,6 @@ pub struct TurnRegistries {
     /// turn (CR 120.4a/120.10 — Rith, Liberated Primeval). Cleared at cleanup.
     #[serde(default)]
     pub(crate) excess_damaged_seats: Vec<usize>,
-    /// Green Dragon's Poison Breath — seats (bits) whose OPPONENTS' damaged
-    /// creatures die this turn (the per-seat sibling of
-    /// `damaged_creatures_die_this_turn`). Cleared at cleanup.
-    #[serde(default)]
-    pub(crate) damaged_opponent_creatures_die_for: u64,
     /// Sources whose "cast a spell from among them" grant group was spent
     /// this turn (`clear_one_cast_group`). Read by
     /// `Effect::OneCastPerTurnAmongGranted` (Maralen, Fae Ascendant's "once
@@ -2856,6 +2852,20 @@ pub struct ResolutionScratch {
     /// triggers: (seat, stack base). `declare_trigger_order.rs`; never set in bot play.
     #[serde(default)]
     pub(crate) held_trigger_order: Option<(usize, usize)>,
+    /// CR 614.12a — the entrant's own "enters with N counters", counted while it was
+    /// still in the graveyard or exile it comes from.
+    #[serde(default)]
+    pub(crate) entering_counters_counted: Option<(CardId, i32)>,
+    /// The ability this resolution countered, and its controller (Ertai Resurrected).
+    #[serde(default)]
+    pub(crate) countered_ability: Option<(CardId, usize)>,
+    /// CR 601.2d — a prompting seat has yet to divide something on the stack.
+    #[serde(default)]
+    pub(crate) divisions_held: bool,
+    /// The resolving item's announced split, one share a target slot
+    /// (`announced_division.rs`).
+    #[serde(default)]
+    pub(crate) resolving_division: Vec<u32>,
     /// Jinnie Fay's answer for the creation event in progress: (the token
     /// definition's address, its controller, the ballot index). Cleared at
     /// each resolution's start (CR 614.1a, "that many" share one choice).
@@ -7063,22 +7073,6 @@ impl GameState {
             .sum()
     }
 
-    /// Whether a damaged creature `controller` controls dies to a Poison
-    /// Breath (`damaged_opponent_creatures_die_for`) one of its opponents set.
-    pub(crate) fn damaged_dies_to_opponent_breath(&self, controller: usize) -> bool {
-        self.an_opponent_in(self.turn.damaged_opponent_creatures_die_for, controller)
-    }
-
-    /// Whether the seat mask `mask` holds an opponent of `controller`.
-    pub(crate) fn an_opponent_in(&self, mask: u64, controller: usize) -> bool {
-        mask != 0
-            && (0..self.players.len().min(64)).any(|s| {
-                mask & (1u64 << s) != 0
-                    && s != controller
-                    && (self.teams.is_empty() || self.team_of(s) != self.team_of(controller))
-            })
-    }
-
     /// Seats on every team other than `seat`'s that are **still in the game**.
     ///
     /// CR 102.1 / 800.4a — a player who has left is not an opponent. This used
@@ -9031,9 +9025,11 @@ impl GameState {
             for src in self.battlefield.iter().filter(|s| s.controller == ctrl) {
                 for sa in self.live_statics(src) {
                     let filter = match &sa.effect {
-                        StaticEffect::DoubleCountersMatching { filter } => filter,
-                        // Lt. Cmdr. Geordi La Forge — one kind only.
-                        StaticEffect::DoubleCountersOfKindMatching { kind: k, filter } if *k == kind => filter,
+                        StaticEffect::DoubleCountersMatching { filter, by_you } if !by_you || placed_by(ctrl) => filter,
+                        // "If you would put": Lt. Cmdr. Geordi La Forge, one kind only.
+                        StaticEffect::DoubleCountersOfKindMatching { kind: k, filter } if *k == kind && placed_by(ctrl) => {
+                            filter
+                        }
                         _ => continue,
                     };
                     if self.evaluate_requirement_static(filter, &crate::game::Target::Permanent(cid), ctrl, Some(src.id)) {
@@ -17529,16 +17525,23 @@ impl GameState {
                     modification: Modification::AddCreatureType(*ct),
                 }));
             }
+            let base = formula.bonus_base();
             let (power, toughness) =
                 self.dynamic_pt_value(card, formula, (goyf_n, lands_in_gys, creatures_in_gys));
+            let (sublayer, modification) = match base {
+                Some((p, t)) => {
+                    (PtSublayer::Modify, Modification::ModifyPowerToughness(power - p, toughness - t))
+                }
+                None => (PtSublayer::CharDefining, Modification::SetPowerToughness(power, toughness)),
+            };
             all_effects.push(ContinuousEffect {
                 timestamp: card.object_timestamp(),
                 source: card.id,
                 affected: AffectedPermanents::Source,
                 layer: Layer::L7PowerTough,
-                sublayer: Some(PtSublayer::CharDefining),
+                sublayer: Some(sublayer),
                 duration: EffectDuration::WhileSourceOnBattlefield,
-                modification: Modification::SetPowerToughness(power, toughness),
+                modification,
             });
         }
         // Ulamog, the Defiler — annihilator X where X = +1/+1 counters,
@@ -21606,6 +21609,7 @@ impl GameState {
         // CR 704.5j — likewise a prompting controller's legend-rule choice.
         if result.is_ok() {
             self.pose_legend_choice();
+            self.pose_held_division();
         }
         result
     }
@@ -26243,20 +26247,14 @@ impl GameState {
         // never a `SmallVec`: `collect` cost more than the leg saved, and many
         // batches exceed four events. Events past the array re-derive in the loop.
         // ⚠ **This is the only unconditional pass over `events` this function
-        // needs.** Five later passes (`CardLeftGraveyard` count, stamping, exile
-        // check, LifeGained/graveyard walk, LKI walk) each used to walk `events`;
-        // they are gated on this mask now and the count folded in (PERF `(-294)`).
+        // needs.** Four later passes (stamping, exile check, LifeGained/graveyard
+        // walk, LKI walk) are gated on this mask (PERF `(-294)`).
         const KEPT_BITS: usize = 8;
-        const GY_LEFT_BITS: u128 = crate::effect::EventKind::CardLeftGraveyard.bit();
         let mut event_bits = [0u128; KEPT_BITS];
         let mut batch_bits = 0u128;
-        let mut gy_left = 0usize;
         for (i, ev) in events.iter().enumerate() {
             let b = crate::game::effects::events::event_kind_bits(ev);
             batch_bits |= b;
-            // `GameEvent::CardLeftGraveyard` is the only variant that reaches
-            // this kind, so the bit is the variant test.
-            gy_left += usize::from(b & GY_LEFT_BITS != 0);
             if i < KEPT_BITS {
                 event_bits[i] = b;
             }
@@ -26264,44 +26262,9 @@ impl GameState {
         if batch_bits & crate::effect::EventKind::SpellCast.bit() != 0 {
             self.fire_sticker_kickers(events);
         }
-        // "Whenever one or more cards leave your graveyard" fires once per
-        // simultaneous batch (every catalog `CardLeftGraveyard` listener is
-        // of that shape). The emission sites push one event per card — the
-        // per-turn tally and the client event mirror want the per-card
-        // granularity — so collapse to the first event per player here, at
-        // trigger dispatch only.
-        // `batch_subjects` ("those cards") reads every card of the batch.
+        // "Whenever one or more cards leave your graveyard" is `once_per_batch`;
+        // Syr Konrad and Murktide Regent hear each card.
         let all_events = events;
-        let gy_batched: Vec<GameEvent>;
-        let events: &[GameEvent] = if gy_left > 1 {
-            let mut seen_players: Vec<usize> = Vec::new();
-            gy_batched = events
-                .iter()
-                .filter(|e| match e {
-                    GameEvent::CardLeftGraveyard { player, .. } => {
-                        if seen_players.contains(player) {
-                            false
-                        } else {
-                            seen_players.push(*player);
-                            true
-                        }
-                    }
-                    _ => true,
-                })
-                .cloned()
-                .collect();
-            // The collapse only drops duplicate `CardLeftGraveyard`s, so
-            // `batch_bits` is unchanged by it — but the per-index masks are,
-            // and the pair loop reads them by position. Re-derived for the
-            // survivors only; entries past the new length are never read
-            // (the loop enumerates `events`), so nothing else is cleared.
-            for (i, ev) in gy_batched.iter().take(KEPT_BITS).enumerate() {
-                event_bits[i] = crate::game::effects::events::event_kind_bits(ev);
-            }
-            &gy_batched
-        } else {
-            events
-        };
         // The same mask folded to one word, against each permanent's memoized
         // printed-trigger fold (PERF `(-196)`): with no grant in play, a
         // permanent whose fold misses the batch's has no trigger to walk.
@@ -29832,10 +29795,9 @@ impl GameState {
         } else {
             1
         };
-        // The Chain Veil's extra uses are this planeswalker's own, on top of
-        // the CR 606.3 cap.
-        let chain_veil_spent = self.battlefield[pos].loyalty_uses_this_turn >= allowed;
-        if self.battlefield[pos].loyalty_uses_this_turn >= allowed + self.battlefield[pos].loyalty_extra_this_turn {
+        // The Chain Veil's extra uses are each planeswalker's, on top of the CR 606.3 cap.
+        let extra = self.players[p].extra_loyalty_activations;
+        if u32::from(self.battlefield[pos].loyalty_uses_this_turn) >= allowed + extra {
             return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
@@ -30105,10 +30067,6 @@ impl GameState {
         } else {
             pos
         };
-        if chain_veil_spent {
-            let left = &mut self.players[p].extra_loyalty_activations;
-            *left = left.saturating_sub(1);
-        }
         self.battlefield[pos]
             .counters
             .insert(crate::card::CounterType::Loyalty, new_loyalty as u32);
@@ -30758,6 +30716,13 @@ impl GameState {
                 if let Some(all) = self.continue_trigger_ordering(ordered, rest) {
                     self.push_ordered_trigger_candidates(all);
                 }
+                vec![]
+            }
+            ResumeContext::Division { index, .. } => {
+                if !matches!(answer, DecisionAnswer::DamageDivision(_)) {
+                    return Err(GameError::DecisionAnswerMismatch);
+                }
+                self.apply_division(index, &decision, answer);
                 vec![]
             }
             ResumeContext::StackTriggerOrder { player, base } => {
@@ -34378,7 +34343,7 @@ impl GameState {
     /// graveyard / hand / exile instance, not an LKI snapshot, whose P/T is
     /// baked) answers its `SelfBasePtFromValue` value. `None` otherwise.
     pub(crate) fn zoned_cda_pt(&self, card: &CardInstance, power: bool) -> Option<i32> {
-        if card.definition.dynamic_pt.is_none()
+        if card.definition.dynamic_pt.as_ref().is_none_or(|f| f.bonus_base().is_some())
             && !card.definition.static_abilities.iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
             })
