@@ -228,3 +228,21 @@ chances in 600 games).
 
 **Checked and fine:** Surveil's keeps and bins (2,775), enters-the-battlefield targets (66 played out, -0.01), Memory Trap's targets, free
 blocks declined (91 of 11,946), Jace left unused, landcycling a card that is out of reach (122 played out, the alternatives -2.0 +- 1.9).
+
+## From reading 24 more games by hand (2026-12-25)
+
+All 24 were played by the app's pilot of 2026-12-24 on both seats, with the search's estimates, and read turn by turn. Each habit that
+looked wrong was counted in the 600 games of 2026-12-22 as well and **played out** from the position (100-120 games a move, the scored
+bot with `-pf` in both seats). Plus means the alternative wins more, in points.
+
+| Habit | The alternative, played out | How often | Verdict |
+|---|---|---|---|
+| Spends good removal (Extended Absence, Infinite Coursework, Your Fate Ends Here ...) on a creature of 3/3 or less with nothing better there | passing: **-3.5 +- 2.1** (144) | 161 casts in 600 games | The cast was right. It was the strongest impression from reading, and it is wrong |
+| The same spells on a real threat, for scale | passing: -4.4 +- 4.3 (76) | | |
+| Tam's Resistance without its free +1/+1 counter, an own creature there | not priced | 7 of 217 casts | Too rare |
+| No play for the colours of its lands | - | 8 of 1,242 seats had three such turns, and lost | Too rare; a land split can't save much |
+
+**Seen again:** the two seats' own estimates add up to 1.14 on neighbouring turns (258 pairs), so each reads some 7 points high, the
+number in row 35. Holds in positions that are lost either way (a removal spell kept while facing lethal damage: 0 of 100 for every move)
+look careless and cost nothing.
+
