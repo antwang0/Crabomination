@@ -752,7 +752,7 @@ fn gtc5_executioners_swing_hits_damager() {
     use crabomination::mana::Color;
     let mut g = two_player_game();
     let foe = g.add_card_to_battlefield(1, catalog::ruination_wurm()); // 7/6
-    g.battlefield_find_mut(foe).unwrap().dealt_damage_this_turn = true;
+    g.players[0].creatures_that_damaged_me_this_turn.push(foe);
     let swing = g.add_card_to_hand(0, catalog::executioners_swing());
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add(Color::Black, 1);

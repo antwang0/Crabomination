@@ -646,17 +646,25 @@ pub fn attacks_while_saddled(effect: Effect) -> TriggeredAbility {
         effect,
     }
 }
-/// CR 702.39 — Provoke: "Whenever this attacks, you may have target
-/// creature defending player controls untap and block it this combat
-/// if able." (The "you may" collapses — the attacker provokes a legal
-/// opponent creature when one exists.)
+/// CR 702.39a — Provoke: "Whenever this creature attacks, you may have target
+/// creature defending player controls untap and block it this turn if able."
+/// The "may" is asked.
+pub fn may_provoke() -> TriggeredAbility {
+    let forced = provoke();
+    TriggeredAbility {
+        effect: Effect::MayDo { description: "Provoke a blocker?".into(), body: Box::new(forced.effect) },
+        ..forced
+    }
+}
+
+/// [`may_provoke`] with the "may" always taken: Crested Craghorn's and
+/// Hunter Sliver's, frozen in the cube pool.
 pub fn provoke() -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
         effect: Effect::Provoke {
             what: target_filtered(
-                SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByDefendingPlayer),
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByDefendingPlayer),
             ),
         },
     }

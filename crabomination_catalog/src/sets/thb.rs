@@ -162,15 +162,7 @@ pub fn haktos_the_unscarred() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::MustAttack],
         // CR 614.1c — "As Haktos enters, choose 2, 3, or 4 at random".
-        as_enters_effect: Some(Effect::RollDie {
-            sides: 3,
-            count: Value::ONE,
-            modifier: Value::ONE,
-            reroll_at_most: 0,
-            results: vec![(2, 2, grant(2)), (3, 3, grant(3)), (4, 4, grant(4))],
-            ignore_lowest: 0,
-            on_doubles: None,
-        }),
+        as_enters_effect: Some(Effect::ChooseModeAtRandom(vec![grant(2), grant(3), grant(4)])),
         ..Default::default()
     }
 }
@@ -918,22 +910,12 @@ pub fn agonizing_remorse() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             crate::effect::shortcut::declare_target_opponent(),
-            // "...exile a nonland card from it OR a card from their
-            // graveyard." Modal: the caster picks which zone to hit.
-            Effect::ChooseMode(vec![
-                Effect::ExileChosenFromHand {
-                    from: Selector::Player(PlayerRef::Target(0)),
-                    count: Value::ONE,
-                    filter: SelectionRequirement::Nonland,
-                    link_to_source: false,
-                    face_down: false,
-                },
-                Effect::ExileUpToNFromGraveyards {
-                    count: Value::ONE,
-                    of: Some(PlayerRef::Target(0)),
-                    single: true,
-                },
-            ]),
+            Effect::RevealHand { who: PlayerRef::Target(0) },
+            // "A nonland card from it or a card from their graveyard."
+            Effect::ExileChosenFromHandOrGraveyard {
+                who: PlayerRef::Target(0),
+                filter: SelectionRequirement::Nonland.or(SelectionRequirement::InGraveyard),
+            },
             Effect::LoseLife {
                 who: Selector::You,
                 amount: Value::ONE,

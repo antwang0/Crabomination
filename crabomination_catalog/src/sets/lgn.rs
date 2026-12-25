@@ -68,20 +68,6 @@ fn on_cycle_may(effect: Effect) -> TriggeredAbility {
     on_cycle(Effect::MayDo { description: "Use the cycling trigger?".into(), body: Box::new(effect) })
 }
 
-/// CR 702.39 — Provoke: "whenever this creature attacks, you may have target
-/// creature defending player controls untap and block it if able."
-fn provoke() -> TriggeredAbility {
-    TriggeredAbility {
-        event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-        effect: Effect::MayDo {
-            description: "Provoke a blocker?".into(),
-            body: Box::new(Effect::Provoke {
-                what: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
-            }),
-        },
-    }
-}
-
 /// The number of battlefield permanents matching `filter`.
 fn count_on_battlefield(filter: R) -> Value {
     Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(filter)))
@@ -319,7 +305,7 @@ pub fn defender_of_the_order() -> CardDefinition {
 /// Deftblade Elite — Provoke plus a personal fog.
 pub fn deftblade_elite() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::PreventAllCombatDamageInvolving { target: Selector::This, this_combat: false },
@@ -381,7 +367,7 @@ pub fn liege_of_the_axe() -> CardDefinition {
 pub fn lowland_tracker() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..creature(
             "Lowland Tracker",
             cost(&[generic(4), w()]),
@@ -436,7 +422,7 @@ pub fn stoic_champion() -> CardDefinition {
 pub fn swooping_talon() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             effect: Effect::LoseKeyword { duration: Duration::EndOfTurn,
@@ -1035,7 +1021,7 @@ pub fn goblin_firebug() -> CardDefinition {
 /// Goblin Grappler — a one-drop provoker.
 pub fn goblin_grappler() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..creature("Goblin Grappler", cost(&[r()]), vec![CreatureType::Goblin], 1, 1)
     }
 }
@@ -1200,7 +1186,7 @@ pub fn branchsnap_lorian() -> CardDefinition {
 pub fn brontotherium() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..creature(
             "Brontotherium",
             cost(&[generic(4), g(), g()]),
@@ -1258,7 +1244,7 @@ pub fn hundroog() -> CardDefinition {
 pub fn krosan_vorine() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBeBlockedByMoreThanOne],
-        triggered_abilities: vec![provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..creature(
             "Krosan Vorine",
             cost(&[generic(3), g()]),

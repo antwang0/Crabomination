@@ -187,7 +187,7 @@ pub fn case_of_the_gorgons_kiss() -> CardDefinition {
         case: Some(Box::new(crate::card::CaseData {
             to_solve: Predicate::CreatureCardsToGraveyardThisTurnAtLeast(3),
             solved_static: vec![
-                always(StaticEffect::SelfIsCreatureIf {
+                always(StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                     condition: Predicate::True,
                     creature_types: vec![CreatureType::Gorgon],
                 }),
@@ -305,7 +305,7 @@ pub fn push_pull() -> CardDefinition {
                     Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 2,
-                        filter: R::Creature.and(R::InGraveyard),
+                        filter: R::Creature.and(R::InGraveyard).and(R::SameGraveyardAsTargetSlot(0)),
                         effect: Box::new(Effect::Move {
                             what: target_n(0),
                             to: ZoneDest::Battlefield {
@@ -556,7 +556,7 @@ pub fn illicit_masquerade() -> CardDefinition {
                     Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 1,
-                        filter: R::Creature.and(R::InYourGraveyard),
+                        filter: R::Creature.and(R::InYourGraveyard).and(R::OtherThanTriggerSubject),
                         effect: Box::new(Effect::Move {
                             what: target_n(0),
                             to: ZoneDest::Battlefield {

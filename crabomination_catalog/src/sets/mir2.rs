@@ -660,7 +660,8 @@ pub fn goblin_tinkerer() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Destroy { what: target_filtered(R::Artifact) },
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::TotalManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },

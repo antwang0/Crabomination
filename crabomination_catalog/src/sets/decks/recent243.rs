@@ -213,7 +213,7 @@ pub fn tunnel_tipster() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::YourControl,
             )
-            .with_filter(Predicate::FaceDownActivityThisTurn {
+            .with_filter(Predicate::FaceDownEnteredThisTurn {
                 who: PlayerRef::You,
             }),
             effect: Effect::AddCounter {

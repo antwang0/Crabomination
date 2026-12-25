@@ -408,7 +408,7 @@ pub fn petradon() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
             max_targets: 2,
-            min_targets: 0,
+            min_targets: 2,
             filter: R::Land,
             effect: Box::new(Effect::ExileUntilSourceLeaves {
                 what: Selector::Target(0),

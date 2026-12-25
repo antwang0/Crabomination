@@ -470,7 +470,11 @@ pub fn ninjas_kunai() -> CardDefinition {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
                 sac_attachment_cost: true,
-                ..act(cost(&[generic(1)]), deal(target_any(), Value::Const(3)))
+                ..act(cost(&[generic(1)]), Effect::DealDamageFrom {
+                    source: Selector::SacrificedCard,
+                    to: target_any(),
+                    amount: Value::Const(3),
+                })
             }],
             ..Default::default()
         },
@@ -1172,7 +1176,7 @@ pub fn malicious_malfunction() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             pump(each(R::Creature), -2, -2),
-            Effect::ExileIfWouldDieThisTurn { what: each(R::Creature) },
+            Effect::ExileDyingCreaturesThisTurn { filter: crate::card::SelectionRequirement::Creature },
         ]),
     )
 }

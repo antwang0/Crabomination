@@ -64,7 +64,7 @@ pub fn miss_highwater() -> CardDefinition {
                 who: PlayerRef::TriggerEventPlayer,
                 description: "Discard your hand and draw seven cards? (You get a contract counter.)".into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Discard { who: them(), amount: Value::Const(100), random: false },
+                    Effect::Discard { who: them(), amount: Value::HandSizeOf(PlayerRef::TriggerEventPlayer), random: false },
                     Effect::Draw { who: them(), amount: Value::Const(7) },
                     Effect::GiveContractCounter {
                         who: PlayerRef::TriggerEventPlayer,
@@ -98,7 +98,7 @@ pub fn sash_and_waistcoat_unmen() -> CardDefinition {
             effect: Effect::GrantKeyword {
                 what: Selector::TriggerSource,
                 keyword: Keyword::Unblockable,
-                duration: Duration::EndOfTurn,
+                duration: Duration::EndOfCombat,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

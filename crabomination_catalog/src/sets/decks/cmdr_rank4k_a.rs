@@ -543,7 +543,7 @@ pub fn ma_chao_western_warrior() -> CardDefinition {
             effect: Effect::GrantKeyword {
                 what: Selector::This,
                 keyword: Keyword::Unblockable,
-                duration: Duration::EndOfTurn,
+                duration: Duration::EndOfCombat,
             },
         }],
         ..legend(

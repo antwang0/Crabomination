@@ -1325,8 +1325,19 @@ pub fn winnow() -> CardDefinition {
         "Winnow",
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(R::Nonland.and(R::SharesNameWithAnotherPermanent)),
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 1,
+                filter: R::Permanent.and(R::Nonland),
+                // "If another permanent with the same name is on the battlefield."
+                effect: Box::new(Effect::If {
+                    cond: crate::effect::Predicate::EntityMatches {
+                        what: Selector::Target(0),
+                        filter: R::SharesNameWithAnotherPermanent,
+                    },
+                    then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
             draw(1),
         ]),

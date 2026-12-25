@@ -1535,7 +1535,11 @@ pub fn oasis_of_renewal() -> CardDefinition {
     let half = |filter: R| {
         let mut t = once_each_turn(filtered(
             on(EventKind::CardLeftGraveyard, EventScope::YourControl, seek(filter.clone())),
-            subject(filter.clone()),
+            // One ability with the enters half: entering spends the turn's use.
+            Predicate::All(vec![
+                subject(filter.clone()),
+                Predicate::Not(Box::new(Predicate::EntityMatches { what: Selector::This, filter: R::EnteredThisTurn })),
+            ]),
         ));
         t.event = EventSpec { once_per_batch: true, ..t.event };
         [etb(seek(filter)), t]

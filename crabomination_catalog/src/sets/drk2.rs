@@ -377,11 +377,12 @@ pub fn tracker() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::DealDamageFrom {
-                    source: Selector::Target(0), // the creature deals it
+                    source: Selector::This,
                     to: target_filtered(R::Creature),
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 },
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
@@ -888,7 +889,7 @@ pub fn worms_of_the_earth() -> CardDefinition {
                         count: Value::Const(2),
                         filter: R::Land,
                     },
-                    Effect::SacrificeSource,
+                    Effect::Destroy { what: Selector::This },
                 ])),
                 otherwise: Box::new(Effect::AnyPlayerMayAccept {
                     who: PlayerRef::EachPlayer,
@@ -898,7 +899,7 @@ pub fn worms_of_the_earth() -> CardDefinition {
                             to: Selector::Player(PlayerRef::AcceptingPlayer),
                             amount: Value::Const(5),
                         },
-                        Effect::SacrificeSource,
+                        Effect::Destroy { what: Selector::This },
                     ])),
                     otherwise: Box::new(Effect::Seq(vec![])),
                 }),
@@ -1161,10 +1162,7 @@ pub fn wand_of_ith() -> CardDefinition {
                         then: std::sync::Arc::new(Value::ONE),
                         else_: std::sync::Arc::new(Value::LastRevealedManaValue),
                     },
-                    else_: Box::new(Effect::Move {
-                        what: Selector::LastRevealedCard,
-                        to: ZoneDest::Graveyard,
-                    }),
+                    else_: Box::new(Effect::DiscardThese { what: Selector::LastRevealedCard, exile: false }),
                 },
             ]),
             ..Default::default()

@@ -1613,6 +1613,10 @@ pub struct TurnRegistries {
     /// counter on this turn". Cleared at cleanup.
     #[serde(default)]
     pub(crate) counter_put_this_turn: Vec<(CardId, u8)>,
+    /// (permanent, dispatch batches that put counters on it this turn) —
+    /// `Predicate::SubjectsFirstCountersThisTurn`. Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) counter_batches: Vec<(CardId, u8)>,
     /// CR 702.132a — (spell, assister) for each spell another player paid
     /// toward with assist this turn. Read by `PlayerRef::AssisterOfTriggerSpell`.
     #[serde(default)]
@@ -1724,6 +1728,10 @@ pub struct TurnRegistries {
     /// redirect; cleared at cleanup. `#[serde(default)]` for snapshot back-compat.
     #[serde(default)]
     pub(crate) dies_to_exile_eot: crate::game::types::IdSet<CardId>,
+    /// `(controller, filter)`: "if a creature … would die this turn, exile it
+    /// instead", for whatever matches as it dies. Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) dying_creatures_exiled: Vec<(usize, crate::card::SelectionRequirement)>,
     /// `(dying, source)`: those of them exiled "with" a source.
     #[serde(default)]
     pub(crate) dies_exiled_with: Vec<(CardId, CardId)>,
@@ -2440,6 +2448,9 @@ pub struct ColdState {
     /// Checked when attacks are declared; cleared at cleanup.
     #[serde(default)]
     pub cant_attack_player_this_turn: Vec<(usize, usize)>,
+    /// The same until the combat phase ends (CR 511.2).
+    #[serde(default)]
+    pub cant_attack_player_this_combat: Vec<(usize, usize)>,
     /// Until-end-of-turn escape grants: `(card, exile count, cost)` — `None`
     /// is the card's own mana cost (Desdemona), `Some` a printed one (The
     /// Grim Captain's Locker's {3}{B}). Read by `effective_escape_grant`;
@@ -10886,13 +10897,13 @@ impl GameState {
                                 d += 1;
                             }
                         }
-                        StaticEffect::YourColorSourcesDealExtraDamage { color, amount: bonus } => {
+                        StaticEffect::YourColorSourcesDealExtraDamage { color, amount: bonus, include_self } => {
                             // "Another [color] source you control" → +bonus to
                             // any permanent or player (Jaya). Controller-scoped
                             // and excludes the static's own source permanent.
                             if let Some((src_ctrl, src_colors)) = &source_info
                                 && *src_ctrl == c.controller
-                                && source != Some(c.id)
+                                && (*include_self || source != Some(c.id))
                                 && src_colors.contains(color)
                             {
                                 amount = amount.saturating_add(*bonus);
@@ -17378,7 +17389,7 @@ impl GameState {
                     continue;
                 }
                 for sa in &card.definition.static_abilities {
-                    let crate::effect::StaticEffect::SelfIsCreatureIf { condition, creature_types } =
+                    let crate::effect::StaticEffect::SelfIsCreatureIf { condition, creature_types, sheds_planeswalker } =
                         &sa.effect
                     else {
                         continue;
@@ -17400,6 +17411,17 @@ impl GameState {
                         duration: EffectDuration::WhileSourceOnBattlefield,
                         modification: Modification::AddCardType(CardType::Creature),
                     });
+                    if *sheds_planeswalker {
+                        all_effects.push(ContinuousEffect {
+                            timestamp: card.object_timestamp(),
+                            source: card.id,
+                            affected: AffectedPermanents::Source,
+                            layer: Layer::L4Type,
+                            sublayer: None,
+                            duration: EffectDuration::WhileSourceOnBattlefield,
+                            modification: Modification::RemoveCardType(CardType::Planeswalker),
+                        });
+                    }
                     for ct in creature_types {
                         all_effects.push(ContinuousEffect {
                             timestamp: card.object_timestamp(),
@@ -25167,6 +25189,7 @@ impl GameState {
             embalm: false,
             treasure: ninjutsu_treasure,
             boast: false,
+            outlast: false,
         });
         self.give_priority_after_action(p);
         Ok(events)
@@ -25956,6 +25979,22 @@ impl GameState {
                 }
             }
         }
+        let mut countered: SmallVec<[CardId; 4]> = SmallVec::new();
+        for e in events {
+            if let GameEvent::CounterAdded { card_id, count, .. } | GameEvent::KeywordCounterAdded { card_id, count, .. } = e
+                && *count > 0
+                && !countered.contains(card_id)
+            {
+                countered.push(*card_id);
+            }
+        }
+        for id in countered {
+            match self.turn.counter_batches.iter().position(|(c, _)| *c == id) {
+                Some(i) if self.turn.counter_batches[i].1 >= 2 => {}
+                Some(i) => self.turn.counter_batches[i].1 = 2,
+                None => self.turn.counter_batches.push((id, 1)),
+            }
+        }
         for e in events {
             if let GameEvent::CounterAdded { card_id, count, .. } | GameEvent::KeywordCounterAdded { card_id, count, .. } = e
                 && *count > 0
@@ -26295,6 +26334,7 @@ impl GameState {
                     // control this turn" (Oblivious Bookworm).
                     if let Some(p) = face_down_ctrl {
                         self.players[p].face_down_activity_this_turn = true;
+                        self.players[p].face_down_entered_this_turn = true;
                     }
                     self.apply_soulbond_pairing(*card_id);
                     self.apply_permanent_ascend(*card_id);
@@ -26938,8 +26978,10 @@ impl GameState {
                         self.batch_card_type_count(events, &ta.event, card)
                     } else if ta.event.batch_counts_subjects {
                         self.batch_subject_count(events, &ta.event, card)
+                    } else if let Some(n) = self.damage_taken_amount_in(&ta.event, ev, events) {
+                        n
                     } else {
-                        self.event_amount_in(ev, events)
+                        continue;
                     };
                     // CR 603.2 / 603.3d — an event that fails a "once each
                     // turn" trigger's condition didn't trigger it, so it
@@ -27168,7 +27210,9 @@ impl GameState {
                     {
                         continue;
                     }
-                    if crate::game::effects::event_matches_spec(self, ev, &ta.event, snap) {
+                    if crate::game::effects::event_matches_spec(self, ev, &ta.event, snap)
+                        && let Some(event_amount) = self.damage_taken_amount_in(&ta.event, ev, events)
+                    {
                         candidates.push(TriggerCandidate {
                             from_mana_ability: false,
                             actor: None,
@@ -27177,7 +27221,7 @@ impl GameState {
                             controller: snap.controller,
                             filter: ta.event.filter.clone(),
                             subject: crate::game::effects::event_subject(ev, &ta.event.kind),
-                            event_amount: self.event_amount_in(ev, events),
+                            event_amount,
                             triggered_by_leave: crate::game::leave_subject(ev),
                             triggered_by_etb: false,
                             triggered_by_death: false,
@@ -27210,7 +27254,9 @@ impl GameState {
                         continue;
                     }
                     for ev in events {
-                        if crate::game::effects::event_matches_spec(self, ev, &ta.event, snap) {
+                        if crate::game::effects::event_matches_spec(self, ev, &ta.event, snap)
+                            && let Some(event_amount) = self.damage_taken_amount_in(&ta.event, ev, events)
+                        {
                             candidates.push(TriggerCandidate {
                                 from_mana_ability: false,
                                 actor: None,
@@ -27219,7 +27265,7 @@ impl GameState {
                                 controller: ctrl,
                                 filter: ta.event.filter.clone(),
                                 subject: crate::game::effects::event_subject(ev, &ta.event.kind),
-                                event_amount: self.event_amount_in(ev, events),
+                                event_amount,
                                 triggered_by_leave: crate::game::leave_subject(ev),
                                 triggered_by_etb: false,
                                 triggered_by_death: false,
@@ -29667,8 +29713,13 @@ impl GameState {
         if !flash_loyalty_window && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        // CR 606.3 — a loyalty ability is a planeswalker's: its current types.
-        if !self.computed_has_card_type(&self.battlefield[pos], crate::card::CardType::Planeswalker) {
+        // CR 606.3 — "a loyalty ability of a permanent they control": one that
+        // stopped being a planeswalker but kept its abilities still has them
+        // (Kaito, Bane of Nightmares' ruling).
+        let c = &self.battlefield[pos];
+        if !self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+            && (!c.definition.is_planeswalker() || self.lost_all_abilities(c.id))
+        {
             return Err(GameError::InvalidTarget);
         }
         // The Immortal Sun — no player may activate loyalty abilities.
@@ -29993,6 +30044,7 @@ impl GameState {
                 embalm: false,
                 treasure: false,
                 boast: false,
+            outlast: false,
             },
             GameEvent::LoyaltyChanged {
                 card_id,
@@ -32314,7 +32366,8 @@ impl GameState {
                         };
                         let ids: Vec<CardId> = src
                             .iter()
-                            .filter(|c| c.definition.name == name)
+                            // CR 201.4a — "choose a nonland card name".
+                            .filter(|c| c.definition.name == name && !c.definition.is_land())
                             .map(|c| c.id)
                             .collect();
                         for id in ids {
@@ -33853,6 +33906,38 @@ impl GameState {
             Some((_, n)) => *n += 1,
             None => tally.push((seat, 1)),
         }
+    }
+
+    /// CR 603.2c / 510.2 — `event_amount_in`, with one combat step's damage to
+    /// a permanent taken as the one event "whenever this is dealt damage"
+    /// hears: `None` for all but its first dealer, the total for that one.
+    pub(crate) fn damage_taken_amount_in(
+        &self,
+        spec: &crate::effect::EventSpec,
+        ev: &GameEvent,
+        events: &[GameEvent],
+    ) -> Option<u32> {
+        use crate::effect::{EventKind as K, EventScope as S};
+        if matches!(spec.kind, K::DealtDamage | K::DealtCombatDamage)
+            && !spec.per_damage_source
+            && !matches!(spec.scope, S::OpponentSourceDamagedYou | S::OpponentSourceDamagedYourPermanent)
+            && spec.dealer_filter.is_none()
+            && let GameEvent::DamageDealt { to_card: Some(hurt), combat: true, .. } = ev
+        {
+            let mut total = 0;
+            for e in events {
+                if let GameEvent::DamageDealt { to_card: Some(c), combat: true, amount, .. } = e
+                    && c == hurt
+                {
+                    if total == 0 && !std::ptr::eq(e, ev) {
+                        return None;
+                    }
+                    total += amount;
+                }
+            }
+            return Some(total);
+        }
+        Some(self.event_amount_in(ev, events))
     }
 
     /// [`Self::event_amount_for`] for a trigger dispatched from `events`: a
@@ -37455,6 +37540,7 @@ fn static_effect_to_effects(
             | StaticEffect::SelfDealsDoubleCombatDamageToPlayers
             | StaticEffect::FirstPowerUpEachYourTurnFree
             | StaticEffect::OtherPowerUpsCostLess { .. }
+            | StaticEffect::BoastsCostLessPer { .. }
             | StaticEffect::PowerUpOnceMore
             | StaticEffect::CrewByRemovingLoyaltyCounter
             | StaticEffect::AttachedDealsDoubleDamage

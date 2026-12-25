@@ -1631,7 +1631,7 @@ pub fn quirion_druid() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             tap_cost: true,
-            effect: Effect::BecomeCreature {
+            effect: Effect::Seq(vec![Effect::BecomeCreature {
                 what: target_filtered(R::Land),
                 power: Value::Const(2),
                 toughness: Value::Const(2),
@@ -1639,6 +1639,12 @@ pub fn quirion_druid() -> CardDefinition {
                 keywords: vec![],
                 duration: Duration::Permanent,
             },
+            Effect::BecomeColor {
+                what: Selector::Target(0),
+                colors: vec![crate::mana::Color::Green],
+                additive: false,
+                duration: Duration::Permanent,
+            }]),
             ..Default::default()
         }],
         ..creature(

@@ -822,7 +822,10 @@ pub fn soul_nova() -> CardDefinition {
         false,
         Effect::Seq(vec![
             Effect::Exile {
-                what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                    filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                },
             },
             Effect::Exile {
                 what: target_filtered(R::Creature.and(R::IsAttacking)),

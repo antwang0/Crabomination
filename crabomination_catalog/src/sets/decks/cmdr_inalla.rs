@@ -361,6 +361,7 @@ pub fn mirror_of_the_forebears() -> CardDefinition {
                     what: Selector::This,
                     card_types: vec![CardType::Artifact],
                     creature_types: vec![],
+                    artifact_subtypes: vec![],
                 },
             ]),
             ..Default::default()

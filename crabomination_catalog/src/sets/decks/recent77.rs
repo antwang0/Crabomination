@@ -403,7 +403,7 @@ pub fn ghost_hounds() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                    .with_filter(Predicate::EntityMatches {
+                    .with_filter(Predicate::EntityMatchesAny {
                         what: Selector::BlockingCreatures,
                         filter: R::HasColor(Color::White),
                     }),

@@ -646,7 +646,7 @@ pub fn arashin_sovereign() -> CardDefinition {
             description: "Put Arashin Sovereign on the top or bottom of its owner's library?".into(),
             body: Box::new(Effect::Move {
                 what: Selector::This,
-                to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::OwnerChoice },
+                to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::YourChoice },
             }),
         })],
         ..creature("Arashin Sovereign", cost(&[generic(5), g(), w()]), vec![CreatureType::Dragon], 6, 6)
@@ -6466,7 +6466,7 @@ pub fn rusted_relic() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Metalcraft — 5/5 Golem artifact creature with three or more artifacts.",
-                effect: StaticEffect::SelfIsCreatureIf {
+                effect: StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false,
                     condition: Predicate::MetalcraftActive { who: PlayerRef::You },
                     creature_types: vec![CreatureType::Golem],
                 },

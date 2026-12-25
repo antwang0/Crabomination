@@ -934,7 +934,7 @@ pub fn dismal_failure() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::Discard {
-                who: Selector::Player(PlayerRef::CounteredSpellController),
+                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                 amount: Value::ONE,
                 random: false,
             },
@@ -1461,7 +1461,7 @@ pub fn warden_of_the_wall() -> CardDefinition {
             crate::sets::enters_tapped(),
             static_ab(
                 "During turns other than yours, this artifact is a 2/3 Gargoyle artifact creature with flying.",
-                StaticEffect::SelfIsCreatureIf { condition: off_turn(), creature_types: vec![CreatureType::Gargoyle] },
+                StaticEffect::SelfIsCreatureIf { sheds_planeswalker: false, condition: off_turn(), creature_types: vec![CreatureType::Gargoyle] },
             ),
             static_ab(
                 "During turns other than yours, this artifact is 2/3.",

@@ -1564,7 +1564,9 @@ pub fn fungal_shambler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource).with_filter(
+                crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer },
+            ),
             effect: Effect::Seq(vec![
                 draw(1),
                 Effect::Discard {

@@ -466,7 +466,7 @@ fn champions_of_minas_tirith_offer_the_x() {
         g.step = TurnStep::BeginCombat;
         g.fire_step_triggers(TurnStep::BeginCombat);
         drain_stack(&mut g);
-        let banned = g.cant_attack_player_this_turn.contains(&(1, 0));
+        let banned = g.cant_attack_player_this_combat.contains(&(1, 0));
         assert_eq!(banned, !pays, "paid {pays}: attack ban {banned}");
         if pays {
             assert_eq!(g.players[1].mana_pool.total(), 0, "paid {{2}}");

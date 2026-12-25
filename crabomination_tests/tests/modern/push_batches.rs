@@ -3795,7 +3795,7 @@ fn six_cards_carry_the_mechanic_they_print() {
     );
     let throwback = catalog::feral_throwback();
     assert!(
-        throwback.triggered_abilities.iter().any(|t| *t == crabomination::effect::shortcut::provoke()),
+        throwback.triggered_abilities.iter().any(|t| *t == crabomination::effect::shortcut::may_provoke()),
         "Feral Throwback prints Provoke as well as Amplify",
     );
 

@@ -13994,7 +13994,7 @@ pub fn silverquill_silencer() -> CardDefinition {
         toughness: 2,
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(crate::card::SelectionRequirement::Nonland),
         }),
         triggered_abilities: vec![
             TriggeredAbility {

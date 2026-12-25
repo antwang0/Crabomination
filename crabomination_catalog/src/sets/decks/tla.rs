@@ -5782,14 +5782,14 @@ pub fn teo_spirited_glider() -> CardDefinition {
                     cond: Predicate::DiscardedNonlandThisEffect {
                         who: PlayerRef::You,
                     },
-                    then: Box::new(Effect::AddCounter {
+                    then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
                         what: target_filtered(
                             SelectionRequirement::Creature
                                 .and(SelectionRequirement::ControlledByYou),
                         ),
                         kind: CounterType::PlusOnePlusOne,
                         amount: Value::ONE,
-                    }),
+                    }) }),
                     else_: Box::new(Effect::Noop),
                 },
             ]),

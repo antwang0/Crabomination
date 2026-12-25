@@ -993,7 +993,7 @@ pub fn searing_soloist() -> CardDefinition {
         triggered_abilities: vec![etb(conjure("Aria of Flame", onto_battlefield(false)))],
         static_abilities: vec![stat(
             "If a red source you control would deal damage to a permanent or player, it deals that much plus 1.",
-            StaticEffect::ColorSpellsAndPlaneswalkersYouControlDealExtraDamage { color: Color::Red, amount: 1 },
+            StaticEffect::YourColorSourcesDealExtraDamage { color: Color::Red, amount: 1, include_self: true },
         )],
         ..creature("Searing Soloist", cost(&[generic(2), r(), r()]), vec![C::Orc, C::Bard], 3, 3)
     }

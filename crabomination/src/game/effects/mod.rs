@@ -2064,6 +2064,7 @@ impl GameState {
             last_moved: self.scratch.last_moved_cards.clone(),
             last_created_token: self.last_created_token,
             amassed_army: self.scratch.amassed_army,
+            sacrificed_card: self.sacrificed_card,
         }
     }
 
@@ -2076,6 +2077,7 @@ impl GameState {
         self.last_discarded_mana_value = c.last_discarded_mana_value;
         self.greatest_discarded_mv_this_resolution = c.greatest_discarded_mv;
         self.last_created_token = c.last_created_token;
+        self.sacrificed_card = c.sacrificed_card;
         if self.scratch.amassed_army != c.amassed_army {
             self.scratch.amassed_army = c.amassed_army;
         }
@@ -8757,6 +8759,10 @@ impl GameState {
                         events,
                     );
                 }
+                // As `MayDo`: a "you may" that can't be paid isn't offered (Apathy).
+                if self.may_do_cost_unpayable(body, &EffectContext { controller: seat, ..ctx.clone() }) {
+                    return Ok(());
+                }
                 // The continuation carries the SEAT, not the selector
                 // (`Effect::with_asked_seat`): `who` can name an object this
                 // resolution already destroyed (Ghost Quarter / Field of Ruin), so
@@ -10746,6 +10752,12 @@ impl GameState {
             Effect::TaxAttackersUntilYourNextTurn { amount } => {
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 self.players[ctx.controller].attack_tax_until_your_turn = n;
+                Ok(())
+            }
+
+            Effect::TaxAttackersAtYouUntilYourNextTurn { amount } => {
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.players[ctx.controller].attack_you_tax_until_your_turn = n;
                 Ok(())
             }
 
@@ -16305,6 +16317,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ExileDyingCreaturesThisTurn { filter } => {
+                self.turn.dying_creatures_exiled.push((ctx.controller, filter.clone()));
+                Ok(())
+            }
+
             Effect::ExileIfWouldDieThisTurnLinked { what } => {
                 if let Some(src) = ctx.source {
                     let ids = self.selected_cards(what, ctx);
@@ -19412,8 +19429,24 @@ impl GameState {
                 let cap = up_to
                     .as_ref()
                     .map(|v| self.evaluate_value(v, ctx).max(0) as usize);
+                let mut ents = self.resolve_selector(what, ctx);
+                // "Untap up to six lands" (Time Spiral): which is the
+                // player's pick; a bot takes them in board order.
+                if let Some(cap) = cap {
+                    let tapped: Vec<CardId> = ents
+                        .iter()
+                        .filter_map(|e| e.as_permanent_id())
+                        .filter(|id| self.battlefield_find(*id).is_some_and(|c| c.tapped))
+                        .collect();
+                    let prompt = format!("Untap up to {cap}");
+                    if tapped.len() > cap
+                        && let Some(ids) = self.person_picks(ctx.controller, ctx.source, prompt, &tapped, (0, cap), PickValue::Gain)
+                    {
+                        ents = ids.into_iter().map(EntityRef::Permanent).collect();
+                    }
+                }
                 let mut count = 0usize;
-                for ent in self.resolve_selector(what, ctx) {
+                for ent in ents {
                     if let Some(c) = cap
                         && count >= c
                     {
@@ -22738,7 +22771,13 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::GainControlWhileSourceTapped { what } | Effect::GainControlWhileYouControlSourceTapped { what } => {
+            Effect::GainControlWhileSourceTapped { what }
+            | Effect::GainControlWhileSourceTappedAndMatches { what, .. }
+            | Effect::GainControlWhileYouControlSourceTapped { what } => {
+                let matching = match effect {
+                    Effect::GainControlWhileSourceTappedAndMatches { filter, .. } => Some(filter.clone()),
+                    _ => None,
+                };
                 // CR 611.2c — the steal lasts while the source stays tapped
                 // (and, for the second form, its controller keeps it); the SBA
                 // sweep unwinds it when that ends.
@@ -22754,6 +22793,7 @@ impl GameState {
                         source: Some(src),
                         while_source_tapped: true,
                         while_you_control_source: and_controlled,
+                        while_matches: matching.clone(),
                         ..crate::game::TempControl::permanent(cid)
                     }));
                 }
@@ -28149,7 +28189,8 @@ impl GameState {
                 let mut owner_tops: Vec<(CardId, bool)> = Vec::new();
                 use crate::effect::LibraryPosition as LP;
                 let second = matches!(to, ZoneDest::Library { pos: LP::SecondFromTopOrBottom, .. });
-                if let ZoneDest::Library { pos: LP::OwnerChoice | LP::SecondFromTopOrBottom, .. } = to {
+                if let ZoneDest::Library { pos: pos @ (LP::OwnerChoice | LP::YourChoice | LP::SecondFromTopOrBottom), .. } = to {
+                    let yours = matches!(pos, LP::YourChoice);
                     let mut cursor = 0;
                     for ent in &ents {
                         let (EntityRef::Permanent(c) | EntityRef::Card(c)) = *ent else { continue };
@@ -28158,13 +28199,19 @@ impl GameState {
                         else {
                             continue;
                         };
-                        if !self.seat_prompts(owner) {
+                        let asked = if yours { ctx.controller } else { owner };
+                        if !self.seat_prompts(asked) {
+                            if yours && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                                owner_tops.push((c, owner == asked));
+                            }
                             continue;
                         }
                         let Some(top) = self.ask_seat_bool(
                             &mut cursor,
-                            owner,
-                            if second {
+                            asked,
+                            if yours && owner != asked {
+                                format!("Put {name} on top of its owner's library? (No: the bottom)")
+                            } else if second {
                                 format!("Put {name} second from the top of your library? (No: the bottom)")
                             } else {
                                 format!("Put {name} on top of your library? (No: the bottom)")
@@ -31679,7 +31726,7 @@ impl GameState {
                     source: ctx.source.unwrap_or(crate::card::CardId(0)),
                     source_name: ctx.source_name.unwrap_or_default().to_string(),
                     suggestions,
-                    restriction: None,
+                    restriction: Some("nonland".into()),
                 };
                 let pending = PendingEffectState::NameExileAllZonesPending { who };
                 if self.seat_prompts(ctx.controller) {
@@ -35416,6 +35463,15 @@ impl GameState {
                     self.exile.push(card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                     self.note_exiled_from_graveyard(p, cid, events);
+                }
+                Ok(())
+            }
+
+            Effect::CantAttackPlayerThisCombat { who, defender } => {
+                if let (Some(a), Some(d)) = (self.resolve_player(who, ctx), self.resolve_player(defender, ctx))
+                    && !self.cant_attack_player_this_combat.contains(&(a, d))
+                {
+                    self.cant_attack_player_this_combat.push((a, d));
                 }
                 Ok(())
             }
@@ -40854,7 +40910,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CopyExceptionAddTypes { what, card_types, creature_types } => {
+            Effect::CopyExceptionAddTypes { what, card_types, creature_types, artifact_subtypes } => {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let Some(c) = self.battlefield.find_by_id_mut(cid) else { continue };
@@ -40867,6 +40923,11 @@ impl GameState {
                     for t in creature_types {
                         if !d.subtypes.creature_types.contains(t) {
                             d.subtypes.creature_types.push(*t);
+                        }
+                    }
+                    for t in artifact_subtypes {
+                        if !d.subtypes.artifact_subtypes.contains(t) {
+                            d.subtypes.artifact_subtypes.push(*t);
                         }
                     }
                     c.set_definition(std::sync::Arc::new(d));
@@ -41112,14 +41173,18 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ChooseBasicLandTypeForSource => {
+            Effect::ChooseBasicLandTypeForSource | Effect::ChooseLandTypeForSourceAmong { .. } => {
+                let among: &[Color] = match effect {
+                    Effect::ChooseLandTypeForSourceAmong { among } => among,
+                    _ => &Color::ALL,
+                };
                 // "As [this] enters, choose a basic land type." Rides the
                 // ChooseColor decision (basics map 1:1 onto colors) and stamps
                 // the source; the paired static reads it. Realmwright.
                 // The type the seat's own mana wants, not a flat Forest.
                 let Some(source) = ctx.source else { return Ok(()) };
-                let want = self.best_color_for_hand_among(ctx.controller, &Color::ALL);
-                let Some(color) = self.pose_color(ctx, &Color::ALL, want, effect) else { return Ok(()) };
+                let want = self.best_color_for_hand_among(ctx.controller, among);
+                let Some(color) = self.pose_color(ctx, among, want, effect) else { return Ok(()) };
                 let land_type = basic_land_type_for(color);
                 if let Some(inst) = self.source_choices_mut(source) {
                     inst.chosen_land_type = Some(land_type);
@@ -41944,6 +42009,13 @@ impl GameState {
                 self.name_card_among_opponents_hands(what, restrict_to, ctx, events)
             }
 
+            Effect::BumpSourceChosenNumber => {
+                if let Some(c) = ctx.source.and_then(|s| self.source_choices_mut(s)) {
+                    c.chosen_number = Some(c.chosen_number.unwrap_or(0) + 1);
+                }
+                Ok(())
+            }
+
             Effect::SetSourceChosenNumber(n) => {
                 if let Some(c) = ctx.source.and_then(|s| self.source_choices_mut(s)) {
                     c.chosen_number = Some(*n);
@@ -42411,23 +42483,21 @@ impl GameState {
                 // spells with that name until the controller's next turn.
                 // Reads the targeted card's name (it's now in hand after the
                 // bounce, but resolves by id from any zone) and records it in
-                // the controller's `opponents_cant_cast_named` lock.
-                let name = self
+                // the controller's `seats_cant_cast_named` lock.
+                let locked = self
                     .resolve_selector(what, ctx)
                     .into_iter()
                     .find_map(|e| match e {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => self
                             .find_card_anywhere(c)
-                            .map(|ci| ci.definition.name.to_string()),
+                            .map(|ci| (ci.owner, ci.definition.name.to_string())),
                         _ => None,
                     });
-                if let Some(name) = name {
-                    let caster = ctx.controller;
-                    if !name.is_empty()
-                        && !self.players[caster].opponents_cant_cast_named.contains(&name)
-                    {
-                        self.players[caster].opponents_cant_cast_named.push(name);
-                    }
+                if let Some(lock) = locked
+                    && !lock.1.is_empty()
+                    && !self.players[ctx.controller].seats_cant_cast_named.contains(&lock)
+                {
+                    self.players[ctx.controller].seats_cant_cast_named.push(lock);
                 }
                 Ok(())
             }
@@ -43464,6 +43534,14 @@ impl GameState {
                     let (name, victim) = (c.definition.name, c.controller);
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
                     (name, victim)
+                // A card chosen out of a revealed hand (Lobotomy).
+                } else if let Some(found) = self
+                    .players
+                    .iter()
+                    .enumerate()
+                    .find_map(|(p, pl)| pl.hand.iter().find(|c| c.id == cid).map(|c| (c.definition.name, p)))
+                {
+                    found
                 } else {
                     return Ok(());
                 };

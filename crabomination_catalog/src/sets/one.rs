@@ -5183,7 +5183,10 @@ pub fn awaken_the_sleeper() -> CardDefinition {
             Effect::MayDo {
                 description: "Destroy all Equipment attached to it?".into(),
                 body: Box::new(Effect::Destroy {
-                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0))),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
+                        filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                    },
                 }),
             },
         ]),
@@ -6962,14 +6965,16 @@ pub fn green_suns_twilight() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::If {
             cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-            then: Box::new(Effect::LookTopPutMatchingOntoBattlefield {
+            then: Box::new(Effect::LookPickToHand(Box::new(LookPick {
+                to_battlefield: true,
+                rest_bottom_random: true,
+                who: PlayerRef::You,
                 count: x_plus_one(),
-                filter: dig_filter(),
-                then: None,
-                max: Some(2),
-                tapped: false,
-                exile_rest: false, rest_to_graveyard: false, mandatory: false,
-            }),
+                pick_filter: Some(dig_filter()),
+                take: Some(Value::Const(2)),
+                one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
+                ..Default::default()
+            }))),
             else_: Box::new(Effect::LookPickToHand(Box::new(LookPick {
                 rest_bottom_random: true,
                 who: PlayerRef::You,
@@ -8060,7 +8065,10 @@ pub fn rhuk_hexgold_nabber() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Attach that creature's Equipment to Rhuk?".into(),
                 body: Box::new(Effect::Attach {
-                    what: Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource)),
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::TriggerSource))),
+                        filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                    },
                     to: Selector::This,
                 }),
             },

@@ -564,7 +564,7 @@ pub fn feral_throwback() -> CardDefinition {
         toughness: 3,
         enters_with_counters: amplify(2, CreatureType::Beast),
         // Provoke — the card's second keyword, shipped missing.
-        triggered_abilities: vec![crate::effect::shortcut::provoke()],
+        triggered_abilities: vec![crate::effect::shortcut::may_provoke()],
         ..Default::default()
     }
 }

@@ -1497,7 +1497,7 @@ pub fn soldevi_sage() -> CardDefinition {
             tap_cost: true,
             sac_other_may_be_source: true,
             sac_other_filter: Some((R::Land, 2)),
-            ..act(cost(&[]), Effect::Seq(vec![draw(3), discard(Selector::You, 1, false)]))
+            ..act(cost(&[]), Effect::Seq(vec![draw(3), Effect::DiscardOneOfDrawn { count: Value::ONE }]))
         }],
         ..creature(
             "Soldevi Sage",

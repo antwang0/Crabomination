@@ -3721,7 +3721,7 @@ impl GameState {
                         self.players[p].library.insert(0, card)
                     }
                     LibraryPosition::Bottom => self.players[p].library.push(card),
-                    LibraryPosition::OwnerChoice => {
+                    LibraryPosition::OwnerChoice | LibraryPosition::YourChoice => {
                         // CR 701: "owner's choice" placement — ask the owner (`p`, whose
                         // library it is) yes/no via `OptionalTrigger`: true = top. Auto
                         // default: TOP, since the owner nearly always wants their tucked

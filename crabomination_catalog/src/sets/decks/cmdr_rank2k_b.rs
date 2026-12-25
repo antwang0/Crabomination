@@ -92,13 +92,14 @@ pub fn animists_might() -> CardDefinition {
             "Animist's Might",
             cost(&[generic(2), g()]),
             CardType::Sorcery,
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: target_filtered(yours(R::Creature)),
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature.or(R::Planeswalker).and(R::ControlledByYou.negate()),
                 },
                 amount: Value::Times(
-                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(target_filtered(yours(R::Creature))))),
+                    std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
                     std::sync::Arc::new(Value::Const(2)),
                 ),
             },

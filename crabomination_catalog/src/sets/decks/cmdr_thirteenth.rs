@@ -269,7 +269,9 @@ pub fn danny_pink() -> CardDefinition {
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: yours(R::Creature),
                 ability: Box::new(TriggeredAbility {
-                    event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::SelfSource).once_per_turn(),
+                    event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::SelfSource)
+                        .with_filter(Predicate::SubjectsFirstCountersThisTurn)
+                        .once_per_turn(),
                     effect: draw(Value::ONE),
                 }),
             },

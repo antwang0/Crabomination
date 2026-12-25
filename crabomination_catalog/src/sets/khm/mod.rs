@@ -40,12 +40,13 @@ pub fn dragonkin_berserker() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![crate::card::Keyword::FirstStrike],
-        // "Boast abilities you activate cost {1} less to activate for each
-        // Dragon you control" — its own boast is the only one in reach.
-        activated_abilities: vec![crate::card::ActivatedAbility {
-            cost_reduction_per: Some(crate::card::SelectionRequirement::HasCreatureType(CreatureType::Dragon)),
-            ..boast(cost(&[generic(4), r()]), make_dragon)
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Boast abilities you activate cost {1} less to activate for each Dragon you control.",
+            effect: crate::effect::StaticEffect::BoastsCostLessPer {
+                filter: crate::card::SelectionRequirement::HasCreatureType(CreatureType::Dragon),
+            },
         }],
+        activated_abilities: vec![boast(cost(&[generic(4), r()]), make_dragon)],
         ..Default::default()
     }
 }

@@ -684,6 +684,17 @@ pub fn urborg_panther() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockedSourceThisTurn)),
             },
             ..Default::default()
+        },
+        // Feral Shadow, Breathstealer and this, for the Spirit of the Night.
+        ActivatedAbility {
+            sac_cost: true,
+            sac_other_each: ["Feral Shadow", "Breathstealer"].map(|n| R::Creature.and(R::HasName(n.into()))).to_vec(),
+            effect: Effect::Search {
+                who: PlayerRef::You,
+                filter: R::HasName("Spirit of the Night".into()),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+            ..Default::default()
         }],
         ..creature(
             "Urborg Panther",
