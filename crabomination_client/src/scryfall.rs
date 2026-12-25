@@ -62,8 +62,9 @@ pub fn round_card_corners(
     }
 }
 
-/// A card's corner radius, in hundredths of its width.
-const CORNER: f32 = 4.8;
+/// A corner radius in hundredths of the card's width, a little more than the
+/// card's own: the white runs a pixel into its edge.
+const CORNER: f32 = 5.6;
 
 /// Generated placeholder dimensions: the 63 × 88 card proportion
 /// (`card::proxy`).

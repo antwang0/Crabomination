@@ -1341,7 +1341,7 @@ pub fn hover_card_preview(
     // The card under the pointer: art, name, id, and the rect to sit
     // beside — a UI card's node, or a table card's projection (the cursor
     // if it doesn't project). None with Alt held or the pointer outside.
-    let hovered = window.cursor_position().filter(|_| !alt_held).and_then(|cursor| {
+    let hovered = window.cursor_position().filter(|_| !alt_held && !ui_cards.on_large()).and_then(|cursor| {
         if let Some((card, rect)) = ui_cards.hovered() {
             return Some((card.path.clone(), Some(card.name.clone()), card.id, rect));
         }

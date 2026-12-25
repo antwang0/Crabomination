@@ -3,8 +3,8 @@
 //! Bevy systems wired up at `AppState::Drafting`. Three sequential
 //! sub-phases live behind a single `DraftSession` resource:
 //!
-//! 1. **Drafting** — current pack laid out as a 5×3 grid; the user
-//!    clicks a card to pick it. All 7 bots auto-pick simultaneously
+//! 1. **Drafting** — the current pack as large as it fits, and beside it what
+//!    has been picked (`pack`); the user clicks a card twice to pick it. All 7 bots auto-pick simultaneously
 //!    via `crabomination::draft::bot_pick`. Packs pass left (rounds
 //!    1 + 3) or right (round 2). After 3 packs × 15 picks, transitions
 //!    to deckbuilding.
@@ -29,7 +29,9 @@
 //! and whom we wait for. `lobby_ui` comes here for it and goes on from it, to
 //! the deck builder.
 
+mod pack;
 mod screens;
+use pack::*;
 use screens::*;
 
 use std::collections::HashMap;
@@ -54,6 +56,8 @@ use crabomination::mana::Color as ManaColor;
 use crate::menu::{AppState, DraftedDecks, MatchFormat, PendingDraftFormat};
 use crate::net_plugin::{LobbyState, NetOutbox};
 use crate::scryfall;
+use crate::systems::ui::{hover_card_preview, peek_popup};
+use crate::systems::ui_card_hover::UiCardHover;
 use crate::theme::{self, UiFonts};
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -61,28 +65,7 @@ use crate::theme::{self, UiFonts};
 /// Magic card aspect ratio (printed-card 63mm × 88mm).
 const CARD_ASPECT_H_OVER_W: f32 = 88.0 / 63.0;
 
-/// Floor / ceiling for the dynamically-sized pack-card width. We never
-/// shrink below this (gets unreadable) or grow past this (a single
-/// remaining card shouldn't fill the whole screen). The dynamic sizing
-/// in `compute_pack_card_width` snaps within this range.
-const PACK_CARD_W_MIN: f32 = 104.0;
-const PACK_CARD_W_MAX: f32 = 320.0;
-
-const PICKS_TAB_CARD_W: f32 = 120.0;
-const PICKS_TAB_CARD_H: f32 = PICKS_TAB_CARD_W * CARD_ASPECT_H_OVER_W;
-
-/// Reserved vertical space above and below the pack grid: header bar
-/// (~62px), stats footer (~100px), and a bit of breathing room. Used by
-/// `compute_pack_card_width` to figure out how much vertical room the
-/// grid actually has.
-const PACK_GRID_CHROME_PX: f32 = 200.0;
-/// Padding inside the grid container (`spawn_pack_grid` sets 20px all
-/// around) plus a small slack to keep cards off the scrollbar.
-const PACK_GRID_PADDING_PX: f32 = 60.0;
-/// Per-card gutter — must match the `column_gap` / `row_gap` set on the
-/// grid node in `spawn_pack_grid`.
-const PACK_GRID_GAP_PX: f32 = 12.0;
-const DECKBUILD_CARD_W: f32 = 90.0;
+const DECKBUILD_CARD_W: f32 = 116.0;
 const DECKBUILD_CARD_H: f32 = DECKBUILD_CARD_W * (88.0 / 63.0);
 
 // ── Resources / phase enum ───────────────────────────────────────────────────
@@ -92,17 +75,6 @@ pub enum DraftPhase {
     Drafting,
     Deckbuilding,
     OpponentSelect,
-}
-
-/// Which view the user is currently looking at on the drafting
-/// screen. The pack tab shows the current 15-card booster (large
-/// tiles, click to pick); the picks tab shows everything they've
-/// drafted so far (smaller tiles, view-only).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum DraftTab {
-    #[default]
-    Pack,
-    Picks,
 }
 
 /// How the pack tiles are visually sorted. `PackOrder` preserves the
@@ -177,7 +149,6 @@ pub struct DraftSession {
 
     // Drafting state
     pub user_seat: usize,
-    pub current_tab: DraftTab,
     /// Display-only sort applied to the current user pack. Stored on
     /// the session so it persists across picks within the same draft.
     /// Pick help: each pack card's rank as the draft bots would take it,
@@ -211,7 +182,7 @@ pub struct DraftSession {
     /// Two-step pick confirmation: the pack index selected by the first
     /// click, armed to pick on a second click of the same card. A pick is
     /// irreversible (all 7 bots advance), so a single misclick shouldn't
-    /// burn one. Cleared on pick, tab switch, and every new pack.
+    /// burn one. Cleared on pick and with every new pack.
     pub pending_pick: Option<usize>,
 
     /// How the next pack click resolves (CR 905.2 draft-matters cards).
@@ -280,7 +251,6 @@ impl DraftSession {
             format,
             phase: DraftPhase::Drafting,
             user_seat: 0,
-            current_tab: DraftTab::Pack,
             pack_sort: PackSort::default(),
             pick_help: true,
             main: Vec::new(),
@@ -541,9 +511,6 @@ struct PackCardButton {
 }
 
 #[derive(Component, Clone, Copy)]
-struct DraftTabButton(DraftTab);
-
-#[derive(Component, Clone, Copy)]
 struct PackSortButton(PackSort);
 
 /// One CR 905.2 draft-time action offered by the draft-matters bar.
@@ -598,20 +565,6 @@ struct PlayMatchButton;
 struct DraftBackToMenuButton;
 
 
-/// Stamped onto every pack-card tile + picks-tab tile so the
-/// alt-hover tooltip can read which card the cursor is over without
-/// re-walking the pack vec. The name is the printed front-face name
-/// (matching `CardDefinition.name`).
-#[derive(Component, Clone)]
-struct DraftCardName(String);
-
-/// Floating-tooltip text node that follows the cursor while the user
-/// holds Alt and hovers a draft card tile. Spawned once per Drafting
-/// session by `enter_drafting`; updated by `update_draft_alt_tooltip`.
-/// Hidden (Display::None) when Alt is released or no tile is hovered.
-#[derive(Component)]
-struct DraftAltTooltip;
-
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 pub struct DraftPlugin;
@@ -619,14 +572,13 @@ pub struct DraftPlugin;
 impl Plugin for DraftPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LastDraftWindowSize>()
-            .add_systems(OnEnter(AppState::Drafting), (begin, spawn_tooltip))
+            .add_systems(OnEnter(AppState::Drafting), begin)
             .add_systems(OnExit(AppState::Drafting), exit_drafting)
             .add_systems(
                 Update,
                 (
                     (follow_table, refresh_phase_ui, show_line).chain(),
                     handle_pack_clicks,
-                    handle_tab_clicks,
                     handle_sort_clicks,
                     handle_pick_help_clicks,
                     handle_draft_matters_clicks,
@@ -637,8 +589,7 @@ impl Plugin for DraftPlugin {
                     handle_opponent_clicks,
                     handle_play_match,
                     handle_back_to_menu,
-                    update_draft_alt_tooltip,
-                    update_draft_sideways_zoom,
+                    (hover_card_preview, peek_popup),
                 )
                     .run_if(in_state(AppState::Drafting)),
             );
@@ -646,42 +597,6 @@ impl Plugin for DraftPlugin {
 }
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
-
-/// Compute the optimal pack-card width for `n_cards` laid out in a
-/// flex-wrap grid against a `window` of the given logical size.
-///
-/// Algorithm: for each candidate column count `cols ∈ [1, n_cards]`,
-/// figure out the largest card that fits both horizontally (`cols`
-/// cards plus `cols-1` gutters across the available width) and
-/// vertically (`ceil(n_cards / cols)` rows of cards plus gutters
-/// within the available height, accounting for the card's 63:88
-/// aspect ratio). Pick the column count that maximizes card width,
-/// then clamp to `[PACK_CARD_W_MIN, PACK_CARD_W_MAX]`.
-///
-/// Why this matters: a pack starts with 15 cards but shrinks each
-/// pick. With a static 170px tile a half-emptied pack ended up with
-/// an awkward ~3-card row at top and a sea of empty space below. The
-/// dynamic sizing keeps the grid taut as the pack drains.
-fn compute_pack_card_width(window: Vec2, n_cards: usize) -> f32 {
-    if n_cards == 0 {
-        return PACK_CARD_W_MIN;
-    }
-    let avail_w = (window.x - PACK_GRID_PADDING_PX).max(PACK_CARD_W_MIN);
-    let avail_h = (window.y - PACK_GRID_CHROME_PX - PACK_GRID_PADDING_PX).max(PACK_CARD_W_MIN);
-    let mut best = PACK_CARD_W_MIN;
-    for cols in 1..=n_cards {
-        let rows = n_cards.div_ceil(cols) as f32;
-        let cols_f = cols as f32;
-        let w_from_width = (avail_w - (cols_f - 1.0) * PACK_GRID_GAP_PX) / cols_f;
-        let h_from_height = (avail_h - (rows - 1.0) * PACK_GRID_GAP_PX) / rows;
-        let w_from_height = h_from_height / CARD_ASPECT_H_OVER_W;
-        let candidate = w_from_width.min(w_from_height);
-        if candidate > best {
-            best = candidate;
-        }
-    }
-    best.clamp(PACK_CARD_W_MIN, PACK_CARD_W_MAX)
-}
 
 /// Map `MatchFormat` → engine `DraftPool`. Modern / Commander have no
 /// curated draft pool; they fall back to Cube so the menu's "Draft"
@@ -713,43 +628,12 @@ pub(crate) fn draft_is_online(session: Option<Res<DraftSession>>) -> bool {
     session.is_some_and(|session| session.table.is_some())
 }
 
-fn spawn_tooltip(mut commands: Commands, ui_fonts: Res<UiFonts>) {
-    // Spawn the alt-hover tooltip once. Lives as a top-layer absolute
-    // node — `update_draft_alt_tooltip` updates its position and text
-    // each frame and toggles its `Display` based on hover + Alt state.
-    commands.spawn((
-        DraftAltTooltip,
-        Text::new(""),
-        ui_fonts.tf(15.0),
-        TextColor(theme::TEXT_PRIMARY),
-        BackgroundColor(theme::PANEL_BG_RAISED),
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            top: Val::Px(0.0),
-            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
-            display: Display::None,
-            ..default()
-        },
-        Pickable::IGNORE,
-        // ZIndex isn't strictly necessary for top-layer nodes since
-        // PositionType::Absolute already escapes the flex flow, but
-        // bumping it ensures the tooltip wins over a freshly-spawned
-        // grid that lands on a higher stacking context.
-        GlobalZIndex(crate::theme::layer::SCREEN_FLASH),
-    ));
-}
-
 fn exit_drafting(
     mut commands: Commands,
     root: Query<Entity, With<DraftRoot>>,
-    tooltip: Query<Entity, Or<(With<DraftAltTooltip>, With<DraftSidewaysZoom>)>>,
 ) {
     commands.remove_resource::<DraftSession>();
     for e in &root {
-        commands.entity(e).despawn();
-    }
-    for e in &tooltip {
         commands.entity(e).despawn();
     }
 }
@@ -815,13 +699,15 @@ fn refresh_phase_ui(
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
     windows: Query<&Window>,
+    ui_scale: Res<UiScale>,
     mut last_size: ResMut<LastDraftWindowSize>,
     existing: Query<Entity, With<DraftRoot>>,
+    scrolled: Query<&ScrollPosition, With<PickList>>,
 ) {
     let Some(session) = session else { return };
     let window_size = windows
         .single()
-        .map(|w| Vec2::new(w.width(), w.height()))
+        .map(|w| Vec2::new(w.width(), w.height()) / ui_scale.0)
         .unwrap_or(Vec2::new(1280.0, 720.0));
     let snap = LastDraftWindowSize {
         w: window_size.x as i32,
@@ -838,7 +724,9 @@ fn refresh_phase_ui(
     }
     match session.phase {
         DraftPhase::Drafting => {
-            spawn_drafting_screen(&mut commands, &asset_server, &ui_fonts, &session, window_size)
+            // The list of picks stays where it was scrolled to.
+            let at = scrolled.iter().next().map(|at| at.0).unwrap_or_default();
+            spawn_drafting_screen(&mut commands, &asset_server, &ui_fonts, &session, window_size, at)
         }
         DraftPhase::Deckbuilding => {
             spawn_deckbuilding_screen(&mut commands, &asset_server, &ui_fonts, &session)
@@ -847,689 +735,6 @@ fn refresh_phase_ui(
             spawn_opponent_select_screen(&mut commands, &asset_server, &ui_fonts, &session)
         }
     }
-}
-
-// ── Drafting screen ─────────────────────────────────────────────────────────
-
-fn spawn_drafting_screen(
-    commands: &mut Commands,
-    asset_server: &AssetServer,
-    ui_fonts: &UiFonts,
-    session: &DraftSession,
-    window_size: Vec2,
-) {
-    let root = spawn_root(commands);
-    let user_picks = session.user_picks();
-    commands
-        .entity(root)
-        .with_children(|root| {
-            // ── Header: counters on the left, tab toggle on the right ──
-            root.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    padding: UiRect::axes(Val::Px(20.0), Val::Px(12.0)),
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(20.0),
-                    ..default()
-                },
-                BackgroundColor(theme::PANEL_BG_RAISED),
-                Pickable::IGNORE,
-            ))
-            .with_children(|h| {
-                h.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(2.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|col| {
-                    let format = session.format.label();
-                    let title = if session.user_pack().is_empty() {
-                        format!("{format} Draft")
-                    } else {
-                        format!(
-                            "{format} Draft — Pack {}/{}, {}",
-                            session.pod.pack_round,
-                            PACKS_PER_SEAT,
-                            session.pick_label(),
-                        )
-                    };
-                    col.spawn((Text::new(title), ui_fonts.title(22.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
-                    // As high without a line as with one.
-                    let row = Node { height: Val::Px(20.0), align_items: AlignItems::Center, column_gap: Val::Px(16.0), ..default() };
-                    col.spawn((row, Pickable::IGNORE)).with_children(|row| {
-                        row.spawn((
-                            Text::new(format!("Picked {}", crate::ui_kit::count(user_picks.len(), "card"))),
-                            ui_fonts.tf(14.0),
-                            TextColor(theme::text_body()),
-                            Pickable::IGNORE,
-                        ));
-                        if session.table.is_some() {
-                            row.spawn((
-                                Text::default(),
-                                ui_fonts.tf(14.0),
-                                TextColor(theme::TEXT_PRIMARY),
-                                TableLine,
-                                Pickable::IGNORE,
-                            ));
-                        }
-                    });
-                });
-
-                // Right-hand controls: pack sort toggles + tab toggle.
-                h.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::FlexEnd,
-                        row_gap: Val::Px(6.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|col| {
-                    // Sort-mode toggle row — only meaningful on the
-                    // Pack tab, but kept visible always so the user
-                    // can pre-set the sort before switching tabs.
-                    col.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Row,
-                            column_gap: Val::Px(4.0),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|sorts| {
-                        sorts.spawn((
-                            Text::new("Sort:"),
-                            ui_fonts.tf(12.0),
-                            TextColor(theme::text_body()),
-                            Node {
-                                margin: UiRect::right(Val::Px(4.0)),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ));
-                        for sort in PackSort::ALL {
-                            spawn_sort_button(sorts, ui_fonts, sort, session.pack_sort);
-                        }
-                        sorts
-                            .spawn((
-                                Button,
-                                Node { padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)), margin: UiRect::left(Val::Px(10.0)), ..default() },
-                                BackgroundColor(if session.pick_help { theme::BUTTON_WARN_BG } else { theme::FIELD_BG }),
-                                PickHelpButton,
-                            ))
-                            .with_children(|b| {
-                                let label = if session.pick_help { "Pick help: On" } else { "Pick help: Off" };
-                                b.spawn((Text::new(label), ui_fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                            });
-                    });
-
-                    // Tab toggle: Pack | Picks
-                    col.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Row,
-                            column_gap: Val::Px(6.0),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|tabs| {
-                        spawn_leave_button(tabs, ui_fonts, session);
-                        spawn_tab_button(tabs, ui_fonts, "Pack", DraftTab::Pack, session.current_tab);
-                        spawn_tab_button(
-                            tabs,
-                            ui_fonts,
-                            &format!("Picks ({})", user_picks.len()),
-                            DraftTab::Picks,
-                            session.current_tab,
-                        );
-                    });
-                });
-            });
-
-            // ── Draft-matters bar: CR 905.2 cards already in the pool ──
-            spawn_draft_matters_bar(root, ui_fonts, session);
-
-            // ── Body: scrollable, fills remaining vertical space ──
-            // No `Pickable::IGNORE` here — the wheel reaches its
-            // `ScrollArea` through picking, so this node has to be
-            // pickable. Children (cards, tab buttons) still receive
-            // clicks via Bevy's standard topmost-pick UI bubbling.
-            root.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    width: Val::Percent(100.0),
-                    overflow: Overflow::scroll_y(),
-                    ..default()
-                },
-                bevy::ui_widgets::ScrollArea,
-            ))
-            .with_children(|body| {
-                match session.current_tab {
-                    DraftTab::Pack => {
-                        spawn_pack_grid(body, asset_server, ui_fonts, session, window_size)
-                    }
-                    DraftTab::Picks => {
-                        spawn_picks_grid(body, asset_server, ui_fonts, user_picks, session.pack_sort)
-                    }
-                }
-            });
-
-            // ── Stats footer: always visible, summarises user's picks ──
-            spawn_stats_footer(root, ui_fonts, user_picks);
-        });
-}
-
-fn spawn_pack_grid(
-    body: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    ui_fonts: &UiFonts,
-    session: &DraftSession,
-    window_size: Vec2,
-) {
-    let pack = session.user_pack();
-    let taking = session.table.and_then(|table| table.taking);
-    // Armed pick banner — the second half of the two-step confirm.
-    let banner = match taking {
-        _ if session.pending_pick.is_some() => Some("Click the highlighted card again to confirm the pick"),
-        Some(_) => Some("Until everyone has picked, you can still take another card"),
-        None => None,
-    };
-    if let Some(banner) = banner {
-        body.spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(4.0),
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|row| {
-            row.spawn((
-                Text::new(banner),
-                ui_fonts.tf(13.0),
-                TextColor(theme::ACCENT_GOLD),
-                Pickable::IGNORE,
-            ));
-        });
-    }
-    let card_w = compute_pack_card_width(window_size, pack.len());
-    // Build a display order over the *original* pack indices so the
-    // PackCardButton.pack_index attached to each tile still maps to
-    // the right slot in the user's pod pack. Sorting is a view
-    // transform, not a data transform.
-    let order = sorted_pack_indices(pack, session.pack_sort);
-    let ranks = if session.pick_help { pick_ranks(pack, session.user_picks()) } else { Vec::new() };
-    body.spawn((
-        Node {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(PACK_GRID_GAP_PX),
-            row_gap: Val::Px(PACK_GRID_GAP_PX),
-            // Room for the banner above the first row.
-            padding: UiRect::all(Val::Px(20.0)).with_top(Val::Px(28.0)),
-            justify_content: JustifyContent::Center,
-            align_content: AlignContent::Center,
-            width: Val::Percent(100.0),
-            min_height: Val::Px(window_size.y - PACK_GRID_CHROME_PX),
-            // As tall as its cards, so that what doesn't fit scrolls: a grid
-            // stretched to the window ran over the top of it.
-            align_self: AlignSelf::FlexStart,
-            ..default()
-        },
-        Pickable::IGNORE,
-    ))
-    .with_children(|grid| {
-        for &i in &order {
-            let factory = pack[i];
-            let name = factory().name.to_string();
-            let rank = ranks.get(i).copied();
-            let chip = match rank {
-                _ if taking == Some(i) => Some(("Your pick".to_string(), theme::chip_resource())),
-                Some(0) => Some(("Bot pick".to_string(), theme::chip_status())),
-                Some(rank) => Some((format!("#{}", rank + 1), theme::hud_bg())),
-                None => None,
-            };
-            let selected = session.pending_pick.or(taking) == Some(i);
-            spawn_pack_card_tile(grid, asset_server, ui_fonts, &name, i, card_w, selected, chip);
-        }
-    });
-}
-
-/// Return the display order for `pack` under the given sort. Each
-/// returned `usize` is an index into `pack` (so the caller can carry
-/// the original `pack_index` onto the spawned tile for pick handling).
-fn sorted_pack_indices(pack: &[CardFactory], sort: PackSort) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..pack.len()).collect();
-    match sort {
-        PackSort::PackOrder => {}
-        PackSort::Color => {
-            order.sort_by_key(|&i| color_sort_key(&pack[i]()));
-        }
-        PackSort::ManaValue => {
-            order.sort_by_key(|&i| {
-                let d = pack[i]();
-                (d.cost.cmc(), d.name.to_string())
-            });
-        }
-        PackSort::CardType => {
-            order.sort_by_key(|&i| card_type_sort_key(&pack[i]()));
-        }
-        PackSort::Name => {
-            order.sort_by_key(|&i| pack[i]().name.to_string());
-        }
-    }
-    order
-}
-
-/// Sort key for `PackSort::Color`. Tuple shape ensures monocolor cards
-/// in WUBRG order come first, followed by multicolor, then colorless,
-/// then lands (which the player treats separately during deck-building).
-/// Ties broken by mana value then name for stable presentation.
-fn color_sort_key(def: &crabomination::card::CardDefinition) -> (u8, u8, u32, String) {
-    use crabomination::card::CardType;
-    use crabomination::mana::ManaSymbol;
-    // Bucket 0..6: W, U, B, R, G, multicolor, colorless. Lands → 7.
-    let is_land = def.card_types.contains(&CardType::Land);
-    let mut colors = [false; 5];
-    let color_idx = |c: ManaColor| match c {
-        ManaColor::White => 0usize,
-        ManaColor::Blue => 1,
-        ManaColor::Black => 2,
-        ManaColor::Red => 3,
-        ManaColor::Green => 4,
-    };
-    for sym in &def.cost.symbols {
-        match sym {
-            ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => colors[color_idx(*c)] = true,
-            ManaSymbol::MonoHybrid(_, c) => colors[color_idx(*c)] = true,
-            ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => {
-                colors[color_idx(*a)] = true;
-                colors[color_idx(*b)] = true;
-            }
-            _ => {}
-        }
-    }
-    let n_colors = colors.iter().filter(|&&b| b).count();
-    let primary_bucket: u8 = if is_land {
-        7
-    } else if n_colors == 0 {
-        6
-    } else if n_colors >= 2 {
-        5
-    } else {
-        // monocolor — bucket by which color is set.
-        colors.iter().position(|&b| b).unwrap() as u8
-    };
-    // Secondary bucket: within "monocolor" or "multicolor" buckets,
-    // creatures come before noncreature spells (a useful drafter view).
-    let secondary: u8 = if def.card_types.contains(&CardType::Creature) {
-        0
-    } else if def.card_types.contains(&CardType::Instant)
-        || def.card_types.contains(&CardType::Sorcery)
-    {
-        1
-    } else {
-        2
-    };
-    (primary_bucket, secondary, def.cost.cmc(), def.name.to_string())
-}
-
-/// Sort key for `PackSort::CardType`: Creature → IS spell → other
-/// noncreature → Land. Ties broken by mana value then name.
-fn card_type_sort_key(def: &crabomination::card::CardDefinition) -> (u8, u32, String) {
-    use crabomination::card::CardType;
-    let bucket: u8 = if def.card_types.contains(&CardType::Creature) {
-        0
-    } else if def.card_types.contains(&CardType::Instant)
-        || def.card_types.contains(&CardType::Sorcery)
-    {
-        1
-    } else if def.card_types.contains(&CardType::Land) {
-        3
-    } else {
-        2
-    };
-    (bucket, def.cost.cmc(), def.name.to_string())
-}
-
-fn spawn_picks_grid(
-    body: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    ui_fonts: &UiFonts,
-    picks: &[CardFactory],
-    sort: PackSort,
-) {
-    if picks.is_empty() {
-        body.spawn((
-            Node {
-                width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(40.0)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Text::new("No picks yet — pick a card from the Pack tab to start."),
-                ui_fonts.tf(16.0),
-                TextColor(theme::text_secondary()),
-                Pickable::IGNORE,
-            ));
-        });
-        return;
-    }
-    body.spawn((
-        Node {
-            flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(8.0),
-            row_gap: Val::Px(8.0),
-            padding: UiRect::all(Val::Px(20.0)),
-            justify_content: JustifyContent::Center,
-            width: Val::Percent(100.0),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ))
-    .with_children(|grid| {
-        // The toolbar's sort applies here too; its "Pack" mode means
-        // pick order on this tab — latest first, the most useful view
-        // for tracking what just landed in your pile.
-        let order: Vec<usize> = match sort {
-            PackSort::PackOrder => (0..picks.len()).rev().collect(),
-            _ => sorted_pack_indices(picks, sort),
-        };
-        for &i in &order {
-            let factory = picks[i];
-            let name = factory().name;
-            let path = scryfall::card_asset_path(name);
-            let texture: Handle<Image> = asset_server.load(&path);
-            // `Button` only to get the auto-injected `Interaction`
-            // component — no click handler is registered for picks
-            // tiles, so clicks are silently swallowed. This is what
-            // gives the alt-hover tooltip something to query.
-            grid.spawn((
-                Button,
-                Node {
-                    width: Val::Px(PICKS_TAB_CARD_W),
-                    height: Val::Px(PICKS_TAB_CARD_H),
-                    ..default()
-                },
-                DraftCardName(name.to_string()),
-            ))
-            .with_children(|tile| {
-                tile.spawn((
-                    ImageNode { image: texture, ..default() },
-                    Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ));
-            });
-        }
-    });
-}
-
-fn spawn_tab_button(
-    parent: &mut ChildSpawnerCommands,
-    ui_fonts: &UiFonts,
-    label: &str,
-    tab: DraftTab,
-    current: DraftTab,
-) {
-    let on = tab == current;
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(8.0)),
-                ..default()
-            },
-            BackgroundColor(if on { theme::BUTTON_WARN_BG } else { theme::FIELD_BG }),
-            DraftTabButton(tab),
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new(label),
-                ui_fonts.tf(14.0),
-                TextColor(if on {
-                    theme::TEXT_PRIMARY
-                } else {
-                    theme::text_body()
-                }),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
-fn spawn_sort_button(
-    parent: &mut ChildSpawnerCommands,
-    ui_fonts: &UiFonts,
-    sort: PackSort,
-    current: PackSort,
-) {
-    let on = sort == current;
-    parent
-        .spawn((
-            Button,
-            Node {
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                ..default()
-            },
-            BackgroundColor(if on { theme::BUTTON_WARN_BG } else { theme::FIELD_BG }),
-            PackSortButton(sort),
-        ))
-        .with_children(|b| {
-            b.spawn((
-                Text::new(sort.label()),
-                ui_fonts.tf(12.0),
-                TextColor(if on {
-                    theme::TEXT_PRIMARY
-                } else {
-                    theme::text_body()
-                }),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
-/// CR 905.2 draft-matters controls: one row of toggles/buttons for the
-/// draft-time cards the user has already drafted, plus the status line
-/// reporting what the last one did. Nothing is spawned when the pool has
-/// no such card and no booster is on offer.
-fn spawn_draft_matters_bar(
-    root: &mut ChildSpawnerCommands,
-    ui_fonts: &UiFonts,
-    session: &DraftSession,
-) {
-    let mut actions: Vec<(DraftMatters, String, bool)> = Vec::new();
-    for name in session.pod.special_actions(session.user_seat) {
-        match name {
-            crabomination::draft::AGENT_OF_ACQUISITIONS => actions.push((
-                DraftMatters::TakePack,
-                "Agent: take whole pack".into(),
-                false,
-            )),
-            crabomination::draft::COGWORK_LIBRARIAN => actions.push((
-                DraftMatters::Librarian,
-                "Librarian: pick two".into(),
-                session.pick_mode == PickMode::Librarian,
-            )),
-            crabomination::draft::COGWORK_GRINDER => actions.push((
-                DraftMatters::Grind,
-                "Grinder: remove from draft".into(),
-                session.pick_mode == PickMode::Grind,
-            )),
-            crabomination::draft::ANIMUS_OF_PREDATION => actions.push((
-                DraftMatters::Grind,
-                "Animus: remove from draft".into(),
-                session.pick_mode == PickMode::Grind,
-            )),
-            crabomination::draft::PALIANO_VANGUARD => actions.push((
-                DraftMatters::Reveal,
-                "Vanguard: reveal and note types".into(),
-                session.pick_mode == PickMode::Reveal,
-            )),
-            crabomination::draft::WHISPERGEAR_SNEAK => {
-                actions.push((DraftMatters::Peek, "Sneak: peek next pack".into(), false))
-            }
-            _ => {}
-        }
-    }
-    // Grinder and Animus arm the same remove-from-draft mode; one button.
-    actions.dedup_by_key(|(a, ..)| *a);
-    if session.boosters_offered > 0 {
-        actions.push((DraftMatters::AddBooster, "Lore Seeker: add a booster".into(), false));
-    }
-    if actions.is_empty() && session.draft_status.is_none() {
-        return;
-    }
-    root.spawn((
-        Node {
-            width: Val::Percent(100.0),
-            padding: UiRect::axes(Val::Px(20.0), Val::Px(6.0)),
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
-            ..default()
-        },
-        BackgroundColor(theme::panel_bg()),
-        Pickable::IGNORE,
-    ))
-    .with_children(|bar| {
-        for (action, label, on) in actions {
-            bar.spawn((
-                Button,
-                Node {
-                    padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
-                    ..default()
-                },
-                BackgroundColor(if on { theme::BUTTON_WARN_BG } else { theme::FIELD_BG }),
-                DraftMattersButton(action),
-            ))
-            .with_children(|b| {
-                b.spawn((
-                    Text::new(label),
-                    ui_fonts.tf(12.0),
-                    TextColor(if on { theme::TEXT_PRIMARY } else { theme::text_body() }),
-                    Pickable::IGNORE,
-                ));
-            });
-        }
-        if let Some(status) = &session.draft_status {
-            bar.spawn((
-                Text::new(status.clone()),
-                ui_fonts.tf(12.0),
-                TextColor(theme::ACCENT_GOLD),
-                Pickable::IGNORE,
-            ));
-        }
-    });
-}
-
-#[allow(clippy::too_many_arguments)]
-fn spawn_pack_card_tile(
-    parent: &mut ChildSpawnerCommands,
-    asset_server: &AssetServer,
-    ui_fonts: &UiFonts,
-    card_name: &str,
-    pack_index: usize,
-    card_w: f32,
-    selected: bool,
-    chip: Option<(String, Color)>,
-) {
-    let path = scryfall::card_asset_path(card_name);
-    let texture: Handle<Image> = asset_server.load(&path);
-    let card_h = card_w * CARD_ASPECT_H_OVER_W;
-    // First click of the two-step pick: gold border marks the armed card.
-    let border = if selected { Val::Px(3.0) } else { Val::Px(0.0) };
-    parent
-        .spawn((
-            Button,
-            Node {
-                width: Val::Px(card_w),
-                height: Val::Px(card_h),
-                border: UiRect::all(border),
-                ..default()
-            },
-            BorderColor::all(theme::ACCENT_GOLD),
-            BackgroundColor(theme::FIELD_BG),
-            theme::HoverTint::new(theme::FIELD_BG),
-            PackCardButton { pack_index },
-            // Card name is stamped onto the tile so the alt-hover
-            // tooltip system can read it without re-walking the pack
-            // vec. Survives sorts (the tile re-spawns, the new tile
-            // carries the new name).
-            DraftCardName(card_name.to_string()),
-        ))
-        .with_children(|tile| {
-            tile.spawn((
-                ImageNode { image: texture, ..default() },
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            // Pick help: the draft bots' order over this pack. Or that it is
-            // the card we take.
-            if let Some((label, bg)) = chip {
-                // Bottom centre, over the collector line: the corners hold
-                // the mana cost and the P/T.
-                tile.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        bottom: Val::Px(3.0),
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|row| {
-                    row.spawn((
-                        Node {
-                            padding: UiRect::axes(Val::Px(6.0), Val::Px(1.0)),
-                            border_radius: BorderRadius::all(Val::Px(4.0)),
-                            ..default()
-                        },
-                        BackgroundColor(bg),
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|b| {
-                        b.spawn((Text::new(label), ui_fonts.tf(12.0), TextColor(theme::TEXT_PRIMARY), Pickable::IGNORE));
-                    });
-                });
-            }
-        });
-}
-
-/// Each pack card's place in the draft bots' order (0 = the card
-/// `draft::bot_pick` takes), by taking the bot's pick out and asking again.
-/// Indexed like `pack`.
-fn pick_ranks(pack: &[CardFactory], picks: &[CardFactory]) -> Vec<usize> {
-    let mut left: Vec<usize> = (0..pack.len()).collect();
-    let mut ranks = vec![0; pack.len()];
-    let mut rank = 0;
-    while !left.is_empty() {
-        let remaining: Vec<CardFactory> = left.iter().map(|&i| pack[i]).collect();
-        let at = crabomination::draft::bot_pick(&remaining, picks).unwrap_or(0).min(left.len() - 1);
-        ranks[left.remove(at)] = rank;
-        rank += 1;
-    }
-    ranks
 }
 
 /// The "Pick help" toggle in the pack toolbar.
@@ -1546,238 +751,6 @@ fn handle_pick_help_clicks(
     }
 }
 
-// ── Stats footer ────────────────────────────────────────────────────────────
-
-/// Compact stats summary of the user's picks: color distribution
-/// (W U B R G), curve histogram (0 / 1 / 2 / 3 / 4 / 5 / 6+ CMC),
-/// and card-type breakdown (Creature / Spell / Land / Other).
-/// Always visible across both tabs so the player can monitor their
-/// shape while picking.
-fn spawn_stats_footer(root: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, picks: &[CardFactory]) {
-    let stats = compute_pick_stats(picks);
-    root.spawn((
-        Node {
-            width: Val::Percent(100.0),
-            padding: UiRect::axes(Val::Px(20.0), Val::Px(10.0)),
-            flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::SpaceAround,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(24.0),
-            ..default()
-        },
-        BackgroundColor(theme::PANEL_BG_SUNKEN),
-        Pickable::IGNORE,
-    ))
-    .with_children(|footer| {
-        crate::systems::lobby_ui::chat_button(footer, ui_fonts);
-        // Colors block.
-        footer
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|col| {
-                col.spawn((
-                    Text::new("Colors"),
-                    ui_fonts.tf(12.0),
-                    TextColor(theme::text_secondary()),
-                    Pickable::IGNORE,
-                ));
-                col.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(8.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|row| {
-                    for (label, count, color) in [
-                        ("W", stats.colors[0], Color::srgb(0.95, 0.92, 0.78)),
-                        ("U", stats.colors[1], Color::srgb(0.55, 0.75, 0.95)),
-                        ("B", stats.colors[2], Color::srgb(0.65, 0.55, 0.75)),
-                        ("R", stats.colors[3], Color::srgb(0.95, 0.55, 0.45)),
-                        ("G", stats.colors[4], Color::srgb(0.55, 0.85, 0.55)),
-                    ] {
-                        row.spawn((
-                            Text::new(format!("{label}:{count}")),
-                            ui_fonts.tf(14.0),
-                            TextColor(color),
-                            Pickable::IGNORE,
-                        ));
-                    }
-                });
-            });
-
-        // Curve block.
-        footer
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|col| {
-                col.spawn((
-                    Text::new("Curve"),
-                    ui_fonts.tf(12.0),
-                    TextColor(theme::text_secondary()),
-                    Pickable::IGNORE,
-                ));
-                col.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(8.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|row| {
-                    for (label, count) in [
-                        ("0", stats.curve[0]),
-                        ("1", stats.curve[1]),
-                        ("2", stats.curve[2]),
-                        ("3", stats.curve[3]),
-                        ("4", stats.curve[4]),
-                        ("5", stats.curve[5]),
-                        ("6+", stats.curve[6]),
-                    ] {
-                        row.spawn((
-                            Text::new(format!("{label}:{count}")),
-                            ui_fonts.tf(14.0),
-                            TextColor(theme::TEXT_PRIMARY),
-                            Pickable::IGNORE,
-                        ));
-                    }
-                });
-            });
-
-        // Card-type block.
-        footer
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|col| {
-                col.spawn((
-                    Text::new("Types"),
-                    ui_fonts.tf(12.0),
-                    TextColor(theme::text_secondary()),
-                    Pickable::IGNORE,
-                ));
-                col.spawn((
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(8.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|row| {
-                    for (label, count) in [
-                        ("Creatures", stats.creatures),
-                        ("Spells", stats.spells),
-                        ("Lands", stats.lands),
-                        ("Other", stats.other),
-                    ] {
-                        row.spawn((
-                            Text::new(format!("{label}:{count}")),
-                            ui_fonts.tf(14.0),
-                            TextColor(theme::TEXT_PRIMARY),
-                            Pickable::IGNORE,
-                        ));
-                    }
-                });
-            });
-    });
-}
-
-/// Aggregated stats for the picks footer. `colors` is a [W,U,B,R,G]
-/// histogram of colored pip counts (so a `{W}{U}` card contributes 1
-/// to W and 1 to U); `curve[i]` is the count of cards with CMC `i`,
-/// or `≥6` in slot 6.
-struct PickStats {
-    colors: [u32; 5],
-    curve: [u32; 7],
-    creatures: u32,
-    spells: u32,
-    lands: u32,
-    other: u32,
-}
-
-fn compute_pick_stats(picks: &[CardFactory]) -> PickStats {
-    use crabomination::card::CardType;
-    use crabomination::mana::ManaSymbol;
-    let mut s = PickStats {
-        colors: [0; 5],
-        curve: [0; 7],
-        creatures: 0,
-        spells: 0,
-        lands: 0,
-        other: 0,
-    };
-    let color_idx = |c: ManaColor| match c {
-        ManaColor::White => 0,
-        ManaColor::Blue => 1,
-        ManaColor::Black => 2,
-        ManaColor::Red => 3,
-        ManaColor::Green => 4,
-    };
-    for f in picks {
-        let def = f();
-        // Colored pips (hybrids count for both halves; Phyrexian
-        // counts its colored side; generic / X / colorless skipped).
-        for sym in &def.cost.symbols {
-            match sym {
-                ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => {
-                    s.colors[color_idx(*c)] += 1;
-                }
-                ManaSymbol::MonoHybrid(_, c) => {
-                    s.colors[color_idx(*c)] += 1;
-                }
-                ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => {
-                    s.colors[color_idx(*a)] += 1;
-                    s.colors[color_idx(*b)] += 1;
-                }
-                _ => {}
-            }
-        }
-        // Curve — lands skipped; otherwise CMC bucketed 0..=5 then 6+.
-        if !def.card_types.contains(&CardType::Land) {
-            let cmc = def.cost.cmc().min(6) as usize;
-            s.curve[cmc] += 1;
-        }
-        // Card type — multi-typed cards count as creature first
-        // (creatures dominate gameplay decisions), then spell, land,
-        // other.
-        if def.card_types.contains(&CardType::Creature) {
-            s.creatures += 1;
-        } else if def.card_types.contains(&CardType::Instant)
-            || def.card_types.contains(&CardType::Sorcery)
-        {
-            s.spells += 1;
-        } else if def.card_types.contains(&CardType::Land) {
-            s.lands += 1;
-        } else {
-            s.other += 1;
-        }
-    }
-    s
-}
-
 // ── Click handlers ──────────────────────────────────────────────────────────
 
 fn handle_pack_clicks(
@@ -1787,10 +760,6 @@ fn handle_pack_clicks(
 ) {
     let Some(session) = session.as_mut() else { return };
     if !matches!(session.phase, DraftPhase::Drafting) {
-        return;
-    }
-    // Picks tab is view-only; ignore pack clicks while it's active.
-    if !matches!(session.current_tab, DraftTab::Pack) {
         return;
     }
     for (interaction, btn) in &buttons {
@@ -1815,26 +784,6 @@ fn handle_pack_clicks(
                 session.pending_pick = Some(btn.pack_index);
             }
             // One selection change per click — bail to avoid double-consuming.
-            return;
-        }
-    }
-}
-
-fn handle_tab_clicks(
-    mut session: Option<ResMut<DraftSession>>,
-    buttons: Query<(&Interaction, &DraftTabButton), Changed<Interaction>>,
-) {
-    let Some(session) = session.as_mut() else { return };
-    if !matches!(session.phase, DraftPhase::Drafting) {
-        return;
-    }
-    for (interaction, btn) in &buttons {
-        if *interaction == Interaction::Pressed && session.current_tab != btn.0 {
-            // Online it is what we get if the time runs out.
-            if session.table.is_none() {
-                session.pending_pick = None;
-            }
-            session.current_tab = btn.0;
             return;
         }
     }
@@ -2093,98 +1042,6 @@ fn spawn_root(commands: &mut Commands) -> Entity {
         .id()
 }
 
-/// Float a tooltip near the cursor when the user holds Alt and hovers
-/// a draft card tile. Shows the printed card name — the canonical use
-/// case is identifying a tile whose Scryfall art failed to download
-/// and renders as the cardback placeholder (so the player can read
-/// what the card actually is). Both Pack-tab and Picks-tab tiles
-/// carry `DraftCardName`, so this works in both views.
-fn update_draft_alt_tooltip(
-    keys: Res<ButtonInput<KeyCode>>,
-    windows: Query<&Window>,
-    hovered: Query<(&Interaction, &DraftCardName)>,
-    mut tooltip: Query<(&mut Text, &mut Node), With<DraftAltTooltip>>,
-    ui_scale: Res<UiScale>,
-) {
-    let Ok((mut text, mut node)) = tooltip.single_mut() else { return };
-    let alt_held = keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight);
-    let hover_name = hovered
-        .iter()
-        .find(|(i, _)| matches!(**i, Interaction::Hovered | Interaction::Pressed))
-        .map(|(_, name)| name.0.clone());
-    match (alt_held, hover_name) {
-        (true, Some(name)) => {
-            *text = Text::new(name);
-            node.display = Display::Flex;
-            if let Ok(window) = windows.single()
-                && let Some(cursor) = window.cursor_position()
-            {
-                // Offset slightly so the tooltip doesn't sit under the
-                // cursor and steal hover hits from neighbouring tiles.
-                let cursor = cursor / ui_scale.0;
-                node.left = Val::Px(cursor.x + 14.0);
-                node.top = Val::Px(cursor.y + 14.0);
-            }
-        }
-        _ => {
-            node.display = Display::None;
-        }
-    }
-}
-
-/// The landscape zoom of a hovered draft tile that reads sideways, naming
-/// the card it shows.
-#[derive(Component)]
-struct DraftSidewaysZoom(String);
-
-/// The zoom's card, as printed (portrait) UI px; it shows landscape.
-const SIDEWAYS_ZOOM_W: f32 = 300.0;
-
-/// Hovering a split card, Room or battle in the draft shows it turned to
-/// read, beside the tile (`card::oracle::reads_sideways`): in the pack
-/// Trouble // Toil showed both halves' text running up the card. Other
-/// cards read off the tile itself.
-fn update_draft_sideways_zoom(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    windows: Query<&Window>,
-    ui_scale: Res<UiScale>,
-    tiles: Query<(&Interaction, &DraftCardName, &bevy::ui::UiGlobalTransform, &ComputedNode)>,
-    zooms: Query<(Entity, &DraftSidewaysZoom)>,
-) {
-    let hovered = tiles
-        .iter()
-        .find(|(i, ..)| matches!(**i, Interaction::Hovered | Interaction::Pressed))
-        .filter(|(_, name, ..)| crate::card::oracle::reads_sideways(&name.0));
-    if let Some((_, name, ..)) = hovered
-        && zooms.iter().any(|(_, z)| z.0 == name.0)
-    {
-        return;
-    }
-    for (e, _) in &zooms {
-        commands.entity(e).despawn();
-    }
-    let (Some((_, name, at, node)), Ok(window)) = (hovered, windows.single()) else { return };
-    let scale = node.inverse_scale_factor();
-    let target = Rect::from_center_size(at.translation * scale, node.size() * scale);
-    let (w, h) = (SIDEWAYS_ZOOM_W, SIDEWAYS_ZOOM_W * CARD_ASPECT_H_OVER_W);
-    let win = Vec2::new(window.width(), window.height()) / ui_scale.0;
-    // Landscape: the preview box is h wide and w tall.
-    let (x, y) = crate::systems::ui::preview_beside(target, win, h, w, 16.0);
-    let texture: Handle<Image> = asset_server.load(scryfall::card_asset_path(&name.0));
-    commands
-        .spawn((
-            DraftSidewaysZoom(name.0.clone()),
-            Node { position_type: PositionType::Absolute, left: Val::Px(x), top: Val::Px(y), ..default() },
-            Pickable::IGNORE,
-            GlobalZIndex(crate::theme::layer::SCREEN_FLASH),
-        ))
-        .with_children(|zoom| {
-            crate::systems::ui::spawn_card_image(zoom, texture, Node::default(), (w, h, 0.0), true, ());
-        });
-}
-
-
 fn color_short(c: ManaColor) -> &'static str {
     match c {
         ManaColor::White => "W",
@@ -2295,49 +1152,5 @@ mod tests {
         (view.pick, view.taking, view.pack) = (18, None, vec!["Duress".into()]);
         session.see(&view);
         assert_eq!((session.pending_pick, names(session.user_pack())), (None, vec!["Duress"]));
-    }
-
-    /// Pick help ranks every card once, and its first is the bots' pick.
-    #[test]
-    fn pick_ranks_follow_the_bot() {
-        let pool = crabomination::draft::draft_pool();
-        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(3);
-        let pack = crabomination::draft::generate_pack(&pool, &mut rng);
-        let ranks = pick_ranks(&pack, &[]);
-        let mut sorted = ranks.clone();
-        sorted.sort();
-        assert_eq!(sorted, (0..pack.len()).collect::<Vec<_>>());
-        assert_eq!(ranks[crabomination::draft::bot_pick(&pack, &[]).unwrap()], 0);
-    }
-
-    #[test]
-    fn pack_card_width_grows_as_pack_drains() {
-        let win = Vec2::new(1920.0, 1080.0);
-        let w15 = compute_pack_card_width(win, 15);
-        let w8 = compute_pack_card_width(win, 8);
-        let w3 = compute_pack_card_width(win, 3);
-        let w1 = compute_pack_card_width(win, 1);
-        assert!(w15 <= w8, "8-card pack should not shrink vs 15-card");
-        assert!(w8 <= w3, "3-card pack should not shrink vs 8-card");
-        assert!(w3 <= w1, "1-card pack should not shrink vs 3-card");
-    }
-
-    #[test]
-    fn pack_card_width_grows_with_resolution() {
-        let small = Vec2::new(1280.0, 720.0);
-        let big = Vec2::new(2560.0, 1440.0);
-        let w_small = compute_pack_card_width(small, 15);
-        let w_big = compute_pack_card_width(big, 15);
-        assert!(w_big >= w_small, "wider screen should grant at least as much card width");
-    }
-
-    #[test]
-    fn pack_card_width_clamped() {
-        // A single card on a huge screen should not exceed the max.
-        let w = compute_pack_card_width(Vec2::new(4000.0, 4000.0), 1);
-        assert!(w <= PACK_CARD_W_MAX);
-        // 15 cards on a tiny window stays at the min.
-        let w = compute_pack_card_width(Vec2::new(800.0, 600.0), 15);
-        assert!(w >= PACK_CARD_W_MIN);
     }
 }

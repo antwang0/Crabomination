@@ -94,6 +94,8 @@ pub struct HarnessArgs {
     pub lesson: bool,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
+    /// `--draft N`: with N cards picked already, as a bot would (45: all).
+    pub draft_picks: usize,
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
@@ -215,6 +217,7 @@ impl HarnessArgs {
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
             lesson: args.iter().any(|a| a == "--lesson"),
             draft: args.iter().any(|a| a == "--draft"),
+            draft_picks: value("--draft").and_then(|v| v.parse().ok()).unwrap_or(0),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
             host_lobby: args.iter().any(|a| a == "--host-lobby"),
@@ -566,6 +569,14 @@ pub fn start_draft_for_screenshot(
         format.0 = crate::menu::MatchFormat::Cube;
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
+    }
+}
+
+/// `--draft N`: make its first N picks.
+pub fn draft_picks_for_screenshot(mut args: ResMut<HarnessArgs>, mut session: ResMut<crate::systems::draft::DraftSession>) {
+    for _ in 0..std::mem::take(&mut args.draft_picks) {
+        let pick = crabomination::draft::bot_pick(session.user_pack(), session.user_picks()).unwrap_or(0);
+        session.process_user_pick(pick);
     }
 }
 

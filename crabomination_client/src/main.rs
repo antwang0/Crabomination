@@ -438,6 +438,10 @@ fn main() {
                 layout_harness::open_keymap_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_puzzle_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_draft_for_screenshot.run_if(in_state(AppState::Menu)),
+                layout_harness::draft_picks_for_screenshot
+                    .run_if(|args: Res<layout_harness::HarnessArgs>, session: Option<Res<systems::draft::DraftSession>>| {
+                        args.draft_picks > 0 && session.is_some()
+                    }),
                 layout_harness::go_online_for_screenshot
                     .after(layout_harness::open_deck_picker_for_screenshot)
                     .run_if(in_state(AppState::Menu)),
