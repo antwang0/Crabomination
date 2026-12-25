@@ -705,6 +705,11 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-eighth, `01WRuXc3NA` routine) — the last 3,884 seated cards against their own rulings
+
+`oracle_beside_def.py --seated --slim --rulings DIR`, from number 6,001 on; then a target an opponent chooses (INCOMPLETE_CARDS' last
+list). Tests `recent_b::cmdr_dec25_{e,f}`. Pod seeds 34300-34339.
+
 ## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
 
 Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
