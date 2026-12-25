@@ -237,7 +237,8 @@ struct RunningMatch<G> {
     seat_guards: Vec<Option<G>>,
     /// Which of those connections go on after the match ([`Driver::talking`]).
     seats_here: Vec<Weak<()>>,
-    spectator_guards: Vec<G>,
+    /// The guard of each spectator, with what is gone once they are.
+    spectators: Vec<(Weak<()>, G)>,
     /// The listing advertised to browsers; a private table isn't listed.
     info: SpectatableInfo,
     private: bool,
@@ -2710,6 +2711,9 @@ impl<G> Driver<G> {
             self.mgr.bots_sideboard(done.match_id, &done.shown);
         }
         self.talking.retain(|(here, _)| here.strong_count() > 0);
+        for r in self.running.values_mut() {
+            r.spectators.retain(|(here, _)| here.strong_count() > 0);
+        }
     }
 
     fn connected(&mut self, id: ConnId, ch: SeatChannel, guard: G) {
@@ -2803,17 +2807,18 @@ impl<G> Driver<G> {
 
     /// Route a connection into a running match as a read-only spectator. Its
     /// slot guard is parked with the match, so the connection cap stays held
-    /// for the watch.
+    /// for the watch and no longer.
     fn spectate(&mut self, id: ConnId, match_id: u64) {
         let Some(entry) = self.running.get_mut(&match_id).filter(|r| !r.private) else {
             self.tell(id, ServerMsg::LobbyError { message: "match no longer exists".into() });
             return;
         };
         let Some((ch, guard)) = self.channels.remove(&id) else { return };
+        let (ch, here) = watched(ch);
         match entry.spectate_tx.send(ch) {
             Ok(()) => {
                 eprintln!("lobby: conn {} spectating match {match_id}", id.0);
-                entry.spectator_guards.push(guard);
+                entry.spectators.push((here, guard));
                 self.forget(id);
             }
             // The match ended between listing and this spectate request.
@@ -2852,6 +2857,17 @@ impl<G> Driver<G> {
             SeatSpec::Bot(_) | SeatSpec::RemoteBot { .. } => true,
         });
         if !all_present {
+            // The rest are out of the lobby already: back to the browser.
+            for spec in &start.seats {
+                if let SeatSpec::Human(id) = spec
+                    && self.channels.contains_key(id)
+                {
+                    let outcome = self.mgr.register(*id);
+                    self.apply(outcome);
+                    let message = "someone left as the game was starting".into();
+                    self.tell(*id, ServerMsg::LobbyError { message });
+                }
+            }
             return;
         }
         let n = start.seats.len();
@@ -3027,7 +3043,7 @@ impl<G> Driver<G> {
             spectate_tx,
             seat_guards: m.seat_guards,
             seats_here: here.iter().map(Arc::downgrade).collect(),
-            spectator_guards: Vec::new(),
+            spectators: Vec::new(),
             info: SpectatableInfo {
                 match_id,
                 format: m.format,
@@ -3085,6 +3101,19 @@ impl<G> Driver<G> {
             eprintln!("lobby: could not spawn match thread; dropping match {match_id}");
         }
     }
+}
+
+/// `ch`, and what is gone once its connection is.
+fn watched(ch: SeatChannel) -> (SeatChannel, Weak<()>) {
+    let here = Arc::new(());
+    let gone = Arc::downgrade(&here);
+    let (tx, rx) = mpsc::channel();
+    let from = ch.rx;
+    thread::spawn(move || {
+        while from.recv().is_ok_and(|msg| tx.send(msg).is_ok()) {}
+        drop(here);
+    });
+    (SeatChannel { rx, ..ch }, gone)
 }
 
 /// Reports a match over, and disposes of its journal, when dropped: also when
@@ -5516,6 +5545,25 @@ mod flood_tests {
 
     fn cheat(delta: i32) -> ClientMsg {
         ClientMsg::Debug(crate::net::DebugAction::AdjustLife { delta })
+    }
+
+    /// A spectator's connection counts until they leave, not until the match
+    /// they watched is over.
+    #[test]
+    fn a_spectator_who_leaves_frees_their_place() {
+        let mut server = Served::start(None);
+        let [_a, _b] = server.duel(TableSettings::default());
+        let c = server.connect();
+        c.tx.send(ClientMsg::ListSpectatable).unwrap();
+        let match_id = wait_for(&c, |m| match m {
+            ServerMsg::SpectatableList { matches } => Some(matches.first().expect("the duel").match_id),
+            _ => None,
+        });
+        c.tx.send(ClientMsg::SpectateMatch { match_id }).unwrap();
+        wait_for(&c, |m| view(m).map(|_| ()));
+        server.holds(3);
+        drop(c);
+        server.holds(2);
     }
 
     /// The bug this setting exists for: any player at a networked table could

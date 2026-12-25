@@ -23060,6 +23060,17 @@ impl GameState {
     /// card stays on top.
     pub(crate) fn library_top_revealed_by_effect(&self, seat: usize) -> bool {
         self.library_tops_revealed.contains(&seat)
+            && self.players[seat].library.first().is_some_and(|c| c.known_to == crate::card::KNOWN_ALL)
+    }
+
+    /// `seat`'s top card is revealed to everyone (CR 701.20a), so everyone
+    /// knows it: `known_to` tells it from the card under it once it has gone.
+    pub(crate) fn note_library_top_revealed(&mut self, seat: usize) {
+        let Some(top) = self.players[seat].library.first_mut() else { return };
+        top.known_to = crate::card::KNOWN_ALL;
+        if !self.library_tops_revealed.contains(&seat) {
+            self.library_tops_revealed.push(seat);
+        }
     }
 
     /// Test/inspection accessor for `library_top_revealed_by_effect`.

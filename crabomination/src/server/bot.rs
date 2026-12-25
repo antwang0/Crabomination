@@ -6387,6 +6387,24 @@ fn attacker_damage_value_hinted(
     }
 }
 
+/// Whether a counter of `seat`'s side already waits on the stack to counter
+/// `id`, a spell or ability of `caster`'s: a second one is a card for nothing.
+/// One they could pay for (Mana Leak) doesn't settle it.
+fn already_answered(state: &GameState, seat: usize, id: CardId, caster: usize) -> bool {
+    use crate::game::types::StackItem;
+    state.stack.iter().any(|si| {
+        let (by, target, effect) = match si {
+            StackItem::Spell { card, caster, target, .. } => (*caster, target, &card.definition.effect),
+            StackItem::Trigger { controller, target, effect, .. } => (*controller, target, &**effect),
+        };
+        *target == Some(Target::Permanent(id))
+            && state.same_team(by, seat)
+            && effect.any_nested(&|e| effect_counters_spells(e) || effect_counters_abilities(e))
+            && !(effect.any_nested(&|e| matches!(e, Effect::CounterUnlessPaid { .. } | Effect::CounterUnless { .. }))
+                && mana_upper_bound(state, caster) > 0)
+    })
+}
+
 /// Instant-speed response layer: when an opponent's spell sits on top of
 /// the stack and it's worth answering (it targets the bot's stuff / the
 /// bot itself, or it's expensive), cast a counterspell from hand at it.
@@ -6398,7 +6416,11 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         let StackItem::Spell { card, caster, target, uncounterable, .. } = si else {
             return None;
         };
-        if state.same_team(*caster, seat) || *uncounterable || state.spell_uncounterable_now(*caster, card) {
+        if state.same_team(*caster, seat)
+            || *uncounterable
+            || state.spell_uncounterable_now(*caster, card)
+            || already_answered(state, seat, card.id, *caster)
+        {
             return None;
         }
         // Score the spell like a candidate play of the caster's: mana
@@ -6776,7 +6798,8 @@ fn pick_ability_counter_response(
     // named by its own id (CR 115.1; an unstamped fixture by its source).
     let source = state.stack.iter().rev().find_map(|si| match si {
         StackItem::Trigger { source, controller, ability_id, .. } if !state.same_team(*controller, seat) => {
-            Some(if *ability_id != 0 { crate::card::CardId(*ability_id) } else { *source })
+            let id = if *ability_id != 0 { crate::card::CardId(*ability_id) } else { *source };
+            (!already_answered(state, seat, id, *controller)).then_some(id)
         }
         _ => None,
     })?;
@@ -23989,10 +24012,9 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
         blockers.sort_by_key(|b| !clean(b));
     }
 
-    // Track which attackers have already been damage-saturated by
-    // assigned blockers — if blocker total toughness >= attacker
-    // power, additional blockers on the same attacker are wasteful
-    // unless they bring deathtouch / first strike.
+    // The damage each attacker takes from the blockers assigned so far: once
+    // it reaches its toughness, another blocker there is wasted unless it
+    // brings deathtouch.
     let mut attacker_damage_taken: crate::game::types::SmallIdMap<CardId, i32> =
         Default::default();
     // Blockers already committed to each attacker — folds Rampage (CR 702.23)
@@ -24020,7 +24042,7 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
         let b_id = blk_card.id;
         let blk_view: &crate::game::layers::ComputedPermanent = blk_view;
         // Pick the best attacker for this blocker.
-        let mut best: Option<(CardId, i32, bool)> = None; // (attacker, score, was_kill)
+        let mut best: Option<(CardId, i32, i32)> = None; // (attacker, score, damage dealt)
         // Blocker-side facts, read once instead of once per attacker: the
         // trade math below asks both on every pair. The attacker-independent
         // half of block legality (CR 509.1a/b) is `legal_blockers`' filter,
@@ -24152,14 +24174,24 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
                 continue;
             };
             if best.map(|(_, s, _)| s < score).unwrap_or(true) {
-                best = Some((*a_id, score, kills_attacker));
+                // What this blocker deals to it. Any from deathtouch is
+                // lethal (CR 702.2c), whatever Rampage makes of it.
+                let dealt = if attacker_takes_no_dmg || dies_before_striking {
+                    0
+                } else if b_dt && b_pow >= 1 {
+                    crate::player::SCALE_CEILING
+                } else {
+                    b_pow.max(0)
+                };
+                best = Some((*a_id, score, dealt));
             }
         }
-        if let Some((a_id, _score, _kill)) = best {
+        if let Some((a_id, _score, dealt)) = best {
             assignments.push((b_id, a_id));
             // Mark the damage queued so subsequent blockers can pile on
             // attackers that aren't fully covered yet.
-            *attacker_damage_taken.entry_or_default(a_id) += b_tough;
+            let queued = attacker_damage_taken.entry_or_default(a_id);
+            *queued = queued.saturating_add(dealt);
             *attacker_block_count.entry_or_default(a_id) += 1;
         }
     }
@@ -27202,7 +27234,7 @@ fn combat_sim_skips(g: &GameState) -> bool {
     let attacker_seat = g.active_player_idx;
     !g.battlefield.iter().any(|c| {
         c.controller == attacker_seat
-            && c.definition.is_creature()
+            && g.computed_is_creature(c)
             && !c.tapped
             && (!c.summoning_sick || c.has_keyword(&crate::card::Keyword::Haste))
     })
@@ -29385,7 +29417,10 @@ fn pick_stack_response_scored(state: &GameState, seat: usize, w: &EvalWeights) -
     use crate::game::types::StackItem;
     let spell_id = state.stack.iter().rev().find_map(|si| match si {
         StackItem::Spell { card, caster, uncounterable, .. }
-            if !state.same_team(*caster, seat) && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
+            if !state.same_team(*caster, seat)
+                && !*uncounterable
+                && !state.spell_uncounterable_now(*caster, card)
+                && !already_answered(state, seat, card.id, *caster) =>
         {
             Some(card.id)
         }
@@ -33491,6 +33526,27 @@ mod tests {
             assert_eq!(picked.len(), 1, "{name} blocks the bear: {picked:?}");
             g.clone().declare_blockers(picked).expect("legal");
         }
+    }
+
+    /// A blocker's power, not its toughness, wears the attacker down: a 3/6
+    /// in front of a 5/5 leaves it alive, so the 5/5 behind it still joins.
+    #[test]
+    fn a_wall_does_not_count_as_the_kill() {
+        use crate::card::CardType;
+        let body = |name: &'static str, power, toughness| CardDefinition {
+            name,
+            card_types: vec![CardType::Creature],
+            power,
+            toughness,
+            ..Default::default()
+        };
+        let (mut g, atk) = attacked_board(&[body("Attacker", 5, 5)], 0);
+        g.players[1].life = 5;
+        let wall = g.add_card_to_battlefield(1, body("Wall", 3, 6));
+        let big = g.add_card_to_battlefield(1, body("Big", 5, 5));
+        let mut blocks = pick_blocks(&g, 1);
+        blocks.sort();
+        assert_eq!(blocks, vec![(wall, atk[0]), (big, atk[0])]);
     }
 
     /// The wide attack chain's two additions, on one board: two bears
@@ -40256,6 +40312,37 @@ mod stack_response_tests {
             }
             other => panic!("expected a counterspell cast, got {other:?}"),
         }
+    }
+
+    /// With its own Counterspell already waiting for the 7-drop, the bot holds
+    /// the second one; once that has left the stack it answers again.
+    #[test]
+    fn bot_holds_its_second_counterspell() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let wurm = g.add_card_to_hand(0, catalog::pelakka_wurm());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 3);
+        g.players[0].mana_pool.add_colorless(5);
+        g.perform_action(GameAction::CastSpell {
+            card_id: wurm, target: None, additional_targets: vec![], mode: None, x_value: None,
+        }).unwrap();
+        for _ in 0..2 { g.add_card_to_hand(1, catalog::counterspell()); }
+        for _ in 0..4 { g.add_card_to_battlefield(1, catalog::island()); }
+        g.priority.player_with_priority = 1;
+        let mut bot = HeuristicBot::new();
+        let first = bot.next_action(&g, 1).expect("bot acts");
+        assert!(matches!(first, GameAction::CastSpell { target: Some(Target::Permanent(id)), .. } if id == wurm));
+        g.perform_action(first).expect("counter");
+        assert_eq!(g.stack.len(), 2);
+        g.priority.player_with_priority = 1;
+        let next = bot.next_action(&g, 1);
+        assert!(!matches!(next, Some(GameAction::CastSpell { .. })), "one is enough: {next:?}");
+        for w in [EvalWeights::default(), EvalWeights { counter_sim: true, ..EvalWeights::default() }] {
+            assert!(pick_stack_response_top(&g, 1, &w).is_none());
+        }
+        g.stack.pop();
+        assert!(pick_stack_response_top(&g, 1, &EvalWeights::default()).is_some());
     }
 
     /// `modal_counters`: Icy Reception's counter mode answers the Pelakka

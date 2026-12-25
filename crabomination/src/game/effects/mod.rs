@@ -43791,9 +43791,7 @@ impl GameState {
                         card_name: top.definition.name,
                         is_land: top.definition.is_land(),
                     });
-                    if !self.library_tops_revealed.contains(&seat) {
-                        self.library_tops_revealed.push(seat);
-                    }
+                    self.note_library_top_revealed(seat);
                 }
                 Ok(())
             }
@@ -43804,9 +43802,7 @@ impl GameState {
                     .library
                     .first()
                     .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller));
-                if !self.library_tops_revealed.contains(&seat) {
-                    self.library_tops_revealed.push(seat);
-                }
+                self.note_library_top_revealed(seat);
                 if matched {
                     self.run_effect(on_match, ctx, events)?;
                 }

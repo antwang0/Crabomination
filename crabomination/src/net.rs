@@ -3065,6 +3065,8 @@ fn default_view_starting_life() -> i32 {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingDecisionView {
+    /// The seat that answers: the player asked, or who controls them (CR
+    /// 724.5).
     pub acting_player: usize,
     /// `Some` when the viewer is entitled to see the decision specifics
     /// (typically: the viewer is the acting player). `None` when the viewer
