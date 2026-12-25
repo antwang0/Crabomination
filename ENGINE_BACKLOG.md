@@ -192,6 +192,8 @@ the handoff.
 
 ## OPEN 2026-12-22 — whole-codebase audit: server hardening, rules, client, bots, tooling
 
+**CLAIMED 2026-12-25 (two-hundred-twenty-fourth, `01WRuXc3kW`): every section, being worked top to bottom.**
+
 Found at `0f992ed`; line numbers are from that commit. Nothing here is fixed yet. 174 findings after merging 5
 reported twice: 4 critical, 16 high, 96 medium, 58 low, plus 12 side observations. Each was re-checked by a
 second reviewer who tried to refute it. How each was shown is in brackets:
