@@ -550,7 +550,7 @@ pub fn whipkeeper() -> CardDefinition {
             tap_cost: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
-                amount: Value::MarkedDamageOn(std::sync::Arc::new(Selector::Target(0))),
+                amount: Value::DamageDealtThisTurnTo(std::sync::Arc::new(Selector::Target(0))),
             },
             ..Default::default()
         }],

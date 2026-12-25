@@ -1495,7 +1495,7 @@ pub fn counterbore() -> CardDefinition {
         "Counterbore",
         cost(&[generic(3), u(), u()]),
         CardType::Instant,
-        Effect::CounterSpellExileSameNamed { what: target_filtered(R::IsSpellOnStack) },
+        Effect::CounterSpellExileSameNamed { what: target_filtered(R::IsSpellOnStack), draw_for_hand: false },
     )
 }
 

@@ -193,7 +193,7 @@ pub fn incisor_glider() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -207,7 +207,7 @@ pub fn incisor_glider() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: crate::effect::Duration::EndOfTurn,
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -228,7 +228,7 @@ pub fn vivisection_evangelist() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -240,7 +240,7 @@ pub fn vivisection_evangelist() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 ),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

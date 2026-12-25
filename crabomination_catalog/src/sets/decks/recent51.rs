@@ -113,8 +113,7 @@ pub fn driver_of_the_dead() -> CardDefinition {
             what: target_filtered(
                 R::Creature
                     .and(R::InYourGraveyard)
-                    .and(R::ManaValueAtMost(2))
-                    .and(R::OtherThanSource),
+                    .and(R::ManaValueAtMost(2)),
             ),
             to: ZoneDest::Battlefield {
                 controller: PlayerRef::You,

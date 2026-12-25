@@ -1229,7 +1229,7 @@ pub fn roots() -> CardDefinition {
 /// Spectral Bears — three power that sulks when nobody's playing black.
 pub fn spectral_bears() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::Not(Box::new(Predicate::SelectorExists(Selector::ControlledBy {
                     who: PlayerRef::DefendingPlayer,
@@ -1237,7 +1237,7 @@ pub fn spectral_bears() -> CardDefinition {
                 }))),
             ),
             effect: Effect::SkipNextUntap { what: Selector::This },
-        }],
+        })],
         ..creature(
             "Spectral Bears",
             cost(&[generic(1), g()]),
@@ -1542,10 +1542,10 @@ pub fn jovens_ferrets() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 },
                 Effect::AtEndOfCombat {
-                    body: Box::new(Effect::Seq(vec![
+                    body: Box::new(Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
                         Effect::Tap { what: Selector::BlockingCreatures },
                         Effect::SkipNextUntap { what: Selector::BlockingCreatures },
-                    ])),
+                    ])) }),
                 },
             ]),
         }],

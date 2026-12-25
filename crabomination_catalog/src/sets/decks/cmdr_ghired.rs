@@ -419,7 +419,7 @@ pub fn song_of_the_worldsoul() -> CardDefinition {
 pub fn tahngarth_first_mate() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBeBlockedByMoreThanOne],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::Tapped }),
             effect: Effect::MayDo {
@@ -433,7 +433,7 @@ pub fn tahngarth_first_mate() -> CardDefinition {
                     Effect::JoinCombatAttacking { what: Selector::This },
                 ])),
             },
-        }],
+        })],
         ..legendary(creature(
             "Tahngarth, First Mate",
             cost(&[generic(2), r(), g()]),

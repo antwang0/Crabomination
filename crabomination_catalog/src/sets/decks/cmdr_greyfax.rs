@@ -590,7 +590,7 @@ pub fn redemptor_dreadnought() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Trample],
         graveyard_exile_cost: Some(crate::card::GraveyardExileCost { filter: R::Creature, discount: 0, max: Some(1) }),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             // CR 603.4 — "if a card is exiled with it" is an intervening if.
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::ValueAtLeast(
                 Value::CardsExiledWithSourceCount,
@@ -602,7 +602,7 @@ pub fn redemptor_dreadnought() -> CardDefinition {
                 toughness: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..creature("Redemptor Dreadnought", cost(&[generic(5)]), vec![CreatureType::Astartes, CreatureType::Dreadnought], 4, 4)
     }
 }

@@ -1222,7 +1222,7 @@ pub fn larceny() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl),
             effect: Effect::Discard {
-                who: Selector::Player(PlayerRef::DefendingPlayer),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
                 random: false,
             },

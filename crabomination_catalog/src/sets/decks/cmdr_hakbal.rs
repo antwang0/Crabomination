@@ -111,11 +111,11 @@ pub fn bygone_marvels() -> CardDefinition {
         name: "Bygone Marvels",
         cost: cost(&[g(), g()]),
         card_types: vec![CardType::Sorcery],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
                 .with_filter(Predicate::DescendActive { who: PlayerRef::You, count: 8 }),
             effect: Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::Const(2) },
-        }],
+        })],
         effect: Effect::Move {
             what: target_filtered(R::Permanent.from_your_graveyard()),
             to: ZoneDest::Hand(PlayerRef::You),

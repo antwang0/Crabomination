@@ -215,10 +215,10 @@ fn from_graveyard(kind: EventKind, cond: Predicate, effect: Effect) -> Triggered
 pub fn angel_of_deliverance() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(filtered(
             deals_damage(EventKind::DealsDamage, Effect::Exile { what: opposing(R::Creature) }),
             Predicate::DeliriumActive { who: PlayerRef::You },
-        )],
+        ))],
         ..creature("Angel of Deliverance", cost(&[generic(6), w(), w()]), vec![CreatureType::Angel], 6, 6)
     }
 }

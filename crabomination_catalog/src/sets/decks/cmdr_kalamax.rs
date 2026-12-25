@@ -56,19 +56,19 @@ pub fn kalamax_the_stormsire() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
                     Predicate::CastSpellFirstMatchingThisTurn(R::HasCardType(CardType::Instant)),
                     Predicate::EntityMatches { what: Selector::This, filter: R::Tapped },
                 ])),
                 effect: Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::ONE },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCopied, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasCardType(CardType::Instant) },
                 ),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-            },
+            }),
         ],
         ..creature(
             "Kalamax, the Stormsire",

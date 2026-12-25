@@ -97,7 +97,7 @@ pub fn wicks_patrol() -> CardDefinition {
                 amount: Value::Const(3),
             },
             // CR 603.12 — "When you do": the target is chosen after the mill.
-            Effect::ReflexiveTrigger {
+            Effect::If { cond: crate::effect::Predicate::ValueAtLeast(Value::CardsMilledThisEffectMatching { filter: R::Any }, Value::Const(3)), else_: Box::new(Effect::Noop), then: Box::new(Effect::ReflexiveTrigger {
                 body: Box::new(Effect::PumpPT {
                     what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                     power: Value::Times(
@@ -110,7 +110,7 @@ pub fn wicks_patrol() -> CardDefinition {
                     ),
                     duration: Duration::EndOfTurn,
                 }),
-            },
+            }) },
         ]))],
         ..Default::default()
     }

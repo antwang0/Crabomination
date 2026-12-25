@@ -125,7 +125,7 @@ pub fn aerial_surveyor() -> CardDefinition {
     let lands = |who| Value::PermanentCountControlledByMatching(who, R::Land);
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Crew(2)],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::ValueAtLeast(
                 lands(PlayerRef::DefendingPlayer),
                 Value::Sum(vec![lands(PlayerRef::You), Value::ONE]),
@@ -135,7 +135,7 @@ pub fn aerial_surveyor() -> CardDefinition {
                 filter: R::HasSupertype(Supertype::Basic).and(R::HasLandType(crate::card::LandType::Plains)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
             },
-        }],
+        })],
         ..vehicle_card("Aerial Surveyor", cost(&[generic(2), w()]), 3, 4, 2)
     }
 }

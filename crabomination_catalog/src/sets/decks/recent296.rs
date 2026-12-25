@@ -150,9 +150,7 @@ pub fn souls_of_the_faultless() -> CardDefinition {
                     amount: Value::TriggerEventAmount,
                 },
                 Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::CombatDamagerController(std::sync::Arc::new(
-                        Selector::This,
-                    ))),
+                    who: Selector::Player(PlayerRef::ActivePlayer),
                     amount: Value::TriggerEventAmount,
                 },
             ]),
@@ -269,12 +267,12 @@ pub fn poison_the_well() -> CardDefinition {
         ]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Land)))),
-                amount: Value::Const(2),
-            },
             Effect::Destroy {
                 what: target_filtered(R::Land),
+            },
+            Effect::DealDamage {
+                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
         ]),
         ..Default::default()

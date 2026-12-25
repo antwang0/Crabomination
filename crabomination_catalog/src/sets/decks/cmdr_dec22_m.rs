@@ -223,10 +223,6 @@ fn creature_of(t: CreatureType) -> R {
     R::HasCreatureType(t)
 }
 
-fn enchanted() -> Selector {
-    Selector::attached_to(Selector::This)
-}
-
 fn energy(n: i32) -> Effect {
     Effect::AddEnergy(Value::Const(n))
 }
@@ -433,7 +429,7 @@ pub fn pit_keeper() -> CardDefinition {
         Value::Const(4),
     ));
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::intervening_if(dig_up)],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(crate::effect::shortcut::intervening_if(dig_up))],
         ..creature(
             "Pit Keeper",
             cost(&[generic(1), b()]),
@@ -934,7 +930,7 @@ pub fn deserts_hold() -> CardDefinition {
         Predicate::ValueAtLeast(your_graveyard_count(desert()), Value::ONE),
     ]));
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::intervening_if(oasis)],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(crate::effect::shortcut::intervening_if(oasis))],
         ..aura(
             "Desert's Hold",
             cost(&[generic(2), w()]),
@@ -953,7 +949,7 @@ pub fn crystallization() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecameTarget, EventScope::AnyPlayer)
                 .with_filter(Predicate::TriggerSourceIsSourceHost),
-            effect: Effect::Exile { what: enchanted() },
+            effect: Effect::Exile { what: Selector::TriggerSource },
         }],
         ..aura(
             "Crystallization",
@@ -1179,12 +1175,14 @@ pub fn morbid_bloom() -> CardDefinition {
         "Morbid Bloom",
         cost(&[generic(4), b(), g()]),
         CardType::Sorcery,
-        Effect::Seq(vec![
-            Effect::Exile {
-                what: target_filtered(R::Creature.from_any_graveyard()),
-            },
-            mint(Value::ToughnessOf(Arc::new(Selector::Target(0))), saproling()),
-        ]),
+        // X is its toughness in the graveyard (ruling), read before it goes.
+        Effect::WithX {
+            x: Value::ToughnessOf(Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Exile { what: target_filtered(R::Creature.from_any_graveyard()) },
+                mint(Value::XFromCost, saproling()),
+            ])),
+        },
     )
 }
 
@@ -1326,13 +1324,16 @@ pub fn shrill_howler() -> CardDefinition {
 /// Undercity Upheaval — {1}{G}{G}. Undergrowth — distribute X +1/+1 counters among your creatures, X your
 /// graveyard's creature cards; your creatures gain vigilance.
 pub fn undercity_upheaval() -> CardDefinition {
-    card(
+    CardDefinition {
+        // CR 601.2d — X is fixed, and the counters divided, on cast (ruling).
+        x_as_cast: Some(your_graveyard_count(R::Creature)),
+        ..card(
         "Undercity Upheaval",
         cost(&[generic(1), g(), g()]),
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::DistributeCounters {
-                total: your_graveyard_count(R::Creature),
+                total: Value::XFromCost,
                 counter: CounterType::PlusOnePlusOne,
                 filter: yours(R::Creature),
                 max_targets: 20,
@@ -1340,4 +1341,5 @@ pub fn undercity_upheaval() -> CardDefinition {
             grant_eot(each(yours(R::Creature)), Keyword::Vigilance),
         ]),
     )
+    }
 }

@@ -763,22 +763,21 @@ pub fn ion_storm() -> CardDefinition {
 
 /// Disruption Aura — the enchanted artifact has to pay rent every upkeep.
 pub fn disruption_aura() -> CardDefinition {
-    aura(
-        "Disruption Aura",
-        cost(&[generic(2), u()]),
-        R::Artifact,
-        EquipBonus {
-            triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(
-                    EventKind::StepBegins(TurnStep::Upkeep),
-                    EventScope::SelfSource,
-                )
-                .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
-                effect: Effect::SacrificeSourceUnlessPayManaValue,
-            }],
-            ..Default::default()
-        },
-    )
+    let host = || Selector::attached_to(Selector::This);
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            // The artifact's own ability: its controller's upkeep, its controller pays.
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
+                .with_filter(Predicate::EntityMatches { what: host(), filter: R::ControlledByActivePlayer }),
+            effect: Effect::UnlessPlayerPays {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
+                cost: crate::card::WardCost::ManaCostOfAttached,
+                then: Box::new(Effect::SacrificeSelected { what: host() }),
+                if_paid: None,
+            },
+        }],
+        ..aura("Disruption Aura", cost(&[generic(2), u()]), R::Artifact, EquipBonus::default())
+    }
 }
 
 /// Stasis Cocoon — shuts an artifact off entirely.

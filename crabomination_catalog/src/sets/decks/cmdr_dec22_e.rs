@@ -995,14 +995,14 @@ pub fn luminollusk() -> CardDefinition {
 /// its owner's hand.
 pub fn sedraxis_alchemist() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(each(yours(R::HasColor(Color::Blue))))),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland)),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
-        }],
+        })],
         ..creature(
             "Sedraxis Alchemist",
             cost(&[generic(2), b()]),
@@ -2999,12 +2999,12 @@ pub fn melt_terrain() -> CardDefinition {
         cost(&[generic(2), r(), r()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(Arc::new(target_filtered(R::Land)))),
-                amount: Value::Const(2),
-            },
             Effect::Destroy {
-                what: Selector::Target(0),
+                what: target_filtered(R::Land),
+            },
+            Effect::DealDamage {
+                to: Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
         ]),
     )

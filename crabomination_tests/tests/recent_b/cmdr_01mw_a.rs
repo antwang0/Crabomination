@@ -296,10 +296,11 @@ fn tetsuo_burns_for_its_greatest_equipment_mana_value() {
         g.battlefield_find_mut(e).unwrap().attached_to = Some(t);
     }
     let life = g.players[1].life;
-    let crabomination::effect::Effect::ChooseMode(modes) = catalog::tetsuo_imperial_champion().triggered_abilities[0].effect.clone()
+    let crabomination::effect::Effect::If { then, .. } = catalog::tetsuo_imperial_champion().triggered_abilities[0].effect.clone()
     else {
-        panic!("modal")
+        panic!("rechecked")
     };
+    let crabomination::effect::Effect::ChooseMode(modes) = *then else { panic!("modal") };
     let mut ctx = EffectContext::for_spell(0, None, 0, 0);
     ctx.source = Some(t);
     ctx.targets = vec![Target::Player(1)];
