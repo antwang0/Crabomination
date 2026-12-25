@@ -501,13 +501,14 @@ fn refuse_ws_handshake(stream: &TcpStream, reason: slots::SlotRefusal) {
 /// Admit one connection: acquire a slot, run the transport handshake into a
 /// `SeatChannel`, hand it to the lobby driver. `false` only when the driver has
 /// exited; refusals and failed handshakes drop the connection and return
-/// `true`.
+/// `true`. A browser's handshake waits for the browser, so it has a thread of
+/// its own and always returns `true`: the TCP loop notices the driver's exit.
 fn admit_lobby_conn(
     stream: TcpStream,
     peer: std::net::SocketAddr,
     slots: &SlotManager,
     conn_tx: &mpsc::Sender<(ConnId, crabomination::server::SeatChannel, SlotGuard)>,
-    next_id: &std::sync::atomic::AtomicU64,
+    next_id: &Arc<std::sync::atomic::AtomicU64>,
     transport: Transport,
 ) -> bool {
     let label = match transport {
@@ -533,20 +534,26 @@ fn admit_lobby_conn(
             return true;
         }
     };
-    let seat = match transport {
-        Transport::Tcp => tcp_seat(stream),
-        Transport::Ws => ws_seat(stream),
+    let (conn_tx, next_id) = (conn_tx.clone(), Arc::clone(next_id));
+    let hand_over = move |seat: std::io::Result<crabomination::server::SeatChannel>| {
+        let seat = match seat {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{label}_seat failed for {peer}: {e}");
+                return true; // dropping `guard` frees the slot
+            }
+        };
+        let id = ConnId(next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        eprintln!("client {peer} ({label}) → lobby (conn {})", id.0);
+        conn_tx.send((id, seat, guard)).is_ok()
     };
-    let seat = match seat {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("{label}_seat failed for {peer}: {e}");
-            return true; // dropping `guard` frees the slot
+    match transport {
+        Transport::Tcp => hand_over(tcp_seat(stream)),
+        Transport::Ws => {
+            thread::spawn(move || hand_over(ws_seat(stream)));
+            true
         }
-    };
-    let id = ConnId(next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-    eprintln!("client {peer} ({label}) → lobby (conn {})", id.0);
-    conn_tx.send((id, seat, guard)).is_ok()
+    }
 }
 
 /// Run a match, catching a panic so it logs with context and the thread
