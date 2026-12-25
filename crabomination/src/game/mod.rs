@@ -4675,6 +4675,14 @@ pub mod pay_census {
 
 }
 
+/// A layer 6-7 effect behind an "as long as", asked in phase two (CR 613.8):
+/// what makes a creature legendary or green applies before what asks.
+enum Gated<'a> {
+    While(&'a CardInstance, &'a crate::effect::Predicate, &'a crate::effect::StaticEffect),
+    /// An attachment's rider on its host.
+    Rider(&'a CardInstance, CardId, &'a crate::card::ConditionalEquipBonus),
+}
+
 /// A static whose live filter the gather asks in phase two (CR 613.8): `does`,
 /// for the permanents `filter` picks, of player `only` if one is named.
 struct LateStatic {
@@ -6473,7 +6481,7 @@ impl GameState {
             let is_creature =
                 cast_card.is_some_and(|c| self.computed_is_creature(c));
             let is_artifact =
-                cast_card.is_some_and(|c| c.definition.card_types.contains(&CardType::Artifact));
+                cast_card.is_some_and(|c| self.computed_has_card_type(c, CardType::Artifact));
             let blocked = locks & cast_lock::ONE_SPELL != 0
                 && self.battlefield.iter().any(|c| {
                     self.live_statics(c).iter().any(|sa| match sa.effect {
@@ -15032,6 +15040,7 @@ impl GameState {
         // last gather, so the `reserve` is a no-op and the old `with_capacity`
         // allocation is gone (PERF `(-163)`'s census).
         let mut all_effects: Vec<ContinuousEffect> = buf;
+        let mut whiles: SmallVec<[Gated<'_>; 4]> = SmallVec::new();
         all_effects.reserve(base.len() + sa_cards.len());
         all_effects.extend_from_slice(base);
         if self.continuous_effects.has_family(crate::game::layers::mod_families::LIVE_PT) {
@@ -15633,70 +15642,8 @@ impl GameState {
                 push_mod(&mut all_effects, Layer::L5Color, None, Modification::AddColor(*c));
             }
             // Host-conditional riders ("as long as enchanted creature is
-            // green, …" — Shield of the Oversoul). Evaluated against the
-            // host's pre-layer state, like `EquipScale` above.
-            for cond in &bonus.conditional {
-                let gates = crate::game::effects::PrintedGates::default();
-                let host_matches = self
-                    .battlefield
-                    .find_by_id(target)
-                    .is_some_and(|host| {
-                        self.requirement_on_permanent(
-                            &cond.host_filter,
-                            host,
-                            card.controller,
-                            // "Another Aura" is one other than this attachment.
-                            Some(card.id),
-                            &gates,
-                        )
-                    });
-                if !host_matches {
-                    continue;
-                }
-                if let Some(pred) = &cond.condition {
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        card.id,
-                        card.controller,
-                        None,
-                    );
-                    if !self.evaluate_predicate(pred, &ctx) {
-                        continue;
-                    }
-                }
-                if cond.power != 0 || cond.toughness != 0 {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::Modify),
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::ModifyPowerToughness(cond.power, cond.toughness),
-                    });
-                }
-                for kw in &cond.keywords {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L6Ability,
-                        sublayer: None,
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::AddKeyword(kw.clone()),
-                    });
-                }
-                if let Some((p, t)) = cond.set_base_pt {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::just(target),
-                        layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::SetValue),
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::SetPowerToughness(p, t),
-                    });
-                }
-            }
+            // green, …" — Shield of the Oversoul) wait for phase two.
+            whiles.extend(bonus.conditional.iter().map(|cond| Gated::Rider(card, target, cond)));
         }
         // CR 702.95 — Soulbond. A creature carrying a `soulbond_bonus` that's
         // paired confers the bonus on BOTH itself and its partner (P/T layer
@@ -17962,6 +17909,11 @@ impl GameState {
                 else {
                     continue;
                 };
+                use crate::effect::StaticEffect as SE;
+                if matches!(**inner, SE::PumpPT { .. } | SE::GrantKeyword { .. }) {
+                    whiles.push(Gated::While(card, condition, inner));
+                    continue;
+                }
                 let mut ctx =
                     crate::game::effects::EffectContext::for_spell(card.controller, None, 0, 0);
                 ctx.source = Some(card.id);
@@ -18229,8 +18181,90 @@ impl GameState {
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
             || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
             || sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE)
-            || !late.is_empty())
+            || !late.is_empty()
+            // A gate with nothing below it to see reads the printed card.
+            || (!whiles.is_empty()
+                && all_effects.iter().any(|e| matches!(e.layer, Layer::L4Type | Layer::L5Color))))
         .then(|| gather_partial::install(&all_effects));
+        for g in whiles {
+            let (card, target, cond) = match g {
+                Gated::While(card, condition, inner) => {
+                    let mut ctx = crate::game::effects::EffectContext::for_spell(card.controller, None, 0, 0);
+                    ctx.source = Some(card.id);
+                    if self.evaluate_predicate(condition, &ctx) {
+                        static_effect_to_effects(
+                            inner,
+                            card,
+                            card.object_timestamp(),
+                            self.on_active_team(card.controller),
+                            &mut all_effects,
+                        );
+                    }
+                    continue;
+                }
+                Gated::Rider(card, target, cond) => (card, target, cond),
+            };
+            let gates = crate::game::effects::PrintedGates::default();
+            let host_matches = self
+                .battlefield
+                .find_by_id(target)
+                .is_some_and(|host| {
+                    self.requirement_on_permanent(
+                        &cond.host_filter,
+                        host,
+                        card.controller,
+                        // "Another Aura" is one other than this attachment.
+                        Some(card.id),
+                        &gates,
+                    )
+                });
+            if !host_matches {
+                continue;
+            }
+            if let Some(pred) = &cond.condition {
+                let ctx = crate::game::effects::EffectContext::for_ability(
+                    card.id,
+                    card.controller,
+                    None,
+                );
+                if !self.evaluate_predicate(pred, &ctx) {
+                    continue;
+                }
+            }
+            if cond.power != 0 || cond.toughness != 0 {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::Modify),
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::ModifyPowerToughness(cond.power, cond.toughness),
+                });
+            }
+            for kw in &cond.keywords {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L6Ability,
+                    sublayer: None,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::AddKeyword(kw.clone()),
+                });
+            }
+            if let Some((p, t)) = cond.set_base_pt {
+                all_effects.push(ContinuousEffect {
+                    timestamp: card.object_timestamp(),
+                    source: card.id,
+                    affected: AffectedPermanents::just(target),
+                    layer: Layer::L7PowerTough,
+                    sublayer: Some(PtSublayer::SetValue),
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                    modification: Modification::SetPowerToughness(p, t),
+                });
+            }
+        }
         for l in late {
             if l.condition.as_ref().is_some_and(|(seat, p)| {
                 !self.evaluate_predicate(p, &crate::game::effects::EffectContext::for_ability(l.source, *seat, None))
@@ -18999,6 +19033,14 @@ impl GameState {
             let d = snap.definition_make_mut();
             d.card_types = cp.card_types().clone();
             d.subtypes = cp.subtypes().clone();
+        }
+        // And the supertypes (Nasty End's legendary creature, legendary only
+        // to Leyline of Singularity).
+        if self.supertype_change_in_scope()
+            && let Some(cp) = self.computed_permanent(c.id)
+            && cp.supertypes() != &snap.definition.supertypes
+        {
+            snap.definition_make_mut().supertypes = cp.supertypes().clone();
         }
         // CR 113.7a / 608.2h — the damage keywords a grant gave it (Basilisk
         // Collar's lifelink and deathtouch): an ability whose source left reads
@@ -21238,7 +21280,7 @@ impl GameState {
                 Keyword::LegendaryLandwalk => !blocker_cp.keywords().has_kw(&Keyword::CanBlockLandwalkers) && self.battlefield.iter().any(|c| {
                     c.controller == defender
                         && self.is_land_now(c)
-                        && c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
+                        && self.is_legendary_here(c)
                 }) && !self.all_landwalk_ignored(),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
                 // type among the attacker's controller's lands.

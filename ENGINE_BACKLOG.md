@@ -719,7 +719,16 @@ Tests `core_rules::last_rows`, `recent_b::playtest_{f,g}`. Pod seeds 34500-34559
     `player_slot_is_hostile`'s list (Identity Crisis, River's Rebuke, Memoricide, Sudden Spoiling, a damage inside a `ForEach`, `WithX` or
     `DamageCantBePrevented`): the list has them, and a step that says nothing of sides (a color, a revealed hand) no longer decides.
   - "Target player gains N life" went to an opponent; a card "to its owner's hand" came out of an opponent's graveyard first (Revive the Fallen);
-    doubled power, a keyword counter and a 4/4 base were not gifts; an Aura cast for free landed anywhere.
+    doubled power, a keyword counter and a 4/4 base were not gifts; an Aura cast for free landed anywhere, and one whose bonus is a
+    static (Eldrazi Conscription, Splinter Twin) read as hostile to every bot (`host_gains`).
+- ✅ **`swamped` / `sworn` / `arted`, run to the end.** `swamped`: clean. The other two found readers of the printed line:
+  - **`R::HasCardType(..)` never read the layers** (all three requirement walkers): some 220 filters ("nonartifact creatures" beside Encroaching Mycosynth,
+    affinity, "for each artifact"). It is the named leaf now (`R::Artifact`, `R::Creature`, ...).
+  - **CR 613.8: a supertype is a leaf family of its own** (`leaf::SUPERTYPE`): "legendary creatures you control get" (Day of Destiny, Jodah, Mirror Box) reads
+    what Leyline of Singularity or the Ring made legendary. `is_legendary_here`, `is_snow_here`; the last known information keeps it (Nasty End).
+  - **CR 613.8: "as long as …" over a pump or a keyword is asked in phase two** (`Gated`): `WhileCondition` and an attachment's host riders (Kolvori,
+    Combat Research, Shield of the Oversoul) saw the printed host. The re-run takes a pass a link: Mycosynth, March of the Machines, an anthem.
+  - Radiance reaches the kind its target line names, not every type the subject has.
 - ✅ **"This combat" and "this turn" are two block logs** (`GameState::combat_blocks`): Cathedral Membrane, Infernal Medusa, Tolarian Entrancer, Urborg Panther and
   Baneclaw Marauder read the combat's, Venomous Breath (`Selector::BlockPartnersThisTurn`) and Defiant Vanguard the turn's.
 - ✅ CR 509.1c: `Keyword::MustBlockEach` (Blaze of Glory). CR 508.4: Jet's creature attacks whom you pick. CR 608.2h: a `*/*`'s last known base power is on its
@@ -807,7 +816,7 @@ Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMP
   where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
   is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
   `typed` ran to the end, one real row (the type a headless seat names is counted on the current types); `keyed` and `abled` were stopped part-way,
-  the harness's rows but for the one below. **OPEN:** `swamped`, `arted` and `sworn` need a full run (about 25 minutes each alone).
+  the harness's rows but for the one below. `swamped`, `arted`, `sworn`: run to the end by the two-hundred-thirty-third (five minutes each).
 - ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
   not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
 

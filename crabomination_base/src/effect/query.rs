@@ -4372,6 +4372,18 @@ impl Effect {
     /// `target_filter_for_slot_in_mode_kicked`); with no single owner, the
     /// whole-effect answer stands.
     pub fn prefers_friendly_target_for_slot(&self, slot: u8, mode: Option<usize>) -> bool {
+        // "Untap target creature and gain control of it": the untap declares the
+        // slot, the theft says whose it should be.
+        let steals = |e: &Effect| {
+            matches!(e, Effect::Seq(v) if v.iter().any(|c| matches!(c, Effect::GainControl {
+                what: Selector::Target(n) | Selector::TargetFiltered { slot: n, .. },
+                to: None,
+                ..
+            } if *n == slot)))
+        };
+        if steals(self) || matches!((self, mode), (Effect::ChooseMode(ms), Some(m)) if ms.get(m).is_some_and(steals)) {
+            return false;
+        }
         self.slot_owner(slot, mode)
             .map(|e| match e {
                 // Your worst for their best (Cultural Exchange).
@@ -4530,6 +4542,9 @@ impl Effect {
                 Effect::Move { what: what @ Selector::ControlledBy { .. }, to } => {
                     whole_side(what) && !matches!(to, ZoneDest::Battlefield { .. })
                 }
+                Effect::AsPlayer { who: PlayerRef::Target(_), body } if matches!(&**body, Effect::Seq(v)
+                    if v.iter().any(|e| matches!(e, Effect::PumpPT { power, toughness, .. }
+                        if !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))))) => true,
                 Effect::PumpPT { what, power, toughness, .. } => {
                     whole_side(what) && !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))
                 }
@@ -4631,7 +4646,11 @@ impl Effect {
                 _ => false,
             }
         }
-        self.slot_owner(slot, mode).is_some_and(hostile)
+        self.slot_owner(slot, mode).is_some_and(|e| {
+            // "Target player reveals their hand, then discards …": the reveal
+            // declares the slot, the rest says what it is for.
+            hostile(if neutral(e) && matches!(self, Effect::Seq(_)) { self } else { e })
+        })
     }
 
     /// Is target slot `slot` (in `mode`) removal-shaped against the permanent
@@ -4741,7 +4760,7 @@ impl Effect {
             // A card from any graveyard back to its owner's hand: yours first
             // (Revive the Fallen, Pulse of Murasa).
             Effect::Move { what: Selector::TargetFiltered { filter, .. }, to: ZoneDest::Hand(PlayerRef::OwnerOf(_) | PlayerRef::OwnerOfMoved) }
-                if filter.mentions_offboard_zone() => true,
+                if filter.mentions_offboard_zone() && !matches!(filter, SelectionRequirement::Or(..)) => true,
             // Doubling a life total is a gift — point Beacon of Immortality at
             // the caster, not the opponent.
             Effect::DoubleLife { .. } => true,
@@ -5999,7 +6018,7 @@ impl Effect {
         }
     }
 
-    pub(crate) fn value_is_non_negative(v: &Value) -> bool {
+    pub fn value_is_non_negative(v: &Value) -> bool {
         match v {
             Value::Const(n) => *n >= 0,
             // "-X/-X where X is …" (Grim Hireling's sacrificed Treasures): a

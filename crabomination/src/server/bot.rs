@@ -26614,13 +26614,41 @@ pub(crate) fn is_beneficial_aura(def: &CardDefinition) -> bool {
     if animates_host(def) {
         return true;
     }
-    def.equipped_bonus.as_ref().is_some_and(|bonus| {
-        !bonus.remove_abilities
-            && (bonus.power + bonus.toughness > 0
-                || (bonus.power + bonus.toughness == 0
-                    && !bonus.keywords.is_empty()
-                    && keyword_value(&bonus.keywords, 2, &EvalWeights::default()) > 0))
-    })
+    let Some((net, keywords, grants)) = host_gains(def) else { return false };
+    net > 0 || (net == 0 && (grants || (!keywords.is_empty() && keyword_value(&keywords, 2, &EvalWeights::default()) > 0)))
+}
+
+/// What an Aura gives its host — net P/T, keywords, and whether it hands a
+/// creature an ability — over its attach bonus and its host statics (Eldrazi
+/// Conscription, Pilot, Splinter Twin). `None` when it strips abilities, keeps
+/// the host tapped or goads it.
+fn host_gains(def: &CardDefinition) -> Option<(i32, Vec<crate::card::Keyword>, bool)> {
+    use crate::card::StaticEffect as S;
+    use crate::effect::Selector;
+    let on_host = |s: &Selector| matches!(s, Selector::AttachedTo(h) if matches!(**h, Selector::This));
+    let on_creature = def.is_aura_with_enchant_creature();
+    let (mut net, mut keywords, mut grants) = (0, Vec::new(), false);
+    if let Some(b) = &def.equipped_bonus {
+        if b.remove_abilities {
+            return None;
+        }
+        net += b.power + b.toughness;
+        keywords.extend(b.keywords.iter().cloned());
+    }
+    for s in def.static_abilities.iter() {
+        match &s.effect {
+            S::PreventUntap { applies_to } if on_host(applies_to) => return None,
+            S::AttachedIsGoaded => return None,
+            S::PumpPT { applies_to, power, toughness } if on_host(applies_to) => net += power + toughness,
+            S::PumpPTByValue { applies_to, power, toughness } if on_host(applies_to) => {
+                net += if Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness) { 1 } else { -1 }
+            }
+            S::GrantKeyword { applies_to, keyword } if on_host(applies_to) => keywords.push(keyword.clone()),
+            S::GrantActivatedAbility { applies_to, .. } if on_creature && on_host(applies_to) => grants = true,
+            _ => {}
+        }
+    }
+    Some((net, keywords, grants))
 }
 
 /// An "enchant player" Aura whose every trigger only adds to its enchanted

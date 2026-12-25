@@ -737,7 +737,7 @@ impl GameState {
                 u8::from(
                     self.battlefield
                         .find_by_id(cid)
-                        .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+                        .is_some_and(|c| self.is_legendary_here(c)),
                 )
             }
         };

@@ -312,12 +312,12 @@ fn a_headless_seat_aims_both_ways_right() {
 #[test]
 fn a_headless_seat_aims_each_class_at_the_right_side() {
     use crabomination::card::CardDefinition;
-    let theirs: [fn() -> CardDefinition; 17] = [
+    let theirs: [fn() -> CardDefinition; 20] = [
         catalog::death_wind, catalog::drown_in_filth, catalog::faerie_fencing, catalog::deserts_due,
-        catalog::flash_conscription, catalog::temporary_insanity,
+        catalog::flash_conscription,
         catalog::identity_crisis, catalog::suppress, catalog::memoricide, catalog::slaughter_games, catalog::blackmail,
         catalog::stunted_growth, catalog::rivers_rebuke, catalog::arms_of_hadar, catalog::polymorphists_jest, catalog::mass_diminish,
-        catalog::primeval_light,
+        catalog::primeval_light, catalog::hint_of_insanity, catalog::lobotomy, catalog::ego_erasure, catalog::vensers_diffusion,
     ];
     let mine: [fn() -> CardDefinition; 5] =
         [catalog::revive_the_fallen, catalog::pulse_of_murasa, catalog::disturbing_plot, catalog::exponential_growth, catalog::mine_excavation];
@@ -351,11 +351,97 @@ fn a_headless_seat_aims_each_class_at_the_right_side() {
 /// An Aura cast for free goes where its bonus is wanted.
 #[test]
 fn a_free_aura_finds_its_side() {
-    for (aura, want) in [(catalog::eldrazi_conscription(), 0usize), (catalog::pacifism(), 1)] {
+    let table = [(catalog::eldrazi_conscription(), 0usize), (catalog::splinter_twin(), 0), (catalog::pacifism(), 1), (catalog::capture_sphere(), 1), (catalog::parasitic_impetus(), 1)];
+    for (aura, want) in table {
         let mut g = game(2);
         let hosts = [0, 1].map(|p| g.add_card_to_battlefield(p, catalog::serra_angel()));
         let effect = aura.effect.clone();
         let id = g.add_card_to_exile(0, aura);
         assert_eq!(g.auto_target_for_effect_avoiding(&effect, 0, Some(id)), Some(Target::Permanent(hosts[want])));
     }
+}
+
+/// CR 613.1d / 613.8 — "legendary creatures you control" is asked of the creature as it is now: what
+/// a static made legendary (layer 4) gets the pump and the keyword that ask about it.
+#[test]
+fn a_creature_made_legendary_is_legendary_to_the_lords() {
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::hill_giant());
+    let kolvori = g.add_card_to_battlefield(0, catalog::kolvori_god_of_kinship());
+    let research = g.add_card_to_battlefield(0, catalog::combat_research());
+    g.battlefield_find_mut(research).unwrap().attached_to = Some(other);
+    g.add_card_to_battlefield(0, catalog::day_of_destiny());
+    let pt = |g: &GameState, id| g.computed_permanent(id).map(|c| (c.power, c.toughness)).unwrap();
+    assert_eq!((pt(&g, bear), pt(&g, other), pt(&g, kolvori)), ((2, 2), (3, 3), (4, 6)));
+    g.add_card_to_battlefield(1, catalog::leyline_of_singularity());
+    assert_eq!((pt(&g, bear), pt(&g, other), pt(&g, kolvori)), ((4, 4), (6, 6), (8, 8)));
+    assert!(g.computed_permanent(kolvori).unwrap().keywords().contains(&Keyword::Vigilance));
+}
+
+/// CR 613.1d — a filter that names a card type reads the type the permanent has, on the battlefield
+/// and off it: under Encroaching Mycosynth nothing of yours is a nonartifact creature.
+#[test]
+fn a_named_card_type_is_the_current_one() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(0, catalog::encroaching_mycosynth());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let deck = g.add_card_to_library(0, catalog::hill_giant());
+    let kind = R::HasCardType(CardType::Artifact);
+    let deck_card = g.players[0].library.iter().find(|c| c.id == deck).unwrap();
+    assert!(g.evaluate_requirement_on_card(&kind, deck_card, 0), "a card you own");
+    put_on_stack(&mut g, 0, catalog::organic_extinction(), None);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(mine).is_some() && g.battlefield_find(theirs).is_none());
+}
+
+/// Radiance reaches "each other creature that shares a color": an artifact creature brings no
+/// noncreature artifact along.
+#[test]
+fn radiance_keeps_to_creatures() {
+    let mut g = game(2);
+    let construct = || CardDefinition { card_types: vec![CardType::Artifact, CardType::Creature], ..catalog::savannah_lions() };
+    let [a, b] = [0, 1].map(|p| g.add_card_to_battlefield(p, construct()));
+    let relic = g.add_card_to_battlefield(0, CardDefinition { card_types: vec![CardType::Artifact], ..catalog::savannah_lions() });
+    let power = |g: &GameState, id| g.computed_permanent(id).unwrap().power;
+    let before = [a, b, relic].map(|id| power(&g, id));
+    put_on_stack(&mut g, 0, catalog::wojek_siren(), perm(a));
+    drain_stack(&mut g);
+    assert_eq!([a, b, relic].map(|id| power(&g, id)), [before[0] + 1, before[1] + 1, before[2]]);
+}
+
+/// Underhanded Designs at a table: the {1} drains every opponent, whoever answers.
+#[test]
+fn underhanded_designs_drains_the_table() {
+    let mut g = game(4);
+    g.add_card_to_battlefield(0, catalog::underhanded_designs());
+    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    put_on_stack(&mut g, 0, catalog::sol_ring(), None);
+    drain_stack(&mut g);
+    assert_eq!([1, 2, 3].map(|p| g.players[p].life), [19; 3]);
+}
+
+/// CR 613.8 — a chain of layer-4 effects: an enchantment is an artifact, so a creature, so pumped.
+#[test]
+fn a_chain_of_type_changes_reaches_the_anthem() {
+    let mut g = game(2);
+    let anthem = g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    g.add_card_to_battlefield(0, catalog::march_of_the_machines());
+    g.add_card_to_battlefield(0, catalog::encroaching_mycosynth());
+    let cp = g.computed_permanent(anthem).unwrap();
+    assert!(cp.card_types().contains(&CardType::Creature));
+    assert_eq!((cp.power, cp.toughness), (4, 4));
+}
+
+/// CR 608.2h — Nasty End: the sacrificed creature is looked back on as the legendary it was.
+#[test]
+fn a_sacrificed_creature_was_legendary() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(1, catalog::leyline_of_singularity());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let hand = g.players[0].hand.len();
+    put_on_stack(&mut g, 0, catalog::nasty_end(), None);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 3);
 }

@@ -987,6 +987,10 @@ struct Flags {
     /// filtered by land type (Kormus Bell under Urborg).
     land_type_changer: bool,
     land_type_filtered: bool,
+    /// CR 613.8 — a supertype given or taken and an effect whose set is
+    /// filtered by one (Day of Destiny under Leyline of Singularity).
+    supertype_changer: bool,
+    supertype_filtered: bool,
     /// Something here strips abilities (CR 113.10b).
     strips: bool,
 }
@@ -1006,6 +1010,8 @@ impl SecondPass {
             f.strips,
             f.land_type_changer,
             f.land_type_filtered,
+            f.supertype_changer,
+            f.supertype_filtered,
         ];
         SecondPass(bits.iter().enumerate().fold(0, |m, (i, b)| m | (u16::from(*b) << i)))
     }
@@ -1025,6 +1031,8 @@ impl SecondPass {
             strips: b(9),
             land_type_changer: b(10),
             land_type_filtered: b(11),
+            supertype_changer: b(12),
+            supertype_filtered: b(13),
         }
     }
 
@@ -1051,13 +1059,14 @@ impl SecondPass {
                     g.card_type_filtered = true
                 }
                 AffectedPermanents::CardMatch { requirement, .. } => {
-                    // One walk for the five leaf families a pass 2 can feed.
+                    // One walk for the leaf families a pass 2 can feed.
                     let bits = requirement_leaf_bits(requirement);
                     g.card_type_filtered |= bits & leaf::CARD_TYPE != 0;
                     g.type_lord |= bits & leaf::CREATURE_TYPE != 0;
                     g.color_filtered |= bits & leaf::COLOR != 0;
                     g.keyword_filtered |= bits & leaf::KEYWORD != 0;
                     g.land_type_filtered |= bits & leaf::LAND_TYPE != 0;
+                    g.supertype_filtered |= bits & leaf::SUPERTYPE != 0;
                 }
                 _ => {}
             }
@@ -1082,6 +1091,7 @@ impl SecondPass {
                 Modification::AddColor(_) | Modification::SetColors(_) | Modification::LoseAllColors => {
                     g.color_changer = true
                 }
+                Modification::AddSupertype(_) | Modification::RemoveSupertype(_) => g.supertype_changer = true,
                 _ if changes_land_types(&e.modification) => g.land_type_changer = true,
                 Modification::AddKeyword(_)
                 | Modification::RemoveKeyword(_)
@@ -1115,6 +1125,8 @@ pub(crate) struct Gates<'a> {
     stripped: bool,
     /// The computed land types.
     land_types: Option<&'a [crate::card::LandType]>,
+    /// The computed supertypes.
+    supertypes: Option<&'a [Supertype]>,
 }
 
 impl Gates<'_> {
@@ -1127,6 +1139,7 @@ impl Gates<'_> {
         keywords: None,
         stripped: false,
         land_types: None,
+        supertypes: None,
     };
 }
 
@@ -1198,7 +1211,15 @@ fn compute_permanent_gated(
     let has_color_gated = gates.color_changer && gates.color_filtered;
     let has_keyword_gated = gates.keyword_changer && gates.keyword_filtered;
     let has_land_type_gated = gates.land_type_changer && gates.land_type_filtered;
-    if gates.power || has_type_gated || has_card_type_gated || has_color_gated || has_keyword_gated || has_land_type_gated {
+    let has_supertype_gated = gates.supertype_changer && gates.supertype_filtered;
+    if gates.power
+        || has_type_gated
+        || has_card_type_gated
+        || has_color_gated
+        || has_keyword_gated
+        || has_land_type_gated
+        || has_supertype_gated
+    {
         return compute_permanent_second_pass(
             card,
             effects,
@@ -1209,6 +1230,7 @@ fn compute_permanent_gated(
                 colors: has_color_gated,
                 keywords: has_keyword_gated,
                 land_types: has_land_type_gated,
+                supertypes: has_supertype_gated,
             },
         );
     }
@@ -1223,6 +1245,7 @@ struct Gated {
     colors: bool,
     keywords: bool,
     land_types: bool,
+    supertypes: bool,
 }
 
 /// The CR 613.8 re-run, cold and out of line: almost no call takes it, and
@@ -1253,6 +1276,7 @@ fn compute_permanent_second_pass(
         let gate_colors = gated.colors.then_some(pass1.colors);
         let gate_keywords = gated.keywords.then(|| pass1.keywords().to_vec());
         let gate_land_types = gated.land_types.then(|| pass1.subtypes().land_types.clone());
+        let gate_supertypes = gated.supertypes.then(|| pass1.supertypes().to_vec());
         compute_permanent_pass(
             card,
             effects,
@@ -1265,6 +1289,7 @@ fn compute_permanent_second_pass(
                 keywords: gate_keywords.as_deref(),
                 stripped: pass1.lost_all_abilities,
                 land_types: gate_land_types.as_deref(),
+                supertypes: gate_supertypes.as_deref(),
             },
         )
     };
@@ -1281,7 +1306,27 @@ fn compute_permanent_second_pass(
         );
         return pass1;
     }
-    pass_two(&pass1)
+    // A chain takes a pass a link: Encroaching Mycosynth makes an enchantment an
+    // artifact, March of the Machines that artifact a creature, and an anthem
+    // pumps it. Bounded, as two effects can depend on each other (CR 613.8b).
+    let mut seen = pass1;
+    for _ in 0..3 {
+        let next = pass_two(&seen);
+        let settled = (!gated.card_types || same_set(next.card_types(), seen.card_types()))
+            && (!gated.types || same_set(&next.subtypes().creature_types, &seen.subtypes().creature_types))
+            && (!gated.land_types || same_set(&next.subtypes().land_types, &seen.subtypes().land_types))
+            && (!gated.supertypes || same_set(next.supertypes(), seen.supertypes()))
+            && (!gated.colors || next.colors == seen.colors);
+        if settled {
+            return next;
+        }
+        seen = next;
+    }
+    seen
+}
+
+fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
 }
 
 /// Whether the CR 613.8 re-run would gather exactly pass 1's effect set:
@@ -1295,9 +1340,6 @@ fn second_pass_is_moot(
     changeling: ChangelingRead,
     gated: Gated,
 ) -> bool {
-    fn same_set<T: PartialEq>(a: &[T], b: &[T]) -> bool {
-        a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
-    }
     // Pass 2 always hands in `changeling`; pass 1 reads the instance.
     if changeling.every_type(card) != card.has_keyword(&Keyword::Changeling) {
         return false;
@@ -1313,6 +1355,9 @@ fn second_pass_is_moot(
         return false;
     }
     if gated.land_types && !same_set(&pass1.subtypes().land_types, &card.definition.subtypes.land_types) {
+        return false;
+    }
+    if gated.supertypes && !same_set(pass1.supertypes(), &card.definition.supertypes) {
         return false;
     }
     // The `All` arms read `colors_from_card`; the requirement walker reads
@@ -2024,6 +2069,7 @@ fn affected_includes_gated(
         keywords: gate_keywords,
         stripped,
         land_types: gate_land_types,
+        supertypes: gate_supertypes,
     } = *gates;
     let computed_types = gate_card_types.unwrap_or(&card.definition.card_types);
     let colors = || gate_colors.unwrap_or_else(|| colors_from_card(card));
@@ -2140,6 +2186,7 @@ fn affected_includes_gated(
                     colors: gate_colors,
                     keywords: gate_keywords.map(|kws| (kws, stripped)),
                     land_types: gate_land_types,
+                    supertypes: gate_supertypes,
                 },
             )
         }
@@ -2252,10 +2299,11 @@ mod leaf {
     pub const COLOR: u8 = 4;
     pub const KEYWORD: u8 = 8;
     pub const LAND_TYPE: u8 = 16;
+    pub const SUPERTYPE: u8 = 32;
 }
 
 /// Which of [`requirement_matches_card_typed`]'s computed-view leaf families
-/// `req` reads: card type, creature type, color, keyword, land type.
+/// `req` reads: card type, creature type, color, keyword, land type, supertype.
 fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
     use SelectionRequirement as R;
     match req {
@@ -2267,6 +2315,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
         R::HasLandType(_) => leaf::LAND_TYPE,
+        R::HasSupertype(_) | R::IsBasicLand | R::IsNonbasicLand => leaf::SUPERTYPE,
         R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
         R::HasKeyword(_) | R::HasProtection | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
@@ -2285,12 +2334,13 @@ pub(crate) struct LeafReads<'a> {
     /// The keywords and whether a strip took every ability.
     keywords: Option<(&'a [Keyword], bool)>,
     land_types: Option<&'a [crate::card::LandType]>,
+    supertypes: Option<&'a [Supertype]>,
 }
 
 impl<'a> LeafReads<'a> {
     /// Card types `types`, everything else printed.
     pub(crate) fn printed(types: &'a [CardType]) -> Self {
-        LeafReads { types, ctypes: None, colors: None, keywords: None, land_types: None }
+        LeafReads { types, ctypes: None, colors: None, keywords: None, land_types: None, supertypes: None }
     }
 }
 
@@ -2306,6 +2356,7 @@ pub(crate) fn requirement_matches_card_typed(
     use SelectionRequirement as R;
     let &LeafReads { types, ctypes, colors, keywords, .. } = reads;
     let def = &card.definition;
+    let supers = reads.supertypes.unwrap_or(&def.supertypes);
     // Printed, not `colors_from_card`: this matcher also reads cards off the
     // battlefield, where a Room is both doors (CR 709.4), not its unlocked
     // ones. Battlefield callers pass the computed colors in.
@@ -2324,8 +2375,8 @@ pub(crate) fn requirement_matches_card_typed(
         R::Land => types.contains(&CardType::Land),
         R::Nonland => !types.contains(&CardType::Land),
         R::Noncreature => !types.contains(&CardType::Creature),
-        R::IsBasicLand => def.is_land() && def.supertypes.contains(&Supertype::Basic),
-        R::IsNonbasicLand => def.is_land() && !def.supertypes.contains(&Supertype::Basic),
+        R::IsBasicLand => def.is_land() && supers.contains(&Supertype::Basic),
+        R::IsNonbasicLand => def.is_land() && !supers.contains(&Supertype::Basic),
         R::ProducesColorless => def.produces_colorless(),
         R::IsSnow => def.is_snow(),
         R::IsToken => card.is_token,
@@ -2359,7 +2410,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::ControlledByOpponent => card.controller != source_controller,
         R::OwnedByYou => card.owner == source_controller,
         R::HasCardType(t) => types.contains(t),
-        R::HasSupertype(s) => def.supertypes.contains(s),
+        R::HasSupertype(s) => supers.contains(s),
         R::HasCreatureType(ct) => has_ctype(ct),
         // OTJ — an outlaw creature (CR 613.8: the second pass's types, so
         // Vihaan's animated Assassin Treasures count).

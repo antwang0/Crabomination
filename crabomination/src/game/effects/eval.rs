@@ -7731,12 +7731,18 @@ impl GameState {
             R::Planeswalker => card_type(CardType::Planeswalker),
             R::Nonland => card_type(CardType::Land).map(|v| !v),
             R::Noncreature => card_type(CardType::Creature).map(|v| !v),
-            // CR 716 / 702.183 — the walker reads the adventure/omen half's
-            // types here and never the layer view.
-            R::HasCardType(ct) => Some(match card.alt_spell_half() {
-                Some(half) => half.card_types.contains(ct),
-                None => card.definition.card_types.contains(ct),
-            }),
+            // CR 716 / 702.183 — an adventure/omen spell is its half's types;
+            // else the leaf that names the type.
+            R::HasCardType(ct) => match card.alt_spell_half() {
+                Some(half) => Some(half.card_types.contains(ct)),
+                None => match ct {
+                    CardType::Creature => {
+                        self.printed_requirement_impl::<OFF>(&R::Creature, card, controller, source, gates)
+                    }
+                    CardType::Instant | CardType::Sorcery => Some(card.definition.card_types.contains(ct)),
+                    _ => card_type(ct.clone()),
+                },
+            },
             // Off the battlefield both subtype arms end on the printed line
             // whatever the gate says: `computed()` is `None` there and the
             // shallow read needs a battlefield permanent too.
@@ -9430,7 +9436,14 @@ impl GameState {
                         if let Some(half) = card.alt_spell_half() {
                             half.card_types.contains(ct)
                         } else {
-                            card.definition.card_types.contains(ct)
+                            match ct {
+                                CT::Creature => {
+                                    has_type(CT::Creature)
+                                        || (card.definition.creature_off_battlefield && computed_absent())
+                                }
+                                CT::Instant | CT::Sorcery => card.definition.card_types.contains(ct),
+                                _ => has_type(ct.clone()),
+                            }
                         }
                     }
                     R::Multicolored => color_set().len() >= 2,
@@ -10567,14 +10580,15 @@ impl GameState {
                 card.definition.cost.cmc() < self.trigger_event_amount_scratch
             }
             R::HasCardType(ct) => {
-                        // CR 716 / 702.183 — an Adventure/Omen card is its
-                        // instant/sorcery half on the stack; report those types.
-                        if let Some(half) = card.alt_spell_half() {
-                            half.card_types.contains(ct)
-                        } else {
-                            card.definition.card_types.contains(ct)
-                        }
-                    }
+                use crate::card::CardType as CT;
+                // CR 716 / 702.183, as in the walker above.
+                match (card.alt_spell_half(), ct) {
+                    (Some(half), _) => half.card_types.contains(ct),
+                    (None, CT::Creature) => self.evaluate_requirement_on_card_walk(&R::Creature, card, controller),
+                    (None, CT::Instant | CT::Sorcery) => card.definition.card_types.contains(ct),
+                    (None, _) => self.computed_has_card_type(card, ct.clone()),
+                }
+            }
             R::Multicolored => self.color_set_here(card).len() >= 2,
             R::ColorCount(n) => self.color_set_here(card).len() == u32::from(*n),
             R::IsTransformed => card.transformed,

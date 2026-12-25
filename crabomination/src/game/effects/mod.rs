@@ -33557,12 +33557,12 @@ impl GameState {
             }
 
             Effect::EachOpponentWithoutLegendaryLoses => {
-                use crate::card::{CardType, Supertype};
+                use crate::card::CardType;
                 let p = ctx.controller;
                 for opp in self.opponents_of(p) {
                     let controls_legend = self.battlefield.iter().any(|c| {
                         c.controller == opp
-                            && c.definition.supertypes.contains(&Supertype::Legendary)
+                            && self.is_legendary_here(c)
                             && (self.computed_is_creature(c)
                                 || c.definition.card_types.contains(&CardType::Planeswalker))
                     });
@@ -49070,17 +49070,16 @@ impl GameState {
                     .computed_permanent(subj)
                     .map(|cp| cp.colors)
                     .unwrap_or_default();
-                // Radiance fans out over every other permanent that shares a
-                // card type with the subject (creatures for the usual cards,
-                // enchantments for Leave No Trace) AND shares a color.
-                let subj_types = self
-                    .battlefield_find(subj)
-                    .map(|c| c.definition.card_types.clone())
-                    .unwrap_or_default();
+                // "Each other creature" / "each other enchantment": the kind
+                // the target line names, not whatever type the subject has
+                // besides (an artifact creature brings no Sol Ring along).
+                let Selector::TargetFiltered { filter: kind, .. } = &**subject else {
+                    return vec![EntityRef::Permanent(subj)];
+                };
                 let mut out = vec![EntityRef::Permanent(subj)];
                 for c in &self.battlefield {
                     if c.id != subj
-                        && c.definition.card_types.iter().any(|t| subj_types.contains(t))
+                        && self.evaluate_requirement_static_on(kind, c, ctx.controller, ctx.source)
                         && self.computed_permanent_on(c).is_some_and(|cp| {
                             cp.colors.iter().any(|col| subj_colors.contains(col))
                         })
