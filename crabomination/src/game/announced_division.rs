@@ -25,14 +25,17 @@ fn divided(effect: &Effect, mode: usize) -> Option<(&Value, &'static str)> {
     }
 }
 
-/// `answer` as a split of `total` over `n`, at least one to each (CR 601.2d): a
-/// malformed one falls back to an even split.
-fn split_of(answer: DecisionAnswer, total: u32, n: usize) -> Vec<u32> {
+/// `answer` as a split of `total` over `n`: a malformed one falls back to an
+/// even split. Among `targets`, each gets at least one (CR 601.2d); among
+/// objects chosen on resolution, a zero is one not chosen.
+fn split_of(answer: DecisionAnswer, total: u32, n: usize, targets: bool) -> Vec<u32> {
     let mut split = match answer {
         DecisionAnswer::DamageDivision(v) if v.len() == n && v.iter().sum::<u32>() == total => v,
         _ => crate::decision::even_damage_split(total, n),
     };
-    crate::decision::one_to_each(&mut split);
+    if targets {
+        crate::decision::one_to_each(&mut split);
+    }
     split
 }
 
@@ -101,7 +104,7 @@ impl GameState {
             return;
         }
         let Decision::DivideDamage { total, targets, .. } = &decision else { return };
-        let split = split_of(self.decider.decide(&decision), *total, targets.len());
+        let split = split_of(self.decider.decide(&decision), *total, targets.len(), true);
         Self::write_division(item, split);
     }
 
@@ -139,7 +142,7 @@ impl GameState {
     pub(super) fn apply_division(&mut self, index: usize, decision: &Decision, answer: DecisionAnswer) {
         let Decision::DivideDamage { total, targets, .. } = decision else { return };
         if index < self.stack.len() {
-            Self::write_division(&mut self.stack[index], split_of(answer, *total, targets.len()));
+            Self::write_division(&mut self.stack[index], split_of(answer, *total, targets.len(), true));
         }
     }
 
@@ -170,13 +173,16 @@ impl GameState {
             return Some(shares.filter(|(t, n)| *n > 0 && here(self, t)).collect());
         }
         let targets: Vec<Target> = ctx.targets.iter().filter(|t| here(self, t)).cloned().collect();
-        self.divide_now(targets, total, noun, ctx, effect)
+        self.divide_now(targets, true, total, noun, ctx, effect)
     }
 
-    /// CR 608.2d — a split chosen as the effect resolves.
+    /// CR 608.2d — a split chosen as the effect resolves, among `targeted`
+    /// objects or ones merely eligible.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn divide_now(
         &mut self,
         targets: Vec<Target>,
+        targeted: bool,
         total: &Value,
         noun: &str,
         ctx: &EffectContext,
@@ -206,7 +212,7 @@ impl GameState {
             }
             None => self.decider.decide(&decision),
         };
-        let split = split_of(answer, total, targets.len());
+        let split = split_of(answer, total, targets.len(), targeted);
         Some(targets.into_iter().zip(split).filter(|(_, n)| *n > 0).collect())
     }
 

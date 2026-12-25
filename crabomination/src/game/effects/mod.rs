@@ -10035,7 +10035,7 @@ impl GameState {
                         among.push(Target::Permanent(id));
                     }
                 }
-                if let Some(shares) = self.divide_now(among, total, counter_noun(*counter), ctx, effect) {
+                if let Some(shares) = self.divide_now(among, false, total, counter_noun(*counter), ctx, effect) {
                     self.distribute_counters_over(shares, *counter, events);
                 }
                 Ok(())

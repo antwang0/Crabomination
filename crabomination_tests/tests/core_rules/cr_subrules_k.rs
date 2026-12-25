@@ -4,17 +4,12 @@
 use super::cr_subrules_a::*;
 use crabomination::card::{CounterType, CreatureType, Keyword};
 use crabomination::catalog;
-use crabomination::decision::ScriptedDecider;
 use crabomination::game::types::{Attack, AttackTarget};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
 fn perm(id: CardId) -> Option<Target> {
     Some(Target::Permanent(id))
-}
-
-fn script(g: &mut GameState, answers: Vec<DecisionAnswer>) {
-    g.decider = Box::new(ScriptedDecider::new(answers));
 }
 
 fn seat(g: &mut GameState, p: usize) {

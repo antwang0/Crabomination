@@ -3611,14 +3611,20 @@ impl GameState {
                         });
                     }
 
-                    // Suspend (CR 702.62f): a creature cast off its last time
-                    // counter gains haste. The flag rode the instance from
-                    // exile; clear it once consumed.
+                    // CR 702.62a — a creature cast off its last time counter
+                    // has haste until its caster loses control of it. The flag
+                    // rode the instance from exile; clear it once consumed.
                     if let Some(c) = self.battlefield.find_by_id_mut(card_id)
                         && c.cast_from_suspend
                     {
                         c.cast_from_suspend = false;
-                        self.grant_keyword_eot(card_id, Keyword::Haste);
+                        self.keyword_layer_effect(
+                            card_id,
+                            crate::game::layers::Modification::AddKeyword(Keyword::Haste),
+                            crate::effect::Duration::WhileYouControlSource,
+                            caster,
+                            card_id,
+                        );
                     }
 
                     // Storied (and ascend) latch the moment the permanent is

@@ -447,9 +447,10 @@ fn yannik_prompting_controller_picks_and_divides() {
     retarget_reflexive(&mut g, vec![Target::Permanent(wurm), Target::Permanent(elf)]);
     let _ = g.resolve_top_of_stack();
     assert!(g.pending_decision.is_some(), "the division");
-    g.submit_decision(DecisionAnswer::DamageDivision(vec![2, 0])).expect("all on the wurm");
+    // CR 601.2d — each target gets at least one, whatever was asked.
+    g.submit_decision(DecisionAnswer::DamageDivision(vec![2, 0])).expect("one each");
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "the token was exiled");
-    assert_eq!(g.battlefield_find(wurm).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
-    assert_eq!(g.battlefield_find(elf).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+    assert_eq!(g.battlefield_find(wurm).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    assert_eq!(g.battlefield_find(elf).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
 }
