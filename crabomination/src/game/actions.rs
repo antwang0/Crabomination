@@ -11175,7 +11175,8 @@ impl GameState {
                     .hand
                     .iter()
                     .find(|c| c.id == card_id)
-                    .map(|c| c.definition.name)
+                    // CR 709.4b — on the stack a split card is the half cast.
+                    .map(|c| if c.definition.split.is_some() { c.definition.half_name(0) } else { c.definition.name })
             })
             .flatten();
         debug_assert!(

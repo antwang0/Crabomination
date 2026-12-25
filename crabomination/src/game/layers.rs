@@ -1524,6 +1524,11 @@ fn compute_permanent_pass(
                 .then(a.sublayer.cmp(&b.sublayer))
                 .then(a.timestamp.cmp(&b.timestamp))
         });
+        // CR 613.8 — "All Mountains are Plains" (Conversion) depends on what
+        // made a land a Mountain (Blood Moon), and applies after it.
+        if gates.land_types.is_some() {
+            sorted.sort_by_key(|e| (e.layer, e.sublayer, e.layer == Layer::L4Type && asks_land_type(e)));
+        }
     }
 
     // By reference: `SmallVec`'s by-value `IntoIter` moves the whole inline
@@ -1889,13 +1894,15 @@ fn affects(
         kept = kws.iter().filter(|k| !given(k)).cloned().collect();
         gate_keywords = Some(&kept);
     }
-    // A set that is part of a land-type changer keeps the printed read, or it
-    // would answer from its own output (Conversion's "all Mountains").
+    // A set that is part of a land-type changer reads the land types without
+    // it, or it would answer from its own output (Conversion's "all Mountains").
+    let other_lands;
     let mut gate_land_types = gates.land_types;
     if gate_land_types.is_some()
         && all.iter().any(|o| o.source == effect.source && changes_land_types(&o.modification))
     {
-        gate_land_types = None;
+        other_lands = land_types_without(card, all, effect.source);
+        gate_land_types = Some(&other_lands);
     }
     let gates =
         Gates { card_types: gate_card_types, keywords: gate_keywords, land_types: gate_land_types, ..*gates };
@@ -1904,6 +1911,39 @@ fn affects(
 
 pub(crate) fn changes_land_types(m: &Modification) -> bool {
     matches!(m, Modification::AddLandType(_) | Modification::SetLandTypes(_) | Modification::ReplaceBasicLandType(..))
+}
+
+/// Whether the set `e` applies to is filtered by land type.
+fn asks_land_type(e: &ContinuousEffect) -> bool {
+    matches!(&e.affected, AffectedPermanents::CardMatch { requirement, .. }
+        if requirement_leaf_bits(requirement) & leaf::LAND_TYPE != 0)
+}
+
+/// [`card_types_without`] for land types.
+fn land_types_without(
+    card: &crate::card::CardInstance,
+    all: &[ContinuousEffect],
+    source: CardId,
+) -> Vec<crate::card::LandType> {
+    let mut changers: Vec<&ContinuousEffect> =
+        all.iter().filter(|e| e.source != source && changes_land_types(&e.modification)).collect();
+    changers.sort_by_key(|e| (asks_land_type(e), e.timestamp));
+    let mut types = card.definition.subtypes.land_types.clone();
+    for e in changers {
+        let gates = Gates { land_types: Some(&types), ..Gates::PRINTED };
+        if !affected_includes_gated(&e.affected, e.source, card, &gates) {
+            continue;
+        }
+        match &e.modification {
+            Modification::AddLandType(t) if !types.contains(t) => types.push(*t),
+            Modification::SetLandTypes(ts) => types = ts.clone(),
+            Modification::ReplaceBasicLandType(from, to) => {
+                types.iter_mut().filter(|t| **t == *from).for_each(|t| *t = *to);
+            }
+            _ => {}
+        }
+    }
+    types
 }
 
 fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
