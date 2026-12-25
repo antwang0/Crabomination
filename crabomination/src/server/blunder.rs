@@ -2104,6 +2104,7 @@ fn something_worth_saving_takes_the_swamp() -> Position {
         lib.insert(0, c);
     }
     g.add_card_to_library(0, body("Grizzly Cub", 2, 2));
+    // The cub went to the bottom.
     let cub = g.players[0].library.pop().expect("just added");
     g.players[0].library.insert(3, cub);
     g.add_card_to_hand(0, catalog::something_worth_saving());
