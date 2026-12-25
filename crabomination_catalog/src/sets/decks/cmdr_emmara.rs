@@ -1,6 +1,6 @@
 //! Commander: the cards the **Token Triumph** starter deck (SCD, Emmara,
 //! Soul of the Accord) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_emmara.rs`.
+//! `tests/recent_a/cmdr_emmara.rs`.
 //!
 //! No open residuals.
 

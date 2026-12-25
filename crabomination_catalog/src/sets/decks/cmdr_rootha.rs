@@ -1,6 +1,6 @@
 //! Commander: the cards the **Prismari Artistry** precon (SOC, Rootha,
 //! Mastering the Moment) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_rootha.rs`.
+//! `tests/recent_a/cmdr_rootha.rs`.
 //!
 //! Surge to Victory and Redoubled Stormsinger are in this list too; they
 //! landed first with Prismari Performance (`cmdr_zaffai`) and Mardu Surge

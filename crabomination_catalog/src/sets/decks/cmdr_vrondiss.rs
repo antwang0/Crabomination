@@ -1,6 +1,6 @@
 //! Commander: the cards the **Draconic Rage** precon (AFC, Vrondiss, Rage of
 //! Ancients) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use std::sync::Arc;
 

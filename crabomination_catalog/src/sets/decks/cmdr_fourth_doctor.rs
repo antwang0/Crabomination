@@ -1,6 +1,6 @@
 //! Commander: the cards the **Blast from the Past** precon (WHO, The Fourth
 //! Doctor + Sarah Jane Smith) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fourth_doctor.rs`.
+//! `tests/recent_a/cmdr_fourth_doctor.rs`.
 
 use std::sync::Arc;
 

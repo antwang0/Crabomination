@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 5 — the imprint artifacts, the evasion/tax
-//! creatures and the upkeep engines. Tests in `recent_b/mrd`.
+//! creatures and the upkeep engines. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

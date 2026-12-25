@@ -1,7 +1,7 @@
 //! SNC/DMU gap batch — an aristocrats Devil, a shield-counter trick, a hybrid
 //! pump Wall, a death-shield Soldier, a protect trick, a kicker edict, and a
 //! modal keyword-granting artifact. All on existing primitives. Tests in
-//! `tests/recent_b/recent271.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

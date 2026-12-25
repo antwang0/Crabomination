@@ -1,6 +1,6 @@
 //! Mirrodin Besieged (MBS) — the Phyrexian half of the block: Infect,
 //! Metalcraft, Battle cry, Living weapon and proliferate. Tests in
-//! `recent_b/mbs`.
+//! `recent_a/mbs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Veloci-Ramp-Tor** precon (LCC, Pantlaza,
 //! Sun-Favored) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_pantlaza.rs`.
+//! `tests/recent_a/cmdr_pantlaza.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EventKind,

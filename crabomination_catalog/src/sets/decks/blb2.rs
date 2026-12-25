@@ -1,6 +1,6 @@
 //! Bloomburrow and Duskmourn gap batch — the Gift artifact and sorcery, the
 //! Bat/Bird legends, Grievous Wound and The Jolly Balloon Man. Tests in
-//! `tests/recent_b/blb2.rs`.
+//! `tests/recent_a/blb2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

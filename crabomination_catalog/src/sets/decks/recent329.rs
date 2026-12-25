@@ -1,7 +1,7 @@
 //! The one-primitive backlog — each card here was blocked on a single engine
 //! primitive, or is the FIRST card for one the engine already had and nothing
 //! built (Nuclear Fallout, rad counters). Mostly BLB/DSK/OTJ.
-//! Tests in `tests/recent_b/recent329.rs`.
+//! Tests in `tests/recent_a/recent329.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

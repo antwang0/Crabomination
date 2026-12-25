@@ -1,6 +1,6 @@
 //! Commander: the cards the **Graveyard Overdrive** precon (M3C, Disa the
 //! Restless) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_disa.rs`.
+//! `tests/recent_a/cmdr_disa.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,

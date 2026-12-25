@@ -1,4 +1,4 @@
-//! Fallout (PIP) — the rad-counter cards. Tests in `recent_b/pip`.
+//! Fallout (PIP) — the rad-counter cards. Tests in `recent_a/pip`.
 //!
 //! Nuclear Fallout, the fourth, lives in `decks::recent329` — a concurrent
 //! session shipped it the same day off the same `audit_variant_coverage` row.

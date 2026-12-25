@@ -1,6 +1,6 @@
 //! Commander: the cards the **Deadly Disguise** precon (MKC, Kaust, Eyes of
 //! the Glade) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kaust.rs`.
+//! `tests/recent_a/cmdr_kaust.rs`.
 
 use std::sync::Arc;
 

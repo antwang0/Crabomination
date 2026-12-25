@@ -1,6 +1,6 @@
 //! Commander: the cards the **Necron Dynasties** Warhammer 40,000 Commander
 //! deck (40K, Szarekh, the Silent King) needed beyond what the catalog had.
-//! Tests in `tests/recent_b/cmdr_szarekh.rs`.
+//! Tests in `tests/recent_a/cmdr_szarekh.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

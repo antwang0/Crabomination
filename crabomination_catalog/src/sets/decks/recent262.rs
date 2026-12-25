@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Gruul X burn + land ramp,
-//! Izzet loot-and-burn. Tests in `tests/recent_b/recent262.rs`.
+//! Izzet loot-and-burn. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{CardDefinition, CardType, SelectionRequirement as R};
 use crate::effect::{Effect, Selector, Value};

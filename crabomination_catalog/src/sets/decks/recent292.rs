@@ -2,7 +2,7 @@
 //! primitives — Convoke, Landfall (`EventKind::LandPlayed`),
 //! `EventKind::AuraAttached`, protection from monocolored (new
 //! `Keyword::ProtectionFromMonocolored`), `Effect::Regenerate`, and the
-//! `BasePlusPerAttachedAura` dynamic P/T. Tests in `recent_b/recent_292`.
+//! `BasePlusPerAttachedAura` dynamic P/T. Tests in `recent_a/recent_292`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, DynamicPt, Effect,

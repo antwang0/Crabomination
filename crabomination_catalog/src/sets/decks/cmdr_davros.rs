@@ -1,6 +1,6 @@
 //! Commander: the cards the **Masters of Evil** precon (WHO, Davros, Dalek
 //! Creator) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_davros.rs`.
+//! `tests/recent_a/cmdr_davros.rs`.
 
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Coven Counters** precon (MIC, Leinore, Autumn
 //! Sovereign) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_leinore.rs`.
+//! `tests/recent_a/cmdr_leinore.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

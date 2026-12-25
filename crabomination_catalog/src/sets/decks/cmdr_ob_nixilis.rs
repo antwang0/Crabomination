@@ -1,6 +1,6 @@
 //! Commander: the cards the **Sworn to Darkness** precon (C14, Ob Nixilis of
 //! the Black Oath) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_ob_nixilis.rs`.
+//! `tests/recent_a/cmdr_ob_nixilis.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

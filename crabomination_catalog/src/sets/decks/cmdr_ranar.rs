@@ -1,7 +1,7 @@
 //! Commander: the cards the **Phantom Premonition** precon (KHC, Ranar the
 //! Ever-Watchful) needed beyond what the catalog had (Inspired Sphinx and
 //! Thunderclap Wyvern landed with First Flight first). Tests in
-//! `tests/recent_b/cmdr_ranar.rs`.
+//! `tests/recent_a/cmdr_ranar.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Undead Unleashed** precon (MIC, Wilhelt, the
 //! Rotcleaver) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_wilhelt.rs`.
+//! `tests/recent_a/cmdr_wilhelt.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

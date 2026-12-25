@@ -1,5 +1,5 @@
 //! Darksteel completion batch 4 — the eleven cards that were each blocked on
-//! one engine primitive. Tests in `recent_b/dst`.
+//! one engine primitive. Tests in `recent_a/dst`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

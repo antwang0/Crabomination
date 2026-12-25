@@ -1,6 +1,6 @@
 //! MID/VOW gap batch — two day/night creatures, a land-ramp dig, and a modal
 //! Vampire pump. All on existing primitives. Tests in
-//! `tests/recent_b/recent279.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Eternal Might** precon (DRC, Hashaton,
 //! Scarab's Fist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_hashaton.rs`.
+//! `tests/recent_a/cmdr_hashaton.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

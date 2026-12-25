@@ -1,6 +1,6 @@
 //! Commander: the cards the **Lorehold Legacies** precon (C21, Osgir, the
 //! Reconstructor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_lorehold.rs`.
+//! `tests/recent_a/cmdr_lorehold.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

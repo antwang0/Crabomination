@@ -1,6 +1,6 @@
 //! Commander: the cards the **Hail, Caesar** precon (PIP, Caesar, Legion's
 //! Emperor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_caesar.rs`.
+//! `tests/recent_a/cmdr_caesar.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

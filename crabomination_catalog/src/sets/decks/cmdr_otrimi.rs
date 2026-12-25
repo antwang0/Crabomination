@@ -1,6 +1,6 @@
 //! Commander: the cards the **Enhanced Evolution** precon (C20, Otrimi, the
 //! Ever-Playful) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_otrimi.rs`.
+//! `tests/recent_a/cmdr_otrimi.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope,

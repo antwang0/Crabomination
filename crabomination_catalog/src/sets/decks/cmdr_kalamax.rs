@@ -1,6 +1,6 @@
 //! Commander: the cards the **Arcane Maelstrom** precon (C20, Kalamax, the
 //! Stormsire) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kalamax.rs`.
+//! `tests/recent_a/cmdr_kalamax.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, CardDefinition, CardType, CounterType, CreatureType, EventKind,

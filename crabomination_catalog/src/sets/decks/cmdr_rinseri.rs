@@ -1,6 +1,6 @@
 //! Commander: the cards the **Raining Cats and Dogs** Secret Lair Commander
 //! deck (SLD, Rin and Seri, Inseparable) needed beyond what the catalog had.
-//! Tests in `tests/recent_b/cmdr_rinseri.rs`.
+//! Tests in `tests/recent_a/cmdr_rinseri.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

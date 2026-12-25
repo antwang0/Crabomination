@@ -3,7 +3,7 @@
 //! reanimation spells. All reuse existing primitives — activated abilities,
 //! `Effect::PumpPT`/`GrantKeyword`/`Tap`/`CounterAbility`, Convoke, Aura
 //! `EquipBonus`, and `ExileLastCreatedTokensAtNextEndStep`.
-//! Tests in `recent_b/recent291`.
+//! Tests in `recent_a/recent_291`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

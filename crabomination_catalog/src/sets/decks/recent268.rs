@@ -1,6 +1,6 @@
 //! DMU/SNC gap batch — modal ETB, kicker discard, affinity bodies, Domain
 //! burn, scry dork, combat tricks, an alliance dork, and a casualty dig. All on
-//! existing primitives. Tests in `tests/recent_b/recent268.rs`.
+//! existing primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, Predicate,

@@ -1,7 +1,7 @@
 //! Commander: the cards the **20 Ways to Win** Secret Lair deck (SLD,
 //! Go-Shintai of Life's Origin) needed beyond what the catalog had (Tragic
 //! Arrogance is Silverquill Statement's, `cmdr_breena.rs`). Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

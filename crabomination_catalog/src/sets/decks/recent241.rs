@@ -1,6 +1,6 @@
 //! MKM (Murders at Karlov Manor) gap batch — Detectives, Disguise creatures,
 //! surveil/investigate value, and graveyard payoffs. Tests in
-//! `tests/recent_b/recent241.rs`.
+//! `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, Keyword, SelectionRequirement as R,

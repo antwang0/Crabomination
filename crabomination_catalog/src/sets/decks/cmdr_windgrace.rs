@@ -1,7 +1,7 @@
 //! Commander: the cards the **Nature's Vengeance** precon (C18, Lord
 //! Windgrace) needed beyond what the catalog had (Forge of Heroes and Moldgraf
 //! Monstrosity landed with Exquisite Invention and Death Toll). Tests in
-//! `tests/recent_b/cmdr_windgrace.rs`.
+//! `tests/recent_a/cmdr_windgrace.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope,

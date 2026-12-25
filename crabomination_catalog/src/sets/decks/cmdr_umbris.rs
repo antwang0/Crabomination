@@ -1,6 +1,6 @@
 //! Commander batch — Umbris, Fear Manifest and the cards EDHREC lists as
 //! commonly played with it (a Dimir Horror/Nightmare exile-and-mill deck) that
-//! the catalog lacked. Tests in `tests/recent_b/cmdr_umbris.rs`.
+//! the catalog lacked. Tests in `tests/recent_a/cmdr_umbris.rs`.
 //!
 //! New primitives this batch added (all general):
 //! - `CounterType::Slime` (Sludge Monster, Toxrill).

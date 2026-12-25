@@ -1,5 +1,5 @@
 //! Mixed gap batch. Glacial Dragonhunt (TDM) rides a filtered reflexive
-//! discard on existing primitives. Tests in `tests/recent_b/recent263.rs`.
+//! discard on existing primitives. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{CardDefinition, CardType, Keyword, SelectionRequirement as R};
 use crate::effect::shortcut::target_filtered;

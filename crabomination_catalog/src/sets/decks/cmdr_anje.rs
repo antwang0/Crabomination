@@ -1,6 +1,6 @@
 //! Commander: the cards the **Merciless Rage** precon (C19, Anje
 //! Falkenrath) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_anje.rs`.
+//! `tests/recent_a/cmdr_anje.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

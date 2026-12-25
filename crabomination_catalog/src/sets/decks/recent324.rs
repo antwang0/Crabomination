@@ -1,6 +1,6 @@
 //! Fifth Dawn (5DN) gap batch 3 — the Bringer cycle, the sunburst artifacts,
 //! the alternate-attach Equipment and the utility rares. Tests in
-//! `recent_b/fdn5`.
+//! `recent_a/fdn5`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

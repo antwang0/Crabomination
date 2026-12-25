@@ -1,6 +1,6 @@
 //! Commander: the cards the **Hatsune Miku** Secret Lair precon (SLD,
 //! Trostani, Selesnya's Voice) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_trostani.rs`.
+//! `tests/recent_a/cmdr_trostani.rs`.
 
 use std::sync::Arc;
 

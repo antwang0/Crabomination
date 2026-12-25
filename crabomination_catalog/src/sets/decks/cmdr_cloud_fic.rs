@@ -1,6 +1,6 @@
 //! Commander: the cards the **Limit Break** precon (FIC, Final Fantasy VII,
 //! Cloud, Ex-SOLDIER) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_cloud_fic.rs`.
+//! `tests/recent_a/cmdr_cloud_fic.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, ConditionalEquipBonus, CounterType, CreatureType,

@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 4 — the Towers, the Clockwork cycle, the artifact
-//! Equipment and the entwine finishers. Tests in `recent_b/mrd`.
+//! Equipment and the entwine finishers. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

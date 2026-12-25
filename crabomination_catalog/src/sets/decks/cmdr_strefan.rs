@@ -1,6 +1,6 @@
 //! Commander: the cards the **Vampiric Bloodline** precon (VOC, Strefan,
 //! Maurer Progenitor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_strefan.rs`.
+//! `tests/recent_a/cmdr_strefan.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType,

@@ -1,7 +1,7 @@
 //! Ravnica batch 4: Simic Graft, Orzhov/Boros creatures, and utility spells.
 //! Reuses existing primitives — Graft (`enters_with_counters` + `graft()`),
 //! `WithCounter` regen targets, `PreventNextDamage`, `EachPermanent` group
-//! grants, and `ChooseColorForSelf` mana. Tests in `recent_b/recent_294`.
+//! grants, and `ChooseColorForSelf` mana. Tests in `recent_a/recent_294`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Chaos Incarnate** Secret Lair Commander deck
 //! (SCD, Kardur, Doomscourge) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kardur.rs`.
+//! `tests/recent_a/cmdr_kardur.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

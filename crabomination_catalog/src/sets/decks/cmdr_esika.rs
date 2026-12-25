@@ -1,6 +1,6 @@
 //! Commander: the cards the **From Cute to Brute** Secret Lair Commander
 //! deck (SLD, Esika, God of the Tree) needed beyond what the catalog had —
-//! almost all double-faced. Tests in `tests/recent_b/cmdr_esika.rs`.
+//! almost all double-faced. Tests in `tests/recent_a/cmdr_esika.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

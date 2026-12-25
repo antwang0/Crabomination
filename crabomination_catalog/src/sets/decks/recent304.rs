@@ -1,5 +1,5 @@
 //! Dissension batch 3: symmetric card-draw/discard, multicolored-matters
-//! combat tricks, and dual-target removal. Tests in `recent_b/recent_304`.
+//! combat tricks, and dual-target removal. Tests in `recent_a/recent_304`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Selector, Subtypes,

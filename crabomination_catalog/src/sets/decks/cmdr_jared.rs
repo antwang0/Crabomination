@@ -1,5 +1,5 @@
 //! Commander: the cards the **Painbow** precon (DMC, Jared Carthalion)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_jared.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_jared.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
