@@ -377,7 +377,7 @@ pub fn nakaya_shade() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             effect: Effect::UnlessPlayerPays {
-                who: PlayerRef::EachOpponent,
+                who: PlayerRef::EachPlayer,
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(Effect::PumpPT {
                     what: Selector::This,

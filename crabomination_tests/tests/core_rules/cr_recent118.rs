@@ -113,8 +113,6 @@ fn cr_400_7_a_card_cast_from_exile_is_not_exiled_with_its_old_exiler() {
 fn cr_608_2_a_pick_whose_candidates_left_spends_its_answer() {
     use crabomination::decision::{Decision, DecisionAnswer};
     use crabomination::game::types::GameAction;
-    // SAFETY: set before any thread reads the environment.
-    unsafe { std::env::set_var("CRAB_ANSWER_LOG", "strict") };
     let mut g = main_phase();
     g.players[0].wants_ui = true;
     let greaves = g.add_card_to_battlefield(1, catalog::lightning_greaves());
@@ -163,8 +161,6 @@ fn cr_608_2_a_look_that_shrinks_to_nothing_spends_its_pick() {
     use crabomination::decision::{Decision, DecisionAnswer};
     use crabomination::effect::{LookExileGrant, Selector, Value};
     use crabomination::game::types::GameAction;
-    // SAFETY: set before any thread reads the environment.
-    unsafe { std::env::set_var("CRAB_ANSWER_LOG", "strict") };
     let theirs = Value::count(Selector::EachPermanent(SelectionRequirement::ControlledByOpponent));
     for (count, looked) in [(theirs, false), (Value::TotalLifeLostThisTurn(PlayerRef::EachOpponent), true)] {
         let mut g = multi_player_game(3);
@@ -1687,8 +1683,6 @@ fn cr_608_2_a_reveal_pick_and_a_counter_count_spend_their_answers() {
     use crabomination::decision::{Decision, DecisionAnswer};
     use crabomination::effect::Value;
     use crabomination::game::types::GameAction;
-    // SAFETY: set before any thread reads the environment.
-    unsafe { std::env::set_var("CRAB_ANSWER_LOG", "strict") };
     let mut g = main_phase();
     g.players[0].wants_ui = true;
     let bear = g.add_card_to_library(0, catalog::grizzly_bears());

@@ -1037,8 +1037,12 @@ pub fn yes_man_personal_securitron() -> CardDefinition {
             effect: Effect::Seq(vec![
                 declare_target_opponent(),
                 Effect::GainControl { what: Selector::This, to: Some(PlayerRef::Target(0)), duration: Duration::Permanent },
-                draw(2),
-                Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
+                crate::effect::shortcut::if_given_away(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::Seq(vec![
+                        draw(2),
+                        Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
+                    ])),
+                }),
             ]),
             ..Default::default()
         }],

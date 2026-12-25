@@ -545,6 +545,9 @@ pub fn icequake() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Land),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -555,9 +558,6 @@ pub fn icequake() -> CardDefinition {
                     amount: Value::Const(1),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Land),
             },
         ]),
         ..Default::default()

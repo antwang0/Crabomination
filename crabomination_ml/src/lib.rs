@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 pub mod table;
 pub mod counterfactual;
+pub mod run;
 
 use candle_core::{DType, Device, Result as CResult, Tensor};
 use candle_nn::{
@@ -1951,6 +1952,16 @@ pub fn prepare_pg_batch(rows: &[&DecisionRow]) -> PgBatch {
     }
 }
 
+/// Whether every variable of `varmap` is finite throughout.
+pub(crate) fn vars_finite(varmap: &VarMap) -> CResult<bool> {
+    for v in varmap.all_vars() {
+        if !v.as_tensor().abs()?.sum_all()?.to_dtype(DType::F32)?.to_scalar::<f32>()?.is_finite() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Binary cross-entropy against a soft target in [0, 1].
 ///
 /// MSE through a sigmoid has gradient `(p − y)·p·(1 − p)`, which vanishes
@@ -2515,7 +2526,8 @@ impl Trainer {
             };
             Self::set_padded(name, var, src, &self.dev)?;
         }
-        Ok(())
+        drop(data);
+        self.mark_loaded_seen()
     }
 
     /// The chance rate a `policy_top1` number has to be read against:
@@ -2750,6 +2762,12 @@ impl Trainer {
         Ok((wins, pols))
     }
 
+    /// Whether every weight is a finite number. A diverged run's aren't, and
+    /// must not be saved over its last good checkpoint.
+    pub fn weights_finite(&self) -> CResult<bool> {
+        vars_finite(&self.varmap)
+    }
+
     /// Export weights as safetensors — the file `PlayNet::load` reads.
     pub fn save(&self, path: &std::path::Path) -> CResult<()> {
         let Some(seen) = &self.seen_cards else { return self.varmap.save(path) };
@@ -2775,6 +2793,21 @@ impl Trainer {
     /// writes every unseen embedding row as the unknown row (`--reset-unseen`).
     pub fn track_seen_cards(&mut self, vocab: usize) {
         self.seen_cards = Some(vec![false; vocab]);
+    }
+
+    /// After a load: every card whose row isn't the unknown one counts as seen.
+    /// A `--reset-unseen` file has its untrained rows equal to row 0, so this
+    /// is what that run had seen; without it the first save after a resume or
+    /// `--init-from` wrote trained rows over with the unknown row.
+    fn mark_loaded_seen(&mut self) -> CResult<()> {
+        let Some(seen) = &mut self.seen_cards else { return Ok(()) };
+        let data = self.varmap.data().lock().unwrap();
+        let Some(emb) = data.get("emb.weight") else { return Ok(()) };
+        let rows: Vec<Vec<f32>> = emb.to_vec2()?;
+        for (s, row) in seen.iter_mut().zip(&rows) {
+            *s |= *row != rows[0];
+        }
+        Ok(())
     }
 
     fn mark_seen<'a>(&mut self, rows: impl Iterator<Item = &'a TrainRow>) {
@@ -2832,7 +2865,8 @@ impl Trainer {
             })?;
             Self::set_padded(name, var, src, &self.dev)?;
         }
-        Ok(())
+        drop(data);
+        self.mark_loaded_seen()
     }
 
     /// Set `var` from `src`, zero-padding the one axis a legacy tensor is
@@ -5558,6 +5592,41 @@ mod tests {
             }
         }
         assert!(correct >= 85, "only {correct}/100 fresh decks classified");
+    }
+
+    /// A resume under `--reset-unseen` keeps what was trained: the rows of a
+    /// loaded file that aren't its unknown row were seen, and saved as they are
+    /// before a single step.
+    #[test]
+    fn a_resumed_reset_unseen_run_keeps_its_trained_rows() {
+        let cfg = small_cfg();
+        let dir = std::env::temp_dir().join(format!("crab-seen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (first, second) = (dir.join("first.safetensors"), dir.join("second.safetensors"));
+        let table = |path: &std::path::Path| -> Vec<Vec<f32>> {
+            candle_core::safetensors::load(path, &Device::Cpu).unwrap()["emb.weight"].to_vec2().unwrap()
+        };
+        let mut t = Trainer::new(&cfg, 1e-3).unwrap();
+        t.track_seen_cards(cfg.vocab);
+        t.seen_cards.as_mut().unwrap()[5] = true;
+        t.save(&first).unwrap();
+        let mut t = Trainer::new(&cfg, 1e-3).unwrap();
+        t.track_seen_cards(cfg.vocab);
+        t.load(&first).unwrap();
+        t.save(&second).unwrap();
+        assert_ne!(table(&first)[5], table(&first)[0]);
+        assert_eq!(table(&first), table(&second));
+        assert_eq!(t.seen_cards.as_ref().unwrap().iter().filter(|s| **s).count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_diverged_nets_weights_are_told_apart() {
+        let t = Trainer::new(&small_cfg(), 1e-3).unwrap();
+        assert!(t.weights_finite().unwrap());
+        let vars = t.varmap.all_vars();
+        vars[0].set(&vars[0].as_tensor().affine(f64::NAN, 0.0).unwrap()).unwrap();
+        assert!(!t.weights_finite().unwrap());
     }
 
     #[test]

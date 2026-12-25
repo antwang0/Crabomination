@@ -304,6 +304,10 @@ fn base_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
             out.push(GameAction::CastSpell { card_id: c.id, target: None, additional_targets: Vec::new(), mode: None, x_value: None });
         }
     }
+    // Mystic Forge: the library's top card, where a permission covers it.
+    if let Some(top) = p.library.first().filter(|c| !c.definition.is_land() && g.library_top_playable(seat, c.id)) {
+        out.push(GameAction::CastSpell { card_id: top.id, target: None, additional_targets: Vec::new(), mode: None, x_value: None });
+    }
     for c in p.graveyard.iter() {
         out.push(GameAction::CastFlashback { card_id: c.id, target: None, additional_targets: Vec::new(), mode: None, x_value: None });
     }
@@ -364,11 +368,11 @@ fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     for c in p.graveyard.iter().filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLandFromGraveyard(c.id));
     }
-    for c in p.library.last().into_iter().chain(g.exile.iter()).filter(|c| c.definition.is_land()) {
+    for c in p.library.first().into_iter().chain(g.exile.iter()).filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLand(c.id));
     }
     let creatures: Vec<CardId> =
-        g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_creature()).map(|c| c.id).collect();
+        g.battlefield.iter().filter(|c| c.controller == seat && g.computed_is_creature(c)).map(|c| c.id).collect();
     for c in g.battlefield.iter().filter(|c| c.controller == seat) {
         if c.definition.card_types.contains(&crate::card::CardType::Artifact) && !c.definition.is_creature() {
             cands.extend(creatures.iter().map(|&t| GameAction::Equip { equipment: c.id, target: t }));
@@ -630,7 +634,7 @@ fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<Game
     }
     let mut truncated = false;
     let mut options: Vec<Vec<Attack>> = Vec::new();
-    for c in g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_creature()) {
+    for c in g.battlefield.iter().filter(|c| c.controller == seat && g.computed_is_creature(c)) {
         let mine: Vec<Attack> = targets
             .iter()
             .map(|&target| Attack { attacker: c.id, target })
@@ -693,7 +697,7 @@ fn block_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<GameA
     let mut mine: Vec<CardId> = g
         .battlefield
         .iter()
-        .filter(|c| c.controller == seat && c.definition.is_creature() && !c.tapped)
+        .filter(|c| c.controller == seat && g.computed_is_creature(c) && !c.tapped)
         .map(|c| c.id)
         .collect();
     let by_size = w.rating_fixes & super::bot::RF_WIDE_LISTS != 0;
@@ -1484,6 +1488,59 @@ mod tests {
             }
         }
         assert!(states > 300 && accepted > 200, "too little coverage: {states} states, {trials} trials, {accepted} accepted");
+    }
+
+    /// The library's top card is offered where a permission covers it: a land
+    /// off Courser of Kruphix, an artifact off Mystic Forge. (It read the
+    /// bottom card, and never a spell.)
+    #[test]
+    fn the_playable_library_top_is_on_the_menu() {
+        use crate::catalog;
+        let w = EvalWeights::default();
+        for (permission, top) in [
+            (catalog::courser_of_kruphix(), catalog::forest()),
+            (catalog::mystic_forge(), catalog::memnite()),
+        ] {
+            let name = permission.name;
+            let mut g = crate::game::two_player_game();
+            g.step = TurnStep::PreCombatMain;
+            g.priority.player_with_priority = 0;
+            let land = top.is_land();
+            let top = g.add_card_to_library(0, top);
+            for _ in 0..3 {
+                g.add_card_to_library(0, catalog::island());
+            }
+            g.add_card_to_battlefield(0, permission);
+            let m = menu(&g, 0, &w).expect("a menu");
+            let offered = m.moves.iter().any(|a| match a {
+                GameAction::PlayLand(id) => land && *id == top,
+                GameAction::CastSpell { card_id, .. } => !land && *card_id == top,
+                _ => false,
+            });
+            assert!(offered, "{name}: {:?}", m.moves);
+        }
+    }
+
+    /// An animated permanent is on the combat lists like any other creature.
+    #[test]
+    fn a_crewed_vehicle_is_on_the_combat_menus() {
+        use crate::catalog;
+        use crate::game::AttackTarget;
+        let w = EvalWeights::default();
+        let mut g = crate::game::two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let copter = g.add_card_to_battlefield(0, catalog::smugglers_copter());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(copter);
+        g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] }).expect("crew");
+        crate::game::drain_stack(&mut g);
+        assert!(g.computed_is_creature(g.battlefield_find(copter).unwrap()));
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let (attacks, _) = attack_declarations(&g, 0, &w);
+        let swing = crate::game::Attack { attacker: copter, target: AttackTarget::Player(1) };
+        assert!(attacks.contains(&GameAction::DeclareAttackers(vec![swing])), "{attacks:?}");
     }
 
     #[test]

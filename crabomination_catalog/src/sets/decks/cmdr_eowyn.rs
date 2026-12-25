@@ -200,7 +200,7 @@ pub fn aragorn_king_of_gondor() -> CardDefinition {
 pub fn archivist_of_gondor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsCommander.and(R::OwnedByYou) },
@@ -208,12 +208,12 @@ pub fn archivist_of_gondor() -> CardDefinition {
                     ]),
                 ),
                 effect: monarch(),
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                     .with_filter(Predicate::IsMonarch { who: PlayerRef::ActivePlayer }),
                 effect: Effect::Draw { who: Selector::Player(PlayerRef::ActivePlayer), amount: Value::ONE },
-            },
+            }),
         ],
         ..creature("Archivist of Gondor", cost(&[generic(2), u()]), vec![CreatureType::Human, CreatureType::Advisor], 2, 3)
     }
@@ -361,7 +361,7 @@ pub fn crown_of_gondor() -> CardDefinition {
             scale: Some(EquipScale { filter: yours(), per_power: 1, per_toughness: 1, ..Default::default() }),
             ..Default::default()
         }),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
@@ -370,7 +370,7 @@ pub fn crown_of_gondor() -> CardDefinition {
                 no_monarch(),
             ])),
             effect: monarch(),
-        }],
+        })],
         ..Default::default()
     }
 }

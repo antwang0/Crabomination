@@ -704,6 +704,8 @@ pub enum Value {
     /// permanent or its CR 603.10 LKI, so a dies-trigger can read "damage dealt
     /// to it this turn". Damage removed mid-turn is missed: [`Value::DamageDealtToSourceThisTurn`] isn't.
     MarkedDamageOn(std::sync::Arc<Selector>),
+    /// "The damage already dealt to it this turn", healed or not (Whipkeeper).
+    DamageDealtThisTurnTo(std::sync::Arc<Selector>),
     /// As the X of a trigger's root `WithX`: read as a cast triggers it, not as it resolves ("for each other
     /// instant and sorcery spell you've cast before it", Thousand-Year Storm). Elsewhere the value itself.
     AsTriggered(std::sync::Arc<Value>),
@@ -5326,6 +5328,9 @@ pub enum Effect {
     /// CR 104.3d — Angel's Grace: this turn the controller can't lose and
     /// opponents can't win; with `damage_floor`, damage stops at 1 life. Cleared
     /// by `do_untap`.
+    /// "Until end of turn, damage that would reduce your life total to less
+    /// than 1 reduces it to 1 instead", and nothing more (Angel of Grace).
+    DamageFloorThisTurn,
     CantLoseThisTurn { damage_floor: bool },
     /// CR 614 / 104.3 — "The next time you would lose the game this turn,
     /// instead draw seven cards and your life total becomes 1" (Stunning
@@ -5551,6 +5556,9 @@ pub enum Effect {
     /// `Player.max_hand_size = None`, skipping the CR 514.1 discard in
     /// `do_cleanup`.
     SetNoMaxHandSize { who: Selector },
+    /// "No maximum hand size until your next turn" (Enter the Infinite), laid
+    /// over whatever limit the player has (CR 402.2).
+    NoMaxHandSizeUntilNextTurn { who: Selector },
     /// `who` chooses a card from their hand and puts it on top of their library
     /// (CR 701). No-op if the hand is empty. Enter the Infinite's "then put a
     /// card from your hand on top of your library."
@@ -8352,6 +8360,8 @@ pub enum Effect {
     /// "Target player skips their next draw step" (Fatigue). Adds one charge to
     /// `Player.skip_next_draw_step`.
     SkipPlayerDrawStep { player: PlayerRef },
+    /// "Skip your draw step this turn" (Elfhame Sanctuary): twice is once.
+    SkipDrawStepThisTurn,
     /// CR 728 — restart the game: no winner, a fresh game from every card, the
     /// controller starting (727.1a). Cards exiled with the source are exempt
     /// (727.5) and with `deploy_source_exiles` enter under the controller (Karn
@@ -8718,6 +8728,10 @@ pub enum Effect {
     /// trigger, baked onto it until it leaves (Olivia, Crimson Bride's
     /// "When you don't control a legendary Vampire, exile this creature").
     GrantStateTrigger { what: Selector, trigger: Box<crate::card::StateTriggeredAbility> },
+    /// `what` gains `ability` for as long as it's this object (Nog, Ambitious
+    /// Cadet's "gains 'You may play lands from your graveyard'"): baked, so
+    /// no copiable value and gone when it leaves (CR 400.7).
+    GainStaticAbility { what: Selector, ability: Box<StaticAbility> },
     /// "Loses all abilities": a layer-6 `Modification::RemoveAllAbilities`, which
     /// clears keywords and sets `lost_all_abilities` so triggers and activations
     /// skip printed abilities (CR 113.10b). Turn to Frog, Lignify.
@@ -9846,7 +9860,13 @@ pub enum Effect {
     /// Test of Talents: counter the spell, exile every same-named card from its
     /// controller's graveyard, hand and library; they shuffle and draw one per
     /// card exiled from hand.
-    CounterSpellExileSameNamed { what: Selector },
+    CounterSpellExileSameNamed {
+        what: Selector,
+        /// "… draws a card for each card exiled from their hand this way"
+        /// (Test of Talents; not Counterbore).
+        #[serde(default)]
+        draw_for_hand: bool,
+    },
     /// Counter target spell; if the mana spent to cast it was less than its
     /// mana value, the controller draws a card (Unravel).
     CounterSpellDrawIfUnderpaid { what: Selector },
@@ -9939,6 +9959,10 @@ pub enum Effect {
         count: Value,
         grant_haste: bool,
         sacrifice_eot: bool,
+        /// "At the beginning of *your* end step, sacrifice this permanent", an
+        /// ability the copy has (Mizzix, Replica Rider).
+        #[serde(default)]
+        sacrifice_your_eot: bool,
         /// CR 707.10c — "you may choose new targets for the copy" (Nalfeshnee
         /// copying an Aura spell).
         #[serde(default)]
@@ -10508,6 +10532,10 @@ pub enum Effect {
     /// `PlayerRef::HighestLifeOpponent`); `then` reads `ChosenPlayerOfSource`.
     /// Galactus, The Black Gate, The Master, Gallifrey's End.
     ChooseOpponentWithMostLifeThen { then: Box<Effect> },
+    /// "The player with the lowest life total … if two or more are tied, you
+    /// choose one of them" (Loxodon Peacekeeper); headless as
+    /// `PlayerRef::LowestLife`, bound as `ChosenPlayerOfSource`.
+    ChoosePlayerWithLowestLifeThen { then: Box<Effect> },
     /// "Choose an opponent at random. [body]" with one pick for the whole
     /// body (Truth or Consequences: one opponent takes every consequences
     /// vote's damage), read back by `PlayerRef::ChosenPlayerOfSource`.

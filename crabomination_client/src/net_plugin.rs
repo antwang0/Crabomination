@@ -49,6 +49,8 @@ pub struct NetOutbox(
     /// how the prompt UI tells a fresh prompt from the one it already
     /// answered when the two look alike ([`Self::decisions_sent`]).
     std::sync::atomic::AtomicU64,
+    /// Actions the server turned down ([`Self::refusals`]).
+    std::sync::atomic::AtomicU64,
 );
 
 /// Inbound chat lines `(seat, name, text)` relayed by the server
@@ -82,7 +84,7 @@ fn is_cast_action(a: &GameAction) -> bool {
 
 impl NetOutbox {
     pub fn new(tx: mpsc::Sender<ClientMsg>) -> Self {
-        Self(tx, Mutex::new(None), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0))
+        Self(tx, Mutex::new(None), Default::default(), Default::default(), Default::default())
     }
 
     /// The player's own action: the server keeps an undo point before it.
@@ -117,6 +119,17 @@ impl NetOutbox {
     /// from the first, already answered.
     pub fn decisions_sent(&self) -> u64 {
         self.3.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The server turned an action down.
+    pub(crate) fn refused(&self) {
+        self.4.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Actions the server turned down so far. No view follows one, so a
+    /// prompt whose answer was refused has only this to go by.
+    pub fn refusals(&self) -> u64 {
+        self.4.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Deliberate actions sent so far.
@@ -285,6 +298,17 @@ pub struct PendingCast {
 }
 
 impl PendingCast {
+    /// Whether its card is still where it could be played from: in hand, the
+    /// command zone, the graveyard for flashback-style recasts, or — for an
+    /// activated ability — on the battlefield. If not, it resolved or moved.
+    fn still_there(&self, cv: &ClientView) -> bool {
+        let id = cast_action_card_id(&self.action);
+        cv.battlefield.iter().any(|c| c.id == id)
+            || cv.players.iter().find(|p| p.seat == cv.your_seat).is_some_and(|me| {
+                me.hand.iter().chain(&me.command).any(|h| h.id() == id) || me.graveyard.iter().any(|g| g.id == id)
+            })
+    }
+
     /// Whether `events` say that the server took it, as last sent. An ability
     /// may leave as much mana in the pool as it cost (a Signet), so the pool
     /// can't always tell.
@@ -770,6 +794,9 @@ pub fn poll_net(
                 }
             }
             ServerMsg::ActionError(e) => {
+                if let Some(outbox) = &outbox {
+                    outbox.refused();
+                }
                 // A rejected block declaration (CR 509.1 — a creature that
                 // must block, an illegal pairing) has to put the player back
                 // into blocking mode; otherwise the client thinks the blocks
@@ -782,15 +809,22 @@ pub fn poll_net(
                 // enough — rather than just dropping the action on the floor.
                 if e.contains(MANUAL_TAP_MARKER) {
                     let last = outbox.as_ref().and_then(|ob| ob.last_cast());
-                    let held = pending_cast.0.as_mut().filter(|pc| pc.asked);
-                    if let Some(action) = &last
-                        && let Some(pc) = held
-                        && cast_action_card_id(&pc.action) == cast_action_card_id(action)
-                    {
+                    // Answers come in the order asked, so while the held one is
+                    // with the server this is about it, whatever was sent since:
+                    // it is replaced by the land tapped meanwhile otherwise.
+                    let held = pending_cast
+                        .0
+                        .as_mut()
+                        .filter(|pc| pc.asked && view.0.as_ref().is_some_and(|cv| pc.still_there(cv)));
+                    if let Some(pc) = held {
                         // Not enough yet. Mana tapped since it was sent is
                         // still to be tried, so the total stays as it was.
                         pc.asked = false;
-                        pc.action = action.clone();
+                        if let Some(action) = last
+                            && cast_action_card_id(&pc.action) == cast_action_card_id(&action)
+                        {
+                            pc.action = action;
+                        }
                         pc.hint = e;
                     } else if let Some(action) = last
                         && let Some(cv) = view.0.as_ref()
@@ -1136,19 +1170,8 @@ pub fn drive_pending_mana_cast(
     }
     let Some(pc) = pending.0.as_mut() else { return };
 
-    let card_id = cast_action_card_id(&pc.action);
     let Some(me) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return };
-    // Still playable? (in hand, the command zone, the graveyard for
-    // flashback-style recasts, or — for an activated ability — still on
-    // the battlefield). If not, it resolved or moved: drop the pending
-    // cast. Omitting the battlefield dropped every held ability
-    // activation on its first frame, so a `{2}{R}{W}, {T}` land ability
-    // could never be paid by hand.
-    let present = me.hand.iter().any(|h| h.id() == card_id)
-        || me.command.iter().any(|h| h.id() == card_id)
-        || me.graveyard.iter().any(|g| g.id == card_id)
-        || cv.battlefield.iter().any(|c| c.id == card_id);
-    if !present {
+    if !pc.still_there(cv) {
         pending.0 = None;
         return;
     }
@@ -2194,6 +2217,47 @@ mod tests {
         assert!(held.went_through(&used));
         held.asked = false;
         assert!(!held.went_through(&used), "an earlier use, not this one");
+    }
+
+    /// A land tapped while the held spell is with the server is the last thing
+    /// sent, and the spell's bounce was taken for the land's: the spell was
+    /// dropped for a second tap of it.
+    #[test]
+    fn a_bounce_is_about_the_held_spell_not_a_tap_since() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut g = crabomination::game::two_player_game();
+        let spell = g.add_card_to_hand(0, crabomination::catalog::grizzly_bears());
+        let land = g.add_card_to_battlefield(0, crabomination::catalog::forest());
+        let (tx, rx) = mpsc::channel();
+        tx.send(ServerMsg::ActionError(format!("{MANUAL_TAP_MARKER} {{1}}{{G}}"))).unwrap();
+        let mut world = poll_world(rx);
+        world.insert_resource(CurrentView(Some(crabomination::server::view::project(&g, 0))));
+        let (tx, _sent) = mpsc::channel();
+        let outbox = NetOutbox::new(tx);
+        let cast =
+            GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None };
+        outbox.submit_auto(cast.clone());
+        outbox.submit(GameAction::ActivateAbility {
+            card_id: land,
+            ability_index: 0,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        });
+        world.insert_resource(outbox);
+        world.insert_resource(PendingManaCast(Some(PendingCast {
+            action: cast,
+            last_pool_total: 1,
+            asked: true,
+            hint: String::new(),
+            armed_turn: g.turn_number,
+            armed_step: g.step,
+        })));
+        world.run_system_once(poll_net).unwrap();
+        let held = world.resource::<PendingManaCast>().0.as_ref().expect("still held");
+        assert_eq!((cast_action_card_id(&held.action), held.asked), (spell, false));
+        assert!(held.hint.contains("{1}{G}"));
     }
 
     #[test]

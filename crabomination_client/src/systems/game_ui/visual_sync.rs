@@ -620,6 +620,14 @@ pub fn sync_game_visuals(
     // Opponent stack-card entities that already have a 3-D visual.
     let visual_opp_stack_ids: HashSet<CardId> =
         all_stack_entities.iter().map(|(_, gid, _)| gid.0).collect();
+    // Cards with an entity in the viewer's hand, or on its way back there: the
+    // hand pass takes one to the battlefield, once it is still. Spawning it
+    // there as well drew it twice.
+    let from_hand: HashSet<CardId> = all_hand_entity_ids
+        .iter()
+        .map(|gid| gid.0)
+        .chain(inflight.to_hand.iter().filter(|(_, anim)| anim.to_viewer).map(|(gid, _)| gid.0))
+        .collect();
     // Top-of-deck position for the viewer (the start of fetch/tutor
     // animations).
     let viewer_deck_base = deck_position(viewer, viewer, n_seats);
@@ -760,6 +768,26 @@ pub fn sync_game_visuals(
                         target_scale: camera_home.stack_lane.scale,
                     });
             }
+        } else if stack_card.is_some() && hand_ids.contains(&game_id.0) {
+            // Back from the stack (Remand, a cast taken back): to its place in
+            // the fan. It hung over the table, out of the fan's reach.
+            let slot = viewer_hand.iter().position(|c| c.id() == game_id.0).unwrap_or(0);
+            let target = hand_card_transform(viewer, viewer, n_seats, slot, hand_total, hand_zoom);
+            let turned = if flipped_marker.is_some() { Quat::from_rotation_y(PI) } else { Quat::IDENTITY };
+            commands.entity(entity).remove::<(StackCard, CardHovered)>().insert((
+                HandCard { slot },
+                Animating,
+                PlayCardAnimation {
+                    progress: 0.0,
+                    speed: 2.0,
+                    start_translation: transform.translation,
+                    start_rotation: transform.rotation,
+                    target_translation: target.translation,
+                    target_rotation: target.rotation * turned,
+                    start_scale: transform.scale.x,
+                    target_scale: hand_zoom,
+                },
+            ));
         } else if !hand_ids.contains(&game_id.0) {
             // Discarded, resolved, exiled, or (a mulligan) put back.
             send_off(&mut commands, entity, transform, cv, &spread, game_id.0, viewer);
@@ -895,7 +923,7 @@ pub fn sync_game_visuals(
                 // Already on-screen as a stack-card entity (transition step above handles it).
                 && !visual_opp_stack_ids.contains(&c.id)
                 // From the viewer's hand, under this seat's control: the hand pass has it.
-                && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
+                && !from_hand.contains(&c.id)
         });
         for c in to_spawn {
             let face = battlefield_face_path(c, inflight.art.as_deref(), &inflight.looks);
@@ -1215,7 +1243,9 @@ pub fn sync_game_visuals(
     let viewer_to_spawn = cv.battlefield.iter().filter(|c| {
         c.controller == viewer
             && !visual_bf_ids.contains(&c.id)
-            && !hand_cards.iter().any(|(_, gid, _, _, _, _)| gid.0 == c.id)
+            // Cast from outside the hand: its stack card goes over.
+            && !visual_opp_stack_ids.contains(&c.id)
+            && !from_hand.contains(&c.id)
     });
 
     // Battlefield cards that didn't come from the viewer's hand (fetchlands,
@@ -1599,5 +1629,106 @@ mod tests {
         assert_eq!(battlefield_face_path(bear, None, &looks), "cards/timbercrown_pathway_back.jpg");
         bear.face_down = true;
         assert_eq!(battlefield_face_path(bear, None, &looks), crate::card::CARD_BACK_PATH);
+    }
+
+    /// The table's sync over `state` as seat 0 sees it, with no animation run.
+    fn synced(state: &crabomination::game::GameState) -> App {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(CardMeshAssets { card_mesh: default(), back_material: default(), seat_backs: default() })
+            .init_resource::<crate::systems::camera_zoom::CameraHome>()
+            .init_resource::<crate::card::HandZoom>()
+            .init_resource::<crate::config::GameplayConfig>()
+            .init_resource::<Looks>()
+            .insert_resource(CurrentView(None))
+            .add_systems(Update, sync_game_visuals);
+        see(&mut app, state);
+        app
+    }
+
+    fn see(app: &mut App, state: &crabomination::game::GameState) {
+        app.insert_resource(CurrentView(Some(crabomination::server::view::project(state, 0))));
+        app.update();
+        app.update();
+    }
+
+    fn drawn(app: &mut App, id: CardId) -> Vec<Entity> {
+        app.world_mut().query::<(Entity, &GameCardId)>().iter(app.world()).filter(|(_, c)| c.0 == id).map(|(e, _)| e).collect()
+    }
+
+    /// As when their animations are over.
+    fn land(app: &mut App) {
+        for e in app.world_mut().query_filtered::<Entity, With<Animating>>().iter(app.world()).collect::<Vec<_>>() {
+            app.world_mut().entity_mut(e).remove::<(Animating, PlayCardAnimation, DrawCardAnimation)>();
+        }
+        app.update();
+    }
+
+    /// A table where the viewer has a bear in hand they can cast.
+    fn bear_in_hand() -> (crabomination::game::GameState, CardId) {
+        let mut state = crabomination::game::two_player_game();
+        state.step = TurnStep::PreCombatMain;
+        state.priority.player_with_priority = 0;
+        state.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+        let bear = state.add_card_to_hand(0, crabomination::catalog::grizzly_bears());
+        (state, bear)
+    }
+
+    fn cast(state: &mut crabomination::game::GameState, card_id: CardId) {
+        let cast = GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        state.perform_action(cast).unwrap();
+    }
+
+    /// A permanent is drawn once, whatever its card was doing when it arrived:
+    /// still flying into the hand, or on the stack from outside the hand (a
+    /// commander, an escape).
+    #[test]
+    fn a_resolved_spell_is_drawn_once() {
+        for from_hand in [true, false] {
+            let (mut state, bear) = bear_in_hand();
+            let mut app = if from_hand {
+                synced(&state)
+            } else {
+                // First seen on the stack, so its card isn't a hand's.
+                cast(&mut state, bear);
+                synced(&state)
+            };
+            assert_eq!(drawn(&mut app, bear).len(), 1);
+            if from_hand {
+                cast(&mut state, bear);
+            }
+            while !state.stack.is_empty() {
+                state.perform_action(GameAction::PassPriority).unwrap();
+            }
+            assert!(state.battlefield_find(bear).is_some());
+            see(&mut app, &state);
+            land(&mut app);
+            let cards = drawn(&mut app, bear);
+            assert_eq!(cards.len(), 1, "from hand: {from_hand}");
+            assert!(app.world().get::<BattlefieldCard>(cards[0]).is_some());
+        }
+    }
+
+    /// A spell put back in the viewer's hand goes back to the fan.
+    #[test]
+    fn a_spell_returned_to_hand_goes_back_to_the_fan() {
+        let (mut state, bear) = bear_in_hand();
+        let before = state.clone();
+        let mut app = synced(&state);
+        land(&mut app);
+        cast(&mut state, bear);
+        see(&mut app, &state);
+        land(&mut app);
+        let card = drawn(&mut app, bear)[0];
+        assert!(app.world().get::<StackCard>(card).is_some());
+        see(&mut app, &before);
+        assert_eq!(drawn(&mut app, bear), [card]);
+        assert!(app.world().get::<StackCard>(card).is_none() && app.world().get::<HandCard>(card).is_some());
+        let anim = app.world().get::<PlayCardAnimation>(card).expect("on its way");
+        let fan = hand_card_transform(0, 0, 2, 0, 1, 1.0);
+        assert_eq!((anim.target_translation, anim.target_scale), (fan.translation, 1.0));
     }
 }

@@ -922,7 +922,7 @@ pub fn fear_of_burning_alive() -> CardDefinition {
                     amount: Value::Const(4),
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::PlayerDealtNoncombatDamage,
                     EventScope::YourSourceDamagedOpponent,
@@ -937,7 +937,7 @@ pub fn fear_of_burning_alive() -> CardDefinition {
                     },
                     amount: Value::TriggerEventAmount,
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

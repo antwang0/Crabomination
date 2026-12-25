@@ -437,7 +437,7 @@ pub fn genesis_chamber() -> CardDefinition {
         name: "Genesis Chamber",
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::All(vec![
                     Predicate::EntityMatches {
@@ -467,7 +467,7 @@ pub fn genesis_chamber() -> CardDefinition {
                     ..Default::default()
                 }),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

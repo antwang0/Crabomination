@@ -1764,14 +1764,12 @@ pub fn ertais_familiar() -> CardDefinition {
                 effect: Effect::Mill { who: Selector::You, amount: Value::Const(3) },
             },
         ],
-        // Losing Phasing until the next untap step is exactly "can't phase out
-        // until your next upkeep" — phasing is checked at untap.
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::LoseKeyword {
+            effect: Effect::GrantKeyword {
                 what: Selector::This,
-                keyword: Keyword::Phasing,
-                duration: Duration::UntilYourNextUntap,
+                keyword: Keyword::CantPhaseOut,
+                duration: Duration::UntilYourNextUpkeep,
             },
             ..Default::default()
         }],

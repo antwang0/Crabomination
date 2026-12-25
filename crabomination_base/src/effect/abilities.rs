@@ -2018,6 +2018,9 @@ pub enum StaticEffect {
     /// CR 702.193 — "Power-up abilities of other creatures you control cost
     /// {N} less to activate" (Hulk, Gamma Goliath). Generic only.
     OtherPowerUpsCostLess { amount: u32 },
+    /// CR 508.1d — "If this creature attacks, all creatures you control attack
+    /// if able" (Viashino Bey): a requirement on the declaration that has it.
+    SideAttacksIfThisAttacks,
     /// "Boast abilities you activate cost {1} less to activate for each [filter]
     /// you control" (Dragonkin Berserker, CR 702.142).
     BoastsCostLessPer { filter: crate::card::SelectionRequirement },
@@ -2638,10 +2641,6 @@ pub enum StaticEffect {
     /// "Land cards in your graveyard have dredge N" (The Necrobloom, CR
     /// 702.52) — read by `GameState::try_dredge_instead_of_draw`.
     YourGraveyardLandsHaveDredge(u32),
-    /// The Ozolith: when a creature its controller controls leaves the
-    /// battlefield with counters on it, those counters move onto this
-    /// permanent (applied at the leave funnels).
-    CollectsLeaverCounters,
     /// Karn, the Great Creator: activated abilities of artifacts the
     /// controller's opponents control can't be activated.
     OpponentsCantActivateArtifactAbilities,

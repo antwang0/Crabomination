@@ -62,6 +62,40 @@ ALLOWED: dict[tuple[str, str], str] = {
     # only `otherwise` can demand a cast-time target (Browbeat's drawer). The
     # arm says so in `query.rs` and this is that decision, recorded.
     ("PlayersMayAccept", "who"): "slot-0 player bound at resolution, not cast",
+    # 2026-12-25, off the dumped definitions: every card that aims one of these
+    # has the slot declared beside it, by a sibling of the same `Seq` or by the
+    # `TargetPlayerThen` / `ApplyToTargets` around it.
+    **dict.fromkeys(
+        [
+            ("AddManaKeptThisTurnCount", "amount"),
+            ("BinExiledWithSourceNamedLike", "what"),
+            ("CastAnyOrderWithoutPaying", "what"),
+            ("Cloak", "who"),
+            ("EachPlayerNamesCard", "who"),
+            ("ExchangePlayerLifeWithSourceToughness", "who"),
+            ("ExileTopUntilNonland", "who"),
+            ("GainProtectionFromPlayer", "from"),
+            ("MayExileFromHandSuspended", "who"),
+            ("OpponentChoosesPermanentThen", "chooser"),
+            ("OpponentChoosesXFromHandCastOneFree", "who"),
+            ("PlayLandAmongNow", "what"),
+            ("PlayerChoosesFromGraveyard", "who"),
+            ("PlayerChoosesOne", "who"),
+            ("PlayerExilesPermanents", "who"),
+            ("PlayerMayCastFromHandFree", "who"),
+            ("PlayerMayPayLifeElse", "life"),
+            ("PlayerProtectionUntilNextTurn", "who"),
+            ("PutOntoBattlefieldAttached", "host"),
+            ("RevealTopNamedToHandElse", "who"),
+            ("RevealUntilCreatureAssimilate", "who"),
+            ("SecretNumbersMatch", "opponent"),
+            ("WheneverCreatureDamagedByDiesThisTurn", "by"),
+            ("WithX", "x"),
+        ],
+        "the slot is declared by a sibling or the wrapper",
+    ),
+    # Orochi Soul-Reaver's "that player": the combat damage trigger binds it.
+    ("ManifestTopOfLibraryUnderYou", "who"): "bound by the trigger, not chosen",
 }
 
 
@@ -216,7 +250,7 @@ def catalog_target_fields() -> set[tuple[str, str]]:
 
 def main() -> int:
     show_all = "--all" in sys.argv
-    check = "--check" in sys.argv
+    check = bool({"--check", "--gate"} & set(sys.argv))
     vs = variants(enum_body(EFFECT.read_text(), "Effect"))
     ar = arms(QUERY.read_text(), "requires_target")
     aimed = catalog_target_fields()

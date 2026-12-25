@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 fn parse_or_default(text: &str, label: &str) -> Config {
     toml::from_str(text).unwrap_or_else(|e| {
         eprintln!(
-            "config: {label} is invalid ({e}); using defaults. The file was \
-             left as-is — fix or delete it to persist settings again."
+            "config: {label} is invalid ({e}); using defaults. A copy is kept \
+             beside it, ending in .bad."
         );
         Config::default()
     })
@@ -50,7 +50,12 @@ const CONFIG_STORAGE_KEY: &str = "config.toml";
 #[cfg(target_arch = "wasm32")]
 pub fn load() -> Config {
     match crate::storage::load(CONFIG_STORAGE_KEY) {
-        Some(text) => parse_or_default(&text, CONFIG_STORAGE_KEY),
+        Some(text) => {
+            if toml::from_str::<Config>(&text).is_err() {
+                crate::storage::save(&format!("{CONFIG_STORAGE_KEY}.bad"), &text);
+            }
+            parse_or_default(&text, CONFIG_STORAGE_KEY)
+        }
         None => Config::default(),
     }
 }
@@ -60,9 +65,9 @@ pub fn load() -> Config {
 /// An unreadable or unparseable file falls back to defaults rather than
 /// panicking: this file is meant to be hand-editable, and the game is the
 /// only way most users would fix it — a mistyped key that refuses to launch
-/// leaves them with no route back in. The broken file is deliberately left
-/// on disk (not overwritten with defaults) so the edit can be recovered;
-/// the next settings write is what replaces it.
+/// leaves them with no route back in. The next settings write replaces it,
+/// and one comes almost at once, so a copy is kept as `config.toml.bad` for
+/// the edit to be recovered from.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load() -> Config {
     let path = config_path();
@@ -70,8 +75,12 @@ pub fn load() -> Config {
         let Ok(text) = fs::read_to_string(&path).inspect_err(|e| {
             eprintln!("config: cannot read {} ({e}); using defaults", path.display());
         }) else {
+            crate::storage::keep_bad(&path);
             return Config::default();
         };
+        if toml::from_str::<Config>(&text).is_err() {
+            crate::storage::keep_bad(&path);
+        }
         parse_or_default(&text, &path.display().to_string())
     } else {
         let config = Config::default();
@@ -140,12 +149,9 @@ pub fn save(config: &Config) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn save(config: &Config) {
     let path = config_path();
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
     match toml::to_string_pretty(config) {
         Ok(text) => {
-            if let Err(e) = fs::write(&path, text) {
+            if let Err(e) = crate::storage::write_whole(&path, &text) {
                 eprintln!("config: write {} failed: {e}", path.display());
             }
         }
@@ -504,5 +510,18 @@ mod tests {
         assert_eq!(back.gameplay.stops_my.get(&TurnStep::End), Some(&StopMode::Always));
         assert_eq!(back.gameplay.stops_opp.get(&TurnStep::Upkeep), Some(&StopMode::Skip));
         assert!((back.gameplay.animation_speed - 1.5).abs() < f32::EPSILON);
+    }
+
+    /// A config that doesn't parse is replaced by the next save; a copy stays.
+    #[test]
+    fn a_broken_config_is_kept_aside() {
+        let path = config_path();
+        crate::storage::write_whole(&path, "window_width = = 9").unwrap();
+        crate::storage::keep_bad(&path);
+        save(&Config::default());
+        assert!(toml::from_str::<Config>(&fs::read_to_string(&path).unwrap()).is_ok());
+        let bad = path.with_extension("toml.bad");
+        assert_eq!(fs::read_to_string(&bad).unwrap(), "window_width = = 9");
+        fs::remove_file(bad).unwrap();
     }
 }

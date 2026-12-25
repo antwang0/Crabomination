@@ -27,7 +27,7 @@ pub fn crypt_feaster() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::ThresholdActive {
                     who: PlayerRef::You,
@@ -39,7 +39,7 @@ pub fn crypt_feaster() -> CardDefinition {
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..Default::default()
     }
 }

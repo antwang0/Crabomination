@@ -300,15 +300,14 @@ pub(crate) fn delete(deck: &SavedDeck) -> std::io::Result<()> {
     shelf()?.remove(&deck.name)
 }
 
-/// The cards a list names, commanders marked, in a fixed order — two lists
-/// with the same key are the same deck however they were written.
-fn card_key(text: &str) -> Vec<(bool, &'static str)> {
+/// The cards a list names, each with the board it is on, in a fixed order —
+/// two lists with the same key are the same deck however they were written.
+fn card_key(text: &str) -> Vec<(usize, &'static str)> {
     let parsed = crabomination::decklist::parse_decklist(text);
-    let mut key: Vec<(bool, &'static str)> = parsed
-        .commanders
-        .iter()
-        .map(|f| (true, f().name))
-        .chain(parsed.main.iter().chain(&parsed.sideboard).map(|f| (false, f().name)))
+    let mut key: Vec<(usize, &'static str)> = [&parsed.commanders, &parsed.main, &parsed.sideboard]
+        .into_iter()
+        .enumerate()
+        .flat_map(|(board, cards)| cards.iter().map(move |f| (board, f().name)))
         .collect();
     key.sort_unstable();
     key
@@ -701,6 +700,10 @@ mod tests {
         // A different list whose best name is taken.
         let more = format!("{BURN}4 Lightning Bolt\n");
         assert_eq!(save(&more, None).unwrap(), "Lightning Bolt deck (2)");
+        // The same cards with some moved to the sideboard are another deck.
+        let moved = BURN.replace("4 Lava Spike\n", "") + "\nSideboard\n4 Lava Spike\n";
+        assert_eq!(save(&moved, None).unwrap(), "Lightning Bolt deck (3)");
+        delete(&find("Lightning Bolt deck (3)").unwrap()).unwrap();
         // A file's own name; the menu's default deck.txt says nothing.
         let mono = "40 Forest\n";
         assert_eq!(save(mono, Some(Path::new("/tmp/Green Stompy.txt"))).unwrap(), "Green Stompy");

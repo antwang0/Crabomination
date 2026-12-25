@@ -541,18 +541,16 @@ pub fn validate_full_deck(deck: &Deck, format: Format) -> Result<(), Vec<DeckErr
         }
     }
 
-    // CR 702.139c — a sideboard companion must legalise the main deck.
-    for c in deck.sideboard.iter().filter(|c| c.companion.is_some()) {
-        if companion_restriction_met(c, &deck.main, rules.min_deck_size).is_err()
-            && let Some(bad) = deck
-                .main
-                .iter()
-                .find(|m| !card_meets_companion(&c.companion.clone().unwrap(), m))
-        {
-            errors.push(DeckError::CompanionRestriction {
-                companion: c.name,
-                card_name: bad.name,
-            });
+    // CR 407.3 — "from your deck" is the sideboard's too (CR 100.4a). A
+    // companion there is only a card like any other until its owner chooses it
+    // (CR 702.139a), so its restriction isn't the deck's: see
+    // [`companion_restriction_met`] for one that is chosen.
+    for card in &deck.sideboard {
+        if card.specialized {
+            errors.push(DeckError::SpecializedFace { card_name: card.name });
+        }
+        if card.ante_only {
+            errors.push(DeckError::AnteCardOutsideAnteGame { card_name: card.name });
         }
     }
 

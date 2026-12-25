@@ -976,8 +976,7 @@ fn cr_104_3d_the_bot_answers_an_opponents_platinum_angel_to_win() {
 }
 
 /// CR 104.3d — another seat's Abyssal Persecutor keeping a third seat at 0
-/// life in is a lock too; a bot whose own loss waits on it (an empty-library
-/// draw) leaves it. Three Persecutors on two seats held -524 and -186 to an
+/// life in is a lock too; a bot whose own loss waits on it leaves it. Three Persecutors on two seats held -524 and -186 to an
 /// action cap (4 seats 32183 game 301).
 #[test]
 fn cr_104_3d_the_bot_answers_a_third_seats_persecutor_unless_it_shields_it() {
@@ -998,7 +997,7 @@ fn cr_104_3d_the_bot_answers_a_third_seats_persecutor_unless_it_shields_it() {
         x_value: None,
     };
     assert_eq!(HeuristicBot::new().next_action(&g, 0), Some(exile.clone()), "the bot exiles p2's Persecutor");
-    g.players[0].pending_deck_loss = true;
+    g.players[0].life = 0;
     assert_ne!(HeuristicBot::new().next_action(&g, 0), Some(exile), "it shields the bot's own loss");
 }
 

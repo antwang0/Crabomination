@@ -49,10 +49,19 @@ impl GameState {
             };
             p
         };
-        if let Some(pick) = picked.first().copied() {
-            return self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events);
+        let Some(pick) = picked.first().copied() else { return self.run_effect(else_, ctx, events) };
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)?;
+        // "If you don't": a pick that couldn't be cast is not cast. Asked again
+        // once a parked cast has settled.
+        let cast = crate::effect::Predicate::EntityMatches {
+            what: Selector::ExactObjects(vec![pick]),
+            filter: crate::card::SelectionRequirement::IsSpellOnStack,
+        };
+        let rider = Effect::If { cond: cast, then: Box::new(Effect::Noop), else_: Box::new(else_.clone()) };
+        if super::splice_after_suspend(&mut self.suspend_signal, || rider.clone()) {
+            return Ok(());
         }
-        self.run_effect(else_, ctx, events)
+        self.run_effect(&rider, ctx, events)
     }
 }
 
@@ -131,7 +140,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         use crate::card::Zone;
         let me = ctx.controller;
-        let life = self.players[me].life;
+        let life = self.life_to_pay(me);
         let pl = &self.players[me];
         let eligible: Vec<(CardId, u32, Zone)> = pl
             .hand

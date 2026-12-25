@@ -1320,7 +1320,7 @@ pub fn fear_of_missing_out() -> CardDefinition {
                     amount: Value::Const(1),
                 },
             ])),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 // The first attack each turn spends it even without delirium.
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
                     Predicate::SourceFirstAttackThisTurn,
@@ -1335,7 +1335,7 @@ pub fn fear_of_missing_out() -> CardDefinition {
                         count: Value::Const(1),
                     },
                 ]),
-            },
+            }),
         ],
         ..Default::default()
     }

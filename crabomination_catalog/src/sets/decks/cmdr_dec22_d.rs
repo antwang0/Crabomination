@@ -1047,7 +1047,7 @@ pub fn imperial_aerosaur() -> CardDefinition {
 /// Ghitu Journeymage — {2}{R} 3/2. ETB: with another Wizard, 2 damage to each opponent.
 pub fn ghitu_journeymage() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
                 Predicate::SelectorExists(each(yours(
                     R::HasCreatureType(CreatureType::Wizard).and(R::OtherThanSource),
@@ -1057,7 +1057,7 @@ pub fn ghitu_journeymage() -> CardDefinition {
                 to: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::Const(2),
             },
-        }],
+        })],
         ..creature(
             "Ghitu Journeymage",
             cost(&[generic(2), r()]),
@@ -1877,14 +1877,14 @@ pub fn hideous_end() -> CardDefinition {
         cost(&[generic(1), b(), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(target_filtered(
-                    R::Creature.and(R::HasColor(Color::Black).negate()),
-                )))),
-                amount: Value::Const(2),
-            },
             Effect::Destroy {
-                what: Selector::Target(0),
+                what: target_filtered(
+                    R::Creature.and(R::HasColor(Color::Black).negate()),
+                ),
+            },
+            Effect::LoseLife {
+                who: Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::Target(0)))),
+                amount: Value::Const(2),
             },
         ]),
     )

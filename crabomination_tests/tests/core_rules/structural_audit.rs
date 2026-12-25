@@ -1847,7 +1847,9 @@ fn library_top_is_index_zero() {
         }
     }
     let mut hits = Vec::new();
-    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crabomination/src/game"), &mut hits);
+    for dir in ["game", "server"] {
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crabomination/src").join(dir), &mut hits);
+    }
     assert!(hits.is_empty(), "a library read from its end (index 0 is the top):\n  {}", hits.join("\n  "));
 }
 
@@ -2959,7 +2961,7 @@ fn a_removal_pays_last_and_one_search_is_one() {
         "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
         "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
         // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
-        "Faller's Faithful", "Hour of Glory", "Icequake", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        "Faller's Faithful", "Hour of Glory", "Liliana's Defeat", "Prophesied End", "Public Execution",
         "Unification",
     ];
     fn removes(e: &Effect) -> bool {

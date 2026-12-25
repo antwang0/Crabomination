@@ -29,7 +29,7 @@ impl GameState {
             }
             order.push(s);
         }
-        let mut left: Vec<i64> = order.iter().map(|&p| i64::from(self.players[p].life)).collect();
+        let mut left: Vec<i64> = order.iter().map(|&p| i64::from(self.life_to_pay(p))).collect();
         let mut paid = vec![0u32; order.len()];
         let mut cursor = 0usize;
         loop {
@@ -65,10 +65,7 @@ impl GameState {
             if paid[i] == 0 {
                 continue;
             }
-            let applied = self.adjust_life_applied(p, -crate::game::life_amount(paid[i]));
-            if applied < 0 {
-                events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-            }
+            self.pay_life(p, paid[i], events);
         }
         for (i, &p) in order.iter().enumerate() {
             if paid[i] == 0 {

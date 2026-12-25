@@ -3462,7 +3462,7 @@ pub fn persistent_marshstalker() -> CardDefinition {
                 per_toughness: 0,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::FromYourGraveyard).with_filter(
                 Predicate::All(vec![
                     Predicate::AttackedWithCreatureMatching {
@@ -3491,7 +3491,7 @@ pub fn persistent_marshstalker() -> CardDefinition {
                 ])),
                 else_: None,
             },
-        }],
+        })],
         ..Default::default()
     }
 }

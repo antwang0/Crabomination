@@ -7608,9 +7608,8 @@ fn soul_conduit_activation_exchanges_life_totals() {
     assert_eq!((g.players[0].life, g.players[1].life, g.players[2].life), (28, 9, 4), "seats 1 and 2 swapped");
 }
 
-/// CR 119.7 — exchanging life totals routes through the life funnel, so a
-/// "can't gain life" lock on the player who *would* gain blocks their half of
-/// the swap while the other player still loses.
+/// CR 119.7 — a player who can't gain life can't make an exchange that would
+/// raise their total: the exchange won't happen, for either side.
 #[test]
 fn cr_119_7_exchange_life_totals_respects_cant_gain_life() {
     use crabomination::effect::{Effect, Selector};
@@ -7626,8 +7625,7 @@ fn cr_119_7_exchange_life_totals_respects_cant_gain_life() {
         &Effect::ExchangeLifeTotals { a: Selector::You, b: Selector::Target(0) },
         &ctx,
     ).unwrap();
-    assert_eq!(g.players[0].life, 5, "P0 takes P1's previous total (a loss — allowed)");
-    assert_eq!(g.players[1].life, 5, "P1 can't gain life — its half of the swap is blocked");
+    assert_eq!((g.players[0].life, g.players[1].life), (30, 5));
 }
 
 #[test]

@@ -337,8 +337,7 @@ fn parse_chess_clock(raw: Option<&str>) -> Option<Duration> {
 /// Seat forwarders, the spectator drain, and (for reconnectable matches) the
 /// reattach drain all feed this enum so the actor can `recv` one stream.
 enum Inbox {
-    /// A client message from `seat` (or `usize::MAX` for a spectator, whose
-    /// messages the actor ignores), and when it came in.
+    /// A client message from `seat`, and when it came in.
     FromSeat(usize, ClientMsg, Instant),
     /// `seat`'s forwarder observed its client disconnect. `epoch` identifies
     /// which connection generation reported it, so a stale disconnect from a
@@ -352,7 +351,14 @@ enum Inbox {
     /// `spectate_rx`). The actor registers it like a start-time spectator:
     /// opening handshake + spectator view, and its inbound traffic is dropped.
     AddSpectator(SeatChannel),
+    /// The spectator with this number has gone.
+    SpectatorLeft(u64),
 }
+
+/// How many messages may wait for the actor. A forwarder past it blocks, then
+/// the transport's own queue fills and the peer stops being read, so a client
+/// that floods the match costs it no memory.
+const INBOX: usize = 1024;
 
 /// Spawn the per-seat forwarder: pump the seat's inbound `ClientMsg`s onto the
 /// actor's merged channel tagged with `seat`, then — when the client's socket
@@ -362,7 +368,7 @@ fn spawn_seat_forwarder(
     seat: usize,
     epoch: u64,
     rx: mpsc::Receiver<ClientMsg>,
-    merged_tx: mpsc::Sender<Inbox>,
+    merged_tx: mpsc::SyncSender<Inbox>,
 ) {
     thread::spawn(move || {
         while let Ok(msg) = rx.recv() {
@@ -373,6 +379,16 @@ fn spawn_seat_forwarder(
         // Client gone — best-effort notify the actor (it may already have
         // returned, in which case the send simply fails and we exit).
         let _ = merged_tx.send(Inbox::Disconnected(seat, epoch));
+    });
+}
+
+/// Read and discard what spectator `id` sends (they only watch), and tell the
+/// actor when they have gone. Holding `merged_tx` keeps the match's channel
+/// open for as long as someone watches.
+fn spawn_spectator_drain(id: u64, rx: mpsc::Receiver<ClientMsg>, merged_tx: mpsc::SyncSender<Inbox>) {
+    thread::spawn(move || {
+        while rx.recv().is_ok() {}
+        let _ = merged_tx.send(Inbox::SpectatorLeft(id));
     });
 }
 
@@ -658,7 +674,7 @@ pub fn run_match_with(
     mut options: MatchOptions,
 ) -> MatchOutcome {
     let after = options.talk_after.take();
-    let (inbox_tx, inbox) = mpsc::channel();
+    let (inbox_tx, inbox) = mpsc::sync_channel(INBOX);
     let mut room = talk::Room::new(state.players.iter().map(|p| p.name.clone()).collect(), inbox);
     let outcome = play(state, occupants, spectators, options, inbox_tx, &mut room);
     if let Some(after) = after.filter(|_| outcome.winner.is_some()) {
@@ -673,7 +689,7 @@ fn play(
     occupants: Vec<SeatOccupant>,
     spectators: Vec<SeatChannel>,
     options: MatchOptions,
-    merged_tx: mpsc::Sender<Inbox>,
+    merged_tx: mpsc::SyncSender<Inbox>,
     room: &mut talk::Room,
 ) -> MatchOutcome {
     let MatchOptions {
@@ -729,6 +745,9 @@ fn play(
     // `DecisionPending` because the mulligan installs a pending decision.
     // A match picked up from its record is past that, whatever its step.
     if state.step == TurnStep::Untap && state.turn_number == 1 && resumed.is_none() {
+        if table.is_some() {
+            scramble_card_ids(&mut state);
+        }
         state.start_mulligan_phase();
     }
 
@@ -755,26 +774,17 @@ fn play(
     // spectator-safe view) and their messages are discarded. They keep an
     // all-bot match alive so a streamed bot run doesn't return early, but
     // never keep a human match alive past its humans.
-    let mut live_spectators = spectators.len();
+    // `spectator_ids` numbers them, in `spectator_tx`'s order.
+    let mut spectator_ids: Vec<u64> = Vec::new();
+    let mut next_spectator = 0;
     for spec in spectators {
         let _ = spec.tx.send(ServerMsg::YourSeat(crate::net::SPECTATOR_SEAT));
         let _ = spec.tx.send(ServerMsg::MatchStarted);
         send_table(&spec.tx, false);
         let _ = spec.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
-        // Drain the spectator's incoming stream into a sentinel forwarder
-        // that uses seat = usize::MAX; the actor checks for this and
-        // ignores any actions tagged with it. Without the drain, a UI
-        // that never reads its rx would still run fine, but a UI that
-        // submits would block its own send queue.
-        let forward_tx = merged_tx.clone();
-        let rx = spec.rx;
-        thread::spawn(move || {
-            while let Ok(msg) = rx.recv() {
-                if forward_tx.send(Inbox::FromSeat(usize::MAX, msg, Instant::now())).is_err() {
-                    break;
-                }
-            }
-        });
+        spawn_spectator_drain(next_spectator, spec.rx, merged_tx.clone());
+        spectator_ids.push(next_spectator);
+        next_spectator += 1;
         spectator_tx.push(spec.tx);
     }
 
@@ -939,7 +949,7 @@ fn play(
         hint::cancel_stale(&mut hint_jobs, &state);
         // A bot is to act: its thinking is on nobody's clock. The slice ran
         // on until the bots were done, and billed the human for all of it.
-        if bots.get(expected_actor(&state, &GameAction::PassPriority)).is_some_and(|b| b.is_some()) {
+        if bots.get(awaited_seat(&state)).is_some_and(|b| b.is_some()) {
             stop_clock(&mut clock_since, &mut clock_left, seat_tx);
         }
         if asked.is_none()
@@ -959,7 +969,7 @@ fn play(
         // A bot that plays for someone leaves nobody waiting: not on a choice
         // the engine keeps for people, nor on a turn its player controls.
         if asked.is_none()
-            && let actor = state.acting_seat_for(expected_actor(&state, &GameAction::PassPriority))
+            && let actor = awaited_seat(&state)
             && chairs.has_bot(actor)
         {
             let action = plainest_action(&state);
@@ -989,7 +999,7 @@ fn play(
             send_undo_points(&history, seat_tx);
         }
 
-        if human_seats == 0 && live_spectators == 0 {
+        if human_seats == 0 && spectator_ids.is_empty() {
             return capture_outcome(&state);
         }
         // The bots are done: the position a human now waits on is settled.
@@ -1101,7 +1111,7 @@ fn play(
                         continue;
                     }
                 }
-                let actor = expected_actor(&state, &GameAction::PassPriority);
+                let actor = awaited_seat(&state);
                 if actor < n && clock_left[actor].is_some() {
                     clock_since = Some((actor, now));
                     if prev != Some(actor) {
@@ -1132,7 +1142,7 @@ fn play(
                 rope = None;
             }
             let rope_deadline = action_timeout.filter(|_| asked.is_none()).and_then(|t| {
-                let actor = expected_actor(&state, &GameAction::PassPriority);
+                let actor = awaited_seat(&state);
                 if actor < n && bots[actor].is_none() {
                     let t = rope_length(t, ran_out[actor], connected[actor]);
                     if rope.map(|(s, _)| s) != Some(actor) {
@@ -1325,30 +1335,23 @@ fn play(
                 let _ = ch.tx.send(ServerMsg::MatchStarted);
                 send_table(&ch.tx, false);
                 let _ = ch.tx.send(ServerMsg::View(Box::new(view::project_spectator(&state))));
-                // Drain its inbound stream into the seat=usize::MAX sentinel so
-                // a spectator that submits doesn't block its own send queue;
-                // the actor ignores anything tagged that way.
                 if let Some(fwd) = spectate_forward_tx.as_ref() {
-                    let forward_tx = fwd.clone();
-                    let rx = ch.rx;
-                    thread::spawn(move || {
-                        while let Ok(msg) = rx.recv() {
-                            if forward_tx.send(Inbox::FromSeat(usize::MAX, msg, Instant::now())).is_err() {
-                                break;
-                            }
-                        }
-                    });
+                    spawn_spectator_drain(next_spectator, ch.rx, fwd.clone());
                 }
                 absent_untold |= !absent_shown.is_empty();
                 spectator_tx.push(ch.tx);
-                live_spectators += 1;
+                spectator_ids.push(next_spectator);
+                next_spectator += 1;
+                continue;
+            }
+            Inbox::SpectatorLeft(id) => {
+                if let Some(at) = spectator_ids.iter().position(|&s| s == id) {
+                    spectator_ids.remove(at);
+                    spectator_tx.remove(at);
+                }
                 continue;
             }
         };
-
-        // Spectator-tagged messages (seat == usize::MAX) are silently
-        // ignored — spectators don't act, they only watch.
-        if seat == usize::MAX { continue; }
 
         // Someone is there; an auto-pass their client sends says nothing.
         if !matches!(msg, ClientMsg::SubmitAuto(_) | ClientMsg::BotAnswer { .. })
@@ -1391,6 +1394,7 @@ fn play(
                 let keeps_point = deliberate
                     && bots[seat].is_none()
                     && !matches!(action, GameAction::Concede)
+                    && awaited_seat(&state) == seat
                     && !(tap && paying[seat]);
                 let point =
                     keeps_point.then(|| history.record(seat, undo::action_label(&state, &action), state.clone()));
@@ -1399,24 +1403,31 @@ fn play(
                 }
                 // Marked in every client's stream, ahead of what the action
                 // sends: a take-back cuts each log and its stats back to here.
+                let asked_before = (action_timeout.is_some() && matches!(action, GameAction::SubmitDecision(_)))
+                    .then(|| state.clone())
+                    .filter(|s| s.pending_decision.is_some());
                 let applied = handle_action(&mut state, seat, action, point, seat_tx, spectator_tx);
+                // An answer the engine took by asking again (a short
+                // mulligan bottoming) is no move, and buys no time.
+                let same_move =
+                    applied == Applied::Suspended || asked_before.is_some_and(|before| asks_again(&before, &state));
                 match applied {
-                    Applied::Suspended => {
-                        paying[seat] = true;
-                        // The position it sent makes the client drop its
-                        // countdown, but it is the same move, on the same
-                        // rope: say how much is left.
-                        if let (Some((s, since)), Some(limit)) = (rope, action_timeout)
-                            && s == seat
-                            && let Some(tx) = seat_tx[seat].as_ref()
-                        {
-                            let limit = rope_length(limit, ran_out[seat], connected[seat]);
-                            let left = limit.saturating_sub(since.elapsed()).as_secs() as u32;
-                            let _ = tx.send(ServerMsg::Rope { seconds: left });
-                        }
-                    }
+                    Applied::Suspended => paying[seat] = true,
                     Applied::Accepted if !tap => paying[seat] = false,
                     _ => {}
+                }
+                // The position it sent makes the client drop its countdown,
+                // but it is the same move, on the same rope: say how much is
+                // left.
+                if same_move
+                    && applied != Applied::Rejected
+                    && let (Some((s, since)), Some(limit)) = (rope, action_timeout)
+                    && s == seat
+                    && let Some(tx) = seat_tx[seat].as_ref()
+                {
+                    let limit = rope_length(limit, ran_out[seat], connected[seat]);
+                    let left = limit.saturating_sub(since.elapsed()).as_secs() as u32;
+                    let _ = tx.send(ServerMsg::Rope { seconds: left });
                 }
                 // A rejected action changed nothing. A suspended cast tapped
                 // its forced pips, so its point stays: it is how the player
@@ -1431,7 +1442,9 @@ fn play(
                 }
                 if applied.accepted() {
                     last_progress_at = Instant::now();
-                    rope = None;
+                    if !same_move {
+                        rope = None;
+                    }
                     publish_snapshot(&state, &snapshot_sink);
                 }
                 if state.is_game_over() {
@@ -1593,6 +1606,22 @@ fn play(
     }
 }
 
+/// Deal each player's library and hand their own card ids in random order.
+/// The view gives a hidden card's id, and a deck's cards are numbered in list
+/// order, so the ids said which cards an opponent held. Before the first
+/// action, when nothing else refers to those cards yet.
+fn scramble_card_ids(state: &mut GameState) {
+    use rand::seq::SliceRandom;
+    for p in &mut state.players {
+        let p: &mut crate::player::PlayerData = p;
+        let mut ids: Vec<CardId> = p.library.iter().chain(p.hand.iter()).map(|c| c.id).collect();
+        ids.shuffle(&mut rand::rng());
+        for (card, id) in p.library.iter_mut().chain(p.hand.iter_mut()).zip(ids) {
+            card.id = id;
+        }
+    }
+}
+
 /// Clamp a player-supplied display name (seat or lobby name) to something
 /// safe to broadcast: control characters dropped, whitespace collapsed,
 /// truncated to `max` characters, trimmed. `None` once nothing printable is
@@ -1670,7 +1699,15 @@ fn drive_bots(
             // The same position gets the same reply: a take-back can't
             // fish for a better one (`undo::pin_bot`).
             let pinned = undo::pin_bot(state, seat);
-            let next = bot.next_action(state, seat);
+            // CR 724.5: a controlled player's moves are their controller's.
+            // A bot knows only its own seat, so it plays the other one as
+            // plainly as it can; without it the match stood still.
+            let (actor, awaited) = (expected_actor(state, &GameAction::PassPriority), awaited_seat(state));
+            let next = if awaited == actor {
+                bot.next_action(state, seat)
+            } else {
+                (awaited == seat).then(|| controlled_move(state, actor))
+            };
             drop(pinned);
             let Some(action) = next else {
                 continue;
@@ -1840,6 +1877,17 @@ fn plainest_action(state: &GameState) -> GameAction {
     }
 }
 
+/// A bot's move for `seat`, a player it controls: [`plainest_action`], or
+/// where a rule refuses that (an attack requirement), what a bot in that seat
+/// would do.
+fn controlled_move(state: &GameState, seat: usize) -> GameAction {
+    let plain = plainest_action(state);
+    if state.would_accept(plain.clone()) {
+        return plain;
+    }
+    HeuristicBot::new().next_action(state, seat).unwrap_or(plain)
+}
+
 /// Broadcast a single combined `Update` (events + post-action view) to every
 /// seat and spectator — one length-prefixed write/flush per recipient instead
 /// of a back-to-back `Events` + `View` pair. Spectators always get seat 0's
@@ -1854,18 +1902,44 @@ fn broadcast_update(
     undo::note_seen(state, wire_events);
     for (i, maybe_tx) in seat_tx.iter().enumerate() {
         if let Some(tx) = maybe_tx {
-            let _ = tx.send(ServerMsg::Update {
-                events: wire_events.to_vec(),
-                view: Box::new(view::project(state, i)),
-            });
+            let view = Box::new(view::project(state, i));
+            let _ = tx.send(ServerMsg::Update { events: events_seen_in(&view, wire_events), view });
         }
     }
     for tx in spectator_tx {
-        let _ = tx.send(ServerMsg::Update {
-            events: wire_events.to_vec(),
-            view: Box::new(view::project_spectator(state)),
-        });
+        let view = Box::new(view::project_spectator(state));
+        let _ = tx.send(ServerMsg::Update { events: events_seen_in(&view, wire_events), view });
     }
+}
+
+/// `events` as whoever gets `view` hears of them: a card someone else drew,
+/// unless `view` shows it in their hand, goes by no card's id. A client knows
+/// the names of the cards it has seen by their ids, so one that went back to
+/// a library was named when it was drawn.
+fn events_seen_in(view: &crate::net::ClientView, events: &[GameEventWire]) -> Vec<GameEventWire> {
+    use crate::net::HandCardView;
+    let mut events = events.to_vec();
+    for ev in &mut events {
+        if let GameEventWire::CardDrawn { player, card_id } = ev
+            && *player != view.your_seat
+            && !view.players.get(*player).is_some_and(|p| {
+                p.hand.iter().any(|c| matches!(c, HandCardView::Known(k) if k.id == *card_id))
+            })
+        {
+            *card_id = NO_CARD;
+        }
+    }
+    events
+}
+
+/// The id of no card.
+const NO_CARD: CardId = CardId(u32::MAX);
+
+/// Whether `now` asks what `before` asked with nothing else changed.
+fn asks_again(before: &GameState, now: &GameState) -> bool {
+    let question = |s: &GameState| s.pending_decision.as_ref().map(|p| format!("{:?}", p.decision));
+    let whole = |s: &GameState| serde_json::to_string(s).ok();
+    question(before) == question(now) && whole(before) == whole(now)
 }
 
 /// What became of an action `handle_action` applied.
@@ -1921,7 +1995,7 @@ fn handle_action(
 
     // CR 724.5 — while a player is controlled, their controller makes every
     // choice for them, so the controller's connection may send the action.
-    let expected = state.acting_seat_for(expected_actor(state, &action));
+    let expected = awaited_seat(state);
     if seat != expected {
         let err = format!("It's {}'s turn to act", state.players[expected].name);
         report_error(seat, &err, seat_tx);
@@ -1939,6 +2013,7 @@ fn handle_action(
         Ok(events) => {
             decision_log::commit(shadow_line);
             let wire_events: Vec<GameEventWire> = crate::net::wire_events(&events);
+            undo::note_exiled(state, &events);
             send_mark();
             broadcast_update(state, &wire_events, seat_tx, spectator_tx);
             Applied::Accepted
@@ -2266,6 +2341,12 @@ pub(crate) fn expected_actor(state: &GameState, _action: &GameAction) -> usize {
     // The actor is whoever currently holds priority (including each
     // defender's separate window during DeclareBlockers in multiplayer).
     state.player_with_priority()
+}
+
+/// The seat whose player sends the next action: [`expected_actor`], or who
+/// controls them (CR 724.5).
+pub(crate) fn awaited_seat(state: &GameState) -> usize {
+    state.acting_seat_for(expected_actor(state, &GameAction::PassPriority))
 }
 
 #[cfg(test)]
@@ -2846,6 +2927,122 @@ mod tests {
         drop(c0);
         drop(c1);
         handle.join().unwrap();
+    }
+
+    /// CR 724.5: a bot that controls a player's turn (Mindslaver) plays it,
+    /// plainly, and the game goes on. It stood still: the bot didn't act for
+    /// another seat, and the player wasn't allowed to.
+    #[test]
+    fn a_bot_plays_the_turn_of_the_player_it_controls() {
+        for controlled in [0, 1] {
+            let mut state = two_player_game();
+            for seat in 0..2 {
+                for _ in 0..10 {
+                    state.add_card_to_library(seat, catalog::island());
+                }
+            }
+            state.active_player_idx = controlled;
+            state.priority.player_with_priority = controlled;
+            let forest = state.add_card_to_hand(controlled, catalog::forest());
+            state.set_player_controller(controlled, Some(1 - controlled));
+            let turn = state.turn_number;
+            let (s0, c0) = seat_pair();
+            let handle = thread::spawn(move || {
+                run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(HeuristicBot::new()))])
+            });
+            if controlled == 1 {
+                // The other way round: the bot's seat waits for the player.
+                drain_initial(&c0);
+                c0.tx.send(ClientMsg::SubmitAction(GameAction::PlayLand(forest))).unwrap();
+                let played = next_where(&c0, |m| matches!(m, ServerMsg::Update { .. } | ServerMsg::ActionError(_)));
+                let ServerMsg::Update { view, .. } = played else { panic!("refused: {played:?}") };
+                assert!(view.battlefield.iter().any(|p| p.id == forest && p.controller == 1));
+            } else {
+                let next = next_where(&c0, |m| {
+                    matches!(m, ServerMsg::Update { view, .. } if view.turn > turn || view.priority == 0 && view.active_player == 1)
+                });
+                let ServerMsg::Update { view, .. } = next else { unreachable!() };
+                assert!(view.battlefield.is_empty(), "it played nothing for them");
+            }
+            drop(c0);
+            handle.join().unwrap();
+        }
+    }
+
+    /// An opponent's draw doesn't say which card it was, one seen before
+    /// included; your own does, and one you may see does.
+    #[test]
+    fn a_drawn_card_is_named_only_to_who_may_see_it() {
+        let mut state = two_player_game();
+        let card = state.add_card_to_hand(1, catalog::grizzly_bears());
+        let events = [GameEventWire::CardDrawn { player: 1, card_id: card }, GameEventWire::LifeLost { player: 1, amount: 1 }];
+        let drawn = |view: &crate::net::ClientView| match &events_seen_in(view, &events)[..] {
+            [GameEventWire::CardDrawn { player: 1, card_id }, GameEventWire::LifeLost { .. }] => *card_id,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(drawn(&view::project(&state, 0)), NO_CARD);
+        assert_eq!(drawn(&view::project_spectator(&state)), NO_CARD);
+        assert_eq!(drawn(&view::project(&state, 1)), card);
+        state.add_card_to_battlefield(0, catalog::telepathy());
+        assert_eq!(drawn(&view::project(&state, 0)), card);
+    }
+
+    /// The ids a networked match deals with don't follow the decklist, and are
+    /// still one apiece.
+    #[test]
+    fn scrambled_ids_are_the_same_ids_in_another_order() {
+        let mut state = two_player_game();
+        let before: Vec<CardId> = (0..40).map(|_| state.add_card_to_library(0, catalog::island())).collect();
+        scramble_card_ids(&mut state);
+        let after: Vec<CardId> = state.players[0].library.iter().map(|c| c.id).collect();
+        assert_ne!(after, before.iter().copied().collect::<Vec<_>>());
+        assert_ne!(after, before.iter().rev().copied().collect::<Vec<_>>());
+        let sorted = |mut v: Vec<CardId>| {
+            v.sort_unstable();
+            v
+        };
+        assert_eq!(sorted(after), sorted(before));
+    }
+
+    /// A mulligan bottoming answered with nothing is asked again, on the
+    /// same rope.
+    #[test]
+    fn an_empty_answer_buys_no_time() {
+        use crate::decision::{Decision, DecisionAnswer};
+        let mut state = two_player_game();
+        for seat in 0..2 {
+            for _ in 0..14 {
+                state.add_card_to_library(seat, catalog::forest());
+            }
+        }
+        state.start_mulligan_phase();
+        for answer in [DecisionAnswer::TakeMulligan, DecisionAnswer::Keep] {
+            state.perform_action(GameAction::SubmitDecision(answer)).unwrap();
+        }
+        assert!(matches!(
+            state.pending_decision.as_ref().map(|p| &p.decision),
+            Some(Decision::PutOnLibrary { player: 0, .. })
+        ));
+        let (s0, c0) = seat_pair();
+        let (s1, _c1) = seat_pair();
+        let options = MatchOptions { action_timeout: Some(Duration::from_millis(600)), ..MatchOptions::default() };
+        let handle = thread::spawn(move || {
+            run_match_with(state, vec![SeatOccupant::Human(s0), SeatOccupant::Human(s1)], vec![], options)
+        });
+        // Empty answers, faster than the rope runs out.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let ran_out = loop {
+            assert!(Instant::now() < deadline, "the rope never ran out");
+            c0.tx.send(ClientMsg::SubmitAction(GameAction::SubmitDecision(DecisionAnswer::PutOnLibrary(vec![])))).unwrap();
+            thread::sleep(Duration::from_millis(100));
+            if c0.rx.try_iter().any(|m| matches!(m, ServerMsg::ActionError(e) if e.contains("action timeout"))) {
+                break true;
+            }
+        };
+        assert!(ran_out);
+        drop(c0);
+        drop(_c1);
+        let _ = handle.join();
     }
 
     #[test]

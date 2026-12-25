@@ -383,7 +383,7 @@ pub fn labyrinth_guardian() -> CardDefinition {
 
 /// Resilient Khenra — {1}{G} 2/2. Enters: a creature gets +X/+X, X this one's power. Eternalize {4}{G}{G}.
 pub fn resilient_khenra() -> CardDefinition {
-    let x = || Value::PowerOf(Arc::new(Selector::This));
+    let x = || Value::NonNeg(Arc::new(Value::PowerOf(Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Give the creature +X/+X?".into(),

@@ -15,9 +15,9 @@
   defined by a non-STX catalog factory (real reprints / tokens) are excluded
   so the manifest stays pure "STX-invented cards".
 
-  Run this whenever STX card definitions are added or renamed. A stale entry
-  is harmless (a real card just downloads as normal); a missing entry only
-  costs a single one-time 404 on the next prefetch.
+  Run this whenever STX card definitions are added or renamed. A real card
+  listed never gets its art; a missing entry only costs a single one-time 404
+  on the next prefetch.
 
 .NOTES
   Requires network access (one request to api.scryfall.com).
@@ -32,7 +32,11 @@ Write-Host 'Fetching Scryfall card-name catalog...'
 $headers = @{ 'User-Agent' = 'Crabomination-audit/1.0'; 'Accept' = 'application/json' }
 $resp = Invoke-RestMethod -Uri 'https://api.scryfall.com/catalog/card-names' -Headers $headers -TimeoutSec 60
 $real = @{}
-foreach ($n in $resp.data) { $real[$n.ToLower()] = $true }
+# A card of two faces is one name there, "Front // Back": each face is real.
+foreach ($n in $resp.data) {
+    $real[$n.ToLower()] = $true
+    foreach ($face in ($n -split ' // ')) { $real[$face.ToLower()] = $true }
+}
 Write-Host "  $($resp.data.Count) real card names."
 
 # Names defined outside the STX module (real reprints / tokens) -> exclude.
@@ -75,7 +79,8 @@ $L.Add('//! Synthesized (catalog-invented) STX card names -- GENERATED, do not e
 $L.Add('//!')
 $L.Add('//! These cards have no real Magic printing, so Scryfall 404s every one of')
 $L.Add('//! them. The list is the exact set difference of the STX catalog''s `name:`')
-$L.Add('//! fields minus Scryfall''s `catalog/card-names` endpoint (and minus names')
+$L.Add('//! fields minus Scryfall''s `catalog/card-names` endpoint, where a card of two')
+$L.Add('//! faces is one name, `Front // Back`, and both count (and minus names')
 $L.Add('//! that are real catalog entries / tokens defined outside the STX module),')
 $L.Add('//! computed offline. Regenerate with:')
 $L.Add('//!')
@@ -83,9 +88,9 @@ $L.Add('//! ```text')
 $L.Add('//! powershell -File scripts/gen_synthesized_card_names.ps1')
 $L.Add('//! ```')
 $L.Add('//!')
-$L.Add('//! whenever STX card definitions are added or renamed. A stale entry is')
-$L.Add('//! harmless (a real card just downloads as normal); a missing entry only')
-$L.Add('//! costs a single one-time 404 on the next prefetch.')
+$L.Add('//! whenever STX card definitions are added or renamed. A real card listed here')
+$L.Add('//! never gets its art; a missing entry only costs a single one-time 404 on the')
+$L.Add('//! next prefetch.')
 $L.Add('//!')
 $L.Add("//! $($tmp.Count) names as of $today.")
 $L.Add('')

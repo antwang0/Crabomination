@@ -2224,8 +2224,18 @@ fn rumbling_ruin_locks_weak_blockers() {
     let strong = g.add_card_to_battlefield(1, catalog::craw_wurm()); // 6/4, power 6 > 2
     g.move_card_to_battlefield_for_test(0, catalog::rumbling_ruin());
     drain_stack(&mut g);
-    assert!(g.computed_permanent(weak).unwrap().keywords().contains(&Keyword::CantBlock), "weak creature can't block");
-    assert!(!g.computed_permanent(strong).unwrap().keywords().contains(&Keyword::CantBlock), "strong creature still blocks");
+    g.battlefield_find_mut(mine).unwrap().summoning_sick = false;
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: mine, target: AttackTarget::Player(1) }])).expect("attack");
+    drain_stack(&mut g);
+    // CR 611.2c — one that arrives later is held too.
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    for (b, able) in [(weak, false), (late, false), (strong, true)] {
+        assert_eq!(g.clone().perform_action(GameAction::DeclareBlockers(vec![(b, mine)])).is_ok(), able);
+    }
 }
 
 /// Font of Agonies banks a blood counter per life paid, and four of them fuel a

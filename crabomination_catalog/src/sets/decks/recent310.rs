@@ -357,18 +357,10 @@ pub fn carry_away() -> CardDefinition {
                 crate::card::ArtifactSubtype::Equipment,
             )),
         },
+        static_abilities: vec![crate::effect::shortcut::control_enchanted()],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::Unattach {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                },
-                Effect::GainControl {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    to: Some(PlayerRef::You),
-                    duration: Duration::Permanent,
-                },
-            ]),
+            effect: Effect::Unattach { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..Default::default()
     }

@@ -907,8 +907,7 @@ pub fn aphetto_vulture() -> CardDefinition {
                 description: "Put a Zombie card from your graveyard on top of your library?".into(),
                 body: Box::new(Effect::Move {
                     what: target_filtered(
-                        R::Creature
-                            .and(R::HasCreatureType(CreatureType::Zombie))
+                        R::HasCreatureType(CreatureType::Zombie)
                             .and(R::InYourGraveyard),
                     ),
                     to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },

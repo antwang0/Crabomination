@@ -47,6 +47,7 @@ use crate::net_plugin::{CurrentView, NetOutbox, PendingManaCast};
 use crate::systems::esc::{EscFocus, EscSurface};
 use crate::systems::game_ui::LifeHistory;
 use crate::systems::match_stats::MatchStats;
+use crate::systems::puzzles::{PuzzleMark, PuzzleRun};
 use crate::systems::recap::Recap;
 use crate::theme::{self, HoverTint, UiFonts};
 
@@ -70,6 +71,7 @@ struct Mark {
     stats: MatchStats,
     life: HashMap<usize, Vec<(u32, i32)>>,
     recap: Recap,
+    puzzle: PuzzleMark,
 }
 
 /// The most marks kept: twice the server's history, every seat's points.
@@ -578,7 +580,8 @@ pub fn apply_rewinds(
     cards: Query<Entity, Or<(With<Card>, With<crate::systems::game_ui::PhaseBanner>)>>,
     outbox: Option<Res<NetOutbox>>,
     mut resets: RewindResets,
-    mut pickers: crate::systems::game_ui::Pickers,
+    // The pickers read the run that a rewind changes.
+    mut puzzle: ParamSet<(ResMut<PuzzleRun>, crate::systems::game_ui::Pickers)>,
     (mut hold, mut snap): (ResMut<RewindHold>, ResMut<RewindSnap>),
     mut log: ResMut<crate::game::GameLog>,
     (mut stats, mut life, mut recap): (ResMut<MatchStats>, ResMut<LifeHistory>, ResMut<Recap>),
@@ -590,7 +593,14 @@ pub fn apply_rewinds(
     for heard in std::mem::take(&mut takeback.heard) {
         match heard {
             Heard::Mark(id) => {
-                let mark = Mark { id, log: log.cut(), stats: stats.clone(), life: life.samples.clone(), recap: recap.clone() };
+                let mark = Mark {
+                    id,
+                    log: log.cut(),
+                    stats: stats.clone(),
+                    life: life.samples.clone(),
+                    recap: recap.clone(),
+                    puzzle: puzzle.p0().mark(),
+                };
                 takeback.marks.push_back(mark);
                 if takeback.marks.len() > MARKS_KEPT {
                     takeback.marks.pop_front();
@@ -608,6 +618,7 @@ pub fn apply_rewinds(
                     *stats = mark.stats.clone();
                     life.samples = mark.life.clone();
                     *recap = mark.recap.clone();
+                    puzzle.p0().rewind_to(&mark.puzzle);
                     life.revision = life.revision.wrapping_add(1);
                     takeback.marks.truncate(at);
                 }
@@ -634,7 +645,7 @@ pub fn apply_rewinds(
         commands.entity(e).despawn();
     }
     resets.reset();
-    pickers.close();
+    puzzle.p1().close();
     if let Some(outbox) = &outbox {
         outbox.forget_last_cast();
         hold.0 = Some(outbox.deliberate_count());
@@ -688,6 +699,7 @@ mod tests {
             .init_resource::<crate::game::GameLog>()
             .init_resource::<MatchStats>()
             .init_resource::<Recap>()
+            .init_resource::<PuzzleRun>()
             .init_resource::<LifeHistory>()
             .init_resource::<crate::game::TargetingState>()
             .init_resource::<crate::game::LegalTargets>()
@@ -874,5 +886,31 @@ mod tests {
         let mut m = TakebackMode::Off;
         let seen: Vec<_> = (0..3).map(|_| { m = m.next(); m }).collect();
         assert_eq!(seen, [TakebackMode::LastAction, TakebackMode::Recent, TakebackMode::Off]);
+    }
+
+    /// What is taken back in a puzzle doesn't count: neither the play nor the
+    /// verdict on it.
+    #[test]
+    fn a_rewind_takes_the_play_back_from_the_puzzle() {
+        use crabomination::card::CardId;
+        use crabomination::net::GameEventWire as E;
+        let items = crabomination::server::blunder::items();
+        let (run, _) = crate::systems::puzzles::ActivePuzzle::new(&items[0]);
+        let before = format!("{:?}", run.facts);
+        let mut app = rewind_app();
+        app.insert_resource(PuzzleRun { active: Some(run) });
+        app.world_mut().resource_mut::<Takeback>().heard.push(Heard::Mark(5));
+        app.update();
+        {
+            let mut puzzle = app.world_mut().resource_mut::<PuzzleRun>();
+            let run = puzzle.active.as_mut().unwrap();
+            run.facts.fold(&[E::AttackerDeclared(CardId(9))], 0, |_| true, |_| vec![]);
+            run.result = Some(vec!["hold back".into()]);
+        }
+        app.world_mut().resource_mut::<Takeback>().heard.push(rewound("attacked", 5, &[]));
+        app.update();
+        let run = app.world().resource::<PuzzleRun>().active.as_ref().unwrap();
+        assert_eq!(format!("{:?}", run.facts), before);
+        assert!(run.result.is_none());
     }
 }

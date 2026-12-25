@@ -1142,14 +1142,14 @@ pub fn ajanis_comrade() -> CardDefinition {
 /// team controls another Warrior, tap target creature.
 pub fn aurora_champion() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
                 Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Warrior).and(R::ControlledByYou).and(R::OtherThanSource),
                 ),
             )),
             effect: Effect::Tap { what: target_filtered(R::Creature) },
-        }],
+        })],
         ..creature("Aurora Champion", cost(&[generic(2), w()]), vec![CreatureType::Elf, CreatureType::Warrior], 3, 2)
     }
 }
@@ -3295,7 +3295,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
         loyalty_abilities: vec![
             loyalty(
                 1,
-                Effect::Seq(vec![
+                crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::DistributeCounters {
                         total: Value::Const(2),
                         counter: CounterType::PlusOnePlusOne,
@@ -3304,7 +3304,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
                     },
                     trample(0),
                     trample(1),
-                ]),
+                ])),
             ),
             loyalty(
                 -3,
@@ -3850,8 +3850,8 @@ pub fn infernal_reckoning() -> CardDefinition {
         cost(&[b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move { what: target_filtered(R::Creature.and(R::Colorless)), to: ZoneDest::Exile },
+            Effect::GainLife { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))) },
         ]),
     )
 }
@@ -6266,7 +6266,8 @@ pub fn farrels_mantle() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
                 description: "Have it deal its power plus 2 to another creature (no combat damage)?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamageFrom {

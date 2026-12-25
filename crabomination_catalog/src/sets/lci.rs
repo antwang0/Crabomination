@@ -2930,21 +2930,21 @@ pub fn brazen_blademaster() -> CardDefinition {
 /// Burning Sun Cavalry — {1}{R} 2/2 Human Knight. Whenever it attacks or blocks
 /// while you control a Dinosaur, it gets +1/+1 until end of turn.
 pub fn burning_sun_cavalry() -> CardDefinition {
-    let pump_if_dino = || Effect::If {
-        cond: Predicate::SelectorCountAtLeast {
+    // "While you control a Dinosaur" is the event's, not asked again (ruling).
+    let pump_if_dino = |kind| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::SelfSource).with_filter(Predicate::SelectorCountAtLeast {
             sel: Selector::EachPermanent(
                 SelectionRequirement::HasCreatureType(CreatureType::Dinosaur)
                     .and(SelectionRequirement::ControlledByYou),
             ),
             n: Value::Const(1),
-        },
-        then: Box::new(Effect::PumpPT {
+        }),
+        effect: Effect::PumpPT {
             what: Selector::This,
             power: Value::Const(1),
             toughness: Value::Const(1),
             duration: Duration::EndOfTurn,
-        }),
-        else_: Box::new(Effect::Noop),
+        },
     };
     CardDefinition {
         name: "Burning Sun Cavalry",
@@ -2957,11 +2957,8 @@ pub fn burning_sun_cavalry() -> CardDefinition {
         power: 2,
         toughness: 2,
         triggered_abilities: vec![
-            on_attack(pump_if_dino()),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
-                effect: pump_if_dino(),
-            },
+            pump_if_dino(EventKind::Attacks),
+            pump_if_dino(EventKind::Blocks),
         ],
         ..Default::default()
     }

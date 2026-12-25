@@ -256,7 +256,7 @@ pub fn gift_of_immortality() -> CardDefinition {
 pub fn polis_crusher() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![monstrosity(cost(&[generic(4), r(), g()]), 3)],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec {
                 filter: Some(Predicate::SourceIsMonstrous),
                 ..EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
@@ -264,7 +264,7 @@ pub fn polis_crusher() -> CardDefinition {
             effect: Effect::Destroy {
                 what: target_filtered(R::Enchantment.and(R::ControlledByTriggerPlayer)),
             },
-        }],
+        })],
         ..creature(
             "Polis Crusher",
             cost(&[generic(2), r(), g()]),

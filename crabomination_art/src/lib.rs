@@ -34,7 +34,7 @@
 //! Callers walk their catalog into a [`SpecSet`] (where the front-and-back
 //! relationship is naturally available) and hand its specs to
 //! [`ensure_card_images`] or [`serve_requested_images`]. Fictional / catalog-invented cards (no Scryfall
-//! printing) are listed in [`FICTIONAL_CARDS`] and `synthesized_cards`, and
+//! printing) are listed in `synthesized_cards`, and
 //! skipped silently.
 
 // On wasm the whole download half is compiled out (no ureq/threads/fs); the
@@ -138,20 +138,13 @@ impl CardImage {
     }
 }
 
-/// Card names that don't exist on Scryfall and should be skipped by
-/// the prefetcher. Engine-invented MDFCs only -- tokens are now
-/// fetched via the real Scryfall token-search path (`is:token+t:...`)
-/// in [`download_token_image`].
-const FICTIONAL_CARDS: &[&str] = &["Sundering Eruption", "Mount Tyrhus"];
-
+/// Whether `name` is one of the catalog's own cards, which have no Scryfall
+/// printing: the exact set is determined offline by diffing the catalog's card
+/// names against Scryfall's `catalog/card-names` (see the `synthesized_cards`
+/// module). Stamp a placeholder rather than firing thousands of doomed lookups
+/// on first prefetch.
 fn is_fictional(name: &str) -> bool {
-    FICTIONAL_CARDS.iter().any(|f| f.eq_ignore_ascii_case(name))
-        // Catalog-synthesised STX cards have no Scryfall printing; the
-        // exact set is determined offline by diffing the catalog's card
-        // names against Scryfall's `catalog/card-names` (see the
-        // `synthesized_cards` module). Stamp a placeholder rather than
-        // firing thousands of doomed lookups on first prefetch.
-        || crate::synthesized_cards::is_synthesized_card(name)
+    crate::synthesized_cards::is_synthesized_card(name)
 }
 
 /// Manifest (under `assets/cards/`) listing the stored filenames of cards
@@ -1378,8 +1371,9 @@ const MAX_RATE_LIMIT_RETRIES: u32 = 8;
 #[cfg(not(target_arch = "wasm32"))]
 fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
     let mut attempt = 0u32;
+    let api = url.starts_with("https://api.scryfall.com/");
     loop {
-        if url.starts_with("https://api.scryfall.com/") {
+        if api {
             pace_api_request();
         }
         match AGENT.get(url)
@@ -1405,13 +1399,18 @@ fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
                 attempt += 1;
                 // 30 s, 60 s, 120 s, ... capped at 32 min. A 429 locks the
                 // caller out for 30 s, and Scryfall bans clients that keep
-                // requesting through it — the old 8 s first retry did.
+                // requesting through it — the old 8 s first retry did. That
+                // is every worker, so they all wait at `pace_api_request`.
                 let wait = Duration::from_millis(30_000u64 << (attempt - 1).min(6));
                 eprintln!(
                     "  HTTP {code} (rate limited); retry {attempt}/{MAX_RATE_LIMIT_RETRIES} after {}ms",
                     wait.as_millis()
                 );
-                thread::sleep(wait);
+                if code == 429 && api {
+                    hold_api_requests(wait);
+                } else {
+                    thread::sleep(wait);
+                }
             }
             // Any other 4xx (notably 422 — no back face, malformed request):
             // the request can't be served, so it's definitively unavailable.
@@ -1428,7 +1427,21 @@ fn scryfall_get_bytes(url: &str) -> Result<Vec<u8>, LookupError> {
 /// open. `ureq::get` runs each request on a use-once agent — a fresh TCP + TLS
 /// handshake to both hosts per image.
 #[cfg(not(target_arch = "wasm32"))]
-static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(ureq::Agent::new_with_defaults);
+static AGENT: std::sync::LazyLock<ureq::Agent> = std::sync::LazyLock::new(|| agent(Duration::from_secs(30)));
+
+/// An agent that gives up on a connection silent for `stalled`. ureq has no
+/// limits of its own, and one dead connection would hold its worker for good.
+/// Per read and not for a whole body: the bulk file may take minutes.
+#[cfg(not(target_arch = "wasm32"))]
+fn agent(stalled: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_per_read(Some(stalled))
+        .timeout_per_write(Some(stalled))
+        .build()
+        .into()
+}
 
 /// Downloads [`ensure_card_images_with_progress`] keeps in flight. The image
 /// host (`cards.scryfall.io`) has no rate limit, and every request to the API
@@ -1445,16 +1458,27 @@ const DOWNLOAD_WORKERS: usize = 8;
 #[cfg(not(target_arch = "wasm32"))]
 const API_REQUEST_GAP: Duration = Duration::from_millis(500);
 
-/// Sleep until [`API_REQUEST_GAP`] has passed since the last API request
-/// from this process.
+/// No API request before then.
+#[cfg(not(target_arch = "wasm32"))]
+static NEXT_API_REQUEST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Sleep until the next API request from this process may go out:
+/// [`API_REQUEST_GAP`] after the last one, or after [`hold_api_requests`].
 #[cfg(not(target_arch = "wasm32"))]
 fn pace_api_request() {
-    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-    let Ok(mut last) = LAST.lock() else { return };
-    if let Some(gap) = last.and_then(|at| API_REQUEST_GAP.checked_sub(at.elapsed())) {
-        thread::sleep(gap);
+    let Ok(mut next) = NEXT_API_REQUEST.lock() else { return };
+    if let Some(at) = *next {
+        thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
     }
-    *last = Some(std::time::Instant::now());
+    *next = Some(std::time::Instant::now() + API_REQUEST_GAP);
+}
+
+/// Hold every API request for `wait`: Scryfall has answered one with a 429.
+#[cfg(not(target_arch = "wasm32"))]
+fn hold_api_requests(wait: Duration) {
+    if let Ok(mut next) = NEXT_API_REQUEST.lock() {
+        *next = (*next).max(Some(std::time::Instant::now() + wait));
+    }
 }
 
 /// Percent-encode a card name for use in a Scryfall URL query parameter.
@@ -1508,15 +1532,13 @@ mod tests {
     fn synthesized_stx_cards_are_detected() {
         use crate::synthesized_cards::is_synthesized_card;
         // A spread of synthesised names: batch-suffixed, roman-numeral, a
-        // clean-named one, and a real-looking mimic ("Augusta, Dean of
-        // Order" — Scryfall only has "Augusta, Order Returned").
+        // clean-named one.
         for synth in [
             "Silverquill Stridemage (b125)",
             "Inkling Sentinel II",
             "Lorehold Vanguard (Batch 123)",
             "Witherbloom Soothsayer",
             "Bombastic Strixhaven Mage",
-            "Augusta, Dean of Order",
         ] {
             assert!(is_synthesized_card(synth), "{synth} not detected");
         }
@@ -1539,6 +1561,13 @@ mod tests {
         ] {
             assert!(!is_synthesized_card(real), "{real} wrongly flagged");
         }
+        // Nor is any card with an Oracle text, by either face's name:
+        // Scryfall's list has the two only as one, `Plargg // Augusta`.
+        let oracle = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crabomination_client/assets/oracle.tsv");
+        let oracle = fs::read_to_string(oracle).unwrap();
+        let names = oracle.lines().filter_map(|line| line.split('\t').next());
+        let flagged: Vec<_> = names.flat_map(|name| name.split(" // ")).filter(|name| is_synthesized_card(name)).collect();
+        assert_eq!(flagged, [""; 0]);
     }
 
     #[test]
@@ -1563,13 +1592,24 @@ mod tests {
 
     #[test]
     fn fictional_cards_are_skipped_on_either_face() {
-        let front = CardImage::Front("Sundering Eruption");
+        let front = CardImage::Front("Inkling Sentinel II");
         assert!(front.is_fictional());
         let back = CardImage::MdfcBack {
-            front: "Sundering Eruption",
-            back: "Mount Tyrhus",
+            front: "Lightning Bolt",
+            back: "Inkling Sentinel II",
         };
         assert!(back.is_fictional());
+        assert!(!CardImage::Front("Sundering Eruption").is_fictional());
+    }
+
+    /// A server that takes a request and never answers doesn't hold a worker.
+    #[test]
+    fn a_stalled_connection_is_given_up_on() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (done, answered) = std::sync::mpsc::channel();
+        thread::spawn(move || done.send(agent(Duration::from_millis(100)).get(&url).call().is_err()));
+        assert_eq!(answered.recv_timeout(Duration::from_secs(20)), Ok(true));
     }
 
     #[test]
@@ -1615,12 +1655,12 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(tmp.join("cards")).expect("temp setup");
 
-        let specs = vec![CardImage::Front("Mount Tyrhus")];
+        let specs = vec![CardImage::Front("Inkling Sentinel II")];
         ensure_card_images(&specs, &tmp);
 
         // The prefetch no longer stamps placeholder files: the runtime
         // `CardPlaceholderReader` synthesizes them on demand instead.
-        let path = tmp.join("cards").join("mount_tyrhus.jpg");
+        let path = tmp.join("cards").join("inkling_sentinel_ii.jpg");
         assert!(
             !path.exists(),
             "fictional card must NOT get a placeholder file on disk: {}",

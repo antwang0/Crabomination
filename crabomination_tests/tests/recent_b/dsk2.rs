@@ -196,7 +196,7 @@ fn mindskinner_mills_instead_of_burning() {
 }
 
 /// CR 615.12 — The Mindskinner's "prevent that damage" is a prevention:
-/// damage that can't be prevented is dealt, and nothing is milled.
+/// damage that can't be prevented is dealt, and the mill still happens.
 #[test]
 fn mindskinner_deals_unpreventable_damage() {
     let mut g = main_phase();
@@ -207,8 +207,7 @@ fn mindskinner_deals_unpreventable_damage() {
     g.damage_cant_be_prevented_this_turn = true;
     let mut evs = Vec::new();
     g.deal_damage_to_from(EntityRef::Player(1), 3, Some(skinner), &mut evs);
-    assert_eq!(g.players[1].life, 17);
-    assert!(g.players[1].graveyard.is_empty());
+    assert_eq!((g.players[1].life, g.players[1].graveyard.len()), (17, 3));
 }
 
 /// The Rollercrusher Ride doubles your noncombat damage under delirium.

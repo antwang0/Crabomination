@@ -48,23 +48,36 @@ fn instant_or_sorcery() -> R {
 }
 
 /// Bloodfeather Phoenix — {1}{R} 2/2 flying, can't block. Whenever an
-/// instant or sorcery spell you control deals damage to an opponent, you may
-/// pay {R} to return it from your graveyard to the battlefield with haste
+/// instant or sorcery spell you control deals damage to an opponent or battle,
+/// you may pay {R} to return it from your graveyard to the battlefield with haste
 /// until end of turn.
 pub fn bloodfeather_phoenix() -> CardDefinition {
+    let returns = |event: EventSpec| TriggeredAbility {
+        event: event.dealt_by(instant_or_sorcery()),
+        effect: may_pay(
+            "Pay {R} to return Bloodfeather Phoenix to the battlefield?",
+            cost(&[r()]),
+            Effect::Seq(vec![
+                to_battlefield(false),
+                Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ]),
+        ),
+    };
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PlayerDealtNoncombatDamage, EventScope::FromYourGraveyardSourceDamagedOpponent)
-                .dealt_by(instant_or_sorcery()),
-            effect: may_pay(
-                "Pay {R} to return Bloodfeather Phoenix to the battlefield?",
-                cost(&[r()]),
-                Effect::Seq(vec![
-                    to_battlefield(false),
-                    Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-                ]),
+        triggered_abilities: vec![
+            returns(EventSpec::new(
+                EventKind::PlayerDealtNoncombatDamage,
+                EventScope::FromYourGraveyardSourceDamagedOpponent,
+            )),
+            returns(
+                EventSpec::new(EventKind::DealtDamage, EventScope::FromYourGraveyardSourceDamagedOpponent).with_filter(
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::HasCardType(CardType::Battle),
+                    },
+                ),
             ),
-        }],
+        ],
         ..phoenix("Bloodfeather Phoenix", cost(&[generic(1), r()]), vec![Keyword::Flying, Keyword::CantBlock], 2, 2)
     }
 }

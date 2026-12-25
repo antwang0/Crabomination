@@ -736,11 +736,7 @@ pub fn deep_space_scan() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::DistinctNamesControlledMatching(R::Land) },
-            Effect::SetNoMaxHandSize { who: Selector::You },
-            Effect::DelayUntil {
-                kind: crate::effect::DelayedTriggerKind::YourNextUpkeep,
-                body: Box::new(Effect::SetMaxHandSize { who: Selector::You, size: Value::Const(7) }),
-            },
+            Effect::NoMaxHandSizeUntilNextTurn { who: Selector::You },
         ]),
         ..Default::default()
     }

@@ -118,6 +118,37 @@ pub struct DecisionUiState {
     /// answers since then, and a view that arrived after them, mean the
     /// prompt on screen now is a new one even when its key is the same.
     pub spawned_at_answers: u64,
+    /// The modal on screen is to be rebuilt from the working state above (a
+    /// card moved, the first of two types picked): the same prompt, not a
+    /// new one.
+    pub redraw: bool,
+    /// [`NetOutbox::refusals`] as last seen with the prompt unanswered. More
+    /// since the answer mean the server turned it down, and no new view is
+    /// coming.
+    pub refusals_seen: u64,
+}
+
+impl DecisionUiState {
+    /// Whether the prompt on screen is answered and the server's reply still
+    /// to come. Until then nothing answers it again: the second answer went
+    /// to whatever the server asked next.
+    pub(crate) fn waiting(&self, outbox: &NetOutbox) -> bool {
+        self.spawned_for.is_some() && outbox.decisions_sent() != self.spawned_at_answers
+    }
+
+    /// Forget the choices made so far: every prompt starts from its own.
+    fn clear_working(&mut self) {
+        self.scry.clear();
+        self.picked.clear();
+        self.trigger_order.clear();
+        self.damage_order.clear();
+        self.damage_assign.clear();
+        self.modes_selected = None;
+        self.amount = 0;
+        self.divide.clear();
+        self.type_pair_from = None;
+        self.redraw = false;
+    }
 }
 
 /// Fingerprint of a pending decision. Used to detect when a new decision
@@ -315,11 +346,7 @@ pub fn spawn_decision_ui(
         for e in &existing {
             commands.entity(e).despawn();
         }
-        state.scry.clear();
-        state.picked.clear();
-        state.modes_selected = None;
-        state.amount = 0;
-        state.divide.clear();
+        state.clear_working();
         state.spawned_for = None;
         // Clear any decision-driven targeting flag so the cursor
         // doesn't stay armed across a state change.
@@ -342,12 +369,7 @@ pub fn spawn_decision_ui(
                 commands.entity(e).despawn();
             }
             if state.spawned_for.is_some() {
-                state.scry.clear();
-                state.picked.clear();
-                state.modes_selected = None;
-                state.amount = 0;
-                state.divide.clear();
-                state.type_pair_from = None;
+                state.clear_working();
                 state.spawned_for = None;
             }
             if targeting.pending_decision_target {
@@ -381,10 +403,36 @@ pub fn spawn_decision_ui(
     // modal or targeting cursor, so the game waited on the player forever
     // (2026-12-14, two Massacre Girl, Most Wanted triggers).
     let answers = outbox.as_ref().map_or(0, |o| o.decisions_sent());
-    if already_showing(state.spawned_for.as_ref(), &key, state.spawned_at_answers, answers, view.is_changed()) {
-        return;
+    let refusals = outbox.as_ref().map_or(0, |o| o.refusals());
+    // A new connection counts from nothing, and an answer to the old one may
+    // be lost: ask afresh.
+    if outbox.as_ref().is_some_and(|o| o.is_changed()) {
+        state.spawned_for = None;
+    }
+    let same = state.spawned_for.as_ref() == Some(&key);
+    let answered = same && answers != state.spawned_at_answers;
+    // Turned down: the prompt goes back up, and a standing answer that was
+    // refused isn't sent again.
+    let refused = answered && refusals != state.refusals_seen;
+    if !refused && already_showing(state.spawned_for.as_ref(), &key, state.spawned_at_answers, answers, view.is_changed()) {
+        if answered {
+            for e in &existing {
+                commands.entity(e).despawn();
+            }
+            return;
+        }
+        if state.refusals_seen != refusals {
+            state.refusals_seen = refusals;
+        }
+        if !state.redraw {
+            return;
+        }
+        state.redraw = false;
+    } else {
+        state.clear_working();
     }
     state.spawned_at_answers = answers;
+    state.refusals_seen = refusals;
 
     for e in &existing {
         commands.entity(e).despawn();
@@ -459,8 +507,8 @@ pub fn spawn_decision_ui(
             // A standing "Always Yes / Always No" for this exact prompt
             // answers without a modal (with a log line, so the player can
             // tell why no prompt appeared).
-            let standing = auto_answers.0.get(&(*source, description.clone())).copied();
-            if paying_for_this {
+            let standing = auto_answers.0.get(&(*source, description.clone())).copied().filter(|_| !refused);
+            if paying_for_this && !refused {
                 if let Some(outbox) = &outbox {
                     outbox.submit_auto(GameAction::SubmitDecision(DecisionAnswer::Bool(true)));
                 }
@@ -489,7 +537,7 @@ pub fn spawn_decision_ui(
             };
             state.spawned_for = Some(key);
             let last = trigger_orders.recall(triggers, kinds);
-            if let (Some((order, true)), Some(outbox)) = (&last, &outbox) {
+            if let (Some((order, true)), Some(outbox), false) = (&last, &outbox, refused) {
                 state.trigger_order.clear();
                 // As they resolve: the last put on the stack is the first.
                 let names: Vec<String> = order.iter().rev().map(|id| name_of(*id)).collect();
@@ -677,7 +725,7 @@ pub fn spawn_decision_ui(
             };
             // A standing "Always Yes / Always No" for this commander answers
             // without a modal, logged like an auto-answered trigger.
-            if let Some(answer) = auto_answers.commander_redirect(*commander) {
+            if let Some(answer) = auto_answers.commander_redirect(*commander).filter(|_| !refused) {
                 if let Some(outbox) = &outbox {
                     outbox.submit_auto(GameAction::SubmitDecision(DecisionAnswer::Bool(answer)));
                     log.push_event(
@@ -1132,7 +1180,7 @@ pub fn handle_damage_assign_buttons(
         for e in &modal {
             commands.entity(e).despawn();
         }
-        state.spawned_for = None;
+        state.redraw = true;
     }
 }
 
@@ -1160,16 +1208,14 @@ pub fn handle_decision_cancel(
         return;
     }
     if let Some(outbox) = &outbox {
+        if state.waiting(outbox) {
+            return;
+        }
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::CancelAction));
     }
-    // The modal despawns when the server's next view arrives with no
-    // pending decision; clear the working state so a later prompt of the
-    // same kind doesn't inherit these picks.
-    state.scry.clear();
-    state.picked.clear();
-    state.modes_selected = None;
-    state.amount = 0;
-    state.divide.clear();
+    // Clear the working state so a later prompt of the same kind doesn't
+    // inherit these picks.
+    state.clear_working();
     log.push("Cancelled.");
 }
 
@@ -1185,7 +1231,7 @@ pub fn handle_confirm(
     confirm: Query<(&Interaction, Has<AlwaysThisOrder>), (Changed<Interaction>, With<DecisionConfirmButton>)>,
 ) {
     for (interaction, always) in &confirm {
-        if *interaction != Interaction::Pressed {
+        if *interaction != Interaction::Pressed || outbox.as_ref().is_some_and(|o| state.waiting(o)) {
             continue;
         }
         let Some(cv) = &view.0 else { continue };
@@ -1288,15 +1334,7 @@ pub fn handle_confirm(
             outbox.submit(GameAction::SubmitDecision(answer));
         }
         log.push("Decision submitted.");
-        state.scry.clear();
-        state.picked.clear();
-        state.trigger_order.clear();
-        state.damage_order.clear();
-        state.damage_assign.clear();
-        state.modes_selected = None;
-        state.amount = 0;
-        state.divide.clear();
-        state.spawned_for = None;
+        state.clear_working();
     }
 }
 
@@ -1306,7 +1344,7 @@ pub fn handle_confirm(
 pub fn handle_mulligan_buttons(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     keyboard: Res<ButtonInput<KeyCode>>,
     binds: Res<crate::keybinds::Keybinds>,
     text_input: crate::systems::input_guard::TextInputGuard,
@@ -1322,7 +1360,7 @@ pub fn handle_mulligan_buttons(
         Some(DecisionWire::Mulligan { serum_powders, .. }) => serum_powders.clone(),
         _ => return,
     };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
 
     // Pointer input stays live while a text surface owns the keyboard —
     // clicking Keep with the chat bar open should still work. Only the
@@ -1341,13 +1379,10 @@ pub fn handle_mulligan_buttons(
 
     if keep {
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::Keep));
-        state.spawned_for = None;
     } else if mull {
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::TakeMulligan));
-        state.spawned_for = None;
     } else if let Some(id) = pressed_powder {
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::SerumPowder(id)));
-        state.spawned_for = None;
     }
 }
 
@@ -1364,7 +1399,7 @@ pub struct OptionalAlwaysButton(pub bool);
 pub fn handle_optional_always(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     mut auto_answers: ResMut<AutoOptionalAnswers>,
     always_buttons: Query<(&Interaction, &OptionalAlwaysButton), Changed<Interaction>>,
 ) {
@@ -1376,7 +1411,7 @@ pub fn handle_optional_always(
     ) {
         return;
     }
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     // "Always" answers now and records the standing answer; future
     // identical prompts auto-answer in `spawn_decision_ui`.
     for (interaction, btn) in &always_buttons {
@@ -1391,7 +1426,6 @@ pub fn handle_optional_always(
                 _ => {}
             }
             outbox.submit(GameAction::SubmitDecision(DecisionAnswer::Bool(btn.0)));
-            state.spawned_for = None;
             return;
         }
     }
@@ -1452,7 +1486,7 @@ fn spawn_randomizer_modal(
 pub fn handle_randomizer_buttons(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     buttons: Query<(&Interaction, &RandomizerButton), Changed<Interaction>>,
 ) {
     let Some(cv) = &view.0 else { return };
@@ -1461,7 +1495,7 @@ pub fn handle_randomizer_buttons(
         Some(DecisionWire::DieRoll { .. }) => false,
         _ => return,
     };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     for (interaction, btn) in &buttons {
         if *interaction == Interaction::Pressed {
             let answer = if is_coin {
@@ -1471,7 +1505,6 @@ pub fn handle_randomizer_buttons(
                 DecisionAnswer::DieRoll(rand::random_range(1..=sides))
             };
             outbox.submit(GameAction::SubmitDecision(answer));
-            state.spawned_for = None;
             return;
         }
     }
@@ -2258,14 +2291,17 @@ pub fn handle_creature_type_buttons(
         Some(DecisionWire::ChooseCreatureTypePair { .. }) => true,
         _ => return,
     };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     for (interaction, btn) in &buttons {
         if *interaction != Interaction::Pressed {
             continue;
         }
         match (pair, state.type_pair_from) {
             // CR 612.1 first pick — stage it and respawn for the replacement.
-            (true, None) => state.type_pair_from = Some(btn.0),
+            (true, None) => {
+                state.type_pair_from = Some(btn.0);
+                state.redraw = true;
+            }
             (true, Some(from)) => {
                 outbox.submit(GameAction::SubmitDecision(DecisionAnswer::CreatureTypePair(
                     from, btn.0,
@@ -2275,7 +2311,6 @@ pub fn handle_creature_type_buttons(
             _ => outbox
                 .submit(GameAction::SubmitDecision(DecisionAnswer::CreatureType(btn.0))),
         }
-        state.spawned_for = None;
         return;
     }
 }
@@ -2380,6 +2415,98 @@ mod repeat_prompt_tests {
         assert!(!already_showing(Some(&key), &key, 3, 4, true), "answered and a new view: the next prompt");
         assert!(!already_showing(Some(&key), &other, 3, 3, false), "a different prompt always shows");
         assert!(!already_showing(None, &key, 0, 0, false), "nothing shown yet");
+    }
+
+    use crabomination::net::{ClientMsg, PendingDecisionView};
+
+    fn asking(decision: DecisionWire) -> CurrentView {
+        let g = crabomination::game::two_player_game();
+        let mut cv = crabomination::server::view::project(&g, 0);
+        cv.pending_decision =
+            Some(PendingDecisionView { acting_player: 0, decision: Some(decision), cancellable: false, source_name: None });
+        CurrentView(Some(cv))
+    }
+
+    fn prompt_app(decision: DecisionWire) -> (App, std::sync::mpsc::Receiver<ClientMsg>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .insert_resource(asking(decision))
+            .insert_resource(NetOutbox::new(tx))
+            .init_resource::<DecisionUiState>()
+            .init_resource::<crate::game::TargetingState>()
+            .init_resource::<LegalTargets>()
+            .init_resource::<UiFonts>()
+            .init_resource::<PendingManaCast>()
+            .init_resource::<AutoOptionalAnswers>()
+            .init_resource::<TriggerOrders>()
+            .init_resource::<GameLog>()
+            .add_systems(Update, (spawn_decision_ui, handle_optional_always, handle_decision_choices).chain());
+        (app, rx)
+    }
+
+    fn modals(app: &mut App) -> usize {
+        app.world_mut().query::<&DecisionModal>().iter(app.world()).count()
+    }
+
+    /// "Always yes" went out twice when the reply took more than a frame, and
+    /// a second click on the same prompt answered the next one. It is
+    /// answered once, and comes down until the server has replied.
+    #[test]
+    fn a_prompt_is_answered_once() {
+        let wire = DecisionWire::OptionalTrigger { source: CardId(7), description: "Draw a card?".into() };
+        let (mut app, rx) = prompt_app(wire.clone());
+        app.update();
+        assert_eq!(modals(&mut app), 1);
+        app.world_mut().spawn((Interaction::Pressed, OptionalAlwaysButton(true)));
+        app.update();
+        assert_eq!(rx.try_iter().count(), 1);
+        for _ in 0..3 {
+            app.world_mut().spawn((Interaction::Pressed, OptionalAlwaysButton(true)));
+            let choice = DecisionChoice { key: decision_key(&wire).unwrap(), answer: DecisionAnswer::Bool(false) };
+            app.world_mut().spawn((Interaction::Pressed, choice));
+            app.update();
+            assert_eq!((rx.try_iter().count(), modals(&mut app)), (0, 0), "the reply is on its way");
+        }
+
+        // Refused, it is asked again rather than answered again.
+        app.world().resource::<NetOutbox>().refused();
+        app.update();
+        assert_eq!((rx.try_iter().count(), modals(&mut app)), (0, 1));
+
+        // The same one asked again, in a new view: the standing answer.
+        app.world_mut().spawn((Interaction::Pressed, OptionalAlwaysButton(true)));
+        app.update();
+        app.world_mut().insert_resource(asking(wire));
+        app.update();
+        app.update();
+        assert_eq!(rx.try_iter().count(), 2, "one for the click, one for the new prompt");
+    }
+
+    /// A damage split kept the last prompt's blockers once one had been
+    /// answered with the view a frame behind. A modal rebuilt from its own
+    /// working state keeps it.
+    #[test]
+    fn a_new_prompt_starts_from_its_own_cards() {
+        let split = |attacker, blocker| DecisionWire::AssignCombatDamage {
+            attacker: CardId(attacker),
+            attacker_power: 3,
+            blockers: vec![(CardId(blocker), "Elf".into(), 1)],
+        };
+        let (mut app, _rx) = prompt_app(split(1, 10));
+        app.update();
+        {
+            let mut state = app.world_mut().resource_mut::<DecisionUiState>();
+            assert_eq!(state.damage_assign, [(CardId(10), 3)]);
+            state.damage_assign[0].1 = 2;
+            state.redraw = true;
+        }
+        app.update();
+        assert_eq!(app.world().resource::<DecisionUiState>().damage_assign, [(CardId(10), 2)]);
+        app.world_mut().insert_resource(asking(split(2, 20)));
+        app.update();
+        assert_eq!(app.world().resource::<DecisionUiState>().damage_assign, [(CardId(20), 3)]);
     }
 }
 

@@ -56,7 +56,13 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
     let computed = state.compute_battlefield();
     // A spectator can't act, so skip the affordance dry-runs entirely (they
     // index `state.players[seat]` and would panic on the sentinel anyway).
-    let affordances = match viewer.filter(|_| plays) {
+    // CR 724.5: whoever controls the player to act has that player's choices,
+    // and the player has none.
+    let actor = super::expected_actor(state, &crate::game::GameAction::PassPriority);
+    let awaited = state.acting_seat_for(actor);
+    let moves_for = if awaited == actor || viewer != Some(awaited) { viewer } else { Some(actor) };
+    let plays = plays && (awaited == actor || viewer != Some(actor));
+    let affordances = match moves_for.filter(|_| plays) {
         Some(seat) => state.compute_hand_affordances(seat),
         None => crate::game::HandAffordances::default(),
     };
@@ -73,7 +79,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         step: state.step,
         turn: state.turn_number,
         extra_phase: is_extra_phase(state),
-        attackable_players: viewer.map(|s| state.attackable_players_for(s)).unwrap_or_default(),
+        attackable_players: moves_for.map(|s| state.attackable_players_for(s)).unwrap_or_default(),
         players: state
             .players
             .iter()
@@ -145,7 +151,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
             .map(|item| project_stack(item, state, viewer_seat))
             .collect(),
         pending_decision: state.pending_decision.as_ref().map(|pd| {
-            let acting = pd.acting_player();
+            let acting = state.acting_seat_for(pd.acting_player());
             PendingDecisionView {
                 acting_player: acting,
                 // Only the acting player sees decision specifics; spectators
@@ -185,7 +191,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         // for every affordance category, instead of a `GameState` clone per
         // candidate per category. Runs on every accepted action for the
         // priority seat: the projection's hot path.
-        hand_refusals: viewer.filter(|_| plays).map(|s| state.hand_refusals(s, &affordances)).unwrap_or_default(),
+        hand_refusals: moves_for.filter(|_| plays).map(|s| state.hand_refusals(s, &affordances)).unwrap_or_default(),
         castable_hand: affordances.castable,
         auto_tap_preview: affordances.auto_tap_sources,
         win_estimate: viewer.and_then(|v| crate::server::net_eval::viewer_win_prob(state, v)),
@@ -226,15 +232,15 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         activatable_graveyard: affordances.activatable_graveyard,
         hand_activatable: affordances.hand_activatable,
         morphable_hand: affordances.morphable,
-        face_down_cast_cost: state.face_down_cast_cost(viewer_seat),
+        face_down_cast_cost: state.face_down_cast_cost(moves_for.unwrap_or(viewer_seat)),
         turn_up_able: affordances.turn_up_able,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
         room_unlockable: affordances.room_unlockable,
-        legal_attackers: viewer.map(|s| state.legal_attackers(s)).unwrap_or_default(),
-        legal_blockers: viewer.map(|s| state.legal_blockers(s)).unwrap_or_default(),
-        legal_block_targets: viewer.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
+        legal_attackers: moves_for.map(|s| state.legal_attackers(s)).unwrap_or_default(),
+        legal_blockers: moves_for.map(|s| state.legal_blockers(s)).unwrap_or_default(),
+        legal_block_targets: moves_for.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
         permanents_to_graveyard_this_turn: state.permanents_to_graveyard_this_turn,
         // CR 702.22h — the bands, so a defender sees which attackers a single
         // block would drag in.
@@ -278,10 +284,25 @@ fn afflict_amount(def: &crate::card::CardDefinition) -> i32 {
         .sum()
 }
 
+/// Whether `pd` shows cards off the top of a library ("look at the top N"),
+/// asked as a search of them.
+pub(crate) fn looks_from_top(pd: &crate::game::types::PendingDecision) -> bool {
+    use crate::game::types::{PendingEffectState, ResumeContext};
+    match &pd.resume {
+        ResumeContext::Spell { in_progress, .. }
+        | ResumeContext::Trigger { in_progress, .. }
+        | ResumeContext::Ability { in_progress, .. } => matches!(
+            in_progress,
+            PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
+        ),
+        _ => false,
+    }
+}
+
 /// The decision as its player is asked it, with what only the state knows:
 /// where the cards it shows are, or are going.
 fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) -> crate::net::DecisionWire {
-    use crate::game::types::{PendingEffectState, ResumeContext};
+    use crate::game::types::ResumeContext;
     use crate::net::DecisionWire;
     let mut wire = DecisionWire::from(&pd.decision);
     match &mut wire {
@@ -292,15 +313,7 @@ fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) ->
             if let Some((first, _)) = candidates.first() {
                 *library_of = state.players.iter().position(|p| p.library.iter().any(|c| c.id == *first));
             }
-            *from_top = match &pd.resume {
-                ResumeContext::Spell { in_progress, .. }
-                | ResumeContext::Trigger { in_progress, .. }
-                | ResumeContext::Ability { in_progress, .. } => matches!(
-                    in_progress,
-                    PendingEffectState::ImpulsePending { .. } | PendingEffectState::PayLifeLookPending { .. }
-                ),
-                _ => false,
-            };
+            *from_top = looks_from_top(pd);
         }
         DecisionWire::OrderTriggers { kinds, .. } => *kinds = state.trigger_kinds(&pd.resume),
         _ => {}
@@ -982,7 +995,9 @@ fn project_player(
         damage_redirect_to,
         devotion,
         hand_revealed_to_viewer: player_seat != viewer_seat
-            && state.hand_visible_to(viewer_seat, player_seat),
+            && (whole_hand_shown(state, player_seat, viewer_seat)
+                || state.hands_revealed_to.contains(&(viewer_seat, player_seat))
+                    && player.hand.iter().all(|c| hand_card_visible(state, c, player_seat, viewer_seat))),
         is_monarch,
         has_initiative,
         // CR 303.4a — Auras enchanting this player (Curses, Psychic Possession).
@@ -1082,16 +1097,34 @@ fn project_player(
     }
 }
 
+/// Whether `viewer_seat` may see `card` in `owner_seat`'s hand: it is one they
+/// have seen (CR 701.20: a look or a reveal shows the cards there then, not
+/// the ones drawn after it), a live effect shows the whole hand (Telepathy),
+/// or they control its owner (CR 724.4).
+pub(crate) fn hand_card_visible(
+    state: &GameState,
+    card: &CardInstance,
+    owner_seat: usize,
+    viewer_seat: usize,
+) -> bool {
+    viewer_seat == owner_seat
+        || card.known_to & crate::card::seat_bit(viewer_seat) != 0
+        || whole_hand_shown(state, owner_seat, viewer_seat)
+}
+
+/// `owner_seat`'s hand lies open to `viewer_seat`, cards still to be drawn
+/// included.
+fn whole_hand_shown(state: &GameState, owner_seat: usize, viewer_seat: usize) -> bool {
+    state.hand_revealed_by_effect(viewer_seat, owner_seat) || state.acting_seat_for(owner_seat) == viewer_seat
+}
+
 fn project_hand_card(
     card: &CardInstance,
     state: &crate::game::GameState,
     owner_seat: usize,
     viewer_seat: usize,
 ) -> HandCardView {
-    // CR 701.19 — a hand the viewer has looked at stays visible to them
-    // (Wanderguard Sentry, Thought Prison), as is one a live static reveals
-    // (Telepathy).
-    if state.hand_visible_to(viewer_seat, owner_seat) {
+    if hand_card_visible(state, card, owner_seat, viewer_seat) {
         HandCardView::Known(known_card_in(card, Some(state)))
     } else {
         HandCardView::Hidden { id: card.id }
@@ -3125,7 +3158,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AddPoison { .. } => "Add poison",
         Effect::RevealUntilFind { .. } => "Reveal until find",
         Effect::Drain { .. } | Effect::DrainLifeLost { .. } => "Drain",
-        Effect::SetNoMaxHandSize { .. } => "No max hand size",
+        Effect::SetNoMaxHandSize { .. } | Effect::NoMaxHandSizeUntilNextTurn { .. } => "No max hand size",
         Effect::FlipCoin { .. } => "Flip coin",
         Effect::Proliferate => "Proliferate",
         Effect::LookAtTop { .. } => "Look at top",
@@ -3154,7 +3187,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::NameCreatureTypeAmong { .. } => {
             "Name creature type"
         }
-        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } => "Grant ability",
+        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } | Effect::GainStaticAbility { .. } => "Grant ability",
         Effect::LoseAllAbilities { .. } => "Remove abilities",
         Effect::DiscardAnyNumber { .. } => "Discard any number",
         Effect::SacrificeGreatestMV { .. } => "Sacrifice (highest MV)",
@@ -3847,6 +3880,82 @@ mod tests {
         assert_eq!(p0.prevention_next_instances, 1);
         assert_eq!(p0.prevention_source_names, vec!["Shivan Dragon".to_string()]);
         assert_eq!(p0.prevention_source_colors, vec![crate::mana::Color::Red]);
+    }
+
+    /// CR 701.20: a look at a hand shows the cards in it then, not the ones
+    /// drawn after it.
+    #[test]
+    fn a_look_at_a_hand_does_not_show_later_draws() {
+        let mut state = two_player_game();
+        state.add_card_to_hand(1, catalog::grizzly_bears());
+        state.note_hand_seen(0, 1);
+        assert!(project(&state, 0).players[1].hand_revealed_to_viewer);
+        state.add_card_to_library(1, catalog::forest());
+        state.draw_one(1, &mut vec![]);
+        let theirs = &project(&state, 0).players[1];
+        assert!(matches!(&theirs.hand[0], HandCardView::Known(k) if k.name == "Grizzly Bears"));
+        assert!(matches!(theirs.hand[1], HandCardView::Hidden { .. }), "the draw is hidden");
+        assert!(!theirs.hand_revealed_to_viewer);
+    }
+
+    /// A one-shot reveal of a library's top (Aven Windreader) shows that card
+    /// and, once it has gone, not the one under it.
+    #[test]
+    fn a_revealed_top_card_takes_the_reveal_with_it() {
+        let mut state = two_player_game();
+        state.add_card_to_library(1, catalog::forest());
+        state.add_card_to_library(1, catalog::island());
+        // Cards nobody has looked at.
+        state.players[1].library.iter_mut().for_each(|c| c.known_to = 0);
+        state.note_library_top_revealed(1);
+        for viewer in [0, 1] {
+            assert_eq!(project(&state, viewer).players[1].library.known_top.len(), 1);
+        }
+        state.players[1].library.remove(0);
+        for viewer in [0, 1] {
+            assert!(project(&state, viewer).players[1].library.known_top.is_empty());
+        }
+    }
+
+    /// CR 724.4 / 724.5: whoever controls the player to act sees their hand
+    /// and gets their choices; the player gets none.
+    #[test]
+    fn a_controlled_players_choices_go_to_their_controller() {
+        use crate::decision::Decision;
+        let mut state = two_player_game();
+        state.step = crate::game::TurnStep::PreCombatMain;
+        state.active_player_idx = 1;
+        state.priority.player_with_priority = 1;
+        let land = state.add_card_to_hand(1, catalog::forest());
+        let free = state.add_card_to_hand(1, catalog::memnite());
+        assert!(project(&state, 1).castable_hand.contains(&free));
+        state.set_player_controller(1, Some(0));
+        let (boss, player) = (project(&state, 0), project(&state, 1));
+        assert!(boss.castable_hand.contains(&free) && !player.castable_hand.contains(&free));
+        assert!(boss.players[1].hand.iter().any(|c| matches!(c, HandCardView::Known(k) if k.id == land)));
+        // Drawn while controlled: shown too.
+        state.add_card_to_library(1, catalog::island());
+        state.draw_one(1, &mut vec![]);
+        assert!(project(&state, 0).players[1].hand.iter().all(|c| matches!(c, HandCardView::Known(_))));
+
+        state.add_card_to_library(1, catalog::island());
+        let opt = state.add_card_to_hand(1, catalog::opt());
+        state.players[1].mana_pool.add(crate::mana::Color::Blue, 1);
+        state.players[1].wants_ui = true;
+        state
+            .perform_action(crate::game::GameAction::CastSpell {
+                card_id: opt,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("cast Opt");
+        crate::game::drain_stack(&mut state);
+        assert!(matches!(state.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::Scry { .. })));
+        let asked = project(&state, 0).pending_decision.expect("asked");
+        assert!(asked.acting_player == 0 && asked.decision.is_some());
+        assert!(project(&state, 1).pending_decision.expect("someone is").decision.is_none());
     }
 
     /// Telepathy publishes opponents' hands one-way, and the view says so.

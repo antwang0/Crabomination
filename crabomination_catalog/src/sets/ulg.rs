@@ -1477,13 +1477,9 @@ pub fn tinker() -> CardDefinition {
 /// Viashino Bey — {2}{R}{R} 4/3. Its attack drags the rest of your team in.
 pub fn viashino_bey() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
-            },
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "If this creature attacks, all creatures you control attack if able.",
+            effect: crate::effect::StaticEffect::SideAttacksIfThisAttacks,
         }],
         ..creature("Viashino Bey", cost(&[generic(2), r(), r()]), vec![CreatureType::Lizard], 4, 3)
     }

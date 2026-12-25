@@ -1286,9 +1286,9 @@ pub fn punish_ignorance() -> CardDefinition {
         cost(&[w(), u(), u(), b()]),
         CardType::Instant,
         Effect::Seq(vec![
+            Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             Effect::LoseLife { who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))), amount: Value::Const(3) },
             gain(3),
-            Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
         ]),
     )
 }

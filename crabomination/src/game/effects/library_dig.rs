@@ -39,7 +39,7 @@ impl GameState {
         let window = len.min(VAULT_WINDOW);
         let ask = self.seat_prompts(p) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
         let source = ctx.source.unwrap_or(crate::card::CardId(0));
-        let life = self.players[p].life;
+        let life = self.life_to_pay(p);
         let mut cursor = 0;
         let mut digs = 0usize;
         while digs < len / VAULT_WINDOW && len > window && life - digs as i32 >= 1 {
@@ -66,12 +66,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for _ in 0..digs {
-            if !self.replace_life_payment(p, 1, events) {
-                let applied = self.adjust_life_applied(p, -1);
-                if applied < 0 {
-                    events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-                }
-            }
+            self.pay_life(p, 1, events);
             for _ in 0..window {
                 let card = self.players[p].library.remove(0);
                 self.players[p].library.push(card);

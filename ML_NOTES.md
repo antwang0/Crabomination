@@ -12801,10 +12801,39 @@ of them reads 52.1 +- 4.5; the three together 48.5 +- 2.0, not below 50. So, wri
 both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is wholly below 50.** Until then nothing changes.
 
 **x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
-`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four.
+`--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
 
 **x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
 `with_fra_fixes`): Medium and Hard in the client, and in the lobby every bot of a Commander table, the stand-ins included. Easy stays
 `baseline`. Two-player Commander, which the lobby also gives the rule bot, was read first: 54.8 and 54.5 % of 8,000 games each (seeds 7857 /
 7867), 1.09x. Not measured: the lobby's `Search` bot, which has the fixes in its rollouts now too. The golden traces and the pod tables don't move:
 they play `EvalWeights::default()`, which is as it was, and so do the pods the precon power table was made from.
+
+**The audit's training rows (12-25).** What the trainers do differently; nothing was trained or re-read for it, and no recorded verdict
+is changed.
+
+- `selfplay_train` and `table_train` go on where they stopped: `run_state.json` beside `latest.safetensors` has the step, the next game,
+  the best metric and the stale count. **`--steps` and `--games` are the whole run's now**, so going on past a finished run needs a higher
+  number, not the same one. Before, a resume played its first games again, restarted the cosine and could overwrite `best`. The optimizer's
+  moments still start over. A run without the file starts from 0 and its old best is kept as `best-before-resume.safetensors`;
+  `table_train` refuses, as it would write over the `step<N>` files.
+- **`table_train`'s belief loss is a mean over the batch's belief slots.** It was the sum of one mean a pool, about 4x the weight in the
+  default mix, so losses and belief reads from before and after don't compare.
+- `table_train --games N` stops when the games are played and the reuse cap is reached. It went on to `--steps` over the final window.
+- The four builder gates read one pool-level t-interval (`run::pool_verdict`) over `CRAB_GATE_POOLS` pools. Wilson's is printed and labelled.
+- `--ema` averages from the loaded weights, and the last checkpoint has the average too. `--pg-only` refuses `--ema` and `--reset-unseen`.
+- `--holdout-file` with `--record-decisions` drops the value rows of the games whose decisions are held out: `--holdout` of them fewer to
+  train on. `val_policy` read a little high in such a run before.
+- `--reset-unseen` counts a loaded row that isn't the unknown row as seen.
+- `--distill-gen` writes whole pools of 8 in order and skips those the file has; `--distill-train` holds out every tenth pool. A label file
+  from before has no such order: generate it again before reading its holdout.
+- `deck_policy_train --expert-iter` exports the last generation, not the net from before the first, and saves each one's raw weights.
+- A loss or a weight that isn't finite ends the run before anything is saved.
+
+**x77, read (12-25): Hard against Medium** (240 games a cell, both seats of every pairing): **FRA 76.2 +- 4.6, SOS 68.3 +- 5.0.** With Medium over
+Easy at 87.0 and 72.3, the three settings are three clear steps in both formats. Going first won 45.0 % of the SOS games and 52.1 % of the
+FRA ones; with x80's 200 games SOS reads 48.6 +- 4.7, so by x82's rule no bot chooses to draw in SOS (Cube, 51.0 +- 6.9: neither).
+
+**An unchosen-mode question had no modes in a bot's game (12-25, engine).** "Choose one that hasn't been chosen" from the trigger queue took
+`num_modes` from the length of its text list, which `set_prompt_text(false)` empties: every `bot_ladder` game. The bots answered mode 0 to
+it always, and once answers were bounds-checked (12-25) the game stopped. It counts the modes now.

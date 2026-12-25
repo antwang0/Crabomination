@@ -2,7 +2,8 @@
 //!
 //! These cards have no real Magic printing, so Scryfall 404s every one of
 //! them. The list is the exact set difference of the STX catalog's `name:`
-//! fields minus Scryfall's `catalog/card-names` endpoint (and minus names
+//! fields minus Scryfall's `catalog/card-names` endpoint, where a card of two
+//! faces is one name, `Front // Back`, and both count (and minus names
 //! that are real catalog entries / tokens defined outside the STX module),
 //! computed offline. Regenerate with:
 //!
@@ -10,11 +11,11 @@
 //! powershell -File scripts/gen_synthesized_card_names.ps1
 //! ```
 //!
-//! whenever STX card definitions are added or renamed. A stale entry is
-//! harmless (a real card just downloads as normal); a missing entry only
-//! costs a single one-time 404 on the next prefetch.
+//! whenever STX card definitions are added or renamed. A real card listed here
+//! never gets its art; a missing entry only costs a single one-time 404 on the
+//! next prefetch.
 //!
-//! 3726 names as of 2026-06-01.
+//! 3718 names as of 2026-12-25.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -35,7 +36,6 @@ pub fn is_synthesized_card(name: &str) -> bool {
 #[rustfmt::skip]
 const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Advanced Cartography",
-    "Augusta, Dean of Order",
     "Awesome Presentation",
     "Bloodvine Drainmage",
     "Bombastic Strixhaven Mage",
@@ -185,7 +185,6 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Fractalic Discovery",
     "Galvanic Ribbons",
     "Glasspool Embellisher",
-    "Heirloom Mirror",
     "Hunt the Library",
     "Inkblot Recluse",
     "Inkbond Cleric",
@@ -475,7 +474,6 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Lecturing Loxodon",
     "Lesson Recall",
     "Lesson in Honor",
-    "Lone Rider",
     "Lorehold Acolyte",
     "Lorehold Aegis (b199)",
     "Lorehold Aegisblade (b170)",
@@ -492,7 +490,6 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Lorehold Apprentice (b203)",
     "Lorehold Apprentice II (b198)",
     "Lorehold Archivekeeper (b206)",
-    "Lorehold Archivist",
     "Lorehold Archivist II",
     "Lorehold Ardent (b204)",
     "Lorehold Ardent Acolyte",
@@ -1378,7 +1375,6 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Pinion Lecturer",
     "Plant Adept Lesson",
     "Plant Mascot",
-    "Plargg, Dean of Chaos",
     "Pop Quiz Coach",
     "Pop Quiz Lecturer",
     "Pop Quiz Recital",
@@ -2488,12 +2484,10 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Quill-Lecturer",
     "Quintessential Inkling",
     "Reflective Anatomy",
-    "Restorative Burst",
     "Roving Scholar",
     "Scolding Detention",
     "Scry Inversion",
     "Sealing Verse",
-    "Selfless Glyphweaver",
     "Shadow-Mage Hopeful",
     "Show of Aggression",
     "Silver-Quill Scholarship",
@@ -3143,7 +3137,6 @@ const SYNTHESIZED_STX_CARDS: &[&str] = &[
     "Toxic Bloodletting",
     "Verdant Pledgemage",
     "Vespine Strix",
-    "Wandering Archaic",
     "Wisdom of the Ancients",
     "Witherbloom Acolyte",
     "Witherbloom Adept",

@@ -840,7 +840,7 @@ pub fn nalfeshnee() -> CardDefinition {
                     what: Selector::TriggerSource,
                     count: Value::ONE,
                     grant_haste: true,
-                    sacrifice_eot: true,
+                    sacrifice_eot: true, sacrifice_your_eot: false,
                     may_choose_new_targets: true,
                 }),
                 else_: Box::new(Effect::CopySpellMayChooseTargets {

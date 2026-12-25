@@ -690,3 +690,17 @@ fn seated_costs_and_tokens_are_printed() {
     assert_eq!(printed(catalog::tasigur_the_golden_fang).activated_abilities[0].mana_cost.cmc(), 4);
     assert!(printed(catalog::dehydration).triggered_abilities.is_empty());
 }
+
+/// CR 601.2c / 606 — Ral's −7 targets the opponent who skips turns: the one
+/// named, not the engine's pick.
+#[test]
+fn ral_guest_lecturers_minus_seven_targets_an_opponent() {
+    let mut g = pod();
+    let ral = ready(&mut g, 0, printed(catalog::ral_zarek_guest_lecturer));
+    g.battlefield_find_mut(ral).unwrap().counters.insert(CounterType::Loyalty, 7);
+    let minus = |t| GameAction::ActivateLoyaltyAbility { card_id: ral, ability_index: 3, target: t, x_value: None };
+    assert!(g.perform_action(minus(Some(Target::Player(0)))).is_err(), "you are no opponent");
+    g.perform_action(minus(Some(Target::Player(2)))).expect("-7");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].skip_turns, 0);
+}

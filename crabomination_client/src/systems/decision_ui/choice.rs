@@ -94,18 +94,17 @@ fn note(p: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, text: &str) {
 pub fn handle_decision_choices(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     buttons: Query<(&Interaction, &DecisionChoice), Changed<Interaction>>,
 ) {
     let Some(cv) = &view.0 else { return };
     let Some(pending) = cv.pending_decision.as_ref().filter(|pd| pd.acting_player == cv.your_seat) else { return };
     let Some(current) = pending.decision.as_ref().and_then(decision_key) else { return };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     let Some((_, choice)) = buttons.iter().find(|(i, c)| **i == Interaction::Pressed && c.key == current) else {
         return;
     };
     outbox.submit(GameAction::SubmitDecision(choice.answer.clone()));
-    state.spawned_for = None;
 }
 
 /// "Choose a color": one painted button per legal colour (keys W U B R G
@@ -136,7 +135,7 @@ pub(super) fn spawn_choose_color_modal(commands: &mut Commands, ui_fonts: &UiFon
 pub fn handle_color_keys(
     view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
-    mut state: ResMut<DecisionUiState>,
+    state: Res<DecisionUiState>,
     keyboard: Res<ButtonInput<KeyCode>>,
     text_input: crate::systems::input_guard::TextInputGuard,
 ) {
@@ -145,7 +144,7 @@ pub fn handle_color_keys(
     else {
         return;
     };
-    let Some(outbox) = outbox else { return };
+    let Some(outbox) = outbox.filter(|o| !state.waiting(o)) else { return };
     if text_input.typing() {
         return;
     }
@@ -158,7 +157,6 @@ pub fn handle_color_keys(
     ];
     if let Some((_, c)) = keys.into_iter().find(|(k, c)| keyboard.just_pressed(*k) && legal.contains(c)) {
         outbox.submit(GameAction::SubmitDecision(DecisionAnswer::Color(c)));
-        state.spawned_for = None;
     }
 }
 

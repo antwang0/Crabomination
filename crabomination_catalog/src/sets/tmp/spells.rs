@@ -490,11 +490,11 @@ pub fn serene_offering() -> CardDefinition {
         "Serene Offering",
         cost(&[generic(1), w()]),
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Enchantment) },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
-            Effect::Destroy { what: target_filtered(R::Enchantment) },
         ]),
     )
 }
