@@ -705,6 +705,31 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
+
+Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
+
+- ✅ **CR 701.23 rulings (Leonin Arbiter, Stranglehold, Mindlock Orb): a player who can't search still does "then shuffle"**, and one who
+  "may search" can't choose to, so shuffles nothing. The engine did neither shuffle. `Effect::OneSearch { may }` /
+  `shortcut::may_search` is the printed "you may search": only a person is asked (a bot always searches), so no bot's play moves.
+  82 cards said "may" and had no may: 64 where they are defined, 18 frozen ones in `commander_texts.rs`. ⚠ A new "you may search"
+  takes `may_search`, not a bare `Search`, or it shuffles under a lock.
+- ✅ **CR 603.4, the last of the "if"s**: Nissa Vastwood Seer, Rufus Shinra, Scourge of the Throne, Pelt Collector (Commander text), Kozilek the
+  Great Distortion, Fear of the Dark, Siege Dragon and the three "attacks a player" Backgrounds ask again on resolution; Sage of the Skies,
+  Tokka & Rahzar and the Arena survival / infusion / end-step cards no longer trigger on a false one.
+- ✅ **CR 701.3b: "attach target Aura to another creature" targets the Aura alone**: the host is chosen on resolution among those it can enchant
+  (Crown of the Ages, Autumn-Tail, Enchantment Alteration, Glamer Spinners; `choose_one.rs` filters any `Attach` to `chosen_one()`).
+  Infectious Rage's random host is one it can enchant.
+- ✅ **A per-player loop dropped a parked pick**: "each player chooses a creature type and …" ran on past a person who was being asked
+  (Grave Sifter, now "any number"). It is a `Seq` of `BindScratch`es (`ScratchBinding::ChosenCreatureType`).
+- ✅ Picks nobody was asked for: each counter kind for Bribe Taker and Exotic Pets, Goblin Festival's new controller. Doubling Chant is one search
+  whose finds enter together. Run Away Together wants two controllers. Rain of Gore spares lifelink and gifts (`OwnEffectLifeGainBecomesLoss`).
+  Gomazoa shuffles the owners. Rampaging Raptor: that player's battle. Assembled Alphas: once a blocker. Delaying Shield, Chariot of the Sun
+  (`SetBasePT` with `power: BasePowerOf(same)` sets the toughness alone), Thalakos Dreamsower, Earth Rumble.
+- ✅ New: `R::NameContains`, `R::ProtectedByTriggerPlayer`, `Value::NoncreatureSubtypesInAllGraveyards`, `Keyword::BedtimeStory`, statics
+  `OpponentsTokensAndCountersHalved`, `IgnoreActivateOnlyAsSorcery`, `ReplaceControllerLossWithTransformSelf`.
+- Rows found stale and dropped: Might of Old Krosa, Golgari Raiders, Unbreathing Horde, Swordsworn Cavalier.
+
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho` routine) — triggers that skipped the door, picks nobody was asked for, five previewed cards
 
 Tests `core_rules::cr_subrules_{u..z}` (170, one interaction each), `recent_b::previews`. About one new test in fourteen failed on a real bug:
