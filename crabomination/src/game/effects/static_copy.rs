@@ -26,6 +26,27 @@ impl GameState {
             .collect()
     }
 
+    /// `StaticEffect::CreaturesEnterAsCopyOfNamed`: the last such static wins, as below.
+    fn enters_as_named(&mut self, card_id: CardId, controller: usize) -> bool {
+        let named = self
+            .battlefield
+            .iter()
+            .filter(|src| src.controller == controller && src.id != card_id)
+            .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src.id, sa)))
+            .filter_map(|(src, sa)| match &sa.effect {
+                StaticEffect::CreaturesEnterAsCopyOfNamed { filter, name }
+                    if self.evaluate_requirement_static(filter, &Target::Permanent(card_id), controller, Some(src)) =>
+                {
+                    crate::card_registry::factory_by_name(name)
+                }
+                _ => None,
+            })
+            .last();
+        let Some(card) = self.battlefield_find_mut(card_id).filter(|_| named.is_some()) else { return false };
+        card.set_definition(std::sync::Arc::new(named.expect("checked")()));
+        true
+    }
+
     /// Apply a `StaticEffect::CreaturesEnterAsCopyOf` that `controller`'s
     /// permanents hold over the entering `card_id`. With several, the last one
     /// found is applied last and wins (CR 616.1 — the controller's order).
@@ -65,7 +86,7 @@ impl GameState {
                 model = Some(id);
             }
         }
-        let Some(model) = model else { return false };
+        let Some(model) = model else { return self.enters_as_named(card_id, controller) };
         let ctx = EffectContext::for_trigger(card_id, controller, Some(Target::Permanent(model)), 0);
         if let Ok(evs) = self.resolve_effect_driven(
             &Effect::BecomeCopyOf {

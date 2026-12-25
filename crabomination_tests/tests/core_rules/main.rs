@@ -228,4 +228,5 @@ mod cr_subrules_y;
 mod cr_subrules_z;
 mod cr_subrules_za;
 mod cr_subrules_zb;
+mod table_locks;
 mod audit_findings;

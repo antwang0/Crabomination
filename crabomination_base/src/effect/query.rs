@@ -430,6 +430,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::LastDieRoll
         | V::LastRollDistinctResults
         | V::LastRollDice
+        | V::LifeGainEventsThisTurn
+        | V::DistinctManaValuesPlayedThisTurn
         | V::CreaturesDiedThisTurnTotal
         | V::ControllerCreaturesDiedThisTurn
         | V::GreatestDamageFromOneSourceThisTurn
@@ -2602,7 +2604,7 @@ impl Effect {
             Effect::Heist { who } => player_has_target(who),
             Effect::HeistTake { what } => sel_has_target(what),
             Effect::SeekAmongTop { count, .. } => value_has_target(count),
-            Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
+            Effect::ForgetChosenModes | Effect::SearchTopThird | Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
             Effect::SpellEntersWithKeywordCounter { what, .. }
             | Effect::SpellEntersTapped { what }
             | Effect::GainRandomMissingColor { what }

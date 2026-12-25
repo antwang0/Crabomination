@@ -63,7 +63,11 @@ impl GameState {
         for (src, effect) in runs {
             let mut ctx = crate::game::effects::EffectContext::for_ability(src, ctrl, Some(target.clone()));
             ctx.targets = vec![target.clone()];
-            let _ = self.resolve_as_enters_driven(&effect, &ctx);
+            if let Ok(events) = self.resolve_as_enters_driven(&effect, &ctx)
+                && !events.is_empty()
+            {
+                self.scratch.pending_cost_events.extend(events);
+            }
         }
     }
 

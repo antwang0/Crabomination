@@ -619,6 +619,12 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Lunarch Veteran", |d| back_is(d, Color::White)),
         ("Mad Ratter", on_second_draw),
+        ("Madcap Experiment", |d| {
+            if let Effect::RevealUntilFind { life_per_revealed, .. } = &mut d.effect {
+                *life_per_revealed = 0;
+            }
+            d.effect = Effect::Seq(vec![std::mem::take(&mut d.effect), dmg(Selector::You, Value::CardsRevealedThisEffect)]);
+        }),
         ("Make Disappear", |d| {
             if let Effect::CounterUnlessPaid { mana_cost, .. } = &mut d.effect {
                 *mana_cost = cost(&[generic(2)]);

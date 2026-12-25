@@ -865,7 +865,13 @@ impl GameState {
         let from_library_top = self.casting_hop == Some((card.id, crate::game::HopFrom::LibraryTop));
         if matches!(zone, AltCastZone::Hand)
             && !self.players[p].zero_alt_cast_used_this_turn
-            && self.battlefield.iter().any(|c| {
+            // An emblem's (Chandra, Pride of Avishkar).
+            && (self.on_active_team(p)
+                && self.players[p].emblems.iter().flat_map(|e| &e.statics).any(|sa| {
+                    matches!(&sa.effect, crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter }
+                        if self.evaluate_requirement_on_card(filter, card, p))
+                })
+                || self.battlefield.iter().any(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerTurn { filter } => {
@@ -876,7 +882,7 @@ impl GameState {
                         }
                         _ => false,
                     })
-            })
+            }))
         {
             return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
@@ -5947,6 +5953,7 @@ impl GameState {
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         self.part_from_old_object(&card);
         card.battlefield_timestamp = self.next_timestamp();
+        self.scale_entering_line(&mut card, p);
         self.battlefield.push(card);
         // CR 707.2 — "enter as a copy of any land" (Vesuva) is chosen as it
         // enters, before the as-enters replacements below, which then read
@@ -18619,6 +18626,12 @@ impl GameState {
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantMakeYouSacrifice))
         })
+    }
+
+    /// Is it an opponent's resolving spell or ability that would have `player` discard, forced or offered, under Tamiyo?
+    /// Her controller's own rummaging is their own.
+    pub(crate) fn shielded_from_discard(&self, player: usize) -> bool {
+        self.resolution_causer.is_some_and(|by| !self.same_team(by, player)) && self.player_cant_be_made_to_discard(player)
     }
 
     /// The discard sibling of the above (Tamiyo, Collector of Tales).

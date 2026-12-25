@@ -38,7 +38,7 @@ impl GameState {
         let (hits, mut rest) = self.reveal_until_n(p, need, |g, c| g.evaluate_requirement_on_card(find, c, me));
         for card in hits {
             let cid = card.id;
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
             self.scratch.last_moved_cards.push(cid);
             self.note_revealed_into_graveyard(p, cid, events);
         }
@@ -224,7 +224,7 @@ impl GameState {
         let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
         let placed: Vec<_> = hits.iter().map(|c| c.id).collect();
         for card in hits {
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
         }
         // `Selector::LastMoved` names the cards put onto the battlefield (Dack
         // Fayden goads and hands them out). Guarded like the sibling below:
@@ -285,7 +285,7 @@ impl GameState {
         let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
         let placed: Vec<_> = hits.iter().map(|c| c.id).collect();
         for card in hits {
-            self.place_card_in_dest(card, p, &dest, events);
+            self.place_from_library(card, p, &dest, events);
         }
         // `Selector::LastMoved` is the card put onto the battlefield (Shifting
         // Shadow attaches itself to it). Stored only on a hit: the scratch is

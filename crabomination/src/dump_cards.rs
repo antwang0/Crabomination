@@ -100,6 +100,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Companion => "Companion",
         Keyword::Partner => "Partner",
         Keyword::PartnerWith(_) => "Partner with",
+        Keyword::AlsoCommander(_) => "Shares the command zone",
         Keyword::PartnerLabel(_) => "Partner—[text]",
         Keyword::ChooseABackground => "Choose a Background",
         Keyword::DoctorsCompanion => "Doctor's companion",

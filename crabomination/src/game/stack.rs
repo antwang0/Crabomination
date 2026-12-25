@@ -3077,7 +3077,10 @@ impl GameState {
                     // CR 310.7 — likewise a Battle's defense counters, which
                     // the move path also re-seeds and this path also dropped.
                     if card.definition.is_battle() && card.definition.defense > 0 {
-                        let defense = card.definition.defense;
+                        // Doubled as loyalty is (Doubling Season ruling 2024-11-08).
+                        let defense = self.scaled_counter_count(
+                            caster, crate::card::CounterType::Defense, card.definition.defense, false,
+                        );
                         card.counters.insert(crate::card::CounterType::Defense, defense);
                     }
                     let room_door = card.definition.room.as_ref().map(|_| {
@@ -5773,6 +5776,9 @@ impl GameState {
             // "For the first time each turn" life-gain gates key on the same
             // turn boundary.
             pl.gained_life_earlier_this_turn = false;
+            if pl.life_gain_events_this_turn != 0 {
+                pl.life_gain_events_this_turn = 0;
+            }
             if pl.token_batches_this_turn != 0
                 || pl.surveil_batches_this_turn != 0
                 || pl.scry_batches_this_turn != 0

@@ -2700,6 +2700,23 @@ impl GameState {
                 .map(|&p| self.players[p].greatest_is_mana_value_this_turn as i32)
                 .max()
                 .unwrap_or(0),
+            Value::LifeGainEventsThisTurn => self.players.iter().map(|p| p.life_gain_events_this_turn as i32).sum(),
+            Value::DistinctManaValuesPlayedThisTurn => {
+                let you = &self.players[ctx.controller];
+                let mut seen: Vec<u32> = you
+                    .spell_ids_cast_this_turn
+                    .iter()
+                    .take_while(|&&id| Some(id) != ctx.source)
+                    .filter_map(|&id| self.find_card_anywhere(id))
+                    .map(|c| self.zone_mana_value(c))
+                    .collect();
+                if you.lands_played_this_turn > 0 {
+                    seen.push(0);
+                }
+                seen.sort_unstable();
+                seen.dedup();
+                seen.len() as i32
+            }
             Value::TotalManaValueOfOtherSpellsCastThisTurn(p) => self
                 .resolve_players(p, ctx)
                 .iter()
@@ -9802,6 +9819,7 @@ impl GameState {
                     R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
                     R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
                     R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+                    R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
                     R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
                     R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
                     R::ManaValueAtMostControllerHand => {
@@ -10781,6 +10799,7 @@ impl GameState {
             R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
             R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
             R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+            R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
             R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
             R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
             // Resolved to a concrete `HasName` by callers that have the

@@ -788,6 +788,11 @@ pub enum Value {
     /// Life `who` has gained this turn (CR 119.3; `Player.life_gained_this_turn`).
     /// Accomplished Alchemist.
     LifeGainedThisTurn(PlayerRef),
+    /// How many times players gained life this turn (Rocco, Snack Supplier).
+    LifeGainEventsThisTurn,
+    /// The different mana values among the spells you cast before the triggering one and the lands you played this turn
+    /// (Friarball's coststorm).
+    DistinctManaValuesPlayedThisTurn,
     /// Arena's intensity of the source, a resolving spell included.
     SourceIntensity,
     /// How many times the source has attacked this game.
@@ -7080,6 +7085,9 @@ pub enum Effect {
     PutIntoLibraryBeneathTop { what: Selector, count: Value },
     /// Search `who`'s library for a card matching `filter` and move to `to`.
     Search { who: PlayerRef, filter: SelectionRequirement, to: ZoneDest },
+    /// "Search the top third of your library, rounded up, for a card. Put that card into your hand, then shuffle": a
+    /// search, that whatever bars or watches one sees (Assemble the Team).
+    SearchTopThird,
     /// "Search for any number of `filter` cards, put them into `to`, shuffle"
     /// (Ugin, Eye of the Storms); moved cards feed `ExiledThisResolution` /
     /// `LastMoved`. CR 701.24c — shuffles even on an empty pick.
@@ -7972,6 +7980,9 @@ pub enum Effect {
     /// graveyard is ordered, so this is index 0 — the oldest card, not the
     /// freshest one `ExileFromGraveyard`'s auto-pick would take.
     ExileBottomOfGraveyard { who: PlayerRef },
+    /// "All modes reset and can be chosen again": forget what `ChooseUnchosenMode` picked for this source (Yet Another
+    /// Night in Vegas).
+    ForgetChosenModes,
     /// CR 701.38 — an option vote. Starting with the controller and proceeding
     /// in turn order, each player votes for one of `options`; how the tally is
     /// spent is `tally`'s business. Untargeted, so it ignores hexproof/shroud.

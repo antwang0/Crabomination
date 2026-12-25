@@ -67,9 +67,12 @@ impl GameState {
     /// or outside a resolution.
     pub(crate) fn sacrifice_group(&mut self, mut ids: Vec<CardId>, seat: usize, events: &mut Vec<GameEvent>) {
         self.death_governors_last(&mut ids, |&id| Some(id));
+        // A cost is its payer's own doing, whatever is resolving (Tajuru Preserver ruling).
+        let causer = self.resolution_causer.take();
         for id in ids {
             self.sacrifice_one(id, seat, events);
         }
+        self.resolution_causer = causer;
         self.close_death_group();
     }
 

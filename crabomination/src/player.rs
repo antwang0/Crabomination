@@ -777,6 +777,9 @@ pub struct PlayerData {
     /// player at each untap ("each turn" keys on the turn, not the owner's).
     #[serde(default)]
     pub gained_life_earlier_this_turn: bool,
+    /// Life-gain events this turn (`Value::LifeGainEventsThisTurn`); reset with the flag above.
+    #[serde(default)]
+    pub life_gain_events_this_turn: u32,
     /// Event batches this turn in which this player created tokens / surveiled
     /// (`Predicate::FirstBatchThisTurn`). Reset for every player each turn.
     #[serde(default)]
@@ -2030,6 +2033,7 @@ impl Player {
             spell_cap_this_turn: None,
             life_gained_this_turn: 0,
             gained_life_earlier_this_turn: false,
+            life_gain_events_this_turn: 0,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
             first_batches_this_turn: [0; 3],
