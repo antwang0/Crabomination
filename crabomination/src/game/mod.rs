@@ -3518,7 +3518,7 @@ pub struct GameState {
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
     /// Where the current combat's (after it, the last one's) pairs start in it.
     #[serde(default)]
-    pub(crate) combat_blocks_from: usize,
+    pub(crate) combat_blocks_from: u16,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
     /// CR 117.3c — after a cast or activation its player, not the active
@@ -4073,7 +4073,7 @@ pub struct GameState {
     /// back to another End step (decrementing) instead of advancing to cleanup
     /// (Y'shtola Rhul). Reset at cleanup.
     #[serde(default)]
-    pub additional_end_steps: u32,
+    pub additional_end_steps: u8,
     /// How many End steps have begun this turn (1 during the first, 2 during an
     /// extra, …). Read by `Predicate::IsFirstEndStepThisTurn` so "if it's the
     /// first end step" riders don't loop on the extra step they grant.
@@ -4085,7 +4085,7 @@ pub struct GameState {
     /// (decrementing) instead of advancing to Draw (Paradox Haze). Reset at
     /// cleanup.
     #[serde(default)]
-    pub additional_upkeep_steps: u32,
+    pub additional_upkeep_steps: u8,
     /// How many Upkeep steps have begun this turn. Read by
     /// `Predicate::IsFirstUpkeepThisTurn` so Paradox Haze's "first upkeep
     /// step of your turn" gate doesn't loop on the extra step it grants.

@@ -39622,7 +39622,7 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
 
 /// The per-action commander invariants (debug pods): CR 903.3 a living
 /// seat's commander is a card still in the game (a melded or merged one is in
-/// its permanent); CR 903.8 the tax count never falls, and rises when a
+/// its permanent); CR 903.8 the tax count never falls but to zero (Shedding Snake), and rises when a
 /// commander goes from the command zone to the stack; CR 903.10a only a
 /// commander deals commander damage. `seen` is each commander's zone and
 /// count after the previous action.
@@ -39649,7 +39649,7 @@ fn check_commanders(
                 g.pending_decision.as_ref().map(|p| &p.decision),
             );
             assert!(
-                now >= before && (was != "a command zone" || zone != "the stack" || now > before),
+                (now >= before || now == 0) && (was != "a command zone" || zone != "the stack" || now > before),
                 "seed {seed}: commander {cmd:?}'s cast count went {before} -> {now} moving from {was} to {zone} (turn {}, after {actions} actions)",
                 g.turn_number,
             );

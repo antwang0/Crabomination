@@ -4119,7 +4119,7 @@ impl GameState {
 
     /// The `(blocker, attacker)` pairs declared in this combat, or in the last one once it is over.
     pub(crate) fn combat_blocks(&self) -> &[(CardId, CardId)] {
-        self.blocks_declared_this_turn.get(self.combat_blocks_from..).unwrap_or(&[])
+        self.blocks_declared_this_turn.get(usize::from(self.combat_blocks_from)..).unwrap_or(&[])
     }
 
     pub(crate) fn clear_attacked_seats_this_combat(&mut self) {

@@ -1201,7 +1201,7 @@ impl GameState {
                 for p in self.active_team_members() {
                     self.players[p].combats_begun += 1;
                 }
-                self.combat_blocks_from = self.blocks_declared_this_turn.len();
+                self.combat_blocks_from = self.blocks_declared_this_turn.len() as u16;
                 // Read first: the write unshares a CoW seat.
                 for p in 0..self.players.len() {
                     let n = self.players[p].graveyard_ids_this_turn.len() as u32;
