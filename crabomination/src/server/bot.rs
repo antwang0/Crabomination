@@ -11602,23 +11602,12 @@ fn settle_answer(
     w: &EvalWeights,
     answer: crate::decision::DecisionAnswer,
 ) -> Option<i32> {
-    settle_answer_with(state, seat, w, answer, &|_| None)
+    settle_answer_plus(state, seat, w, answer, &|_| None, &|_| 0)
 }
 
 /// [`settle_answer`], with `nested` answering any later decision it has an
-/// answer for ahead of the policy table.
-fn settle_answer_with(
-    state: &GameState,
-    seat: usize,
-    w: &EvalWeights,
-    answer: crate::decision::DecisionAnswer,
-    nested: &dyn Fn(&crate::decision::Decision) -> Option<crate::decision::DecisionAnswer>,
-) -> Option<i32> {
-    settle_answer_plus(state, seat, w, answer, nested, &|_| 0)
-}
-
-/// [`settle_answer_with`], plus `term` of the settled state — what the
-/// material eval cannot see there (`library_top_term`).
+/// answer for ahead of the policy table, plus `term` of the settled state —
+/// what the material eval cannot see there (`library_top_term`).
 fn settle_answer_plus(
     state: &GameState,
     seat: usize,
