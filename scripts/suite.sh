@@ -21,8 +21,9 @@
 # them beside each other, and they gain little from sharing a process.
 #
 # The engine's own tests play whole games. Against an engine at opt-level 1 they
-# take 104 s rather than 470, and the precons 5 minutes rather than 40; it is
-# a build of its own, about 9 minutes from nothing.
+# take 104 s rather than 470, and the precons 7 minutes rather than 40; it is
+# a build of its own, about 12 minutes from nothing (PERF "the test programs
+# evened out").
 #
 # A card test that aborts (a stack overflow) ends its program's run, and the
 # tests after it go unreported. The message names the thread, which is the test.
