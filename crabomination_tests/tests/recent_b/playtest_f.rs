@@ -196,15 +196,6 @@ fn mad_science_fair_project_rolls_for_mana() {
 }
 
 #[test]
-fn naughty_takes_and_nice_gives() {
-    let mut g = pod(2);
-    g.players[1].library.clear();
-    let theirs = on_top(&mut g, 1, catalog::sol_ring());
-    cast(&mut g, catalog::naughty_nice(), &[Target::Player(1)]);
-    assert!(in_hand(&g, 0, theirs));
-}
-
-#[test]
 fn the_grand_tour_brings_it_back() {
     let mut g = pod(2);
     let bear = ready(&mut g, 1, catalog::grizzly_bears());

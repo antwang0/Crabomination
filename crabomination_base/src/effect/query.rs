@@ -4537,6 +4537,10 @@ impl Effect {
                 | Effect::BindScratch { body, .. }
                 | Effect::OptionalTargets { body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
+                // Each Dwarf's damage (Princess Snowfall), a pinned X, a paid rider.
+                | Effect::ForEach { body, .. }
+                | Effect::WithX { body, .. }
+                | Effect::MayPay { body, .. }
                 | Effect::Repeat { body, .. } => hostile(body),
                 // Every step that aims at anyone hostile ("each lose 2 life and
                 // sacrifice a creature" — Priest of Forgotten Gods; "exile the
@@ -4738,7 +4742,8 @@ impl Effect {
             // Draw (who: You / EachPlayer) declares no preference, so
             // hostile siblings (Keranos's reveal-bolt branch) keep their
             // opponent-facing default.
-            Effect::Draw { who, .. } => matches!(
+            // So is "target player gains N life": it went to an opponent.
+            Effect::Draw { who, .. } | Effect::GainLife { who, .. } => matches!(
                 who,
                 Selector::Player(crate::effect::PlayerRef::Target(_))
                     | Selector::Target(_)

@@ -480,6 +480,8 @@ pub enum CreatureType {
     MindlessOne,
     // Unstable (the four Killbots).
     Killbot,
+    // Unglued (Clambassadors).
+    Clamfolk,
 }
 
 impl CreatureType {

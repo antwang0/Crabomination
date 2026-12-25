@@ -6,14 +6,14 @@ use super::cmdr_kit::*;
 use super::playtest_kit::*;
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EnchantmentSubtype, EquipBonus, EventKind,
-    EventScope, Keyword, LandType, LoyaltyAbility, PlaneswalkerSubtype, Predicate, SelectionRequirement as R, SpellSubtype, SplitCard,
-    SplitHalf, Subtypes, Supertype,
+    EventScope, Keyword, LandType, LoyaltyAbility, PlaneswalkerSubtype, Predicate, SelectionRequirement as R, SpellSubtype,
+    Subtypes, Supertype,
 };
 use crate::effect::shortcut::{etb, on_attack};
 use crate::effect::{Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, r, u, w, x};
-use crate::sets::{enters_tapped, tap_add_colorless, tap_add_commander_identity};
+use crate::sets::{enters_tapped, tap_add_colorless};
 
 fn enchantment(name: &'static str, mana: ManaCost) -> CardDefinition {
     card(name, mana, CardType::Enchantment, Effect::Noop)
@@ -277,24 +277,6 @@ pub fn mad_science_fair_project() -> CardDefinition {
             ),
         )],
         ..artifact("Mad Science Fair Project", cost(&[generic(3)]))
-    }
-}
-
-/// Naughty // Nice — {1}{B}{B}: a card out of another target player's library to your hand. {1}{W}{W}: one of yours to theirs.
-pub fn naughty_nice() -> CardDefinition {
-    let them = || PlayerRef::Target(0);
-    let taken = Effect::SearchPickedBy { who: them(), picker: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) };
-    let given = tutor(R::Any, ZoneDest::Hand(them()));
-    CardDefinition {
-        split: Some(Box::new(SplitCard {
-            right: SplitHalf {
-                cost: cost(&[generic(1), w(), w()]),
-                card_types: vec![CardType::Sorcery],
-                effect: target_player(R::OpponentPlayer, given),
-            },
-            ..Default::default()
-        })),
-        ..sorcery("Naughty // Nice", cost(&[generic(1), b(), b()]), target_player(R::OpponentPlayer, taken))
     }
 }
 
