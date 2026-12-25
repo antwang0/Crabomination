@@ -705,7 +705,11 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc3u8` routine) — every row of INCOMPLETE_CARDS' last ten lists
+
+From "Admitted approximations still open" to the end of the file. Pod seeds 34400-34459.
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-second, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
 
 Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
 
