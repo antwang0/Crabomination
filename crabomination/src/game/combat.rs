@@ -8848,7 +8848,12 @@ impl GameState {
                 });
                 // So is a printed "target player draws a card" (Saltwater
                 // Stalwart): a gift isn't for whom it hit.
-                let slot0_is_gift = slot0_filter.is_some_and(|f| f.is_player_only()) && view.prefers_friendly_target_for_slot(0, None);
+                // "That player" is a bare `Target(0)`, and stays whom it hit (Xyris).
+                let slot0_is_gift = slot0_filter.is_some_and(|f| f.is_player_only())
+                    && view.any_nested(&|e| {
+                        matches!(e, Effect::Draw { who, .. } | Effect::GainLife { who, .. }
+                            if matches!(who, crate::effect::Selector::TargetFiltered { slot: 0, .. }))
+                    });
                 let picked = default_misfits
                     || slot0_is_choice
                     || slot0_is_gift
