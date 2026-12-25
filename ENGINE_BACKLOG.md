@@ -710,6 +710,10 @@ Claimed: pod seeds 33160-33199.
 Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
 `core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
 
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings
+
+`oracle_beside_def.py --seated --rulings DIR`, most seated first. Tests `recent_b::cmdr_dec25_{c,d}`. Pod seeds 34300-34339.
+
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the unseated catalog read again, then against each card's own rulings
 
 Tests `recent_b::cmdr_dec25_{a,b}`. Method: read-only readers over the phrase census's other 917 names, a second read of the
