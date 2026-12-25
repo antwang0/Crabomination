@@ -2250,7 +2250,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::ManaValueAtMost(_) | R::ManaValueAtLeast(_) | R::ManaValueExactly(_) => true,
         // So is a name (Leitmotif Composer's name-scoped grant was dropped
         // without this).
-        R::HasName(_) | R::NameContains(_) => true,
+        R::HasName(_) | R::NameContains(_) | R::NameStartsWith(_) | R::NameWordsAtLeast(_) | R::NameLettersAtLeast(_) | R::IsPlaytest => true,
         R::And(a, b) | R::Or(a, b) => {
             requirement_is_card_only(a) && requirement_is_card_only(b)
         }
@@ -2469,6 +2469,10 @@ pub(crate) fn requirement_matches_card_typed(
         // Zombie's dies-replacement).
         R::HasName(n) => def.has_name(n),
         R::NameContains(part) => def.name.contains(part.as_str()),
+        R::NameStartsWith(part) => def.name.starts_with(part.as_str()),
+        R::NameWordsAtLeast(n) => def.name.split_whitespace().count() >= *n as usize,
+        R::NameLettersAtLeast(n) => def.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+        R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(def.name),
         // Bello, Bard of the Brambles' "with mana value 4 or greater" is
         // `Not(ManaValueAtMost(3))`: with no arm here the leaf fell to
         // `false` and the `Not` animated every artifact — Mind Stone too.

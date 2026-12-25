@@ -6,10 +6,15 @@ use crate::game::GameState;
 use crate::game::layers::{AffectedPermanents, ContinuousEffect, Layer, Modification};
 
 impl GameState {
+    /// CR 205.4 — has `c` the supertype as it is now, not as printed?
+    pub(crate) fn has_supertype_now(&self, c: &CardInstance, st: Supertype) -> bool {
+        self.computed_permanent(c.id)
+            .map_or_else(|| c.definition.supertypes.contains(&st), |cp| cp.supertypes().contains(&st))
+    }
+
     /// CR 205.4g — the same for snow (Glittering Frost's land).
     pub(crate) fn is_snow_here(&self, c: &CardInstance) -> bool {
-        self.computed_permanent(c.id)
-            .map_or(c.definition.is_snow(), |cp| cp.supertypes().contains(&Supertype::Snow))
+        self.has_supertype_now(c, Supertype::Snow)
     }
 
     /// Whether anything in play gives or takes a supertype.
@@ -35,10 +40,7 @@ impl GameState {
     /// CR 205.4 — is `c` legendary as it is now (Leyline of Singularity, the
     /// Ring-bearer), not as printed.
     pub(crate) fn is_legendary_here(&self, c: &CardInstance) -> bool {
-        match self.computed_permanent(c.id) {
-            Some(cp) => cp.supertypes().contains(&Supertype::Legendary),
-            None => c.definition.is_legendary(),
-        }
+        self.has_supertype_now(c, Supertype::Legendary)
     }
 
     /// `Effect::BecomeLegendary` — each of `ids` is legendary for `duration`

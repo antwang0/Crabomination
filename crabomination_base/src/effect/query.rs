@@ -284,6 +284,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PermanentsPutIntoGraveyardThisTurn
         | V::Const(_)
         | V::PartyCount
+        | V::DevotionToHybrid
+        | V::LongestManaCurve
         | V::LowestLifeTotal
         | V::LowestOpponentLife
         | V::MostControlledByAnOpponent(_)
@@ -326,6 +328,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::MutateCount
         | V::DevotionTo(_)
         | V::LargestCreatureTypeCount
+        | V::CreatureTypesInPlay
         | V::DistinctCreatureTypesAmongYourCreatures
         | V::DistinctCreatureTypesAmongYourNonBorgCreatures
         | V::DistinctCreatureTypesAmongYourOtherNonBorgCreatures
@@ -489,6 +492,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         V::NonNeg(v0)
         | V::DivDown(v0, _)
         | V::HalvedRoundUp(v0)
+        | V::RootUp(v0)
         | V::HalvedRoundDown(v0)
         | V::Negate(v0)
         | V::AsTriggered(v0)
@@ -579,6 +583,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CounterKindsAmong { who: w0, .. }
         | V::CardsDrawnThisTurn(w0)
         | V::CluesSacrificedThisTurn(w0)
+        | V::FoodsSacrificedThisTurn(w0)
         | V::CardsDrawnThisStep(w0)
         | V::LandsPlayedThisTurn(w0)
         | V::LandsEnteredThisTurn(w0)
@@ -2650,6 +2655,8 @@ impl Effect {
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
             Effect::ShuffleLibrary { who } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
+            Effect::ResetCommanderTax => false,
+            Effect::ForgetCommanderDamage { what } => sel_has_target(what),
             Effect::SearchSplitOpponentChooses { opponent, .. } => sel_has_target(opponent),
             Effect::RedirectSpellTargetToSelf { what } => sel_has_target(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_has_target(who),
@@ -3125,7 +3132,7 @@ impl Effect {
             Effect::BecomeMonarch { who } | Effect::CantBecomeMonarchThisTurn { who } | Effect::Ascend { who } => {
                 player_has_target(who)
             }
-            Effect::BecomeDay | Effect::BecomeNight | Effect::EndTheTurn | Effect::EndTheCombatPhase => false,
+            Effect::BecomeDay | Effect::BecomeNight | Effect::EndDayAndNight | Effect::EndTheTurn | Effect::EndTheCombatPhase => false,
             Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
             | Effect::DamagedCreaturesDieThisTurn
             | Effect::CreatureDeathsDrainToughnessThisTurn => false,
@@ -4380,7 +4387,7 @@ impl Effect {
         let steals = |e: &Effect| {
             matches!(e, Effect::Seq(v) if v.iter().any(|c| matches!(c, Effect::GainControl {
                 what: Selector::Target(n) | Selector::TargetFiltered { slot: n, .. },
-                to: None,
+                to: None | Some(PlayerRef::You),
                 ..
             } if *n == slot)))
         };
@@ -4394,6 +4401,24 @@ impl Effect {
                 e => e.prefers_friendly_target(),
             })
             .unwrap_or_else(|| self.prefers_friendly_target())
+    }
+
+    /// What "you may pay / discard / reveal / exile …; if you do" does: the body
+    /// its targets belong to (Jubilant Mascot, Ivy Seer, Forgotten Harvest).
+    fn paid_body(&self) -> Option<&Effect> {
+        match self {
+            Effect::MayPay { body, .. }
+            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayLife { body, .. }
+            | Effect::MayPayValue { body, .. }
+            | Effect::MayPayGenericUpTo { body, .. }
+            | Effect::MayPayRepeatedly { body, .. }
+            | Effect::MayDiscard { then: body, .. }
+            | Effect::MayDiscardMatching { then: body, .. }
+            | Effect::MayExileFromYourGraveyard { then: body, .. }
+            | Effect::RevealAnyNumberFromHand { then: body, .. } => Some(body),
+            _ => None,
+        }
     }
 
     /// The child that declares target slot `slot` (in `mode`, for a modal
@@ -4436,6 +4461,12 @@ impl Effect {
             | Effect::OptionalTargets { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::Repeat { body, .. } => body.slot_owner(slot, mode),
+            other if other.paid_body().is_some_and(|b| b.requires_target()) => {
+                other.paid_body().and_then(|b| b.slot_owner(slot, mode))
+            }
+            Effect::RollDie { results, .. } if results.iter().any(|(_, _, e)| e.requires_target()) => {
+                results.iter().find_map(|(_, _, e)| e.slot_owner(slot, mode))
+            }
             other => other
                 .target_filter_for_slot_in_mode_kicked(slot, None, false)
                 .is_some()
@@ -4602,6 +4633,9 @@ impl Effect {
                 | Effect::DealDamageDivided { .. }
                 | Effect::DealDamageEqualToPower { .. }
                 | Effect::DealDamageFrom { .. }
+                // Princess Snowfall: the Dwarves shot their own controller.
+                | Effect::EachDealsDamage { .. }
+                | Effect::EachDealsDamageEqualToPower { .. }
                 | Effect::LoseLife { .. }
                 | Effect::Drain { .. }
                 | Effect::DrainLifeLost { .. }
@@ -4700,6 +4734,8 @@ impl Effect {
                 | Effect::ExileLinked { .. }
                 | Effect::ExileWithSource { .. }
                 | Effect::DealDamage { .. }
+                | Effect::EachDealsDamage { .. }
+                | Effect::EachDealsDamageEqualToPower { .. }
                 | Effect::Fight { .. }
                 | Effect::DealDamageToEachOther { .. }
                 | Effect::TapMatchingDealPowerAndTakeDivided { .. }
@@ -4915,7 +4951,9 @@ impl Effect {
             Effect::TargetPlayerThen { then, .. } => {
                 matches!(**then, Effect::CreateToken { who: PlayerRef::Target(0), .. })
             }
-            _ => false,
+            Effect::CreateToken { who: PlayerRef::Target(_), .. } => true,
+            Effect::RollDie { results, .. } => results.iter().find(|(_, _, e)| e.requires_target()).is_some_and(|(_, _, e)| e.prefers_friendly_target()),
+            e => e.paid_body().is_some_and(|b| b.prefers_friendly_target()),
         }
     }
 

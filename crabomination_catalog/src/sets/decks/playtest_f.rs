@@ -90,8 +90,8 @@ pub fn zzzyxass_abyss() -> CardDefinition {
 /// The Knight of Weeks — {W} 1/1 lifelink, vigilance, first strike. A day counter at your combat and for each other Knight
 /// you bring; +7/+7 for every seven.
 pub fn the_knight_of_weeks() -> CardDefinition {
-    let day = || put(Selector::This, CounterType::Hour, 1);
-    let weeks = Value::DivDown(arc(counters_on(Selector::This, CounterType::Hour)), 7);
+    let day = || put(Selector::This, CounterType::Day, 1);
+    let weeks = Value::DivDown(arc(counters_on(Selector::This, CounterType::Day)), 7);
     CardDefinition {
         keywords: vec![Keyword::Lifelink, Keyword::Vigilance, Keyword::FirstStrike],
         triggered_abilities: vec![
@@ -381,9 +381,9 @@ pub fn phyrexian_incubator() -> CardDefinition {
 pub fn bag_of_stroopwafels() -> CardDefinition {
     CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Food], ..Default::default() },
-        enters_with_counters: Some((CounterType::Feeding, n(8))),
+        enters_with_counters: Some((CounterType::Stroopwafel, n(8))),
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Feeding, 1)),
+            remove_counter_cost: Some((CounterType::Stroopwafel, 1)),
             ..tap_act(cost(&[generic(3)]), seq(vec![gain(3), draw(1)]))
         }],
         ..artifact("Bag of Stroopwafels", cost(&[generic(3)]))
@@ -392,7 +392,7 @@ pub fn bag_of_stroopwafels() -> CardDefinition {
 
 /// Moth Herb Elixir — {2}. {T}: an acquired taste counter. {T}, sacrifice: draw two, lose 4, then gain 1 a counter.
 pub fn moth_herb_elixir() -> CardDefinition {
-    let taste = || CounterType::Elixir;
+    let taste = || CounterType::AcquiredTaste;
     CardDefinition {
         activated_abilities: vec![
             tap_act(ManaCost::default(), put(Selector::This, taste(), 1)),
@@ -405,7 +405,7 @@ pub fn moth_herb_elixir() -> CardDefinition {
 /// The Radioactive Gravymaker — {2}{B}{G} 3/2. Enters or attacks: gravy on up to one nonland permanent of each player, then
 /// proliferate. What dies in gravy leaves its controller a rad counter for each.
 pub fn the_radioactive_gravymaker() -> CardDefinition {
-    let gravy = || CounterType::Ingredient;
+    let gravy = || CounterType::Gravy;
     let pour = || {
         seq(vec![
             Effect::ForEachPlayerTarget { body: Box::new(targets(0, 8, R::Permanent.and(R::Nonland), put(Selector::Target(0), gravy(), 1))) },

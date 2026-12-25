@@ -14454,10 +14454,11 @@ pub fn territorial_kavu() -> CardDefinition {
                         else_: Box::new(Effect::Noop),
                     },
                     // "Exile up to one target card from a graveyard."
-                    Effect::ExileUpToNFromGraveyards {
-                        count: Value::Const(1),
-                        of: None,
-                        single: true,
+                    Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::Exile {
+                            what: crate::effect::shortcut::target_filtered(SelectionRequirement::Any.from_any_graveyard()),
+                        }),
                     },
                 ]),
         }],

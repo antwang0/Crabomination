@@ -478,6 +478,8 @@ pub enum CreatureType {
     Tetravite,
     // Marvel (Rise from the Nether's tokens).
     MindlessOne,
+    // Unknown Event playtest cards.
+    Koala, Judge, Hawk, Chef, Artist,
     // Unstable (the four Killbots).
     Killbot,
     // Unglued (Clambassadors).
@@ -765,6 +767,12 @@ impl CounterType {
             CounterType::Paralyzation => "Paralyzation",
             CounterType::Reprieve => "Reprieve",
             CounterType::Sleight => "Sleight",
+            CounterType::Stroopwafel => "Stroopwafel",
+            CounterType::AcquiredTaste => "Acquired Taste",
+            CounterType::Art => "Art",
+            CounterType::Day => "Day",
+            CounterType::Gravy => "Gravy",
+            CounterType::Rebuilding => "Rebuilding",
             CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
@@ -1538,6 +1546,18 @@ pub enum CounterType {
     Sleight,
     /// Spectacle of Destruction.
     Wreck,
+    /// Bag of Stroopwafels.
+    Stroopwafel,
+    /// Moth Herb Elixir.
+    AcquiredTaste,
+    /// Famous Museum.
+    Art,
+    /// The Knight of Weeks.
+    Day,
+    /// The Radioactive Gravymaker.
+    Gravy,
+    /// Slobad, Actually Just Fine.
+    Rebuilding,
 }
 
 /// Every zone a card can occupy.
@@ -4237,6 +4257,8 @@ pub enum SelectionRequirement {
     PlayerAttackedThisTurn,
     /// A player who lost life this turn (Rix Maadi Guildmage's target).
     PlayerLostLifeThisTurn,
+    /// "Target player with exactly seven poison counters" (Hidetsugu's Poison Rite).
+    PlayerWithPoison(u32),
     /// A player who attacked the source's controller during that player's most
     /// recent turn (O-Kagachi, Vengeful Kami). Reads
     /// `Player::attacked_players_this_turn`, cleared as their next turn begins.
@@ -4662,6 +4684,8 @@ pub enum SelectionRequirement {
     /// MV at most the evaluating player's devotion to a color (Grim Servant —
     /// "search for a card with mana value ≤ your devotion to black").
     ManaValueAtMostDevotion(crate::mana::Color),
+    /// "… with mana value X or less, where X is your devotion to [these colors]" (Devoted Sultai).
+    ManaValueAtMostDevotionTo(Vec<crate::mana::Color>),
     /// Mana value ≤ the mana spent to cast the source permanent's spell
     /// (`CardInstance.cast_mana_spent`). Read source-relative at filter time —
     /// Astelli Reclaimer's "with mana value X or less, where X is the amount of
@@ -5084,6 +5108,14 @@ pub enum SelectionRequirement {
     HasName(String),
     /// "…with 'Familiar' in its name" (Chea).
     NameContains(String),
+    /// "…whose name begins with 'The'" (The Sabertooth Wizard).
+    NameStartsWith(String),
+    /// "…with three or more words in its name" (The Karfell Rocker).
+    NameWordsAtLeast(u8),
+    /// "…if its name contains fifteen or more letters" (Chic).
+    NameLettersAtLeast(u8),
+    /// "A playtest card" (Rinta, Magic Designer).
+    IsPlaytest,
     /// True when the candidate's printed name was originally printed in the
     /// named expansion (CR 201.3 — Golgothian Sylex's "a name originally
     /// printed in the Antiquities expansion"). Matched against a static name

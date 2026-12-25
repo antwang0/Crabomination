@@ -102,8 +102,8 @@ fn the_knight_counts_weeks() {
     let knight = ready(&mut g, 0, catalog::the_knight_of_weeks());
     begin(&mut g, 0, TurnStep::BeginCombat);
     enters(&mut g, 0, catalog::white_knight());
-    assert_eq!((count(&g, knight, CounterType::Hour), pt(&g, knight)), (2, (1, 1)));
-    g.battlefield_find_mut(knight).unwrap().add_counters(CounterType::Hour, 12);
+    assert_eq!((count(&g, knight, CounterType::Day), pt(&g, knight)), (2, (1, 1)));
+    g.battlefield_find_mut(knight).unwrap().add_counters(CounterType::Day, 12);
     assert_eq!(pt(&g, knight), (15, 15));
 }
 
@@ -264,7 +264,7 @@ fn counted_snacks() {
     let mut g = pod(2);
     let bag = enters(&mut g, 0, catalog::bag_of_stroopwafels());
     assert!(activate(&mut g, bag, 0, &[]));
-    assert_eq!((life(&g, 0), count(&g, bag, CounterType::Feeding)), (23, 7));
+    assert_eq!((life(&g, 0), count(&g, bag, CounterType::Stroopwafel)), (23, 7));
 
     let mut g = pod(2);
     let drink = ready(&mut g, 0, catalog::moth_herb_elixir());
@@ -285,7 +285,7 @@ fn gravy_leaves_rads() {
     script(&mut g, [DecisionAnswer::Target(perm(foe))]);
     enters(&mut g, 0, catalog::the_radioactive_gravymaker());
     drain_stack(&mut g);
-    let gravy = count(&g, foe, CounterType::Ingredient);
+    let gravy = count(&g, foe, CounterType::Gravy);
     assert!(gravy >= 1);
     destroy(&mut g, foe);
     drain_stack(&mut g);

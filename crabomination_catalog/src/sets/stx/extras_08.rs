@@ -256,7 +256,7 @@ pub fn lorehold_battlemage() -> CardDefinition {
             once_per_turn: false,
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(SelectionRequirement::Any),
+                    what: target_filtered(SelectionRequirement::Any.from_any_graveyard()),
                     to: ZoneDest::Exile,
                 },
                 Effect::DealDamage {

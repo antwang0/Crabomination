@@ -402,6 +402,9 @@ pub fn the_paradise_bird() -> CardDefinition {
         static_abilities: vec![stat(
             "Other Birds you control get +1/+1.",
             StaticEffect::PumpPT { applies_to: each(yours(R::Creature.and(kind(C::Bird)).and(R::OtherThanSource))), power: 1, toughness: 1 },
+        ), stat(
+            "If The Paradise Bird is your commander, your deck can include cards of any color identity.",
+            StaticEffect::RulebreakerAnyColorIdentity { cards: crate::effect::RulebreakerCards::Any },
         )],
         activated_abilities: vec![tap_act(cost(&[g()]), copy_of_one(&["Birds of Paradise"]))],
         ..legend(creature("The Paradise Bird", cost(&[generic(2), g()]), vec![C::Bird], 1, 1))
@@ -434,15 +437,19 @@ pub fn may_the_mana_be_with_you() -> CardDefinition {
 
 /// Drop Bear — {3}{R}{G}, flash, haste, as big as your Forests and Bears. Enters: it fights up to one target creature.
 pub fn drop_bear() -> CardDefinition {
-    let size = Value::Sum(vec![how_many(yours(R::HasLandType(LandType::Forest))), how_many(yours(kind(C::Bear)))]);
+    let size = || Value::Sum(vec![how_many(yours(R::HasLandType(LandType::Forest))), how_many(yours(kind(C::Bear)))]);
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Haste],
         static_abilities: vec![stat(
-            "Power and toughness are each the Forests you control plus the Bears you control.",
-            StaticEffect::PumpSelfByValue { amount: size, per_power: 1, per_toughness: 1 },
+            "Drop Bear has power and toughness each equal to the number of Forests you control plus the number of Bears you control.",
+            StaticEffect::SelfBasePtFromValue { power: size(), toughness: size() },
         )],
-        triggered_abilities: vec![etb(up_to(1, R::Creature.and(R::OtherThanSource), Effect::Fight { attacker: Selector::This, defender: Selector::Target(0) }))],
-        ..creature("Drop Bear", cost(&[generic(3), r(), g()]), vec![C::Bear, C::Horror], 0, 0)
+        triggered_abilities: vec![etb(up_to(
+            1,
+            R::Creature,
+            Effect::Fight { attacker: Selector::This, defender: Selector::Target(0) },
+        ))],
+        ..creature("Drop Bear", cost(&[generic(3), r(), g()]), vec![C::Koala, C::Bear, C::Horror], 0, 0)
     }
 }
 
@@ -614,7 +621,7 @@ pub fn the_master_of_cuisine() -> CardDefinition {
                 subject(R::HasArtifactSubtype(ArtifactSubtype::Food)),
             ),
         ],
-        ..legend(creature("The Master of Cuisine", cost(&[r(), g(), w()]), vec![C::Human], 3, 3))
+        ..legend(creature("The Master of Cuisine", cost(&[r(), g(), w()]), vec![C::Human, C::Chef], 3, 3))
     }
 }
 
@@ -719,7 +726,7 @@ pub fn the_cobra_king() -> CardDefinition {
     ]);
     CardDefinition {
         triggered_abilities: vec![on(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer, coil)],
-        ..legend(creature("The Cobra King", cost(&[generic(4), g(), u()]), vec![C::Snake, C::Warrior], 5, 2))
+        ..legend(creature("The Cobra King", cost(&[generic(4), g(), u()]), vec![C::Snake, C::Hawk, C::Warrior], 5, 2))
     }
 }
 

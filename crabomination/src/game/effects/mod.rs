@@ -4196,7 +4196,8 @@ impl GameState {
             .collect();
         cands.sort_by_key(|c| {
             let mv = c.definition.cost.cmc() as i64;
-            let pw = c.power() as i64;
+            // "The greatest power" is the computed one (CR 613); the cheapest pick is a guess.
+            let pw = if by_power { self.effective_power_on(c) } else { c.power() } as i64;
             // For `greatest`, negate the primary metric so the largest sorts
             // first; ties fall back to lowest power (matching prior behaviour).
             let primary = if greatest {
@@ -5430,7 +5431,7 @@ impl GameState {
                     let mut open: Vec<(u32, CardId)> = self
                         .battlefield
                         .iter()
-                        .filter(|c| c.controller != q && !c.definition.is_land() && !spared.contains(&c.id))
+                        .filter(|c| c.controller != q && !self.is_land_now(c) && !spared.contains(&c.id))
                         .map(|c| (c.definition.cost.cmc(), c.id))
                         .collect();
                     open.sort_unstable();
@@ -5441,7 +5442,7 @@ impl GameState {
                 let doomed: Vec<CardId> = self
                     .battlefield
                     .iter()
-                    .filter(|c| !c.definition.is_land() && !spared.contains(&c.id))
+                    .filter(|c| !self.is_land_now(c) && !spared.contains(&c.id))
                     .map(|c| c.id)
                     .collect();
                 self.destroy_together(doomed, false, events);
@@ -15141,7 +15142,7 @@ impl GameState {
                 // included. The walks run only on a board whose mana-static lane
                 // carries a replacer (`LAND_MANA_REPLACER`; PERF `(-205)`).
                 if let Some(land) =
-                    ctx.source.and_then(|s| self.source_or_last_known(s)).filter(|c| c.definition.is_land())
+                    ctx.source.and_then(|s| self.source_or_last_known(s)).filter(|c| self.is_land_now(c))
                 {
                     // Contamination — "instead of any other type and amount".
                     if let Some(color) = self.contaminated_land_color() {
@@ -21320,7 +21321,7 @@ impl GameState {
                 let land = match slot0.or_else(|| {
                     self.battlefield
                         .iter()
-                        .find(|c| c.controller == ctx.controller && c.definition.is_land())
+                        .find(|c| c.controller == ctx.controller && self.is_land_now(c))
                         .map(|c| c.id)
                 }) {
                     Some(id) => id,
@@ -25184,6 +25185,23 @@ impl GameState {
             }
             Effect::JaceLoyaltyAtInstantSpeedThisTurn => {
                 self.grant_jace_loyalty_at_instant_speed(ctx.controller);
+                Ok(())
+            }
+            Effect::ResetCommanderTax => {
+                for id in self.players[ctx.controller].commanders.clone() {
+                    if self.commander_cast_count.contains_key(&id) {
+                        self.commander_cast_count.remove(&id);
+                    }
+                }
+                Ok(())
+            }
+            Effect::ForgetCommanderDamage { what } => {
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
+                    let key = (ctx.controller, id);
+                    if self.commander_damage.contains_key(&key) {
+                        self.commander_damage.remove(&key);
+                    }
+                }
                 Ok(())
             }
             Effect::ReduceSpeedIfFastest { who } => {
@@ -33198,7 +33216,7 @@ impl GameState {
                 // "If you control a Bolas planeswalker, return them all."
                 let controls_bolas = self.battlefield.iter().any(|c| {
                     c.controller == p
-                        && c.definition.card_types.contains(&crate::card::CardType::Planeswalker)
+                        && self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
                         && c.definition.subtypes.planeswalker_subtypes
                             .contains(&crate::card::PlaneswalkerSubtype::Bolas)
                 });
@@ -33563,8 +33581,7 @@ impl GameState {
                     let controls_legend = self.battlefield.iter().any(|c| {
                         c.controller == opp
                             && self.is_legendary_here(c)
-                            && (self.computed_is_creature(c)
-                                || c.definition.card_types.contains(&CardType::Planeswalker))
+                            && (self.computed_is_creature(c) || self.computed_has_card_type(c, CardType::Planeswalker))
                     });
                     if !controls_legend && !self.player_cant_lose_game(opp) {
                         self.players[opp].eliminated = true;
@@ -34619,6 +34636,10 @@ impl GameState {
 
             Effect::BecomeDay => {
                 self.set_day_night(crate::game::types::DayNight::Day, events);
+                Ok(())
+            }
+            Effect::EndDayAndNight => {
+                self.day_night = None;
                 Ok(())
             }
             Effect::BecomeNight => {

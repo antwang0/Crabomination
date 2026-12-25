@@ -31,6 +31,7 @@ mod multiplayer;
 mod posed_choices;
 mod action_asks;
 mod quests;
+mod current_types;
 mod listed_corners;
 mod residual_clauses;
 mod spree;

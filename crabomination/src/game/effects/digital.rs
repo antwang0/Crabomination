@@ -496,11 +496,29 @@ impl GameState {
         if listed_names(filter, &mut names) {
             return crate::card_registry::lookup_arc_by_name(names.choose(&mut self.rng.draw())?);
         }
+        // "… chosen at random that you don't control": the list, then the condition.
+        if let SelectionRequirement::And(list, rest) = filter
+            && listed_names(list, &mut names)
+        {
+            let fits: Vec<_> = names
+                .iter()
+                .filter_map(|n| crate::card_registry::lookup_arc_by_name(n))
+                .filter(|d| {
+                    let card = CardInstance::new(CardId(0), CardDefinition::clone(d), p);
+                    self.evaluate_requirement_on_card(rest, &card, p)
+                })
+                .collect();
+            return fits.choose(&mut self.rng.draw()).cloned();
+        }
         let all = deck_cards();
-        (0..RANDOM_CARD_TRIES).find_map(|_| {
-            let def = all.choose(&mut self.rng.draw())?();
+        let fits = |def: CardDefinition| {
             let card = CardInstance::new(CardId(0), def, p);
             self.evaluate_requirement_on_card(filter, &card, p).then(|| card.definition.arc())
+        };
+        (0..RANDOM_CARD_TRIES).find_map(|_| fits(all.choose(&mut self.rng.draw())?())).or_else(|| {
+            // A filter few cards meet (a Grixis card): one of them all.
+            let few: Vec<_> = all.iter().filter_map(|f| fits(f())).collect();
+            few.choose(&mut self.rng.draw()).cloned()
         })
     }
 

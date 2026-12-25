@@ -3741,7 +3741,7 @@ pub(crate) fn entering_trigger_copiers(
     if !state
         .battlefield
         .find_by_id(entering)
-        .is_some_and(|c| c.definition.is_creature())
+        .is_some_and(|c| state.computed_is_creature(c))
     {
         return Vec::new();
     }
@@ -5223,7 +5223,7 @@ impl crate::game::GameState {
                         .battlefield
                         .iter()
                         .filter(|l| {
-                            l.id != land_id && l.controller == p && l.definition.is_land() && Some(l.definition.name) == name
+                            l.id != land_id && l.controller == p && self.is_land_now(l) && Some(l.definition.name) == name
                         })
                         .count() as u32;
                     let color = resolved.iter().find_map(|e| match e {
@@ -22355,7 +22355,7 @@ impl GameState {
         if self.players.iter().any(|p| !p.command.is_empty()) {
             let mut ignored = false;
             for p in &self.players {
-                for src in p.command.iter().filter(|c| c.command_zone_abilities_active()) {
+                for src in p.command.iter().filter(|c| c.command_zone_statics_active()) {
                     push_grants(src, &mut ignored);
                 }
             }
@@ -23443,7 +23443,7 @@ impl GameState {
         let source = self.battlefield.find_by_id(card_id);
         let treasure_before = source
             .filter(|c| {
-                c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Treasure)
+                self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Treasure)
             })
             .map(|_| self.players[p].mana_pool.total());
         // Coin of Mastery — any artifact's mana is marked per bucket.
@@ -24294,7 +24294,7 @@ impl GameState {
         if !ability_is_mana
             && !source_in_gy
             && !source_in_hand
-            && let Some(ctrl) = bf_src!().filter(|c| c.definition.is_land()).map(|c| c.controller)
+            && let Some(ctrl) = bf_src!().filter(|c| self.is_land_now(c)).map(|c| c.controller)
             && self.opponent_has_static(ctrl, |e| {
                 matches!(e, crate::effect::StaticEffect::OpponentsLandNonmanaAbilitiesLocked)
             })

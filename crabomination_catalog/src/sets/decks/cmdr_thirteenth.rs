@@ -251,7 +251,7 @@ pub fn dan_lewis() -> CardDefinition {
             effect: StaticEffect::MatchingArtifactsAreEquipment {
                 filter: yours(R::Artifact),
                 equip: cost(&[generic(1)]),
-                power: 1,
+                power: 1, toughness: 0,
                 filtered_equip: None,
             },
         }],

@@ -891,6 +891,7 @@ fn rulebreaker_allows(cards: &crate::effect::RulebreakerCards, card: &CardDefini
         }
         RC::Auras => card.is_aura(),
         RC::Lands => card.is_land(),
+        RC::Any => true,
         RC::CreaturesWithPowerAtLeast(n) => creature && card.power >= *n,
         RC::InstantsAndSorceries => {
             [crate::card::CardType::Instant, crate::card::CardType::Sorcery].iter().any(|t| card.card_types.contains(t))

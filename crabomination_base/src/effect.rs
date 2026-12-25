@@ -1101,6 +1101,12 @@ pub enum Value {
     /// permanents' costs; hybrid / Phyrexian pips count for each color half. Gray
     /// Merchant of Asphodel.
     DevotionTo(Vec<crate::mana::Color>),
+    /// "Your devotion to hybrid" (Blended Twistling).
+    DevotionToHybrid,
+    /// The most consecutive mana values among nonland, nontoken permanents you control (The Curve Keeper).
+    LongestManaCurve,
+    /// √`v`, rounded up (Xerex Squire's hypotenuse).
+    RootUp(std::sync::Arc<Value>),
     /// The greatest number of the controller's creatures that share a
     /// creature type (Skemfar Shadowsage — "creatures you control that have
     /// a creature type in common"). Changelings count for every type.
@@ -1527,6 +1533,10 @@ pub enum Value {
     /// Clues `who` has sacrificed this turn (`Player.clues_sacrificed_this_turn`;
     /// Briarbridge Patrol).
     CluesSacrificedThisTurn(PlayerRef),
+    /// Foods `who` has sacrificed this turn (Gingerbehemoth).
+    FoodsSacrificedThisTurn(PlayerRef),
+    /// Creature types among creatures on the battlefield, changelings not counted (You and Ooze Army?).
+    CreatureTypesInPlay,
     /// Cards `who` has drawn this step (`Player.cards_drawn_this_step`). Orcish
     /// Bowmasters' first-draw exemption.
     CardsDrawnThisStep(PlayerRef),
@@ -6425,6 +6435,10 @@ pub enum Effect {
     /// CR 702.179f — if `who`'s speed is greater than each other player's,
     /// reduce it by 1, not below 1 (Spikeshell Harrier).
     ReduceSpeedIfFastest { who: PlayerRef },
+    /// CR 903.8 — the tax on each of your commanders is back to zero (Shedding Snake).
+    ResetCommanderTax,
+    /// CR 903.10a — the combat damage `what` dealt you no longer counts (Soul Drainer).
+    ForgetCommanderDamage { what: Selector },
     /// Remove all counters from the selected permanent; the controller's
     /// next spell this turn costs {1} less per counter removed (Mutated
     /// Cultist's cast trigger — the "or opponent" half is dropped).
@@ -12028,6 +12042,8 @@ pub enum Effect {
     Ascend { who: PlayerRef },
     /// CR 732 — "it becomes day." Sets the game's day designation.
     BecomeDay,
+    /// "It stops being day or night" (The Weekly Princess).
+    EndDayAndNight,
     /// CR 732 — "it becomes night." Sets the game's night designation.
     BecomeNight,
     /// CR 500.7 — extra turn(s) after this one (`extra_turns`, consumed by

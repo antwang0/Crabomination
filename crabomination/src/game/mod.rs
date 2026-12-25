@@ -6631,7 +6631,7 @@ impl GameState {
                     let lands = self
                         .battlefield
                         .iter()
-                        .filter(|p| p.controller == caster && p.definition.is_land())
+                        .filter(|p| p.controller == caster && self.is_land_now(p))
                         .count() as u32;
                     c.definition.cost.cmc() > lands
                 }
@@ -12188,7 +12188,7 @@ impl GameState {
         let granters = self.land_type_granters(land_type);
         self.battlefield
             .iter()
-            .filter(|c| c.controller == p && c.definition.is_land())
+            .filter(|c| c.controller == p && self.is_land_now(c))
             .filter(|c| {
                 self.permanent_has_land_type(c, land_type)
                     || self.granted_by(&granters, c)
@@ -14133,6 +14133,18 @@ impl GameState {
         // Same shape as the land gate above, and for the same reason.
         self.battlefield.has_creature_type_changer(card_can_change_creature_types)
             || self.continuous_effects.has_family(mod_families::CREATURE_TYPE)
+            || self.command_zone_changes_creature_types()
+    }
+
+    /// CR 113.6b — a commander whose statics print the command zone (The
+    /// Goblin Mastermind) changes creature types from there.
+    pub(crate) fn command_zone_changes_creature_types(&self) -> bool {
+        self.offboard_keyword_grants
+            && self.players.iter().any(|p| {
+                p.command
+                    .iter()
+                    .any(|c| c.definition.statics_in_command_zone && card_can_change_creature_types(c))
+            })
     }
 
     /// Does any permanent carry Void Winnower's block half
@@ -14212,7 +14224,7 @@ impl GameState {
         self.players.iter().any(|p| {
             (offboard
                 && (p.command.iter().any(|c| {
-                    (c.definition.is_scheme() || c.command_zone_abilities_active())
+                    (c.definition.is_scheme() || c.command_zone_statics_active())
                         && card_can_grant_keyword(c, pred, synth)
                 }) || p.emblems.iter().any(|em| {
                     em.statics.iter().any(|sa| static_effect_grants_keyword(&sa.effect, pred))
@@ -14257,11 +14269,14 @@ impl GameState {
     pub(crate) fn offboard_keyword_grants_now(&self) -> bool {
         self.players.iter().any(|p| {
             p.command.iter().any(|c| {
-                (c.definition.is_scheme()
-                    || c.definition.is_vanguard()
-                    || c.definition.is_plane()
-                    || c.definition.is_conspiracy())
-                    && card_can_grant_keyword(c, &|_| true, true)
+                // `statics_in_command_zone` counts whole: the creature-type
+                // gate reads the flag for it too.
+                c.definition.statics_in_command_zone
+                    || (c.definition.is_scheme()
+                        || c.definition.is_vanguard()
+                        || c.definition.is_plane()
+                        || c.definition.is_conspiracy())
+                        && card_can_grant_keyword(c, &|_| true, true)
             }) || p.emblems.iter().any(|em| {
                 em.statics.iter().any(|sa| static_effect_grants_keyword(&sa.effect, &|_| true))
             })
@@ -15197,7 +15212,7 @@ impl GameState {
         // the command zone has its static abilities affect the game from
         // there. The card never leaves, so the effects are indefinite.
         for (seat, player) in self.players.iter().enumerate() {
-            for card in player.command.iter().filter(|c| c.command_zone_abilities_active()) {
+            for card in player.command.iter().filter(|c| c.command_zone_statics_active()) {
                 let start = all_effects.len();
                 push_static_ability_effects(
                     card,
@@ -15235,7 +15250,7 @@ impl GameState {
         // noncreature, non-Equipment artifact gains the Equipment subtype and,
         // once attached, hands its host +X/+0 for its own mana value.
         for card in if any_artifacts_are_equipment { &self.battlefield[..] } else { &[] } {
-            let Some((_, x)) = self.granted_equipment(card) else { continue };
+            let Some((_, (power, toughness))) = self.granted_equipment(card) else { continue };
             all_effects.push(ContinuousEffect {
                 timestamp: card.object_timestamp(),
                 source: card.id,
@@ -15248,7 +15263,7 @@ impl GameState {
                 ),
             });
             let Some(target) = card.attached_to else { continue };
-            if x <= 0 || self.battlefield.find_by_id(target).is_none() {
+            if (power, toughness) == (0, 0) || self.battlefield.find_by_id(target).is_none() {
                 continue;
             }
             all_effects.push(ContinuousEffect {
@@ -15258,7 +15273,7 @@ impl GameState {
                 layer: Layer::L7PowerTough,
                 sublayer: Some(PtSublayer::Modify),
                 duration: EffectDuration::Indefinite,
-                modification: Modification::ModifyPowerToughness(x, 0),
+                modification: Modification::ModifyPowerToughness(power, toughness),
             });
         }
         // CR 702.6 — Equipment attachment statics: each Equipment with a live
@@ -17167,7 +17182,7 @@ impl GameState {
             self.players
                 .iter()
                 .flat_map(|p| p.command.iter())
-                .filter(|c| c.definition.is_scheme() || c.command_zone_abilities_active())
+                .filter(|c| c.definition.is_scheme() || c.command_zone_statics_active())
                 .collect()
         };
         // The source zone is known from chain position, so pair it with the
@@ -23981,7 +23996,14 @@ impl GameState {
                             _ => false,
                         })
                 })
-                .count() as u32;
+                .count() as u32
+                // "Until end of turn, if you would draw a card, draw two cards instead" (Syr Acha).
+                + self.players[p]
+                    .emblems
+                    .iter()
+                    .flat_map(|e| &e.statics)
+                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::ControllerDrawsDoubled))
+                    .count() as u32;
             if doublers > 0 {
                 self.in_draw_double = true;
                 for _ in 0..(1u32 << doublers.min(8)) - 1 {
@@ -24631,12 +24653,12 @@ impl GameState {
         })
     }
 
-    /// The equip cost and "+N/+0" a noncreature, non-Equipment artifact picks
+    /// The equip cost and "+N/+M" a noncreature, non-Equipment artifact picks
     /// up from a static that makes it Equipment: Bludgeon Brawl's
     /// `ArtifactsAreEquipment` (its own mana value, both) or a
     /// `MatchingArtifactsAreEquipment` it matches (Arterial Alchemy's Blood
     /// tokens). `None` for anything no grant reaches.
-    pub(crate) fn granted_equipment(&self, card: &CardInstance) -> Option<(crate::mana::ManaCost, i32)> {
+    pub(crate) fn granted_equipment(&self, card: &CardInstance) -> Option<(crate::mana::ManaCost, (i32, i32))> {
         let def = &card.definition;
         if !def.is_artifact() || def.is_creature() || def.is_equipment() {
             return None;
@@ -24645,12 +24667,12 @@ impl GameState {
             self.live_statics(src).iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::ArtifactsAreEquipment => {
                     let mv = def.cost.cmc();
-                    Some((crate::mana::cost(&[crate::mana::generic(mv)]), mv as i32))
+                    Some((crate::mana::cost(&[crate::mana::generic(mv)]), (mv as i32, 0)))
                 }
-                crate::effect::StaticEffect::MatchingArtifactsAreEquipment { filter, equip, power, .. }
+                crate::effect::StaticEffect::MatchingArtifactsAreEquipment { filter, equip, power, toughness, .. }
                     if self.evaluate_requirement_on_card(filter, card, src.controller) =>
                 {
-                    Some((equip.clone(), *power))
+                    Some((equip.clone(), (*power, *toughness)))
                 }
                 _ => None,
             })
@@ -27024,8 +27046,8 @@ impl GameState {
             // Walk printed triggers AND this permanent's `granted_triggers_timed` (Root
             // Manipulation, Rabid Attack). Printed triggers carry their definition index
             // so `once_per_turn` (CR 603.3d) tracks per (source, index); a static grant
-            // counts down from `usize::MAX - 1`; other grants are never once-per-turn
-            // and use the `usize::MAX` sentinel.
+            // counts down from `usize::MAX - 1`, a grant to the object and an attachment's
+            // from lower marks, so each keeps its own count.
             let static_granted = if any_static_grant || !card.definition.station.is_empty() {
                 self.statics_granted_triggers_on(card, &trigger_grants)
             } else {
@@ -27073,14 +27095,17 @@ impl GameState {
                 .chain(
                     own_granted
                         .iter()
-                        .filter(|g| g.stamp.is_none_or(|s| s == card.battlefield_timestamp))
-                        .map(|g| (usize::MAX, card.id, &g.ability)),
+                        .enumerate()
+                        .filter(|(_, g)| g.stamp.is_none_or(|s| s == card.battlefield_timestamp))
+                        .map(|(j, g)| (usize::MAX / 2 - j, card.id, &g.ability)),
                 )
                 // A static grant's index counts down from below the sentinel,
                 // so a once-each-turn grant (Folk Hero) keys CR 603.3d apart
                 // from the printed triggers and from its siblings.
                 .chain(static_granted.iter().enumerate().map(|(j, t)| (usize::MAX - 1 - j, card.id, *t)))
-                .chain(equip_granted.iter().map(|(src, t)| (usize::MAX, *src, t)));
+                .chain(equip_granted.iter().enumerate().map(|(k, (src, t))| {
+                    ((usize::MAX / 4).wrapping_sub(src.0 as usize * 16 + k), *src, t)
+                }));
             for (trig_idx, trig_source, ta) in all_triggers {
                 // PERF `(-129)`'s census: is this pair's whole event loop
                 // dead? The `source: None` over-approximation is the same one
@@ -27126,7 +27151,6 @@ impl GameState {
                 // already fired this turn or earlier in this same batch.
                 let once_key = (card.id, trig_idx);
                 if ta.event.once_per_turn
-                    && trig_idx != usize::MAX
                     && (self.triggered_once_per_turn_used.contains(&once_key)
                         || once_fired_this_batch.contains(&once_key))
                 {
@@ -27380,7 +27404,7 @@ impl GameState {
                     {
                         candidates.extend(std::iter::repeat_n(first, (*count as usize).saturating_sub(1)));
                     }
-                    if ta.event.once_per_turn && trig_idx != usize::MAX {
+                    if ta.event.once_per_turn {
                         once_fired_this_batch.insert(once_key);
                     }
                     if let Some(d) = defender {

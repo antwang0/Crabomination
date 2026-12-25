@@ -48,11 +48,6 @@ fn keep(keyword: Keyword) -> Effect {
     Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::Permanent }
 }
 
-/// "Choose one at random" of printed cards, as a filter.
-fn one_of(names: &[&str]) -> R {
-    names.iter().map(|k| named(k)).reduce(R::or).unwrap_or(R::Any)
-}
-
 /// There — {U} Instant, Lesson. Flicker your creature.
 pub fn there() -> CardDefinition {
     lesson(instant(

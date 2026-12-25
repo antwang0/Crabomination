@@ -4522,7 +4522,7 @@ impl GameState {
         }
         // Turn-scoped player locks (Bontu's Last Reckoning, Blinding Beam).
         let pl = &self.players[card.controller];
-        if (pl.lands_dont_untap_next_untap > 0 && card.definition.is_land())
+        if (pl.lands_dont_untap_next_untap > 0 && self.is_land_now(card))
             || (pl.artifacts_dont_untap_next_untap > 0 && self.source_is_artifact(card_id))
             || (pl.creatures_dont_untap_next_untap > 0 && self.computed_is_creature(card))
             || pl.skip_next_untap_step > 0
@@ -4850,7 +4850,7 @@ impl GameState {
                             .filter(|c| {
                                 c.controller == *seat
                                     && c.tapped
-                                    && c.definition.card_types.contains(t)
+                                    && self.computed_has_card_type(c, t.clone())
                             })
                             .count()
                     };
@@ -4869,7 +4869,7 @@ impl GameState {
             if !matrix_choice.is_empty() {
                 for c in &self.battlefield {
                     if let Some(t) = matrix_choice.get(&c.controller)
-                        && !c.definition.card_types.contains(t)
+                        && !self.computed_has_card_type(c, t.clone())
                     {
                         blocked.insert(c.id);
                     }
@@ -7164,7 +7164,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.owner == p)
-            .map(|c| (c.id, c.controller, self.computed_is_creature(c), c.definition.is_land()))
+            .map(|c| (c.id, c.controller, self.computed_is_creature(c), self.is_land_now(c)))
             .collect();
         for &(id, ..) in &leavers {
             self.note_target_lki(id);
@@ -7563,8 +7563,14 @@ impl GameState {
                 .iter()
                 .filter(|c| c.controller == seat && c.sector.is_some())
                 .count();
-            for c in self.battlefield.iter_mut() {
-                if c.controller == seat && c.definition.is_creature() && c.sector.is_none() {
+            let unplaced: Vec<CardId> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && c.sector.is_none() && self.computed_is_creature(c))
+                .map(|c| c.id)
+                .collect();
+            for id in unplaced {
+                if let Some(c) = self.battlefield.find_by_id_mut(id) {
                     c.sector = Some(Sector::ALL[next % Sector::ALL.len()]);
                     next += 1;
                 }
@@ -7832,6 +7838,7 @@ impl GameState {
                 matches!(
                     e.modification,
                     crate::game::layers::Modification::AddSupertype(crate::card::Supertype::Legendary)
+                        | crate::game::layers::Modification::RemoveSupertype(crate::card::Supertype::Legendary)
                 )
             });
         s
@@ -8706,11 +8713,12 @@ impl GameState {
             // grant is live; otherwise the printed supertype is authoritative.
             let supertype_grant_active = scan.supertype_grant;
             let is_legendary = |c: &CardInstance| -> bool {
-                c.definition.supertypes.contains(&Supertype::Legendary)
-                    || (supertype_grant_active
-                        && self
-                            .computed_permanent(c.id)
-                            .is_some_and(|cp| cp.supertypes().contains(&Supertype::Legendary)))
+                if supertype_grant_active {
+                    // Gained or lost ("except it isn't legendary", put on by an effect).
+                    self.is_legendary_here(c)
+                } else {
+                    c.definition.supertypes.contains(&Supertype::Legendary)
+                }
             };
             // CR 704.5j — Mirror Gallery turns the legend rule off entirely;
             // Mirror Box / Sakashima only for their controller's permanents,
