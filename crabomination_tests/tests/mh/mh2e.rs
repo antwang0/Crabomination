@@ -92,7 +92,8 @@ fn calibrated_blast_burns_by_mv() {
     assert!(catalog::calibrated_blast().keywords.iter().any(|k| matches!(k, Keyword::Flashback(_))));
     g.add_card_to_library(0, catalog::serra_angel()); // MV 5 on top
     let life = g.players[1].life;
-    resolve_spell(&mut g, catalog::calibrated_blast(), vec![Target::Player(1)]);
+    resolve_spell(&mut g, catalog::calibrated_blast(), vec![]);
+    drain_stack(&mut g);
     assert_eq!(g.players[1].life, life - 5, "revealed Serra Angel = 5 damage");
 }
 

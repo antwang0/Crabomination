@@ -2190,7 +2190,8 @@ fn metallic_mimic_chosen_type_enters_with_extra_counter() {
 fn bounding_krasis_taps_or_untaps_a_creature() {
     for start_tapped in [false, true] {
         let mut g = two_player_game();
-        let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        // A headless seat won't untap an opponent's.
+        let foe = g.add_card_to_battlefield(usize::from(!start_tapped), catalog::grizzly_bears());
         if start_tapped {
             g.battlefield_find_mut(foe).unwrap().tapped = true;
         }

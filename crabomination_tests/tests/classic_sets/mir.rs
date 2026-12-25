@@ -1938,12 +1938,7 @@ fn tainted_specter_discard_sprays_the_board() {
 fn hakim_wears_and_sheds_graveyard_auras() {
     let mut g = two_player_game();
     let hakim = ready(&mut g, 0, catalog::hakim_loreweaver());
-    let aura = g.add_card_to_graveyard(0, catalog::mind_harness());
-    // Resolved directly, which skips SBAs — deliberate here, because Mind
-    // Harness enchants "creature that's red or green" and Hakim is blue, so
-    // CR 704.5m would bin the Aura. The action-layer path is covered by
-    // `hakim_takes_a_graveyard_aura_target_through_the_action_layer`, which
-    // uses a legal host; graveyard targets are *not* dropped there.
+    let aura = g.add_card_to_graveyard(0, catalog::holy_strength());
     let ctx = crabomination::game::effects::EffectContext::for_ability(
         hakim,
         0,

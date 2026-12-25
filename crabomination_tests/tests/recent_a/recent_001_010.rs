@@ -6317,10 +6317,12 @@ mod recent {
         let exploit = catalog::overcharged_amalgam().triggered_abilities[0].effect.clone();
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
             crabomination::decision::DecisionAnswer::Bool(true),
+            crabomination::decision::DecisionAnswer::Target(Target::Permanent(stone)),
         ]));
-        let ctx = crabomination::game::effects::EffectContext::for_trigger(oa, 0, Some(Target::Permanent(stone)), 0);
+        let ctx = crabomination::game::effects::EffectContext::for_trigger(oa, 0, None, 0);
         g.resolve_effect(&exploit, &ctx).unwrap();
-        assert!(g.stack.is_empty(), "the ability was countered");
+        drain_stack(&mut g);
+        assert!(g.players[1].hand.is_empty(), "the ability was countered");
     }
 
     /// Hobbling Zombie leaves a decayed Zombie when it dies.

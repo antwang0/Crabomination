@@ -107,8 +107,8 @@ pub fn fiery_annihilation() -> CardDefinition {
                 Effect::ExileIfWouldDieThisTurn {
                     what: target_filtered(R::Creature),
                 },
-                deal(5, target_filtered(R::Creature)),
-                // Off the creature as this resolves, the Equipment stays.
+                // Off the creature as this resolves, the Equipment stays; asked
+                // before the damage, which can take the creature away.
                 Effect::If {
                     cond: Predicate::SelectorExists(Selector::AttachedTo(std::sync::Arc::new(Selector::Target(1)))),
                     then: Box::new(Effect::Exile {
@@ -119,6 +119,7 @@ pub fn fiery_annihilation() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
+                deal(5, target_filtered(R::Creature)),
             ])),
         },
         ..Default::default()

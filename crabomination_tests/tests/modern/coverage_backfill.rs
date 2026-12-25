@@ -1306,7 +1306,8 @@ fn augur_of_bolas_filters_to_spells_and_bottoms_rest() {
 fn pestermite_taps_or_untaps_a_permanent_on_etb() {
     for start_tapped in [false, true] {
         let mut g = two_player_game();
-        let land = g.add_card_to_battlefield(1, catalog::island());
+        // A headless seat won't untap an opponent's.
+        let land = g.add_card_to_battlefield(usize::from(!start_tapped), catalog::island());
         if start_tapped {
             g.battlefield_find_mut(land).unwrap().tapped = true;
         }
