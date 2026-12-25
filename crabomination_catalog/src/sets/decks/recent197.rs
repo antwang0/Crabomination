@@ -77,14 +77,14 @@ pub fn silver_deputy() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand.or(R::HasLandType(LandType::Desert)),
                 to: ZoneDest::Library {
                     who: PlayerRef::You,
                     pos: LibraryPosition::Top,
                 },
-            },
+            }),
         }],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

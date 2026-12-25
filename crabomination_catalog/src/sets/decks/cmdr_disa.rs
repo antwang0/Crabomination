@@ -42,6 +42,8 @@ fn tarmogoyf_token() -> Arc<TokenDefinition> {
     let types = || Value::CardTypesInAllGraveyards;
     Arc::new(TokenDefinition {
         name: "Tarmogoyf".into(),
+        // A copy of the card, mana cost included (ruling).
+        cost: cost(&[generic(1), g()]),
         power: 0,
         toughness: 1,
         card_types: vec![CardType::Creature],

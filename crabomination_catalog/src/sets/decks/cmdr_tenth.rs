@@ -583,7 +583,7 @@ pub fn regenerations_restored() -> CardDefinition {
                         then: Box::new(Effect::Noop),
                         else_: Box::new(Effect::Seq(vec![
                             Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                            Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+                            Effect::ReflexiveTrigger { body: Box::new(Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE }) },
                         ])),
                     },
                 ]),
@@ -1324,7 +1324,7 @@ pub fn gallifrey_falls_no_more() -> CardDefinition {
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: Selector::EachPermanent(R::Creature) },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage { to: Selector::EachPermanent(R::Creature), amount: Value::Const(4) },
         ]),
         split: Some(Box::new(SplitCard {

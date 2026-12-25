@@ -50,7 +50,21 @@ impl GameState {
     /// permanent it enchanted is found by the trigger that saw that leave (a Genju).
     pub(crate) fn mark_gone_on_stack(&mut self, id: CardId) {
         let host = self.battlefield_find(id).and_then(|c| c.attached_to).filter(|h| self.battlefield_find(*h).is_none());
+        // CR 603.4 — "if [this] is in the command zone or on the battlefield" (eminence)
+        // is about this object: gone, even to the command zone, its trigger does nothing.
+        let eminent = |t: &crate::card::TriggeredAbility| t.event.zone == crate::effect::TriggerZone::CommandZoneToo;
+        let eminence = self
+            .battlefield_find(id)
+            .filter(|c| c.definition.triggered_abilities.iter().any(eminent))
+            .map(|c| c.definition.arc());
         for i in 0..self.stack.len() {
+            if let Some(def) = &eminence
+                && matches!(&self.stack[i], StackItem::Trigger { source, effect, .. }
+                    if *source == id && def.triggered_abilities.iter().any(|t| eminent(t) && t.effect == **effect))
+                && let StackItem::Trigger { effect, .. } = &mut self.stack[i]
+            {
+                **effect = Effect::Noop;
+            }
             let StackItem::Trigger { source, trigger_source, .. } = &self.stack[i] else { continue };
             let subject = trigger_source.as_ref().and_then(EntityRef::as_card_id);
             let bits = if *source == id && (host.is_none() || subject != host) { SOURCE_GONE } else { 0 }

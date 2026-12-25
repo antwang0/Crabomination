@@ -896,30 +896,32 @@ pub fn foot_chopper() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            create(ninja_token(), Value::ONE),
-            Effect::Attach { what: Selector::This, to: Selector::LastCreatedToken },
-        ]))],
-        equipped_bonus: Some(EquipBonus {
-            // The Equipment's own trigger (CR 603.3a): "you" is its controller.
-            triggers_on_equipment: true,
-            keywords: vec![Keyword::Flying],
-            triggered_abilities: vec![on_combat_damage_to_player(may(
-                "Sacrifice this creature to draw cards equal to its power?",
-                // Sacrifice first; "if you do", draw its last-known power (0 if not).
-                Effect::Seq(vec![
-                    // CR 701.21a — only if you control it.
-                    Effect::SacrificePermanent {
-                        what: Selector::MatchingAmong {
-                            inner: std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
-                            filter: R::ControlledByYou,
+        triggered_abilities: vec![
+            etb(Effect::Seq(vec![
+                create(ninja_token(), Value::ONE),
+                Effect::Attach { what: Selector::This, to: Selector::LastCreatedToken },
+            ])),
+            // "It" is the creature that dealt the damage, wherever the Chopper goes.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer)
+                    .dealt_by(R::IsHostOfSource),
+                effect: may(
+                    "Sacrifice this creature to draw cards equal to its power?",
+                    // Sacrifice first; "if you do", draw its last-known power (0 if not).
+                    Effect::Seq(vec![
+                        // CR 701.21a — only if you control it.
+                        Effect::SacrificePermanent {
+                            what: Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::TriggerSource),
+                                filter: R::ControlledByYou,
+                            },
                         },
-                    },
-                    draw(Value::SacrificedTotalPower),
-                ]),
-            ))],
-            ..Default::default()
-        }),
+                        draw(Value::SacrificedTotalPower),
+                    ]),
+                ),
+            },
+        ],
+        equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::Flying], ..Default::default() }),
         ..Default::default()
     }
 }

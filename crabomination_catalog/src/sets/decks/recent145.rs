@@ -50,7 +50,7 @@ pub fn hylda_of_the_icy_crown() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "pay {1} for Hylda's payoff".into(),
                 mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::ChooseMode(vec![
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::ChooseMode(vec![
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -74,7 +74,7 @@ pub fn hylda_of_the_icy_crown() -> CardDefinition {
                             amount: Value::ONE,
                         },
                     ]),
-                ])),
+                ])) }),
                 else_: None,
             },
         }],

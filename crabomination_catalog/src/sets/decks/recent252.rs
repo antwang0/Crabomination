@@ -79,7 +79,9 @@ pub fn flourishing_bloom_kin() -> CardDefinition {
                     filter: R::Land.and(R::HasLandType(LandType::Forest)),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
-            ])) },
+            ])),
+                may: false,
+            },
         }],
         ..Default::default()
     }

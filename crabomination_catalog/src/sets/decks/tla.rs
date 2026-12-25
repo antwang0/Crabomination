@@ -5175,7 +5175,7 @@ pub fn price_of_freedom() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
             },
-            Effect::SearchUpToN {
+            crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
@@ -5183,7 +5183,7 @@ pub fn price_of_freedom() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
+            }),
             Effect::Draw {
                 who: Selector::You,
                 amount: Value::ONE,
@@ -5518,7 +5518,7 @@ pub fn serpent_of_the_pass() -> CardDefinition {
 }
 
 /// Fatal Fissure — {1}{B} Instant. Choose target creature; when it dies this
-/// turn, you earthbend 4 (the delayed body auto-picks a land you control).
+/// turn, you earthbend 4 (its land is a target of that trigger).
 pub fn fatal_fissure() -> CardDefinition {
     CardDefinition {
         name: "Fatal Fissure",
@@ -5526,7 +5526,9 @@ pub fn fatal_fissure() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::WhenTargetDiesThisTurn {
             filter: Some(crate::card::SelectionRequirement::Creature),
-            body: Box::new(Effect::Earthbend { n: Value::Const(4) }),
+            body: Box::new(Effect::ReflexiveTrigger {
+                body: Box::new(Effect::Earthbend { n: Value::Const(4) }),
+            }),
             slot: 0,
         },
         ..Default::default()
@@ -5918,7 +5920,9 @@ pub fn aangs_journey() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(2),
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }

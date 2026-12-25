@@ -234,13 +234,13 @@ pub fn incite_war() -> CardDefinition {
         cost(&[generic(2)]),
         false,
         vec![
-            Effect::GrantKeyword {
-                what: Selector::ControlledBy {
-                    who: PlayerRef::Target(0),
-                    filter: R::Creature,
-                },
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
+            // CR 611.2c — a rule for the turn: later arrivals attack too.
+            Effect::AsPlayer {
+                who: PlayerRef::Target(0),
+                body: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByYou),
+                    keyword: Keyword::MustAttack,
+                }),
             },
             Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),

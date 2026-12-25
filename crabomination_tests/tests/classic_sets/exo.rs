@@ -1327,7 +1327,8 @@ fn mogg_assassin_lost_flip_destroys_the_opponents_pick() {
         let bear = ready(&mut g, 0, catalog::grizzly_bears());
         let giant = ready(&mut g, 1, catalog::hill_giant());
         let bystander = ready(&mut g, 2, catalog::grizzly_bears());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(heads)]));
+        // Seat 1 picks as the ability is activated, before the flip.
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(bear)), DecisionAnswer::Bool(heads)]));
         activate(&mut g, ma, 0, Some(Target::Permanent(giant))).expect("activate");
         drain_stack(&mut g);
         assert!(g.battlefield_find(bystander).is_some());
@@ -1335,10 +1336,7 @@ fn mogg_assassin_lost_flip_destroys_the_opponents_pick() {
             assert!(g.battlefield_find(giant).is_none(), "won flip: your pick dies");
         } else {
             assert!(g.battlefield_find(giant).is_some(), "lost flip: theirs dies");
-            assert!(
-                g.battlefield_find(ma).is_none() || g.battlefield_find(bear).is_none(),
-                "seat 1 picked one of the activator's creatures"
-            );
+            assert!(g.battlefield_find(bear).is_none(), "seat 1's pick dies");
         }
     }
 }

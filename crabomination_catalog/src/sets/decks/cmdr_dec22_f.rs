@@ -658,7 +658,11 @@ pub fn predatory_rampage() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             pump(each(yours(R::Creature)), Value::Const(3), 3),
-            grant_eot(each(R::Creature.and(R::ControlledByOpponent)), Keyword::MustBlock),
+            // A rule for the turn: later arrivals too (ruling).
+            Effect::GrantKeywordToMatchingThisTurn {
+                filter: R::Creature.and(R::ControlledByOpponent),
+                keyword: Keyword::MustBlock,
+            },
         ]),
     )
 }

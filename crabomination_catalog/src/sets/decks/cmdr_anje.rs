@@ -136,12 +136,14 @@ pub fn alchemists_greeting() -> CardDefinition {
 /// Archfiend of Spite — whoever damages it loses that much life unless they
 /// sacrifice that many permanents (their choice); madness {3}{B}{B}.
 pub fn archfiend_of_spite() -> CardDefinition {
-    let damager = || Selector::Player(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This)));
+    let damager = || Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)));
     madness(
         CardDefinition {
             keywords: vec![Keyword::Flying],
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).dealt_by(R::ControlledByOpponent),
+                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource)
+                    .per_damage_source()
+                    .dealt_by(R::ControlledByOpponent),
                 effect: Effect::Punisher {
                     chooser: damager(),
                     options: vec![Effect::Sacrifice {

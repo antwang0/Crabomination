@@ -12,8 +12,8 @@ use crate::game::types::{GameError, GameEvent, StackItem, Target};
 /// Does `filter` ask for what "that player" controls?
 pub(super) fn names_that_player(filter: &R) -> bool {
     match filter {
-        R::ControlledByTriggerPlayer => true,
-        R::And(a, b) => names_that_player(a) || names_that_player(b),
+        R::ControlledByTriggerPlayer | R::ProtectedByTriggerPlayer => true,
+        R::And(a, b) | R::Or(a, b) => names_that_player(a) || names_that_player(b),
         _ => false,
     }
 }

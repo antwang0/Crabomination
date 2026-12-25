@@ -364,12 +364,12 @@ pub fn new_frontiers() -> CardDefinition {
         // Ruin carries the same note.
         Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::SearchUpToN {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::IsBasicLand,
                     to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: true },
 count: Value::XFromCost,
-}),
+})),
         },
     )
 }

@@ -704,3 +704,81 @@ fn ral_guest_lecturers_minus_seven_targets_an_opponent() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].skip_turns, 0);
 }
+
+/// Muldrotha plays one land a turn from the graveyard, whatever the land drops.
+#[test]
+fn muldrotha_plays_one_land_a_turn_from_the_graveyard() {
+    let mut g = pod();
+    ready(&mut g, 0, printed(catalog::muldrotha_the_gravetide));
+    ready(&mut g, 0, catalog::exploration());
+    let lands = [0, 0].map(|p| g.add_card_to_graveyard(p, catalog::forest()));
+    assert!(g.perform_action(GameAction::PlayLandFromGraveyard(lands[0])).is_ok());
+    assert!(g.perform_action(GameAction::PlayLandFromGraveyard(lands[1])).is_err());
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    flood(&mut g);
+    let cast = GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.perform_action(cast).is_ok(), "the land doesn't spend the creature's turn");
+}
+
+/// CR 303.4a — Animate Dead and Dance of the Dead target their creature card as they are cast; with it gone, they fizzle.
+#[test]
+fn cr_303_4a_animate_dead_targets_as_it_is_cast() {
+    for def in [printed(catalog::animate_dead), catalog::dance_of_the_dead()] {
+        let mut g = pod();
+        g.add_card_to_graveyard(1, catalog::serra_angel());
+        let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+        let aura = cast(&mut g, def.clone(), &[Target::Permanent(bear)], None, None).unwrap();
+        assert_eq!(g.battlefield_find(aura).and_then(|c| c.attached_to), Some(bear), "{}", def.name);
+        assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+        assert_eq!(g.players[1].graveyard.len(), 1);
+
+        let mut g = pod();
+        assert!(cast(&mut g, def.clone(), &[], None, None).is_none(), "{}: nothing to target", def.name);
+        let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+        g.add_card_to_graveyard(1, catalog::serra_angel());
+        let aura = g.add_card_to_hand(0, def.clone());
+        flood(&mut g);
+        g.perform_action(GameAction::CastSpell {
+            card_id: aura, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None
+        }).unwrap();
+        let ctx = EffectContext::for_spell(1, Some(Target::Permanent(bear)), 0, 0);
+        g.resolve_effect(&Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }, &ctx).unwrap();
+        drain_stack(&mut g);
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == aura), "{}", def.name);
+        assert_eq!(g.players[1].graveyard.len(), 1, "the Angel stays");
+    }
+}
+
+/// CR 608.2d — tap or untap, and "your choice of", are chosen as they resolve, so nothing is asked for on the way.
+#[test]
+fn cr_608_2d_choices_wait_for_the_resolution() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod();
+    let mine = ready(&mut g, 0, catalog::island());
+    g.battlefield_find_mut(mine).unwrap().tapped = true;
+    let theirs = ready(&mut g, 1, catalog::island());
+    cast(&mut g, printed(catalog::hidden_strings), &[Target::Permanent(mine), Target::Permanent(theirs)], None, None).unwrap();
+    assert_eq!([mine, theirs].map(|id| g.battlefield_find(id).unwrap().tapped), [false, true]);
+
+    let fish = ready(&mut g, 0, printed(catalog::merrow_reejerey));
+    g.battlefield_find_mut(theirs).unwrap().tapped = false;
+    g.battlefield_find_mut(fish).unwrap().tapped = false;
+    cast(&mut g, catalog::merfolk_of_the_pearl_trident(), &[], None, None).unwrap();
+    assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 1);
+
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    cast(&mut g, printed(catalog::practiced_offense), &[Target::Player(0), Target::Permanent(bear)], None, None).unwrap();
+    let keywords = g.computed_permanent(bear).unwrap().keywords().to_vec();
+    assert!(keywords.contains(&Keyword::Lifelink) && !keywords.contains(&Keyword::DoubleStrike));
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+
+    let dino = ready(&mut g, 0, printed(catalog::shifting_ceratops));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
+    flood(&mut g);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: dino, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None
+    }).unwrap();
+    drain_stack(&mut g);
+    assert!(g.computed_permanent(dino).unwrap().keywords().contains(&Keyword::Haste));
+}

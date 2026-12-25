@@ -617,7 +617,7 @@ pub fn deliver_from_chaos() -> CardDefinition {
         true,
         Effect::Seq(vec![
             Effect::Exile { what: target_filtered(R::Artifact.or(R::Creature)) },
-            borgs(Value::LastExiledManaValue),
+            borgs(Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0)))),
         ]),
     )
 }

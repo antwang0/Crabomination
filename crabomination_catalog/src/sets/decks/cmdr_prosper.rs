@@ -609,6 +609,7 @@ pub fn reckless_endeavor() -> CardDefinition {
 /// top card to replace it.
 pub fn share_the_spoils() -> CardDefinition {
     let refill = || Effect::Seq(vec![
+        Effect::MarkDoneThisTurn,
         Effect::EndMayPlayOnCardsExiledWithSource,
         Effect::ExileTopOfLibrary {
             who: Selector::Player(PlayerRef::Triggerer),
@@ -642,7 +643,18 @@ pub fn share_the_spoils() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![seed(), open()])),
-            TriggeredAbility { event: EventSpec::new(EventKind::PlayerLeftGame, EventScope::AnyPlayer), effect: seed() },
+            // The new cards are open at once, unless this turn's play is spent.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::PlayerLeftGame, EventScope::AnyPlayer),
+                effect: Effect::Seq(vec![
+                    seed(),
+                    Effect::If {
+                        cond: Predicate::SourceDoneThisTurn,
+                        then: Box::new(Effect::Noop),
+                        else_: Box::new(open()),
+                    },
+                ]),
+            },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
                 effect: open(),

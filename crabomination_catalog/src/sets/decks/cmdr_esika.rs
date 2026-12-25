@@ -648,8 +648,8 @@ pub fn hadanas_climb() -> CardDefinition {
                     },
                     Effect::PumpPT {
                         what: Selector::Target(0),
-                        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                        toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
+                        toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                         duration: Duration::EndOfTurn,
                     },
                 ]),
@@ -1193,13 +1193,13 @@ pub fn nissa_vastwood_seer() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::SelectorCountAtLeast {
                     sel: yours(R::Land),
                     n: Value::Const(7),
                 }),
                 effect: Effect::ExileSelfReturnTransformedToOwner,
-            },
+            }),
         ],
         back_face: Some(back(animist, vec![Color::Green])),
         ..creature("Nissa, Vastwood Seer", cost(&[generic(2), g()]), vec![CreatureType::Elf, CreatureType::Scout], 2, 2)

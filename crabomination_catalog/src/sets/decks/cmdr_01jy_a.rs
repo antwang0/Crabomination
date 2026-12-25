@@ -113,11 +113,11 @@ pub fn ambitious_farmhand() -> CardDefinition {
         ..creature("Seasoned Cathar", ManaCost::default(), vec![CreatureType::Human, CreatureType::Knight], 3, 3)
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::IsBasicLand.and(R::HasLandType(LandType::Plains)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w(), w()]),
             condition: Some(Predicate::CovenActive { who: PlayerRef::You }),
@@ -241,10 +241,10 @@ pub fn proud_mentor() -> CardDefinition {
 /// Attacking, it gets +X/+0, X the greatest power among tapped creatures your
 /// opponents control.
 pub fn impetuous_protege() -> CardDefinition {
-    let greatest = Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower {
+    let greatest = Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower {
         inner: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::Tapped).and(R::ControlledByOpponent))),
         count: std::sync::Arc::new(Value::ONE),
-    }));
+    }))));
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Proud Mentor".into())],
         triggered_abilities: vec![
@@ -1701,11 +1701,11 @@ pub fn thoughtweft_imbuer() -> CardDefinition {
 /// a Kithkin card, shuffle, and put it on top.
 pub fn kithkin_harbinger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: kithkin(),
             to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-        })],
+        }))],
         ..creature("Kithkin Harbinger", cost(&[generic(2), w()]), vec![CreatureType::Kithkin, CreatureType::Wizard], 1, 3)
     }
 }
@@ -1744,10 +1744,10 @@ pub fn militias_pride() -> CardDefinition {
                 body: Box::new(Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    definition: Arc::new(kithkin_token(
-                        vec![CreatureType::Kithkin, CreatureType::Soldier],
-                        vec![Color::White],
-                    )),
+                    definition: Arc::new(TokenDefinition {
+                        name: "Kithkin Soldier".into(),
+                        ..kithkin_token(vec![CreatureType::Kithkin, CreatureType::Soldier], vec![Color::White])
+                    }),
                     cleanup: Default::default(),
                     defender: None,
                 }),

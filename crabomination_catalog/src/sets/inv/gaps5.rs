@@ -116,12 +116,15 @@ pub fn fight_or_flight() -> CardDefinition {
                 what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Creature },
                 splitter: PlayerRef::You,
                 chooser: PlayerRef::ActivePlayer,
-                chosen: Box::new(Effect::Noop),
-                other: Box::new(Effect::GrantKeyword {
-                    what: other_pile(),
-                    keyword: Keyword::CantAttack,
-                    duration: Duration::EndOfTurn,
+                // Whatever isn't in the chosen pile, later arrivals included, can't
+                // attack (ruling).
+                chosen: Box::new(Effect::WithTargets {
+                    what: Selector::SeparatedPile { chosen: true },
+                    body: Box::new(Effect::CantAttackThisTurn {
+                        what: Selector::EachPermanentExceptTargets(R::Creature.and(R::ControlledByActivePlayer)),
+                    }),
                 }),
+                other: Box::new(Effect::Noop),
             },
         }],
         ..enchantment("Fight or Flight", cost(&[generic(3), w()]))
@@ -639,14 +642,19 @@ pub fn aether_rift() -> CardDefinition {
             event: upkeep(EventScope::YourControl),
             effect: Effect::Seq(vec![
                 Effect::Discard { who: Selector::You, amount: Value::Const(1), random: true },
-                Effect::UnlessPlayerPays {
-                    who: PlayerRef::EachPlayer,
-                    cost: WardCost::Life(5),
-                    then: Box::new(Effect::Move {
-                        what: Selector::DiscardedThisResolution { filter: R::Creature },
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                // No creature discarded, nothing for anyone to pay for.
+                Effect::If {
+                    cond: Predicate::SelectorExists(Selector::DiscardedThisResolution { filter: R::Creature }),
+                    then: Box::new(Effect::UnlessPlayerPays {
+                        who: PlayerRef::EachPlayer,
+                        cost: WardCost::Life(5),
+                        then: Box::new(Effect::Move {
+                            what: Selector::DiscardedThisResolution { filter: R::Creature },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        }),
+                        if_paid: None,
                     }),
-                    if_paid: None,
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],
@@ -845,7 +853,7 @@ pub fn travelers_cloak() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
+        as_enters_effect: Some(Effect::ChooseLandTypeForSource),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::GrantChosenTypeLandwalk {
                 what: Selector::attached_to(Selector::This),

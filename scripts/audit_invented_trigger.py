@@ -170,7 +170,6 @@ ALLOW = {
     # has no timing at all; the engine checks it at upkeep.
     # Documented approximations, each with its note in the factory.
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
-    ("skizzik", "EntersBattlefield"): "the un-kicked end-step sacrifice registered as a delayed trigger on entry",
     # Devices for printed behaviour the engine has no event for:
     ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
     ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",

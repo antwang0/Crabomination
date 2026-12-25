@@ -1545,19 +1545,19 @@ pub fn walking_sponge() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Flying", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::Flying,
-                },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                }),
+                ("First strike", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::FirstStrike,
-                },
-                Effect::LoseKeyword { duration: Duration::EndOfTurn,
+                }),
+                ("Trample", Effect::LoseKeyword { duration: Duration::EndOfTurn,
                     what: target_filtered(R::Creature),
                     keyword: Keyword::Trample,
-                },
+                }),
             ]),
             ..Default::default()
         }],
@@ -1828,6 +1828,11 @@ pub fn damping_engine() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             any_player: true,
             sac_other_filter: Some((R::Any, 1)),
+            // Only the player it holds back has the option (ruling).
+            condition: Some(Predicate::PlayerValueExceedsEachOther {
+                who: PlayerRef::You,
+                value: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
+            }),
             effect: Effect::IgnoreStaticFromSourceThisTurn,
             ..Default::default()
         }],

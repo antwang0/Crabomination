@@ -6,7 +6,7 @@
 
 use super::EffectContext;
 use crate::card::{CardId, SelectionRequirement};
-use crate::effect::{Effect, PlayerRef};
+use crate::effect::Effect;
 use crate::game::GameState;
 use crate::game::types::{GameError, GameEvent, Target};
 
@@ -65,58 +65,6 @@ impl GameState {
         }
         self.clear_answer_log();
         self.destroy_together(chosen, false, events);
-        Ok(())
-    }
-
-    /// `who` chooses one permanent they control matching `filter` (the
-    /// filter's "you" is `who`) and it is destroyed. An unprompted seat gives
-    /// up its weakest: the candidates go weakest first, and the ask's
-    /// fallback is the first.
-    pub(super) fn player_chooses_to_destroy(
-        &mut self,
-        who: &PlayerRef,
-        filter: &SelectionRequirement,
-        no_regen: bool,
-        effect: &Effect,
-        ctx: &EffectContext,
-        events: &mut Vec<GameEvent>,
-    ) -> Result<(), GameError> {
-        let Some(seat) = self.resolve_player(who, ctx) else { return Ok(()) };
-        let source = ctx.source.unwrap_or(CardId(0));
-        let mut owned: Vec<(u32, i32, CardId)> = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                let t = Target::Permanent(c.id);
-                // "Destroy TARGET … of their choice" (The Abyss, its Magus):
-                // the ability's controller targets, so hexproof, shroud and
-                // protection from the source count against the pick (the
-                // 2020-08-07 ruling).
-                c.controller == seat
-                    && self.evaluate_requirement_static(filter, &t, seat, Some(source))
-                    && self.check_target_legality(&t, ctx.controller).is_ok()
-                    && !self.ability_target_has_protection(&t, source)
-            })
-            .map(|c| (c.definition.cost.cmc(), c.definition.power, c.id))
-            .collect();
-        if owned.is_empty() {
-            return Ok(());
-        }
-        owned.sort();
-        let legal: Vec<Target> = owned.into_iter().map(|(_, _, id)| Target::Permanent(id)).collect();
-        let mut cursor = 0;
-        let picked = self.ask_seat_target_logged(
-            &mut cursor,
-            seat,
-            format!("P{seat}: choose a creature you control to destroy"),
-            source,
-            legal,
-            effect,
-        );
-        self.clear_answer_log();
-        if let Some(Target::Permanent(id)) = picked {
-            self.destroy_permanent(id, no_regen, events);
-        }
         Ok(())
     }
 

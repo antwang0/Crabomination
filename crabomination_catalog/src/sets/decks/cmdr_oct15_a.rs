@@ -790,7 +790,7 @@ pub fn dains_company() -> CardDefinition {
 /// another target creature gets +X/+X until end of turn, X = Picard's power.
 /// Sorcery speed.
 pub fn picard_leading_by_example() -> CardDefinition {
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    let x = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         cost: cost(&[generic(1), w()]),
         activated_abilities: vec![ActivatedAbility {
@@ -1760,11 +1760,11 @@ pub fn aragorn_company_leader() -> CardDefinition {
                 // CR 701.54c — the chosen bearer is the event's subject.
                 event: EventSpec::new(EventKind::RingTempted, EventScope::YourControl)
                     .with_filter(trigger_is(R::OtherThanSource)),
-                effect: Effect::ChooseMode(vec![
-                    counter(Keyword::FirstStrike),
-                    counter(Keyword::Vigilance),
-                    counter(Keyword::Deathtouch),
-                    counter(Keyword::Lifelink),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("First strike", counter(Keyword::FirstStrike)),
+                    ("Vigilance", counter(Keyword::Vigilance)),
+                    ("Deathtouch", counter(Keyword::Deathtouch)),
+                    ("Lifelink", counter(Keyword::Lifelink)),
                 ]),
             },
             TriggeredAbility {

@@ -1358,9 +1358,9 @@ pub fn raiding_schemes() -> CardDefinition {
 pub fn spry_and_mighty() -> CardDefinition {
     use crate::mana::g;
     let pile = || Selector::SeparatedPile { chosen: true };
-    let max = Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower { inner: std::sync::Arc::new(pile()), count: std::sync::Arc::new(Value::ONE) }));
+    let max = Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower { inner: std::sync::Arc::new(pile()), count: std::sync::Arc::new(Value::ONE) }))));
     // |p1 − p2| = 2·max − (p1 + p2).
-    let x = Value::Diff(std::sync::Arc::new(Value::Sum(vec![max.clone(), max])), std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(pile()))));
+    let x = Value::Diff(std::sync::Arc::new(Value::Sum(vec![max.clone(), max])), std::sync::Arc::new(Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(pile()))))));
     CardDefinition {
         name: "Spry and Mighty",
         cost: cost(&[generic(4), g()]),

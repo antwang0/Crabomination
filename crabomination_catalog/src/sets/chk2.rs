@@ -391,12 +391,12 @@ pub fn iname_death_aspect() -> CardDefinition {
         subtypes: types(vec![CreatureType::Spirit]),
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::SearchUpToN {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::SearchUpToN {
             who: PlayerRef::You,
             filter: R::HasCreatureType(CreatureType::Spirit),
             to: ZoneDest::Graveyard,
             count: Value::Const(20),
-        })],
+        }))],
         ..Default::default()
     }
 }

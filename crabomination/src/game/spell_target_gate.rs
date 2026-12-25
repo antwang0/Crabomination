@@ -22,7 +22,7 @@ impl GameState {
             Target::Player(tp) => {
                 let pl = self.players.get(tp)?;
                 // Seht's Tiger's colour; "you have protection from [quality]" (Absolute Virtue).
-                if spell.definition.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c))
+                if self.colors_here(spell).iter().any(|c| pl.protection_colors_eot.contains(c))
                     || (self.battlefield.has_prevent_static() && self.player_protected_from_card(tp, spell))
                 {
                     return Some(GameError::InvalidTarget);

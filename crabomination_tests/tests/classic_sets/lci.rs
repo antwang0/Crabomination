@@ -2275,6 +2275,9 @@ fn another_chance_returns_two_creatures() {
     let a = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let b = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     g.add_card_to_graveyard(0, catalog::lightning_bolt()); // non-creature, ignored
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::island());
+    }
     let spell = g.add_card_to_hand(0, catalog::another_chance());
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;

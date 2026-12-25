@@ -243,7 +243,9 @@ pub fn defense_of_the_heart() -> CardDefinition {
                         tapped: false,
                     },
                 },
-            ])) },
+            ])),
+                may: false,
+            },
         }],
         ..Default::default()
     }

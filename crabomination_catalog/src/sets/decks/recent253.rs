@@ -71,22 +71,22 @@ pub fn ezrim_agency_chief() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.and(R::ControlledByYou), 1)),
-            effect: Effect::ChooseMode(vec![
-                Effect::GrantKeyword {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Vigilance", Effect::GrantKeyword {
                     what: Selector::This,
                     keyword: Keyword::Vigilance,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
+                }),
+                ("Lifelink", Effect::GrantKeyword {
                     what: Selector::This,
                     keyword: Keyword::Lifelink,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
+                }),
+                ("Hexproof", Effect::GrantKeyword {
                     what: Selector::This,
                     keyword: Keyword::Hexproof,
                     duration: Duration::EndOfTurn,
-                },
+                }),
             ]),
             ..Default::default()
         }],

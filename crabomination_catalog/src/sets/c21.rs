@@ -227,6 +227,7 @@ fn fetch_two_basics(share_type: bool) -> Effect {
                 SelectionRequirement::IsBasicLand
             }),
         ])),
+        may: false,
     }
 }
 

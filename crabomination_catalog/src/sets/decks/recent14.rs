@@ -89,14 +89,14 @@ pub fn yotian_frontliner() -> CardDefinition {
 /// sacrifice it, you may search your library for a basic land card and put it
 /// onto the battlefield tapped. {2}, {T}, Sacrifice this: you gain 3 life.
 pub fn heaped_harvest() -> CardDefinition {
-    let search = || Effect::Search {
+    let search = || crate::effect::shortcut::may_search(Effect::Search {
         who: PlayerRef::You,
         filter: SelectionRequirement::IsBasicLand,
         to: ZoneDest::Battlefield {
             controller: PlayerRef::You,
             tapped: true,
         },
-    };
+    });
     CardDefinition {
         name: "Heaped Harvest",
         cost: cost(&[generic(2), g()]),

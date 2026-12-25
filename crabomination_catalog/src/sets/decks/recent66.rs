@@ -151,17 +151,17 @@ pub fn rattleback_apothecary() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CommittedCrime, EventScope::YourControl),
-            effect: Effect::ChooseMode(vec![
-                Effect::GrantKeyword {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Menace", Effect::GrantKeyword {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),
                     keyword: Keyword::Menace,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
+                }),
+                ("Lifelink", Effect::GrantKeyword {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),
                     keyword: Keyword::Lifelink,
                     duration: Duration::EndOfTurn,
-                },
+                }),
             ]),
         }],
         ..Default::default()

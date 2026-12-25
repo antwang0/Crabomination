@@ -119,7 +119,7 @@ impl GameState {
     ) -> Option<GameError> {
         // Ranger-Captain of Eos lock — this player can't cast noncreature
         // spells for the rest of the turn.
-        if self.players[p].cant_cast_noncreature_this_turn && !card.definition.is_creature() {
+        if self.players[p].cant_cast_noncreature_this_turn && !self.computed_is_creature(card) {
             return Some(GameError::CantCastNoncreature);
         }
 
@@ -174,7 +174,7 @@ impl GameState {
         }
 
         // Nikya of the Old Ways — its controller can't cast noncreature spells.
-        if !card.definition.is_creature() && self.player_cant_cast_noncreature_spells(p) {
+        if !self.computed_is_creature(card) && self.player_cant_cast_noncreature_spells(p) {
             return Some(GameError::CantCastNoncreature);
         }
 
@@ -191,7 +191,7 @@ impl GameState {
         }
 
         // Grid Monitor — its controller can't cast creature spells.
-        if card.definition.is_creature() && self.player_cant_cast_creature_spells(p) {
+        if self.computed_is_creature(card) && self.player_cant_cast_creature_spells(p) {
             return Some(GameError::CantCastNoncreature);
         }
         None

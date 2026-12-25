@@ -361,22 +361,16 @@ pub fn moment_of_truth() -> CardDefinition {
                 rest_on_top: true,
                 ..Default::default()
             })),
-            Effect::LookTopKeepOneRestToGraveyard {
-                count: Value::Const(2),
-                who: None,
-                exile_rest: false,
-                rest_bottom_random: false,
-                up_to: false,
-            },
-            Effect::Move {
-                what: Selector::TopOfLibrary {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                },
-                to: ZoneDest::Library {
-                    who: PlayerRef::You,
-                    pos: LibraryPosition::Bottom,
-                },
+            // In order (ruling): of two cards left, one is binned and one goes
+            // under; a lone second card is binned.
+            Effect::ChooseOneAmong {
+                what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(2) },
+                chooser: PlayerRef::You,
+                chosen: Box::new(Effect::Move { what: Selector::SeparatedPile { chosen: true }, to: ZoneDest::Graveyard }),
+                other: Box::new(Effect::Move {
+                    what: Selector::SeparatedPile { chosen: false },
+                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Bottom },
+                }),
             },
         ]),
     )

@@ -988,19 +988,16 @@ pub fn leonin_bola() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
-        // The granted line rides the Equipment (the tap cost taps its host).
-        activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::IsHostOfSource),
-            effect: Effect::Seq(vec![
-                Effect::Unattach {
-                    what: Selector::This,
-                },
-                Effect::Tap {
-                    what: target_filtered(R::Creature),
-                },
-            ]),
+        equipped_bonus: Some(EquipBonus {
+            // The equipped creature's own ability: its controller, its color.
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                unattach_cost: true,
+                effect: Effect::Tap { what: target_filtered(R::Creature) },
+                ..Default::default()
+            }],
             ..Default::default()
-        }],
+        }),
         ..Default::default()
     }
 }

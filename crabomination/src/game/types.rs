@@ -1279,7 +1279,7 @@ pub enum DelayedKind {
     /// "Until end of turn, whenever a creature you control deals combat damage
     /// to a player, …" (CR 603.4). Fires per qualifying combat-damage event; the
     /// dealing creature is the trigger source. Expires at cleanup. Mistway Spy.
-    CreatureYouControlDealsCombatDamageThisTurn,
+    CreatureYouControlDealsCombatDamageThisTurn(Option<crate::card::SelectionRequirement>),
     /// "Until end of turn, whenever one or more [filter] creatures you control
     /// deal combat damage to a player, …" — CR 603.2c: once per damaged player
     /// per combat-damage step, the first matching dealer the trigger source,
@@ -1520,6 +1520,7 @@ impl PendingDecision {
             ResumeContext::LandEntry { player, .. } => *player,
             ResumeContext::Rehearsed { player, .. } => *player,
             ResumeContext::StackTriggerOrder { player, .. } | ResumeContext::Division { player, .. } => *player,
+            ResumeContext::OpponentPick { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
             ResumeContext::LegendRule { player, .. } => *player,
@@ -1798,6 +1799,14 @@ pub enum ResumeContext {
     Division {
         player: usize,
         index: usize,
+    },
+    /// CR 601.2c — `player` chooses a target "of an opponent's choice" for the
+    /// stack item at `index`, or names that opponent while `chooser` is unset
+    /// (`announced_pick.rs`).
+    OpponentPick {
+        player: usize,
+        index: usize,
+        chooser: Option<usize>,
     },
     Spell {
         card: Box<CardInstance>,
@@ -2417,9 +2426,6 @@ pub enum PendingEffectState {
     /// Cabal Therapy: the named-card answer makes `who` discard every
     /// matching hand card.
     NameDiscardMatchingPending { who: usize },
-    /// Slaughter Games — exile every card named by the chooser from `who`'s
-    /// hand, graveyard, and library, then shuffle.
-    NameExileAllZonesPending { who: usize },
     /// Brain Pry: `who` discards one card with the named name; if they have
     /// none, `namer` draws a card.
     NameDiscardOneOrDrawPending { who: usize, namer: usize },
@@ -2886,6 +2892,9 @@ pub struct PreventionShield {
     /// unbudgeted shield that lets this much through. 0 = prevent it all.
     #[serde(default)]
     pub all_but: u32,
+    /// Soaks 1 to this much of each damage event, at random (Tornellan Protector). 0 = not that.
+    #[serde(default)]
+    pub random_most: u32,
     /// Soaks only damage dealt by creatures with flying (Scarecrow).
     #[serde(default)]
     pub from_flying: bool,
@@ -3071,6 +3080,8 @@ pub enum GameEvent {
         embalm: bool,
         /// Mana from a Treasure paid for it (Vazi, Keen Negotiator).
         treasure: bool,
+        /// The source was a card in a graveyard as it was activated.
+        from_graveyard: bool,
         /// CR 702.142 — a boast ability (Frenzied Raider).
         boast: bool,
         /// CR 702.107 — an outlast ability (Herald of Anafenza).
@@ -3619,6 +3630,10 @@ pub enum StackItem {
         /// (`announced_division.rs`); empty when nothing is divided.
         #[serde(default)]
         division: Vec<u32>,
+        /// How many of its targets, the last ones, an opponent chose
+        /// (`announced_pick.rs`).
+        #[serde(default)]
+        opponent_picks: u8,
     },
 }
 
@@ -3771,6 +3786,7 @@ impl TriggerPush {
             gone: 0,
             target_bound: self.target_bound,
             division: Vec::new(),
+            opponent_picks: 0,
         }
     }
 }

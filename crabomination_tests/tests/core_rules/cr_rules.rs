@@ -1325,6 +1325,7 @@ fn cr_608_2b_trigger_with_illegal_target_fizzles() {
         gone: 0,
         target_bound: false,
         division: vec![],
+        opponent_picks: 0,
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,

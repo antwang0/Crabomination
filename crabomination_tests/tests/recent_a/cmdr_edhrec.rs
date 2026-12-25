@@ -1446,6 +1446,7 @@ fn echoing_deeps_copies_a_graveyard_land() {
     drain_stack(&mut g);
     let c = g.battlefield_find(deeps).unwrap();
     assert_eq!(c.definition.name, "Forest");
+    assert_eq!(c.definition.subtypes.land_types, [crabomination::card::LandType::Forest, crabomination::card::LandType::Cave]);
     assert!(c.tapped);
 }
 

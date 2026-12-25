@@ -527,24 +527,22 @@ pub fn tephraderm() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::If {
                 cond: crate::card::Predicate::EntityMatches {
-                    what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
+                    what: Selector::TriggerSource,
                     filter: R::Creature,
                 },
                 then: Box::new(Effect::DealDamage {
-                    to: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
+                    to: Selector::TriggerSource,
                     amount: Value::TriggerEventAmount,
                 }),
                 // "Whenever a SPELL deals damage": an instant or sorcery, never
                 // a noncreature permanent's ability.
                 else_: Box::new(Effect::If {
                     cond: crate::card::Predicate::EntityMatches {
-                        what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
+                        what: Selector::TriggerSource,
                         filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                     },
                     then: Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::LastDamagerOf(
-                            std::sync::Arc::new(Selector::This),
-                        )))),
+                        to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                         amount: Value::TriggerEventAmount,
                     }),
                     else_: Box::new(Effect::Noop),
@@ -649,12 +647,12 @@ pub fn weird_harvest() -> CardDefinition {
         cost(&[x(), g(), g()]),
         Effect::ForEach {
             selector: Selector::Player(PlayerRef::EachPlayer),
-            body: Box::new(Effect::SearchUpToN {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::Triggerer,
                 filter: R::Creature,
                 to: ZoneDest::Hand(PlayerRef::Triggerer),
                 count: Value::XFromCost,
-            }),
+            })),
         },
     )
 }

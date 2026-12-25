@@ -1255,10 +1255,11 @@ pub fn rashka_the_slayer() -> CardDefinition {
         keywords: vec![Keyword::Reach],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::BlockedAttacker,
+                // "One or more black creatures": any of those it blocks.
+                Predicate::SelectorExists(Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::BlockedAttacker),
                     filter: R::HasColor(Color::Black),
-                },
+                }),
             ),
             effect: Effect::PumpPT {
                 what: Selector::This,

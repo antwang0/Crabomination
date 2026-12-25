@@ -39,13 +39,12 @@ pub(crate) fn largest_party(roles: &[[bool; 4]]) -> Vec<usize> {
     (0..roles.len()).filter(|&i| to_role[i].is_some()).collect()
 }
 
-/// A card's printed roles (off the battlefield — Harper Recruiter's library).
-fn card_roles(c: &CardInstance) -> [bool; 4] {
-    let changeling = c.definition.keywords.has_kw(&Keyword::Changeling);
-    std::array::from_fn(|i| changeling || c.definition.subtypes.creature_types.contains(&ROLES[i]))
-}
-
 impl GameState {
+    /// A card's roles off the battlefield (Harper Recruiter's library).
+    fn card_roles(&self, c: &CardInstance) -> [bool; 4] {
+        std::array::from_fn(|i| self.card_off_battlefield_has_creature_type(c, ROLES[i]))
+    }
+
     /// `seat`'s creatures, each with the roles its computed type line fills.
     fn creature_roles(&self, seat: usize) -> Vec<(CardId, i32, [bool; 4])> {
         self.battlefield
@@ -149,7 +148,7 @@ impl GameState {
         }
         let cands: Vec<(CardId, String, [bool; 4])> = self.players[p].library[..n]
             .iter()
-            .map(|c| (c.id, c.definition.name.to_string(), card_roles(c)))
+            .map(|c| (c.id, c.definition.name.to_string(), self.card_roles(c)))
             .filter(|c| c.2.iter().any(|&r| r))
             .collect();
         let mut cursor = 0;

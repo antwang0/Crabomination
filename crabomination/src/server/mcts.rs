@@ -943,7 +943,8 @@ impl MctsConfig {
 
     /// The search checks a move against the rule bot's in sixteen played-out
     /// worlds before it overrules it, close combat picks too (ladder
-    /// `-vf16-vp`, [`Self::verify`]). ML_NOTES x76.
+    /// `-vf16-vp`, [`Self::verify`]), adopted 2026-12-25 for the client's and
+    /// the lobby's duels (ML_NOTES x76: 58.0 +- 1.5 over FRA, SOS and Cube).
     pub fn with_overrule_check(self) -> Self {
         Self { verify: 16, verify_close: true, ..self }
     }

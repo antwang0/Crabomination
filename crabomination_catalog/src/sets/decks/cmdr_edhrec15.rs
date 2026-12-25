@@ -2124,25 +2124,12 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                     ]),
                     then: Box::new(Effect::Seq(vec![
                         Effect::SacrificeSelected { what: Selector::This },
-                        // A Dragon in hand comes first; otherwise the library.
-                        Effect::If {
-                            cond: Predicate::SelectorExists(Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: crate::card::Zone::Hand,
-                                filter: dragon(),
-                            }),
-                            then: Box::new(Effect::Move {
-                                what: Selector::TakeGreatestManaValue {
-                                    inner: std::sync::Arc::new(Selector::CardsInZone {
-                                        who: PlayerRef::You,
-                                        zone: crate::card::Zone::Hand,
-                                        filter: dragon(),
-                                    }),
-                                    count: std::sync::Arc::new(Value::ONE),
-                                },
-                                to: to_bf.clone(),
-                            }),
-                            else_: Box::new(Effect::Search { who: PlayerRef::You, filter: dragon(), to: to_bf }),
+                        Effect::SearchZones {
+                            who: PlayerRef::You,
+                            zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],
+                            library_optional: true,
+                            filter: dragon(),
+                            to: to_bf,
                         },
                     ])),
                     else_: Box::new(Effect::Noop),
@@ -2241,14 +2228,8 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
                 effect: payoff(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
-                    .with_filter(trigger_is(R::InYourGraveyard)),
-                effect: payoff(),
-            },
-            // Embalm / eternalize exile their card as the cost.
-            TriggeredAbility {
                 event: EventSpec::new(
-                    EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Embalm),
+                    EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::FromGraveyard),
                     EventScope::YourControl,
                 ),
                 effect: payoff(),
@@ -3304,8 +3285,11 @@ pub fn nevinyrral_urborg_tyrant() -> CardDefinition {
             crate::effect::shortcut::on_dies(Effect::MayPay {
                 description: "Pay {1} to destroy all artifacts, creatures, and enchantments?".into(),
                 mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::EachPermanent(R::Artifact.or(R::Creature).or(R::Enchantment)),
+                // CR 603.12 — "when you do": a trigger of its own.
+                body: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::Destroy {
+                        what: Selector::EachPermanent(R::Artifact.or(R::Creature).or(R::Enchantment)),
+                    }),
                 }),
                 else_: None,
             }),

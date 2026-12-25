@@ -177,6 +177,8 @@ impl GameState {
                 c.controller == self.active_player_idx
                     && c.counter_count(CounterType::Time) > 0
                     && c.definition.keywords.iter().any(|k| matches!(k, Keyword::Impending(_)))
+                    // CR 113.10b — a stripped permanent has no such ability.
+                    && !self.lost_all_abilities(c.id)
             })
             .map(|c| c.id)
             .collect()

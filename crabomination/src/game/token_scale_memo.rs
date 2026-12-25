@@ -13,7 +13,7 @@ use super::GameState;
 
 /// Open scopes, the state they read, each seat's (doublers, triplers), and
 /// the stack's pending token tally.
-type Memo = (u32, usize, Vec<[Option<u32>; 2]>, Option<i64>);
+type Memo = (u32, usize, Vec<[Option<u32>; 3]>, Option<i64>);
 
 thread_local! {
     static MEMO: RefCell<Memo> = const { RefCell::new((0, 0, Vec::new(), None)) };
@@ -48,7 +48,7 @@ impl Drop for Scope<'_> {
     }
 }
 
-/// `compute()` for `seat`'s multiplier `kind` (0 doublers, 1 triplers), from
+/// `compute()` for `seat`'s multiplier `kind` (0 doublers, 1 triplers, 2 halvers), from
 /// the open scope's memo when one is open on `state`.
 pub(crate) fn cached(state: &GameState, seat: usize, kind: usize, compute: impl FnOnce() -> u32) -> u32 {
     let addr = state as *const GameState as usize;
@@ -62,7 +62,7 @@ pub(crate) fn cached(state: &GameState, seat: usize, kind: usize, compute: impl 
             let v = compute();
             MEMO.with_borrow_mut(|(_, _, seats, _)| {
                 if seats.len() <= seat {
-                    seats.resize(seat + 1, [None; 2]);
+                    seats.resize(seat + 1, [None; 3]);
                 }
                 seats[seat][kind] = Some(v);
             });

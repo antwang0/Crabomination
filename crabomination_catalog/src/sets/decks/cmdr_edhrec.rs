@@ -2416,8 +2416,7 @@ pub fn ghalta_the_immovable() -> CardDefinition {
 }
 
 /// Echoing Deeps — Land — Cave. You may have it enter tapped as a copy of
-/// any land card in a graveyard (the "Cave in addition" rider is not
-/// stamped on the copy). {T}: Add {C}.
+/// any land card in a graveyard, except it's a Cave besides. {T}: Add {C}.
 pub fn echoing_deeps() -> CardDefinition {
     use crate::card::{EntersAsCopy, LandType};
     CardDefinition {
@@ -2429,6 +2428,7 @@ pub fn echoing_deeps() -> CardDefinition {
             filter: R::Land,
             from_graveyards: true,
             tapped: true,
+            extra_land_types: vec![LandType::Cave],
             ..Default::default()
         }),
         ..Default::default()
@@ -3007,7 +3007,7 @@ pub fn mnemonic_betrayal() -> CardDefinition {
 pub fn rona_herald_of_invasion() -> CardDefinition {
     use crate::mana::ManaSymbol;
     let may = |description: &str, body: Effect| Effect::MayDo { description: description.into(), body: Box::new(body) };
-    let damager = PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This));
+    let damager = PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     let back = CardDefinition {
         color_indicator: vec![crate::mana::Color::Blue, crate::mana::Color::Black],
         name: "Rona, Tolarian Obliterator",
@@ -3018,7 +3018,7 @@ pub fn rona_herald_of_invasion() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::Seq(vec![
                 Effect::Move {
                     what: Selector::RandomOf(std::sync::Arc::new(Selector::EachMatching { zone: crate::effect::ZoneRef::Hand(damager), filter: R::Any })),
@@ -3610,6 +3610,7 @@ pub fn illustrious_wanderglyph() -> CardDefinition {
 /// to the artifacts and/or creatures you control.
 fn gnome_soldier() -> TokenDefinition {
     use crate::card::{StaticAbility, StaticEffect};
+    let count = || Value::count(Selector::EachPermanent(R::Artifact.or(R::Creature).and(R::ControlledByYou)));
     TokenDefinition {
         name: "Gnome Soldier".into(),
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -3617,7 +3618,7 @@ fn gnome_soldier() -> TokenDefinition {
         subtypes: creature_types(vec![CreatureType::Gnome, CreatureType::Soldier]),
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of artifacts and/or creatures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents { filter: R::Artifact.or(R::Creature), per_power: 1, per_toughness: 1 },
+            effect: StaticEffect::SelfBasePtFromValue { power: count(), toughness: count() },
         }],
         ..Default::default()
     }
@@ -4062,11 +4063,8 @@ pub fn subira_tulzidi_caravanner() -> CardDefinition {
                 tap_cost: true,
                 discard_hand_cost: true,
                 effect: Effect::CreaturesYouControlDealingCombatDamageThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::PowerAtMost(2) },
-                        then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
-                        else_: Box::new(Effect::Noop),
-                    }),
+                    filter: Some(R::PowerAtMost(2)),
+                    body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 },
                 ..Default::default()
             },
@@ -4251,6 +4249,7 @@ pub fn hallowed_haunting() -> CardDefinition {
             keyword: kw,
         }),
     };
+    let spirits = || Value::count(Selector::EachPermanent(R::HasCreatureType(CreatureType::Spirit).and(R::ControlledByYou)));
     let spirit = TokenDefinition {
         name: "Spirit Cleric".into(),
         card_types: vec![CardType::Creature],
@@ -4258,11 +4257,7 @@ pub fn hallowed_haunting() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Spirit, CreatureType::Cleric]),
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of Spirits you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: R::HasCreatureType(CreatureType::Spirit),
-                per_power: 1,
-                per_toughness: 1,
-            },
+            effect: StaticEffect::SelfBasePtFromValue { power: spirits(), toughness: spirits() },
         }],
         ..Default::default()
     };
@@ -4414,7 +4409,7 @@ pub fn amy_rose() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.and(R::IsAttacking).and(R::OtherThanSource),
                     },
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -5035,7 +5030,7 @@ pub fn light_paws_emperors_voice() -> CardDefinition {
                 },
                 Predicate::TriggerSourceWasCast,
             ])),
-            effect: Effect::SearchAuraAttachToSourceCappedBy { cap: Selector::TriggerSource },
+            effect: Effect::SearchAuraAttachToSource { cap: Some(Selector::TriggerSource), everywhere: false },
         }],
         ..Default::default()
     }

@@ -2703,7 +2703,8 @@ fn quicksmith_spy_grants_a_draw_ability() {
         to: None,
         duration: crabomination::effect::Duration::Permanent,
     };
-    g.resolve_effect(&steal, &EffectContext::for_spell(1, None, 0, 0)).unwrap();
+    let ev = g.resolve_effect(&steal, &EffectContext::for_spell(1, None, 0, 0)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
     g.battlefield_find_mut(ring).unwrap().tapped = false;
     assert!(activate(&mut g, ring, 1).is_err(), "the grant ended with the control");
 }

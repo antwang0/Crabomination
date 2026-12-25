@@ -207,16 +207,19 @@ pub fn isolated_watchtower() -> CardDefinition {
                 condition: Some(Predicate::OpponentControlsAtLeastMoreLands(2)),
                 effect: Effect::Seq(vec![
                     Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
-                    Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                            filter: R::Land.and(R::HasSupertype(Supertype::Basic)),
-                        },
-                        then: Box::new(Effect::Move {
-                            what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    Effect::MayDo {
+                        description: "Reveal the top card of your library?".into(),
+                        body: Box::new(Effect::If {
+                            cond: Predicate::EntityMatches {
+                                what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                                filter: R::Land.and(R::HasSupertype(Supertype::Basic)),
+                            },
+                            then: Box::new(Effect::Move {
+                                what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                            }),
+                            else_: Box::new(Effect::Noop),
                         }),
-                        else_: Box::new(Effect::Noop),
                     },
                 ]),
                 ..Default::default()

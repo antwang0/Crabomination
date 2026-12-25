@@ -91,13 +91,13 @@ pub fn micromancer() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasCardType(CardType::Instant)
                     .or(R::HasCardType(CardType::Sorcery))
                     .and(R::ManaValueExactly(1)),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..Default::default()
     }

@@ -300,8 +300,8 @@ pub fn earthshaker_khenra() -> CardDefinition {
 }
 
 /// Sinuous Striker — {2}{U} 2/2 Snake Warrior. {U}: +1/-1 until end of turn.
-/// Eternalize {3}{U}{U}. (The Eternalize "discard a card" additional cost is
-/// dropped.)
+/// Eternalize {3}{U}{U}. (The Eternalize "discard a card" cost is in
+/// `commander_texts`.)
 pub fn sinuous_striker() -> CardDefinition {
     use crate::card::ActivatedAbility;
     use crate::effect::Duration;

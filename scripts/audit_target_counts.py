@@ -28,7 +28,6 @@ WORDS = {**{str(n): n for n in range(1, 11)}, "one": 1, "two": 2, "three": 3, "f
 # approximation (the card's own doc names it).
 REVIEWED = {
     "Volcanic Offering": "two of its four targets are an opponent's choice",
-    "Enchantment Alteration": "'another permanent of that type' is modelled as a second slot",
     "Backdraft": "'choose a player who cast …' is the one player slot",
     "Rhino's Rampage": "the third target is the excess-damage reflexive trigger's own",
     "Hulk's Thunderclap": "slot 2 only when the behold was paid (If SpellWasKicked)",

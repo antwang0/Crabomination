@@ -64,11 +64,10 @@ impl GameState {
         };
         let specific = match to {
             Target::Player(_) => EventKind::DealsDamageToPlayer,
-            Target::Permanent(_) => EventKind::DealsDamageToCreature,
-        };
-        let to_creature = match to {
-            Target::Permanent(id) => self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c)),
-            Target::Player(_) => true,
+            Target::Permanent(id) if self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c)) => {
+                EventKind::DealsDamageToCreature
+            }
+            Target::Permanent(_) => EventKind::Performed(crate::effect::KeywordAct::DamagedNoncreature),
         };
         let stripped = self.stripped_permanents();
         let mut fires: Vec<(CardId, Effect, bool)> = Vec::new();
@@ -77,8 +76,7 @@ impl GameState {
                 if ta.event.scope != EventScope::YourControl {
                     continue;
                 }
-                let kind_ok = ta.event.kind == EventKind::DealsDamage || (ta.event.kind == specific && to_creature);
-                if !kind_ok {
+                if ta.event.kind != EventKind::DealsDamage && ta.event.kind != specific {
                     continue;
                 }
                 let mut ctx = EffectContext::for_trigger(c.id, caster, Some(to.clone()), 0);

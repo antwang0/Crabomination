@@ -2431,9 +2431,7 @@ pub fn draconic_intervention() -> CardDefinition {
             count: 1,
         }],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(non_dragon()),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: Selector::EachPermanent(non_dragon()),
                 amount: Value::XFromCost,

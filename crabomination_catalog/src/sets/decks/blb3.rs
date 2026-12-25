@@ -138,9 +138,10 @@ pub fn eluge_the_shoreless_sea() -> CardDefinition {
         }),
         static_abilities: vec![
             StaticAbility {
-                description: "The first instant or sorcery spell you cast each turn costs {1} \
-                              less for each land you control with a flood counter on it.",
-                effect: StaticEffect::CostReductionFirstInstantOrSorceryPerValue {
+                description: "The first instant or sorcery spell you cast each turn costs {U} \
+                              (or {1}) less for each land you control with a flood counter on it.",
+                effect: StaticEffect::FirstInstantOrSorceryColoredLessPer {
+                    less: cost(&[u()]),
                     per: Value::PermanentCountControlledByMatching(
                         PlayerRef::You,
                         R::Land.and(R::WithCounter(CounterType::Flood)),

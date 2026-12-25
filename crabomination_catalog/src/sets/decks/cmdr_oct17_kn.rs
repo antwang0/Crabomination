@@ -1237,11 +1237,7 @@ pub fn in_thrall_to_the_pit() -> CardDefinition {
                 grant(Selector::Target(0), Keyword::Haste),
                 Effect::If {
                     cond: Predicate::SpellWasKicked,
-                    then: Box::new(Effect::DelayUntilWithCapture {
-                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                        capture: Selector::Target(0),
-                        body: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
-                    }),
+                    then: Box::new(Effect::SacrificeAtNextEndStep { what: Selector::Target(0) }),
                     else_: Box::new(Effect::Noop),
                 },
             ]),

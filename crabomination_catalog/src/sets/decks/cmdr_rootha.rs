@@ -148,10 +148,15 @@ pub fn muddle_the_ever_changing() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                         non_legendary: false,
                     },
-                    Effect::GrantTriggeredAbility {
-                        what: Selector::This,
-                        trigger: Box::new(myriad()),
-                        duration: Duration::EndOfTurn,
+                    // The myriad is the copy's: no target, no myriad.
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::Target(0)),
+                        then: Box::new(Effect::GrantTriggeredAbility {
+                            what: Selector::This,
+                            trigger: Box::new(myriad()),
+                            duration: Duration::EndOfTurn,
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             },

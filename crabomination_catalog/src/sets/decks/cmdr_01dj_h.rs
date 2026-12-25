@@ -188,7 +188,7 @@ pub fn rampaging_raptor() -> CardDefinition {
                 to: target_filtered(
                     R::Planeswalker
                         .and(R::ControlledByTriggerPlayer)
-                        .or(R::HasCardType(CardType::Battle).and(R::ProtectedByOpponent)),
+                        .or(R::HasCardType(CardType::Battle).and(R::ProtectedByTriggerPlayer)),
                 ),
                 amount: Value::TriggerEventAmount,
             },

@@ -1,6 +1,6 @@
 use super::*;
 use crate::card::Keyword;
-use crate::effect::{Effect, EventKind, Selector, Value};
+use crate::effect::{Effect, EventKind, KeywordAct, Selector, Value};
 use crate::game::layers::ComputedPermanent;
 use smallvec::SmallVec;
 
@@ -906,7 +906,7 @@ impl GameState {
                     if defender.is_some_and(|d| {
                         self.battlefield
                             .iter()
-                            .any(|c| c.controller == d && c.definition.is_land() && !c.tapped)
+                            .any(|c| c.controller == d && self.is_land_now(c) && !c.tapped)
                     }) =>
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
@@ -2195,7 +2195,7 @@ impl GameState {
         // and/or one or more planeswalkers you control" fires once per
         // declaration, not per attacker (Cunning Rhetoric). Declared outside
         // the per-attacker loop because the batch is the whole declaration.
-        let mut defender_batch_fired: Vec<(CardId, usize)> = Vec::new();
+        let mut defender_batch_fired: Vec<(CardId, usize, Option<AttackTarget>)> = Vec::new();
         // CR 508.1m / 603.3d — a defender-side trigger that picks its own
         // target ("target creature attacking you", Lulu) waits for the whole
         // declaration, so its choice sees every attacker.
@@ -2308,7 +2308,7 @@ impl GameState {
             }
             // The creature then skips its next untap step.
             if exerted_now {
-                card.skip_next_untap = true;
+                card.sleep_through_untap_of(p);
                 exerted.push(id);
             }
             // CR 702.121 — Melee: +1/+1 until end of turn per opponent attacked.
@@ -2449,8 +2449,10 @@ impl GameState {
                 /// this file: it was once dropped, so `.with_filter` on a
                 /// defender-side trigger was silently ignored (Reveille Squad's
                 /// "if this creature is untapped").
+                /// The last field is the planeswalker a "once for each planeswalker
+                /// attacked" trigger counts by (Oath of Kaya).
                 type Listener =
-                    (CardId, Effect, Option<crate::card::Predicate>, Option<(usize, bool)>);
+                    (CardId, Effect, Option<crate::card::Predicate>, Option<(usize, bool)>, Option<AttackTarget>);
                 let mut listeners: Vec<Listener> = Vec::new();
                 let listens = |t: &crate::card::TriggeredAbility| {
                     t.event.kind == EventKind::Attacks
@@ -2475,6 +2477,7 @@ impl GameState {
                                 t.effect.clone(),
                                 t.event.filter.clone(),
                                 once_key(Some(i), t),
+                                (is_pw_attack && t.event.batch_per_defender).then_some(atk.target),
                             ));
                         }
                     }
@@ -2482,12 +2485,12 @@ impl GameState {
                         // A granted trigger has no printed index, so it passes
                         // `None` — the dispatcher's `trig_idx < n_printed` rule.
                         self.for_each_granted_trigger_matching(c.id, listens, |t| {
-                            listeners.push((c.id, t.effect.clone(), t.event.filter.clone(), None))
+                            listeners.push((c.id, t.effect.clone(), t.event.filter.clone(), None, None))
                         });
                     }
                 };
                 self.battlefield.for_each_triggerer_or_all(own_attacks_grant, visit);
-                for (src, effect, filter, once) in listeners {
+                for (src, effect, filter, once, walker) in listeners {
                     // CR 603.2 — the trigger's own condition, before the
                     // once-key, so a rejected declaration doesn't spend the slot.
                     //
@@ -2515,10 +2518,10 @@ impl GameState {
                         let key = (src, i);
                         let spent = if per_turn {
                             !self.triggered_once_per_turn_used.insert(key)
-                        } else if defender_batch_fired.contains(&key) {
+                        } else if defender_batch_fired.contains(&(src, i, walker)) {
                             true
                         } else {
-                            defender_batch_fired.push(key);
+                            defender_batch_fired.push((src, i, walker));
                             false
                         };
                         if spent {
@@ -2793,7 +2796,7 @@ impl GameState {
         } else {
             self.battlefield
                 .iter()
-                .filter(|c| c.definition.keywords.contains(&Keyword::AttackTriggerQuestCopy))
+                .filter(|c| c.definition.keywords.contains(&Keyword::AttackTriggerQuestCopy) && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect()
         };
@@ -4082,10 +4085,10 @@ impl GameState {
                 || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, &regular_or_ds, events)?;
+        self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
-        self.spend_next_combat_damage(&computed, &regular_or_ds);
+        self.spend_next_combat_damage(&computed, regular_or_ds);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
@@ -5973,9 +5976,19 @@ impl GameState {
         self.fire_source_dealt_damage_watchers(source, amount);
         self.fire_combat_damage_watchers(source, amount, false);
         let kinds: &[EventKind] = if is_pw {
-            &[EventKind::DealsCombatDamageToPlaneswalker, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+            &[
+                EventKind::DealsCombatDamageToPlaneswalker,
+                EventKind::DealsCombatDamage,
+                EventKind::DealsDamage,
+                EventKind::Performed(KeywordAct::DamagedNoncreature),
+            ]
         } else {
-            &[EventKind::DealsCombatDamageToPlayer, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+            &[
+                EventKind::DealsCombatDamageToPlayer,
+                EventKind::DealsCombatDamage,
+                EventKind::DealsDamage,
+                EventKind::Performed(KeywordAct::DamagedNoncreature),
+            ]
         };
         self.fire_combat_damage_triggers(source, kinds, Target::Permanent(damaged), amount, &granted, true);
         if is_pw {
@@ -6862,25 +6875,8 @@ impl GameState {
                             self.take_initiative(ctrl, events);
                         }
                 }
-                // Eye for an Eye — the next hit this player takes is paid back
-                // to the source's controller, combat hits included (the
-                // funnel's arm, which combat damage to a player never reaches).
-                if amount > 0
-                    && self.players[p].damage_mirrors > 0
-                    && !self.in_damage_redirect
-                    && let Some(dealer) = self.damage_source_controller(atk.id)
-                    && dealer != p
-                {
-                    self.players[p].damage_mirrors -= 1;
-                    self.in_damage_redirect = true;
-                    self.deal_damage_to_from(
-                        crate::game::effects::EntityRef::Player(dealer),
-                        amount,
-                        Some(atk.id),
-                        events,
-                    );
-                    self.in_damage_redirect = false;
-                }
+                // Combat damage to a player never reaches the funnel's own call.
+                self.answer_eye_for_an_eye(p, Some(atk.id), amount, events);
                 self.fire_combat_damage_to_player_triggers(atk.id, p, amount);
                 amount
             }
@@ -6931,6 +6927,7 @@ impl GameState {
                             EventKind::DealsCombatDamageToPlaneswalker,
                             EventKind::DealsCombatDamage,
                             EventKind::DealsDamage,
+                            EventKind::Performed(KeywordAct::DamagedNoncreature),
                         ],
                         Target::Permanent(pw_id),
                         amount,
@@ -6983,6 +6980,7 @@ impl GameState {
                             EventKind::DealsCombatDamageToPlayer,
                             EventKind::DealsCombatDamage,
                             EventKind::DealsDamage,
+                            EventKind::Performed(KeywordAct::DamagedNoncreature),
                         ],
                         Target::Permanent(b_id),
                         amount,
@@ -7747,8 +7745,11 @@ impl GameState {
                 .filter(|dt| {
                     dt.controller == controller
                         && matches!(
-                            dt.kind,
-                            crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn
+                            &dt.kind,
+                            crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn(f)
+                                if f.as_ref().is_none_or(|f| {
+                                    self.evaluate_requirement_static(f, &Target::Permanent(source), controller, None)
+                                })
                         )
                         && !matches!(dt.target, Some(crate::game::types::Target::Player(p)) if p != damaged_player)
                 })
@@ -8127,8 +8128,8 @@ impl GameState {
     }
 
     /// CR 120.3 — the non-combat half for a noncreature permanent (a
-    /// planeswalker or battle): only the recipient-agnostic `DealsDamage`
-    /// hears it, with the damaged permanent bound to slot 0.
+    /// planeswalker or battle): the recipient-agnostic `DealsDamage` and
+    /// `DamagedNoncreature` hear it, the damaged permanent bound to slot 0.
     pub(crate) fn fire_noncombat_damage_to_noncreature_triggers(
         &mut self,
         source: CardId,
@@ -8141,7 +8142,7 @@ impl GameState {
         let granted = self.static_granted_triggers_of(source);
         self.fire_combat_damage_triggers(
             source,
-            &[EventKind::DealsDamage],
+            &[EventKind::DealsDamage, EventKind::Performed(KeywordAct::DamagedNoncreature)],
             Target::Permanent(damaged),
             damage_amount,
             &granted,

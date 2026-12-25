@@ -739,7 +739,7 @@ pub fn basalt_golem() -> CardDefinition {
 /// Shimmer — {2}{U}{U} gives every land of the named type phasing.
 pub fn shimmer() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
+        as_enters_effect: Some(Effect::ChooseLandTypeForSource),
         static_abilities: vec![StaticAbility {
             description: "Each land of the chosen type has phasing.",
             effect: StaticEffect::GrantKeyword {

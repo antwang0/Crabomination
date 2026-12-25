@@ -349,9 +349,9 @@ pub fn hunters_axe() -> CardDefinition {
         cost(&[generic(2)]),
         EquipBonus {
             power: 2,
-            triggered_abilities: vec![on_attack(Effect::ChooseMode(vec![
-                grant_eot(Selector::This, Keyword::Trample),
-                grant_eot(Selector::This, Keyword::Deathtouch),
+            triggered_abilities: vec![on_attack(crate::effect::shortcut::your_choice_of([
+                ("Trample", grant_eot(Selector::This, Keyword::Trample)),
+                ("Deathtouch", grant_eot(Selector::This, Keyword::Deathtouch)),
             ]))],
             ..Default::default()
         },

@@ -56,7 +56,7 @@ impl GameState {
                 let cp = self.computed_permanent(c.id)?;
                 let threshold = match kind {
                     SweepKind::Damage => (cp.toughness - c.damage as i32).max(0),
-                    SweepKind::DestroyManaValue => c.definition.cost.cmc() as i32,
+                    SweepKind::DestroyManaValue => self.zone_mana_value(c) as i32,
                 };
                 let value = i64::from(c.definition.cost.cmc()) + 1;
                 Some((threshold, self.same_team(c.controller, me), value))

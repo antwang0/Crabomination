@@ -312,6 +312,8 @@ pub enum CreatureType {
     Eye,
     // Manland animate-into bodies (Mishra's Factory, Inkmoth / Blinkmoth Nexus).
     AssemblyWorker, Blinkmoth,
+    // Playtest cards (Terry Pin, Turboturtle).
+    Athlete,
     // Strixhaven (Eccentric Apprentice).
     Tiefling,
     // Theros Chimera (Daybreak Chimera, Loathsome Chimera).
@@ -474,6 +476,8 @@ pub enum CreatureType {
     Serf,
     Splinter,
     Tetravite,
+    // Marvel (Rise from the Nether's tokens).
+    MindlessOne,
 }
 
 impl CreatureType {
@@ -484,6 +488,7 @@ impl CreatureType {
             CreatureType::AssemblyWorker => "Assembly-Worker".into(),
             CreatureType::ElAurian => "El-Aurian".into(),
             CreatureType::VauNAkat => "Vau N'Akat".into(),
+            CreatureType::MindlessOne => "Mindless-One".into(),
             other => format!("{other:?}"),
         }
     }
@@ -3202,6 +3207,9 @@ pub enum Keyword {
     /// hand-cast Rebound spell goes to exile and schedules a `YourNextUpkeep`
     /// delayed trigger that reruns its effect with a fresh auto-target.
     Rebound,
+    /// "Don't put a lore counter on this Saga as it enters. Put one on it at the beginning of your end step rather than
+    /// your main phase." (Night of the Flying Merfolk)
+    BedtimeStory,
     /// CR 702.122 — Crew N. "Tap any number of other untapped creatures you
     /// control with total power N or greater: This Vehicle becomes an
     /// artifact creature until end of turn." Activated via
@@ -3491,6 +3499,38 @@ impl Keyword {
         }
     }
 
+    /// "Can't be blocked", "must attack": given by an effect that states a fact, it is
+    /// no ability of the creature's (the Muraganda Petroglyphs ruling).
+    pub fn states_a_fact(&self) -> bool {
+        use Keyword as K;
+        matches!(
+            self,
+            K::Unblockable
+                | K::CantBeBlockedBy(_)
+                | K::CantBeBlockedExceptBy(_)
+                | K::CantBeBlockedByMoreThanOne
+                | K::CantBeBlockedExceptByN(_)
+                | K::CantBeBlockedByPowerLess
+                | K::CantBeBlockedByPowerAtMost(_)
+                | K::CantBeBlockedByPowerAtLeast(_)
+                | K::CantBeBlockedByCreatureType(_)
+                | K::CantBlock
+                | K::CantAttack
+                | K::CantAttackPlayer(_)
+                | K::CantBeSacrificed
+                | K::MustAttack
+                | K::MustBlock
+                | K::MustBeBlocked
+                | K::AllMustBlock
+                | K::DealsNoCombatDamage
+                | K::DealsNoDamage
+                | K::AssignsCombatDamageByToughness
+                | K::AssignsDamageAsThoughUnblocked
+                | K::AttacksAsThoughNoDefender
+                | K::AttacksAsThoughHaste
+        )
+    }
+
     /// Any protection variant (CR 702.16).
     pub fn is_protection(&self) -> bool {
         self.answers_listed(&Keyword::ProtectionFromEverything)
@@ -3774,7 +3814,7 @@ pub enum SelectionRequirement {
     /// CR 702.173 — has freerunning, printed ("a card with freerunning" —
     /// Jacob Frye).
     HasFreerunning,
-    /// "…with no abilities" (Rise from the Wreck) — no printed keywords,
+    /// "…with no abilities" (Rise from the Wreck): no keywords,
     /// static, triggered or activated abilities.
     HasNoAbilities,
     /// The card has Disturb (CR 702.146), regardless of its cost (Shipwreck
@@ -5030,6 +5070,8 @@ pub enum SelectionRequirement {
     /// Leaf). A `String` so it round-trips through serde without a
     /// `static_str_serde` adapter.
     HasName(String),
+    /// "…with 'Familiar' in its name" (Chea).
+    NameContains(String),
     /// True when the candidate's printed name was originally printed in the
     /// named expansion (CR 201.3 — Golgothian Sylex's "a name originally
     /// printed in the Antiquities expansion"). Matched against a static name
@@ -5084,6 +5126,8 @@ pub enum SelectionRequirement {
     /// CR 310.9e — a battle whose protector is an opponent of the evaluating
     /// player ("each battle they protect", Joyful Stormsculptor).
     ProtectedByOpponent,
+    /// "Battle that player protects" (Rampaging Raptor): the player the event named.
+    ProtectedByTriggerPlayer,
     And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Not(std::sync::Arc<SelectionRequirement>),
@@ -7335,6 +7379,10 @@ pub struct EntersAsCopy {
     /// copiable characteristics are stamped, so they survive the rewrite.
     #[serde(default)]
     pub extra_card_types: Vec<CardType>,
+    /// Land types it has besides the copied ones ("except it's a Cave in
+    /// addition to its other types", Echoing Deeps).
+    #[serde(default)]
+    pub extra_land_types: Vec<LandType>,
     /// CR 707.2 — "except it's legendary in addition to its other types"
     /// (Sakashima the Impostor). Added after the copiable characteristics are
     /// stamped.
@@ -8995,6 +9043,12 @@ impl CardDefinition {
         self.keywords.is_empty() && self.has_only_keyword_abilities()
     }
 
+    /// CR 113 — no abilities, with `kws` its keywords now and `stripped` when it
+    /// lost what is printed. Granted activated and triggered ones are the caller's.
+    pub fn has_no_abilities_with(&self, kws: &[Keyword], stripped: bool) -> bool {
+        kws.iter().all(Keyword::states_a_fact) && (stripped || self.has_no_abilities())
+    }
+
     /// Nothing printed but keywords, if that.
     pub fn has_only_keyword_abilities(&self) -> bool {
         self.static_abilities.is_empty()
@@ -9992,6 +10046,12 @@ impl CardDefinition {
     pub fn has_split(&self) -> Option<&SplitCard> {
         self.split.as_deref()
     }
+    /// The Vengeance half of a permanent card (Hela // Dark Tutor): cast only from
+    /// the graveyard like an Aftermath half, but the card has the main half's
+    /// characteristics alone everywhere else.
+    pub fn vengeance(&self) -> Option<&SplitCard> {
+        self.split.as_deref().filter(|s| s.aftermath && self.is_permanent())
+    }
     /// CR 702.27 — the Buyback mana cost, if this card has Buyback.
     pub fn has_buyback(&self) -> Option<&ManaCost> {
         self.keywords.iter().find_map(|kw| {
@@ -10360,6 +10420,7 @@ macro_rules! cast_history {
         $m!(scalar cast_cave_mana, 0);
         $m!(scalar cast_snow_mana, 0);
         $m!(scalar cast_snow_colors, 0);
+        $m!(scalar cast_opponent_picks, 0);
         $m!(scalar cast_creature_mana, 0);
         $m!(scalar cast_bf_slots, 0);
         $m!(empty kicked_options);
@@ -11807,6 +11868,9 @@ pub struct CardData {
     /// `Color::ALL[i]`). Read by `Predicate::SnowOfItsColorSpentToCast`
     /// (Boreal Outrider).
     pub cast_snow_colors: u8,
+    /// CR 601.2c — how many of this spell's targets, the last ones, an opponent
+    /// chose (`announced_pick.rs`).
+    pub cast_opponent_picks: u8,
     /// Mana from creatures spent to cast this spell, capped at 255. Read by
     /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and
     /// Esika).
@@ -11972,6 +12036,10 @@ pub struct CardData {
     /// time; consumed (and the untap skipped) by `do_untap`.
     /// On the wire with the rest (`card_rest.rs`).
     pub skip_next_untap: bool,
+    /// CR 701.43a — whose untap step `skip_next_untap` names when it is "your
+    /// next untap step" (an exert, Reveka): under another player's control the
+    /// permanent untaps in theirs. `None`: its controller's, whoever that is.
+    pub untap_skip_seat: Option<u8>,
     /// Untap steps it also skips after that one (Telekinesis's "next two").
     pub untap_skips_after_next: u8,
     /// Entrancing Lyre — this permanent doesn't untap during its controller's
@@ -12813,9 +12881,10 @@ impl CardInstance {
     }
 
     /// True while this card is on the stack as an instant/sorcery alternate
-    /// half (Adventure or Omen) — i.e. it resolves as a noncreature spell.
+    /// half (Adventure, Omen or Vengeance) — i.e. it resolves as a noncreature
+    /// spell.
     pub fn casting_alt_half(&self) -> bool {
-        self.adventuring || self.omen_casting
+        self.adventuring || self.omen_casting || self.split_cast == Some(1) && self.definition.vengeance().is_some()
     }
 
     /// This card with its definition rewritten by `f` — a read-only view
@@ -12928,7 +12997,15 @@ impl CardInstance {
                     v.cost = s.right.cost.clone();
                     v.card_types = s.right.card_types.clone();
                     v.effect = s.right.effect.clone();
+                    if def.vengeance().is_some() {
+                        v.subtypes = Subtypes::default();
+                        v.supertypes.clear();
+                        v.keywords.clear();
+                        v.power = 0;
+                        v.toughness = 0;
+                    }
                 }
+                _ if def.vengeance().is_some() => return None,
                 // CR 709.4d — a fused split spell has both halves.
                 Some(2) => combine(&mut v, &s.right.cost, &s.right.card_types),
                 _ => v.name = def.half_name(0),
@@ -12939,6 +13016,7 @@ impl CardInstance {
                 v.cost = r.right.cost.clone();
             }
             (true, None, None, Some(_)) => v.name = def.half_name(0),
+            (false, _, Some(_), _) if def.vengeance().is_some() => return None,
             (false, _, Some(s), _) => combine(&mut v, &s.right.cost, &s.right.card_types),
             (false, _, None, Some(r)) => combine(&mut v, &r.right.cost, &[]),
             _ => return None,
@@ -13045,6 +13123,7 @@ impl CardInstance {
             cast_cave_mana: 0,
             cast_snow_mana: 0,
             cast_snow_colors: 0,
+            cast_opponent_picks: 0,
             cast_creature_mana: 0,
             put_onto_battlefield_by: None,
             cast_via_mayhem: false,
@@ -13083,6 +13162,7 @@ impl CardInstance {
             regeneration_control_grant: None,
             cant_regenerate_this_turn: false,
             skip_next_untap: false,
+            untap_skip_seat: None,
             untap_skips_after_next: 0,
             untap_locked_by: None,
             created_by: None,
@@ -14019,6 +14099,17 @@ impl CardInstance {
         true
     }
 
+    /// "It doesn't untap during your next untap step", `seat` being "you".
+    pub fn sleep_through_untap_of(&mut self, seat: usize) {
+        self.skip_next_untap = true;
+        self.untap_skip_seat = Some(seat as u8);
+    }
+
+    /// `skip_next_untap` holds this permanent down in its controller's untap step.
+    pub fn skips_controllers_untap(&self) -> bool {
+        self.skip_next_untap && self.untap_skip_seat.is_none_or(|s| usize::from(s) == self.controller)
+    }
+
     /// CR 302.1 / 506.4 — drop summoning sickness at the turn boundary. Guarded
     /// like [`clear_end_of_turn_effects`]: the untap step calls it on every
     /// permanent it untaps, and the flag is already `false` for all but last
@@ -14250,6 +14341,7 @@ impl CardInstance {
         }
         if self.skip_next_untap {
             self.skip_next_untap = false;
+            self.untap_skip_seat = None;
             self.untap_skips_after_next = 0;
         }
         if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {

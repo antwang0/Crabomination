@@ -175,7 +175,7 @@ pub fn ib_halfheart_goblin_tactician() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Goblin], ..Default::default() },
         ..Default::default()
     };
-    let still_ours = trigger_is(R::ControlledByYou);
+    let still_ours = trigger_is(R::OnBattlefield.and(R::ControlledByYou));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
@@ -1276,8 +1276,7 @@ pub fn triumph_of_ferocity() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl)
-                .with_filter(biggest.clone()),
+            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::If {
                 cond: biggest,
                 then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
@@ -2127,22 +2126,20 @@ pub fn nighthaze() -> CardDefinition {
 /// Assembled Alphas — {5}{R} 5/5 Wolf. Whenever it blocks or becomes blocked
 /// by a creature, it deals 3 damage to that creature and 3 to its controller.
 pub fn assembled_alphas() -> CardDefinition {
-    let maul = |them: Selector| Effect::ForEach {
-        selector: them,
-        body: Box::new(Effect::Seq(vec![
-            Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(3) },
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
-                amount: Value::Const(3),
-            },
-        ])),
-    };
+    // Once for each creature; its controller takes 3 wherever it has gone (ruling).
+    let maul = || Effect::Seq(vec![
+        Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(3) },
+        Effect::DealDamage {
+            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+            amount: Value::Const(3),
+        },
+    ]);
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: maul(Selector::BlockedAttacker) },
+            crate::effect::shortcut::blocked_by_each(R::Creature, maul()),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: maul(Selector::BlockingCreatures),
+                event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
+                effect: Effect::ForEach { selector: Selector::BlockedAttacker, body: Box::new(maul()) },
             },
         ],
         ..creature("Assembled Alphas", cost(&[generic(5), r()]), vec![CreatureType::Wolf], 5, 5)

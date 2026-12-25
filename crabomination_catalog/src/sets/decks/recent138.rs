@@ -134,14 +134,16 @@ pub fn specter_of_mortality() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::MayExileFromYourGraveyard {
             max: None,
             filter: R::Creature,
-            then: Box::new(Effect::PumpPT {
-                what: Selector::EachMatching {
-                    zone: ZoneRef::Battlefield,
-                    filter: R::Creature.and(R::OtherThanSource),
-                },
-                power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
-                toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
-                duration: Duration::EndOfTurn,
+            then: Box::new(Effect::ReflexiveTrigger {
+                body: Box::new(Effect::PumpPT {
+                    what: Selector::EachMatching {
+                        zone: ZoneRef::Battlefield,
+                        filter: R::Creature.and(R::OtherThanSource),
+                    },
+                    power: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
+                    toughness: Value::Diff(std::sync::Arc::new(Value::Const(0)), std::sync::Arc::new(x())),
+                    duration: Duration::EndOfTurn,
+                }),
             }),
         })],
         ..Default::default()

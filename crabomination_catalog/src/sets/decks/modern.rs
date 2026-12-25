@@ -973,7 +973,7 @@ pub fn wrenns_resolve() -> CardDefinition {
 }
 
 /// Play with Fire — {R} Instant. Deal 2 damage to any target; if a player is
-/// dealt damage this way, scry 1. (Scry is unconditional here.)
+/// dealt damage this way, scry 1.
 pub fn play_with_fire() -> CardDefinition {
     CardDefinition {
         name: "Play with Fire",
@@ -1952,7 +1952,9 @@ pub fn kodamas_reach() -> CardDefinition {
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -2100,11 +2102,11 @@ pub fn stoneforge_mystic() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         // "{1}{W}, {T}: You may put an Equipment card from your hand onto the
         // battlefield." The half that makes the card was missing.
@@ -5262,7 +5264,9 @@ pub fn explosive_vegetation() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(SelectionRequirement::IsBasicLand, true),
             search_to_battlefield(SelectionRequirement::IsBasicLand, true),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5279,7 +5283,9 @@ pub fn circuitous_route() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(gate_or_basic(), true),
             search_to_battlefield(gate_or_basic(), true),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5295,7 +5301,9 @@ pub fn skyshroud_claim() -> CardDefinition {
         effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
             search_to_battlefield(SelectionRequirement::HasLandType(LandType::Forest), false),
             search_to_battlefield(SelectionRequirement::HasLandType(LandType::Forest), false),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -5321,6 +5329,7 @@ pub fn cultivate() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
             ])),
+            may: false,
         },
         ..Default::default()
     }
@@ -10154,7 +10163,9 @@ pub fn harrow() -> CardDefinition {
                     tapped: false,
                 },
             },
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }
@@ -10658,9 +10669,8 @@ pub fn kiln_fiend() -> CardDefinition {
     }
 }
 
-/// Soul-Scar Mage — {R}, 1/2 Human Wizard with Prowess. (Its noncombat-damage-
-/// as-(-1/-1)-counters replacement is omitted — no damage-replacement
-/// primitive yet; tracked in TODO.md.)
+/// Soul-Scar Mage — {R}, 1/2 Human Wizard with Prowess. (Its -1/-1 counter
+/// replacement is in `commander_texts`: the card is in the frozen cube pool.)
 pub fn soul_scar_mage() -> CardDefinition {
     CardDefinition {
         name: "Soul-Scar Mage",
@@ -12197,10 +12207,8 @@ pub fn red_suns_zenith() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         shuffle_into_library_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: crate::effect::shortcut::target_any(),
-            },
-            Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
+            Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::XFromCost },
         ]),
         ..Default::default()
     }
@@ -12451,7 +12459,9 @@ pub fn saheeli_rai() -> CardDefinition {
                             tapped: false,
                         },
                     },
-                ])) },
+                ])),
+                    may: false,
+                },
             },
         ],
         ..Default::default()
@@ -17634,11 +17644,11 @@ pub fn yavimaya_granger() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Echo(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -20312,8 +20322,7 @@ pub fn tasigur_the_golden_fang() -> CardDefinition {
 /// Doomsday Excruciator — {B}{B}{B}{B}{B}{B} 6/6 Flying Demon. ETB: each
 /// player exiles all but the bottom six cards of their library. At your
 /// upkeep, draw a card. The exile is gated on "if it was cast" (CR 603.4); the
-/// face-down rider is dropped: the card is in the frozen cube pool — wrap the
-/// exile in `Effect::ExileFaceDown` at the next net retrain.
+/// face-down rider is in `commander_texts` (frozen cube pool).
 pub fn doomsday_excruciator() -> CardDefinition {
     CardDefinition {
         name: "Doomsday Excruciator",
@@ -22455,9 +22464,7 @@ pub fn pillar_of_flame() -> CardDefinition {
         cost: cost(&[r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(2),
@@ -28429,9 +28436,8 @@ fn for_mirrodin_equipment(
 
 /// CR 702.182 — Job Select. Build an Equipment that, on ETB, mints a 1/1
 /// colorless Hero token and attaches itself to it, then carries a plain
-/// `equipped_bonus` (P/T + keywords) and an equip cost. (The "equipped creature
-/// is also a [class]" type-add rider is dropped — `EquipBonus` only overrides
-/// types, not adds them.)
+/// `equipped_bonus` (P/T + keywords) and an equip cost. A caller adds the class
+/// with `EquipBonus::add_creature_types`.
 fn job_select_equipment(
     name: &'static str,
     mana: crate::mana::ManaCost,
@@ -31288,8 +31294,7 @@ pub fn dread_wanderer() -> CardDefinition {
 }
 
 /// Mausoleum Turnkey — {3}{B} 3/2 Ogre Rogue. ETB: return target creature
-/// card from your graveyard to your hand. (The "of an opponent's choice"
-/// rider collapses to the controller's pick.)
+/// card of an opponent's choice from your graveyard to your hand.
 pub fn mausoleum_turnkey() -> CardDefinition {
     CardDefinition {
         name: "Mausoleum Turnkey",
@@ -31301,9 +31306,12 @@ pub fn mausoleum_turnkey() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(SelectionRequirement::Creature.from_your_graveyard()),
-            to: ZoneDest::Hand(PlayerRef::You),
+        triggered_abilities: vec![etb(Effect::OpponentChoosesPermanentThen {
+            filter: SelectionRequirement::Creature.from_your_graveyard(),
+            chooser: None,
+            theirs: false,
+            untargeted: false,
+            body: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
         })],
         ..Default::default()
     }
@@ -36335,11 +36343,11 @@ pub fn trinket_mage() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueAtMost(1)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -37218,8 +37226,8 @@ pub fn wildwood_mentor() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::IsAttacking.and(SelectionRequirement::OtherThanSource),
                 ),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             }),
         ],
@@ -37665,11 +37673,11 @@ pub fn recruiter_of_the_guard() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ToughnessAtMost(2)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -37689,7 +37697,7 @@ pub fn squadron_hawk() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(crate::effect::shortcut::one_search(Effect::Seq(
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Seq(
             std::iter::repeat_with(|| Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasName("Squadron Hawk".into()),
@@ -39045,11 +39053,11 @@ pub fn wirewood_herald() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![on_dies(Effect::Search {
+        triggered_abilities: vec![on_dies(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasCreatureType(CreatureType::Elf),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -49641,6 +49649,8 @@ pub fn valiant_rescuer() -> CardDefinition {
             event: {
                 let mut e = EventSpec::new(EventKind::CardCycled, EventScope::YourControl);
                 e.once_per_turn = true;
+                // The turn's first, whether or not this was here to see it.
+                e.filter = Some(Predicate::ValueAtMost(Value::CardsCycledThisTurn(PlayerRef::You), Value::ONE));
                 e
             },
             effect: Effect::CreateToken {
@@ -54722,9 +54732,7 @@ pub fn spikefield_hazard() -> CardDefinition {
         cost: cost(&[r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(1),
@@ -55135,7 +55143,7 @@ pub fn processor_assault() -> CardDefinition {
 
 /// Karplusan Minotaur — {2}{R}{R} 3/3. Cumulative upkeep—flip a coin. Win a
 /// flip: 1 damage to any target; lose a flip: 1 damage to a target chosen
-/// by an opponent (engine: the controller picks both).
+/// by an opponent.
 pub fn karplusan_minotaur() -> CardDefinition {
     use crate::effect::shortcut::target_any;
     CardDefinition {
@@ -56135,7 +56143,9 @@ pub fn khalni_heart_expedition() -> CardDefinition {
                         tapped: true,
                     },
                 },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..Default::default()
@@ -57079,11 +57089,13 @@ pub fn porphyry_nodes() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            // "If two or more creatures are tied for least power, you choose one."
+            // "If two or more creatures are tied for least power, you choose one",
+            // one without indestructible if there is one.
             effect: crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(SelectionRequirement::HasLeastPowerAmong(std::sync::Arc::new(
-                    SelectionRequirement::Creature,
-                ))),
+                Selector::EachPermanent(
+                    SelectionRequirement::HasLeastPowerAmong(std::sync::Arc::new(SelectionRequirement::Creature))
+                        .and(SelectionRequirement::HasKeyword(Keyword::Indestructible).negate()),
+                ),
                 PlayerRef::You,
                 Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
             ),
@@ -60135,22 +60147,12 @@ pub fn pyxis_of_pandemonium() -> CardDefinition {
                 tap_cost: true,
                 sac_cost: true,
                 mana_cost: cost(&[generic(7)]),
-                effect: Effect::ForEach {
-                    selector: Selector::CardExiledWithSource,
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: permanent_card,
-                        },
-                        then: Box::new(Effect::Move {
-                            what: Selector::TriggerSource,
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                                tapped: false,
-                            },
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    }),
+                effect: Effect::Move {
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        filter: permanent_card,
+                    },
+                    to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
                 },
                 ..Default::default()
             },
@@ -66030,22 +66032,22 @@ pub fn vivien_monsters_advocate() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    Effect::ChooseMode(vec![
-                        Effect::AddKeywordCounter {
+                    crate::effect::shortcut::your_choice_of([
+                        ("Vigilance", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Vigilance,
                             amount: Value::Const(1),
-                        },
-                        Effect::AddKeywordCounter {
+                        }),
+                        ("Reach", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Reach,
                             amount: Value::Const(1),
-                        },
-                        Effect::AddKeywordCounter {
+                        }),
+                        ("Trample", Effect::AddKeywordCounter {
                             what: Selector::LastCreatedTokens,
                             keyword: Keyword::Trample,
                             amount: Value::Const(1),
-                        },
+                        }),
                     ]),
                 ]),
                 ..Default::default()
@@ -66222,8 +66224,7 @@ pub fn winota_joiner_of_forces() -> CardDefinition {
 }
 
 /// Memory Leak — {2}{B} Sorcery. Target opponent reveals their hand; you exile a
-/// nonland card from their graveyard or hand. Cycling {1}. (Auto-picks the
-/// highest-MV nonland; a chooser UI is a follow-up.)
+/// nonland card from their graveyard or hand. Cycling {1}.
 pub fn memory_leak() -> CardDefinition {
     CardDefinition {
         name: "Memory Leak",

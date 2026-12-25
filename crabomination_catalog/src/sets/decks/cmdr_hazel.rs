@@ -436,7 +436,6 @@ pub fn rootcast_apprenticeship() -> CardDefinition {
 /// Saw in Half — destroy target creature; if it died, its controller gets
 /// two token copies with half its power and toughness, rounded up.
 pub fn saw_in_half() -> CardDefinition {
-    let half_up = |v: Value| Value::Diff(std::sync::Arc::new(v.clone()), std::sync::Arc::new(Value::HalfDown(std::sync::Arc::new(v))));
     spell(
         "Saw in Half",
         cost(&[generic(2), b()]),
@@ -452,7 +451,7 @@ pub fn saw_in_half() -> CardDefinition {
                         source: Selector::Target(0),
                         extra_creature_types: vec![],
                         extra_card_types: vec![],
-                        override_pt: None,
+                        override_pt: Some(crate::effect::HALF_OF_SOURCE_PT),
                         override_colors: None,
                         enters_tapped: false,
                         non_legendary: false,
@@ -461,12 +460,6 @@ pub fn saw_in_half() -> CardDefinition {
                         no_mana_cost: false,
                         enters_with_counters: None,
                         remove_keywords: vec![],
-                    },
-                    Effect::SetBasePT {
-                        what: Selector::LastCreatedTokens,
-                        power: half_up(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))),
-                        toughness: half_up(Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0)))),
-                        duration: Duration::Permanent,
                     },
                 ])),
                 else_: Box::new(Effect::Noop),

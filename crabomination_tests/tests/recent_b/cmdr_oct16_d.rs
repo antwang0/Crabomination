@@ -1201,7 +1201,7 @@ fn puppetbeast_and_tethermage_use_heartwoods() {
     cast(&mut g, p, None);
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Heartwood").count(), 1);
     g.players[0].mana_pool.add_colorless(1);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(2)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
     activate(&mut g, p, None).expect("eat the Heartwood");
     let cp = g.computed_permanent(p).unwrap();
     assert_eq!(cp.power, 6);

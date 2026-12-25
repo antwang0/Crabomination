@@ -60,12 +60,12 @@ pub fn grozoth() -> CardDefinition {
         keywords: vec![Keyword::Defender],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::SearchUpToN {
+            effect: crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: R::ManaValueExactly(9),
                 to: ZoneDest::Hand(PlayerRef::You),
                 count: Value::Const(20),
-            },
+            }),
         }],
         activated_abilities: vec![
             ActivatedAbility {

@@ -2102,7 +2102,7 @@ pub fn compass_gnome() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasSupertype(Supertype::Basic)
                 .and(SelectionRequirement::Land)
@@ -2111,7 +2111,7 @@ pub fn compass_gnome() -> CardDefinition {
                 who: PlayerRef::You,
                 pos: crate::effect::LibraryPosition::Top,
             },
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -5975,18 +5975,19 @@ pub fn hurl_into_history() -> CardDefinition {
         name: "Hurl into History",
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::Discover {
-                n: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                filter: None,
-            },
-            Effect::CounterSpell {
-                what: target_filtered(
-                    SelectionRequirement::IsSpellOnStack
-                        .and(SelectionRequirement::Artifact.or(SelectionRequirement::Creature)),
-                ),
-            },
-        ]),
+        // X is read off the stack (its own X counts), before the counter.
+        effect: Effect::WithX {
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::CounterSpell {
+                    what: target_filtered(
+                        SelectionRequirement::IsSpellOnStack
+                            .and(SelectionRequirement::Artifact.or(SelectionRequirement::Creature)),
+                    ),
+                },
+                Effect::Discover { n: Value::XFromCost, filter: None },
+            ])),
+        },
         ..Default::default()
     }
 }
@@ -6013,17 +6014,17 @@ pub fn poetic_ingenuity() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            // Fires once per attacking Dinosaur → that many Treasures.
+            // One trigger, "that many" fixed as it triggers (CR 603.2c).
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
+                event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                    Predicate::AttackedWithCreatureMatching {
+                        who: PlayerRef::You,
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Dinosaur),
                     },
                 ),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::Const(1),
+                    count: Value::TriggerEventAmount,
                     definition: std::sync::Arc::new(treasure_token()),
                 },
             },

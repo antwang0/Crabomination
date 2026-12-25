@@ -842,7 +842,7 @@ impl GameState {
                             d != seat
                                 && self.players[d].is_alive()
                                 && !self.battlefield.iter().any(|p| {
-                                    p.controller == d && p.definition.is_land() && !p.tapped
+                                    p.controller == d && self.is_land_now(p) && !p.tapped
                                 })
                         })
                     }
@@ -1399,7 +1399,7 @@ impl GameState {
                 let needs_target = c.definition.effect.requires_target();
                 (
                     c.id,
-                    c.definition.printed_colors(),
+                    self.colors_here(c),
                     needs_target,
                     needs_target.then(|| c.definition.effect.clone()),
                 )

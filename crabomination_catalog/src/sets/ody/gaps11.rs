@@ -83,7 +83,14 @@ pub fn delaying_shield() -> CardDefinition {
                         if_paid: None,
                     }),
                 },
-                Effect::RemoveAllCounters { what: Selector::This },
+                Effect::RemoveCounter {
+                    what: Selector::This,
+                    kind: CounterType::Delay,
+                    amount: Value::CountersOn {
+                        what: std::sync::Arc::new(Selector::This),
+                        kind: CounterType::Delay,
+                    },
+                },
             ]),
         )],
         ..enchantment("Delaying Shield", cost(&[generic(3), w()]))
@@ -170,9 +177,10 @@ pub fn traveling_plague() -> CardDefinition {
             // exile returns the Plague too, not only a death.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::EnchantedBySource),
-                effect: Effect::ReturnSelfAttachedToChoiceOf {
-                    chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    filter: R::Creature,
+                // CR 110.2a — "that creature's controller returns" it: under their control.
+                effect: Effect::EachPlayerDoes {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    body: Box::new(Effect::ReturnSelfAttachedToChoiceOf { chooser: PlayerRef::You, filter: R::Creature }),
                 },
             },
         ],

@@ -954,7 +954,9 @@ pub fn peregrination() -> CardDefinition {
                 who: PlayerRef::You,
                 amount: Value::ONE,
             },
-        ])) },
+        ])),
+            may: false,
+        },
     )
 }
 

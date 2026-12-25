@@ -410,7 +410,7 @@ pub fn medicine_runner() -> CardDefinition {
 /// target; {T}: a +1/+1 counter on it.
 pub fn clockwork_hydra() -> CardDefinition {
     let spit = || Effect::If {
-        cond: Predicate::ValueAtLeast(Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne }, Value::ONE),
+        cond: crate::effect::shortcut::this_can_lose(CounterType::PlusOnePlusOne, 1),
         then: Box::new(Effect::Seq(vec![
             Effect::RemoveCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },

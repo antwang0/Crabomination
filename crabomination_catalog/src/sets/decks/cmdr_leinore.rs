@@ -426,7 +426,7 @@ pub fn sigarda_herons_grace() -> CardDefinition {
 pub fn sigardian_zealot() -> CardDefinition {
     // The picks are made once, before the pump moves any power.
     let chosen = || Selector::SeparatedPile { chosen: true };
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    let x = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),

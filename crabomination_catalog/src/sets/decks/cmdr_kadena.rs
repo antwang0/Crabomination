@@ -81,10 +81,7 @@ pub fn apex_altisaur() -> CardDefinition {
 /// flood counters on it, remove them and add {C}{G}{U}; without, put one on
 /// it and draw.
 pub fn bounty_of_the_luxa() -> CardDefinition {
-    let flooded = Predicate::ValueAtLeast(
-        Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Flood },
-        Value::ONE,
-    );
+    let flooded = crate::effect::shortcut::this_can_lose(CounterType::Flood, 1);
     CardDefinition {
         name: "Bounty of the Luxa",
         cost: cost(&[generic(2), g(), u()]),

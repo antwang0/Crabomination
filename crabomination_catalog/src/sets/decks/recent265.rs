@@ -11,7 +11,7 @@ use crate::effect::shortcut::{
     add_any_one_color, backup, each_your_creature, etb, target_filtered,
 };
 use crate::effect::{LookPick, 
-    DelayedTriggerKind, Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
+    Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
 };
 use crate::mana::{Color, b, cost, g, generic, hybrid, r, u, w};
 
@@ -364,12 +364,7 @@ pub fn kami_of_industry() -> CardDefinition {
                 keyword: Keyword::Haste,
                 duration: Duration::EndOfTurn,
             },
-            Effect::DelayUntil {
-                kind: DelayedTriggerKind::NextEndStep,
-                body: Box::new(Effect::SacrificePermanent {
-                    what: Selector::Target(0),
-                }),
-            },
+            Effect::SacrificeAtNextEndStep { what: Selector::Target(0) },
         ]))],
         ..Default::default()
     }

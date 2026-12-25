@@ -30,11 +30,12 @@ from audit_counter_kinds import CACHE, oracle_of, pod_idents, snake  # noqa: E40
 # choice the engine makes as a resolution pick.
 G = "graveyard target modelled as a resolution pick"
 REVIEWED = {
+    ("Goblin Polka Band", "activated"): "random creatures, picked as it resolves: nothing is chosen",
+    ("Orcish Catapult", "spell"): "random creatures, picked as it resolves: nothing is chosen",
     ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Territorial Kavu", "triggered"): G,
     ("Atris, Oracle of Half-Truths", "triggered"): "C: the pile-splitting opponent",
-    ("Magus of the Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Necrotic Plague", "triggered"): "C: the dying creature's controller picks the host",
     ("Confusion in the Ranks", "triggered"): "C: the entering permanent's controller picks the swap",
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
@@ -47,14 +48,11 @@ REVIEWED = {
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
-    ("Fortune's Favor", "spell"): "C: the pile-splitting opponent",
     ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
     ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Karplusan Minotaur", "triggered"): "C: the lost-flip ping's target is an opponent's (`OpponentChoosesTargetForDamage`)",
-    ("Echo Chamber", "activated"): "C: 'an opponent chooses target creature they control'",
     ("Thran Tome", "activated"): "C: the opponent's pick of the revealed card",
-    ("The Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Oath of Ghouls", "triggered"): "C: OathCatchUp",
     ("Oath of Scholars", "triggered"): "C: OathCatchUp",
 }

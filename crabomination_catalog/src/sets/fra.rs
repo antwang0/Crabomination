@@ -756,29 +756,26 @@ pub fn tams_resistance() -> CardDefinition {
 /// planeswalker. If its mana value was 3 or less, return it to the
 /// battlefield tapped under your control; exile it at the next end step.
 pub fn vindictive_triumph() -> CardDefinition {
+    // "Target creature or planeswalker" is a permanent (CR 109.2): a zone-less
+    // Move filter also matched creature *cards* in graveyards.
+    let exile = || Effect::Move { what: target_filtered(creature_or_walker().and(R::Permanent)), to: ZoneDest::Exile };
     spell(
         "Vindictive Triumph",
         cost(&[w(), b(), b()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            // "Target creature or planeswalker" is a permanent (CR 109.2): a
-            // zone-less Move filter also matched creature *cards* in
-            // graveyards, and the picker sweeps graveyards first for a
-            // Move-to-exile — 29 of 51 bot casts exiled a graveyard card
-            // instead of removing a creature (2026-11-22).
-            Effect::Move { what: target_filtered(creature_or_walker().and(R::Permanent)), to: ZoneDest::Exile },
-            Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::ManaValueAtMost(3) },
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::LastMoved,
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                    },
-                    Effect::ExileAtNextEndStep { what: Selector::LastMoved },
-                ])),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+        // Its mana value as it was on the battlefield (a Clone, a face-down card).
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueAtMost(3) },
+            then: Box::new(Effect::Seq(vec![
+                exile(),
+                Effect::Move {
+                    what: Selector::LastMoved,
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                },
+                Effect::ExileAtNextEndStep { what: Selector::LastMoved },
+            ])),
+            else_: Box::new(exile()),
+        },
     )
 }
 

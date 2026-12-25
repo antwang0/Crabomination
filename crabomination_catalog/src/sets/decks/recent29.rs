@@ -370,7 +370,7 @@ pub fn sage_of_the_skies() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::SpellsCastThisTurnAtLeast {
@@ -383,7 +383,7 @@ pub fn sage_of_the_skies() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -430,16 +430,16 @@ pub fn embermouth_sentinel() -> CardDefinition {
             cond: Predicate::SelectorExists(Selector::EachPermanent(
                 SelectionRequirement::HasCreatureType(CreatureType::Dragon).and(SelectionRequirement::ControlledByYou),
             )),
-            then: Box::new(Effect::Search {
+            then: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-            }),
-            else_: Box::new(Effect::Search {
+            })),
+            else_: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-            }),
+            })),
         })],
         ..Default::default()
     }

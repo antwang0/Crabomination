@@ -201,16 +201,16 @@ fn magus_of_the_arena_lets_the_opponent_choose() {
     g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let wurm = g.add_card_to_battlefield(1, catalog::craw_wurm());
     let scout = g.add_card_to_battlefield(1, catalog::gladecover_scout());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![wurm])]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(wurm))]));
     activate(&mut g, magus, 0, &[Target::Permanent(angel)], None, None).expect("activate");
     assert!(g.battlefield_find(angel).is_none() && g.battlefield_find(wurm).is_none(), "the Wurm fought (4 back kills it)");
     let asked = g.decider.kind();
     if let crabomination::decision::DeciderKind::Scripted { asked, .. } = asked {
         let offered = asked.iter().find_map(|d| match d {
-            crabomination::decision::Decision::ChooseCards { candidates, .. } => Some(candidates.clone()),
+            crabomination::decision::Decision::ChooseTarget { legal, .. } => Some(legal.clone()),
             _ => None,
         });
-        assert!(offered.is_some_and(|c| c.iter().all(|(id, _)| *id != scout)), "hexproof isn't offered");
+        assert!(offered.is_some_and(|c| !c.contains(&Target::Permanent(scout))), "hexproof isn't offered");
     }
 }
 

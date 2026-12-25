@@ -204,7 +204,13 @@ impl GameState {
             if let Some(id) = self.cost_tapped_for_cast.take()
                 && costs
                     .iter()
-                    .any(|c| matches!(c, crate::card::AdditionalCastCost::TapPermanents { .. }))
+                    .any(|c| {
+                        use crate::card::AdditionalCastCost as A;
+                        matches!(
+                            c,
+                            A::TapPermanents { .. } | A::BeholdPower { .. } | A::ChooseOrRevealCreature | A::ChooseCreatureOrWarped
+                        )
+                    })
             {
                 card.cost_tapped = Some(id);
             }
@@ -247,7 +253,7 @@ impl GameState {
                 card.cast_discarded_mana_value = if discarded.is_empty() {
                     self.last_discarded_mana_value
                 } else {
-                    Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| c.definition.cost.cmc()).sum())
+                    Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| self.zone_mana_value(c)).sum())
                 };
                 let def = card.definition_make_mut();
                 def.effect = Effect::WithCastDiscards {

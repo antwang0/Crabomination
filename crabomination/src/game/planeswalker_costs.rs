@@ -46,18 +46,34 @@ impl GameState {
 
     /// The greatest power among creatures `p` controls and creature cards it owns
     /// that warp put into exile (CR 702.185): what a caster would choose.
-    pub(crate) fn creature_or_warped_power(&self, p: usize) -> Option<u32> {
+    pub(crate) fn creature_or_warped_power(&self, p: usize) -> Option<(u32, Option<CardId>)> {
         let here = self
             .battlefield
             .iter()
             .filter(|c| c.controller == p && self.computed_is_creature(c))
-            .map(|c| self.effective_power_on(c).max(0) as u32);
+            .map(|c| (self.effective_power_on(c).max(0) as u32, Some(c.id)));
         let warped = self
             .exile
             .iter()
-            .filter(|c| c.owner == p && !c.face_down && c.definition.is_creature() && self.is_warped_card(c))
-            .map(|c| self.pt_here(c, true).max(0) as u32);
-        here.chain(warped).max()
+            .filter(|c| c.owner == p && !c.face_down && self.computed_is_creature(c) && self.is_warped_card(c))
+            .map(|c| (self.pt_here(c, true).max(0) as u32, None));
+        here.chain(warped).max_by_key(|(n, _)| *n)
+    }
+
+    /// The power a creature tapped (or chosen) for a cost counts for: now, or
+    /// as it last was on the battlefield (CR 608.2h). `station`: with what
+    /// changes the counters a Station ability puts (CR 702.184a).
+    pub(crate) fn power_for_tap_cost(&self, id: CardId, station: bool) -> Option<i32> {
+        let Some(c) = self.battlefield_find(id) else {
+            return self.leaves_bf_lki.get(&id).map(|c| c.power());
+        };
+        Some(if station && self.stations_with_toughness(id) {
+            self.effective_toughness_on(c)
+        } else if station {
+            self.effective_power_on(c).saturating_mul(self.crew_station_power_factor(id)) + self.station_power_bonus(id)
+        } else {
+            self.effective_power_on(c)
+        })
     }
 
     /// CR 702.185c — a card its warp's delayed trigger exiled: it has warp and

@@ -39,7 +39,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| {
-                c.controller == damaged && c.definition.is_land() && c.counter_count(CounterType::Contested) > 0
+                c.controller == damaged && self.is_land_now(c) && c.counter_count(CounterType::Contested) > 0
             })
             .map(|c| {
                 (

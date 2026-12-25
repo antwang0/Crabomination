@@ -426,6 +426,7 @@ fn yannik_prompting_controller_picks_and_divides() {
         gone: 0,
         target_bound: false,
         division: vec![],
+        opponent_picks: 0,
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,

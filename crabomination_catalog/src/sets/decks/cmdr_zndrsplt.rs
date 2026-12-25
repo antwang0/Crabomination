@@ -165,18 +165,22 @@ pub fn frenetic_sliver() -> CardDefinition {
         power: 2,
         toughness: 2,
         static_abilities: vec![StaticAbility {
-            description: "All Slivers have \"{0}: flip a coin. If you win, exile this permanent \
+            description: "All Slivers have \"{0}: If this permanent is on the battlefield, flip a coin. If you win, exile this permanent \
                           and return it at the next end step. If you lose, sacrifice it.\"",
             effect: StaticEffect::GrantActivatedAbility {
                 applies_to: Selector::EachPermanent(R::HasCreatureType(CreatureType::Sliver)),
                 ability: ActivatedAbility {
-                    effect: Effect::FlipCoin {
-                        count: Value::ONE,
-                        on_heads: Box::new(Effect::ExileReturnToOwnerNextEndStep {
-                            what: Selector::This,
-                            tapped: false,
+                    effect: Effect::If {
+                        cond: Predicate::SourceOnBattlefield,
+                        then: Box::new(Effect::FlipCoin {
+                            count: Value::ONE,
+                            on_heads: Box::new(Effect::ExileReturnToOwnerNextEndStep {
+                                what: Selector::This,
+                                tapped: false,
+                            }),
+                            on_tails: Box::new(Effect::SacrificeSource),
                         }),
-                        on_tails: Box::new(Effect::SacrificeSource),
+                        else_: Box::new(Effect::Noop),
                     },
                     ..Default::default()
                 },

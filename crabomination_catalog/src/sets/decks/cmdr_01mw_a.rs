@@ -70,10 +70,18 @@ pub fn origin_of_iron_man() -> CardDefinition {
 /// appear among creatures you control (each counted once).
 pub fn odric_blood_cursed() -> CardDefinition {
     use crate::game::effects::blood_token;
+    // "Hexproof from [quality]" is hexproof (CR 702.11d).
+    let any_hexproof = crate::mana::Color::ALL.into_iter().map(Keyword::HexproofFromColor).fold(
+        R::HasKeyword(Keyword::Hexproof)
+            .or(R::HasKeyword(Keyword::HexproofFromMonocolored))
+            .or(R::HasKeyword(Keyword::HexproofFromMulticolored)),
+        |f, k| f.or(R::HasKeyword(k)),
+    );
     let has = |kw: Keyword| {
+        let having = if kw == Keyword::Hexproof { any_hexproof.clone() } else { R::HasKeyword(kw) };
         Value::Min(
             std::sync::Arc::new(Value::count(Selector::EachPermanent(
-                R::Creature.and(R::ControlledByYou).and(R::HasKeyword(kw)),
+                R::Creature.and(R::ControlledByYou).and(having),
             ))),
             std::sync::Arc::new(Value::ONE),
         )
@@ -804,6 +812,10 @@ pub fn detritivore() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     use crate::effect::ZoneRef;
     let nonbasic = R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)));
+    let buried = Value::count(Selector::EachMatching {
+        zone: ZoneRef::Graveyard(PlayerRef::EachOpponent),
+        filter: nonbasic.clone(),
+    });
     CardDefinition {
         name: "Detritivore",
         cost: cost(&[generic(2), r(), r()]),
@@ -812,14 +824,7 @@ pub fn detritivore() -> CardDefinition {
         keywords: vec![Keyword::Suspend(0, cost(&[crate::mana::x(), generic(3), r()]))],
         static_abilities: vec![StaticAbility {
             description: "Detritivore's power and toughness are each equal to the number of nonbasic land cards in your opponents' graveyards.",
-            effect: StaticEffect::PumpSelfByValue {
-                amount: Value::count(Selector::EachMatching {
-                    zone: ZoneRef::Graveyard(PlayerRef::EachOpponent),
-                    filter: nonbasic.clone(),
-                }),
-                per_power: 1,
-                per_toughness: 1,
-            },
+            effect: StaticEffect::SelfBasePtFromValue { power: buried.clone(), toughness: buried },
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CounterRemoved(crate::card::CounterType::Time), EventScope::SelfSource)
@@ -1229,7 +1234,7 @@ pub fn incendiary_flow() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: target_any() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage { to: target_any(), amount: Value::Const(3) },
         ]),
         ..Default::default()
@@ -2035,7 +2040,7 @@ pub fn ghostform() -> CardDefinition {
 /// Kolaghan Forerunners — {2}{R} */3 trample Human Berserker; power equals
 /// the creatures you control. Dash {2}{R}.
 pub fn kolaghan_forerunners() -> CardDefinition {
-    use crate::card::{AlternativeCost, StaticAbility, StaticEffect};
+    use crate::card::AlternativeCost;
     CardDefinition {
         name: "Kolaghan Forerunners",
         cost: cost(&[generic(2), r()]),
@@ -2044,14 +2049,7 @@ pub fn kolaghan_forerunners() -> CardDefinition {
         power: 0,
         toughness: 3,
         keywords: vec![Keyword::Trample],
-        static_abilities: vec![StaticAbility {
-            description: "Kolaghan Forerunners's power is equal to the number of creatures you control.",
-            effect: StaticEffect::PumpSelfByValue {
-                amount: Value::count(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
-                per_power: 1,
-                per_toughness: 0,
-            },
-        }],
+        dynamic_pt: Some(crate::card::DynamicPt::CreaturesYouControl { base_t: 3 }),
         alternative_cost: Some(AlternativeCost { mana_cost: cost(&[generic(2), r()]), dash: true, ..Default::default() }),
         ..Default::default()
     }
@@ -2514,7 +2512,7 @@ pub fn druid_of_the_emerald_grove() -> CardDefinition {
         filter: basic(),
         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
     };
-    let one_search = |a, b| Effect::OneSearch { body: Box::new(Effect::Seq(vec![a, b])) };
+    let one_search = |a, b| Effect::OneSearch { body: Box::new(Effect::Seq(vec![a, b])), may: false };
     CardDefinition {
         name: "Druid of the Emerald Grove",
         cost: cost(&[generic(3), g()]),

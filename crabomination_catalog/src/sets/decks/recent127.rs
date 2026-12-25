@@ -577,11 +577,11 @@ pub fn bandits_haul() -> CardDefinition {
 pub fn claim_jumper() -> CardDefinition {
     let fetch = || Effect::If {
         cond: Predicate::OpponentControlsMoreLandsThanYou,
-        then: Box::new(Effect::Search {
+        then: Box::new(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasLandType(LandType::Plains),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-        }),
+        })),
         else_: Box::new(Effect::Noop),
     };
     // "Then if an opponent controls more lands than you, repeat this process

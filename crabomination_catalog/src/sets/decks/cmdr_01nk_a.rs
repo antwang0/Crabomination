@@ -166,11 +166,21 @@ pub fn stormfront_riders() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Soldier], ..Default::default() },
         ..Default::default()
     };
-    let bounce = || Effect::ReturnOneYouControl { filter: R::Creature, keep_best: false };
+    let two = Effect::ChooseSomeAmong {
+        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+        chooser: PlayerRef::You,
+        count: Value::Const(2),
+        up_to: false,
+        chosen: Box::new(Effect::Move {
+            what: Selector::SeparatedPile { chosen: true },
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        }),
+        other: Box::new(Effect::Noop),
+    };
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![bounce(), bounce()])),
+            etb(two),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentReturnedToHand, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
@@ -223,13 +233,10 @@ pub fn doubling_chant() -> CardDefinition {
         name: "Doubling Chant",
         cost: cost(&[generic(5), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-            body: Box::new(Effect::SearchSameNameToBattlefield {
-                who: PlayerRef::You,
-                what: Selector::TriggerSource,
-                creature: true,
-            }),
+        effect: Effect::SearchSameNameToBattlefield {
+            who: PlayerRef::You,
+            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            creature: true,
         },
         ..Default::default()
     }
@@ -884,7 +891,8 @@ pub fn evolving_door() -> CardDefinition {
                     to: ZoneDest::ExileWithSourceStamp,
                 },
                 Effect::CastWithoutPayingImmediate {
-                    what: Selector::CardExiledWithSource,
+                    // This activation's find, not one left uncast earlier.
+                    what: Selector::ExiledThisResolution { filter: R::Any },
                     source_zone: Zone::Exile,
                     exile_after: false,
                     copy: false,

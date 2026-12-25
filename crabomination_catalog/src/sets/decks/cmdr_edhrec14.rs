@@ -881,18 +881,18 @@ pub fn sword_coast_sailor() -> CardDefinition {
             Value::LifeOf(PlayerRef::Triggerer),
         )))),
     }));
-    let trigger = TriggeredAbility {
+    let trigger = crate::effect::shortcut::recheck_if(TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
             richest,
         ])),
         effect: Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Unblockable, duration: Duration::EndOfTurn },
-    };
+    });
     CardDefinition {
         static_abilities: vec![grant_to_your_commanders(
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has more \
              life than that player, this creature can't be blocked this turn.\"",
-            trigger,
+            crate::effect::shortcut::recheck_if(trigger),
         )],
         ..background("Sword Coast Sailor", cost(&[generic(1), u()]))
     }

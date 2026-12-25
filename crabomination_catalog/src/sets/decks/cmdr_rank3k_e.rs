@@ -722,7 +722,7 @@ pub fn syr_faren_the_hengehammer() -> CardDefinition {
 /// than that player, another target creature you control gets +X/+X until end
 /// of turn, X this creature's power." Your own life total doesn't count.
 pub fn hardy_outlander() -> CardDefinition {
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    let x = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Background], ..Default::default() },
@@ -764,18 +764,10 @@ pub fn dragonlord_kolaghan() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
-                .with_filter(trigger_is(R::Creature.or(R::Planeswalker))),
-            // The name check reads the caster's graveyard, so it runs in the
-            // caster's frame (`SharesNameWithControllerGraveyardCard` reads
-            // "you").
-            effect: Effect::EachPlayerDoes {
-                who: PlayerRef::Triggerer,
-                body: Box::new(Effect::If {
-                    cond: trigger_is(R::SharesNameWithControllerGraveyardCard),
-                    then: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(10) }),
-                    else_: Box::new(Effect::Noop),
-                }),
-            },
+                .with_filter(trigger_is(
+                    R::Creature.or(R::Planeswalker).and(R::SharesNameWithControllerGraveyardCard),
+                )),
+            effect: Effect::LoseLife { who: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(10) },
         }],
         ..legend("Dragonlord Kolaghan", cost(&[generic(4), b(), r()]), vec![CreatureType::Elder, CreatureType::Dragon], 6, 5)
     }

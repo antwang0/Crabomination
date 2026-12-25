@@ -1035,15 +1035,14 @@ pub fn withering_gaze() -> CardDefinition {
 
 /// Perilous Predicament — {4}{B} instant. Each opponent sacrifices an artifact creature and a nonartifact creature.
 pub fn perilous_predicament() -> CardDefinition {
-    let give = |filter| Effect::Sacrifice { who: opponents(), count: Value::ONE, filter };
     card(
         "Perilous Predicament",
         cost(&[generic(4), b()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            give(R::Creature.and(R::Artifact)),
-            give(R::Creature.and(R::Artifact.negate())),
-        ]),
+        Effect::SacrificeOneOfEach {
+            who: opponents(),
+            filters: vec![R::Creature.and(R::Artifact), R::Creature.and(R::Artifact.negate())],
+        },
     )
 }
 

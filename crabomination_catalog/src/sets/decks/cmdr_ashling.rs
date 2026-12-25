@@ -646,10 +646,9 @@ pub fn vernal_sovereign() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Elemental], ..Default::default() },
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of creatures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: R::Creature,
-                per_power: 1,
-                per_toughness: 1,
+            effect: StaticEffect::SelfBasePtFromValue {
+                power: Value::count(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+                toughness: Value::count(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
             },
         }],
         ..Default::default()

@@ -398,7 +398,7 @@ pub fn drachnyen() -> CardDefinition {
             description: "Equipped creature gets +X/+0, where X is the exiled card's power.",
             effect: StaticEffect::PumpPTByValue {
                 applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)))),
                 toughness: Value::ZERO,
             },
         }],

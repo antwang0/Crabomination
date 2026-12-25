@@ -1384,6 +1384,18 @@ impl ClientView {
         self
     }
 
+    /// Whether the player with priority is this viewer's to play: themself, or
+    /// one they control (CR 724.5) — and not themself while another controls them.
+    pub fn you_act(&self) -> bool {
+        let actor = self.players.iter().find(|p| p.seat == self.priority);
+        actor.and_then(|p| p.controlled_by).unwrap_or(self.priority) == self.your_seat
+    }
+
+    /// The player whose moves `seat` makes: whom this viewer acts for, or `seat`.
+    fn plays_for(&self, seat: usize) -> usize {
+        if seat == self.your_seat && self.you_act() { self.priority } else { seat }
+    }
+
     /// The name of card `id`, wherever this viewer can see it.
     pub fn name_of(&self, id: CardId) -> Option<String> {
         let known = |cards: &[HandCardView]| {
@@ -1421,6 +1433,7 @@ impl ClientView {
     /// Does `seat` submit this turn's attack declaration? An active player,
     /// unless a `combat_chooser` (Master Warcraft) took the job.
     pub fn declares_attacks(&self, seat: usize) -> bool {
+        let seat = self.plays_for(seat);
         self.combat_chooser.map_or_else(|| self.has_turn(seat), |chooser| chooser == seat)
     }
 
@@ -1432,6 +1445,7 @@ impl ClientView {
     /// other seats have nothing to declare, and were stopped to say so on
     /// every attack at someone else.
     pub fn declares_blocks(&self, seat: usize) -> bool {
+        let seat = self.plays_for(seat);
         if let Some(chooser) = self.block_chooser.or(self.combat_chooser) {
             return chooser == seat;
         }

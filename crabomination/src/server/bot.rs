@@ -9505,6 +9505,14 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
         match e {
             Effect::Draw { who: Selector::You, amount: Value::Const(n) } => (*n).max(0) as usize,
             Effect::Draw { who: Selector::You, amount } => ctx.map_or(1, |c| state.evaluate_value(amount, c).max(0) as usize),
+            // "Exchange life totals … draw cards equal to the life lost": the loss is still to come.
+            Effect::Seq(v)
+                if let Some(c) = ctx
+                    && v.iter().any(|e| matches!(e, Effect::ExchangeLifeTotals { a: Selector::You, .. }))
+                    && let Some(Target::Player(them)) = c.targets.first() =>
+            {
+                (state.players[c.controller].life - state.players[*them].life).max(0) as usize
+            }
             Effect::Seq(v) => v.iter().map(|e| draws(state, e, ctx)).sum(),
             Effect::WithX { x, body } => match ctx {
                 Some(c) => {
@@ -11550,6 +11558,17 @@ fn hasty_attack_value(state: &GameState, seat: usize, w: &EvalWeights) -> i32 {
     eval_material(&hit, seat, w).saturating_sub(eval_material(state, seat, w))
 }
 
+/// What haste a mode or option handed out is worth, under either of its flags.
+fn haste_worth(g: &GameState, seat: usize, w: &EvalWeights) -> i32 {
+    if w.fixes(play_fixes::HASTE) {
+        play_fixes::haste_term(g, seat, w)
+    } else if w.rating_fixes & RF_HASTE_MODE != 0 {
+        hasty_attack_value(g, seat, w)
+    } else {
+        0
+    }
+}
+
 /// A mid-resolution modal by settled outcome. A mode whose settled board passes
 /// the board gate ranks below every mode that doesn't: Ghalta and Mavren's "X
 /// Vampires" under Mondrak and Parallel Lives made 952 of them mid-attack, an
@@ -11562,16 +11581,9 @@ fn decide_mode_by_outcome(
     num_modes: usize,
     w: &EvalWeights,
 ) -> usize {
-    let haste = w.fixes(play_fixes::HASTE);
     let overflow = |g: &GameState| {
         let gate = if g.battlefield.len() > crate::recommend::BOARD_GATE { -100_000_000 } else { 0 };
-        gate + if haste {
-            play_fixes::haste_term(g, seat, w)
-        } else if w.rating_fixes & RF_HASTE_MODE != 0 {
-            hasty_attack_value(g, seat, w)
-        } else {
-            0
-        }
+        gate + haste_worth(g, seat, w)
     };
     let mut best: Option<(i32, usize)> = None;
     for m in 0..num_modes {
@@ -11598,23 +11610,12 @@ fn settle_answer(
     w: &EvalWeights,
     answer: crate::decision::DecisionAnswer,
 ) -> Option<i32> {
-    settle_answer_with(state, seat, w, answer, &|_| None)
+    settle_answer_plus(state, seat, w, answer, &|_| None, &|_| 0)
 }
 
 /// [`settle_answer`], with `nested` answering any later decision it has an
-/// answer for ahead of the policy table.
-fn settle_answer_with(
-    state: &GameState,
-    seat: usize,
-    w: &EvalWeights,
-    answer: crate::decision::DecisionAnswer,
-    nested: &dyn Fn(&crate::decision::Decision) -> Option<crate::decision::DecisionAnswer>,
-) -> Option<i32> {
-    settle_answer_plus(state, seat, w, answer, nested, &|_| 0)
-}
-
-/// [`settle_answer_with`], plus `term` of the settled state — what the
-/// material eval cannot see there (`library_top_term`).
+/// answer for ahead of the policy table, plus `term` of the settled state —
+/// what the material eval cannot see there (`library_top_term`).
 fn settle_answer_plus(
     state: &GameState,
     seat: usize,
@@ -11723,11 +11724,11 @@ fn decide_option_by_outcome(
         let alike = |d: &Decision| {
             matches!(d, Decision::ChooseOption { source: s, .. } if *s == source).then_some(answer.clone())
         };
-        let settled = if w.rating_fixes & RF_LIBRARY_TOP != 0 {
-            settle_answer_plus(state, seat, w, answer.clone(), &alike, &|g| library_top_term(state, g, seat, w))
-        } else {
-            settle_answer_with(state, seat, w, answer.clone(), &alike)
+        let term = |g: &GameState| {
+            let top = if w.rating_fixes & RF_LIBRARY_TOP != 0 { library_top_term(state, g, seat, w) } else { 0 };
+            top.saturating_add(haste_worth(g, seat, w))
         };
+        let settled = settle_answer_plus(state, seat, w, answer.clone(), &alike, &term);
         let Some(score) = settled else {
             continue;
         };
@@ -16511,7 +16512,7 @@ pub(super) fn ability_makes_token(e: &Effect) -> bool {
     match e {
         Effect::CreateToken { .. } | Effect::CreateTokenAttacking { .. } => true,
         Effect::Seq(steps) => steps.iter().any(ability_makes_token),
-        Effect::Investigate { body } | Effect::OneSearch { body } => ability_makes_token(body),
+        Effect::Investigate { body } | Effect::OneSearch { body, .. } => ability_makes_token(body),
         _ => false,
     }
 }
@@ -25934,7 +25935,7 @@ fn x_zero_is_noop(e: &Effect) -> bool {
         | Effect::Mill { amount, .. }
         | Effect::AddCounter { amount, .. } => is_x(amount),
         Effect::CreateToken { count, .. } => is_x(count),
-        Effect::Investigate { body } | Effect::OneSearch { body } => x_zero_is_noop(body),
+        Effect::Investigate { body } | Effect::OneSearch { body, .. } => x_zero_is_noop(body),
         Effect::ApplyToTargets { effect, .. } => x_zero_is_noop(effect),
         Effect::MayDo { body, .. } => x_zero_is_noop(body),
         _ => false,
@@ -25980,7 +25981,7 @@ fn effect_uses_x(eff: &Effect) -> bool {
         Effect::ForEach { body, .. }
         | Effect::Repeat { body, .. }
         | Effect::Investigate { body }
-        | Effect::OneSearch { body }
+        | Effect::OneSearch { body, .. }
         | Effect::DelayUntil { body, .. } => effect_uses_x(body),
         Effect::DealDamage { amount, .. }
         | Effect::GainLife { amount, .. }
@@ -27161,7 +27162,7 @@ fn emblem_value(state: &GameState, seat: usize, emblem: &crate::player::Emblem) 
                 6 * amount(a)
             }
             Effect::CreateToken { count, .. } => 10 * amount(count),
-            Effect::Investigate { body } | Effect::OneSearch { body } => shape_value(body, amount),
+            Effect::Investigate { body } | Effect::OneSearch { body, .. } => shape_value(body, amount),
             Effect::GainLife { amount: a, .. } => 2 * amount(a),
             Effect::Seq(v) => v.iter().map(|e| shape_value(e, amount)).sum(),
             Effect::If { then, else_, .. } => {
@@ -39559,12 +39560,12 @@ mod tests {
                 g.perform_action(GameAction::PassPriority).expect("pass");
             }
             let ask = &g.pending_decision.as_ref().expect("which keyword").decision;
-            decide_pending_policy(&g, 0, w, ask, true)
+            decide_pending_policy(&g, 0, &EvalWeights { option_eval: true, ..*w }, ask, true)
         };
-        use crate::decision::DecisionAnswer::Mode;
-        assert_ne!(mode(TurnStep::PreCombatMain, &off), Mode(2), "never haste");
-        assert_eq!(mode(TurnStep::PreCombatMain, &on), Mode(2));
-        assert_ne!(mode(TurnStep::PostCombatMain, &on), Mode(2), "nothing left to attack");
+        use crate::decision::DecisionAnswer::Amount;
+        assert_ne!(mode(TurnStep::PreCombatMain, &off), Amount(2), "never haste");
+        assert_eq!(mode(TurnStep::PreCombatMain, &on), Amount(2));
+        assert_ne!(mode(TurnStep::PostCombatMain, &on), Amount(2), "nothing left to attack");
     }
 
     /// `RF_TRICK_STRIKE` (06.4): our 3/3 blocked by a 3/3 trades; Charge the

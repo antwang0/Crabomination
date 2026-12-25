@@ -42,13 +42,13 @@ pub fn ill_timed_explosion() -> CardDefinition {
             Effect::MayDiscard {
                 description: "Discard two cards?".into(),
                 count: Value::Const(2),
-                then: Box::new(Effect::ForEach {
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::ForEach {
                     selector: Selector::EachPermanent(R::Creature),
                     body: Box::new(Effect::DealDamage {
                         to: Selector::TriggerSource,
                         amount: Value::GreatestDiscardedManaValueThisEffect,
                     }),
-                }),
+                }) }),
                 else_: None,
             },
         ]),

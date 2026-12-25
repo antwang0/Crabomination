@@ -459,7 +459,7 @@ pub fn forth_eorlingas() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             knights(Value::XFromCost),
-            Effect::CreaturesYouControlDealingCombatDamageThisTurn { body: Box::new(monarch()) },
+            Effect::CreaturesYouControlDealingCombatDamageThisTurn { filter: None, body: Box::new(monarch()) },
         ]),
     )
 }

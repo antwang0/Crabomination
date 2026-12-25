@@ -188,7 +188,7 @@ pub fn obscura_storefront() -> CardDefinition {
             // "If you do": a second trigger finds it already gone.
             Effect::If {
                 cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                     Effect::Search {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand.and(
@@ -199,7 +199,7 @@ pub fn obscura_storefront() -> CardDefinition {
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
                     Effect::GainLife { who: Selector::You, amount: Value::ONE },
-                ])),
+                ])) }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],

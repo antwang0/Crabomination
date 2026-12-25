@@ -150,15 +150,14 @@ pub fn mercy_killing() -> CardDefinition {
         "Mercy Killing",
         cost(&[generic(2), hybrid(Color::Green, Color::White)]),
         CardType::Instant,
-        // The tokens are minted first (the power and the controller read live
-        // off the target); the sacrifice carries the target slot.
+        // The tokens read its last known power and controller (CR 608.2h).
         Effect::Seq(vec![
+            Effect::SacrificeSelected { what: target_filtered(R::Creature) },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: elf,
             },
-            Effect::SacrificeSelected { what: target_filtered(R::Creature) },
         ]),
     )
 }

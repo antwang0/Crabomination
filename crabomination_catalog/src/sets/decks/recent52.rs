@@ -560,7 +560,7 @@ pub fn fear_of_the_dark() -> CardDefinition {
                         .and(crate::card::SelectionRequirement::ControlledByDefendingPlayer),
                 ),
             ))));
-            t
+            crate::effect::shortcut::recheck_if(t)
         }],
         ..Default::default()
     }

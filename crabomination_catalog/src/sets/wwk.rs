@@ -900,9 +900,8 @@ pub fn brink_of_disaster() -> CardDefinition {
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::Destroy {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-            },
+            // The one that became tapped, wherever the Aura is by now.
+            effect: Effect::Destroy { what: Selector::TriggerSource },
         }],
         ..Default::default()
     }

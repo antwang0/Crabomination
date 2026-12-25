@@ -451,7 +451,7 @@ fn leonin_bola_taps_and_unattaches() {
     g.battlefield_find_mut(bola).unwrap().attached_to = Some(kor);
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.perform_action(GameAction::ActivateAbility {
-        card_id: bola, ability_index: 0, target: Some(Target::Permanent(victim)),
+        card_id: kor, ability_index: 0, target: Some(Target::Permanent(victim)),
         additional_targets: vec![], x_value: None, mode: None,
     })
     .expect("tap the host, unattach, tap a creature");
@@ -473,7 +473,7 @@ fn leonin_bola_host_tap_obeys_summoning_sickness() {
     g.battlefield_find_mut(kor).unwrap().summoning_sick = true;
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let act = GameAction::ActivateAbility {
-        card_id: bola, ability_index: 0, target: Some(Target::Permanent(victim)),
+        card_id: kor, ability_index: 0, target: Some(Target::Permanent(victim)),
         additional_targets: vec![], x_value: None, mode: None,
     };
     assert!(g.perform_action(act.clone()).is_err(), "a sick host can't tap");

@@ -695,8 +695,8 @@ fn avacyn_prevents_damage_from_the_chosen_color() {
 fn boonweaver_giant_fetches_an_aura() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = main_phase();
-    g.add_card_to_library(0, catalog::spectra_ward());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let ward = g.add_card_to_library(0, catalog::spectra_ward());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![ward])]));
     let giant = cast(&mut g, catalog::boonweaver_giant(), None, 6, &[(Color::White, 1)]);
     let aura = g.battlefield.iter().find(|c| c.definition.name == "Spectra Ward").expect("aura");
     assert_eq!(aura.attached_to, Some(giant));

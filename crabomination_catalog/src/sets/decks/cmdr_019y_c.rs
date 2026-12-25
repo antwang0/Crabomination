@@ -422,7 +422,7 @@ pub fn krang_and_shredder() -> CardDefinition {
 }
 
 /// Curse of Hospitality — {2}{R} Aura Curse. Creatures attacking the enchanted
-/// player have trample (granted as each attacks); a creature dealing it combat
+/// player have trample; a creature dealing it combat
 /// damage exiles its top card, which that creature's controller may play this
 /// turn, spending mana as any color.
 pub fn curse_of_hospitality() -> CardDefinition {
@@ -435,18 +435,14 @@ pub fn curse_of_hospitality() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Player) },
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayer).with_filter(Predicate::SamePlayer(
-                    PlayerRef::DefendingPlayer,
-                    PlayerRef::EnchantedPlayer,
-                )),
-                effect: Effect::GrantKeyword {
-                    what: Selector::TriggerSource,
-                    keyword: Keyword::Trample,
-                    duration: Duration::EndOfTurn,
-                },
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Creatures attacking enchanted player have trample.",
+            effect: crate::effect::StaticEffect::GrantKeyword {
+                applies_to: Selector::EachPermanent(R::Creature.and(R::IsAttackingChosenPlayerOfSource)),
+                keyword: Keyword::Trample,
             },
+        }],
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer).with_filter(
                     Predicate::SamePlayer(PlayerRef::TriggerEventPlayer, PlayerRef::EnchantedPlayer),

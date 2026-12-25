@@ -1432,7 +1432,7 @@ def code_numbers(lit):
     # `Effect::Search` literals, or two calls of a `let search = || ..`
     # closure (c21's `fetch_two_basics`).
     searches = len(re.findall(r"\bsearch_\w+\(", lit)) + max(
-        len(re.findall(r"Effect::Search\b", lit)), len(re.findall(r"\bsearch\(", lit))
+        len(re.findall(r"Effect::(?:May)?Search\b", lit)), len(re.findall(r"\bsearch\(", lit))
     )
     if searches > 1:
         nums.add(searches)

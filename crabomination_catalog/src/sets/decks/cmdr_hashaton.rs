@@ -476,7 +476,7 @@ pub fn wizened_mentor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Permanent })
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn) })
                 .once_per_turn(),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,

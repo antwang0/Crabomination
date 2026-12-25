@@ -227,10 +227,8 @@ pub fn vraska_the_unseen() -> CardDefinition {
                 effect: Effect::GrantTriggeredAbility {
                     what: Selector::This,
                     trigger: Box::new(TriggeredAbility {
-                        event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource),
-                        effect: Effect::Destroy {
-                            what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
-                        },
+                        event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource).per_damage_source(),
+                        effect: Effect::Destroy { what: Selector::TriggerSource },
                     }),
                     duration: Duration::UntilNextTurn,
                 },

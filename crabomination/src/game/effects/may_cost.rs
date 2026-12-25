@@ -10,6 +10,18 @@ use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest, ZoneRef};
 use crate::game::types::Target;
 
 impl GameState {
+    /// The seat `body` starts by having search its own library.
+    pub(super) fn own_searcher(&self, body: &Effect, ctx: &EffectContext) -> Option<usize> {
+        match body {
+            Effect::Seq(steps) => self.own_searcher(steps.first()?, ctx),
+            Effect::OneSearch { body, .. } | Effect::Repeat { body, .. } => self.own_searcher(body, ctx),
+            Effect::Search { who, .. } | Effect::SearchUpToN { who, .. } | Effect::SearchAnyNumber { who, .. } => {
+                self.resolve_player(who, ctx)
+            }
+            _ => None,
+        }
+    }
+
     /// The `MayDo` body opens with a fixed cost its controller can't pay in
     /// full — a discard of more cards than they hold, a sacrifice of more
     /// matching permanents than they control, counters its source doesn't
@@ -21,6 +33,16 @@ impl GameState {
             && matches!(**else_, Effect::Noop)
         {
             return !self.evaluate_predicate(cond, ctx);
+        }
+        // "You may search your library": a player who can't search can't choose to (Stranglehold's ruling), so nothing
+        // shuffles either.
+        if self.own_searcher(body, ctx) == Some(ctx.controller) && !self.library_search_allowed(ctx.controller) {
+            return true;
+        }
+        // CR 701.17b — a player can't choose to mill more cards than their library holds.
+        let first = if let Effect::Seq(steps) = body { steps.first() } else { Some(body) };
+        if let Some(Effect::Mill { who: Selector::You, amount: Value::Const(n) }) = first {
+            return self.players.get(ctx.controller).is_none_or(|pl| (pl.library.len() as i64) < i64::from(*n));
         }
         let Effect::Seq(steps) = body else { return false };
         let (Some(cost), true) = (steps.first(), steps.len() > 1) else { return false };

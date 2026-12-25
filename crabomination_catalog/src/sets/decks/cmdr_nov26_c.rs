@@ -174,7 +174,7 @@ pub fn brazen_bluff() -> CardDefinition {
             Effect::If {
                 cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsSpellOnStack },
                 then: Box::new(Effect::MayCastFromHandFreeMatching {
-                    filter: R::Noncreature,
+                    filter: R::Noncreature.and(R::Nonland),
                     max_mv: Value::Const(99),
                     else_: Box::new(Effect::Noop),
                 }),

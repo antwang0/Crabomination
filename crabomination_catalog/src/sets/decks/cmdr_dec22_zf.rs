@@ -865,10 +865,10 @@ pub fn dread_charge() -> CardDefinition {
         "Dread Charge",
         cost(&[generic(3), b()]),
         CardType::Sorcery,
-        Effect::GrantKeyword {
-            what: each(yours(R::Creature.and(R::HasColor(Color::Black)))),
+        // CR 611.2c — a rule for the turn: later arrivals are covered too.
+        Effect::GrantKeywordToMatchingThisTurn {
+            filter: R::Creature.and(R::ControlledByYou).and(R::HasColor(Color::Black)),
             keyword: Keyword::CantBeBlockedExceptBy(Arc::new(R::HasColor(Color::Black))),
-            duration: Duration::EndOfTurn,
         },
     )
 }

@@ -275,7 +275,7 @@ pub fn stone_quarry() -> CardDefinition {
 }
 
 /// Kheru Mind-Eater — the player it hits exiles a card from hand face down,
-/// which you may look at and play.
+/// which its controller may look at and play while it stays.
 pub fn kheru_mind_eater() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
@@ -290,7 +290,12 @@ pub fn kheru_mind_eater() -> CardDefinition {
                 },
                 Effect::GrantMayPlay {
                     what: Selector::LastMoved,
-                    duration: MayPlayDuration::WhileExiled,
+                    duration: MayPlayDuration::WhileSourceOnBattlefield {
+                        source: crate::card::CardId(0),
+                        one_spell_a_turn: false,
+                        follows_control: true,
+                        counts_lands: false,
+                    },
                     to_owner: false,
                     exile_after: false,
                     pay_own_cost: true,

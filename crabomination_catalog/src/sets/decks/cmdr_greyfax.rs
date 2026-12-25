@@ -596,8 +596,8 @@ pub fn redemptor_dreadnought() -> CardDefinition {
             )),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource)))),
                 duration: Duration::EndOfTurn,
             },
         })],

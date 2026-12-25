@@ -26,11 +26,11 @@ use crate::sets::{enters_tapped, tap_add_any_color};
 
 /// "Survival — At the beginning of your second main phase, if this creature is tapped, …"
 fn survival(effect: Effect) -> TriggeredAbility {
-    on(
+    crate::effect::shortcut::intervening_if(on(
         EventKind::StepBegins(TurnStep::PostCombatMain),
         EventScope::YourControl,
         when(Predicate::EntityMatches { what: Selector::This, filter: R::Tapped }, effect),
-    )
+    ))
 }
 
 fn both(a: Selector, c: Selector) -> Selector {
@@ -290,7 +290,7 @@ pub fn longtusk_stalker() -> CardDefinition {
 /// Dina, Flesh Sower — {G}{W} 1/1 lifelink. You gain life: she perpetually gets +1/+1. Dies: a creature card in your
 /// hand perpetually gains trample and +X/+X, X her power.
 pub fn dina_flesh_sower() -> CardDefinition {
-    let power = || Value::PowerOf(arc(Selector::This));
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(arc(Selector::This))));
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![
@@ -1749,10 +1749,10 @@ pub fn mardu_thunderkite() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             crate::effect::shortcut::mobilize(1),
-            etb(Effect::ChooseMode(vec![
-                all(Keyword::Lifelink),
-                all(Keyword::Menace),
-                all(Keyword::Haste),
+            etb(crate::effect::shortcut::your_choice_of([
+                ("Lifelink", all(Keyword::Lifelink)),
+                ("Menace", all(Keyword::Menace)),
+                ("Haste", all(Keyword::Haste)),
             ])),
         ],
         ..creature("Mardu Thunderkite", cost(&[r(), w(), b()]), vec![C::Dragon], 2, 4)

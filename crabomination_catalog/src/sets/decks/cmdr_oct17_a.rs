@@ -438,8 +438,8 @@ pub fn supplant_form() -> CardDefinition {
         cost: cost(&[generic(4), u(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            token_copy_of(PlayerRef::You, Value::ONE, target_filtered(R::Creature)),
-            Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) },
+            Effect::Move { what: target_filtered(R::Creature), to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))) },
+            token_copy_of(PlayerRef::You, Value::ONE, Selector::Target(0)),
         ]),
         ..Default::default()
     }
@@ -612,7 +612,7 @@ pub fn crush_the_weak() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         foretell_cost: Some(cost(&[r()])),
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: each() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage { to: each(), amount: Value::Const(2) },
         ]),
         ..Default::default()

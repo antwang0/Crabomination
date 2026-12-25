@@ -426,7 +426,7 @@ fn dance_of_the_dead_returns_a_tapped_dancer() {
     let mut g = pod(2);
     let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let dance = g.add_card_to_hand(0, catalog::dance_of_the_dead());
-    cast(&mut g, dance, &[]).expect("cast");
+    cast(&mut g, dance, &[perm(bear)]).expect("cast");
     let p = g.battlefield_find(bear).expect("danced");
     assert!(p.tapped && p.controller == 0);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3);

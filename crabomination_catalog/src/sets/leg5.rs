@@ -439,8 +439,13 @@ pub fn primordial_ooze() -> CardDefinition {
 
 // ── Lands and artifacts ────────────────────────────────────────────────────
 
-/// Urborg — black mana, or strip one evasion keyword.
+/// Urborg — black mana, or strip first strike or swampwalk, chosen as the
+/// ability resolves.
 pub fn urborg() -> CardDefinition {
+    let lose = |label: &'static str, keyword| {
+        let what = target_filtered(R::Creature);
+        crate::effect::VoteOption::new(label, Effect::LoseKeyword { what, keyword, duration: Duration::EndOfTurn })
+    };
     CardDefinition {
         name: "Urborg",
         cost: ManaCost::default(),
@@ -457,18 +462,13 @@ pub fn urborg() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::ChooseMode(vec![
-                    Effect::LoseKeyword {
-                        what: target_filtered(R::Creature),
-                        keyword: Keyword::FirstStrike,
-                        duration: Duration::EndOfTurn,
-                    },
-                    Effect::LoseKeyword {
-                        what: target_filtered(R::Creature),
-                        keyword: Keyword::Landwalk(LandType::Swamp),
-                        duration: Duration::EndOfTurn,
-                    },
-                ]),
+                effect: Effect::PlayerChoosesOne {
+                    who: PlayerRef::You,
+                    options: vec![
+                        lose("First strike", Keyword::FirstStrike),
+                        lose("Swampwalk", Keyword::Landwalk(LandType::Swamp)),
+                    ],
+                },
                 ..Default::default()
             },
         ],

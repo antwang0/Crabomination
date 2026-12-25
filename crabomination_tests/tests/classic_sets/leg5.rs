@@ -278,20 +278,24 @@ fn divine_intervention_draws_the_game() {
     assert_eq!(g.game_over, Some(None), "the game is a draw");
 }
 
-/// Urborg's second mode strips swampwalk.
+/// Urborg's second ability strips swampwalk.
 #[test]
 fn urborg_strips_swampwalk() {
     let mut g = main_phase();
     let land = g.add_card_to_battlefield(0, catalog::urborg());
     let walker = g.add_card_to_battlefield(0, catalog::solkanar_the_swamp_king());
     mana(&mut g, 0);
+    // Chosen as the ability resolves (ruling).
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Amount(1),
+    ]));
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::ActivateAbility {
         card_id: land,
         ability_index: 1,
         target: Some(Target::Permanent(walker)),
         additional_targets: vec![],
-        mode: Some(1),
+        mode: None,
         x_value: None,
     })
     .expect("activate");

@@ -204,10 +204,9 @@ pub fn doomed_artisan() -> CardDefinition {
         },
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of Sculptures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: sculptures(),
-                per_power: 1,
-                per_toughness: 1,
+            effect: StaticEffect::SelfBasePtFromValue {
+                power: Value::count(Selector::EachPermanent(sculptures())),
+                toughness: Value::count(Selector::EachPermanent(sculptures())),
             },
         }],
         ..Default::default()

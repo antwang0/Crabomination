@@ -37,6 +37,7 @@ pub fn darksteel_garrison() -> CardDefinition {
         keywords: vec![Keyword::Fortify(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Indestructible],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
                 effect: Effect::PumpPT {

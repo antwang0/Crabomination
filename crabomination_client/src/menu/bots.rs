@@ -212,6 +212,9 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         let cfg = if fra { cfg.with_wins_only_discount() } else { cfg };
         // 2026-12-23 (ML_NOTES x64): the search overrules the rules at 0.05.
         let cfg = cfg.with_small_margin();
+        // 2026-12-25 (ML_NOTES x76): it plays both moves out again before it
+        // does.
+        let cfg = cfg.with_overrule_check();
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg

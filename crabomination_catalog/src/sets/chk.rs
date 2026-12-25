@@ -442,11 +442,11 @@ pub fn tallowisp() -> CardDefinition {
         subtypes: spirit(vec![CreatureType::Spirit]),
         power: 1,
         toughness: 3,
-        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::Search {
+        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::AuraWithEnchantCreature,
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -757,17 +757,9 @@ pub fn teller_of_tales() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::ChooseMode(
-            vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    up_to: None,
-                },
-            ],
-        ))],
+        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::TapOrUntap {
+            what: target_filtered(SelectionRequirement::Creature),
+        })],
         ..Default::default()
     }
 }
@@ -851,9 +843,7 @@ pub fn yamabushis_flame() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             deal(3, crate::effect::shortcut::target_any()),
         ]),
         ..Default::default()
@@ -1225,9 +1215,7 @@ pub fn yamabushis_storm() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(SelectionRequirement::Creature),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: Selector::EachPermanent(SelectionRequirement::Creature),
                 amount: Value::Const(1),
@@ -3047,15 +3035,7 @@ pub fn psychic_puppetry() -> CardDefinition {
         card_types: vec![CardType::Instant],
         subtypes: arcane(),
         keywords: vec![Keyword::Splice(cost(&[u()]), SpellSubtype::Arcane)],
-        effect: Effect::ChooseMode(vec![
-            Effect::Tap {
-                what: target_filtered(SelectionRequirement::Permanent),
-            },
-            Effect::Untap {
-                what: target_filtered(SelectionRequirement::Permanent),
-                up_to: None,
-            },
-        ]),
+        effect: Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Permanent) },
         ..Default::default()
     }
 }
@@ -3207,15 +3187,7 @@ pub fn teardrop_kami() -> CardDefinition {
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    up_to: None,
-                },
-            ]),
+            effect: Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Creature) },
             ..Default::default()
         }],
         ..Default::default()
@@ -4906,16 +4878,18 @@ pub fn kitsune_mystic() -> CardDefinition {
         toughness: 5,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::Attach {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Creature),
+                PlayerRef::You,
+                Effect::Attach {
+                    what: Selector::TargetFiltered {
+                        slot: 0,
+                        filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
+                            .and(SelectionRequirement::AttachedToCreature),
+                    },
+                    to: crate::effect::shortcut::chosen_one(),
                 },
-                to: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: SelectionRequirement::Creature,
-                },
-            },
+            ),
             ..Default::default()
         }],
         ..Default::default()

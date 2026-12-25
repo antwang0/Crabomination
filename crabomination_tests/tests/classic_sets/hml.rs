@@ -972,12 +972,11 @@ fn broken_visage_mints_a_spirit_with_the_victims_stats() {
 fn chain_stasis_chains_off_the_targets_controller() {
     let mut g = main_phase();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    g.battlefield_find_mut(bear).unwrap().tapped = true;
     // Seat 1 accepts the copy but has no mana, so the chain stops there.
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     let stasis = g.add_card_to_hand(0, catalog::chain_stasis());
     cast(&mut g, 0, stasis, Some(Target::Permanent(bear)));
-    assert!(!g.battlefield_find(bear).expect("bear").tapped, "untapped");
+    assert!(g.battlefield_find(bear).expect("bear").tapped, "tapped");
     assert!(g.stack.is_empty(), "unpayable chain cost stops the copy");
 }
 

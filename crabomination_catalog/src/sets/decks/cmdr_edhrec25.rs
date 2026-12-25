@@ -307,7 +307,7 @@ pub fn fang_rokus_companion() -> CardDefinition {
                 what: target_filtered(
                     R::Creature.and(R::HasSupertype(Supertype::Legendary)).and(R::ControlledByYou).and(R::OtherThanSource),
                 ),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             }),

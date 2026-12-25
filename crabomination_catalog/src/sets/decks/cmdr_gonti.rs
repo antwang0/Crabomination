@@ -462,22 +462,12 @@ pub fn thieving_varmint() -> CardDefinition {
 }
 
 /// Tower Winder — {1}{G} 1/1 Snake, reach, deathtouch. Entering, it finds a
-/// Command Tower in your graveyard, else in your library.
+/// Command Tower in your library and/or graveyard, as you choose.
 pub fn tower_winder() -> CardDefinition {
     let tower = || R::HasName("Command Tower".into());
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(
-                Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: tower() },
-                Value::ONE,
-            ),
-            then: Box::new(Effect::Move {
-                what: Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: tower() },
-                to: ZoneDest::Hand(PlayerRef::You),
-            }),
-            else_: Box::new(Effect::Search { who: PlayerRef::You, filter: tower(), to: ZoneDest::Hand(PlayerRef::You) }),
-        })],
+        triggered_abilities: vec![etb(crate::sets::search_library_and_or_graveyard(tower()))],
         ..creature("Tower Winder", cost(&[generic(1), g()]), vec![CreatureType::Snake], 1, 1)
     }
 }

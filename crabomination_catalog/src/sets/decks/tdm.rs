@@ -1652,11 +1652,11 @@ pub fn felothar_dawn_of_the_abzan() -> CardDefinition {
         description: "Sacrifice a nonland permanent?".into(),
         filter: R::Nonland,
         count: Value::ONE,
-        then: Box::new(Effect::AddCounter {
+        then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
             what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
             kind: CounterType::PlusOnePlusOne,
             amount: Value::ONE,
-        }),
+        }) }),
         else_: None,
     };
     CardDefinition {

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audit_search_lock import ALLOW as LOCK_ALLOW, ROOT, bodies  # noqa: E402
 
 LOCKED = re.compile(r"begin_library_search|library_search_allowed")
-GUARD = re.compile(r"search_hijacker|move_found_card|Effect::Search(UpToN|PickedBy)? *\{")
+GUARD = re.compile(r"search_hijacker|move_found_card|Effect::(?:May)?Search(UpToN|PickedBy)? *\{")
 ALLOW = {
     **LOCK_ALLOW,
     "SearchOpponentLibraryForSameName": "another player's library (the hijack is of their own)",

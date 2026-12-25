@@ -133,22 +133,10 @@ pub fn catch_release() -> CardDefinition {
             right: SplitHalf {
                 cost: cost(&[generic(4), r(), w()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::Seq(
-                    [
-                        R::Artifact,
-                        R::Creature,
-                        R::Enchantment,
-                        R::Land,
-                        R::Planeswalker,
-                    ]
-                    .into_iter()
-                    .map(|filter| Effect::Sacrifice {
-                        who: Selector::Player(crate::effect::PlayerRef::EachPlayer),
-                        count: Value::ONE,
-                        filter,
-                    })
-                    .collect(),
-                ),
+                effect: Effect::SacrificeOneOfEach {
+                    who: Selector::Player(crate::effect::PlayerRef::EachPlayer),
+                    filters: vec![R::Artifact, R::Creature, R::Enchantment, R::Land, R::Planeswalker],
+                },
             },
             fuse: true,
             aftermath: false,

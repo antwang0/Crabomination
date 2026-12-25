@@ -1288,7 +1288,7 @@ pub fn mortal_wound() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
-            effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
+            effect: Effect::Destroy { what: Selector::TriggerSource },
         }],
         ..aura("Mortal Wound", cost(&[g()]), EquipBonus::default())
     }
@@ -1748,7 +1748,13 @@ pub fn matopi_golem() -> CardDefinition {
 pub fn brood_of_cockroaches() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+            // "Put into YOUR graveyard": a stolen one goes to its owner's.
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: crate::card::SelectionRequirement::OwnedByYou,
+                },
+            ),
             effect: Effect::DelayUntil {
                 kind: crate::effect::DelayedTriggerKind::NextEndStep,
                 body: Box::new(Effect::Seq(vec![

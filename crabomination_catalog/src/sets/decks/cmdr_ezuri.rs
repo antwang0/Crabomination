@@ -70,7 +70,7 @@ pub fn chameleon_colossus() -> CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Protection(Color::Black)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), g(), g()]),
-            effect: eot_pump(Selector::This, Value::PowerOf(std::sync::Arc::new(Selector::This))),
+            effect: eot_pump(Selector::This, Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))))),
             ..Default::default()
         }],
         ..creature(

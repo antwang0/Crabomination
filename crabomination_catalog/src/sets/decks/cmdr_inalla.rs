@@ -254,10 +254,12 @@ pub fn magus_of_the_abyss() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: upkeep(EventScope::AnyPlayer),
-            effect: Effect::PlayerChoosesToDestroy {
-                who: PlayerRef::ActivePlayer,
-                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))),
-                no_regen: true,
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))).and(R::ControlledByActivePlayer),
+                chooser: Some(PlayerRef::ActivePlayer),
+                theirs: false,
+                untargeted: false,
+                body: Box::new(Effect::DestroyNoRegen { what: Selector::Target(0) }),
             },
         }],
         ..creature(

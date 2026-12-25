@@ -1365,12 +1365,12 @@ pub fn veteran_explorer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::SearchUpToN {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 count: Value::Const(2),
-            }),
+            })),
         })],
         ..creature(
             "Veteran Explorer",

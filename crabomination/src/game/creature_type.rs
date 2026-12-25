@@ -342,7 +342,7 @@ impl GameState {
             .get(p)?
             .hand
             .iter()
-            .filter(|c| Some(c.id) != except && c.definition.is_creature())
+            .filter(|c| Some(c.id) != except && self.computed_is_creature(c))
             .collect();
         let mut seen: Vec<CreatureType> = Vec::new();
         for ct in mine

@@ -235,7 +235,11 @@ pub fn kaylas_music_box() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 effect: Effect::GrantMayPlay {
-                    what: Selector::CardExiledWithSource,
+                    // "Cards you own": not its last controller's.
+                    what: Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        filter: crate::card::SelectionRequirement::OwnedByYou,
+                    },
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     to_owner: false,
                     exile_after: false,

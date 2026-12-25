@@ -705,15 +705,187 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-eighth, `01WRuXc3NA` routine) — the last 3,884 seated cards against their own rulings
+## CLAIMED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — INCOMPLETE_CARDS' last 🟡 rows, `meta_sweep` `swamped` / `arted` / `sworn` / `keyed` / `abled`, un-set cards (`decks/playtest_{f,g}`)
 
-`oracle_beside_def.py --seated --slim --rulings DIR`, from number 6,001 on; then a target an opponent chooses (INCOMPLETE_CARDS' last
-list). Tests `recent_b::cmdr_dec25_{e,f}`. Pod seeds 34300-34339.
+Pod seeds 34500-34559.
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-first, `01WRuXc3u8` routine) — INCOMPLETE_CARDS' last ten lists, and the class behind each row
 
-Each untested subrule of 400-722 read, a test written where the engine could plausibly be wrong, the failures fixed. Tests
-`core_rules::cr_subrules_*`. Pod seeds 34200-34239. The whole-codebase audit stays the two-hundred-twenty-fourth's.
+Tests `core_rules::listed_corners`. Pod seeds 34400-34459. A row was one card; its class was usually more.
+
+- ✅ **CR 701.23 / 614: "search graveyard, hand and library for cards with that name" is one door**, `Effect::ExileNamesakes` (`named_exile.rs`, 33 cards):
+  a barred search still strips the other zones, a person takes any number, Aven Mindcensor cuts the depth.
+- ✅ **CR 101.4: an edict on several seats is chosen by all, then happens at once** (`table_choices.rs::seats_sacrifice`), and so are "all but N", "half",
+  forage and Living End. In Commander; a duel is unchanged.
+- ✅ **CR 611.2c: a rule for the turn binds what arrives later** ("can't attack", "blocks if able", a group's prevention). "Those creatures" (Call for Aid) is a
+  fixed set: the conversion is the card's, not the engine's. Two fogs no longer overwrite each other's scope (`raise_fog`).
+- ✅ **CR 701.43a: exert and "your next untap step" name a player** (`CardInstance::untap_skip_seat`, some fifty cards): a stolen creature untaps for its new
+  controller.
+- ✅ **CR 615.1 / 609.7: "a source of your choice"** for Eye for an Eye and Dark Sphere.
+- ✅ **CR 702.184a: the power of a creature tapped for a cost is read on resolution** (`Effect::WithTappedPower`; station, Impelled Giant); a chosen
+  creature's is `Value::ChosenForCostPower` (Close Encounter, Monstrous Emergence, Dragon's Fire).
+- ✅ **CR 603.12: "when you do" is a trigger of its own** on some twenty more cards, and it keeps what set the enclosing ability off: "it" and "that
+  much" were the source and 0 (Halana bit for her own power, Spare Dagger's damage came from the Dagger).
+- ✅ **Several permanents leaving by one effect are one event** when each is judged (Pernicious Deed) or bounced (`damage_run.rs`; Commander).
+- ✅ **"Of an opponent's choice" is announced** for The Abyss, Magus of the Abyss, Echo Chamber, Mausoleum Turnkey: `OpponentChoosesPermanentThen`.
+  `PlayerChoosesToDestroy`, `TokenCopyOfOpponentChoice` and `ReattachTargetAura` are gone.
+- ✅ Doubling a negative life total; a lock's tap that taps nothing is no event; an exile at end of combat is heard; counters of each kind are asked per kind.
+- ✅ Some ninety more cards, each a ruling's corner (Enchantment Alteration, Mister Negative, Moment of Truth, Fight or Flight, Pyxis of Pandemonium, Assembled
+  Alphas, Bleeding Effect, Echoing Deeps, …).
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-second, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
+
+Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
+
+- ✅ **CR 701.23 rulings (Leonin Arbiter, Stranglehold, Mindlock Orb): a player who can't search still does "then shuffle"**, and one who
+  "may search" can't choose to, so shuffles nothing. The engine did neither shuffle. `Effect::OneSearch { may }` /
+  `shortcut::may_search` is the printed "you may search": only a person is asked (a bot always searches), so no bot's play moves.
+  82 cards said "may" and had no may: 64 where they are defined, 18 frozen ones in `commander_texts.rs`. ⚠ A new "you may search"
+  takes `may_search`, not a bare `Search`, or it shuffles under a lock.
+- ✅ **CR 603.4, the last of the "if"s**: Nissa Vastwood Seer, Rufus Shinra, Scourge of the Throne, Pelt Collector (Commander text), Kozilek the
+  Great Distortion ask again on resolution; Sage of the Skies, Tokka & Rahzar and the Arena survival / infusion / end-step cards no longer trigger on a false one.
+- ✅ **CR 701.3b: "attach target Aura to another creature" targets the Aura alone**: the host is chosen on resolution among those it can enchant
+  (Crown of the Ages, Autumn-Tail, Enchantment Alteration, Glamer Spinners; `choose_one.rs` filters any `Attach` to `chosen_one()`).
+  Infectious Rage's random host is one it can enchant.
+- ✅ **A per-player loop dropped a parked pick**: "each player chooses a creature type and …" ran on past a person who was being asked
+  (Grave Sifter, now "any number"). It is a `Seq` of `BindScratch`es (`ScratchBinding::ChosenCreatureType`).
+- ✅ Picks nobody was asked for: each counter kind for Bribe Taker and Exotic Pets, Goblin Festival's new controller. Doubling Chant is one search
+  whose finds enter together. Run Away Together wants two controllers.
+  Gomazoa shuffles the owners. Rampaging Raptor: that player's battle. Assembled Alphas: once a blocker. Delaying Shield, Chariot of the Sun
+  (`SetBasePT` with `power: BasePowerOf(same)` sets the toughness alone), Thalakos Dreamsower, Earth Rumble.
+- ✅ New: `R::NameContains`, `R::ProtectedByTriggerPlayer`, `Value::NoncreatureSubtypesInAllGraveyards`, `Keyword::BedtimeStory`, statics
+  `OpponentsTokensAndCountersHalved`, `IgnoreActivateOnlyAsSorcery`, `ReplaceControllerLossWithTransformSelf`.
+- Rows found stale and dropped: Might of Old Krosa, Golgari Raiders, Unbreathing Horde, Swordsworn Cavalier.
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and fifty listed corners
+
+Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMPLETE_CARDS' last lists, then the class behind each row.
+
+- ✅ **CR 105.2 / 613.1e / 709.4b: a card's colours are `colors_here` / `color_set_here`** (painted by Painter's Servant or Mycosynth Lattice, both
+  halves of a split card), not `definition.printed_colors()`: some fifty readers (imprints, pitch costs, named discards, devotion-like counts).
+- ✅ **CR 202.3 / 709.4b: a card's mana value is `zone_mana_value`**: some seventy-five readers took the front or fused cost.
+- ✅ **CR 205.3 / 604.3: creature types and types by zone**: `creature_types_now`, `is_land_now` (22), `computed_is_creature`, which now answers for
+  Grist and granted types off the battlefield (24).
+- ✅ **CR 613.8: a live filter waits for the changes it reads.** `AnthemForFilter[If]` (condition too), `GrantKeyword` and `SetBasePtForFilter` with a
+  filter that isn't card-only go on the gather's `late` list (`LateStatic`) while anything changes a characteristic; a size in `counts_the_board` is
+  counted after colours as well as types (Faeburrow Elder, Earthen Ally, Blessing of the Nephilim, Common Cause, Konda's Banner).
+- ✅ **CR 613.1f: impending, sunburst, umbra armor, "may choose not to untap" asked a stripped permanent** (`audit_strip_reads` floor 147).
+- ✅ **CR 707.10: copies of loyalty, {X} and costly abilities are triggers that take new targets** (`loyalty_copy.rs::push_copy_trigger_of`).
+- ✅ **CR 702.97a: scavenge counts the power the card had in the graveyard** (`Value::SacrificedPower`).
+- ✅ **A trigger per source of damage names its source** (`EventSpec::per_damage_source` on SelfSource triggers fans out; Tephraderm, Phyrexian Obliterator,
+  Belltower Sphinx, Crag Saurian); Rain of Gore spares combat lifelink; Possibility Storm digs for a spell that is gone.
+- ✅ Cards: Historian's Boon, Vraska (Swarm's Eminence, the Unseen) and her Assassins, Ghyrson Starn, Reaper of Sheoldred, Rona, Archfiend of Spite,
+  Saw in Half, Medomai's Prophecy, Rowan's Talent, Curse of Hospitality, Subira, Foot Chopper, Neerdiv, Gomazoa, Veteran Adventurer, Siege Dragon, Fear
+  of the Dark, Guild Artisan, Sword Coast Sailor, Agent of the Shadow Thieves, Delaying Shield, Thalakos Dreamsower, Poetic Ingenuity, the Trophy /
+  Tribute / Trinket Mages, Goblin Festival, Grave Sifter, Niv-Mizzet Reborn.
+- ✅ **CR 614.1a: "a creature dealt damage this way would die" exiled one whose damage was prevented** (Anger of the Gods and fourteen more):
+  `shortcut::damage_exiles_if_it_kills` rides the damage.
+- ✅ More corners: Eluge's "{U} (or {1}) less" takes blue pips first; Crown of the Ages' new host is chosen, not targeted; Run Away Together with one
+  controller left; Rampaging Raptor's battle is that player's; Kathril's hexproof variants; Bribe Taker asks per kind; the Quicksmiths' lent ability
+  doesn't come back with control (CR 611.2b).
+- 💡 **`meta_sweep` against the printed line** (`meta_sweep_parts/printed.rs`): `tinted` `typed` `arted` `sworn` `swamped` `keyed` `abled` play a board
+  where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
+  is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
+  `typed` ran to the end, one real row (the type a headless seat names is counted on the current types); `keyed` and `abled` were stopped part-way,
+  the harness's rows but for the one below. **OPEN:** `swamped`, `arted` and `sworn` need a full run (about 25 minutes each alone).
+- ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
+  not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho` routine) — triggers that skipped the door, picks nobody was asked for, five previewed cards
+
+Tests `core_rules::cr_subrules_{u..z}` (170, one interaction each), `recent_b::previews`. About one new test in fourteen failed on a real bug:
+the interactions of much-played cards are mostly right now. **What paid was reading the class behind each find.**
+
+- ✅ **CR 603.10a: a creature with a targeted dies trigger, first to die in a state-based sweep, missed everything that died with it** (Blood
+  Artist in combat or under Infest). Its own trigger dispatches a batch as it is pushed, which cleared the snapshots (`death_snapshot_hold`).
+- ✅ **CR 702.74a / 702.175a: evoke's sacrifice and offspring's token are enters triggers**: Torpor Orb, an opposing Elesh Norn and Humility stop
+  them, Panharmonicon doubles offspring. ⚠ A trigger pushed by hand asks `etb_trigger_multiplier` and `lost_all_abilities` first.
+- ✅ **CR 614.12: fading, vanishing, bloodthirst and devour counters under Humility.**
+- ✅ **CR 702.145: a daybound *spell* made it day, countered or not.** Only a permanent does; nothing but day and night transforms one
+  (Moonmist did); one that gets daybound back at night turns at once (`settle_day_and_night`).
+- ✅ **CR 616.1: "that much plus 2" went before a doubler** (Torbran under Furnace of Rath). The damaged player orders them: after a doubler,
+  before a halver, and never onto damage reduced to nothing.
+- ✅ **CR 303.4a: Animate Dead and Dance of the Dead target their creature card as they are cast** (`shortcut::enchant_buried_creature`; the
+  spell's target is handed to the enters trigger). Animate Dead in Commander only: its duel text is frozen.
+- ✅ **Picks the engine made for a person**: the creature sacrificed for emerge or as an offering (CR 702.119a), Infernal Tutor with no hand (it
+  took the top card), Isperia, Scholarship Sponsor, Natural Balance, Borderland Explorer, Gaea's Balance, Global Ruin, Planar Overlay, the Aura
+  searches. The searches among them ignored Ashiok and Opposition Agent too. `audit_silent_pick.py` reads "the first match" as a pick now.
+- ✅ **CR 601.2c: Etali's free Soulfire Eruption aimed at its own caster.** `player_slot_is_hostile` read a body with an `If`, or with a step
+  aimed at nobody (exile a card, scry), as a gift; 35 cards change sides (Peek, Tribute to Hunger, Addle). A hostile "any number of targets"
+  goes on from the seats to the opponents' permanents. Found by a drawn pod.
+- ✅ `CRAB_POD_SALT_NAMES` without `CRAB_POD_SALT` dealt nothing in and said nothing: it salts four a deck now, and calls out unknown names.
+- ✅ Auratouched Mage took an Aura from the hand or graveyard, and nothing went to hand once she was gone.
+- ✅ **CR 724.5, client: a person controlling another player's turn could not pass that player's priority**, so the match stood still
+  (`ClientView::you_act`). ⚠ Not looked at in a running client.
+- ✅ CR 608.2d: "tap or untap" and "your choice of" on the last 14 cards that announced it. Muldrotha: one land a turn. Arcane Denial and
+  Indentured Djinn: how many is said once.
+- ✅ Previewed cards (`decks/previews.rs`): Beta Ray Bill, Hela // Dark Tutor, Rise from the Nether, The Noble Serpent, Xeketh. **Vengeance** is an
+  Aftermath half on a permanent card (`CardDefinition::vengeance`): the main half's characteristics alone outside the stack.
+- 💡 `scripts/cr_coverage.py --uncited 702 704` lists the subrules no test or engine comment names (~1,400; most are definitions).
+- **OPEN:** a person who controls another player still sees their own hand row; the controlled hand is only in that player's panel.
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-eighth, `01WRuXc3NA` routine) — the last seated cards against their own rulings, and targets an opponent chooses
+
+Tests `recent_b::cmdr_dec25_{e,f}`. Eight readers of ~485 cards each over the 3,884 left by the two-hundred-twenty-seventh (same method):
+~125 of them wrong (3.2 %), ~200 cards put right with the others that shared a mistake. What is left is INCOMPLETE_CARDS' last list.
+
+- ✅ **CR 601.2c: "target … of an opponent's choice" is a target** (`announced_pick.rs`): picked once the action that put the item on the stack is
+  over, heard by ward and hexproof (the controller's, not the chooser's), checked again on resolution; the ability can't be activated with nothing to
+  pick. Arena, Magus of the Arena, Volcanic Offering, Cuombajj Witches, Karplusan Minotaur, Mogg Assassin, Preacher, Evangelize, Diaochan, Erithizon,
+  Bladegriff Prototype, Nova Pentacle.
+- ✅ **CR 107.1b: "+X/+X, where X is its power" with a negative power shrank the creature** (35 cards; `Value::NonNeg`). "Double its power" stays signed.
+- ✅ **Exploit's targeted payoffs chose their target as the creature entered**: a reflexive trigger now, so an exploit needs no legal target.
+  Headless, a reflexive "counter target spell or ability" found no target at all: the multi-slot auto-picker never looks at the stack
+  (`push_reflexive_trigger` falls back on the single-slot one; in the shared walker it moves the duel goldens).
+- ✅ **CR 608.2d: "gains your choice of flying or haste" was a mode announced with the ability** (`shortcut::your_choice_of`, 22 cards, and Vhati il-Dal).
+- ✅ CR 701.21a: "sacrifice it at the beginning of the next end step" took a creature its reanimator no longer controlled (Footsteps of the Goryo and
+  four more: `SacrificeAtNextEndStep`, not a delayed `SacrificePermanent`).
+- ✅ **CR 608.2b: a spell with several graveyard-card targets still moved one that had changed zones.**
+- ✅ CR 113.7a: an eminence trigger does nothing once its commander has changed zones (`mark_gone_on_stack`).
+- ✅ CR 701.17b: "you may mill N" isn't offered over a shorter library. CR 104.4a: "each player with exactly 13 life loses" is one event.
+- ✅ CR 508.4: a creature put onto the battlefield attacking by Winota or Najeela attacks whom its controller says.
+- ✅ CR 603.2c: "attacks a planeswalker you control" is once for each planeswalker (Oath of Kaya; the defender-side walk ignored `batch_per_defender`).
+- ✅ CR 303.4g: an Aura put onto a host it can't enchant stays where it was (`AttachAuraFromGraveyardTo`). CR 303.4f / 110.2a: a returning Plague is its
+  ability's controller's.
+- ✅ "Tap or untap" asks a person, and a bot no longer untaps an opponent's permanent. Forgotten Ancient may keep some of its counters.
+- ✅ `SpellWasKicked` reads the permanent's own kick outside enters triggers (Skizzik); a copy nobody cast was "cast during your main phase".
+- 💡 The common finds this time: an "if" or "it" not checked once the source had left (counters taken off last known information, `shortcut::this_can_lose`);
+  a "when you do" resolved inline (`Reflexive`); "equal to the number of" as a 7c bonus; an Aura's trigger acting on its host at resolution.
+  An equipped creature's combat damage has the damaged player as `TriggerSource`: "it" needs a `YourControl` trigger with `dealer_filter: IsHostOfSource`.
+
+Moved verbatim from TODO's NEXT:
+
+- 3σ′. **Two-hundred-seventeenth (`01WRuXc44T`): specialize, heist, prismatic, incorporate, actualize** — 649 of Arena's ~794 own cards are in (`decks/alchemy_{a..j,o}.rs`; tests `recent_b::alchemy_*`), on `effects/digital.rs`. **⚠ A specialized face is a card of its own (`CardDefinition::specialized`): skip it wherever cards are offered (decks, random conjures, the builder). ⚠ A perpetual change is written into the definition *and* logged with its values fixed (`perpetual_changes`), which is what a face replays: a new `Perpetual` field goes in `write_change`, a new value in `fixed_change`. ⚠ `Effect::SpellGainsTrigger` bakes (gone with the permanent): a trigger meant to last is `Perpetually`.** `EventScope::SelfSource` hears the permanent's own `Performed` acts now. **Best next moves:** `scripts/digital_gaps.py` lists the 145 left, docs/CARD_BACKLOG "Arena's own cards" what each needs (a trigger that works in exile, counters of any kind removed, "put into your hand from your library", "wasn't chosen during your last combat" would take ~15); Path of Ancestry's rider under a doubler; a sixth census relation.
+- 3ρ′. **Two-hundred-sixteenth (`01WRuXc4pN`): Arena's own cards** — seek, conjure, perpetual changes, spellbooks, double team, boons, intensity, starting player (shorthand `alchemy_kit`, spellbooks `alchemy_books`). They are `is_digital_only`: a constructed or Commander deck refuses them and the unseated deal skips them unless `CRAB_POD_SALT_NAMES` names them. **⚠ Read `copiable()` for a copy (it strips perpetual changes), and list a new holder of definitions in `perpetuate`. ⚠ A conjured card is no token and in nobody's starting deck: `is_conjured`.** Upkeep keywords (echo, cumulative upkeep) ask the doublers now (CR 603.2d).
+- 5σ′. **Gates (two-hundred-seventeenth, `01WRuXc44T`):** suite, client aside, 33,104 run strict without the precon long pole: 3 failures, two wrong tests and two unreviewed audit rows, one of them hiding a real gap (exile and "whenever you attack"); fixed, then 3,998 affected tests re-run green but one test's setup, fixed and re-run (144 / 0). Goldens hold; release-fast and the client type-check; clippy not finished (engine lints read, client's not). Pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 as before, `determinism ok`. Pods 33860-33880, 8,680 games, 2-8 seats, the 276 new cards dealt in (`CRAB_POD_SALT=45`), plain / concede: **0 panics, 0 stalls, 0 caps**, one real draw.
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-sixth, `01WRuXc4gp` routine) — the Comprehensive Rules subrules no test names
+
+Tests `core_rules::cr_subrules_{a..t}` (420, one interaction each). Method: list the CR subrules no test cites, write a test where the
+engine could plausibly be wrong, then the same with famous rulings of old staples; run a batch, fix the failures. **About one test in seven
+failed on a real bug** in the first half, one in ten at the end; the batches on layers, new objects and keyword instances paid best, tribal and
+combat staples were clean.
+💡 **A test belongs where an effect changes what another reads** (type changers with counters, locks, costs); a famous card alone rarely fails.
+
+- ✅ **Layers (613):** the second pass hands a set its computed land types (Kormus Bell under Urborg, Conversion after Blood Moon), card types
+  after the *other* changers (March of the Machines under Mycosynth Lattice), and "no abilities" (Muraganda Petroglyphs, Ruxa); a land set to a
+  basic type loses its statics (305.7); a size that counts the board (Cranial Plating, Master of Etherium, Heedless One) counts it as changed: the
+  gather runs again over its own type changes when both share a board (`counts_the_board`); subtypes go with their card type (205.1a); Anger's cycle wakes for Blood Moon's Mountains.
+- ✅ **New objects (400.7) and tokens (111.8):** a token off the battlefield never comes back and never sits in a library; a flickered creature is
+  free of its old thief; "until this leaves" by a source that blinked exiles nothing; Fiend Hunter and Tidehollow Sculler gone first exile for good.
+- ✅ **Copies and faces (202.3b, 707, 712):** a back face has its front's mana value, a copy of one 0; as-enters choices are made after the copy;
+  a Copy Enchantment that became an Aura picks a host.
+- ✅ **State-based actions:** a creature Aura or Equipment comes off (303.4d, 704.5p); protection sheds Equipment (702.16d). In a Commander game
+  they wait for the resolution to end (704.4); a duel keeps the sweep its nets saw.
+- ✅ **Keyword instances:** prowess, storm, sunburst, vanishing, fading each count; soulbond uses the stack (`game/soulbond.rs`); haunt is its own
+  targeted trigger; suspend's haste lasts while you control the creature (702.62a); daybound enters transformed at night.
+- ✅ **Costs, casts, steps:** no counter to put, no cost paid (118.3: Devoted Druid and blight under Solemnity); a skipped untap step untaps and
+  phases nothing, Seedborn Muse's included (614.10); each target of a divided effect gets one (601.2d); a split card on the stack has the name of
+  the half cast; "a card" searched for must be found (701.23d); Time Raveler stops casts mid-resolution.
+- ✅ **Zones:** persist and undying ask Grafdigger's Cage; a land can be manifested under it (701.40f); Helm of Obedience counts cards that reach the
+  graveyard; Necropotence leaves a madness card alone; Gather Specimens' thief gets the enters ability.
+- **OPEN:** Animate Dead cast with its target named fizzles (it is cast untargeted and picks on entering). `Keyword::Modular` / `Cascade` alone do
+  nothing, so a grant of either is a no-op. Volrath's Shapeshifter changes at the next state-based check, not at once.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ` routine) — the seated cards against their own rulings, and dividing on cast
 
@@ -844,6 +1016,13 @@ the top 650 were no cleaner than the last. A find that looked like a class was t
   `CopySpell {` beside "new targets", `NotToken` beside "or another nontoken".
 - 💡 Unread: ~3,800 seated cards of 170+ characters (seat count 3 and under) and ~9,600 shorter ones. Open rows: INCOMPLETE_CARDS' last list.
 
+## LANDED 2026-12-24 (`modern_decks` two-hundred-twentieth, `01WRuXc3yK` routine) — the banned paper cards, playtest and un-set cards, exact ban lists
+
+Moved verbatim from TODO's NEXT:
+
+- 3φ′. **Two-hundred-twentieth (`01WRuXc3yK`): the banned paper cards, playtest and un-set cards, exact ban lists** — `decks/restricted.rs` (Balance, Fastbond, Time Vault, Hullbreacher …: every earlier list skipped what no format allows), `decks/alchemy_p.rs`, `decks/playtest_{a,b,c}.rs` (199, `is_playtest`, in no format), `unf.rs`'s stragglers. **Fixed on the way:** a draw of N stopped at the first one a Notion Thief took (CR 121.2, `draw_batch.rs`), and "each player draws" stopped the table at the first empty library; a non-legendary card that "can be your commander" was refused (CR 903.3a); "can't lose / can't win" under a gate was never read (`static_spares_from_loss`); a conjure "attached to" lost its host; Standard, Pioneer and Pauper validated against *Modern's* ban list, and Modern's, Legacy's and Vintage's were stale — the one list is `printings` (`Format::legality`), written by `scripts/printings.py` from Scryfall, re-run it after an announcement. **⚠ `draw_n` says whether the library held, not whether a card was drawn: ask `cards_drawn_this_turn` for "each player who does". ⚠ A die's result reads as `Value::LastDieRoll` only where an arm matched it. ⚠ A test's trigger targets are auto-picked: `ScriptedDecider` isn't asked for them. ⚠ Two `nextest` runs at once swap the binary under each other: hundreds of 3 ms failures mean that.** **Best next moves:** docs/CARD_BACKLOG "Playtest and un-set cards" lists what one small rule each would bring; other `draw_one_or_deck` / `DrawOutcome::Skipped` readers; a Brawl ban list of its own.
+- 5φ′. **Gates (two-hundred-twentieth, `01WRuXc3yK`, on `dadcdf2`, the two-hundred-nineteenth merged):** `crabomination_tests` 31,407 / 0 strict, `crabomination --lib` 1,712 / 0 (precon long pole excluded from both); server / ml / nn / art / base 341 / 0 before that merge; release-fast typecheck clean. `--bench` 194,086, 0 stalls, `determinism ok`. Release-fast pods of the new cards only (`CRAB_POD_SALT=40`), 33986-33992, 34000, 34001, 2 / 3 / 4 / 6 seats: ~4,100 games, **0 panics, 0 caps**, one draw, fixed: 33992 6 seats game 55, Fastbond replaying a fetch land beside Greensleeves, was called a mandatory loop (CR 104.4b); a land drop restarts the watch now and a bot stops at 64 a turn. One "Incoming!" on a 336-permanent board is a 490 s game in a debug build, 8.7 s optimized: no hang. **Not run:** clippy, the client build, pool digests, callgrind. Next seed: claim past 34001.
+
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-nineteenth, `01WRuXc44v` routine) — shipped cards read against their printed text
 
 Tests `recent_b::cmdr_dec24_e`. Method: `target/debug/dump_cards --grep ""` joined to the oracle cache by `scripts/oracle_beside_def.py`, read card by card (every unseated, unfrozen card with more than 70 characters of text, ~6,900; ~640 seated ones), then each kind of mistake as a census over the whole catalog.
@@ -859,6 +1038,11 @@ Tests `recent_b::cmdr_dec24_e`. Method: `target/debug/dump_cards --grep ""` join
 - ✅ "Exile it, then cast it now; the library's bottom instead of the graveyard" without a play permission (Kylox's Voltstrider); landwalk and protection shared as families (Concerted Effort); Tome of the Infinite's own spellbook.
 - New: filters `PlayerLostLifeThisTurn`, `SacrificedThisTurn`, `SameNameAsACardInYourGraveyard`, `SharesNameWithAnotherHandCard`, `AttachedToMatching`; values `InstantsCastThisTurn`, `DamageToPlayerBySourceThisTurn`; effects `ShieldYouFromGroundAttackersThisTurn`, `PreventNextFromChosenSourceTo`, `SpellBecomesCreature`, `RemoveNewCountersAtNextEndStep`; cost riders `exile_other_to_library_bottom`, `counters_from_attachment`; an exile-permanents cost of several asks a person which.
 - 💡 Open rows: INCOMPLETE_CARDS' last list.
+
+Moved verbatim from TODO's NEXT:
+
+- 3υ′. **Two-hundred-nineteenth (`01WRuXc44v`): shipped cards read against their printed text** — `scripts/oracle_beside_def.py` puts a card's oracle beside its definition with the defaults dropped; reader agents over every unseated card (~6,900) and a seated sample (~640), then a census per kind of mistake they found: ~175 cards fixed, most of them past every regex gate (ENGINE_BACKLOG two-hundred-nineteenth; tests `recent_b::cmdr_dec24_e`). **⚠ `R::AttachedToSource` is "attached to anything" (the cost path alone narrows it): `AttachedToThisSource` / `IsHostOfSource` mean this one. ⚠ `EventScope::SelfSource` matches an allowlist of events: a new `Performed` act about one permanent goes in it. ⚠ A filter's `IsAttackingTriggerPlayer` needs `trigger_event_player_scratch` set while it is evaluated.** **Best next moves:** the seated catalog is ~1 % wrong by that sample, and ~12,100 seated cards are unread: read them in parts (`--parts`), and turn each find into a census.
+- 5υ′. **Gates (two-hundred-nineteenth, `01WRuXc44v`, merged with the two-hundred-eighteenth):** `crabomination_tests` 31,261 / 0 strict (367 s; precon long pole excluded; audit gates in it, goldens and pod digests unchanged), the other crates (client excluded) 2,053 / 0; release-fast typecheck clean; the client type-checks (before the merge); clippy not run. `--bench` 194,086, 0 stalls, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 752,298 / 463,150 / 1,066,146 as before. Pods 33920-33947, ~49,500 games, 2-8 seats, unseated cards dealt in (`CRAB_POD_SALT=45` / `70`), plain and with concedes and persons: **0 panics, 0 stalls, 0 caps**, seven draws (five simultaneous deaths, an Undying Beast recast every turn, 33941 2 seats game 5536 unread). ⚠ Two engine builds at once ran out of memory again: `--build-jobs 1`. Next seed: claim past 33959.
 
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-eighteenth, `01WRuXc2xz` routine) — the last of Arena's own cards
 
@@ -889,6 +1073,10 @@ Pod seeds 33880-33919; tests `recent_b::alchemy_{k,l,m}`. 145 cards (nine more a
 - 💡 Bot: an ability with "blight X" is asked about at each mana value it can reach (`generic_sink`).
 - ✅ A series listed a player's deck in the order of its shuffled library (one lobby test in fifteen failed on it).
 - **Gates** (the two-hundred-nineteenth and -twentieth merged): `crabomination_tests` 31,406 / 0 strict, goldens unchanged; the other crates 2,053 run, two failures (eight bytes too many in `GameState`, a Modern deck with The One Ring, banned since the exact lists) fixed and their neighbours re-run, 64 / 0. Release-fast builds; `--bench` 194,086, 0 stalls, `determinism ok`. Pods 33880-33901, ~27,000 games, 2-8 seats, the new cards or the whole unseated catalog dealt in (`CRAB_POD_SALT=45`), one block conceding: 0 panics, 0 stalls, 0 caps, two draws (both players dead at once). ⚠ Not run: clippy, the client, the precon long pole.
+
+Moved verbatim from TODO's NEXT:
+
+- 3τ′. **Two-hundred-eighteenth (`01WRuXc2xz`): the last of Arena's own cards** — `scripts/digital_gaps.py` lists none (`decks/alchemy_{k,l,m}.rs`, tests `recent_b::alchemy_{k,l,m}`; ENGINE_BACKLOG has the rules). **⚠ A static that asks a scan bit or `definition.static_abilities` peels its gate: `StaticEffect::ungated()` for the bit, `active_static` for the answer. ⚠ An effect that changes a permanent's face calls `set_face_under_grants` (CR 708.8). ⚠ A per-object record is reset by `forget_prior_object_turn_state` at the *dispatch* of its entry, after the rest of the resolution that made it: what a resolution stamps on its own arrival can't live there.** **⚠ Card shapes: `shortcut::one_search` for "an A card and a B card", `up_to_one` for "up to one target", the removal before what its controller gets, a `color_indicator` on every costless back face; a keyword whose instances each work goes in `Keyword::instances_add`; counters on a player go through `give_player_counters`.** **Best next moves:** other readers of ungated statics (`grep 'match sa.effect'` over `live_statics`), INCOMPLETE_CARDS' last list, a sixth census relation.
 
 ## LANDED 2026-12-24 (Commander run, `modern_decks` two-hundred-seventeenth, `01WRuXc44T` routine) — specialize, heist, prismatic, incorporate; ~275 more of Arena's cards
 

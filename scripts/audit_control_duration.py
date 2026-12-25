@@ -42,6 +42,7 @@ def shape(clause):
 # Reviewed rows: a bespoke effect carries the duration, or the clause is a
 # trigger condition rather than a control change.
 REVIEWED = {
+    "There": "the name is a word; Their's \"gains control\" is for good, and says so",
     "Aethersnatch": "`GainControlOfSpell` — a spell, which keeps its new controller",
     "Commandeer": "`GainControlOfSpell` — a spell, which keeps its new controller",
     "Invert Polarity": "`GainControlOfSpell` — a spell, which keeps its new controller",

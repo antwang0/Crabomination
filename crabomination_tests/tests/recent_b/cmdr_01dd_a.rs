@@ -333,7 +333,7 @@ fn crown_of_the_ages_moves_an_aura() {
         card_id: crown,
         ability_index: 0,
         target: Some(Target::Permanent(umbra)),
-        additional_targets: vec![Target::Permanent(vanguard)],
+        additional_targets: vec![],
         mode: None,
         x_value: None,
     })
