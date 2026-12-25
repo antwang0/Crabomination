@@ -1472,6 +1472,9 @@ fn hidetsugus_poison_rite_counts_to_seven() {
 fn unknown_event_e_does_what_it_says() {
     let mut g = pod(2);
     let barge = ready(&mut g, 0, catalog::the_wizardly_barge());
+    let pilot = ready(&mut g, 0, catalog::grizzly_bears());
+    g.perform_action(GameAction::Crew { vehicle: barge, crew_creatures: vec![pilot] }).unwrap();
+    drain_stack(&mut g);
     attack(&mut g, barge, 1);
     drain_stack(&mut g);
     let mage = tokens(&g, 0)[0];
@@ -1523,13 +1526,14 @@ fn shedding_snake_and_soul_drainer_forget() {
     let mine = g.players[0].commanders[0];
     g.commander_cast_count.insert(mine, 3);
     script(&mut g, [yes()]);
-    enters(&mut g, 0, catalog::shedding_snake());
+    // Cast: in a Commander game an arrival's trigger waits for the sweep after a resolution.
+    cast(&mut g, catalog::shedding_snake(), &[]);
     assert_eq!((g.commander_cast_count.get(&mine).copied().unwrap_or(0), life(&g, 0)), (0, 18));
 
     let foe = ready(&mut g, 1, catalog::isamaru_hound_of_konda());
     g.players[1].commanders.push(foe);
     g.record_commander_damage(0, foe, 9);
-    enters(&mut g, 0, catalog::soul_drainer());
+    cast(&mut g, catalog::soul_drainer(), &[]);
     assert!(!on_board(&g, foe));
     assert_eq!(g.commander_damage.get(&(0, foe)), None);
 }

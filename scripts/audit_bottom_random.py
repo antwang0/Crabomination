@@ -77,6 +77,10 @@ def wants_random(oracle: str) -> bool:
     )
 
 
+# Cards whose clause is another card's, named: "activate the ability of each creature named Kinnan".
+QUOTED = {"The Kinnan Hirer"}
+
+
 def main() -> int:
     check = bool({"--check", "--gate"} & set(sys.argv))
     oracle = oracle_by_name()
@@ -109,7 +113,7 @@ def main() -> int:
             )
             if wants_random(text) and not has:
                 missing.append((nm.group(1), f.name))
-            elif has and not wants_random(text):
+            elif has and not wants_random(text) and nm.group(1) not in QUOTED:
                 spurious.append((nm.group(1), f.name))
 
     print(f"{seen} `LookPick` cards cross-referenced ({skipped} skipped: no cached text; "

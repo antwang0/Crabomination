@@ -34,7 +34,6 @@ REVIEWED = {
     ("Orcish Catapult", "spell"): "random creatures, picked as it resolves: nothing is chosen",
     ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
-    ("Territorial Kavu", "triggered"): G,
     ("Atris, Oracle of Half-Truths", "triggered"): "C: the pile-splitting opponent",
     ("Necrotic Plague", "triggered"): "C: the dying creature's controller picks the host",
     ("Confusion in the Ranks", "triggered"): "C: the entering permanent's controller picks the swap",

@@ -457,3 +457,35 @@ fn saltwater_stalwart_draws_for_its_own_side() {
     drain_stack(&mut g);
     assert_eq!([0, 1].map(|p| g.players[p].hand.len()), [hands[0] + 1, hands[1]]);
 }
+
+/// A body behind "you may pay", "reveal any number", "exile from your graveyard" or a die is aimed as the body is,
+/// and "untap target creature and gain control of it" is a theft however the theft is written.
+#[test]
+fn a_headless_seat_aims_a_paid_body_as_its_body() {
+    let trigger = |d: crabomination::card::CardDefinition, i: usize| d.triggered_abilities[i].effect.clone();
+    let table = [
+        (trigger(catalog::jubilant_mascot(), 0), 0),
+        (trigger(catalog::neyith_of_the_dire_hunt(), 2), 0),
+        (trigger(catalog::forgotten_harvest(), 0), 0),
+        (catalog::growth_spurt().effect.clone(), 0),
+        (catalog::scent_of_ivy().effect.clone(), 0),
+        (catalog::ivy_seer().activated_abilities[0].effect.clone(), 0),
+        (catalog::overtaker().activated_abilities[0].effect.clone(), 1),
+    ];
+    let mut g = game(2);
+    let hosts = [0, 1].map(|p| {
+        g.players[p].hostile_player_targets = true;
+        [0; 2].map(|_| g.add_card_to_battlefield(p, catalog::serra_angel()))
+    });
+    let wrong: Vec<usize> = table
+        .iter()
+        .enumerate()
+        .filter(|(_, (effect, want))| {
+            !matches!(g.auto_targets_for_effect_all_slots(effect, 0, None).0, Some(Target::Permanent(t)) if hosts[*want].contains(&t))
+        })
+        .map(|(i, _)| i)
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
+    let inkling = trigger(catalog::emeritus_of_truce(), 0);
+    assert_eq!(g.auto_target_for_effect(&inkling, 0), Some(Target::Player(0)));
+}

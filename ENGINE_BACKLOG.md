@@ -706,7 +706,7 @@ Claimed: pod seeds 33160-33199.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-fourth, `01WRuXc6Hz` routine) — the Unknown Event cards, and the readers of the printed type line
 
-93 cards of Scryfall set `unk` (`decks/unknown_event_{a,b,c,d}`; tests `recent_b::unknown_event`, `core_rules::current_types`). Pod seeds 34560-34619.
+102 cards of Scryfall set `unk` (`decks/unknown_event_{a,b,c,d,e}`; tests `recent_b::unknown_event`, `core_rules::current_types`). Pod seeds 34560-34619.
 
 - ✅ **CR 613.1d: some twenty readers asked the printed type line, not the current one**: the legend rule and Sharkey under a lost or gained supertype
   (`has_supertype_now`), land counts and untap locks (`is_land_now`), sector assignment, Crackling Doom's greatest power, Spacecraft and Treasure mana.
@@ -717,12 +717,18 @@ Claimed: pod seeds 33160-33199.
 - ✅ **"Each [creature] deals N damage to any target" is hostile** (`EachDealsDamage`): a bot shot itself with Princess Snowfall's Dwarves.
 - ✅ **CR 115.2: "target card from a graveyard" as `target_filtered(R::Any)`** (Restless Cottage, a dozen Lorehold cards) could take a permanent; write
   `R::Any.from_any_graveyard()`. Territorial Kavu's was a pick at resolution, not a target.
-- `meta_sweep priced` (the printed cost to the pip casts it, one mana less doesn't) and `lapsed` ("this turn" is over a turn later).
+- ✅ **A body behind "you may pay", "discard", "reveal any number", "exile from your graveyard" or a die is aimed as the body is** (`paid_body` in
+  `slot_owner`): Jubilant Mascot, Neyith, Ivy Seer, Forgotten Harvest and Growth Spurt grew an opponent's creature; Emeritus of Truce gave them the
+  Inkling; Overtaker stole its caster's own ("gain control" written `to: You`).
+- 💡 **`meta_sweep priced`** (the printed cost to the pip casts it, one mana less doesn't) and **`lapsed`** ("this turn" is over a turn later): new
+  relations, under two minutes each. Both ran to the end, 280 and 296 rows, every one printed (a reduction, a Phyrexian symbol, a source that taps for
+  its own cost; a counter, a Role, a sacrificed anthem): **no bug**.
 - The two-hundred-thirty-third wrote 41 of the same cards at the same time; theirs are kept, and this run's tests check them (Drop Bear's Koala and size, a
   day counter, The Paradise Bird's rulebreaker).
 - **⚠** `Effect::OverTriggerBatch` under combat damage is filled only when it is the outermost effect (The King of Grixis).
 - New primitives: `R::{NameWordsAtLeast, NameLettersAtLeast, NameStartsWith, IsPlaytest, ManaValueAtMostDevotionTo, PlayerWithPoison}`,
-  `Value::{DevotionToHybrid, LongestManaCurve, RootUp}`, `Effect::EndDayAndNight`, `RulebreakerCards::Any`.
+  `Value::{DevotionToHybrid, LongestManaCurve, RootUp}`, `Effect::{EndDayAndNight, ResetCommanderTax, ForgetCommanderDamage}`,
+  `Value::{FoodsSacrificedThisTurn, CreatureTypesInPlay}`, `RulebreakerCards::Any`.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-third, `01WRuXc3fY` routine) — whose side a headless seat aims at, INCOMPLETE_CARDS' last rows, 79 un-set cards
 
