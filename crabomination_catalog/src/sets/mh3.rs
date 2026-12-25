@@ -432,10 +432,9 @@ pub fn roil_cartographer() -> CardDefinition {
 
 /// Horrid Shadowspinner — {1}{U}{B} 2/3 Horror with lifelink. "Whenever this
 /// attacks, you may draw cards equal to its power. If you do, discard that
-/// many cards."
+/// many cards." The count is its power as you choose to draw.
 pub fn horrid_shadowspinner() -> CardDefinition {
-    let power = Value::PowerOf(std::sync::Arc::new(Selector::This));
-    CardDefinition {
+        CardDefinition {
         name: "Horrid Shadowspinner",
         cost: cost(&[generic(1), u(), b()]),
         card_types: vec![CardType::Creature],
@@ -448,17 +447,13 @@ pub fn horrid_shadowspinner() -> CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "draw cards equal to its power, then discard that many".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: power.clone(),
-                },
-                Effect::Discard {
-                    who: Selector::You,
-                    amount: power,
-                    random: false,
-                },
-            ])),
+            body: Box::new(Effect::WithX {
+                x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Draw { who: Selector::You, amount: Value::XFromCost },
+                    Effect::Discard { who: Selector::You, amount: Value::XFromCost, random: false },
+                ])),
+            }),
         })],
         ..Default::default()
     }

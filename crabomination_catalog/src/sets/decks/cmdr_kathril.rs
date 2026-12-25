@@ -556,11 +556,12 @@ pub fn vitality_hunter() -> CardDefinition {
 /// distribute its power in +1/+1 counters. X is read off the creature before
 /// the exile (its last power on the battlefield, 2020-04-17 ruling), and the
 /// counters' targets are picked after it (the reflexive trigger, CR 603.12).
+/// With Yannik gone nothing is exiled, so nothing triggers.
 pub fn yannik_scavenging_sentinel() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Nikara, Lair Scavenger".into()), Keyword::Vigilance],
-        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+        triggered_abilities: vec![etb(Effect::If { cond: Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(crate::effect::shortcut::choose_one_then(
             Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
             PlayerRef::You,
             // X is pinned before the exile: an exiled token ceases to exist
@@ -582,7 +583,7 @@ pub fn yannik_scavenging_sentinel() -> CardDefinition {
                     },
                 ])),
             },
-        )),
+        )) }),
         // CR 702.124c — the "Partner with" ETB search.
         crate::effect::shortcut::partner_with_search("Nikara, Lair Scavenger"),
         ],

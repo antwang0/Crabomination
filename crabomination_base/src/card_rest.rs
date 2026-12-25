@@ -101,6 +101,7 @@ rest! {
     cast_cave_mana: u8,
     cast_snow_mana: u8,
     cast_snow_colors: u8,
+    cast_opponent_picks: u8,
     cast_creature_mana: u8,
     put_onto_battlefield_by: Option<CardId>,
     bounce_at_next_untap: bool,

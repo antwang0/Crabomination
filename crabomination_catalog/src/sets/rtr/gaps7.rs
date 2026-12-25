@@ -511,8 +511,8 @@ pub fn wild_beastmaster() -> CardDefinition {
                 who: PlayerRef::You,
                 filter: R::Creature.and(R::OtherThanSource),
             },
-            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-            toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+            toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
             duration: Duration::EndOfTurn,
         })],
         ..Default::default()

@@ -884,7 +884,8 @@ pub fn evolving_door() -> CardDefinition {
                     to: ZoneDest::ExileWithSourceStamp,
                 },
                 Effect::CastWithoutPayingImmediate {
-                    what: Selector::CardExiledWithSource,
+                    // This activation's find, not one left uncast earlier.
+                    what: Selector::ExiledThisResolution { filter: R::Any },
                     source_zone: Zone::Exile,
                     exile_after: false,
                     copy: false,

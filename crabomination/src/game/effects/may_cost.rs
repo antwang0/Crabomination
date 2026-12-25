@@ -22,6 +22,11 @@ impl GameState {
         {
             return !self.evaluate_predicate(cond, ctx);
         }
+        // CR 701.17b — a player can't choose to mill more cards than their library holds.
+        let first = if let Effect::Seq(steps) = body { steps.first() } else { Some(body) };
+        if let Some(Effect::Mill { who: Selector::You, amount: Value::Const(n) }) = first {
+            return self.players.get(ctx.controller).is_none_or(|pl| (pl.library.len() as i64) < i64::from(*n));
+        }
         let Effect::Seq(steps) = body else { return false };
         let (Some(cost), true) = (steps.first(), steps.len() > 1) else { return false };
         let p = ctx.controller;

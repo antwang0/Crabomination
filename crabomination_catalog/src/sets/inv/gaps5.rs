@@ -639,14 +639,19 @@ pub fn aether_rift() -> CardDefinition {
             event: upkeep(EventScope::YourControl),
             effect: Effect::Seq(vec![
                 Effect::Discard { who: Selector::You, amount: Value::Const(1), random: true },
-                Effect::UnlessPlayerPays {
-                    who: PlayerRef::EachPlayer,
-                    cost: WardCost::Life(5),
-                    then: Box::new(Effect::Move {
-                        what: Selector::DiscardedThisResolution { filter: R::Creature },
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                // No creature discarded, nothing for anyone to pay for.
+                Effect::If {
+                    cond: Predicate::SelectorExists(Selector::DiscardedThisResolution { filter: R::Creature }),
+                    then: Box::new(Effect::UnlessPlayerPays {
+                        who: PlayerRef::EachPlayer,
+                        cost: WardCost::Life(5),
+                        then: Box::new(Effect::Move {
+                            what: Selector::DiscardedThisResolution { filter: R::Creature },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        }),
+                        if_paid: None,
                     }),
-                    if_paid: None,
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],

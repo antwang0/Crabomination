@@ -24585,6 +24585,8 @@ impl GameState {
             // target, whatever slots 1+ name; one activated with none resolved
             // for nobody (a pinger's ping).
             Some(GameError::SelectionRequirementViolated)
+        } else if self.opponent_pick_impossible(&ability.effect, p, card_id) {
+            Some(GameError::SelectionRequirementViolated)
         } else if target.is_none() && additional_targets.is_empty() {
             None
         } else {

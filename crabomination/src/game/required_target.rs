@@ -22,7 +22,8 @@ impl GameState {
         x: u32,
     ) -> bool {
         let def = &card.definition;
-        (def.is_instant() || def.is_sorcery() || def.is_aura()) && slot0_required(effect, mode, kicked, x)
+        (def.is_instant() || def.is_sorcery() || def.is_aura())
+            && (slot0_required(effect, mode, kicked, x) || self.opponent_pick_impossible(effect, card.controller, card.id))
     }
 
     /// The gate every player cast path asks after its own slot prompts: a cast

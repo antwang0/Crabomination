@@ -772,7 +772,8 @@ pub fn aurelias_vindicator() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),
-                effect: Effect::TargetsExactlyX {
+                effect: Effect::CapTargetsAt {
+                    amount: Value::XFromCost,
                     body: Box::new(Effect::ApplyToTargets {
                         min_targets: 0,
                         max_targets: 20,
@@ -872,6 +873,7 @@ pub fn tenth_district_hero() -> CardDefinition {
                             duration: Duration::Permanent,
                         },
                         Effect::BecomeLegendary { what: Selector::This, duration: Duration::Permanent },
+                        Effect::BecomeNamed { what: Selector::This, name: "Mileva, the Stalwart" },
                         Effect::AddCounter {
                             what: Selector::This,
                             kind: CounterType::Level,

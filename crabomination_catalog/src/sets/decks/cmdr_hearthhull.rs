@@ -181,7 +181,7 @@ pub fn eumidian_hatchery() -> CardDefinition {
 /// way. Encore {6}{B}{B}.
 pub fn eumidian_wastewaker() -> CardDefinition {
     // Run as the choosing player, so "you" is them.
-    let discard_or_sacrifice = |who: PlayerRef| Effect::PlayerChoosesOne {
+    let choice = |who: PlayerRef| Effect::PlayerChoosesOne {
         who,
         options: vec![
             crate::effect::VoteOption::new(
@@ -193,6 +193,16 @@ pub fn eumidian_wastewaker() -> CardDefinition {
                 Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Permanent },
             ),
         ],
+    };
+    // A player who can't do one must do the other (ruling).
+    let discard_or_sacrifice = |who: PlayerRef| Effect::If {
+        cond: Predicate::ValueAtLeast(Value::HandSizeOf(who.clone()), Value::ONE),
+        then: Box::new(Effect::If {
+            cond: Predicate::SelectorExists(Selector::ControlledBy { who: who.clone(), filter: R::Permanent }),
+            then: Box::new(choice(who.clone())),
+            else_: Box::new(Effect::Discard { who: Selector::Player(who.clone()), amount: Value::ONE, random: false }),
+        }),
+        else_: Box::new(Effect::Sacrifice { who: Selector::Player(who), count: Value::ONE, filter: R::Permanent }),
     };
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::Seq(vec![

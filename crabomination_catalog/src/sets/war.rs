@@ -3872,9 +3872,9 @@ pub fn oath_of_kaya() -> CardDefinition {
             TriggeredAbility {
                 // "Whenever an opponent attacks a planeswalker you control
                 // with one or more creatures" — planeswalker attacks only, once
-                // a declaration (CR 506.3, 603.2c).
+                // for each planeswalker attacked (CR 603.2c).
                 event: EventSpec::new(EventKind::Attacks, EventScope::ControllerPlaneswalkerAttackedByOpponent)
-                    .once_per_batch(),
+                    .once_per_batch_per_defender(),
                 effect: Effect::Seq(vec![
                     Effect::DealDamage {
                         to: Selector::Player(PlayerRef::Triggerer),

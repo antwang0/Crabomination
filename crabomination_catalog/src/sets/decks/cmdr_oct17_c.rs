@@ -477,7 +477,7 @@ pub fn noosegraf_mob() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
             effect: Effect::If {
-                cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::PlusOnePlusOne, n: 1 },
+                cond: crate::effect::shortcut::this_can_lose(CounterType::PlusOnePlusOne, 1),
                 then: Box::new(Effect::Seq(vec![
                     Effect::RemoveCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                     mint(1, zombie()),

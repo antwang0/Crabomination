@@ -2743,7 +2743,8 @@ pub fn kurkesh_onakke_ancient() -> CardDefinition {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Artifact,
+                    // A permanent (CR 109.2), one sacrificed as the cost included; not a card cycled.
+                    filter: R::Artifact.and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
                 }),
             effect: Effect::MayPay {
                 description: "Pay {R} to copy that ability?".into(),

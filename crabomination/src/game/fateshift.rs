@@ -186,6 +186,7 @@ impl GameState {
 
     pub(crate) fn rotate_nonland_permanents(
         &mut self,
+        effect: &Effect,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -194,15 +195,24 @@ impl GameState {
         if n < 2 {
             return Ok(());
         }
+        let alive: Vec<bool> = self.players.iter().map(|p| p.is_alive()).collect();
         let next_by = |s: usize, step: isize| -> Option<usize> {
             (1..n as isize)
                 .map(|k| (s as isize + step * k).rem_euclid(n as isize) as usize)
-                .find(|&t| self.players[t].is_alive())
+                .find(|&t| alive[t])
         };
-        // A prompting seat can't be asked mid-resolution here: it takes the
-        // way whose next seat (whose permanents it receives) holds more mana
-        // value; left on a tie.
-        let right = if self.seat_prompts(ctx.controller) {
+        // A bot takes the way whose next seat (whose permanents it receives)
+        // holds more mana value; left on a tie.
+        let right = if self.poses_to_person(ctx.controller) {
+            let ways = vec!["Left".into(), "Right".into()];
+            let source = ctx.source.unwrap_or(CardId(0));
+            let Some(way) = self.ask_seat_option(&mut 0, ctx.controller, "Choose left or right".into(), source, ways, effect)
+            else {
+                return Ok(());
+            };
+            self.clear_answer_log();
+            way == 1
+        } else if self.seat_prompts(ctx.controller) {
             let haul = |step: isize| -> u32 {
                 let Some(from) = next_by(ctx.controller, step) else { return 0 };
                 self.battlefield

@@ -1480,18 +1480,16 @@ pub fn etb_pump_each_with_type(creature_type: crate::card::CreatureType) -> Trig
     })
 }
 
-/// Predicate matching "it's your turn and the current step is a main phase"
-/// — the resolution-time test for Addendum (CR 702.124): a spell cast during
-/// your main phase resolves during that same step, so this is exact.
+/// "If you cast this spell during your main phase" (Addendum), asked as it
+/// resolves: a spell resolves in the phase it was cast in. A copy wasn't cast.
 pub fn cast_during_your_main() -> Predicate {
-    use crate::turn_step::TurnStep;
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::PostCombatMain),
-        ]),
-    ])
+    Predicate::YourMainPhase
+}
+
+/// "Remove `n` `kind` counters from this. If you do, …": whether it can. A source
+/// that left the battlefield has none to remove, whatever it last had.
+pub fn this_can_lose(kind: crate::card::CounterType, n: u32) -> Predicate {
+    Predicate::All(vec![Predicate::SourceOnBattlefield, Predicate::SourceHasCountersAtLeast { counter: kind, n }])
 }
 
 /// "Cast this spell only during [steps]" as a `cast_condition`: the current
@@ -2510,6 +2508,9 @@ pub fn tribute(n: u32, otherwise: Effect) -> TriggeredAbility {
 pub fn exploit(payoff: Effect) -> TriggeredAbility {
     let sacrifice =
         || Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: SelectionRequirement::Creature };
+    // CR 603.3d — "when this exploits a creature" is its own trigger: its target is
+    // chosen then, and none being legal doesn't stop the exploiting.
+    let payoff = if payoff.requires_target() { Effect::ReflexiveTrigger { body: Box::new(payoff) } } else { payoff };
     etb(Effect::MayDo {
         description: "Exploit — sacrifice a creature?".into(),
         // CR 702.110b — it exploits only what is sacrificed while it is still here;

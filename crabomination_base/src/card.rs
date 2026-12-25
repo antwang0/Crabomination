@@ -10360,6 +10360,7 @@ macro_rules! cast_history {
         $m!(scalar cast_cave_mana, 0);
         $m!(scalar cast_snow_mana, 0);
         $m!(scalar cast_snow_colors, 0);
+        $m!(scalar cast_opponent_picks, 0);
         $m!(scalar cast_creature_mana, 0);
         $m!(scalar cast_bf_slots, 0);
         $m!(empty kicked_options);
@@ -11807,6 +11808,9 @@ pub struct CardData {
     /// `Color::ALL[i]`). Read by `Predicate::SnowOfItsColorSpentToCast`
     /// (Boreal Outrider).
     pub cast_snow_colors: u8,
+    /// CR 601.2c — how many of this spell's targets, the last ones, an opponent
+    /// chose (`announced_pick.rs`).
+    pub cast_opponent_picks: u8,
     /// Mana from creatures spent to cast this spell, capped at 255. Read by
     /// `Value::CreatureManaSpentToCastTriggerSource` (Inga and
     /// Esika).
@@ -13045,6 +13049,7 @@ impl CardInstance {
             cast_cave_mana: 0,
             cast_snow_mana: 0,
             cast_snow_colors: 0,
+            cast_opponent_picks: 0,
             cast_creature_mana: 0,
             put_onto_battlefield_by: None,
             cast_via_mayhem: false,

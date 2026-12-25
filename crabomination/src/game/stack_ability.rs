@@ -64,6 +64,7 @@ impl GameState {
         self.mark_battlefield_targets(&mut item);
         self.stamp_trigger_source_in_graveyard(&mut item);
         self.announce_division_on_push(&mut item);
+        self.hold_opponent_picks_on_push(&item);
         self.stack.push(item);
     }
 

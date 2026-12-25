@@ -1927,7 +1927,8 @@ pub enum Predicate {
     /// Gonti, Night Minister). Teammates and the controller are false.
     PlayerIsOpponent { who: PlayerRef },
     /// During the controller's main phase. An instant resolves in the step it was
-    /// cast, so this captures "if you cast this during your main phase".
+    /// cast, so this captures "if you cast this during your main phase". False for
+    /// a resolving copy, which nobody cast (CR 707.10).
     YourMainPhase,
     /// A sorcery could be cast now (CR 307.1): the controller's main phase and
     /// nothing on the stack but the source spell and its own abilities. Read on
@@ -6227,7 +6228,8 @@ pub enum Effect {
     /// opponent (headless: the most hostile), who picks a `filter` permanent read
     /// with *you* as controller; `body` runs with it as `Target(0)`. `chooser`
     /// names the picker instead (Bladegriff Prototype); `theirs` restricts to the
-    /// chooser's own (Magus of the Arena). The pick must be legal for you to
+    /// chooser's own (Magus of the Arena). The pick is a target, announced as the
+    /// item goes on the stack (`announced_pick.rs`) and legal for you to
     /// target (CR 115.4) unless `untargeted` (Wei Assassins). The spell's own
     /// targets follow from `Target(1)`. Nothing happens without a match.
     OpponentChoosesPermanentThen {
@@ -8873,7 +8875,7 @@ pub enum Effect {
     /// this turn." The affected set is locked in at resolution (computed power).
     OpponentWeakCreaturesCantBlockByYourCounters,
     /// Galloping Lizrog: remove +1/+1 counters from your creatures and put twice
-    /// that many on this. "Any number" is collapsed to all other creatures;
+    /// that many on this. "Any number" is collapsed to all of them, its own too;
     /// counter doublers apply (CR 614.16).
     DoubleP1P1CountersFromYourCreatures,
     /// CR 702.43c — Modular: move the dying source's last-known +1/+1 counters to
@@ -10473,7 +10475,7 @@ pub enum Effect {
     /// equal to the nonland reveals to `to` (doubled when the land has
     /// `double_if`'s subtype); all reveals go to the bottom.
     RevealUntilLandDamage { to: Selector, double_if: Option<crate::card::LandType> },
-    /// Calibrated Blast: reveal from the top until a nonland card, deal
+    /// Erratic Explosion: reveal from the top until a nonland card, deal
     /// damage equal to that card's mana value to `to`, and bottom the
     /// reveals in a random order.
     RevealUntilNonlandDamage { to: Selector },
@@ -12535,8 +12537,14 @@ pub enum Effect {
     /// Controller-relative atoms read from the resolving seat.
     PreventAllDamageByMatchingThisTurn { filter: crate::card::SelectionRequirement },
     /// CR 615 — "prevent all damage that would be dealt to `to` this turn by
-    /// creatures" (Eerie Interference; Chameleon Blur's "to players").
-    PreventAllDamageByCreaturesThisTurn { to: Vec<Selector> },
+    /// creatures" (Eerie Interference; Chameleon Blur's "to players"). An empty
+    /// `to` is any recipient; `gain_life`: you gain what is prevented, per event
+    /// (Chant of Vitu-Ghazi).
+    PreventAllDamageByCreaturesThisTurn {
+        to: Vec<Selector>,
+        #[serde(default)]
+        gain_life: bool,
+    },
     /// Mark that the source did something this turn, for
     /// `Predicate::SourceMarkedThisTurn` until cleanup (Thirsting Axe).
     MarkSourceThisTurn,

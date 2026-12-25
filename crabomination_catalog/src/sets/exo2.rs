@@ -1337,13 +1337,14 @@ pub fn mogg_assassin() -> CardDefinition {
                             .and(crate::card::SelectionRequirement::ControlledByOpponent),
                     },
                 }),
-                // "That opponent chooses target creature": their pick, not the
-                // activator's (approximated as a choice made at resolution).
-                on_tails: Box::new(crate::effect::shortcut::choose_one_then(
-                    Selector::EachPermanent(crate::card::SelectionRequirement::Creature),
-                    PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                    Effect::Destroy { what: crate::effect::shortcut::chosen_one() },
-                )),
+                // "That opponent chooses target creature", as it is activated.
+                on_tails: Box::new(Effect::OpponentChoosesPermanentThen {
+                    filter: crate::card::SelectionRequirement::Creature,
+                    body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    chooser: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
+                    theirs: false,
+                    untargeted: false,
+                }),
             },
             ..Default::default()
         }],

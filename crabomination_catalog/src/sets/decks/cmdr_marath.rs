@@ -143,7 +143,7 @@ pub fn fiery_justice() -> CardDefinition {
             },
             Effect::DealDamageDivided {
                 total: Value::Const(5),
-                filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                filter: R::any_target(),
                 max_targets: 5,
                 retaliate_to_source: false,
             },
@@ -203,8 +203,7 @@ pub fn gahiji_honored_one() -> CardDefinition {
 
 /// Magus of the Arena — {3}, {T}: tap target creature you control and target
 /// creature of an opponent's choice they control; they fight. You name the
-/// opponent, who picks among their creatures you could target, at
-/// resolution (`OpponentChoosesPermanentThen`, `theirs`).
+/// opponent, who picks among their creatures you could target.
 pub fn magus_of_the_arena() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {

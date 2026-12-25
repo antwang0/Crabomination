@@ -1520,6 +1520,7 @@ impl PendingDecision {
             ResumeContext::LandEntry { player, .. } => *player,
             ResumeContext::Rehearsed { player, .. } => *player,
             ResumeContext::StackTriggerOrder { player, .. } | ResumeContext::Division { player, .. } => *player,
+            ResumeContext::OpponentPick { player, .. } => *player,
             ResumeContext::CleanupDiscard { player } => *player,
             ResumeContext::CommanderReturn { owner, .. } => *owner,
             ResumeContext::LegendRule { player, .. } => *player,
@@ -1798,6 +1799,14 @@ pub enum ResumeContext {
     Division {
         player: usize,
         index: usize,
+    },
+    /// CR 601.2c — `player` chooses a target "of an opponent's choice" for the
+    /// stack item at `index`, or names that opponent while `chooser` is unset
+    /// (`announced_pick.rs`).
+    OpponentPick {
+        player: usize,
+        index: usize,
+        chooser: Option<usize>,
     },
     Spell {
         card: Box<CardInstance>,
@@ -3619,6 +3628,10 @@ pub enum StackItem {
         /// (`announced_division.rs`); empty when nothing is divided.
         #[serde(default)]
         division: Vec<u32>,
+        /// How many of its targets, the last ones, an opponent chose
+        /// (`announced_pick.rs`).
+        #[serde(default)]
+        opponent_picks: u8,
     },
 }
 
@@ -3771,6 +3784,7 @@ impl TriggerPush {
             gone: 0,
             target_bound: self.target_bound,
             division: Vec::new(),
+            opponent_picks: 0,
         }
     }
 }

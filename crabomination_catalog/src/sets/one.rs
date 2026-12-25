@@ -816,6 +816,18 @@ pub fn kuldotha_cackler() -> CardDefinition {
 /// counter; gets +1/+1 for each oil counter on it. Whenever another creature you
 /// control enters with greater power or toughness, put an oil counter on this.
 pub fn evolving_adaptive() -> CardDefinition {
+    let outgrows = || {
+        Predicate::Any(vec![
+            Predicate::Not(Box::new(Predicate::ValueAtMost(
+                Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            ))),
+            Predicate::Not(Box::new(Predicate::ValueAtMost(
+                Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
+                Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
+            ))),
+        ])
+    };
     CardDefinition {
         name: "Evolving Adaptive",
         cost: cost(&[g()]),
@@ -842,21 +854,17 @@ pub fn evolving_adaptive() -> CardDefinition {
                         filter: SelectionRequirement::Creature
                             .and(SelectionRequirement::OtherThanSource),
                     },
-                    Predicate::Any(vec![
-                        Predicate::Not(Box::new(Predicate::ValueAtMost(
-                            Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                            Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                        ))),
-                        Predicate::Not(Box::new(Predicate::ValueAtMost(
-                            Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
-                            Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
-                        ))),
-                    ]),
+                    outgrows(),
                 ])),
-            effect: Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::Oil,
-                amount: Value::ONE,
+            // CR 603.4 — compared again on resolution.
+            effect: Effect::If {
+                cond: outgrows(),
+                then: Box::new(Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::Oil,
+                    amount: Value::ONE,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..Default::default()
@@ -4119,13 +4127,7 @@ pub fn forgehammer_centurion() -> CardDefinition {
         triggered_abilities: vec![
             oil_on_another_dying(),
             on_attack(Effect::If {
-                cond: Predicate::ValueAtLeast(
-                    Value::CountersOn {
-                        what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Oil,
-                    },
-                    Value::Const(2),
-                ),
+                cond: crate::effect::shortcut::this_can_lose(CounterType::Oil, 2),
                 then: Box::new(Effect::MayDo {
                     description: "Remove two oil counters: a creature can't block this turn?"
                         .into(),
@@ -5534,10 +5536,18 @@ pub fn ichorplate_golem() -> CardDefinition {
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::WithCounter(CounterType::Oil)),
                 }),
-            effect: Effect::AddCounter {
-                what: Selector::TriggerSource,
-                kind: CounterType::Oil,
-                amount: Value::ONE,
+            // CR 603.4 — "if it has one or more" is asked again.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::WithCounter(CounterType::Oil),
+                },
+                then: Box::new(Effect::AddCounter {
+                    what: Selector::TriggerSource,
+                    kind: CounterType::Oil,
+                    amount: Value::ONE,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         static_abilities: vec![StaticAbility {
@@ -6165,10 +6175,9 @@ pub fn atraxas_skitterfang() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Remove an oil counter to grant a keyword?".into(),
                 // CR 603.12 — only a removed counter "does"; the payoff is a
-                // reflexive trigger whose keyword (a mode) and target are
-                // chosen as it's put on the stack (CR 603.3c).
+                // reflexive trigger, its keyword chosen as it resolves.
                 body: Box::new(Effect::If {
-                    cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Oil, n: 1 },
+                    cond: crate::effect::shortcut::this_can_lose(CounterType::Oil, 1),
                     then: Box::new(Effect::Seq(vec![
                         Effect::RemoveCounter {
                             what: Selector::This,
@@ -6176,12 +6185,18 @@ pub fn atraxas_skitterfang() -> CardDefinition {
                             amount: Value::ONE,
                         },
                         Effect::ReflexiveTrigger {
-                            body: Box::new(Effect::ChooseMode(vec![
-                                grant(Keyword::Flying),
-                                grant(Keyword::Vigilance),
-                                grant(Keyword::Deathtouch),
-                                grant(Keyword::Lifelink),
-                            ])),
+                            body: Box::new(Effect::PlayerChoosesOne {
+                                who: PlayerRef::You,
+                                options: [
+                                    ("Flying", Keyword::Flying),
+                                    ("Vigilance", Keyword::Vigilance),
+                                    ("Deathtouch", Keyword::Deathtouch),
+                                    ("Lifelink", Keyword::Lifelink),
+                                ]
+                                .into_iter()
+                                .map(|(label, k)| crate::effect::VoteOption::new(label, grant(k)))
+                                .collect(),
+                            }),
                         },
                     ])),
                     else_: Box::new(Effect::Noop),
@@ -6499,11 +6514,13 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
                         enters_tapped: false,
                         non_legendary: false,
                         legendary: false,
-                        extra_keywords: vec![Keyword::Haste],
+                        extra_keywords: vec![],
                         no_mana_cost: false,
                         enters_with_counters: None,
                         remove_keywords: vec![],
                     },
+                    // "That token gains haste": not copiable (CR 707.2).
+                    Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                     Effect::ExileLastCreatedTokensAtNextEndStep,
                     Effect::Move {
                         what: Selector::Target(0),
@@ -7000,32 +7017,40 @@ pub fn kinzu_of_the_bleak_coven() -> CardDefinition {
                     filter: SelectionRequirement::NotToken,
                 },
             ),
-            effect: Effect::MayPayLife {
-                description: "Pay 2 life to exile it for a 1/1 toxic copy?".into(),
-                amount: Value::Const(2),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::CreateTokenCopyOf {
-                        who: PlayerRef::You,
-                        count: Value::ONE,
-                        source: Selector::TriggerSource,
-                        extra_creature_types: vec![],
-                        extra_card_types: vec![],
-                        override_pt: Some((1, 1)),
-                        override_colors: None,
-                        enters_tapped: false,
-                        non_legendary: false,
-                        legendary: false,
-                        extra_keywords: vec![Keyword::Toxic(1)],
-                        no_mana_cost: false,
-                        enters_with_counters: None,
-                        remove_keywords: vec![],
-                    },
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Exile,
-                    },
-                ])),
-                else_: None,
+            // A card no longer in a graveyard can't be exiled: nothing to pay for.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::InGraveyard,
+                },
+                then: Box::new(Effect::MayPayLife {
+                    description: "Pay 2 life to exile it for a 1/1 toxic copy?".into(),
+                    amount: Value::Const(2),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::CreateTokenCopyOf {
+                            who: PlayerRef::You,
+                            count: Value::ONE,
+                            source: Selector::TriggerSource,
+                            extra_creature_types: vec![],
+                            extra_card_types: vec![],
+                            override_pt: Some((1, 1)),
+                            override_colors: None,
+                            enters_tapped: false,
+                            non_legendary: false,
+                            legendary: false,
+                            extra_keywords: vec![Keyword::Toxic(1)],
+                            no_mana_cost: false,
+                            enters_with_counters: None,
+                            remove_keywords: vec![],
+                        },
+                        Effect::Move {
+                            what: Selector::TriggerSource,
+                            to: ZoneDest::Exile,
+                        },
+                    ])),
+                    else_: None,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..Default::default()
@@ -7515,13 +7540,7 @@ pub fn mercurial_spelldancer() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::CountersOn {
-                            what: std::sync::Arc::new(Selector::This),
-                            kind: CounterType::Oil,
-                        },
-                        Value::Const(2),
-                    ),
+                    cond: crate::effect::shortcut::this_can_lose(CounterType::Oil, 2),
                     then: Box::new(Effect::MayDo {
                         description: "Remove two oil counters to copy your next spell?".into(),
                         body: Box::new(Effect::Seq(vec![

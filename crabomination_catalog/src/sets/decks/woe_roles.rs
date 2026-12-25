@@ -88,18 +88,25 @@ pub(crate) fn young_hero_role() -> TokenDefinition {
         "Young Hero",
         EquipBonus {
             triggered_abilities: vec![TriggeredAbility {
-                // CR 603.4 intervening-if — the +1/+1 only lands while the
-                // attacker's toughness is 3 or less (TriggerSource = attacker).
+                // CR 603.4 intervening-if — asked as it attacks and again on
+                // resolution (TriggerSource = attacker).
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::ValueAtMost(
                         Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource)),
                         Value::Const(3),
                     ),
                 ),
-                effect: Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
+                effect: Effect::If {
+                    cond: Predicate::ValueAtMost(
+                        Value::ToughnessOf(std::sync::Arc::new(Selector::This)),
+                        Value::Const(3),
+                    ),
+                    then: Box::new(Effect::AddCounter {
+                        what: Selector::This,
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::ONE,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             }],
             ..Default::default()

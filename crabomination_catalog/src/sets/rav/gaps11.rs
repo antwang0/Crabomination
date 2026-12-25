@@ -80,17 +80,25 @@ pub fn firemane_angel() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Flying, Keyword::FirstStrike],
         // On the battlefield, or in your graveyard.
-        triggered_abilities: [EventScope::YourControl, EventScope::FromYourGraveyard].map(|scope| TriggeredAbility {
+        triggered_abilities: [
+            (EventScope::YourControl, crate::card::SelectionRequirement::OnBattlefield),
+            (EventScope::FromYourGraveyard, crate::card::SelectionRequirement::InGraveyard),
+        ].map(|(scope, there)| TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 scope,
             ),
-            effect: Effect::MayDo {
-                description: "Gain 1 life?".into(),
-                body: Box::new(Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::ONE,
+            // One that changed zones since is another object (ruling 2005-10-01).
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: there },
+                then: Box::new(Effect::MayDo {
+                    description: "Gain 1 life?".into(),
+                    body: Box::new(Effect::GainLife {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         }).into(),
         activated_abilities: vec![ActivatedAbility {

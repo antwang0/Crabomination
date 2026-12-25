@@ -431,7 +431,7 @@ pub fn shadowheart_cleric_of_twilight() -> CardDefinition {
 /// "Whenever this attacks, another target attacking creature [does `first` and] gets +X/+0, where X is its power."
 fn inspires(first: impl Fn(Selector) -> Option<Effect>) -> TriggeredAbility {
     let ally = || tgt(R::Creature.and(R::IsAttacking).and(R::OtherThanSource));
-    let surge = pump_by(ally(), Value::PowerOf(arc(Selector::This)), n(0));
+    let surge = pump_by(ally(), Value::NonNeg(arc(Value::PowerOf(arc(Selector::This)))), n(0));
     on_attack(seq(first(ally()).into_iter().chain([surge]).collect()))
 }
 

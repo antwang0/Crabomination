@@ -255,7 +255,9 @@ pub fn hazezon_tamar() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Sand)),
+                    what: Selector::EachPermanent(
+                        R::HasCreatureType(CreatureType::Sand).and(R::HasCreatureType(CreatureType::Warrior)),
+                    ),
                     to: ZoneDest::Exile,
                 },
             },

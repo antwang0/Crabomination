@@ -790,7 +790,7 @@ pub fn dains_company() -> CardDefinition {
 /// another target creature gets +X/+X until end of turn, X = Picard's power.
 /// Sorcery speed.
 pub fn picard_leading_by_example() -> CardDefinition {
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::This));
+    let x = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This))));
     CardDefinition {
         cost: cost(&[generic(1), w()]),
         activated_abilities: vec![ActivatedAbility {

@@ -2811,6 +2811,7 @@ impl GameState {
                 let card_id = card.id;
                 let division = card.cast_division.clone();
                 self.note_resolving_division(division);
+                self.note_resolving_opponent_picks(card.cast_opponent_picks, target.as_ref(), &additional_targets);
                 // CR 706 — stash the copy-relevant fields before anything else
                 // runs; a "copy this spell" rider resolves after the stack
                 // entry is already popped (the Chain cycle).
@@ -3872,8 +3873,10 @@ impl GameState {
                 gone,
                 target_bound,
                 division,
+                opponent_picks,
             } => {
                 self.note_resolving_division(division);
+                self.note_resolving_opponent_picks(opponent_picks, target.as_ref(), &additional_targets);
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is
                 // already empty from `take_scratch!`; an unguarded `&mut`

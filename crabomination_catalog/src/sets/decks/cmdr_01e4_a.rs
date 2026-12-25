@@ -670,10 +670,13 @@ pub fn void_stalker() -> CardDefinition {
                 },
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
+                    to: ZoneDest::Library {
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
+                        pos: LibraryPosition::Top,
+                    },
                 },
                 Effect::ShuffleLibrary { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))) },
-                Effect::ShuffleLibrary { who: PlayerRef::You },
+                Effect::ShuffleLibrary { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)) },
             ]),
             ..Default::default()
         }],
@@ -757,24 +760,22 @@ pub fn strength_in_numbers() -> CardDefinition {
 /// first strike or lifelink until end of turn.
 pub fn ballroom_brawlers() -> CardDefinition {
     let both = |keyword: Keyword| {
-        Effect::Seq(vec![
-            Effect::GrantKeyword { what: Selector::This, keyword: keyword.clone(), duration: Duration::EndOfTurn },
-            Effect::ApplyToTargets {
-                max_targets: 1,
-                min_targets: 0,
-                filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-                effect: Box::new(Effect::GrantKeyword {
-                    what: Selector::Target(0),
-                    keyword,
-                    duration: Duration::EndOfTurn,
-                }),
-            },
-        ])
+        let gain = |what| Effect::GrantKeyword { what, keyword: keyword.clone(), duration: Duration::EndOfTurn };
+        let ally = target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource));
+        Effect::Seq(vec![gain(Selector::This), gain(ally)])
+    };
+    // The choice is made as the ability resolves, not as it triggers.
+    let choice = Effect::PlayerChoosesOne {
+        who: PlayerRef::You,
+        options: vec![
+            crate::effect::VoteOption::new("First strike", both(Keyword::FirstStrike)),
+            crate::effect::VoteOption::new("Lifelink", both(Keyword::Lifelink)),
+        ],
     };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::ChooseMode(vec![both(Keyword::FirstStrike), both(Keyword::Lifelink)]),
+            effect: crate::effect::shortcut::up_to_one(choice),
         }],
         ..creature(
             "Ballroom Brawlers",
@@ -1871,7 +1872,12 @@ pub fn bridge_from_below() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken.and(R::OwnedByYou) },
                 ),
-                effect: make(1, token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie])),
+                // CR 603.4 — "if this card is in your graveyard" is asked again.
+                effect: Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::InYourGraveyard },
+                    then: Box::new(make(1, token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie]))),
+                    else_: Box::new(Effect::Noop),
+                },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
@@ -4632,15 +4638,20 @@ pub fn sphinx_bone_wand() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             }),
-            effect: Effect::MayDo {
-                description: "Put a charge counter on Sphinx-Bone Wand?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
-                    Effect::DealDamage {
-                        to: crate::effect::shortcut::target_any(),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
-                    },
-                ])),
+            // Gone, it takes no counter, so it deals no damage (ruling).
+            effect: Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::MayDo {
+                    description: "Put a charge counter on Sphinx-Bone Wand?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                        Effect::DealDamage {
+                            to: crate::effect::shortcut::target_any(),
+                            amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
+                        },
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..spell("Sphinx-Bone Wand", cost(&[generic(7)]), CardType::Artifact, Effect::Noop)
@@ -7555,7 +7566,7 @@ pub fn ledev_champion() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::TapAnyNumberThenPumpPerTapped {
-            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped).and(R::OtherThanSource),
+            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped), // may tap itself (ruling)
             power: 1,
             toughness: 1,
         })],

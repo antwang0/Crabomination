@@ -241,6 +241,7 @@ mod helper_cast;
 mod rebound;
 mod declare_trigger_order;
 mod announced_division;
+mod announced_pick;
 pub(crate) mod search_batch;
 mod move_spell;
 mod quest_copy;
@@ -2866,6 +2867,16 @@ pub struct ResolutionScratch {
     /// (`announced_division.rs`).
     #[serde(default)]
     pub(crate) resolving_division: Vec<u32>,
+    /// CR 601.2c — something on the stack awaits a target "of an opponent's
+    /// choice" (`announced_pick.rs`).
+    #[serde(default)]
+    pub(crate) opponent_picks_held: bool,
+    /// The resolving item's opponent-chosen targets, and how many of them the
+    /// resolution has read.
+    #[serde(default)]
+    pub(crate) resolving_opponent_picks: Vec<Target>,
+    #[serde(default)]
+    pub(crate) opponent_picks_read: u8,
     /// Jinnie Fay's answer for the creation event in progress: (the token
     /// definition's address, its controller, the ballot index). Cleared at
     /// each resolution's start (CR 614.1a, "that many" share one choice).
@@ -21610,6 +21621,7 @@ impl GameState {
         if result.is_ok() {
             self.pose_legend_choice();
             self.pose_held_division();
+            self.choose_held_opponent_picks();
         }
         result
     }
@@ -30725,6 +30737,19 @@ impl GameState {
                 self.apply_division(index, &decision, answer);
                 vec![]
             }
+            ResumeContext::OpponentPick { index, chooser, .. } => {
+                let DecisionAnswer::Target(t) = answer else {
+                    return Err(GameError::DecisionAnswerMismatch);
+                };
+                let Decision::ChooseTarget { legal, .. } = &decision else {
+                    return Err(GameError::DecisionAnswerMismatch);
+                };
+                if !legal.contains(&t) {
+                    return Err(GameError::InvalidTarget);
+                }
+                self.apply_opponent_pick(index, chooser, t);
+                vec![]
+            }
             ResumeContext::StackTriggerOrder { player, base } => {
                 let DecisionAnswer::TriggerOrder(order) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
@@ -33027,10 +33052,21 @@ impl GameState {
             // illegal holds its place as a hole, so an effect that finds a
             // card anywhere can't reach the creature card in the graveyard.
             // A bare `Target(n)` with no slot filter isn't a declared target.
+            // Nor can it reach a graveyard target that has moved on to another zone.
             let hole_if_illegal = |g: &Self, slot: u8, t: &Target| {
+                use crate::card::Zone;
                 !crate::game::target_hole::is_hole(t)
-                    && (matches!(t, Target::Player(_)) || (slot < 32 && bf_slots & (1 << slot) != 0))
-                    && resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked).is_some()
+                    && resolving_slot_filter(effect, &card.spree_modes, slot, mode, card.kicked).is_some_and(|f| match t {
+                        Target::Permanent(id) => {
+                            (slot < 32 && bf_slots & (1 << slot) != 0)
+                                || (f.mentions_offboard_zone()
+                                    && matches!(
+                                        g.find_card_zone(*id),
+                                        Some(Zone::Battlefield | Zone::Hand | Zone::Exile | Zone::Library | Zone::Command)
+                                    ))
+                        }
+                        Target::Player(_) => true,
+                    })
                     && slot_illegal(g, slot, t)
             };
             let holes: u64 = std::iter::once(t0)

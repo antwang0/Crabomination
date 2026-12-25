@@ -1642,7 +1642,7 @@ pub fn frozen_solid() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                what: Selector::TriggerSource,
             },
         }],
         ..aura("Frozen Solid", cost(&[generic(1), u(), u()]))

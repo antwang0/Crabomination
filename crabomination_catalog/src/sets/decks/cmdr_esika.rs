@@ -648,8 +648,8 @@ pub fn hadanas_climb() -> CardDefinition {
                     },
                     Effect::PumpPT {
                         what: Selector::Target(0),
-                        power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                        toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                        power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
+                        toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                         duration: Duration::EndOfTurn,
                     },
                 ]),

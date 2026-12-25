@@ -1230,7 +1230,7 @@ fn second_spell(effect: Effect) -> TriggeredAbility {
 
 /// Saruman of Many Colors — {3}{W}{U}{B} 5/4 legendary Avatar Wizard.
 /// Ward—Discard an enchantment, instant, or sorcery card. Whenever you cast
-/// your second spell each turn, each opponent mills two; then exile target
+/// your second spell each turn, each opponent mills two; when a card is, exile target
 /// enchantment, instant, or sorcery card with mana value at most that spell's
 /// from an opponent's graveyard, copy it, and you may cast the copy free.
 pub fn saruman_of_many_colors() -> CardDefinition {
@@ -1238,20 +1238,24 @@ pub fn saruman_of_many_colors() -> CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::DiscardMatching(std::sync::Arc::new(enchantment_instant_or_sorcery()), 1))],
         triggered_abilities: vec![second_spell(Effect::Seq(vec![
             Effect::Mill { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(2) },
-            Effect::WithX {
-                x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
-                body: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::ExileWithSource {
-                            what: target_filtered(
-                                enchantment_instant_or_sorcery()
-                                    .and(R::InOpponentGraveyard)
-                                    .and(R::ManaValueAtMostXFromCost),
-                            ),
-                        },
-                        Effect::CopyCardAndCastFree { what: Selector::Target(0) },
-                    ])),
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::CardsMilledThisEffectMatching { filter: R::Any }, Value::ONE),
+                then: Box::new(Effect::WithX {
+                    x: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    body: Box::new(Effect::Reflexive {
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::ExileWithSource {
+                                what: target_filtered(
+                                    enchantment_instant_or_sorcery()
+                                        .and(R::InOpponentGraveyard)
+                                        .and(R::ManaValueAtMostXFromCost),
+                                ),
+                            },
+                            Effect::CopyCardAndCastFree { what: Selector::Target(0) },
+                        ])),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..legend(

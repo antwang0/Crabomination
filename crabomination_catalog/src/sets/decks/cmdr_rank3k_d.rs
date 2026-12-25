@@ -472,7 +472,7 @@ pub fn white_dragon() -> CardDefinition {
 /// graveyard to your hand; target creature gets -X/-X until end of turn, X
 /// the returned card's toughness.
 pub fn foul_renewal() -> CardDefinition {
-    let x = || Value::Negate(std::sync::Arc::new(Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0)))));
+    let x = || Value::Negate(std::sync::Arc::new(Value::ToughnessOf(std::sync::Arc::new(Selector::LastMoved))));
     spell(
         "Foul Renewal",
         cost(&[generic(3), b()]),

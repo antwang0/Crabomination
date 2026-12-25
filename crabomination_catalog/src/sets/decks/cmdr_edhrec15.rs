@@ -3304,8 +3304,11 @@ pub fn nevinyrral_urborg_tyrant() -> CardDefinition {
             crate::effect::shortcut::on_dies(Effect::MayPay {
                 description: "Pay {1} to destroy all artifacts, creatures, and enchantments?".into(),
                 mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::EachPermanent(R::Artifact.or(R::Creature).or(R::Enchantment)),
+                // CR 603.12 — "when you do": a trigger of its own.
+                body: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::Destroy {
+                        what: Selector::EachPermanent(R::Artifact.or(R::Creature).or(R::Enchantment)),
+                    }),
                 }),
                 else_: None,
             }),

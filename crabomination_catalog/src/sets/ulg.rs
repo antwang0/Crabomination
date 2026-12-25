@@ -1828,6 +1828,11 @@ pub fn damping_engine() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             any_player: true,
             sac_other_filter: Some((R::Any, 1)),
+            // Only the player it holds back has the option (ruling).
+            condition: Some(Predicate::PlayerValueExceedsEachOther {
+                who: PlayerRef::You,
+                value: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::ControlledByYou))),
+            }),
             effect: Effect::IgnoreStaticFromSourceThisTurn,
             ..Default::default()
         }],

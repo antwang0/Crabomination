@@ -379,7 +379,7 @@ pub fn triskaidekaphobia() -> CardDefinition {
         body: Box::new(Effect::If {
             cond: Predicate::ValueEquals(Value::LifeOf(PlayerRef::You), Value::Const(13)),
             then: Box::new(Effect::LoseGame { who: PlayerRef::You }),
-            else_: Box::new(Effect::Seq(vec![])),
+            else_: Box::new(Effect::Noop),
         }),
     };
     let each = || Selector::Player(PlayerRef::EachPlayer);

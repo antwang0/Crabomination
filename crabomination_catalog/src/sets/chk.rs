@@ -757,17 +757,9 @@ pub fn teller_of_tales() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::ChooseMode(
-            vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Creature),
-                    up_to: None,
-                },
-            ],
-        ))],
+        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::TapOrUntap {
+            what: target_filtered(SelectionRequirement::Creature),
+        })],
         ..Default::default()
     }
 }

@@ -1350,8 +1350,8 @@ pub fn yew_spirit() -> CardDefinition {
             mana_cost: cost(&[generic(2), g(), g()]),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(Arc::new(Selector::This)),
-                toughness: Value::PowerOf(Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

@@ -607,7 +607,7 @@ pub fn arni_renowned_champion() -> CardDefinition {
             }),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },

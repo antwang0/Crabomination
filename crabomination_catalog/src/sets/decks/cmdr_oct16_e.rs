@@ -1000,7 +1000,7 @@ pub fn war_machine_legacy_of_iron() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![your_combat(Effect::PumpPT {
             what: target_filtered(yours(R::Creature).and(R::OtherThanSource)),
-            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],

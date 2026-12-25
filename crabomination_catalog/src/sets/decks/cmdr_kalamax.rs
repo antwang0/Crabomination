@@ -301,10 +301,17 @@ pub fn lavabrink_floodgates() -> CardDefinition {
                         Value::Const(3),
                     ),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSelected { what: Selector::This },
-                        Effect::ForEach {
-                            selector: Selector::EachPermanent(R::Creature),
-                            body: Box::new(Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(6) }),
+                        Effect::SacrificeSource,
+                        // CR 603.12 — "when you do": a trigger of its own.
+                        Effect::If {
+                            cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                            then: Box::new(Effect::ReflexiveTrigger {
+                                body: Box::new(Effect::DealDamage {
+                                    to: Selector::EachPermanent(R::Creature),
+                                    amount: Value::Const(6),
+                                }),
+                            }),
+                            else_: Box::new(Effect::Noop),
                         },
                     ])),
                     else_: Box::new(Effect::Noop),

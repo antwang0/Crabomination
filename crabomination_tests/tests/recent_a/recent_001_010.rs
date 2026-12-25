@@ -5426,6 +5426,7 @@ mod recent {
         let mut ctx = crabomination::game::effects::EffectContext::for_trigger(me, 0, None, 0);
         ctx.targets = vec![Target::Permanent(bolt)];
         g.resolve_effect(&etb, &ctx).unwrap();
+        drain_stack(&mut g);
         assert!(g.battlefield_find(fodder).is_none(), "fodder exploited");
         assert!(g.players[0].hand.iter().any(|c| c.id == bolt), "bolt returned to hand");
     }

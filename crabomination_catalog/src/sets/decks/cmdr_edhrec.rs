@@ -3610,6 +3610,7 @@ pub fn illustrious_wanderglyph() -> CardDefinition {
 /// to the artifacts and/or creatures you control.
 fn gnome_soldier() -> TokenDefinition {
     use crate::card::{StaticAbility, StaticEffect};
+    let count = || Value::count(Selector::EachPermanent(R::Artifact.or(R::Creature).and(R::ControlledByYou)));
     TokenDefinition {
         name: "Gnome Soldier".into(),
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -3617,7 +3618,7 @@ fn gnome_soldier() -> TokenDefinition {
         subtypes: creature_types(vec![CreatureType::Gnome, CreatureType::Soldier]),
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of artifacts and/or creatures you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents { filter: R::Artifact.or(R::Creature), per_power: 1, per_toughness: 1 },
+            effect: StaticEffect::SelfBasePtFromValue { power: count(), toughness: count() },
         }],
         ..Default::default()
     }
@@ -4251,6 +4252,7 @@ pub fn hallowed_haunting() -> CardDefinition {
             keyword: kw,
         }),
     };
+    let spirits = || Value::count(Selector::EachPermanent(R::HasCreatureType(CreatureType::Spirit).and(R::ControlledByYou)));
     let spirit = TokenDefinition {
         name: "Spirit Cleric".into(),
         card_types: vec![CardType::Creature],
@@ -4258,11 +4260,7 @@ pub fn hallowed_haunting() -> CardDefinition {
         subtypes: creature_types(vec![CreatureType::Spirit, CreatureType::Cleric]),
         static_abilities: vec![StaticAbility {
             description: "This token's power and toughness are each equal to the number of Spirits you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: R::HasCreatureType(CreatureType::Spirit),
-                per_power: 1,
-                per_toughness: 1,
-            },
+            effect: StaticEffect::SelfBasePtFromValue { power: spirits(), toughness: spirits() },
         }],
         ..Default::default()
     };
@@ -4414,7 +4412,7 @@ pub fn amy_rose() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.and(R::IsAttacking).and(R::OtherThanSource),
                     },
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },

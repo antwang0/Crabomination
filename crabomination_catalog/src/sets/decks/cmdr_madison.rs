@@ -551,10 +551,9 @@ pub fn robobrain_war_mind() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Its power is equal to the number of cards in your hand.",
-            effect: StaticEffect::PumpPTByValue {
-                applies_to: Selector::This,
+            effect: StaticEffect::SelfBasePtFromValue {
                 power: Value::HandSizeOf(PlayerRef::You),
-                toughness: Value::Const(0),
+                toughness: Value::Const(5),
             },
         }],
         triggered_abilities: vec![
@@ -825,6 +824,7 @@ pub fn c_a_m_p() -> CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Fortification], ..Default::default() },
         keywords: vec![Keyword::Fortify(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::TappedForMana, EventScope::SelfSource),
                 effect: Effect::Seq(vec![

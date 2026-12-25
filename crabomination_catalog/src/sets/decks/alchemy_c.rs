@@ -290,7 +290,7 @@ pub fn longtusk_stalker() -> CardDefinition {
 /// Dina, Flesh Sower — {G}{W} 1/1 lifelink. You gain life: she perpetually gets +1/+1. Dies: a creature card in your
 /// hand perpetually gains trample and +X/+X, X her power.
 pub fn dina_flesh_sower() -> CardDefinition {
-    let power = || Value::PowerOf(arc(Selector::This));
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(arc(Selector::This))));
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![

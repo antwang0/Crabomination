@@ -206,8 +206,11 @@ pub fn oloro_ageless_ascetic() -> CardDefinition {
 /// command zone or on the battlefield, another target Cat you control gets
 /// +3/+3 until end of turn. Whenever another Cat you control attacks, you may
 /// pay {1}{G}{W}. If you do, it gains trample and gets +X/+X until end of
-/// turn, where X is its power."
+/// turn, where X is its power." A negative X is 0 (CR 107.1b).
 pub fn arahbo_roar_of_the_world() -> CardDefinition {
+    let its_power = || {
+        Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource))))
+    };
     CardDefinition {
         name: "Arahbo, Roar of the World",
         cost: cost(&[generic(3), g(), w()]),
@@ -256,8 +259,8 @@ pub fn arahbo_roar_of_the_world() -> CardDefinition {
                         },
                         Effect::PumpPT {
                             what: Selector::TriggerSource,
-                            power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                            toughness: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                            power: its_power(),
+                            toughness: its_power(),
                             duration: Duration::EndOfTurn,
                         },
                     ])),

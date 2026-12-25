@@ -175,7 +175,7 @@ pub fn ib_halfheart_goblin_tactician() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Goblin], ..Default::default() },
         ..Default::default()
     };
-    let still_ours = trigger_is(R::ControlledByYou);
+    let still_ours = trigger_is(R::OnBattlefield.and(R::ControlledByYou));
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
@@ -1276,8 +1276,7 @@ pub fn triumph_of_ferocity() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl)
-                .with_filter(biggest.clone()),
+            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::If {
                 cond: biggest,
                 then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),

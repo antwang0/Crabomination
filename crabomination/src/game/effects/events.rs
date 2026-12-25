@@ -1633,11 +1633,13 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
 
 /// The seat a trigger's "that player" names: the event's actor, but for "when a
 /// spell or ability an opponent controls causes you to discard this card, that
-/// player …" (Psychic Purge) the seat that did it; the event itself stays the
-/// discarder's for the "you" and "an opponent" watchers.
+/// player …" (Psychic Purge) or "destroys a noncreature permanent you control"
+/// (Karmic Justice) the seat that did it; the event itself stays the victim's
+/// for the "you" and "an opponent" watchers.
 pub(crate) fn trigger_that_player(state: &GameState, event: &GameEvent) -> Option<usize> {
     match event {
         GameEvent::OpponentCausedYouToDiscard { by, .. } => Some(*by),
+        GameEvent::PermanentDestroyedByEffect { destroyer, .. } => Some(*destroyer),
         _ => event_actor(state, event),
     }
 }

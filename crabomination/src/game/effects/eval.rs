@@ -4846,7 +4846,7 @@ impl GameState {
                 .resolve_player(who, ctx)
                 .is_some_and(|p| !self.same_team(p, ctx.controller)),
             Predicate::YourMainPhase => {
-                self.step.is_main_phase() && self.on_active_team(ctx.controller)
+                self.step.is_main_phase() && self.on_active_team(ctx.controller) && !ctx.spell_is_copy
             }
             Predicate::SourceFirstAttackThisTurn => ctx
                 .source
@@ -6386,8 +6386,9 @@ impl GameState {
             Predicate::SpellWasKicked => {
                 // CR 702.32 — true iff the kicker cost was paid at cast
                 // time. Stamped onto `ctx.kicked` from the resolving
-                // `CardInstance.kicked` flag.
-                ctx.kicked
+                // `CardInstance.kicked` flag; an ability of the permanent it
+                // became asks the permanent (Skizzik's end step).
+                ctx.kicked || ctx.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.kicked)
             }
             Predicate::SpellWasBargained => {
                 // CR 702.176 — true iff the Bargain cost was paid (an
@@ -10089,7 +10090,9 @@ impl GameState {
                     .count()
                     >= *n as usize
             }
-            R::SharesNameWithControllerGraveyardCard => self.players[controller]
+            // A spell's own caster's, whoever asks (Dragonlord Kolaghan).
+            R::SharesNameWithControllerGraveyardCard => self.players
+                [self.stack_spell_caster(card.id).unwrap_or(controller)]
                 .graveyard
                 .iter()
                 .any(|c| c.id != card.id && c.definition.name == card.definition.name),

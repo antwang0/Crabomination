@@ -241,10 +241,10 @@ pub fn proud_mentor() -> CardDefinition {
 /// Attacking, it gets +X/+0, X the greatest power among tapped creatures your
 /// opponents control.
 pub fn impetuous_protege() -> CardDefinition {
-    let greatest = Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower {
+    let greatest = Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TakeGreatestPower {
         inner: std::sync::Arc::new(Selector::EachPermanent(R::Creature.and(R::Tapped).and(R::ControlledByOpponent))),
         count: std::sync::Arc::new(Value::ONE),
-    }));
+    }))));
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Proud Mentor".into())],
         triggered_abilities: vec![
@@ -1744,10 +1744,10 @@ pub fn militias_pride() -> CardDefinition {
                 body: Box::new(Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    definition: Arc::new(kithkin_token(
-                        vec![CreatureType::Kithkin, CreatureType::Soldier],
-                        vec![Color::White],
-                    )),
+                    definition: Arc::new(TokenDefinition {
+                        name: "Kithkin Soldier".into(),
+                        ..kithkin_token(vec![CreatureType::Kithkin, CreatureType::Soldier], vec![Color::White])
+                    }),
                     cleanup: Default::default(),
                     defender: None,
                 }),

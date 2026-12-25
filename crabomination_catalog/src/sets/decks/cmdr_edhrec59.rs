@@ -123,16 +123,21 @@ pub fn ghostly_touch() -> CardDefinition {
 /// then draw three. Reconfigure {3} (CR 702.151).
 pub fn ogre_head_helm() -> CardDefinition {
     // "Sacrifice it": the Helm itself, or — on the equipped creature's
-    // trigger — that creature (2022 ruling), not the Helm.
-    let wheel = |it: R| Effect::MayDo {
-        description: "Sacrifice it to discard your hand and draw three?".into(),
-        body: Box::new(Effect::Seq(vec![
-            Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: it },
-            Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
-            Effect::Draw { who: Selector::You, amount: Value::Const(3) },
-        ])),
+    // trigger — that creature (2022 ruling), not the Helm. Gone or no longer
+    // yours, it isn't sacrificed and nothing follows ("if you do").
+    let wheel = |it: Selector| Effect::If {
+        cond: Predicate::EntityMatches { what: it.clone(), filter: R::OnBattlefield.and(R::ControlledByYou) },
+        then: Box::new(Effect::MayDo {
+            description: "Sacrifice it to discard your hand and draw three?".into(),
+            body: Box::new(Effect::Seq(vec![
+                Effect::SacrificePermanent { what: it },
+                Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
+                Effect::Draw { who: Selector::You, amount: Value::Const(3) },
+            ])),
+        }),
+        else_: Box::new(Effect::Noop),
     };
-    let on_damage = |it: R| TriggeredAbility {
+    let on_damage = |it: Selector| TriggeredAbility {
         event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
         effect: wheel(it),
     };
@@ -144,11 +149,11 @@ pub fn ogre_head_helm() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(3)]))],
-        triggered_abilities: vec![on_damage(R::IsSource)],
+        triggered_abilities: vec![on_damage(Selector::This)],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 2,
-            triggered_abilities: vec![on_damage(R::IsHostOfSource)],
+            triggered_abilities: vec![on_damage(Selector::TriggerSource)],
             triggers_on_equipment: true,
             ..Default::default()
         }),
@@ -231,10 +236,15 @@ pub fn vengeful_pharaoh() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::ControllerDealtCombatDamage, EventScope::FromYourGraveyard).once_per_batch(),
-            effect: Effect::Seq(vec![
-                Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
-                Effect::Move { what: Selector::This, to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top } },
-            ]),
+            // CR 603.4 — gone from the graveyard, it does nothing.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::InYourGraveyard },
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Destroy { what: target_filtered(R::Creature.and(R::IsAttacking)) },
+                    Effect::Move { what: Selector::This, to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top } },
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..creature("Vengeful Pharaoh", cost(&[generic(2), b(), b(), b()]), vec![CreatureType::Zombie], 5, 4)
     }

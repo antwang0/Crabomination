@@ -869,8 +869,9 @@ pub fn kalitas_bloodchief_of_ghet() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DestroyAndRemember { what: target_filtered(R::Creature) },
                 Effect::If {
+                    // Destroyed but exiled instead, it didn't die (CR 700.4).
                     cond: Predicate::ValueAtLeast(
-                        Value::PermanentsDestroyedThisResolution,
+                        Value::CreaturesDiedThisResolution,
                         Value::Const(1),
                     ),
                     then: Box::new(Effect::CreateToken {

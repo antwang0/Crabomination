@@ -815,7 +815,19 @@ pub fn vanille_cheerful_lcie() -> CardDefinition {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::PreCombatMain),
                     EventScope::YourControl,
-                ),
+                )
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches {
+                        what: Selector::This,
+                        filter: SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByYou),
+                    },
+                    Predicate::SelectorExists(Selector::EachPermanent(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::HasName("Fang, Fearless l'Cie".into()))
+                            .and(SelectionRequirement::OwnedByYou)
+                            .and(SelectionRequirement::ControlledByYou),
+                    )),
+                ])),
                 effect: Effect::MayPay {
                     description: "Pay {3}{B}{G} to meld Vanille and Fang into Ragnarok?".into(),
                     mana_cost: cost(&[generic(3), b(), g()]),

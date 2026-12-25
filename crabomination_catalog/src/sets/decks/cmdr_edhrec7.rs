@@ -825,11 +825,13 @@ pub fn saheeli_the_suns_brilliance() -> CardDefinition {
                     enters_tapped: false,
                     non_legendary: false,
                     legendary: false,
-                    extra_keywords: vec![Keyword::Haste],
+                    extra_keywords: vec![],
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
                 },
+                // "It gains haste": not copiable (CR 707.2).
+                Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                 Effect::SacrificeLastCreatedTokensAtNextEndStep,
             ]),
             ..Default::default()

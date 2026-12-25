@@ -688,7 +688,6 @@ pub fn mister_hyde_monster_within() -> CardDefinition {
 /// life, a feeding counter on Nazar. Attacks: you may remove three feeding
 /// counters; if you do, draw three and lose 3 life.
 pub fn nazar_the_velvet_fang() -> CardDefinition {
-    let feeding = || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Feeding };
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![
@@ -697,7 +696,7 @@ pub fn nazar_the_velvet_fang() -> CardDefinition {
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Feeding, amount: Value::ONE },
             },
             on_attack(Effect::If {
-                cond: Predicate::ValueAtLeast(feeding(), Value::Const(3)),
+                cond: crate::effect::shortcut::this_can_lose(CounterType::Feeding, 3),
                 then: Box::new(Effect::MayDo {
                     description: "Remove three feeding counters to draw three and lose 3 life?".into(),
                     body: Box::new(Effect::Seq(vec![

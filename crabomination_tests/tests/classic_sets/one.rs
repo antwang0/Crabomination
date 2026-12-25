@@ -916,8 +916,8 @@ fn furnace_punisher_punishes_nonbasic_manabases() {
     assert_eq!(g.players[1].life, life - 2, "two basics → no damage");
 }
 
-/// Anoint with Affliction exiles only MV≤3 creatures normally, but any
-/// creature once its controller is corrupted (3+ poison).
+/// Anoint with Affliction does nothing to an MV 6 creature normally, and exiles it once its
+/// controller is corrupted (3+ poison), asked as it resolves; any creature is a legal target.
 #[test]
 fn anoint_with_affliction_corrupted_widens_target() {
     let mut g = two_player_game();
@@ -927,12 +927,14 @@ fn anoint_with_affliction_corrupted_widens_target() {
     let spell = g.add_card_to_hand(0, catalog::anoint_with_affliction());
     g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
     g.players[0].mana_pool.add_colorless(1);
-    let err = g.perform_action(GameAction::CastSpell {
+    g.perform_action(GameAction::CastSpell {
         card_id: spell, target: Some(Target::Permanent(big)),
         additional_targets: vec![], mode: None, x_value: None,
-    });
-    assert!(err.is_err(), "MV 6 target rejected while not corrupted");
+    }).expect("any creature");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(big).is_some(), "MV 6, not corrupted");
     g.players[1].poison_counters = 3;
+    let spell = g.add_card_to_hand(0, catalog::anoint_with_affliction());
     g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::CastSpell {
@@ -4066,7 +4068,7 @@ fn churning_reservoir_oil_gate() {
 
 /// Atraxa's Skitterfang (CR 603.12): "remove an oil counter. When you do" —
 /// with a counter, one comes off and the reflexive trigger grants the chosen
-/// keyword (its mode, picked as it goes on the stack — CR 603.3c); with none,
+/// keyword (picked as it resolves); with none,
 /// nothing is removed and nothing is granted.
 #[test]
 fn atraxas_skitterfang_grants_only_when_an_oil_counter_comes_off() {
@@ -4077,8 +4079,8 @@ fn atraxas_skitterfang_grants_only_when_an_oil_counter_comes_off() {
         g.battlefield_find_mut(fang).unwrap().counters.remove(&CounterType::Oil);
         g.battlefield_find_mut(fang).unwrap().add_counters(CounterType::Oil, oil);
         let trigger = g.battlefield_find(fang).unwrap().definition.triggered_abilities[0].effect.clone();
-        // The may, then the reflexive trigger's mode (CR 603.3c): lifelink.
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Mode(3)]));
+        // The may, then the reflexive trigger's keyword: lifelink.
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Amount(3)]));
         let ctx = crabomination::game::effects::EffectContext::for_trigger(fang, 0, None, 0);
         g.resolve_effect(&trigger, &ctx).unwrap();
         drain_stack(&mut g);

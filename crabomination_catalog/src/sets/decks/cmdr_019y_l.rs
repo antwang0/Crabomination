@@ -164,14 +164,18 @@ pub fn sigil_of_myrkul() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::You, amount: Value::ONE },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: Zone::Graveyard,
-                            filter: R::Creature,
-                        })),
-                        Value::Const(4),
-                    ),
+                    // "When you do": an empty library mills nothing.
+                    cond: Predicate::All(vec![
+                        Predicate::ValueAtLeast(Value::CardsMilledThisEffectMatching { filter: R::Any }, Value::ONE),
+                        Predicate::ValueAtLeast(
+                            Value::CountOf(std::sync::Arc::new(Selector::CardsInZone {
+                                who: PlayerRef::You,
+                                zone: Zone::Graveyard,
+                                filter: R::Creature,
+                            })),
+                            Value::Const(4),
+                        ),
+                    ]),
                     then: Box::new(Effect::ReflexiveTrigger {
                         body: Box::new(Effect::Seq(vec![
                             Effect::AddCounter {

@@ -37218,8 +37218,8 @@ pub fn wildwood_mentor() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::IsAttacking.and(SelectionRequirement::OtherThanSource),
                 ),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             }),
         ],
@@ -55135,7 +55135,7 @@ pub fn processor_assault() -> CardDefinition {
 
 /// Karplusan Minotaur — {2}{R}{R} 3/3. Cumulative upkeep—flip a coin. Win a
 /// flip: 1 damage to any target; lose a flip: 1 damage to a target chosen
-/// by an opponent (engine: the controller picks both).
+/// by an opponent.
 pub fn karplusan_minotaur() -> CardDefinition {
     use crate::effect::shortcut::target_any;
     CardDefinition {
@@ -57079,11 +57079,13 @@ pub fn porphyry_nodes() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            // "If two or more creatures are tied for least power, you choose one."
+            // "If two or more creatures are tied for least power, you choose one",
+            // one without indestructible if there is one.
             effect: crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(SelectionRequirement::HasLeastPowerAmong(std::sync::Arc::new(
-                    SelectionRequirement::Creature,
-                ))),
+                Selector::EachPermanent(
+                    SelectionRequirement::HasLeastPowerAmong(std::sync::Arc::new(SelectionRequirement::Creature))
+                        .and(SelectionRequirement::HasKeyword(Keyword::Indestructible).negate()),
+                ),
                 PlayerRef::You,
                 Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
             ),

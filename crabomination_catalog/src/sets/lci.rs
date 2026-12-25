@@ -5975,18 +5975,19 @@ pub fn hurl_into_history() -> CardDefinition {
         name: "Hurl into History",
         cost: cost(&[generic(3), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::Discover {
-                n: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                filter: None,
-            },
-            Effect::CounterSpell {
-                what: target_filtered(
-                    SelectionRequirement::IsSpellOnStack
-                        .and(SelectionRequirement::Artifact.or(SelectionRequirement::Creature)),
-                ),
-            },
-        ]),
+        // X is read off the stack (its own X counts), before the counter.
+        effect: Effect::WithX {
+            x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::CounterSpell {
+                    what: target_filtered(
+                        SelectionRequirement::IsSpellOnStack
+                            .and(SelectionRequirement::Artifact.or(SelectionRequirement::Creature)),
+                    ),
+                },
+                Effect::Discover { n: Value::XFromCost, filter: None },
+            ])),
+        },
         ..Default::default()
     }
 }

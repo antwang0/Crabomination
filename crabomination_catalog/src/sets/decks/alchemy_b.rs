@@ -2076,7 +2076,7 @@ pub fn tasteful_offering() -> CardDefinition {
 /// Rothga, Bonded Engulfer — {2}{G}{G} 4/4 trampler. Enters: a one-time boon: your next creature spell perpetually gets
 /// +X/+X, X its power.
 pub fn rothga_bonded_engulfer() -> CardDefinition {
-    let power = || Value::PowerOf(arc(Selector::TriggerSource));
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(arc(Selector::TriggerSource))));
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(boon(you_cast(
