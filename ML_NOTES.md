@@ -12776,3 +12776,16 @@ at 19 to 25 ms a step: another job had the GPU then. No training run has used it
   alike (0.5 % of playouts at one that looked worst). `mistakes`' `mana-unused` and `died-holding` count those too.
 - `into-deathtouch` in SOS, 54 of 125: 14 won the game that turn, 14 attackers lived, 18 of the 26 trades were in games won.
 - Going first won 53.0 +- 6.9 (SOS) and 51.0 +- 6.9 (Cube): no case for drawing outside FRA (x82).
+
+**x80, read (12-25): no kind of decision leaks outside FRA.** `corpus_regret` over both sets, 60 spots a class (the `ask:` classes again
+with the fixed tool, up to 100): the played move against the best alternative found by scripted playouts.
+
+- The common ones are as good or better than their alternatives in both: attacks -2.6 +- 2.5 (SOS) and -2.4 +- 2.0 (Cube), blocks -4.1
+  +- 2.9 and -2.4 +- 2.1, land drops -1.7 +- 2.0 and -1.9 +- 1.8, passes in the second main phase -0.8 +- 2.0 and -1.5 +- 2.7. Creatures
+  in the first main phase +1.3 +- 2.1 and +0.7 +- 1.1. The judge being the scripted bot, a small minus is not a proof of good play.
+- Above zero: `instant main1, stack` in SOS, +2.4 +- 2.0 at 0.3 a game (Cube 0). One of 78 classes, not followed up.
+- What a mulligan puts on the bottom, SOS +2.9 +- 2.1, Cube -0.2 +- 1.8. With four lands the bot always sends back a spell and the playouts
+  a land (15 of 18). The rule that does it, `bottom` (`RF_BOTTOM`, 49.2 in FRA on 12-02), against the bot: SOS +2.0 +- 2.6, Cube -2.3 +-
+  2.2, FRA +0.6 +- 1.8. **Stays off.**
+- Single places worth a look, gain in points: Cube g0068 @855 and @926 (Howl from Beyond held, +39 and +40), g0066 @347 to @421 (the
+  Equipment on the other creature, +25 to +36), SOS g0043 @661 (Titan's Grave not activated, +41).
