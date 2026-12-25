@@ -16,8 +16,8 @@
 //! The partner has its own selectors and they are the fix: `BlockedAttacker`
 //! and `BlockingCreatures` while `block_map` is live (a trigger filter, which
 //! is evaluated during declare-blockers), and
-//! `CreaturesBlockedBySourceThisTurn` / `SelectionRequirement::
-//! BlockedSourceThisTurn` in an `AtEndOfCombat` body, where `resolve_combat`
+//! `CreaturesBlockedBySourceThisCombat` / `SelectionRequirement::
+//! BlockedSourceThisCombat` in an `AtEndOfCombat` body, where `resolve_combat`
 //! has already dropped `block_map`. A card that genuinely means itself writes
 //! `This`.
 //!
@@ -120,7 +120,7 @@ fn no_self_scoped_block_trigger_reads_trigger_source() {
         bad.is_empty(),
         "{} self-scoped block trigger(s) read Selector::TriggerSource, which binds the \
          trigger's own source, not its combat partner — rewrite onto BlockedAttacker / \
-         BlockingCreatures / CreaturesBlockedBySourceThisTurn / BlockedSourceThisTurn, or say \
+         BlockingCreatures / CreaturesBlockedBySourceThisCombat / BlockedSourceThisCombat, or say \
          This:\n  {}",
         bad.len(),
         bad.join("\n  ")

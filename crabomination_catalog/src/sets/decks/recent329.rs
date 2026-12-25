@@ -249,7 +249,8 @@ pub fn niko_light_of_hope() -> CardDefinition {
                         filter: R::HasName("Shard".into()),
                     },
                     source: Selector::Target(0),
-                    duration: Duration::EndOfTurn,
+                    // Until the next end step, not cleanup: the trigger below ends them.
+                    duration: Duration::Permanent,
                     non_legendary: false,
                 },
                 Effect::Exile {
@@ -259,13 +260,13 @@ pub fn niko_light_of_hope() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::Move {
+                    body: Box::new(Effect::Seq(vec![Effect::EndCopiesFromThis, Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
                             tapped: false,
                         },
-                    }),
+                    }])),
                 },
             ]),
             ..Default::default()

@@ -624,7 +624,7 @@ pub fn segante_doing_crimes() -> CardDefinition {
     let minus = || Value::Times(arc(n(-1)), arc(Value::XFromCost));
     let crime = seq(vec![
         pump_by(tgt(theirs(R::Creature)), minus(), minus()),
-        pump_by(Selector::TargetFiltered { slot: 1, filter: yours(R::Creature) }, Value::XFromCost, Value::XFromCost),
+        pump_by(Selector::TargetFiltered { slot: 1, filter: yours(R::Creature).and(R::OtherThanTargetSlot(0)) }, Value::XFromCost, Value::XFromCost),
     ]);
     let lost = || Value::LifeLostThisTurn(PlayerRef::EachOpponent);
     let share = seq(vec![

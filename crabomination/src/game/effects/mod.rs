@@ -16061,6 +16061,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::EndCopiesFromThis => {
+                self.revert_temporary_copies_where(|tc| tc.source.is_some() && tc.source == ctx.source);
+                Ok(())
+            }
+
             Effect::AttackingDoesntTapThisCombat => {
                 if let Some(src) = ctx.source {
                     self.attacks_dont_tap_while_untapped.push((ctx.controller, src));

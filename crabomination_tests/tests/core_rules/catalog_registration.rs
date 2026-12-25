@@ -3871,14 +3871,15 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 /// card that starts computing correctly must be removed, and a card that
 /// starts computing wrongly fails the test. Mirrored in `INCOMPLETE_CARDS.md`.
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
-    // Approximated text drops a printed colored symbol.
-    ("Balduvian Fallen", "the \"+1/+0 for each {R} spent\" cumulative-upkeep payoff is dropped"),
+    // A symbol in the text that no cost carries.
+    ("Balduvian Fallen", "\"for each {B} or {R} spent this way\" is read off the payment, not a mana cost"),
     // A meld result is never a deck's card; Scryfall gives it its halves' {B}.
     ("Chittering Host", "colorless meld result, no color of its own"),
     // A printed face the catalog has not implemented at all.
     // No primitive for "pay {W}{U}{B}{R}{G} rather than the mana cost".
     // Scryfall's playtest rows leave out symbols the text prints (CR 903.4 counts them).
     ("Char-Dog", "\"{G}, {T}, Sacrifice this creature\" is a green symbol"),
+    ("Item Crate", "the Banana's quoted {R} or {G}"),
     ("Kibo's Bananamobile", "the Banana's quoted {R} or {G}"),
     ("Peel Out", "the Banana's quoted {R} or {G}"),
 ];

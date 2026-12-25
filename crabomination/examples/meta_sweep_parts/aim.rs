@@ -316,3 +316,68 @@ pub fn singled(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     out.truncate(3);
     (!out.is_empty()).then_some(out)
 }
+
+/// How the table stands for `me`: life, cards and board, mine less the others' average.
+fn standing(g: &GameState, me: usize) -> f64 {
+    let worth = |p: usize| {
+        let pl = &g.players[p];
+        if pl.eliminated { return -60.0; }
+        let board: f64 = g.battlefield.iter().filter(|c| c.controller == p).map(|c| match g.computed_permanent(c.id) {
+            Some(cp) if cp.card_types().contains(&crabomination::card::CardType::Creature) => {
+                let awake = if c.tapped { 0.0 } else { 0.3 };
+                1.0 + awake + 0.7 * f64::from(cp.power.max(0)) + 0.5 * f64::from((cp.toughness - c.damage as i32).max(0)) + 0.3 * cp.keywords().len() as f64
+            }
+            _ => 2.0 + if c.tapped { 0.0 } else { 0.3 },
+        }).sum();
+        f64::from(pl.life) * 0.5 + 2.0 * pl.hand.len() as f64 - 2.0 * f64::from(pl.poison_counters) + board
+    };
+    let foes: Vec<usize> = (0..g.players.len()).filter(|&p| p != me).collect();
+    worth(me) - foes.iter().map(|&p| worth(p)).sum::<f64>() / foes.len() as f64 * 1.0
+}
+
+/// The one target of a seat nobody answers for, against every other it could have had: a row
+/// is an aim at the wrong side, one the seat would have been better off reversing.
+pub fn aimed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    let me = b.me;
+    b.g.players[me].hostile_player_targets = true;
+    if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+    let src = b.src;
+    let chosen = b.g.stack.iter().find_map(|i| match i {
+        StackItem::Trigger { source, target: Some(t), additional_targets, controller, .. } if *source == src && *controller == me && additional_targets.is_empty() => Some(t.clone()),
+        StackItem::Spell { card, target: Some(t), additional_targets, .. } if card.id == src && additional_targets.is_empty() => Some(t.clone()),
+        _ => None,
+    })?;
+    let effect = b.g.stack.iter().find_map(|i| match i {
+        StackItem::Trigger { source, effect, .. } if *source == src => Some(effect.as_ref().clone()),
+        StackItem::Spell { card, .. } if card.id == src => Some(card.definition.effect.clone()),
+        _ => None,
+    })?;
+    let run = |t: &Target| {
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        for i in g.stack.iter_mut() {
+            match i {
+                StackItem::Trigger { source, target, .. } if *source == src => *target = Some(t.clone()),
+                StackItem::Spell { card, target, .. } if card.id == src => *target = Some(t.clone()),
+                _ => {}
+            }
+        }
+        drain(&mut g).then(|| standing(&g, me))
+    };
+    let side = |t: &Target| match t {
+        Target::Player(p) => *p == me,
+        Target::Permanent(id) => b.g.battlefield_find(*id).map_or_else(|| b.g.players[me].graveyard.iter().any(|c| c.id == *id), |c| c.controller == me),
+        #[allow(unreachable_patterns)]
+        _ => true,
+    };
+    let now = run(&chosen)?;
+    let mut best: Option<(f64, Target)> = None;
+    for t in b.g.enumerate_legal_targets_with_source(&effect, me, Some(src)) {
+        if side(&t) == side(&chosen) { continue; }
+        if let Some(s) = run(&t) && best.as_ref().is_none_or(|(b, _)| s > *b) { best = Some((s, t)); }
+    }
+    let (s, t) = best?;
+    let name = |t: &Target| everything(&b.g).into_iter().find(|(o, _)| o == t).map_or_else(|| format!("{t:?}"), |(_, n)| n);
+    (s > now + 1.5).then(|| vec![format!("{:.1}: {} at {now:.1}, {} at {s:.1}", s - now, name(&chosen), name(&t))])
+}

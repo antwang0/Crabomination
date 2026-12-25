@@ -9751,6 +9751,9 @@ pub enum Effect {
     /// CR 707.9b — Kimahri, Valiant Guardian: `BecomeCopyOf` keeping its
     /// triggered abilities and name, plus `keywords`.
     BecomeCopyKeepingName { what: Selector, source: Selector, keywords: Vec<Keyword> },
+    /// Every copy `BecomeCopyOfFor` made from this source ends now: "until the
+    /// next end step" (Niko, Light of Hope), off the delayed trigger there.
+    EndCopiesFromThis,
     /// CR 707.2 — layer-1 sibling of `BecomeCopyOf`: each `what` is a copy of
     /// `source` for `duration` via `Modification::CopyCardDefinition` (snapshot
     /// at resolution). `non_legendary` strips Legendary (CR 707.9b — Echoing

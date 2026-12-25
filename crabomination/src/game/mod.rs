@@ -19025,6 +19025,17 @@ impl GameState {
             snap.definition_make_mut().color_override = Some(cp.colors.to_vec());
         }
         if self.computed_is_creature(c) && !self.layer_reads_are_printed() {
+            // What its characteristic-defining ability made of it, apart from
+            // pumps and counters: the count is not taken again once it is gone.
+            if snap.definition.dynamic_pt.as_ref().is_some_and(|d| !matches!(d, crate::card::DynamicPt::Gets(_)))
+                && let Some((power, toughness)) = self.computed_permanent(c.id).map(|cp| cp.base_pt())
+            {
+                let d = snap.definition_make_mut();
+                (d.power, d.toughness) = (power, toughness);
+                snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - snap.power());
+                snap.toughness_bonus = snap.toughness_bonus.saturating_add(self.effective_toughness(c) - snap.toughness());
+                return snap;
+            }
             snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - c.power());
             snap.toughness_bonus =
                 snap.toughness_bonus.saturating_add(self.effective_toughness(c) - c.toughness());

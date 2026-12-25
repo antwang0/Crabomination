@@ -35,6 +35,8 @@ REVIEWED = {
     "Quarantine Field": "isolation counter rides Charge",
     "Serrated Arrows": "arrowhead counter rides Charge",
     "Sawtooth Avenger": "megasunburst, in its reminder text",
+    "Bag of Stroopwafels": "stroopwafel counter rides Feeding (a playtest card)",
+    "Shichifukujin Dragon": "its enters trigger, printed before the word: a 0/0 would die waiting for it",
     "Gemstone Mine": "mining counter rides Charge",
     "Garenbrig Paladin": "adamant: the 'a' counter is `OneIf` three green mana was spent",
     "Locthwain Paladin": "adamant: the 'a' counter is `OneIf` three black mana was spent",

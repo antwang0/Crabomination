@@ -267,3 +267,41 @@ fn riveteers_provocateur_skips_a_card_with_blitz() {
         assert_eq!(g.evaluate_requirement_static(&R::HasBlitz.negate(), &Target::Permanent(id), 0, None), ok);
     }
 }
+
+/// "Until the next end step" — Niko's Shards are Shards again as it comes, before anything else there.
+#[test]
+fn nikos_shards_revert_at_the_end_step() {
+    let mut g = game(2);
+    let niko = g.add_card_to_battlefield(0, catalog::niko_light_of_hope());
+    g.clear_sickness(niko);
+    let shard = |g: &GameState, name: &str| g.battlefield.iter().filter(|c| c.is_token && c.definition.name == name).count();
+    let etb = catalog::niko_light_of_hope().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_ability(niko, 0, None);
+    g.resolve_effect(&etb, &ctx).unwrap();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(go(&mut g, 0, ability(niko, 0, perm(bear))));
+    assert_eq!(shard(&g, "Grizzly Bears"), 2);
+    step_to(&mut g, TurnStep::End);
+    drain_stack(&mut g);
+    assert_eq!((shard(&g, "Grizzly Bears"), shard(&g, "Shard")), (0, 2));
+    assert!(on_board(&g, bear));
+}
+
+/// A seat nobody answers for keeps the life "target player gains", and never burns its own face:
+/// a "for each" or a pinned X around the damage doesn't hide it.
+#[test]
+fn a_headless_seat_aims_both_ways_right() {
+    use crabomination::effect::{PlayerRef, shortcut::target_filtered};
+    let mut g = game(3);
+    let gain = Effect::GainLife { who: target_filtered(R::Player), amount: Value::Const(3) };
+    assert_eq!(g.auto_target_for_effect(&gain, 1), Some(Target::Player(1)));
+    let any = || Selector::TargetFiltered { slot: 0, filter: R::any_target() };
+    let hit = Effect::DealDamage { to: any(), amount: Value::Const(1) };
+    let each = Effect::ForEach { selector: Selector::Player(PlayerRef::EachPlayer), body: Box::new(hit.clone()) };
+    let pinned = Effect::WithX { x: Value::Const(2), body: Box::new(hit) };
+    for e in [each, pinned] {
+        assert!(e.player_slot_is_hostile(0, None));
+        assert_ne!(g.auto_target_for_effect(&e, 1), Some(Target::Player(1)));
+    }
+    let _ = &mut g;
+}

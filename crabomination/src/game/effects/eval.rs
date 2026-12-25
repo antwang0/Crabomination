@@ -4328,7 +4328,7 @@ impl GameState {
                 .resolve_selector(what, ctx)
                 .into_iter()
                 .find_map(|e| e.as_card_id())
-                .and_then(|id| self.lki_snapshot(id).or_else(|| self.find_card_anywhere(id)).map(|c| self.base_pt_of(c).0))
+                .and_then(|id| self.last_known_base_power(id))
                 .unwrap_or(0),
             Value::RadCountersAmong(who) => self
                 .resolve_players(who, ctx)
@@ -6942,6 +6942,17 @@ impl GameState {
     }
 
     // ── Requirement evaluation (unchanged API) ──────────────────────────────
+
+    /// Its base power now, or as it left (CR 608.2h): a `*/*`'s is on the snapshot (`lki_clone`).
+    pub(crate) fn last_known_base_power(&self, id: CardId) -> Option<i32> {
+        if self.battlefield_find(id).is_none()
+            && let Some(snap) = self.lki_snapshot(id).or_else(|| self.leaves_bf_lki.get(&id))
+            && snap.definition.dynamic_pt.is_some()
+        {
+            return Some(snap.definition.power);
+        }
+        self.lki_snapshot(id).or_else(|| self.find_card_anywhere(id)).map(|c| self.base_pt_of(c).0)
+    }
 
     /// Last-known-information-aware power of `src`: its live battlefield power
     /// if present, else the `leaves_bf_lki` snapshot of a just-died source.
@@ -9562,8 +9573,8 @@ impl GameState {
                         .and_then(|s| self.source_power_lki(s))
                         .is_some_and(|pw| card.definition.cost.cmc() as i32 <= pw),
                     R::ManaValueAtMostSourceBasePower => source
-                        .and_then(|s| self.lki_snapshot(s).or_else(|| self.find_card_anywhere(s)))
-                        .is_some_and(|s| card.definition.cost.cmc() as i32 <= self.base_pt_of(s).0),
+                        .and_then(|s| self.last_known_base_power(s))
+                        .is_some_and(|pw| card.definition.cost.cmc() as i32 <= pw),
                     R::ManaValueLessThanSourcePower => source
                         .and_then(|s| self.source_power_lki(s))
                         .is_some_and(|pw| (card.definition.cost.cmc() as i32) < pw),

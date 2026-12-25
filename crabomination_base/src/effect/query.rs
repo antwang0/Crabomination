@@ -1321,6 +1321,7 @@ impl Effect {
             Effect::ConniveFinish { .. }
             | Effect::MarkSourceThisTurn
             | Effect::AttackingDoesntTapThisCombat
+            | Effect::EndCopiesFromThis
             | Effect::HoldPhasedOutWhileYouControlSource
             | Effect::Voyage { .. }
             | Effect::ShuffleIntoTopPile { .. }
