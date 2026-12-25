@@ -1095,6 +1095,12 @@ pub enum Value {
     /// permanents' costs; hybrid / Phyrexian pips count for each color half. Gray
     /// Merchant of Asphodel.
     DevotionTo(Vec<crate::mana::Color>),
+    /// "Your devotion to hybrid" (Blended Twistling).
+    DevotionToHybrid,
+    /// The most consecutive mana values among nonland, nontoken permanents you control (The Curve Keeper).
+    LongestManaCurve,
+    /// √`v`, rounded up (Xerex Squire's hypotenuse).
+    RootUp(std::sync::Arc<Value>),
     /// The greatest number of the controller's creatures that share a
     /// creature type (Skemfar Shadowsage — "creatures you control that have
     /// a creature type in common"). Changelings count for every type.
@@ -12007,6 +12013,8 @@ pub enum Effect {
     Ascend { who: PlayerRef },
     /// CR 732 — "it becomes day." Sets the game's day designation.
     BecomeDay,
+    /// "It stops being day or night" (The Weekly Princess).
+    EndDayAndNight,
     /// CR 732 — "it becomes night." Sets the game's night designation.
     BecomeNight,
     /// CR 500.7 — extra turn(s) after this one (`extra_turns`, consumed by

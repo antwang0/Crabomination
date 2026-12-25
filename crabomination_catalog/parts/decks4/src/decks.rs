@@ -1730,3 +1730,15 @@ pub use playtest_e::*;
 #[path = "../../../src/sets/decks/previews.rs"]
 mod previews;
 pub use previews::*;
+#[path = "../../../src/sets/decks/unknown_event_a.rs"]
+mod unknown_event_a;
+pub use unknown_event_a::*;
+#[path = "../../../src/sets/decks/unknown_event_b.rs"]
+mod unknown_event_b;
+pub use unknown_event_b::*;
+#[path = "../../../src/sets/decks/unknown_event_c.rs"]
+mod unknown_event_c;
+pub use unknown_event_c::*;
+#[path = "../../../src/sets/decks/unknown_event_d.rs"]
+mod unknown_event_d;
+pub use unknown_event_d::*;

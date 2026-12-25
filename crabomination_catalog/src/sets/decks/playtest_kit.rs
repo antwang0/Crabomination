@@ -1,7 +1,7 @@
 //! Shorthand for the playtest and un-set cards (`playtest_*`): cards of no
 //! tournament format whose text the ordinary rules carry.
 
-use super::cmdr_kit::{card, n, player};
+use super::cmdr_kit::{card, n, named, player};
 use crate::card::{ActivatedAbility, CardDefinition, CardType, SelectionRequirement as R, TokenDefinition};
 use crate::effect::{Effect, ManaPayload, PlayerRef, Predicate, Selector, Value, VoteOption, ZoneDest};
 use crate::mana::{Color, ManaCost};
@@ -87,4 +87,9 @@ pub(super) fn sorcery(name: &'static str, mana: ManaCost, effect: Effect) -> Car
 
 pub(super) fn instant(name: &'static str, mana: ManaCost, effect: Effect) -> CardDefinition {
     card(name, mana, CardType::Instant, effect)
+}
+
+/// "Choose one at random" of printed cards, as a filter.
+pub(super) fn one_of(names: &[&str]) -> R {
+    names.iter().map(|k| named(k)).reduce(R::or).unwrap_or(R::Any)
 }

@@ -2902,7 +2902,7 @@ pub enum StaticEffect {
     /// equip cost and bonus are all computed per artifact.
     ArtifactsAreEquipment,
     /// "[filter] artifacts are Equipment in addition to their other types
-    /// and have 'Equipped creature gets +`power`/+0' and equip `equip`"
+    /// and have 'Equipped creature gets +`power`/+`toughness`' and equip `equip`"
     /// (Arterial Alchemy: Blood tokens you control). `filter` reads the
     /// source's controller as "you". Rides Bludgeon Brawl's per-artifact pass.
     /// `filtered_equip` is a cheaper "equip [quality] {N}" (Gemcutter
@@ -2911,6 +2911,8 @@ pub enum StaticEffect {
         filter: SelectionRequirement,
         equip: crate::mana::ManaCost,
         power: i32,
+        #[serde(default)]
+        toughness: i32,
         #[serde(default)]
         filtered_equip: Option<Box<(SelectionRequirement, crate::mana::ManaCost)>>,
     },
@@ -5799,6 +5801,8 @@ pub enum RulebreakerCards {
     Auras,
     /// Land cards (Grizzlegom, Hurloon Hero: "can have any land cards").
     Lands,
+    /// Every card (The Paradise Bird).
+    Any,
 }
 
 /// Where [`Effect::SettleUncast`](super::Effect::SettleUncast) puts a card

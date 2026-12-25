@@ -282,6 +282,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PermanentsPutIntoGraveyardThisTurn
         | V::Const(_)
         | V::PartyCount
+        | V::DevotionToHybrid
+        | V::LongestManaCurve
         | V::LowestLifeTotal
         | V::LowestOpponentLife
         | V::MostControlledByAnOpponent(_)
@@ -487,6 +489,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         V::NonNeg(v0)
         | V::DivDown(v0, _)
         | V::HalvedRoundUp(v0)
+        | V::RootUp(v0)
         | V::HalvedRoundDown(v0)
         | V::Negate(v0)
         | V::AsTriggered(v0)
@@ -3120,7 +3123,7 @@ impl Effect {
             Effect::BecomeMonarch { who } | Effect::CantBecomeMonarchThisTurn { who } | Effect::Ascend { who } => {
                 player_has_target(who)
             }
-            Effect::BecomeDay | Effect::BecomeNight | Effect::EndTheTurn | Effect::EndTheCombatPhase => false,
+            Effect::BecomeDay | Effect::BecomeNight | Effect::EndDayAndNight | Effect::EndTheTurn | Effect::EndTheCombatPhase => false,
             Effect::PreventAllDamageFromChosenSourceThisTurn { .. }
             | Effect::DamagedCreaturesDieThisTurn
             | Effect::CreatureDeathsDrainToughnessThisTurn => false,
@@ -4482,6 +4485,9 @@ impl Effect {
                 | Effect::DealDamageDivided { .. }
                 | Effect::DealDamageEqualToPower { .. }
                 | Effect::DealDamageFrom { .. }
+                // Princess Snowfall: the Dwarves shot their own controller.
+                | Effect::EachDealsDamage { .. }
+                | Effect::EachDealsDamageEqualToPower { .. }
                 | Effect::LoseLife { .. }
                 | Effect::Drain { .. }
                 | Effect::DrainLifeLost { .. }
@@ -4572,6 +4578,8 @@ impl Effect {
                 | Effect::ExileLinked { .. }
                 | Effect::ExileWithSource { .. }
                 | Effect::DealDamage { .. }
+                | Effect::EachDealsDamage { .. }
+                | Effect::EachDealsDamageEqualToPower { .. }
                 | Effect::Fight { .. }
                 | Effect::DealDamageToEachOther { .. }
                 | Effect::TapMatchingDealPowerAndTakeDivided { .. }

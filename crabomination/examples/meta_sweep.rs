@@ -67,6 +67,10 @@
 //!   meta_sweep nextslot  ... and so are those a person is asked for after the first
 //!   meta_sweep paid     what a person gives up to pay a cost, with something else
 //!                       that would have done, they were asked for (CR 601.2h)
+//!   meta_sweep priced   the printed cost, to the pip, is enough, and one mana less
+//!                       isn't (CR 601.2f)
+//!   meta_sweep lapsed   a turn after a spell or ability what is still in play is
+//!                       what it was, if the text speaks of a turn (CR 514.2)
 //!   meta_sweep singled  with everyone asked and two of everything, what befalls
 //!                       one twin and not the other was a target or a choice
 //!                       (CR 608.2d)
@@ -107,6 +111,8 @@ mod leave;
 mod aim;
 #[path = "meta_sweep_parts/printed.rs"]
 mod printed;
+#[path = "meta_sweep_parts/price.rs"]
+mod price;
 
 #[derive(Clone)]
 struct Yes;
@@ -1272,7 +1278,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1304,6 +1310,8 @@ fn main() {
                     "agree" => aim::agree(&def, ev),
                     "nextslot" => aim::next_slot(&def, ev),
                     "paid" => aim::paid(&def, ev),
+                    "priced" => price::priced(&def, ev),
+                    "lapsed" => price::lapsed(&def, ev),
                     "singled" => aim::singled(&def, ev),
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),

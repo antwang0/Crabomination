@@ -2262,7 +2262,7 @@ impl GameState {
             }
             if !self.players[p].attacked_with_spacecraft_this_turn
                 && self.battlefield.find_by_id(id).is_some_and(|c| {
-                    c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Spacecraft)
+                    self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Spacecraft)
                 })
             {
                 self.players[p].attacked_with_spacecraft_this_turn = true;

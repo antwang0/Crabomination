@@ -256,7 +256,8 @@ impl GameState {
     /// creature-type changer is on the battlefield, or for a permanent.
     pub(crate) fn off_battlefield_type_grants(&self, card: &CardInstance) -> Option<OffBattlefieldTypes> {
         use crate::effect::StaticEffect as SE;
-        if !self.battlefield.has_creature_type_changer(super::card_can_change_creature_types)
+        let from_command = self.command_zone_changes_creature_types();
+        if (!from_command && !self.battlefield.has_creature_type_changer(super::card_can_change_creature_types))
             || self.battlefield.find_by_id(card.id).is_some()
         {
             return None;
@@ -264,7 +265,13 @@ impl GameState {
         let who = self.stack_caster_for_card(card.id).unwrap_or(card.owner);
         let in_graveyard = self.players.get(card.owner).is_some_and(|p| p.graveyard.iter().any(|c| c.id == card.id));
         let mut out = OffBattlefieldTypes::default();
-        for c in self.battlefield.iter().filter(|c| c.controller == who) {
+        let command = self.players.get(who).filter(|_| from_command).into_iter().flat_map(|p| p.command.iter());
+        let sources = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == who)
+            .chain(command.filter(|c| c.definition.statics_in_command_zone));
+        for c in sources {
             for sa in &c.definition.static_abilities {
                 match &sa.effect {
                     SE::YourGraveyardCreaturesHaveChosenType if in_graveyard => {
@@ -315,6 +322,13 @@ impl GameState {
     #[inline]
     pub(crate) fn is_land_now(&self, card: &CardInstance) -> bool {
         self.computed_has_card_type(card, crate::card::CardType::Land)
+    }
+
+    /// CR 205.4 / 613.1d — a supertype `c` has now (a nonland permanent under Leyline of Singularity is
+    /// legendary); printed off the battlefield.
+    pub(crate) fn has_supertype_now(&self, c: &CardInstance, st: crate::card::Supertype) -> bool {
+        self.computed_permanent_on(c)
+            .map_or_else(|| c.definition.supertypes.contains(&st), |cp| cp.supertypes().contains(&st))
     }
 
     /// The lands `seat` controls, by computed types.

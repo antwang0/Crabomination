@@ -297,7 +297,7 @@ impl GameState {
                 .filter(|c| {
                     c.controller == seat
                         && self.is_land_now(c)
-                        && !c.definition.supertypes.contains(&crate::card::Supertype::Basic)
+                        && !self.has_supertype_now(c, crate::card::Supertype::Basic)
                 })
                 .count() as i64,
             PlayerTally::CreatureCardsInGraveyard => self.players[seat]
@@ -2347,7 +2347,7 @@ impl GameState {
             Value::BaseToughnessOf(s) => self
                 .resolve_selector(s, ctx)
                 .iter()
-                .filter_map(|e| e.as_card_id().and_then(|cid| self.find_card_anywhere(cid)).map(|c| c.definition.toughness))
+                .filter_map(|e| e.as_card_id().and_then(|cid| self.find_card_anywhere(cid)).map(|c| self.base_pt_of(c).1))
                 .fold(0, i32::saturating_add),
             Value::ToughnessOf(s) => self.resolve_selector(s, ctx).iter()
                 .filter_map(|e| {
@@ -3032,6 +3032,37 @@ impl GameState {
                 .map(|c| c.mutate_stack.len().saturating_sub(1) as i32)
                 .unwrap_or(0),
             Value::DevotionTo(colors) => self.devotion_to(ctx.controller, colors),
+            Value::DevotionToHybrid => self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == ctx.controller)
+                .flat_map(|c| c.definition.cost.symbols.iter())
+                .filter(|s| {
+                    matches!(
+                        s,
+                        ManaSymbol::Hybrid(..)
+                            | ManaSymbol::MonoHybrid(..)
+                            | ManaSymbol::ColorlessHybrid(_)
+                            | ManaSymbol::PhyrexianHybrid(..)
+                    )
+                })
+                .count() as i32,
+            Value::LongestManaCurve => {
+                let curve: std::collections::BTreeSet<u32> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller == ctx.controller && !c.is_token && !self.is_land_now(c))
+                    .map(|c| c.definition.cost.cmc())
+                    .collect();
+                let (mut best, mut run, mut last) = (0, 0, None);
+                for mv in curve {
+                    run = if last.is_some_and(|l| l + 1 == mv) { run + 1 } else { 1 };
+                    best = best.max(run);
+                    last = Some(mv);
+                }
+                best
+            }
+            Value::RootUp(v) => f64::from(self.evaluate_value(v, ctx).max(0)).sqrt().ceil() as i32,
             Value::LargestCreatureTypeCount => {
                 // Greatest number of the controller's creatures sharing a
                 // creature type; changelings count for every type.
@@ -7846,6 +7877,7 @@ impl GameState {
             | R::TriggerPlayer
             | R::PlayerAttackedThisTurn
             | R::PlayerLostLifeThisTurn
+            | R::PlayerWithPoison(_)
             | R::PlayerAttackedYouLastTurn => Some(false),
             _ => None,
         }
@@ -7991,6 +8023,9 @@ impl GameState {
             // Fire and Brimstone — "target player who attacked this turn".
             R::PlayerAttackedThisTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_this_turn)
+            }
+            R::PlayerWithPoison(n) => {
+                matches!(target, Target::Player(p) if self.players[*p].poison_counters == *n)
             }
             R::PlayerLostLifeThisTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].lost_life_this_turn)
@@ -8907,7 +8942,7 @@ impl GameState {
                     // layered types (Vihaan's Treasures, animated as Construct
                     // Assassins, are outlaws until end of turn).
                     R::IsOutlaw => has_type(CT::Creature)
-                        && (card.has_keyword(&crate::card::Keyword::Changeling)
+                        && (self.permanent_is_changeling(card)
                             || OUTLAW_TYPES.iter().any(has_ctype)),
                     R::HasLandType(lt) => has_ltype(lt),
                     R::ControllerControlsLandType(lt) => {
@@ -9277,6 +9312,9 @@ impl GameState {
                     }
                     R::ManaValueAtMostDevotion(color) => {
                         card.definition.cost.cmc() <= self.devotion_to(controller, &[*color]).max(0) as u32
+                    }
+                    R::ManaValueAtMostDevotionTo(colors) => {
+                        card.definition.cost.cmc() <= self.devotion_to(controller, colors).max(0) as u32
                     }
                     // Battlefield permanents, so the battlefield-aware walker:
                     // `evaluate_requirement_on_card` (the library/hand path) answers
@@ -9701,6 +9739,10 @@ impl GameState {
                             || self.has_all_creature_names(card.id, name)
                     }
                     R::NameContains(part) => card.definition.name.contains(part.as_str()),
+                    R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
+                    R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
+                    R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+                    R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
                     R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
                     R::ManaValueAtMostControllerHand => {
                         card.definition.cost.cmc() as usize <= self.players[controller].hand.len()
@@ -10051,6 +10093,7 @@ impl GameState {
             | R::OpponentTallyDiffers { .. }
             | R::PlayerAttackedThisTurn
             | R::PlayerLostLifeThisTurn
+            | R::PlayerWithPoison(_)
             | R::PlayerAttackedYouLastTurn => false,
             // Combinators recurse into the inner walk: the public entry has
             // already decided this card is not a battlefield permanent, and
@@ -10442,6 +10485,9 @@ impl GameState {
             R::ManaValueAtMostDevotion(color) => {
                 card.definition.cost.cmc() <= self.devotion_to(controller, &[*color]).max(0) as u32
             }
+            R::ManaValueAtMostDevotionTo(colors) => {
+                card.definition.cost.cmc() <= self.devotion_to(controller, colors).max(0) as u32
+            }
             // Same battlefield-aware walk as the static side — see the
             R::ManaValueAtMostCountersAmongYours => {
                 card.definition.cost.cmc() <= self.counters_among_permanents_of(controller)
@@ -10670,6 +10716,10 @@ impl GameState {
             // activations that walk a hand for a same-named card.
             R::HasName(name) => card.definition.has_name(name),
             R::NameContains(part) => card.definition.name.contains(part.as_str()),
+            R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
+            R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
+            R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+            R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
             R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
             // Resolved to a concrete `HasName` by callers that have the
             // source in hand (RevealUntilFind); vacuously false otherwise.

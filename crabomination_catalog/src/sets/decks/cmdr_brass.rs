@@ -411,6 +411,7 @@ pub fn gemcutter_buccaneer() -> CardDefinition {
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou),
                 equip: cost(&[generic(3)]),
                 power: 2,
+                toughness: 0,
                 filtered_equip: Some(Box::new((pirate(), cost(&[generic(1)])))),
             },
         }],
