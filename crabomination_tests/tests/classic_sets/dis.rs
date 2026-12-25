@@ -480,7 +480,12 @@ fn rain_of_gore_flips_lifegain_to_loss() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::rain_of_gore());
     let life0 = g.players[0].life;
-    g.adjust_life(0, 3); // a spell/ability would gain 3 → lose 3 instead
+    // Its controller's own spell or ability is what it turns.
+    let gain = crabomination::effect::Effect::GainLife {
+        who: crabomination::effect::Selector::You,
+        amount: crabomination::effect::Value::Const(3),
+    };
+    g.resolve_effect(&gain, &crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0)).unwrap();
     assert_eq!(g.players[0].life, life0 - 3);
 }
 

@@ -2512,7 +2512,7 @@ pub fn druid_of_the_emerald_grove() -> CardDefinition {
         filter: basic(),
         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
     };
-    let one_search = |a, b| Effect::OneSearch { body: Box::new(Effect::Seq(vec![a, b])) };
+    let one_search = |a, b| Effect::OneSearch { body: Box::new(Effect::Seq(vec![a, b])), may: false };
     CardDefinition {
         name: "Druid of the Emerald Grove",
         cost: cost(&[generic(3), g()]),

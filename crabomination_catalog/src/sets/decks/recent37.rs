@@ -207,14 +207,14 @@ pub fn sword_of_the_animist() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::MaySearch {
+                effect: crate::effect::shortcut::may_search(Effect::Search {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::IsBasicLand,
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: true,
                     },
-                },
+                }),
             }],
             ..Default::default()
         }),

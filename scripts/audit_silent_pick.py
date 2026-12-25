@@ -39,7 +39,6 @@ REVIEWED = {
     "CounterAbility": ORDER,
     "NoteSpentManaTypeOnSource": "a type of mana spent, not a choice",
     "TreasurePerPairedManaValueInHand": "a count",
-    "SearchSameNameToBattlefield": "every match has the same name",
     "SearchOpponentLibraryForSameName": "every match has the same name",
     "NameCardRevealUntilThenBin": "the first one revealed",
     "RevealUntilCreatureBecomeCopy": "the first one revealed",

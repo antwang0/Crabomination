@@ -27,6 +27,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GUARD = re.compile(r"begin_library_search|library_search_allowed(_by)?|Effect::(?:May)?Search(UpToN|PickedBy)? *\{")
 ALLOW = {
+    "SearchSameNameToBattlefield": "delegates to search_same_name_to_battlefield",
     "SearchTheCityReturn": "searches an exile pile, not a library",
     "SearchTheirLibraryAgainstNamedCard": "delegates to search_against_named_card",
     "PreventSearchesThisTurn": "the lock itself",

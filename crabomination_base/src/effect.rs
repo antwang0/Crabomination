@@ -1249,6 +1249,8 @@ pub enum Value {
     /// Number of cards in *every* graveyard sharing the resolving source's
     /// name (Accumulated Knowledge).
     CardsNamedLikeSourceInAllGraveyards,
+    /// "The number of different subtypes other than creature types among cards in all graveyards" (Subgoyf).
+    NoncreatureSubtypesInAllGraveyards,
     /// Number of cards in *every* graveyard sharing the name of the spell that
     /// fired this trigger (the Odyssey Shrine cycle).
     CardsNamedLikeTriggerSpellInAllGraveyards,
@@ -7052,9 +7054,6 @@ pub enum Effect {
     PutIntoLibraryBeneathTop { what: Selector, count: Value },
     /// Search `who`'s library for a card matching `filter` and move to `to`.
     Search { who: PlayerRef, filter: SelectionRequirement, to: ZoneDest },
-    /// "[who] *may* search their library …, then shuffle": taking no card is
-    /// not searching, so the library keeps its order.
-    MaySearch { who: PlayerRef, filter: SelectionRequirement, to: ZoneDest },
     /// "Search for any number of `filter` cards, put them into `to`, shuffle"
     /// (Ugin, Eye of the Storms); moved cards feed `ExiledThisResolution` /
     /// `LastMoved`. CR 701.24c — shuffles even on an empty pick.
@@ -7101,8 +7100,13 @@ pub enum Effect {
     /// `R::NameDiffersFromLastMoved` in the filter.
     SearchUpToN { who: PlayerRef, filter: SelectionRequirement, to: ZoneDest, count: Value },
     /// CR 701.23 — `body`'s searches count as one: one tax and one search event
-    /// (Cultivate's two picks; `game/search_batch.rs`).
-    OneSearch { body: Box<Effect> },
+    /// (Cultivate's two picks; `game/search_batch.rs`). `may`: "you may search": a person is asked first, a bot always
+    /// searches, and a player who can't search doesn't shuffle either.
+    OneSearch {
+        body: Box<Effect>,
+        #[serde(default)]
+        may: bool,
+    },
     /// CR 701.23a — `picker` searches `who`'s library: the pick decision
     /// routes to `picker`'s seat, not the library's owner (Hide // Seek's
     /// "search target opponent's library ... exile that card").
@@ -7193,6 +7197,11 @@ pub enum Effect {
     GrantWarpThisTurn { what: Selector, cost: crate::mana::ManaCost },
     /// CR 701.40a — manifest these cards of yours, wherever they are.
     ManifestCards { what: Selector },
+    /// "Play a random [filter] card": a copy of one, cast for free (CR 707.12). Whimsy, Jund 'Em Out.
+    CastRandomCopyFree { filter: SelectionRequirement },
+    /// "Each time damage is dealt to target creature or player, prevent X of that damage, X from 1 to `most` at
+    /// random each time" (Tornellan Protector).
+    PreventRandomEachTimeThisTurn { target: Selector, most: u32 },
     /// Create a token that's a copy of a random [filter] card.
     TokenOfRandomCard { filter: SelectionRequirement },
     /// [`Self::MayPay`] of `generic` and `plus`.
@@ -13534,6 +13543,8 @@ pub enum ScratchBinding {
     /// placer for "THEY put the same counters on this" — Bold Plagiarist),
     /// read back as each `CounterAdded`'s `placer`.
     Causer(usize),
+    /// The creature type this seat chose (`IsTypeChosenThisWay`; Grave Sifter's loop).
+    ChosenCreatureType(crate::card::CreatureType),
     /// CR 603.7c — what the gating event left in the resolver's scratch (the
     /// sacrificed creature's power, the discarded card's mana value), carried
     /// onto the stack with a reflexive trigger that resolves later.

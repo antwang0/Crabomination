@@ -404,11 +404,11 @@ pub fn ratcatcher() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::MaySearch {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasCreatureType(CreatureType::Rat),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..Default::default()
     }

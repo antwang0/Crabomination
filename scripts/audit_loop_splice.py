@@ -193,11 +193,6 @@ ALLOW = {
      "&Effect::Mill { who: Selector::Player(PlayerRef::Seat(q)), amount: count.clone() }"):
         "a mill moves cards and asks nothing; the casts are gathered and "
         "offered after the loop",
-    ("EachPlayerChoosesCreatureTypeThen", "then"):
-        "OPEN by the CATALOG: the one `per_player` body (Grave Sifter) is a "
-        "choiceless `Move`; a body that asks would need each later seat's "
-        "chosen type re-bound in its tail (the scratch is cleared after the "
-        "loop)",
     ("SearchExileLinked", "&Effect::Search {"):
         "the search asks, and the arm is a `for _ in 0..n` over one seat — "
         "OPEN, see ENGINE_BACKLOG: the tail needs the already-exiled picks' "

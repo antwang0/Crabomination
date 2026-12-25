@@ -711,7 +711,6 @@ Tests `core_rules::listed_corners`. Pod seeds 34400-34459. A row was one card; i
 
 - ✅ **CR 701.23 / 614: "search graveyard, hand and library for cards with that name" is one door**, `Effect::ExileNamesakes` (`named_exile.rs`, 33 cards):
   a barred search still strips the other zones, a person takes any number, Aven Mindcensor cuts the depth.
-- ✅ **"May search" can be declined without a shuffle**: `Effect::MaySearch`, 47 cards.
 - ✅ **CR 101.4: an edict on several seats is chosen by all, then happens at once** (`table_choices.rs::seats_sacrifice`), and so are "all but N", "half",
   forage and Living End. In Commander; a duel is unchanged.
 - ✅ **CR 611.2c: a rule for the turn binds what arrives later** ("can't attack", "blocks if able", a group's prevention). "Those creatures" (Call for Aid) is a
@@ -721,13 +720,38 @@ Tests `core_rules::listed_corners`. Pod seeds 34400-34459. A row was one card; i
 - ✅ **CR 615.1 / 609.7: "a source of your choice"** for Eye for an Eye and Dark Sphere.
 - ✅ **CR 702.184a: the power of a creature tapped for a cost is read on resolution** (`Effect::WithTappedPower`; station, Impelled Giant); a chosen
   creature's is `Value::ChosenForCostPower` (Close Encounter, Monstrous Emergence, Dragon's Fire).
-- ✅ **CR 603.12: "when you do" is a trigger of its own** on some twenty more cards.
+- ✅ **CR 603.12: "when you do" is a trigger of its own** on some twenty more cards, and it keeps what set the enclosing ability off: "it" and "that
+  much" were the source and 0 (Halana bit for her own power, Spare Dagger's damage came from the Dagger).
 - ✅ **Several permanents leaving by one effect are one event** when each is judged (Pernicious Deed) or bounced (`damage_run.rs`; Commander).
 - ✅ **"Of an opponent's choice" is announced** for The Abyss, Magus of the Abyss, Echo Chamber, Mausoleum Turnkey: `OpponentChoosesPermanentThen`.
   `PlayerChoosesToDestroy`, `TokenCopyOfOpponentChoice` and `ReattachTargetAura` are gone.
 - ✅ Doubling a negative life total; a lock's tap that taps nothing is no event; an exile at end of combat is heard; counters of each kind are asked per kind.
 - ✅ Some ninety more cards, each a ruling's corner (Enchantment Alteration, Mister Negative, Moment of Truth, Fight or Flight, Pyxis of Pandemonium, Assembled
   Alphas, Bleeding Effect, Echoing Deeps, …).
+
+## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-second, `01WRuXc4Jq` routine) — "you may search", INCOMPLETE_CARDS' open rows, 62 software and playtest cards
+
+Tests `recent_b::cmdr_dec25_g`, `recent_b::playtest_{d,e}`.
+
+- ✅ **CR 701.23 rulings (Leonin Arbiter, Stranglehold, Mindlock Orb): a player who can't search still does "then shuffle"**, and one who
+  "may search" can't choose to, so shuffles nothing. The engine did neither shuffle. `Effect::OneSearch { may }` /
+  `shortcut::may_search` is the printed "you may search": only a person is asked (a bot always searches), so no bot's play moves.
+  82 cards said "may" and had no may: 64 where they are defined, 18 frozen ones in `commander_texts.rs`. ⚠ A new "you may search"
+  takes `may_search`, not a bare `Search`, or it shuffles under a lock.
+- ✅ **CR 603.4, the last of the "if"s**: Nissa Vastwood Seer, Rufus Shinra, Scourge of the Throne, Pelt Collector (Commander text), Kozilek the
+  Great Distortion ask again on resolution; Sage of the Skies, Tokka & Rahzar and the Arena survival / infusion / end-step cards no longer trigger on a false one.
+- ✅ **CR 701.3b: "attach target Aura to another creature" targets the Aura alone**: the host is chosen on resolution among those it can enchant
+  (Crown of the Ages, Autumn-Tail, Enchantment Alteration, Glamer Spinners; `choose_one.rs` filters any `Attach` to `chosen_one()`).
+  Infectious Rage's random host is one it can enchant.
+- ✅ **A per-player loop dropped a parked pick**: "each player chooses a creature type and …" ran on past a person who was being asked
+  (Grave Sifter, now "any number"). It is a `Seq` of `BindScratch`es (`ScratchBinding::ChosenCreatureType`).
+- ✅ Picks nobody was asked for: each counter kind for Bribe Taker and Exotic Pets, Goblin Festival's new controller. Doubling Chant is one search
+  whose finds enter together. Run Away Together wants two controllers.
+  Gomazoa shuffles the owners. Rampaging Raptor: that player's battle. Assembled Alphas: once a blocker. Delaying Shield, Chariot of the Sun
+  (`SetBasePT` with `power: BasePowerOf(same)` sets the toughness alone), Thalakos Dreamsower, Earth Rumble.
+- ✅ New: `R::NameContains`, `R::ProtectedByTriggerPlayer`, `Value::NoncreatureSubtypesInAllGraveyards`, `Keyword::BedtimeStory`, statics
+  `OpponentsTokensAndCountersHalved`, `IgnoreActivateOnlyAsSorcery`, `ReplaceControllerLossWithTransformSelf`.
+- Rows found stale and dropped: Might of Old Krosa, Golgari Raiders, Unbreathing Horde, Swordsworn Cavalier.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirtieth, `01WRuXc4Xb` routine) — printed where the current one counts, and fifty listed corners
 
@@ -758,7 +782,8 @@ Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMP
 - 💡 **`meta_sweep` against the printed line** (`meta_sweep_parts/printed.rs`): `tinted` `typed` `arted` `sworn` `swamped` `keyed` `abled` play a board
   where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
   is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
-  Clean but for the harness on `typed` and `keyed`; `abled` found the row below. `swamped`, `arted` and `sworn` were not run to the end.
+  `typed` ran to the end, one real row (the type a headless seat names is counted on the current types); `keyed` and `abled` were stopped part-way,
+  the harness's rows but for the one below. **OPEN:** `swamped`, `arted` and `sworn` need a full run (about 25 minutes each alone).
 - ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
   not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
 

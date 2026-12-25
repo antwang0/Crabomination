@@ -442,11 +442,11 @@ pub fn tallowisp() -> CardDefinition {
         subtypes: spirit(vec![CreatureType::Spirit]),
         power: 1,
         toughness: 3,
-        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::MaySearch {
+        triggered_abilities: vec![crate::effect::shortcut::spiritcraft(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::AuraWithEnchantCreature,
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -4878,16 +4878,18 @@ pub fn kitsune_mystic() -> CardDefinition {
         toughness: 5,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            // Only the Aura is a target; the other creature is chosen on resolution.
-            effect: Effect::ReattachAura {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
-                        .and(SelectionRequirement::AttachedToCreature),
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Creature),
+                PlayerRef::You,
+                Effect::Attach {
+                    what: Selector::TargetFiltered {
+                        slot: 0,
+                        filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
+                            .and(SelectionRequirement::AttachedToCreature),
+                    },
+                    to: crate::effect::shortcut::chosen_one(),
                 },
-                same_controller: false,
-                lands_too: false,
-            },
+            ),
             ..Default::default()
         }],
         ..Default::default()

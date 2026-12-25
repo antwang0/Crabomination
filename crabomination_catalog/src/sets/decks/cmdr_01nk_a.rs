@@ -233,7 +233,6 @@ pub fn doubling_chant() -> CardDefinition {
         name: "Doubling Chant",
         cost: cost(&[generic(5), g()]),
         card_types: vec![CardType::Sorcery],
-        // One search, the cards found entering together.
         effect: Effect::SearchSameNameToBattlefield {
             who: PlayerRef::You,
             what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),

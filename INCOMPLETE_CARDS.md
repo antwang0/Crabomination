@@ -3723,16 +3723,13 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Jandor's Ring: the discard is in the effect, not the cost.
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
 - 🟡 Reroute: an ability with several targets is legal.
-- 🟡 Exotic Pets: the counters go round the two Fish in turn.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
 - 🟡 The combat's blocks, once a partner has left: Venomous Breath, Steadfast Armasaur (its own last known blocks), Infinite Authority (a moved Aura).
 - 🟡 Molten Sentry: 5/2 or 2/5 isn't copiable.
-- 🟡 Glamer Spinners: may choose a host the Auras can't enchant.
 - 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
-- 🟡 Swordsworn Cavalier: counts Knights by type as they entered.
 - 🟡 Etched Slith: the counter is removed by helpfulness.
 - 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Oculus Whelp, Relic Vial: a condition met by what died with the creature. Giant Oyster: untapped in the draw step.
 
@@ -3746,7 +3743,7 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded.
 - 🟡 World at War in a third main phase still adds a combat.
 - 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Kodama of the Center Tree (a pumped one), Valgavoth, Cut Short (abilities other than loyalty), Conjurer's Mantle (a wearer that left), Permeating Mass, Curie's copy, Aegis of the Legion (moved in response), Dancer's Chakrams: a ruling's corner each.
-- 🟡 Earth Rumble: "up to one" is one. Necrotic Plague: its target isn't announced.
+- 🟡 Necrotic Plague: its target isn't announced.
 - 🟡 Permanents only, not spells: Spectral Shift, Glamerdye, Sleight of Mind.
 - 🟡 A death rider also covers a creature whose damage was all prevented: Skeletonize.
 - 🟡 A payoff resolved inside its ability, with no window to respond: Savior of Ollenbock.

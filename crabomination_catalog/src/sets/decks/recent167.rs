@@ -688,12 +688,12 @@ pub fn transit_mage() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasCardType(CardType::Artifact)
                 .and(R::ManaValueExactly(4).or(R::ManaValueExactly(5))),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }

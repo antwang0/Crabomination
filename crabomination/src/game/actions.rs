@@ -1023,7 +1023,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
             | Effect::Explore { .. }
             | Effect::ExploreAfterScry { .. }
             | Effect::Discover { .. }
-            | Effect::Search { .. } | Effect::MaySearch { .. }
+            | Effect::Search { .. }
             | Effect::SearchUpToN { .. }
             | Effect::SearchAnyNumber { .. }
             | Effect::SearchPickedBy { .. }
@@ -24452,7 +24452,7 @@ impl GameState {
         // Sorcery-speed gate for "Activate only as a sorcery" (Stone Docent,
         // Cauldron of Essence): reject outside main phase / with a non-empty
         // stack.
-        if ability.sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if ability.sorcery_speed && !self.can_cast_sorcery_speed(p) && !self.ignores_activate_only_as_sorcery(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
 

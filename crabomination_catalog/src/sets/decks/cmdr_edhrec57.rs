@@ -249,7 +249,7 @@ pub fn ironroot_warlord() -> CardDefinition {
 /// creature card and put it into your graveyard. Unearth {3}{B}.
 pub fn corpse_connoisseur() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySearch { who: PlayerRef::You, filter: R::Creature, to: ZoneDest::Graveyard })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search { who: PlayerRef::You, filter: R::Creature, to: ZoneDest::Graveyard }))],
         activated_abilities: vec![unearth(cost(&[generic(3), b()]))],
         ..creature("Corpse Connoisseur", cost(&[generic(4), b()]), vec![CreatureType::Zombie, CreatureType::Wizard], 3, 3)
     }

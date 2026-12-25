@@ -68,11 +68,11 @@ pub fn jungle_wayfinder() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::MaySearch {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),
-            }),
+            })),
         })],
         ..creature(
             "Jungle Wayfinder",

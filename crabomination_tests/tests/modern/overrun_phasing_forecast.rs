@@ -2332,7 +2332,6 @@ fn trinket_mage_tutors_small_artifact() {
     let mut g = two_player_game();
     let relic = g.add_card_to_library(0, catalog::ornithopter()); // {0} artifact
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(true),
         crabomination::decision::DecisionAnswer::Search(Some(relic)),
     ]));
     let id = g.add_card_to_battlefield(0, catalog::trinket_mage());

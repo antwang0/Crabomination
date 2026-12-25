@@ -238,12 +238,12 @@ pub fn pilgrim_of_the_ages() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::MaySearch {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand
                     .and(SelectionRequirement::HasLandType(LandType::Plains)),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6)]),

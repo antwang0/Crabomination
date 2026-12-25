@@ -113,11 +113,11 @@ pub fn ambitious_farmhand() -> CardDefinition {
         ..creature("Seasoned Cathar", ManaCost::default(), vec![CreatureType::Human, CreatureType::Knight], 3, 3)
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::IsBasicLand.and(R::HasLandType(LandType::Plains)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w(), w()]),
             condition: Some(Predicate::CovenActive { who: PlayerRef::You }),
@@ -1701,11 +1701,11 @@ pub fn thoughtweft_imbuer() -> CardDefinition {
 /// a Kithkin card, shuffle, and put it on top.
 pub fn kithkin_harbinger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: kithkin(),
             to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-        })],
+        }))],
         ..creature("Kithkin Harbinger", cost(&[generic(2), w()]), vec![CreatureType::Kithkin, CreatureType::Wizard], 1, 3)
     }
 }

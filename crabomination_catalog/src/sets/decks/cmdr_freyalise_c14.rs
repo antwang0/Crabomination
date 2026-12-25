@@ -182,8 +182,8 @@ pub fn gargoyle_castle() -> CardDefinition {
     }
 }
 
-/// Grave Sifter — each player names a type and returns every card of it from
-/// their graveyard to their hand.
+/// Grave Sifter — each player names a type and returns any number of cards of
+/// it from their graveyard to their hand.
 pub fn grave_sifter() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::etb(
@@ -404,7 +404,7 @@ pub fn wave_of_vitriol() -> CardDefinition {
             },
             Effect::ForEach {
                 selector: Selector::Player(PlayerRef::EachPlayer),
-                body: Box::new(Effect::SearchUpToN {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::Triggerer,
                     filter: R::Land.and(R::HasSupertype(crate::card::Supertype::Basic)),
                     to: ZoneDest::Battlefield { controller: PlayerRef::Triggerer, tapped: true },
@@ -412,7 +412,7 @@ pub fn wave_of_vitriol() -> CardDefinition {
                         who: PlayerRef::Triggerer,
                         filter: R::Land,
                     },
-                }),
+                })),
             },
         ]),
         ..Default::default()

@@ -2042,7 +2042,9 @@ pub fn flare_of_cultivation() -> CardDefinition {
                 filter: R::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),
             },
-        ])) },
+        ])),
+            may: false,
+        },
         alternative_cost: Some(flare_cost(Color::Green)),
         ..Default::default()
     }

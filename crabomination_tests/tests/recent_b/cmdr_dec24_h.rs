@@ -278,11 +278,12 @@ fn princess_yue_comes_back_under_your_control() {
 fn enchantment_alteration_keeps_to_the_hosts_type() {
     let mut g = pod(2);
     let from = ready(&mut g, 1, bear());
-    let to = ready(&mut g, 1, bear());
     let aura = ready(&mut g, 0, catalog::pacifism());
     g.battlefield_find_mut(aura).unwrap().attached_to = Some(from);
     ready(&mut g, 1, catalog::island());
-    // Only the Aura is a target; the new host is chosen on resolution.
+    cast(&mut g, catalog::enchantment_alteration(), &[perm(aura)]);
+    assert_eq!(g.battlefield_find(aura).unwrap().attached_to, Some(from), "a land is no host of that type");
+    let to = ready(&mut g, 1, bear());
     cast(&mut g, catalog::enchantment_alteration(), &[perm(aura)]);
     assert_eq!(g.battlefield_find(aura).unwrap().attached_to, Some(to));
 }

@@ -102,11 +102,11 @@ pub fn aragorn_the_uniter() -> CardDefinition {
 pub fn zur_the_enchanter() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_attack(Effect::MaySearch {
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::Enchantment.and(R::ManaValueAtMost(3)),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-        })],
+        }))],
         ..legend(
             "Zur the Enchanter",
             cost(&[generic(1), w(), u(), b()]),

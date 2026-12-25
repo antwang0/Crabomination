@@ -1598,6 +1598,9 @@ pub enum StaticEffect {
     /// loss state that survives the life reset (poison, commander damage)
     /// ends the game at the next check.
     ReplaceControllerLossWithExileSelf,
+    /// "If you would lose the game, instead exile [this], then return it to the battlefield transformed under your
+    /// control" (Liliana's Other Contract). The life total stays where it was.
+    ReplaceControllerLossWithTransformSelf,
     /// [`ReplaceControllerLossWithExileSelf`](Self::ReplaceControllerLossWithExileSelf)
     /// whose life total becomes the controller's starting life total
     /// (Exquisite Archangel).
@@ -1801,6 +1804,11 @@ pub enum StaticEffect {
     /// effect's controller where an effect places them, else the receiving
     /// permanent's controller or player), read in the CR 614.16 chain.
     CountersByPlacerDoubledOpponentsHalved,
+    /// "If an opponent would create one or more tokens, or put one or more counters on a permanent or player, they
+    /// make half that many instead, rounded down" (Halving Season).
+    OpponentsTokensAndCountersHalved,
+    /// "You may ignore the words 'Activate only as a sorcery' while activating abilities" (Terry Pin); equip's too.
+    IgnoreActivateOnlyAsSorcery,
     /// The doubling half alone — "if you would put one or more counters on a
     /// permanent or player, put twice that many" (Innkeeper's Talent).
     CountersByPlacerDoubled,

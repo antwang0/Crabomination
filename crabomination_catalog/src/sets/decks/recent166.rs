@@ -923,12 +923,12 @@ pub fn caradora_heart_of_alacria() -> CardDefinition {
                     .and(R::ControlledByYou),
             },
         }],
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasCreatureType(CreatureType::Mount)
                 .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -1224,11 +1224,11 @@ pub fn guidelight_pathmaker() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Vigilance, Keyword::Crew(2)],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::MaySearch {
-                who: PlayerRef::You,
-                filter: R::Artifact,
-                to: ZoneDest::Hand(PlayerRef::You),
-            },
+            crate::effect::shortcut::may_search(Effect::Search {
+            who: PlayerRef::You,
+            filter: R::Artifact,
+            to: ZoneDest::Hand(PlayerRef::You),
+        }),
             Effect::Move {
                 what: Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::LastMoved),

@@ -299,12 +299,12 @@ pub fn skyshroud_sentinel() -> CardDefinition {
 }
 
 fn search_same_name(name: &str) -> Effect {
-    Effect::SearchUpToN {
+    crate::effect::shortcut::may_search(Effect::SearchUpToN {
         who: PlayerRef::You,
         filter: R::HasName(name.to_string()),
         to: ZoneDest::Hand(PlayerRef::You),
         count: Value::Const(3),
-    }
+    })
 }
 
 /// Rathi Assassin — {2}{B}{B}. Kills tapped nonblack creatures and chains

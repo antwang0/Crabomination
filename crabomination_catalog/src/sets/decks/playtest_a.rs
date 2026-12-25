@@ -1620,8 +1620,7 @@ pub fn kamigawa_charm() -> CardDefinition {
         Effect::ChooseMode(vec![
             seq(vec![gain(6), draw(1)]),
             Effect::OneSearch {
-                body: Box::new(seq(vec![tutor(R::IsBasicLand, onto_yours(true)), tutor_to_hand(R::IsBasicLand)])),
-            },
+                body: Box::new(seq(vec![tutor(R::IsBasicLand, onto_yours(true)), tutor_to_hand(R::IsBasicLand)])), may: false },
             tutor_to_hand(R::Creature.and(R::HasSupertype(Supertype::Legendary))),
         ]),
     )

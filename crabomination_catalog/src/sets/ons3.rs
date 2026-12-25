@@ -647,12 +647,12 @@ pub fn weird_harvest() -> CardDefinition {
         cost(&[x(), g(), g()]),
         Effect::ForEach {
             selector: Selector::Player(PlayerRef::EachPlayer),
-            body: Box::new(Effect::SearchUpToN {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::Triggerer,
                 filter: R::Creature,
                 to: ZoneDest::Hand(PlayerRef::Triggerer),
                 count: Value::XFromCost,
-            }),
+            })),
         },
     )
 }

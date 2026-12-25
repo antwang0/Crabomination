@@ -61,6 +61,12 @@ impl GameState {
         }
     }
 
+    /// `aura` can be moved onto `host`: another one, that it can enchant.
+    pub(crate) fn aura_can_move_to(&self, aura: CardId, host: CardId) -> bool {
+        self.battlefield_find(aura).and_then(|c| c.attached_to) != Some(host)
+            && !self.attach_is_illegal(aura, Some(host), None)
+    }
+
     /// CR 701.3b — can't battlefield attachment `cid` legally move onto `host`
     /// or player `seat`? Then it stays where it is. An Aura with a readable
     /// enchant filter, an Equipment or a Fortification asks

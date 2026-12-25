@@ -572,11 +572,11 @@ pub fn corpse_hauler() -> CardDefinition {
 /// search your library for an Aura card and put it into your hand.
 pub fn totem_guide_hartebeest() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..creature("Totem-Guide Hartebeest", cost(&[generic(4), w()]), vec![CreatureType::Antelope], 2, 5)
     }
 }

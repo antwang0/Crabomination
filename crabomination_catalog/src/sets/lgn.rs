@@ -2276,7 +2276,9 @@ pub fn corpse_harvester() -> CardDefinition {
                     filter: R::Land.and(R::HasLandType(crate::card::LandType::Swamp)),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..creature(

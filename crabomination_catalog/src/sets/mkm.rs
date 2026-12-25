@@ -619,12 +619,12 @@ pub fn krenkos_buzzcrusher() -> CardDefinition {
             },
             Effect::ForEach {
                 selector: Selector::Player(PlayerRef::EachPlayer),
-                body: Box::new(Effect::SearchUpToN {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::Triggerer,
                     filter: SelectionRequirement::IsBasicLand,
                     to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::Triggerer, tapped: true },
                     count: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::Triggerer),
-                }),
+                })),
             },
         ]))],
         ..CardDefinition {

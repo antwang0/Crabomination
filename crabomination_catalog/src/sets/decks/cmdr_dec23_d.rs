@@ -2796,8 +2796,7 @@ pub fn clarion_ultimatum() -> CardDefinition {
                         },
                         count: Some(Value::ONE),
                     }),
-                }),
-            }),
+                }), may: false }),
             other: Box::new(Effect::Noop),
         },
     )

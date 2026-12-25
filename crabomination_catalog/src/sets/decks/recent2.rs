@@ -1231,7 +1231,7 @@ pub fn gathering_throng() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::SearchUpToN {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::SearchUpToN {
             who: PlayerRef::You,
             filter: SelectionRequirement::HasName("Gathering Throng".into()),
             to: ZoneDest::Hand(PlayerRef::You),
@@ -1240,7 +1240,7 @@ pub fn gathering_throng() -> CardDefinition {
                 zone: crate::card::Zone::Library,
                 filter: SelectionRequirement::HasName("Gathering Throng".into()),
             })),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -233,10 +233,10 @@ pub fn moradins_disciples() -> CardDefinition {
 /// Amber-Plate Ainok — {1}{G} 2/2 double team. Your second main phase, if tapped: it endures 1.
 pub fn amber_plate_ainok() -> CardDefinition {
     team(CardDefinition {
-        triggered_abilities: vec![second_main(when(
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(second_main(when(
             tapped_self(),
             Effect::Endure { target: Selector::This, n: n(1) },
-        ))],
+        )))],
         ..creature("Amber-Plate Ainok", cost(&[generic(1), g()]), vec![C::Dog, C::Mercenary], 2, 2)
     })
 }

@@ -2969,7 +2969,7 @@ fn structural_children(effect: &Effect) -> Vec<&Effect> {
         | Effect::CapTargetsAt { body, .. }
         | Effect::CapTargetsAtX { body }
         | Effect::TargetsExactlyX { body }
-        | Effect::OneSearch { body }
+        | Effect::OneSearch { body, .. }
         | Effect::OptionalTargets { body, .. }
         | Effect::WithX { body, .. }
         | Effect::ForEach { body, .. }
@@ -3099,7 +3099,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::EachPlayerChoosesToDestroy { .. } => "Each player picks a creature to destroy",
         Effect::Populate { .. } => "Populate",
         Effect::LoseLife { .. } => "Pay life / fetch land",
-        Effect::Search { .. } | Effect::MaySearch { .. } => "Search library",
+        Effect::Search { .. } => "Search library",
         Effect::Move { .. } => "Move permanent",
         Effect::DealDamage { .. } => "Deal damage",
         Effect::Fight { .. } => "Fight",

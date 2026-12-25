@@ -6,7 +6,7 @@ use crate::card::SelectionRequirement as R;
 use crate::effect::{PlayerRef, Selector};
 use crate::game::GameState;
 use crate::game::effects::EffectContext;
-use crate::game::types::PreventionTarget;
+use crate::game::types::{PreventionTarget, Target};
 
 impl GameState {
     /// The seats whose creatures `sel` names as a live group, or `None` when it
@@ -53,7 +53,7 @@ impl GameState {
         let groups = self.group_filters(sel, ctx)?;
         groups
             .into_iter()
-            .map(|(p, f)| (crate::game::layer_filter_is_expressible(&f) && !format!("{f:?}").contains("OtherThanSource")).then(|| pin_you(&f, p as u8)))
+            .map(|(p, f)| (crate::game::layer_filter_is_expressible(&f) && !format!("{f:?}").contains("OtherThanSource")).then(|| pin_you(&f, p as u8, &[])))
             .collect()
     }
 
@@ -69,14 +69,16 @@ impl GameState {
 
 /// `f` with "you" and "your opponents" pinned to `seat`, for a filter read
 /// from another controller's side.
-pub(crate) fn pin_you(f: &R, seat: u8) -> R {
+pub(crate) fn pin_you(f: &R, seat: u8, aimed: &[Target]) -> R {
     use std::sync::Arc;
     match f {
         R::ControlledByYou => R::ControlledBySeat(seat),
+        // "By creatures target opponent controls" (Encircling Fissure).
+        R::SameControllerAsTargetSlot(slot) if let Some(Target::Player(p)) = aimed.get(*slot as usize) => R::ControlledBySeat(*p as u8),
         R::ControlledByOpponent => R::Not(Arc::new(R::ControlledBySeat(seat))),
-        R::And(a, b) => R::And(Arc::new(pin_you(a, seat)), Arc::new(pin_you(b, seat))),
-        R::Or(a, b) => R::Or(Arc::new(pin_you(a, seat)), Arc::new(pin_you(b, seat))),
-        R::Not(a) => R::Not(Arc::new(pin_you(a, seat))),
+        R::And(a, b) => R::And(Arc::new(pin_you(a, seat, aimed)), Arc::new(pin_you(b, seat, aimed))),
+        R::Or(a, b) => R::Or(Arc::new(pin_you(a, seat, aimed)), Arc::new(pin_you(b, seat, aimed))),
+        R::Not(a) => R::Not(Arc::new(pin_you(a, seat, aimed))),
         other => other.clone(),
     }
 }

@@ -249,7 +249,9 @@ pub fn foresight() -> CardDefinition {
             Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
             Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
             cantrip_next_upkeep(),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }

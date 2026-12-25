@@ -94,12 +94,14 @@ impl GameState {
     }
 
     /// `Effect::AddCounterOfEachKindAmong`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn add_counter_of_each_kind_among(
         &mut self,
         onto: &Selector,
         who: &PlayerRef,
         filter: &SelectionRequirement,
         or_plus_one: bool,
+        effect: &Effect,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
@@ -113,38 +115,43 @@ impl GameState {
             (SelectionRequirement::IsSource, Some(src)) => self.counter_kinds_on(src),
             _ => self.counter_kinds_among(p, filter).into_iter().map(|(k, _)| k).collect(),
         };
+        // "You may put your choice of a +1/+1 counter or a counter of that kind", "on either of those tokens": every
+        // pick is made before the first counter lands. The first option is the headless pick.
+        let plus = CounterKind::Plain(CounterType::PlusOnePlusOne);
+        let (mut cursor, source) = (0, ctx.source.unwrap_or(CardId(0)));
+        let mut puts: Vec<(CardId, CounterKind)> = Vec::new();
         for (i, kind) in kinds.into_iter().enumerate() {
-            let plus = CounterKind::Plain(CounterType::PlusOnePlusOne);
-            let kind = if !or_plus_one {
-                kind
-            } else {
-                // "You may put your choice of a +1/+1 counter or a counter of that kind."
-                let mut offer = vec![plus.clone()];
+            let mut options: Vec<(String, Option<(CardId, CounterKind)>)> = Vec::new();
+            if or_plus_one {
+                let it = recipients[0];
+                options.push((format!("A {} counter", kind.label()), Some((it, kind.clone()))));
                 if kind != plus {
-                    offer.push(kind.clone());
+                    let at = usize::from(kind.preference() >= 2);
+                    options.insert(at, ("A +1/+1 counter".into(), Some((it, plus.clone()))));
                 }
-                let asked = self.person_picks_option(p, ctx.source, format!("Counter for the {} counters?", kind.label()), offer.len() + 1, || {
-                    offer.iter().map(CounterKind::label).chain(["none".to_string()]).collect()
-                });
-                match asked {
-                    Some(n) => match offer.into_iter().nth(n) {
-                        Some(k) => k,
-                        None => continue,
-                    },
-                    None if kind.preference() < 2 => plus,
-                    None => kind,
-                }
+                options.push(("No counter".into(), None));
+            } else {
+                let turn = i % recipients.len();
+                let order = recipients[turn..].iter().chain(&recipients[..turn]);
+                options.extend(order.enumerate().map(|(k, &id)| {
+                    let which = (turn + k) % recipients.len() + 1;
+                    (format!("The {} counter on permanent {which}", kind.label()), Some((id, kind.clone())))
+                }));
+            }
+            let labels = options.iter().map(|(l, _)| l.clone()).collect();
+            let pick = if options.len() == 1 {
+                0
+            } else {
+                let Some(n) = self.ask_seat_option(&mut cursor, p, "Which counter?".into(), source, labels, effect) else {
+                    return;
+                };
+                n
             };
-            // "On either of those tokens" (Exotic Pets) is a choice for each kind.
-            let to = (recipients.len() > 1)
-                .then(|| {
-                    let ask = format!("Put the {} counter on which?", kind.label());
-                    self.person_picks(p, ctx.source, &ask, &recipients, (1, 1), crate::decision::PickValue::Gain)
-                })
-                .flatten()
-                .and_then(|picked| picked.first().copied())
-                .unwrap_or(recipients[i % recipients.len()]);
-            self.put_counter_kind(to, &kind, 1, ctx, events);
+            puts.extend(options.swap_remove(pick).1);
+        }
+        self.clear_answer_log();
+        for (id, kind) in puts {
+            self.put_counter_kind(id, &kind, 1, ctx, events);
         }
     }
 

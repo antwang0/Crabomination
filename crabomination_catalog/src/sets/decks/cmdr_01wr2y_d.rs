@@ -63,11 +63,11 @@ pub fn h_m_s_bounty_unlikely_timeship() -> CardDefinition {
         },
     ]);
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MaySearch {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: whale(),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..spacecraft(
             "H.M.S. Bounty, Unlikely Timeship",
             cost(&[generic(4), u()]),

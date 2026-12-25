@@ -3833,11 +3833,11 @@ pub fn growth_chamber_guardian() -> CardDefinition {
                 EventKind::CounterAdded(CounterType::PlusOnePlusOne),
                 EventScope::SelfSource,
             ),
-            effect: Effect::MaySearch {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasName("Growth-Chamber Guardian".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..body(
             "Growth-Chamber Guardian",

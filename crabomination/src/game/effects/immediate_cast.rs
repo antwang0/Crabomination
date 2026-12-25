@@ -402,6 +402,17 @@ impl GameState {
         // Baron Helmut Zemo's own connive — don't see it); any other copy is
         // staged in hand.
         let in_exile = self.exile.iter().any(|c| c.id == id);
+        self.cast_copy_of_free(def, in_exile, ctx, events)
+    }
+
+    /// Stage a copy of `def` in exile (`in_exile`) or in hand, and cast it for free.
+    pub(super) fn cast_copy_of_free(
+        &mut self,
+        def: std::sync::Arc<crate::card::CardDefinition>,
+        in_exile: bool,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
         let zone = if in_exile { Zone::Exile } else { Zone::Hand };
         let copy = self.next_id();
         let mut inst = crate::card::CardInstance::new(copy, def, ctx.controller);

@@ -357,6 +357,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::SacrificedManaValue
         | V::ExiledForCostManaValue
         | V::CardsNamedLikeSourceInAllGraveyards
+        | V::NoncreatureSubtypesInAllGraveyards
         | V::CardsNamedLikeTriggerSpellInAllGraveyards
         | V::CardsDiscardedThisEffect
         | V::CardsDrawnThisEffect
@@ -1024,7 +1025,7 @@ impl Effect {
             | Effect::MayPickFromHand { body }
             | Effect::CopiesAreColor { body, .. }
             | Effect::Investigate { body }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::DelayUntil { body, .. }
             | Effect::DelayUntilWithCapture { body, .. }
             | Effect::WhenTargetDiesThisTurn { body, .. }
@@ -2307,7 +2308,7 @@ impl Effect {
             Effect::MayDo { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -2576,7 +2577,7 @@ impl Effect {
             | Effect::MoveWithinTotalManaValue { from, to, .. } => {
                 sel_has_target(from) || zonedest_has_target(to)
             }
-            Effect::Search { who, to, .. } | Effect::MaySearch { who, to, .. } | Effect::SearchZones { who, to, .. } => {
+            Effect::Search { who, to, .. } | Effect::SearchZones { who, to, .. } => {
                 player_has_target(who) || zonedest_has_target(to)
             }
             // `count` may name the target the search is keyed on ("the same
@@ -2600,7 +2601,9 @@ impl Effect {
             Effect::AddCounterToBuriedSource { .. }
             | Effect::WatchHandArrivals
             | Effect::ChooseHandColorsForSource { .. }
+            | Effect::CastRandomCopyFree { .. }
             | Effect::TokenOfRandomCard { .. } => false,
+            Effect::PreventRandomEachTimeThisTurn { target, .. } => sel_has_target(target),
             Effect::NextSpellCosts { who, less, .. } => player_has_target(who) || value_has_target(less),
             Effect::ForgePlaneswalker { from: what, .. }
             | Effect::GrantWarpThisTurn { what, .. }
@@ -3574,6 +3577,7 @@ impl Effect {
             // (Healing Salve, Candles' Glow, Militant Monk) — the recipient
             // side of CR 115.4, same four kinds.
             Effect::PreventNextDamage { target, .. }
+            | Effect::PreventRandomEachTimeThisTurn { target, .. }
             | Effect::PreventNextCombatDamage { target, .. }
             | Effect::PreventNextDamageAndGainLife { target, .. } => {
                 sel_filter(target).or_else(|| implicit_any_target_if_bare(target))
@@ -4039,7 +4043,7 @@ impl Effect {
             | Effect::ReversalOfFortune
             | Effect::FertileImagination { .. }
             | Effect::OpponentRevealsPickToBattlefield { .. } => Some(&IMPLICIT_OPPONENT_TARGET),
-            Effect::Search { who, .. } | Effect::MaySearch { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
+            Effect::Search { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
                 implicit_player_if_bare_player_ref(who)
             }
             Effect::SacrificeAndRemember { who, .. } => implicit_player_if_bare_player_ref(who),
@@ -4136,7 +4140,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4396,7 +4400,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4450,7 +4454,7 @@ impl Effect {
                     *found |= gift && !effect.player_slot_is_hostile(0, None);
                     return;
                 }
-                Effect::Search { who: PlayerRef::Target(n), .. } | Effect::MaySearch { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
+                Effect::Search { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
                 Effect::GainLife { who, .. } | Effect::Draw { who, .. } if names(who, slot) => *found = true,
                 _ => {}
             }
@@ -4519,7 +4523,7 @@ impl Effect {
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
                 | Effect::RepeatWhileMay { body, .. }
-                | Effect::OneSearch { body }
+                | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
@@ -4706,7 +4710,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4830,7 +4834,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -4989,7 +4993,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -5474,7 +5478,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -5498,7 +5502,7 @@ impl Effect {
             Effect::Process { then, .. } => then.effect_short_text(),
             // Library tutor / dig — surfaced so modal pickers (Glimpse the Core,
             // the Confluence cycle) render a real label instead of a blank row.
-            Effect::Search { to, .. } | Effect::MaySearch { to, .. } => {
+            Effect::Search { to, .. } => {
                 use crate::effect::ZoneDest;
                 match to {
                     ZoneDest::Battlefield { .. } => {
@@ -5663,10 +5667,6 @@ impl Effect {
                 ..
             } => true,
             Effect::Search {
-                who: PlayerRef::Target(_),
-                ..
-            }
-            | Effect::MaySearch {
                 who: PlayerRef::Target(_),
                 ..
             } => true,
@@ -5866,7 +5866,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -6254,7 +6254,7 @@ impl Effect {
                 | Effect::CapTargetsAtX { body }
                 | Effect::TargetsExactlyX { body }
                 | Effect::RepeatWhileMay { body, .. }
-                | Effect::OneSearch { body }
+                | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
@@ -6437,6 +6437,7 @@ impl Effect {
                 | Effect::TurnFaceDownAs { what: target, .. }
                 | Effect::LookAtHand { who: target }
                 | Effect::PreventNextDamage { target, .. }
+                | Effect::PreventRandomEachTimeThisTurn { target, .. }
                 | Effect::PreventNextCombatDamage { target, .. }
                 | Effect::PreventNextDamageWithCounters { target, .. }
                 | Effect::PreventNextDamageAndGainLife { target, .. }
@@ -6787,7 +6788,6 @@ impl Effect {
                 // "Target player searches their library" — the slot rides
                 // `who` (Scheming Symmetry's two target players).
                 | Effect::Search { who, .. }
-                | Effect::MaySearch { who, .. }
                 // "Target opponent becomes the monarch" (Jared Carthalion,
                 // Garland) reads its slot out of `ControllerOf(TargetFiltered)`.
                 | Effect::BecomeMonarch { who }
@@ -7341,7 +7341,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
@@ -7573,7 +7573,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
@@ -7605,7 +7605,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
@@ -7683,7 +7683,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body }
+            | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }

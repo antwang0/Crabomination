@@ -16,12 +16,12 @@ fn worth_copying(e: &Effect) -> bool {
     match e {
         Effect::Draw { who: Selector::You, .. }
         | Effect::CreateToken { who: PlayerRef::You, .. }
-        | Effect::Search { who: PlayerRef::You, .. } | Effect::MaySearch { who: PlayerRef::You, .. }
+        | Effect::Search { who: PlayerRef::You, .. }
         | Effect::GainLife { who: Selector::You, .. }
         | Effect::AddCounter { what: Selector::This | Selector::EachPermanent(_), .. } => true,
         Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), .. } => true,
         Effect::Seq(v) => v.iter().any(worth_copying),
-        Effect::MayDo { body, .. } | Effect::Investigate { body } | Effect::OneSearch { body } => worth_copying(body),
+        Effect::MayDo { body, .. } | Effect::Investigate { body } | Effect::OneSearch { body, .. } => worth_copying(body),
         _ => false,
     }
 }

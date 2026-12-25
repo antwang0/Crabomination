@@ -1643,6 +1643,14 @@ impl GameState {
                 break;
             }
             let soak = match shield.remaining {
+                None if shield.random_most > 0 => {
+                    let soak = remaining.min({
+                        use rand::RngExt;
+                        self.rng.draw().random_range(1..=shield.random_most)
+                    });
+                    remaining -= soak;
+                    soak
+                }
                 // Forcefield — all but `all_but` of the event.
                 None if shield.all_but > 0 => {
                     let soak = remaining.saturating_sub(shield.all_but);

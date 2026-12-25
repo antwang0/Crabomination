@@ -321,9 +321,9 @@ pub fn display_of_dominance() -> CardDefinition {
         CardType::Instant,
         Effect::ChooseMode(vec![
             destroy(tgt(R::Permanent.and(R::Noncreature).and(blue_or_black()))),
-            // A rule about whatever you control when it is asked (ruling).
+            // A rule for the turn: later arrivals too (ruling).
             Effect::GrantKeywordToMatchingThisTurn {
-                filter: R::ControlledByYou,
+                filter: R::Permanent.and(R::ControlledByYou),
                 keyword: Keyword::CantBeTargetedByOpponentSpellsMatching(arc(blue_or_black())),
             },
         ]),

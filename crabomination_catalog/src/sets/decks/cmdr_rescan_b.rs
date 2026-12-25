@@ -285,7 +285,7 @@ pub fn weatherlight_compleated() -> CardDefinition {
 pub fn tokka_rahzar_terrible_twos() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBeCountered, Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::ValueAtLeast(
@@ -295,7 +295,7 @@ pub fn tokka_rahzar_terrible_twos() -> CardDefinition {
                 then: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(3) }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..legend(
             "Tokka & Rahzar, Terrible Twos",
             cost(&[hybrid(Color::Black, Color::Red), hybrid(Color::Black, Color::Red)]),

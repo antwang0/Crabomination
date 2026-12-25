@@ -2126,20 +2126,21 @@ pub fn nighthaze() -> CardDefinition {
 /// Assembled Alphas — {5}{R} 5/5 Wolf. Whenever it blocks or becomes blocked
 /// by a creature, it deals 3 damage to that creature and 3 to its controller.
 pub fn assembled_alphas() -> CardDefinition {
-    let maul = || {
-        Effect::Seq(vec![
-            Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(3) },
-            Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
-                amount: Value::Const(3),
-            },
-        ])
-    };
+    // Once for each creature; its controller takes 3 wherever it has gone (ruling).
+    let maul = || Effect::Seq(vec![
+        Effect::DealDamage { to: Selector::TriggerSource, amount: Value::Const(3) },
+        Effect::DealDamage {
+            to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+            amount: Value::Const(3),
+        },
+    ]);
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: Effect::ForEach { selector: Selector::BlockedAttacker, body: Box::new(maul()) } },
-            // One trigger a blocker: its controller is hit though it's gone (ruling).
-            crate::effect::shortcut::blocked_by_each(R::Any, maul()),
+            crate::effect::shortcut::blocked_by_each(R::Creature, maul()),
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
+                effect: Effect::ForEach { selector: Selector::BlockedAttacker, body: Box::new(maul()) },
+            },
         ],
         ..creature("Assembled Alphas", cost(&[generic(5), r()]), vec![CreatureType::Wolf], 5, 5)
     }

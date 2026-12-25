@@ -1622,41 +1622,21 @@ pub fn yawning_fissure() -> CardDefinition {
 
 // ── Cleansing Wildfire (STA reprint, Zendikar Rising) ───────────────────────
 
-/// Cleansing Wildfire — {1}{R} Sorcery (Strixhaven Mystical Archive).
-/// "Destroy target land. Its controller may search their library for a
-/// basic land card, put it onto the battlefield, then shuffle. Draw a
-/// card."
-///
-/// Zendikar Rising's "Stone Rain with cantrip" — typically aimed at a
-/// nonbasic dual (e.g. Hallowed Fountain) so the controller ends up with
-/// a basic land instead. Wired as `Seq(Destroy → Search(IsBasicLand) →
-/// Draw 1)`. The search uses `PlayerRef::ControllerOf(Target(0))` so the
-/// target land's controller (not the caster) does the fetching — same
-/// pattern as Erode. The "may" optionality is collapsed to always-search
-/// (Effect::Search's decider returns Search(None) to decline, so the
-/// printed "may" is honored by the decider chain). The post-destroy
-/// target id is read out of the graveyard by `find_card_owner`.
+/// Cleansing Wildfire — {1}{R} Sorcery. Destroy target land; its controller may search for a tapped basic. Draw a card.
 pub fn cleansing_wildfire() -> CardDefinition {
+    let theirs = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)));
     CardDefinition {
         name: "Cleansing Wildfire",
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Land),
-            },
-            Effect::MaySearch {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
+            Effect::Destroy { what: target_filtered(SelectionRequirement::Land) },
+            crate::effect::shortcut::may_search(Effect::Search {
+                who: theirs(),
                 filter: SelectionRequirement::IsBasicLand,
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-                    tapped: true,
-                },
-            },
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(1),
-            },
+                to: ZoneDest::Battlefield { controller: theirs(), tapped: true },
+            }),
+            Effect::Draw { who: Selector::You, amount: Value::ONE },
         ]),
         ..Default::default()
     }

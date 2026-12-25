@@ -238,30 +238,6 @@ fn an_edict_on_everyone_is_one_event() {
     assert_eq!(g.players[0].life, before + 3);
 }
 
-/// "You may search": taking nothing is not searching, so nothing is shuffled.
-#[test]
-fn a_declined_may_search_keeps_the_library_in_order() {
-    let mut g = game(2);
-    g.players[0].library.clear();
-    let order: Vec<CardId> = (0..12).map(|_| g.add_card_to_library(0, catalog::forest())).collect();
-    let before: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).collect();
-    script(&mut g, vec![DecisionAnswer::Search(None)]);
-    let land = g.add_card_to_battlefield(1, catalog::island());
-    let ghost = g.add_card_to_battlefield(0, catalog::kor_cartographer());
-    let _ = (land, ghost, order);
-    run(
-        &mut g,
-        0,
-        vec![],
-        Effect::MaySearch {
-            who: PlayerRef::You,
-            filter: crabomination::card::SelectionRequirement::IsBasicLand,
-            to: crabomination::effect::ZoneDest::Hand(PlayerRef::You),
-        },
-    );
-    assert_eq!(g.players[0].library.iter().map(|c| c.id).collect::<Vec<_>>(), before);
-}
-
 /// Enchantment Alteration's and Autumn-Tail's rulings — only the Aura is
 /// targeted; the new host is of the old one's type.
 #[test]

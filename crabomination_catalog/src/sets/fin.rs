@@ -3744,6 +3744,7 @@ pub fn reach_the_horizon() -> CardDefinition {
                 fetch(land()),
                 fetch(land().and(SelectionRequirement::NameDiffersFromLastMoved)),
             ])),
+            may: false,
         },
         ..Default::default()
     }
@@ -3882,7 +3883,7 @@ pub fn rufus_shinra() -> CardDefinition {
         },
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::Not(Box::new(Predicate::ValueAtLeast(
                     Value::CountMatching {
@@ -3901,7 +3902,7 @@ pub fn rufus_shinra() -> CardDefinition {
                 count: Value::ONE,
                 definition: std::sync::Arc::new(darkstar),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -4022,7 +4023,7 @@ pub fn sandworm() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Land),
             },
-            Effect::SearchUpToN {
+            crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Battlefield {
@@ -4030,7 +4031,7 @@ pub fn sandworm() -> CardDefinition {
                     tapped: true,
                 },
                 count: Value::ONE,
-            },
+            }),
         ]))],
         ..Default::default()
     }

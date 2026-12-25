@@ -458,12 +458,12 @@ pub fn hexhaven_invigorator() -> CardDefinition {
         triggered_abilities: vec![on(
             EventKind::DealtDamage,
             EventScope::SelfSource,
-            Effect::SearchUpToN {
+            crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: R::Land,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 count: Value::TriggerEventAmount,
-            },
+            }),
         )],
         ..creature("Hexhaven Invigorator", cost(&[g(), g(), g(), g()]), vec![CreatureType::Chimera, CreatureType::Horror], 6, 6)
     }

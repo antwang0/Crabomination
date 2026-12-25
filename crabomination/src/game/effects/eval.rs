@@ -648,7 +648,7 @@ impl GameState {
                 modes.iter().map(|m| self.effect_token_estimate(m, ctx)).max().unwrap_or(0)
             }
             Effect::MayDo { body, .. } => self.effect_token_estimate(body, ctx),
-            Effect::Investigate { body } | Effect::OneSearch { body } => self.effect_token_estimate(body, ctx),
+            Effect::Investigate { body } | Effect::OneSearch { body, .. } => self.effect_token_estimate(body, ctx),
             // "Create a token for each excess damage": the count reads 0 until
             // the damage resolves, so price it at the damage dealt before it
             // (Windswift Slice off a 2,203-power Priest of Titania under
@@ -1281,7 +1281,7 @@ impl GameState {
                 })
                 .filter(|c| c.definition.is_land())
                 .count() as i64,
-            Effect::Search { to: ZoneDest::Battlefield { .. }, .. } | Effect::MaySearch { to: ZoneDest::Battlefield { .. }, .. } => 1,
+            Effect::Search { to: ZoneDest::Battlefield { .. }, .. } => 1,
             // Land tokens are lands entering too (CR 111.1): Awaken the Woods
             // for X 14 under 830 Scute Swarms stacked 4,096 copies (6 seats
             // 32194 game 1176).
@@ -1318,7 +1318,7 @@ impl GameState {
                     .sum()
             }
             Effect::Seq(es) => es.iter().map(|e| self.effect_land_entry_estimate(e, ctx)).sum(),
-            Effect::MayDo { body, .. } | Effect::OneSearch { body } => self.effect_land_entry_estimate(body, ctx),
+            Effect::MayDo { body, .. } | Effect::OneSearch { body, .. } => self.effect_land_entry_estimate(body, ctx),
             Effect::If { then, else_, .. } => {
                 self.effect_land_entry_estimate(then, ctx).max(self.effect_land_entry_estimate(else_, ctx))
             }
@@ -3235,6 +3235,22 @@ impl GameState {
             Value::CountersRemovedThisEffect => self.counters_removed_this_effect as i32,
             Value::CountersRemovedAsCost => self.counters_removed_as_cost as i32,
             Value::ExiledForCostManaValue => self.exiled_for_cost_mana_value.unwrap_or(0),
+            Value::NoncreatureSubtypesInAllGraveyards => {
+                fn add<T: std::fmt::Debug>(seen: &mut std::collections::HashSet<String>, of: &[T]) {
+                    seen.extend(of.iter().map(|t| format!("{t:?}")));
+                }
+                let mut seen = std::collections::HashSet::new();
+                for c in self.players.iter().flat_map(|p| p.graveyard.iter()) {
+                    let s = &c.definition.subtypes;
+                    add(&mut seen, &s.land_types);
+                    add(&mut seen, &s.artifact_subtypes);
+                    add(&mut seen, &s.enchantment_subtypes);
+                    add(&mut seen, &s.spell_subtypes);
+                    add(&mut seen, &s.planeswalker_subtypes);
+                    add(&mut seen, &s.battle_subtypes);
+                }
+                seen.len() as i32
+            }
             Value::CardsNamedLikeSourceInAllGraveyards => {
                 let Some(name) = ctx
                     .source
@@ -9684,6 +9700,7 @@ impl GameState {
                         card.definition.has_name(name)
                             || self.has_all_creature_names(card.id, name)
                     }
+                    R::NameContains(part) => card.definition.name.contains(part.as_str()),
                     R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
                     R::ManaValueAtMostControllerHand => {
                         card.definition.cost.cmc() as usize <= self.players[controller].hand.len()
@@ -10652,6 +10669,7 @@ impl GameState {
             // Name match works in any zone — used by Grandeur
             // activations that walk a hand for a same-named card.
             R::HasName(name) => card.definition.has_name(name),
+            R::NameContains(part) => card.definition.name.contains(part.as_str()),
             R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
             // Resolved to a concrete `HasName` by callers that have the
             // source in hand (RevealUntilFind); vacuously false otherwise.
