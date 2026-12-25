@@ -4572,9 +4572,19 @@ impl GameState {
     /// CR 502.2-502.4 — phasing and untapping. Returns what became untapped
     /// (CR 702.108 Inspired) and the counters that came off instead.
     fn untap_permanents(&mut self, skip_step: bool) -> Vec<GameEvent> {
+        let p = self.active_player_idx;
+        // CR 614.10 / 702.26m — a skipped step (Yosei) phases and untaps
+        // nothing, another player's Seedborn Muse included; what ends or ticks
+        // in "the next untap step" waits. CR 302.6 — sickness is about control
+        // since the turn began, so it lifts all the same.
+        if skip_step {
+            for c in self.battlefield.iter_mut().filter(|c| c.controller == p && c.summoning_sick) {
+                c.clear_summoning_sickness();
+            }
+            return Vec::new();
+        }
         // CR 502.1 — phasing happens first, as a turn-based action.
         self.do_phasing();
-        let p = self.active_player_idx;
         // Untap permanents you CONTROL (a stolen creature untaps on its
         // thief's turn), not ones you own.
         //
@@ -4589,21 +4599,6 @@ impl GameState {
         // CR 502.3 — Seedborn Muse: any player *other* than the active player
         // who controls an `UntapAllYoursEachUntapStep` permanent also untaps
         // their permanents during this untap step.
-        // CR 502.3 — a player who's been made to skip their next untap step
-        // (Yosei) doesn't untap; consume one charge. Seedborn-style other
-        // untappers still untap their own permanents.
-        let active_skips_untap = if skip_step {
-            // CR 302.6 — sickness is about control since the turn began, so it
-            // lifts without the untap (as `advance_step`'s skipped-step arm
-            // has it); the untap loop below never visits this seat (a pod's
-            // Kotori stayed sick all turn, seed 818652).
-            for c in self.battlefield.iter_mut().filter(|c| c.controller == p && c.summoning_sick) {
-                c.clear_summoning_sickness();
-            }
-            true
-        } else {
-            false
-        };
         // Bontu's Last Reckoning — the active player's lands skip this untap.
         let active_lands_skip_untap = if self.players[p].lands_dont_untap_next_untap > 0 {
             self.players[p].lands_dont_untap_next_untap -= 1;
@@ -4683,9 +4678,7 @@ impl GameState {
         // Inline: seats, and the list dies with the untap step. PERF `(-366)`.
         let untappers: SmallVec<[usize; 4]> = {
             let mut u: SmallVec<[usize; 4]> = SmallVec::new();
-            if !active_skips_untap {
-                u.push(p);
-            }
+            u.push(p);
             // `any_static` was the first term of the per-permanent condition,
             // so a static-free board walked the whole battlefield to answer
             // "no" 23 times. It is a board-level answer: ask it once.

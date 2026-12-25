@@ -32685,14 +32685,13 @@ impl GameState {
                 };
                 let Some(spell_id) = spell_id else { return Ok(()) };
                 let info = self.stack.iter().find_map(|si| match si {
-                    StackItem::Spell { card, caster, uncounterable, x_value, .. }
-                        if !self.counter_proof(card, *caster, *uncounterable, *x_value, ctx) && card.id == spell_id => {
-                        Some((*caster, card.definition.cost.cmc()))
+                    StackItem::Spell { card, caster, x_value, .. } if card.id == spell_id => {
+                        Some((*caster, Self::spell_mana_value(card, *x_value)))
                     }
                     _ => None,
                 });
                 let Some((caster, mv)) = info else { return Ok(()) };
-                // Counter it, then the caster mints MV flying Birds.
+                // Counter it; its caster gets the Birds even if it can't be countered.
                 self.run_effect(&Effect::CounterSpell { what: Selector::TriggerSource }, ctx, events)?;
                 if mv > 0 {
                     let token = TokenDefinition {

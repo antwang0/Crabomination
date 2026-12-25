@@ -3297,7 +3297,10 @@ impl GameState {
                     .map(|c| (c, Zone::Graveyard))
                     .chain(pl.library.iter().map(|c| (c, Zone::Library)))
                     .any(|(c, zone)| {
-                        c.id == cid && self.battlefield_entry_from_zone_blocked(&c.definition, zone)
+                        // CR 701.40f — a card about to be manifested is still
+                        // the card it was in this zone.
+                        c.id == cid
+                            && self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone)
                     })
             });
             if blocked {

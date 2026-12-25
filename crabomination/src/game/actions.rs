@@ -1044,7 +1044,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
 /// not a drifting copy.
 pub fn effect_could_add_mana(e: &Effect) -> bool {
     match e {
-        Effect::AddMana { .. } => true,
+        Effect::AddMana { .. } | Effect::DoubleUnspentMana => true,
         Effect::Seq(steps) => steps.iter().any(effect_could_add_mana),
         Effect::If { then, else_, .. } => {
             effect_could_add_mana(then) || effect_could_add_mana(else_)
@@ -14094,23 +14094,23 @@ impl GameState {
         if next_storm {
             self.players[p].next_is_spell_storm_this_turn = false;
         }
-        let granted_storm = is_spell
-            && (next_storm
-                || self.battlefield.iter().any(|c| {
-                    c.controller == p
-                        && self.live_statics(c).iter().any(|sa| {
-                            matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells)
-                        })
-                }));
-        let storm_copies = (card
-            .definition
-            .keywords
-            .has_kw(&Keyword::Storm)
-            || granted_storm)
+        // CR 702.40b — each instance triggers, printed or granted.
+        let mut storms = card.definition.keywords.iter().filter(|k| **k == Keyword::Storm).count();
+        if is_spell {
+            storms += usize::from(next_storm)
+                + self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller == p)
+                    .flat_map(|c| self.live_statics(c).iter())
+                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                    .count();
+        }
+        let storm_copies = (storms > 0)
             .then(|| {
                 (
                     card.definition.arc(),
-                    self.spells_cast_this_turn.saturating_sub(1),
+                    self.spells_cast_this_turn.saturating_sub(1) * storms as u32,
                 )
             })
             // CR 702.69 — Gravestorm: copy for each permanent put into a
@@ -26111,6 +26111,12 @@ impl GameState {
             if have < x_value.unwrap_or(0) {
                 return Err(GameError::SelectionRequirementViolated);
             }
+        }
+
+        // CR 118.3 — a cost that puts a counter where none can go isn't
+        // payable (Devoted Druid under Solemnity).
+        if ability.add_counter_cost.is_some() && self.counters_locked_on(card_id) {
+            return Err(GameError::SelectionRequirementViolated);
         }
 
         // CR 701.68 — a blight cost needs a creature to put the counters on;

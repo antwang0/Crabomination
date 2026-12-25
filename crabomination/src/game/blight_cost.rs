@@ -9,9 +9,14 @@ use super::types::GameEvent;
 use crate::card::{CardId, CounterType};
 
 impl GameState {
-    /// The creatures `p` could blight.
+    /// The creatures `p` could blight: ones that can have a counter put on them
+    /// (CR 118.3, Solemnity).
     pub(crate) fn blight_candidates(&self, p: usize) -> Vec<CardId> {
-        self.battlefield.iter().filter(|c| c.controller == p && self.computed_is_creature(c)).map(|c| c.id).collect()
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && self.computed_is_creature(c) && !self.counters_locked_on(c.id))
+            .map(|c| c.id)
+            .collect()
     }
 
     /// The greatest toughness among creatures `p` controls; 0 with none.

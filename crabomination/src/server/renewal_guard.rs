@@ -571,7 +571,8 @@ mod tests {
                 g.add_card_to_battlefield(me, catalog::doubling_season());
             }
             let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
-            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(bard);
+            let aura = g.battlefield_find_mut(nantuko).unwrap();
+            (aura.attached_to, aura.bestowed) = (Some(bard), true);
             for _ in 0..4 {
                 g.add_card_to_battlefield(me, catalog::forest());
             }
@@ -623,7 +624,8 @@ mod tests {
                 g.battlefield_find_mut(k).unwrap().is_token = true;
             }
             let nantuko = g.add_card_to_battlefield(me, catalog::springheart_nantuko());
-            g.battlefield_find_mut(nantuko).unwrap().attached_to = Some(host);
+            let aura = g.battlefield_find_mut(nantuko).unwrap();
+            (aura.attached_to, aura.bestowed) = (Some(host), true);
             for _ in 0..4 {
                 g.add_card_to_battlefield(me, catalog::forest());
             }

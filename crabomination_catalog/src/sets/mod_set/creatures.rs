@@ -4036,6 +4036,10 @@ pub fn tidehollow_sculler() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "The exiled card returns by this permanent's own leave trigger.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::ExileChosenUntilSourceLeaves {
@@ -9680,7 +9684,8 @@ pub fn esper_sentinel() -> CardDefinition {
 }
 
 /// Birgi, God of Storytelling // Harnfel, Horn of Bounty — {2}{R} Legendary
-/// Creature — God 3/3. "Whenever you cast a spell, add {R}." The DFC back face
+/// Creature — God 3/3. "Whenever you cast a spell, add {R}" (kept all turn);
+/// your creatures boast twice a turn. The DFC back face
 /// Harnfel ({4}{R} Legendary Artifact — "Discard a card: Exile the top two
 /// cards of your library. You may play those cards this turn.") is wired via
 /// `back_face` and cast from hand through

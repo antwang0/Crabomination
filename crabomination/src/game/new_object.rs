@@ -65,6 +65,11 @@ impl GameState {
     /// before the push. A token is minted with an id of its own.
     #[inline]
     pub(crate) fn part_from_old_object(&mut self, card: &CardInstance) {
+        // Whatever controlled the old object says nothing of the new one
+        // (Cloudshift on a creature under your Control Magic).
+        if self.temporary_control.iter().any(|tc| tc.card == card.id) {
+            self.temporary_control.retain(|tc| tc.card != card.id);
+        }
         if !self.stack.is_empty() {
             self.part_from_old_object_slow(card);
         }
