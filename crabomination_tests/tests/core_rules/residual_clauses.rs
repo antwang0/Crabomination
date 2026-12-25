@@ -490,11 +490,11 @@ fn kathril_counts_each_hexproof_variant() {
     assert_eq!(counters(&g, k, CounterType::PlusOnePlusOne), 2);
 }
 
-/// Bribe Taker asks its controller for each kind: a +1/+1 counter, that kind,
-/// or neither.
+/// Bribe Taker asks its controller for each kind: that kind, a +1/+1 counter,
+/// or neither (the engine's own pick is listed first).
 #[test]
 fn bribe_taker_asks_for_each_kind() {
-    for (answer, want) in [(0, (1, 0)), (1, (0, 1)), (2, (0, 0))] {
+    for (answer, want) in [(0, (0, 1)), (1, (1, 0)), (2, (0, 0))] {
         let mut g = game(2);
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::Shield, 1);
