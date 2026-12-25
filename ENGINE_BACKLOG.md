@@ -762,7 +762,8 @@ Tests `core_rules::residual_clauses`, `core_rules::cr_subrules_zb`. Read: INCOMP
 - 💡 **`meta_sweep` against the printed line** (`meta_sweep_parts/printed.rs`): `tinted` `typed` `arted` `sworn` `swamped` `keyed` `abled` play a board
   where a static gives every card a colour, creature type, artifact, legendary, Swamp, keyword or ability against one where it is printed on them. A row
   is a reader of the printed line, or a card that asks for "no abilities" / "colorless" (false).
-  Clean but for the harness on `typed` and `keyed`; `abled` found the row below. `swamped`, `arted` and `sworn` were not run to the end.
+  `typed` ran to the end, one real row (the type a headless seat names is counted on the current types); `keyed` and `abled` were stopped part-way,
+  the harness's rows but for the one below. **OPEN:** `swamped`, `arted` and `sworn` need a full run (about 25 minutes each alone).
 - ✅ **CR 113.10: "creatures with no abilities" counts a granted activated or triggered ability** (`is_granted_an_ability`: Muraganda Petroglyphs, Ruxa) and
   not a stated fact ("can't be blocked", what Ruxa says of combat damage: `Keyword::states_a_fact`).
 
