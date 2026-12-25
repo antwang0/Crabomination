@@ -25607,6 +25607,24 @@ pub(super) fn ward_gate_ok(state: &GameState, seat: usize, action: &GameAction) 
         GameAction::ActivateLoyaltyAbility { target, .. } => (WardedCost::Free, target, &[]),
         _ => return true,
     };
+    // CR 104.3d — at 0 life, an opponent's Abyssal Persecutor is what keeps
+    // this seat in the game: no spell of its own is aimed at it.
+    if state.effective_life(seat) <= 0
+        && target.iter().chain(additional).any(|t| {
+            matches!(t, Target::Permanent(id) if state.battlefield_find(*id).is_some_and(|c| {
+                !state.same_team(c.controller, seat)
+                    && state.live_statics(c).iter().any(|sa| {
+                        state
+                            .active_static_where(&sa.effect, c, |e| {
+                                matches!(e, crate::effect::StaticEffect::ControllerCantWinGame)
+                            })
+                            .is_some()
+                    })
+            }))
+        })
+    {
+        return false;
+    }
     // The gate only has an opinion when a chosen target is a permanent
     // carrying a real ward cost, and most candidates carry no target at all:
     // `cast_candidates`' `retain` alone asks this ~12,500 times a six-game
