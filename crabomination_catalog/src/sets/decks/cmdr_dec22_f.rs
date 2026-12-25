@@ -966,7 +966,7 @@ pub fn kulrath_zealot() -> CardDefinition {
 /// Berserker.
 pub fn warchanter_skald() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource).with_filter(Predicate::EntityMatches {
                 what: Selector::This,
                 filter: R::IsEnchanted.or(R::IsEquipped),
@@ -981,7 +981,7 @@ pub fn warchanter_skald() -> CardDefinition {
                     vec![CreatureType::Dwarf, CreatureType::Berserker],
                 ),
             ),
-        }],
+        })],
         ..creature(
             "Warchanter Skald",
             cost(&[generic(2), w()]),

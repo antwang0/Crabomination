@@ -5254,7 +5254,7 @@ pub fn angel_of_grace() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::CantLoseThisTurn { damage_floor: true })],
+        triggered_abilities: vec![etb(Effect::DamageFloorThisTurn)],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), w(), w()]),
             from_graveyard: true,

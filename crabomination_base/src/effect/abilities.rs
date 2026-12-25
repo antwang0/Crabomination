@@ -2018,6 +2018,9 @@ pub enum StaticEffect {
     /// CR 702.193 — "Power-up abilities of other creatures you control cost
     /// {N} less to activate" (Hulk, Gamma Goliath). Generic only.
     OtherPowerUpsCostLess { amount: u32 },
+    /// CR 508.1d — "If this creature attacks, all creatures you control attack
+    /// if able" (Viashino Bey): a requirement on the declaration that has it.
+    SideAttacksIfThisAttacks,
     /// "Boast abilities you activate cost {1} less to activate for each [filter]
     /// you control" (Dragonkin Berserker, CR 702.142).
     BoastsCostLessPer { filter: crate::card::SelectionRequirement },

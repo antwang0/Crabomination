@@ -2076,9 +2076,27 @@ Claimed: pod seeds 33160-33199.
 3χ. **Hundred-ninety-seventh (`01WRuXc2ga`): a person's choices during any action, copy keywords on the stack, 17 cards** — `game/rehearsal.rs` is the one place for a question that can't park: an action by or for a person is undone at its first unanswered question, posed, and rerun, so dredge, a Winter Orb's untap, a Gift's opponent, assist, enlist and costs are asked too. Some 40 arms ranked candidates and took the best without asking (`person_picks` and siblings; new gate `scripts/audit_silent_pick.py`). **(CR 702.40a …)** storm, replicate, gravestorm, conspire and casualty are triggers in Commander games (`game/cast_copies.rs`). **⚠ `ask_seat_*` after a `rehearsal.rs` question in one arm asks twice: log both (`ask_opponent`).** **⚠ Take an item off the stack with `lift_stack_item`, never `stack.remove`,** so a trigger can still copy it. 💡 `CRAB_POD_PERSON=<n>` with `CRAB_POD_FUZZ` is the fuzz for all of it. **OPEN:** ENGINE_BACKLOG hundred-ninety-seventh.
 5χ. **Gates (hundred-ninety-seventh, `01WRuXc2ga`, engine at `1a694c3`):** `crabomination_tests` 30,142 / 0 / 1 strict (290 s; precon long pole excluded; goldens and pod digests unchanged), the other crates' (client excluded) 1,874 / 0 / 15; release-fast typecheck clean; clippy (nightly, all targets, client excluded) no errors, only the old `needless_range_loop` family. `--bench` 194,086 and pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,065,888 identical, 0 stalls, `determinism ok`; games/s not compared. Release pods 33080-33098 × 2..8 seats: 30,200 games, **0 panics**. The final engine's 6,300 (33096-33097 with `CRAB_POD_PERSON=8` and FUZZ 1000 / 100, 33098 plain): four undecided, three drawn and one board cap (33097 8 seats, game 2 or 65; unread). The person fuzz lost questions before 33091, so count its coverage from there. ⚠ Read `CRAB_POD_TRACE=0`'s `REJECT` lines, not the panics alone: four of its five bugs crashed nothing. **Next seed: claim past 33159** (33099-33119 released; 33120-33159 the hundred-ninety-eighth's).
 
-## CLAIMED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the phrase census's other names, the unseated catalog's second read
+## LANDED 2026-12-25 (`modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC` routine) — the unseated catalog read again, then against each card's own rulings
 
-Also INCOMPLETE_CARDS' last three lists and pod seeds 34100-34139. The whole-codebase audit (2026-12-22) stays the two-hundred-twenty-fourth's.
+Tests `recent_b::cmdr_dec25_{a,b}`. Method: read-only readers over the phrase census's other 917 names, a second read of the
+unseated cards (3,100 long ones ~1.1 % wrong, 6,187 short ones ~0.7 %), then `oracle_beside_def.py --rulings DIR` (new: each
+card's Scryfall rulings under its text) over 2,752 of them: ~110 finds, **4 %**, the best rate of any read so far. ~230 cards
+put right; what is left is INCOMPLETE_CARDS' last two lists.
+
+- ✅ **CR 510.2: "whenever this is dealt damage" triggered once per blocker**; once a combat step now, with the total (`EventSpec.per_damage_source`
+  for "whenever a source deals damage to this"). Gate: `audit_damage_binding.py`.
+- ✅ **CR 603.4: an event trigger's "if" wasn't asked again on resolution** (58 cards; only step triggers were). `shortcut::recheck_if` keeps the
+  conjuncts about the event out of the second asking.
+- ✅ **CR 701.21a: "sacrifice this" sacrificed a permanent its controller had lost** (`Effect::SacrificeSource`, an opponent's Equipment as a cost).
+  "Its controller sacrifices it" is `AsPlayer { ControllerOf(This) }` (Soul Ransom).
+- ✅ **CR 613.11: maximum hand size is one fold in timestamp order**, no longer "no maximum" first and the shifts last.
+- ✅ **"Can't be countered" also spared the namesakes** (Counterbore, Quash) and stopped an exile that counters nothing (Ashiok's Erasure).
+- ✅ **CR 614.9: a redirection whose new recipient is gone, or no longer something damage can be dealt to, still took the damage.**
+- ✅ **Shuriken never changed hands**: unattached for the cost, it was no longer the attachment that granted the ability. The activation carries it.
+- ✅ **CR 611.2c: "creatures … can't block this turn" reaches later arrivals** (Ember Gale, Predatory Focus, Rumbling Ruin).
+- ✅ **CR 508.1d: "if this attacks, all creatures you control attack"** binds its own declaration (Viashino Bey).
+- ✅ **"If you don't" ran only when there was nothing to take** (`MillThenToHand`), and Angel of Grace, a damage floor, kept its player from losing.
+- ✅ Removal before the life it pays, 16 cards (a dies trigger's order, an indestructible target).
 
 ## LANDED 2026-12-24 (`modern_decks` two-hundred-twenty-third, `01WRuXc2Vx` routine) — attachments' own triggers, two-trigger exiles, and a census of phrases
 

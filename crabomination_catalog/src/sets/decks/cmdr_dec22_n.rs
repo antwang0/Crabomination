@@ -778,9 +778,10 @@ pub fn junkyard_genius() -> CardDefinition {
 pub fn volition_reins() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![control_enchanted()],
-        triggered_abilities: vec![etb(Effect::Untap {
-            what: enchanted(),
-            up_to: None,
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::EntityMatches { what: enchanted(), filter: R::Tapped }),
+            effect: Effect::Untap { what: enchanted(), up_to: None },
         })],
         ..aura(
             "Volition Reins",
@@ -925,7 +926,7 @@ pub fn stampeding_elk_herd() -> CardDefinition {
     let mut stampede = on_attack(grant_eot(each(yours(R::Creature)), Keyword::Trample));
     stampede.event = stampede.event.with_filter(Predicate::FormidableActive { who: PlayerRef::You });
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::intervening_if(stampede)],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(crate::effect::shortcut::intervening_if(stampede))],
         ..creature(
             "Stampeding Elk Herd",
             cost(&[generic(3), g(), g()]),
@@ -1270,10 +1271,14 @@ pub fn baffling_end() -> CardDefinition {
 pub fn meglonoth() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Trample],
-        triggered_abilities: vec![blocks(deal(
-            Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::BlockedAttacker))),
-            Value::PowerOf(Arc::new(Selector::This)),
-        ))],
+        triggered_abilities: vec![blocks(Effect::ForEach {
+            // Once for each creature it blocks (ruling).
+            selector: Selector::BlockedAttacker,
+            body: Box::new(deal(
+                Selector::Player(PlayerRef::ControllerOf(Arc::new(Selector::TriggerSource))),
+                Value::PowerOf(Arc::new(Selector::This)),
+            )),
+        })],
         ..creature(
             "Meglonoth",
             cost(&[generic(3), r(), g(), w()]),

@@ -462,6 +462,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::ToughnessOf(s0)
         | V::BaseToughnessOf(s0)
         | V::MarkedDamageOn(s0)
+        | V::DamageDealtThisTurnTo(s0)
         | V::ExcessDamageDealtThisTurnTo(s0)
         | V::ModesChosenOf(s0)
         | V::TypeLineCountOf(s0)
@@ -1614,6 +1615,8 @@ impl Effect {
             | Effect::UnexpectedResults
             | Effect::ChannelLifeForMana
             | Effect::CantLoseThisTurn { .. }
+            | Effect::DamageFloorThisTurn
+            | Effect::SkipDrawStepThisTurn
             | Effect::Venture
             | Effect::DoubleYourSourcesDamageThisTurn
             | Effect::YourRedSourcesDealExtraDamageThisTurn { .. }
@@ -2766,7 +2769,7 @@ impl Effect {
             | Effect::ChangeSpellTargetAmong { what, .. }
             | Effect::CounterSpell { what }
             | Effect::CounterSpellIfNameExiledWithSource { what }
-            | Effect::CounterSpellExileSameNamed { what }
+            | Effect::CounterSpellExileSameNamed { what, .. }
             | Effect::CounterSpellDrawIfUnderpaid { what }
             | Effect::CounterSpellToZone { what, .. }
             | Effect::MoveSpellToZone { what, .. }
@@ -3693,7 +3696,7 @@ impl Effect {
             | Effect::CopySpellForEachOtherLegalTarget { what }
             | Effect::CasterCopiesSpellForEachOtherMatchingTarget { what, .. }
             | Effect::CounterSpellIfNameExiledWithSource { what }
-            | Effect::CounterSpellExileSameNamed { what }
+            | Effect::CounterSpellExileSameNamed { what, .. }
             | Effect::CounterSpellExileMayPlayFree { what }
             | Effect::CounterSpellDrawIfUnderpaid { what }
             | Effect::CounterSpellToZone { what, .. }
@@ -6624,7 +6627,7 @@ impl Effect {
                 | Effect::CopySpellForEachOtherLegalTarget { what }
                 | Effect::CasterCopiesSpellForEachOtherMatchingTarget { what, .. }
                 | Effect::CounterSpellIfNameExiledWithSource { what }
-                | Effect::CounterSpellExileSameNamed { what }
+                | Effect::CounterSpellExileSameNamed { what, .. }
                 | Effect::CounterSpellExileMayPlayFree { what }
                 | Effect::CounterSpellDrawIfUnderpaid { what }
                 | Effect::CounterSpellToZone { what, .. }

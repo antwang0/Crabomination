@@ -349,9 +349,14 @@ pub fn sindbad() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
-                Effect::RevealDrawnCardThenIf {
-                    filter: R::Nonland,
-                    then: Box::new(Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false }),
+                // A replaced draw drew nothing to reveal.
+                Effect::If {
+                    cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                    then: Box::new(Effect::RevealDrawnCardThenIf {
+                        filter: R::Nonland,
+                        then: Box::new(Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false }),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
             ..Default::default()
@@ -1225,7 +1230,7 @@ pub fn nafs_asp() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
             effect: Effect::DelayUntilWithCapture {
                 kind: crate::effect::DelayedTriggerKind::TargetsNextDrawStep,
-                capture: Selector::Player(PlayerRef::DefendingPlayer),
+                capture: Selector::Player(PlayerRef::TriggerEventPlayer),
                 body: Box::new(Effect::MayPayBy {
                     who: PlayerRef::Target(0),
                     description: "Pay {1} to shake off the asp's venom?".into(),

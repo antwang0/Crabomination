@@ -3734,7 +3734,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
-- 🟡 Viashino Bey: "if this attacks, all creatures you control attack if able" is granted after attackers are declared, so it binds a second combat only.
 - 🟡 Pyramids: saving a land regenerates it (taps it, and "can't be regenerated" beats it).
 - 🟡 Canopy Cover: `Hexproof` is judged for the creature's controller; the text is the Aura's.
 - 🟡 Kitsune Mystic's Autumn-Tail: may move an Aura off a land or a player, and targets the new host.
@@ -3742,11 +3741,27 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Riveteers Provocateur: may choose a card that already has blitz.
 - 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
 - 🟡 Dragonsoul Prodigy: "your first Omen spell each turn" counts from its own arrival. Same: Rielle's and Axgard Artisan's per-turn caps.
-- 🟡 Cannibalize: which of the two is exiled is the target order, not a choice on resolution.
 - 🟡 Cathedral Membrane, Infernal Medusa, Defiant Vanguard: the turn's blocks, not the combat's (extra combats only).
-- 🟡 Disruption Aura: the upkeep cost is generic mana of the artifact's mana value, not its mana cost.
 - 🟡 Jandor's Ring: the discard is in the effect, not the cost.
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
 - 🟡 Enchantment Alteration: the new host may be a land for an Aura on a creature. Reroute: an ability with several targets is legal. Spectral Shift: permanents only.
 - 🟡 Exotic Pets: the counters go round the two Fish in turn. Grave Sifter: every card of the type, not "any number".
 - 🟡 Search the City: the named card always comes to hand ("you may").
+
+## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
+
+- 🟡 CR 601.2d, engine-wide: damage and counters "divided as you choose" are divided on resolution, not as the spell is cast (Magmatic Core, Undercity Upheaval's X aside).
+- 🟡 A fixed set where the text is a rule, so later arrivals escape: Predatory Rampage's must-block, Display of Dominance, Encircling Fissure, Ethersworn Shieldmage.
+- 🟡 The combat's blocks, once a partner has left: Venomous Breath, Steadfast Armasaur (its own last known blocks), Infinite Authority (a moved Aura).
+- 🟡 Rain of Gore: lifelink's gain, which no spell or ability causes, is turned too.
+- 🟡 Spectral Force: the skipped untap is its controller's now, not yours. Meandering Towershell: another combat this turn brings it back.
+- 🟡 Molten Sentry: 5/2 or 2/5 isn't copiable. Golgari Raiders: from the graveyard, it doesn't count itself.
+- 🟡 Glamer Spinners: may choose a host the Auras can't enchant. Infectious Rage: the random creature may be one it can't.
+- 🟡 Covetous Elegy, Structural Collapse: the choices are made one after another, not at once.
+- 🟡 Memoricide: every card with the name, not "any number". Mindlock Orb: a search that can't happen doesn't shuffle.
+- 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
+- 🟡 Ceaseless Searblades: an Elemental card's ability off the battlefield. Swordsworn Cavalier: counts Knights by type as they entered.
+- 🟡 Kaya, Ghost Assassin: "Kaya or up to one target creature" is chosen as a mode, on activation. Etched Slith: the counter is removed by helpfulness.
+- 🟡 Laquatus's Champion, Soul Scourge: leaving before the enters trigger resolves refunds nobody.
+- 🟡 Not re-asked on resolution: Kozilek the Great Distortion, ED-E, Agent of the Shadow Thieves, Guild Artisan, Sword Coast Sailor, Hardy Outlander, Veteran Soldier, Krang, Fear of the Dark, Siege Dragon.
+- 🟡 Close Encounter, Muck Drubb, Time to Reflect, Gate Smasher, Oculus Whelp, Crumbling Colossus, Live Long and Prosper (a negative total), Case of the Burning Masks, Giant Oyster, Moment of Truth, Invasive Surgery: a ruling's corner each.

@@ -348,16 +348,16 @@ pub fn phthisis() -> CardDefinition {
             cost(&[generic(3), b(), b(), b(), b()]),
             CardType::Sorcery,
             Effect::Seq(vec![
-                Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
+                Effect::Destroy { what: target_filtered(
                         R::Creature,
-                    )))),
+                    ) },
+                Effect::LoseLife {
+                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                     amount: Value::Sum(vec![
                         Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                         Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                     ]),
                 },
-                Effect::Destroy { what: Selector::Target(0) },
             ]),
         )
     }

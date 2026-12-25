@@ -619,12 +619,12 @@ pub fn flitting_guerrilla() -> CardDefinition {
                 description: "Exile Flitting Guerrilla to put a creature or battle card on top of your library?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                    Effect::Reflexive {
+                    Effect::If { cond: crate::effect::Predicate::SelectorExists(Selector::ExiledThisResolution { filter: R::Any }), else_: Box::new(Effect::Noop), then: Box::new(Effect::Reflexive {
                         body: Box::new(Effect::Move {
                             what: target_filtered(R::Creature.or(R::HasCardType(CardType::Battle)).and(R::InYourGraveyard)),
                             to: ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Top },
                         }),
-                    },
+                    }) },
                 ])),
             },
         ]))],

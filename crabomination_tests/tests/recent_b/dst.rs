@@ -698,7 +698,7 @@ fn heartseeker_unattaches_to_kill() {
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     assert_eq!(g.computed_permanent(kor).map(|c| (c.power, c.toughness)), Some((4, 3)));
     g.perform_action(GameAction::ActivateAbility {
-        card_id: blade, ability_index: 0, target: Some(Target::Permanent(victim)),
+        card_id: kor, ability_index: 0, target: Some(Target::Permanent(victim)),
         additional_targets: vec![], x_value: None, mode: None,
     })
     .expect("fire the Heartseeker");

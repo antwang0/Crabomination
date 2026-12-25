@@ -848,3 +848,41 @@ fn printed_details_of_short_texts() {
     assert!(in_graveyard(&g, 0, drawn));
     assert_eq!(g.players[0].cards_discarded_this_turn, 1);
 }
+
+/// CR 508.1d — "if this attacks, all creatures you control attack if able" binds the declaration it is in.
+#[test]
+fn cr_508_1d_viashino_bey_brings_the_team() {
+    let mut g = pod(2);
+    let bey = ready(&mut g, 0, catalog::viashino_bey());
+    let bear = ready(&mut g, 0, bear());
+    assert!(!attack(&mut g.clone(), bey, 1), "the Bear is able");
+    assert!(attack(&mut g.clone(), bear, 1), "without the Bey nobody else has to");
+    assert!(attack_all(&mut g, &[(bey, 1), (bear, 1)]));
+}
+
+/// Cannibalize: which of the two goes is chosen as it resolves.
+#[test]
+fn cannibalize_picks_on_resolution() {
+    let mut g = pod(2);
+    let (a, b) = (ready(&mut g, 0, bear()), ready(&mut g, 0, bear()));
+    script(&mut g, [DecisionAnswer::Cards(vec![b])]);
+    cast(&mut g, catalog::cannibalize(), &[perm(a), perm(b)]);
+    assert!(exiled(&g, b));
+    assert_eq!(count(&g, a, CounterType::PlusOnePlusOne), 2);
+}
+
+/// "Unless you pay its mana cost": the artifact's coloured pips, not its mana value.
+#[test]
+fn disruption_aura_bills_the_mana_cost() {
+    for blue in [false, true] {
+        let mut g = pod(2);
+        let host = ready(&mut g, 1, catalog::ethersworn_canonist());
+        let aura = ready(&mut g, 0, catalog::disruption_aura());
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+        g.players[1].mana_pool.add_colorless(1);
+        g.players[1].mana_pool.add(if blue { crabomination::mana::Color::White } else { crabomination::mana::Color::Red }, 1);
+        script(&mut g, [yes()]);
+        upkeep(&mut g, 1);
+        assert_eq!(on_board(&g, host), blue);
+    }
+}

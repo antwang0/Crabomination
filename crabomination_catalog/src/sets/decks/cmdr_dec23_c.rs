@@ -264,14 +264,14 @@ pub fn burning_of_xinye() -> CardDefinition {
             pick_four(
                 Selector::ControlledBy {
                     who: PlayerRef::You,
-                    filter: R::Land,
+                    filter: R::Land.and(R::HasKeyword(Keyword::Indestructible).negate()),
                 },
                 PlayerRef::You,
             ),
             pick_four(
                 Selector::ControlledBy {
                     who: PlayerRef::Target(0),
-                    filter: R::Land,
+                    filter: R::Land.and(R::HasKeyword(Keyword::Indestructible).negate()),
                 },
                 PlayerRef::Target(0),
             ),
@@ -579,7 +579,7 @@ pub fn haphazard_bombardment() -> CardDefinition {
                 other: Box::new(Effect::Noop),
             }),
             filtered(
-                end_step(destroy(Selector::RandomAmong(aimed()))),
+                end_step(destroy(Selector::RandomAmong(aimed().and(R::HasKeyword(Keyword::Indestructible).negate())))),
                 Predicate::ValueAtLeast(how_many(aimed()), n(2)),
             ),
         ],

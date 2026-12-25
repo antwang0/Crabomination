@@ -319,6 +319,7 @@ pub fn test_of_talents() -> CardDefinition {
                         .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
                 ),
             ),
+            draw_for_hand: true,
         },
         ..Default::default()
     }

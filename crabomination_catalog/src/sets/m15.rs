@@ -978,12 +978,12 @@ pub fn shaman_of_spring() -> CardDefinition {
 pub fn rotfeaster_maggot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(R::Creature.and(R::InGraveyard)),
+            },
             Effect::GainLife {
                 who: Selector::You,
                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
-            },
-            Effect::Exile {
-                what: target_filtered(R::Creature.and(R::InGraveyard)),
             },
         ]))],
         ..creature(

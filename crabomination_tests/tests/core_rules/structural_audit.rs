@@ -2959,7 +2959,7 @@ fn a_removal_pays_last_and_one_search_is_one() {
         "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
         "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
         // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
-        "Faller's Faithful", "Hour of Glory", "Icequake", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        "Faller's Faithful", "Hour of Glory", "Liliana's Defeat", "Prophesied End", "Public Execution",
         "Unification",
     ];
     fn removes(e: &Effect) -> bool {

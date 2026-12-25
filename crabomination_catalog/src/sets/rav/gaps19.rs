@@ -328,20 +328,16 @@ pub fn instill_furor() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec {
-                // "Your end step" is the enchanted creature's controller's.
-                filter: Some(Predicate::EntityMatches {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    filter: R::ControlledByActivePlayer.and(R::AttackedThisTurn.negate()),
-                }),
-                ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-            },
-            effect: Effect::SacrificePermanent {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-            },
-        }],
-        equipped_bonus: Some(EquipBonus::default()),
+        // The creature's own ability: nothing that happens to the Aura stops it.
+        equipped_bonus: Some(EquipBonus {
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
+                    Predicate::EntityMatches { what: Selector::This, filter: R::AttackedThisTurn.negate() },
+                ),
+                effect: Effect::SacrificeSource,
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }

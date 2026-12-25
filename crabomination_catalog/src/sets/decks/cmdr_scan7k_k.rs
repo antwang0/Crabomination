@@ -224,7 +224,7 @@ pub fn councils_deliberation() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Scried, EventScope::FromYourGraveyard).with_filter(
                 Predicate::SelectorCountAtLeast { sel: yours(R::HasLandType(LandType::Island)), n: Value::ONE },
             ),
@@ -235,7 +235,7 @@ pub fn councils_deliberation() -> CardDefinition {
                     Effect::Draw { who: Selector::You, amount: Value::ONE },
                 ])),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

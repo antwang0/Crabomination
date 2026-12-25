@@ -4592,89 +4592,47 @@ impl crate::game::GameState {
         if !self.battlefield.has_hand_size_static() {
             return self.players[player].max_hand_size;
         }
-        let no_max = self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(|sa| match sa.effect {
-                StaticEffect::NoMaximumHandSize => c.controller == player,
-                StaticEffect::HostControllerNoMaximumHandSize => {
-                    c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| h.controller == player)
+        // CR 613.11 — effects on a game rule apply in timestamp order: Spellbook,
+        // then Null Profusion, is a hand of two (Minamo Scrollkeeper's rulings).
+        let mut sources: SmallVec<[&CardInstance; 4]> =
+            self.battlefield.iter().filter(|c| !self.live_statics(c).is_empty()).collect();
+        sources.sort_by_key(|c| c.battlefield_timestamp);
+        let mut size = self.players[player].max_hand_size;
+        for c in sources {
+            let mine = c.controller == player;
+            for sa in self.live_statics(c).iter() {
+                match sa.effect {
+                    StaticEffect::NoMaximumHandSize if mine => size = None,
+                    StaticEffect::AllPlayersNoMaximumHandSize => size = None,
+                    StaticEffect::HostControllerNoMaximumHandSize
+                        if c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| h.controller == player) =>
+                    {
+                        size = None;
+                    }
+                    StaticEffect::ControllerMaxHandSize(n) if mine => size = Some(n as usize),
+                    StaticEffect::ControllerMaxHandSizeFromSourceCounters(kind) if mine => {
+                        size = Some(c.counter_count(kind) as usize);
+                    }
+                    StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
+                        if !self.same_team(c.controller, player) && self.delirium_active(c.controller) =>
+                    {
+                        size = Some(7usize.saturating_sub(self.distinct_card_types_in_graveyard(c.controller)));
+                    }
+                    StaticEffect::ChosenPlayerMaxHandSize(n) if c.chosen_player == Some(player) => {
+                        size = Some(n as usize);
+                    }
+                    StaticEffect::ControllerMaxHandSizeIncreased(n) if mine => size = size.map(|s| s + n as usize),
+                    StaticEffect::ControllerMaxHandSizeReduced(n) if mine => {
+                        size = size.map(|s| s.saturating_sub(n as usize));
+                    }
+                    StaticEffect::OpponentsMaxHandSizeReduced(n) if !self.same_team(c.controller, player) => {
+                        size = size.map(|s| s.saturating_sub(n as usize));
+                    }
+                    _ => {}
                 }
-                StaticEffect::AllPlayersNoMaximumHandSize => true,
-                _ => false,
-            })
-        });
-        if no_max {
-            return None;
+            }
         }
-        // Jin-Gitaxias — "each opponent's maximum hand size is reduced by N."
-        // The presence test goes in front of the seat test for the reason
-        // `opponent_has_static` gives: `static_abilities` is empty on nearly
-        // every permanent and `same_team` was being asked about all of them
-        // (52,978 calls a six-game `cube` run from here alone).
-        let reduction: usize = self
-            .battlefield
-            .iter()
-            .filter(|c| {
-                !self.live_statics(c).is_empty()
-                    && !self.same_team(c.controller, player)
-            })
-            .flat_map(|c| self.live_statics(c).iter())
-            .map(|sa| match sa.effect {
-                StaticEffect::OpponentsMaxHandSizeReduced(n) => n as usize,
-                _ => 0,
-            })
-            .sum::<usize>()
-            // Thought Nibbler — the controller-scoped reduction.
-            + self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == player)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    StaticEffect::ControllerMaxHandSizeReduced(n) => n as usize,
-                    _ => 0,
-                })
-                .sum::<usize>();
-        // Set-to-N overrides (Necrodominance) plus Cursed Rack's chosen-player
-        // cap. CR 613.11 — game-rule-modifying effects apply in timestamp
-        // order, so the most recently established cap wins, not the smallest.
-        let set_to: Option<usize> = self
-            .battlefield
-            .iter()
-            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
-            .filter_map(|(c, sa)| match sa.effect {
-                StaticEffect::ControllerMaxHandSize(n) if c.controller == player => {
-                    Some((c.battlefield_timestamp, n as usize))
-                }
-                StaticEffect::ControllerMaxHandSizeFromSourceCounters(kind) if c.controller == player => {
-                    Some((c.battlefield_timestamp, c.counter_count(kind) as usize))
-                }
-                StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
-                    if !self.same_team(c.controller, player) && self.delirium_active(c.controller) =>
-                {
-                    let types = self.distinct_card_types_in_graveyard(c.controller);
-                    Some((c.battlefield_timestamp, 7usize.saturating_sub(types)))
-                }
-                StaticEffect::ChosenPlayerMaxHandSize(n) if c.chosen_player == Some(player) => {
-                    Some((c.battlefield_timestamp, n as usize))
-                }
-                _ => None,
-            })
-            .max_by_key(|(ts, _)| *ts)
-            .map(|(_, n)| n);
-        // Minamo Scrollkeeper / Trusted Advisor — "your maximum hand size is
-        // increased by N"; copies stack, applied after any set-to override.
-        let increase: usize = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == player)
-            .flat_map(|c| self.live_statics(c).iter())
-            .map(|sa| match sa.effect {
-                StaticEffect::ControllerMaxHandSizeIncreased(n) => n as usize,
-                _ => 0,
-            })
-            .sum();
-        let base = set_to.or(self.players[player].max_hand_size);
-        base.map(|m| (m + increase).saturating_sub(reduction))
+        size
     }
 
     /// Whether `player` may play the land `card_id` from their graveyard: any
@@ -26990,6 +26948,11 @@ impl GameState {
                     if let Some(host) = c.attached_to.take() {
                         let (id, def, ctrl) = (c.id, std::sync::Arc::clone(&c.definition), c.controller);
                         self.note_unattached(id, &def, ctrl, host);
+                        // `Selector::AttachmentGranting` finds it off its host.
+                        if id != card_id {
+                            cost_sac_card = Some(id);
+                            cost_sac_pt = Some((0, 0));
+                        }
                     }
                 }
                 None => return Err(GameError::SelectionRequirementViolated),
@@ -27018,7 +26981,11 @@ impl GameState {
         // creature paying, which is not what the card says (Deconstruction
         // Hammer, Blazing Torch).
         if ability.sac_attachment_cost {
-            let granter = self.granting_attachment(card_id).ok_or(GameError::SelectionRequirementViolated)?;
+            // CR 701.21a — an opponent's Equipment can't be sacrificed for it.
+            let granter = self
+                .granting_attachment(card_id)
+                .filter(|g| self.battlefield_find(*g).is_some_and(|c| c.controller == p))
+                .ok_or(GameError::SelectionRequirementViolated)?;
             let controller = self
                 .battlefield
                 .find_by_id(granter)

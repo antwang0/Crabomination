@@ -268,7 +268,7 @@ pub fn wild_might() -> CardDefinition {
         Effect::Seq(vec![
             pump_target(1, 1),
             Effect::UnlessPlayerPays {
-                who: PlayerRef::EachOpponent,
+                who: PlayerRef::EachPlayer,
                 cost: WardCost::Mana(cost(&[generic(2)])),
                 then: Box::new(pump_target(4, 4)),
                 if_paid: None,
