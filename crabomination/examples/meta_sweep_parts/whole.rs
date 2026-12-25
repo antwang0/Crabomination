@@ -114,8 +114,8 @@ pub fn leak(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         for o in 0..N {
             let s = b.seat[o];
             let hidden = |name: &str| {
-                let hand = o != v && b.g.players[s].hand.iter().any(|c| c.definition.name == name);
-                hand || b.g.players[s].library.iter().any(|c| c.definition.name == name)
+                // A player's own library lists what is left in it.
+                o != v && b.g.players[s].hand.iter().chain(b.g.players[s].library.iter()).any(|c| c.definition.name == name)
             };
             // Is there one of the name anywhere a player may see it?
             let open = |name: &str| {
