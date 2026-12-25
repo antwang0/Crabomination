@@ -96,7 +96,7 @@ pub fn value_town() -> CardDefinition {
         static_abilities: vec![enters_tapped()],
         activated_abilities: vec![tap_add(Color::Blue), tap_add(Color::Red)],
         adventure: Some(Box::new(Adventure {
-            name: "Take a Trip to...".into(),
+            name: "Take a Trip to...",
             cost: cost(&[generic(4), u(), r()]),
             card_types: vec![CardType::Sorcery],
             effect: seq(vec![draw(2), dmg(opponents(), n(2))]),

@@ -94,6 +94,7 @@ impl GameState {
     }
 
     /// `Effect::AddCounterOfEachKindAmong`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn add_counter_of_each_kind_among(
         &mut self,
         onto: &Selector,
