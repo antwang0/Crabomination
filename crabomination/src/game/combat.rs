@@ -2295,12 +2295,16 @@ impl GameState {
                 .iter()
                 .map(|(s, _)| if *s == id { p } else { self.battlefield_find(*s).map_or(p, |c| c.controller) })
                 .collect();
+            let attack_is_free_of_tapping = self
+                .attacks_dont_tap_while_untapped
+                .iter()
+                .any(|&(q, src)| q == p && self.battlefield_find(src).is_some_and(|c| !c.tapped));
             let card = self
                 .battlefield
                 .iter_mut()
                 .find(|c| c.id == id && c.controller == p)
                 .ok_or(GameError::CardNotOnBattlefield(id))?;
-            if !dfacts.vigilance {
+            if !dfacts.vigilance && !attack_is_free_of_tapping {
                 card.tapped = true;
                 // CR 508.1f — attacking taps the creature; surface a
                 // "becomes tapped" event so Tapped triggers fire (Magda).
@@ -3144,6 +3148,7 @@ impl GameState {
             let requirement = bound && (g.battlefield.iter().any(|c| c.must_block.is_some())
                 || g.board_keyword_in_scope(&[
                     Keyword::MustBlock,
+                    Keyword::MustBlockEach,
                     Keyword::MustAttackOrBlock,
                     Keyword::MustBeBlocked,
                     Keyword::AllMustBlock,
@@ -3571,8 +3576,14 @@ impl GameState {
         // CR 509.1c — true Lure ("all creatures able to block this do so").
         // Every idle defender creature that *can* legally block such an
         // attacker must be assigned to it in the merged block set.
+        // So must a creature that "blocks each attacking creature if able" (Blaze of Glory).
+        let blocks_each: SmallVec<[CardId; 2]> = if block_requirement {
+            self.battlefield.iter().map(|b| b.id).filter(|&b| kws_of(b).has_kw(&Keyword::MustBlockEach)).collect()
+        } else {
+            SmallVec::new()
+        };
         for (atk, reqs) in self.attacking.iter().zip(atk_reqs.iter()) {
-            if !reqs.all_must_block || !self.block_requirement_binds(atk.attacker) || full(atk.attacker) {
+            if !(reqs.all_must_block || !blocks_each.is_empty()) || !self.block_requirement_binds(atk.attacker) || full(atk.attacker) {
                 continue;
             }
             let Some(defender_idx) = self.defender_for(atk.target) else { continue };
@@ -3582,7 +3593,8 @@ impl GameState {
             let unmet = self.battlefield.iter().any(|b| {
                 self.same_team(b.controller, defender_idx)
                     && for_declarer(b.controller)
-                    && self.lure_binds(b, atk.attacker)
+                    && (reqs.all_must_block && self.lure_binds(b, atk.attacker)
+                        || blocks_each.contains(&b.id) && self.block_requirement_able(b, atk.attacker))
                     // Able to block it but not assigned to it (here or earlier).
                     && !self.blocks(b.id, atk.attacker)
                     && !assignments.iter().any(|(bid, aid)| *bid == b.id && *aid == atk.attacker)
@@ -3822,7 +3834,7 @@ impl GameState {
             if let Some(b) = self.battlefield_find_mut(blocker_id) {
                 b.blocked_this_turn = true;
             }
-            if !self.blocks_declared_this_turn.contains(&(blocker_id, attacker_id)) {
+            if !self.combat_blocks().contains(&(blocker_id, attacker_id)) {
                 self.blocks_declared_this_turn.push((blocker_id, attacker_id));
             }
             // CR 510.1c — once blocked, the attacker stays blocked for this
@@ -4105,6 +4117,11 @@ impl GameState {
         Ok(())
     }
 
+    /// The `(blocker, attacker)` pairs declared in this combat, or in the last one once it is over.
+    pub(crate) fn combat_blocks(&self) -> &[(CardId, CardId)] {
+        self.blocks_declared_this_turn.get(self.combat_blocks_from..).unwrap_or(&[])
+    }
+
     pub(crate) fn clear_attacked_seats_this_combat(&mut self) {
         for pl in self.players.iter_mut().filter(|pl| pl.attacked_seats_this_combat != 0) {
             pl.attacked_seats_this_combat = 0;
@@ -4149,6 +4166,7 @@ impl GameState {
         if !self.removed_attacks.is_empty() {
             self.removed_attacks.clear();
         }
+        clear_cold!(self.attacks_dont_tap_while_untapped);
         if !self.had_to_attack.is_empty() {
             self.had_to_attack.clear();
         }

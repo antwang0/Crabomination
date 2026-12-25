@@ -278,6 +278,7 @@ pub fn break_out() -> CardDefinition {
             optional: true,
             rest_bottom_random: true,
             picked_matching_to_battlefield: Some(R::ManaValueAtMost(2)),
+            may_keep_in_hand: true,
             battlefield_haste: true,
             ..Default::default()
         })),

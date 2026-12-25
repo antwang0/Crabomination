@@ -161,6 +161,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         S::RandomOf(i)
         | S::CreaturesInCombatWith(i)
         | S::CreaturesBlockedByThisTurn(i)
+        | S::BlockPartnersThisTurn(i)
         | S::LastDamagerOf(i)
         | S::RadianceGroup { subject: i }
         | S::OtherCreaturesControlledByControllerOf(i)
@@ -215,7 +216,8 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::CreatorOfSource
         | S::CardsYouOwn(_)
         | S::TokensCreatedBySource
-        | S::CreaturesBlockedBySourceThisTurn
+        | S::FirstNamedAlphabetically(_)
+        | S::CreaturesBlockedBySourceThisCombat
         | S::CreaturesThatSaddledSource
         | S::CardExiledWithSource
         | S::ExiledForCost
@@ -1318,6 +1320,7 @@ impl Effect {
         match self {
             Effect::ConniveFinish { .. }
             | Effect::MarkSourceThisTurn
+            | Effect::AttackingDoesntTapThisCombat
             | Effect::HoldPhasedOutWhileYouControlSource
             | Effect::Voyage { .. }
             | Effect::ShuffleIntoTopPile { .. }
@@ -2725,6 +2728,7 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::Regenerate { what }
+            | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
@@ -3667,6 +3671,7 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::Regenerate { what }
+            | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
             | Effect::RegenerateThenGainControl { what }
             | Effect::CantBeRegeneratedThisTurn { what }
@@ -6941,6 +6946,7 @@ impl Effect {
                 // `requires_target` / `primary_target_filter` — the
                 // `targeted_effects_carry_slot_filters` test guards this set.
                 Effect::Regenerate { what }
+                | Effect::HealInsteadOfDestroyedThisTurn { what }
                 | Effect::AdaptAsThoughNoCounters { what }
                 | Effect::RegenerateThenGainControl { what }
                 | Effect::CantBeRegeneratedThisTurn { what }

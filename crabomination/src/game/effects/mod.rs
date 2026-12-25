@@ -4271,6 +4271,9 @@ impl GameState {
             self.apply_regeneration(cid, events);
             return false;
         }
+        if self.heal_instead_of_destroyed(cid) {
+            return false;
+        }
         // CR 702.89 — umbra armor replaces destruction.
         if self.apply_umbra_armor(cid, events) {
             return false;
@@ -16048,6 +16051,19 @@ impl GameState {
                     {
                         c.regeneration_shields = c.regeneration_shields.saturating_add(1);
                     }
+                }
+                Ok(())
+            }
+
+            Effect::HealInsteadOfDestroyedThisTurn { what } => {
+                let ids: Vec<CardId> = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect();
+                self.healed_instead_of_destroyed_eot.extend(ids);
+                Ok(())
+            }
+
+            Effect::AttackingDoesntTapThisCombat => {
+                if let Some(src) = ctx.source {
+                    self.attacks_dont_tap_while_untapped.push((ctx.controller, src));
                 }
                 Ok(())
             }
@@ -29808,7 +29824,8 @@ impl GameState {
             }
             Effect::CastRandomCopyFree { filter } => {
                 if let Some(def) = self.random_card(filter, ctx.controller) {
-                    self.cast_copy_of_free(def, false, ctx, events);
+                    // "If that spell has {X} in its mana cost, X is 3" (Twenty Lessons, off a `WithX`).
+                    self.cast_copy_of_free(def, false, (ctx.x_value > 0).then_some(ctx.x_value), ctx, events);
                 }
                 Ok(())
             }
@@ -30309,6 +30326,7 @@ impl GameState {
                     then_if_picked,
                     then_if_not_picked,
                     picked_matching_to_battlefield,
+                    may_keep_in_hand,
                     battlefield_haste,
                     one_each,
                     rest_to_hand_if,
@@ -30402,6 +30420,7 @@ impl GameState {
                     then_if_picked: then_if_picked.clone(),
                     then_if_not_picked: then_if_not_picked.clone(),
                     picked_matching_to_battlefield: picked_matching_to_battlefield.clone(),
+                    may_keep_in_hand: *may_keep_in_hand,
                     battlefield_haste: *battlefield_haste,
                     one_each: one_each.clone(),
                     rest_to_hand_if: rest_to_hand_if.clone(),
@@ -30476,6 +30495,7 @@ impl GameState {
                     then_if_picked: None,
                     then_if_not_picked: None,
                     picked_matching_to_battlefield: None,
+                    may_keep_in_hand: false,
                     battlefield_haste: false,
                     one_each: Vec::new(),
                     rest_to_hand_if: None,
@@ -30534,6 +30554,7 @@ impl GameState {
                     then_if_picked: None,
                     then_if_not_picked: None,
                     picked_matching_to_battlefield: None,
+                    may_keep_in_hand: false,
                     battlefield_haste: false,
                     one_each: Vec::new(),
                     rest_to_hand_if: None,
@@ -32713,7 +32734,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::LookTopMayDeployAttacking { count, filter, return_at_end_of_combat, plain } => {
+            Effect::LookTopMayDeployAttacking { count, filter, return_at_end_of_combat, plain, that_player } => {
                 use crate::game::types::AttackTarget;
                 // Only meaningful mid-combat.
                 if !self.combat_has_attackers() {
@@ -32746,9 +32767,8 @@ impl GameState {
                 ) else {
                     return Ok(());
                 };
-                // CR 508.4 — its controller picks what it attacks (Winota, Arthur), last of all;
-                // `plain` may name the defender (Owlbear Cub).
-                let choose = !*plain && self.seat_prompts(p);
+                // CR 508.4 — its controller picks what it attacks (Winota, Arthur, Jet), last of all.
+                let choose = !*that_player && self.seat_prompts(p);
                 if let Some(id) = pick {
                     // Attack the defender the triggering creature is attacking,
                     // else the controller's first opponent.
@@ -49148,12 +49168,11 @@ impl GameState {
                 .filter(|c| ctx.source.is_some() && c.created_by == ctx.source)
                 .map(|c| EntityRef::Permanent(c.id))
                 .collect(),
-            Selector::CreaturesBlockedBySourceThisTurn => {
-                // Read off `blocks_declared_this_turn`, not the blocker's own
-                // field: by the end-of-combat sweep the blocker is usually
-                // already dead (Defiant Vanguard).
+            Selector::CreaturesBlockedBySourceThisCombat => {
+                // Off the pair log, not the blocker's own field: the blocker is
+                // usually dead already (Cathedral Membrane).
                 let Some(src) = ctx.source else { return vec![] };
-                self.blocks_declared_this_turn
+                self.combat_blocks()
                     .iter()
                     .filter(|(b, _)| *b == src)
                     .map(|(_, a)| *a)
@@ -49171,7 +49190,31 @@ impl GameState {
                     .map(EntityRef::Permanent)
                     .collect()
             }
-            // The target-scoped twin of `CreaturesBlockedBySourceThisTurn`.
+            Selector::FirstNamedAlphabetically(filter) => {
+                let pool: Vec<(CardId, String)> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| self.evaluate_requirement_static(filter, &Target::Permanent(c.id), ctx.controller, ctx.source))
+                    .map(|c| (c.id, c.definition.name.to_lowercase()))
+                    .filter(|(_, name)| !name.is_empty())
+                    .collect();
+                let Some(first) = pool.iter().map(|(_, n)| n.clone()).min() else { return vec![] };
+                pool.into_iter().filter(|(_, n)| *n == first).map(|(id, _)| EntityRef::Permanent(id)).collect()
+            }
+            Selector::BlockPartnersThisTurn(subject) => {
+                let Some(it) = self.resolve_selector(subject, ctx).into_iter().find_map(|e| e.as_card_id()) else {
+                    return vec![];
+                };
+                let mut out: Vec<CardId> = Vec::new();
+                for &(b, a) in self.blocks_declared_this_turn.iter() {
+                    let other = if b == it { a } else if a == it { b } else { continue };
+                    if !out.contains(&other) && self.battlefield.find_by_id(other).is_some() {
+                        out.push(other);
+                    }
+                }
+                out.into_iter().map(EntityRef::Permanent).collect()
+            }
+            // The turn's, and scoped to a selector.
             Selector::CreaturesBlockedByThisTurn(subject) => {
                 let Some(blocker) =
                     self.resolve_selector(subject, ctx).into_iter().find_map(|e| e.as_permanent_id())
@@ -49194,12 +49237,12 @@ impl GameState {
                 };
                 // The attackers the subject blocks, plus the creatures
                 // blocking the subject. A dies-trigger can resolve after the
-                // block map is torn down, so fall back to the turn's declared
+                // block map is torn down, so fall back to the combat's declared
                 // blocks (Abu Ja'far).
                 let mut out = self.attackers_blocked_by(subj).to_vec();
                 out.extend(self.blockers_of(subj));
                 if out.is_empty() {
-                    out.extend(self.blocks_declared_this_turn.iter().filter_map(|(b, a)| {
+                    out.extend(self.combat_blocks().iter().filter_map(|(b, a)| {
                         if *b == subj {
                             Some(*a)
                         } else if *a == subj {

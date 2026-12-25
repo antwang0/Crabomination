@@ -101,7 +101,7 @@ impl GameState {
         // Ith, Chain of Silence), and what its abilities had done.
         drop_ids!(all_damage_prevented_by_this_turn assigns_no_combat_damage_this_turn attack_despite_defender_this_turn
             doubled_damage_sources_this_turn combat_damage_prevented_creatures combat_damage_prevented_to_this_turn
-            combat_damage_prevented_by_this_turn damage_exiles_victim_eot damage_denies_regen_eot
+            combat_damage_prevented_by_this_turn damage_exiles_victim_eot healed_instead_of_destroyed_eot damage_denies_regen_eot
             permanents_amplified_counter_this_turn sources_marked_this_turn targeting_damage_prevented_this_turn);
         macro_rules! drop_pairs {
             ($($f:ident)*) => {$(

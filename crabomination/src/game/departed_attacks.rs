@@ -28,7 +28,7 @@ impl GameState {
             self.blockers_of(id).into_iter().collect()
         };
         if out.is_empty() && !self.is_blocking(id) && !self.attacking.iter().any(|a| a.attacker == id) {
-            out.extend(self.blocks_declared_this_turn.iter().filter_map(|&(b, a)| {
+            out.extend(self.combat_blocks().iter().filter_map(|&(b, a)| {
                 if as_blocker { (b == id).then_some(a) } else { (a == id).then_some(b) }
             }));
         }

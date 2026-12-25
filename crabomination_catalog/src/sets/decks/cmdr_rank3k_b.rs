@@ -733,6 +733,7 @@ pub fn jet_rebel_leader() -> CardDefinition {
             filter: R::Creature.and(R::ManaValueAtMost(3)),
             return_at_end_of_combat: false,
             plain: true,
+            that_player: false,
         })],
         ..legend(
             "Jet, Rebel Leader",

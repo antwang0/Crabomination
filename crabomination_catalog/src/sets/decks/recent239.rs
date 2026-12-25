@@ -759,6 +759,7 @@ pub fn whiskervale_forerunner() -> CardDefinition {
                     count: Value::Const(5),
                     pick_filter: Some(R::Creature.and(R::ManaValueAtMost(3))),
                     to_battlefield,
+                    may_keep_in_hand: true,
                     optional: true,
                     rest_bottom_random: true,
                     ..Default::default()

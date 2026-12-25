@@ -1344,7 +1344,7 @@ pub fn tolarian_entrancer() -> CardDefinition {
             // so this used to gain control of a creature you already had.
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::GainControl {
-                    what: Selector::EachPermanent(R::BlockedSourceThisTurn),
+                    what: Selector::EachPermanent(R::BlockedSourceThisCombat),
                     to: None,
                     duration: Duration::Permanent,
                 }),

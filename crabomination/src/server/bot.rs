@@ -21859,6 +21859,7 @@ fn block_requirement_present(state: &GameState) -> bool {
     state.battlefield.iter().any(|c| c.must_block.is_some())
         || state.board_keyword_in_scope(&[
             Keyword::MustBlock,
+            Keyword::MustBlockEach,
             Keyword::MustAttackOrBlock,
             Keyword::MustBeBlocked,
             Keyword::AllMustBlock,
@@ -22052,6 +22053,7 @@ fn enforce_block_requirements(
     if !state.board_keyword_in_scope(&[
         Keyword::AllMustBlock,
         Keyword::MustBlock,
+        Keyword::MustBlockEach,
         Keyword::MustAttackOrBlock,
     ]) {
         return forced;
@@ -22080,6 +22082,24 @@ fn enforce_block_requirements(
                 continue;
             }
             pin(blocks, b.id, a_id);
+        }
+    }
+
+    // "Blocks each attacking creature this turn if able" (Blaze of Glory).
+    if state.board_keyword_in_scope(&[Keyword::MustBlockEach]) {
+        for b in state.battlefield.iter().filter(|b| b.controller == seat) {
+            if !state.computed_permanent_on(b).is_some_and(|cp| cp.keywords().has_kw(&Keyword::MustBlockEach)) {
+                continue;
+            }
+            for a in state.attacking().iter().filter(|a| state.defender_for(a.target) == Some(seat)) {
+                if !state.blocks(b.id, a.attacker)
+                    && state.block_requirement_binds(a.attacker)
+                    && state.block_requirement_able(b, a.attacker)
+                    && !blocks.contains(&(b.id, a.attacker))
+                {
+                    blocks.push((b.id, a.attacker));
+                }
+            }
         }
     }
 

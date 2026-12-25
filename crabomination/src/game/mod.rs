@@ -2589,6 +2589,14 @@ pub struct ColdState {
     /// `CardDefinition.damage_exiles_if_dies`; cleared at cleanup (Runesword).
     #[serde(default)]
     pub(crate) damage_exiles_victim_eot: crate::game::types::IdSet<CardId>,
+    /// `Effect::HealInsteadOfDestroyedThisTurn`'s shields, one entry each
+    /// (Pyramids); cleared at cleanup.
+    #[serde(default)]
+    pub(crate) healed_instead_of_destroyed_eot: Vec<CardId>,
+    /// `Effect::AttackingDoesntTapThisCombat`: `(whose creatures, the permanent
+    /// that must be untapped as they attack)` (Johan); cleared as combat ends.
+    #[serde(default)]
+    pub(crate) attacks_dont_tap_while_untapped: Vec<(usize, CardId)>,
     /// CR 701.19 — creatures whose damage this turn denies its victim
     /// regeneration (Runesword). Cleared at cleanup.
     #[serde(default)]
@@ -3508,6 +3516,9 @@ pub struct GameState {
     /// cold group for the same reason as `blocked_attackers`.
     #[serde(default)]
     pub(crate) blocks_declared_this_turn: crate::copyvec::CopyVec<[(CardId, CardId); 2]>,
+    /// Where the current combat's (after it, the last one's) pairs start in it.
+    #[serde(default)]
+    pub(crate) combat_blocks_from: usize,
     /// Skip the draw on the very first turn (turn 1, first player).
     pub skip_first_draw: bool,
     /// CR 117.3c — after a cast or activation its player, not the active
@@ -4971,6 +4982,7 @@ impl Clone for GameState {
             combat_damage_assignment: clone_map(&self.combat_damage_assignment),
             blocked_attackers: self.blocked_attackers.clone(),
             blocks_declared_this_turn: self.blocks_declared_this_turn.clone(),
+            combat_blocks_from: self.combat_blocks_from,
             delayed_triggers: clone_list(&self.delayed_triggers),
             decider: self.decider.kind().into_boxed(),
             pending_decision: self.pending_decision.clone(),
@@ -5246,6 +5258,7 @@ impl GameState {
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
+            combat_blocks_from: 0,
             // Multiplayer (3+) doesn't skip the first draw — only the 2-player
             // starting player does.
             skip_first_draw: n <= 2,
@@ -19826,6 +19839,18 @@ impl GameState {
         true
     }
 
+    /// CR 614.8-like — spend one `HealInsteadOfDestroyedThisTurn` shield on `id`:
+    /// its marked damage goes, and it is neither tapped nor taken out of combat.
+    pub(crate) fn heal_instead_of_destroyed(&mut self, id: CardId) -> bool {
+        let Some(i) = self.healed_instead_of_destroyed_eot.iter().position(|c| *c == id) else { return false };
+        self.healed_instead_of_destroyed_eot.remove(i);
+        if let Some(c) = self.battlefield_find_mut(id) {
+            c.damage = 0;
+            c.dealt_deathtouch_damage = false;
+        }
+        true
+    }
+
     /// Add a transient continuous effect (from a spell/ability resolution).
     pub fn add_continuous_effect(&mut self, effect: ContinuousEffect) {
         self.continuous_effects.push(effect);
@@ -31995,7 +32020,7 @@ impl GameState {
                 }
                 Ok(events)
             }
-            PendingEffectState::ImpulsePending { player, revealed, rest_to_graveyard, eligible, take, to_battlefield, tapped, keep_on_top, gain_life_if_pick, gain_life_greatest_power_rest, optional, picked_lands_to_battlefield, rest_bottom_random, rest_to_exile, rest_on_top, then_if_picked, then_if_not_picked, picked_matching_to_battlefield, battlefield_haste, one_each, rest_to_hand_if, mv_cap, source } => {
+            PendingEffectState::ImpulsePending { player, revealed, rest_to_graveyard, eligible, take, to_battlefield, tapped, keep_on_top, gain_life_if_pick, gain_life_greatest_power_rest, optional, picked_lands_to_battlefield, rest_bottom_random, rest_to_exile, rest_on_top, then_if_picked, then_if_not_picked, picked_matching_to_battlefield, may_keep_in_hand, battlefield_haste, one_each, rest_to_hand_if, mv_cap, source } => {
                 // `None` eligible means "any revealed card" (no filter).
                 let is_eligible = |id: &CardId| match &eligible {
                     None => true,
@@ -32100,6 +32125,8 @@ impl GameState {
                         })
                         .then_some(*n)
                 });
+                // `may_keep_in_hand`: a person's picks, asked of below once the rest are put away.
+                let mut offered: Vec<CardId> = Vec::new();
                 // Sage of Days: the pick stays on top of the library (it isn't
                 // removed here), and the milling loop below clears the rest, so
                 // the kept card rises to the top.
@@ -32123,7 +32150,11 @@ impl GameState {
                                     player,
                                 )
                             });
-                        if to_battlefield || land_to_bf || match_to_bf {
+                        let deploys = to_battlefield || land_to_bf || match_to_bf;
+                        if deploys && may_keep_in_hand && self.seat_prompts(player) {
+                            offered.push(card.id);
+                            self.put_in_hand(player, card, crate::card::Zone::Library);
+                        } else if deploys {
                             let cid = card.id;
                             // Collected Company — picks enter the battlefield
                             // (ETBs fire through the shared placement funnel).
@@ -32201,6 +32232,20 @@ impl GameState {
                     use rand::seq::SliceRandom;
                     bottom_batch.shuffle(&mut self.rng.draw());
                     self.players[player].library.extend(bottom_batch);
+                }
+                if !offered.is_empty() {
+                    use crate::effect::{Duration, Effect as E, PlayerRef, Selector, ZoneDest};
+                    let ask = |id: CardId| {
+                        let it = || Selector::ExactObjects(vec![id]);
+                        let mut body = vec![E::Move { what: it(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped } }];
+                        if battlefield_haste {
+                            body.push(E::GrantKeyword { what: it(), keyword: Keyword::Haste, duration: Duration::EndOfTurn });
+                        }
+                        E::MayDo { description: "Put it onto the battlefield?".into(), body: Box::new(E::Seq(body)) }
+                    };
+                    let asks = E::Seq(offered.into_iter().map(ask).collect());
+                    let ctx = crate::game::effects::EffectContext { controller: player, source, ..Default::default() };
+                    let _ = self.run_effect(&asks, &ctx, &mut events);
                 }
                 // "If you put a card into your hand this way, …" — the rider
                 // fires once, only when at least one card was actually taken.

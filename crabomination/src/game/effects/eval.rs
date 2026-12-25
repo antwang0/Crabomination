@@ -5017,6 +5017,11 @@ impl GameState {
                 .resolve_players(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].city_blessing),
+            // "Until end of turn" effects and boons ride one too; only a planeswalker's is an emblem.
+            Predicate::HasEmblem { who } => self
+                .resolve_players(who, ctx)
+                .into_iter()
+                .any(|p| self.players[p].emblems.iter().any(|e| !e.this_turn && !e.until_your_next_turn && e.boon.is_none())),
             Predicate::IsDay => self.day_night == Some(crate::game::types::DayNight::Day),
             Predicate::IsNight => self.day_night == Some(crate::game::types::DayNight::Night),
             Predicate::DieResultAtLeast(n) => ctx.event_amount >= *n as u32,
@@ -8714,14 +8719,14 @@ impl GameState {
                                     self.step,
                                     crate::game::TurnStep::DeclareBlockers | crate::game::TurnStep::FirstStrikeDamage | crate::game::TurnStep::CombatDamage | crate::game::TurnStep::EndCombat
                                 )
-                                && self.blocks_declared_this_turn.contains(&(s, card.id))
+                                && self.combat_blocks().contains(&(s, card.id))
                         }
                     }),
                     // The game-level pair log, not the candidate's own field:
                     // the body that asks is an end-of-combat one and
                     // `resolve_combat` has already dropped `block_map`.
-                    R::BlockedSourceThisTurn => source.is_some_and(|s| {
-                        self.blocks_declared_this_turn.contains(&(card.id, s))
+                    R::BlockedSourceThisCombat => source.is_some_and(|s| {
+                        self.combat_blocks().contains(&(card.id, s))
                     }),
                     // Brine Hag fires from the graveyard, so the source's own
                     // damage log comes off its leaves-battlefield LKI.
@@ -8737,6 +8742,7 @@ impl GameState {
                     // empty under Devoid. `printed_colors` folds all three in.
                     R::HasColor(c) => color_set().contains(c),
                     R::HasKeyword(kw) => has_kw(kw),
+                    R::HasBlitz => card.definition.alternative_cost.as_ref().is_some_and(|a| a.blitz),
                     R::HasToxic => has_kw_tag(&crate::card::Keyword::Toxic(0)),
                     R::HasCumulativeUpkeep => has_kw_tag(&crate::card::Keyword::CumulativeUpkeep(
                         crate::card::CumulativeUpkeepCost::FlipCoin,
@@ -8982,6 +8988,10 @@ impl GameState {
                     // blocks the candidate (Gomazoa's "each creature it's
                     // blocking").
                     R::InCombatWithSource => source.is_some_and(|src| {
+                        // CR 113.7a — a source that left is asked for its last blocks.
+                        if self.battlefield_find(src).is_none() {
+                            return self.combat_blocks().iter().any(|&p| p == (src, *cid) || p == (*cid, src));
+                        }
                         self.blockers_of(src).contains(cid)
                             || self.attackers_blocked_by(*cid).contains(&src)
                             || self.attackers_blocked_by(src).contains(cid)
@@ -9551,6 +9561,9 @@ impl GameState {
                     R::ManaValueAtMostSourcePower => source
                         .and_then(|s| self.source_power_lki(s))
                         .is_some_and(|pw| card.definition.cost.cmc() as i32 <= pw),
+                    R::ManaValueAtMostSourceBasePower => source
+                        .and_then(|s| self.lki_snapshot(s).or_else(|| self.find_card_anywhere(s)))
+                        .is_some_and(|s| card.definition.cost.cmc() as i32 <= self.base_pt_of(s).0),
                     R::ManaValueLessThanSourcePower => source
                         .and_then(|s| self.source_power_lki(s))
                         .is_some_and(|pw| (card.definition.cost.cmc() as i32) < pw),
@@ -10138,6 +10151,7 @@ impl GameState {
             R::HasColor(c) => self.off_battlefield_colors(card).contains(c),
             R::HasKeyword(kw) => card.has_keyword(kw),
             R::HasToxic => card.has_toxic(),
+            R::HasBlitz => card.definition.alternative_cost.as_ref().is_some_and(|a| a.blitz),
             R::HasCumulativeUpkeep => card.has_cumulative_upkeep(),
             R::HasModular => card.has_modular(),
             R::HasProtection => card.has_protection(),
@@ -10509,7 +10523,7 @@ impl GameState {
             }
             // Unresolved X-relative filter (callers concretize via `resolve_x`).
             // `CastManaSpent` is source-relative; no source here, so vacuous.
-            R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
+            R::ManaValueAtMostXFromCost | R::ManaValueExactlyXFromCost | R::PowerAtMostXFromCost | R::PowerExactlyXFromCost | R::PowerPlusToughnessExactlyXFromCost | R::ToughnessAtMostXFromCost | R::ManaValueAtMostConverged | R::ManaValueAtMostCastManaSpent | R::ManaValueAtMostSourcePower | R::ManaValueAtMostSourceBasePower | R::ManaValueLessThanSourcePower | R::ManaValueAtMostLifeGainedThisTurn | R::ManaValueAtMostLifeLostThisTurn => false,
             R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
             R::ColoredManaSymbolsAtLeast(n) => card.definition.cost.colored_symbol_count() >= *n,
             R::ManaValueExactly(n) => card.definition.cost.cmc() == *n,
@@ -10880,7 +10894,7 @@ impl GameState {
             | R::BlockingOrBlockedByHostOfSource
             | R::BlockedBySourceThisTurn
             | R::BlockedBySourceNowOrAsItLeft
-            | R::BlockedSourceThisTurn
+            | R::BlockedSourceThisCombat
             | R::PlayerDamagedBySourceThisGame | R::SecondSpellCastThisTurn
             | R::PlayerDamagedBySourceThisTurn | R::ControllerCombatDamagedBySourceThisTurn
             | R::SaddledSourceThisTurn

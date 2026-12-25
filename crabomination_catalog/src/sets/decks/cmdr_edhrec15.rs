@@ -2281,6 +2281,7 @@ pub fn owlbear_cub() -> CardDefinition {
                 filter: R::Creature,
                 return_at_end_of_combat: false,
                 plain: true,
+                that_player: true,
             },
         }],
         ..creature("Owlbear Cub", cost(&[generic(2), g()]), vec![CreatureType::Bird, CreatureType::Bear], 3, 3)

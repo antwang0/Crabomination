@@ -1932,7 +1932,7 @@ pub fn cathedral_membrane() -> CardDefinition {
                 ]),
             ),
             effect: Effect::DealDamage {
-                to: Selector::CreaturesBlockedBySourceThisTurn,
+                to: Selector::CreaturesBlockedBySourceThisCombat,
                 amount: Value::Const(6),
             },
         }],

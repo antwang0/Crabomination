@@ -66217,6 +66217,7 @@ pub fn winota_joiner_of_forces() -> CardDefinition {
                     .and(SelectionRequirement::HasCreatureType(CreatureType::Human)),
                 return_at_end_of_combat: false,
                 plain: false,
+                that_player: false,
             },
         }],
         ..Default::default()

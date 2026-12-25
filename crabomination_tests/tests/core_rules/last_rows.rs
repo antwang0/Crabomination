@@ -1,0 +1,269 @@
+//! The two-hundred-thirty-third run: what was left of INCOMPLETE_CARDS' last
+//! lists, one test a rule.
+
+use super::cr_subrules_a::*;
+use super::cr_subrules_u::*;
+use crabomination::card::{CounterType, CreatureType, Keyword, SelectionRequirement as R};
+use crabomination::catalog;
+use crabomination::decision::DecisionAnswer;
+use crabomination::effect::{Effect, Selector, Value};
+use crabomination::game::types::AttackTarget;
+use crabomination::game::*;
+
+fn creature_of(kind: CreatureType, mut def: CardDefinition) -> CardDefinition {
+    def.subtypes.creature_types.push(kind);
+    def
+}
+
+/// CR 509.1c — Blaze of Glory: it blocks each attacking creature, not just one,
+/// and no declaration that leaves an attacker out is legal.
+#[test]
+fn blaze_of_glory_blocks_each_attacker() {
+    let mut g = game(2);
+    let a = g.add_card_to_battlefield(0, body("First", 1, 1, vec![]));
+    let b = g.add_card_to_battlefield(0, body("Second", 1, 1, vec![]));
+    let flyer = g.add_card_to_battlefield(0, body("Above", 1, 1, vec![Keyword::Flying]));
+    let wall = g.add_card_to_battlefield(1, body("Wall", 0, 9, vec![]));
+    attack(&mut g, &[a, b, flyer], 1);
+    put_on_stack(&mut g, 0, catalog::blaze_of_glory(), perm(wall));
+    drain_stack(&mut g);
+    step_to(&mut g, TurnStep::DeclareBlockers);
+    for short in [vec![], vec![(wall, a)], vec![(wall, b)]] {
+        assert!(g.perform_action(GameAction::DeclareBlockers(short)).is_err());
+    }
+    g.perform_action(GameAction::DeclareBlockers(vec![(wall, a), (wall, b)])).expect("both it can reach");
+}
+
+/// "This combat" and "this turn" part ways in an additional combat: Cathedral
+/// Membrane hits what it blocked in the combat it died in, Venomous Breath
+/// everything that fought its creature this turn.
+#[test]
+fn the_combats_blocks_are_not_the_turns() {
+    for by_turn in [false, true] {
+        let mut g = game(2);
+        let first = g.add_card_to_battlefield(0, body("First", 0, 5, vec![]));
+        let second = g.add_card_to_battlefield(0, body("Second", 4, 5, vec![]));
+        let wall = g.add_card_to_battlefield(1, catalog::cathedral_membrane());
+        g.additional_combat_phases = 1;
+        attack(&mut g, &[first], 1);
+        block(&mut g, &[(wall, first)]);
+        step_to(&mut g, TurnStep::EndCombat);
+        g.perform_action(GameAction::PassPriority).unwrap();
+        attack(&mut g, &[second], 1);
+        if by_turn {
+            put_on_stack(&mut g, 0, catalog::venomous_breath(), perm(wall));
+        }
+        block(&mut g, &[(wall, second)]);
+        step_to(&mut g, TurnStep::PostCombatMain);
+        assert!(!on_board(&g, wall) && !on_board(&g, second));
+        assert_eq!(on_board(&g, first), !by_turn);
+    }
+}
+
+/// Kodama of the Center Tree — X is the number of Spirits, not a pumped power.
+#[test]
+fn kodamas_soulshift_ignores_a_pump() {
+    let mut g = game(2);
+    let kodama = g.add_card_to_battlefield(0, catalog::kodama_of_the_center_tree());
+    let dear = g.add_card_to_graveyard(0, creature_of(CreatureType::Spirit, CardDefinition { cost: crabomination::mana::cost(&[crabomination::mana::generic(3)]), ..body("Dear", 2, 2, vec![]) }));
+    play(&mut g, 0, catalog::giant_growth(), perm(kodama));
+    script(&mut g, vec![DecisionAnswer::Bool(true)]);
+    play(&mut g, 0, catalog::murder(), perm(kodama));
+    assert!(!on_board(&g, kodama));
+    assert!(buried(&g, 0, dear), "one Spirit: nothing of mana value 3 comes back");
+}
+
+/// Vaevictis Asmadi, the Dire — every sacrifice comes before any card is
+/// revealed, so a permanent one player reveals isn't there to be counted.
+#[test]
+fn vaevictis_sacrifices_come_first() {
+    let mut g = game(2);
+    let dragon = g.add_card_to_battlefield(0, catalog::vaevictis_asmadi_the_dire());
+    let mine = g.add_card_to_battlefield(0, body("Mine", 1, 1, vec![]));
+    let foe = g.add_card_to_battlefield(1, body("Foe", 1, 1, vec![]));
+    for p in 0..2 {
+        g.players[p].library.clear();
+        g.add_card_to_library(p, body("Next", 3, 3, vec![]));
+    }
+    attack(&mut g, &[dragon], 1);
+    drain_stack(&mut g);
+    assert!(!on_board(&g, foe));
+    let next = |p| g.battlefield.iter().filter(|c| c.controller == p && c.definition.name == "Next").count();
+    assert_eq!((next(0), next(1)), (1, 1));
+    assert!(on_board(&g, dragon) != on_board(&g, mine) || !on_board(&g, mine));
+}
+
+/// CR 302.6-like — Johan's combat: attacking doesn't tap your creatures while he is
+/// untapped, and nothing gains vigilance.
+#[test]
+fn johan_must_be_untapped_as_they_attack() {
+    for tapped in [false, true] {
+        let mut g = game(2);
+        let johan = g.add_card_to_battlefield(0, catalog::johan());
+        let a = g.add_card_to_battlefield(0, body("Bear", 2, 2, vec![]));
+        g.clear_sickness(a);
+        script(&mut g, vec![DecisionAnswer::Bool(true)]);
+        step_to(&mut g, TurnStep::BeginCombat);
+        drain_stack(&mut g);
+        assert!(!has(&g, a, &Keyword::Vigilance));
+        g.battlefield_find_mut(johan).unwrap().tapped = tapped;
+        attack(&mut g, &[a], 1);
+        assert_eq!(g.battlefield_find(a).unwrap().tapped, tapped);
+    }
+}
+
+/// Pyramids — the land isn't tapped, and "can't be regenerated" doesn't matter.
+#[test]
+fn pyramids_isnt_a_regeneration() {
+    let mut g = game(2);
+    let stone = g.add_card_to_battlefield(0, catalog::pyramids());
+    let land = g.add_card_to_battlefield(0, catalog::forest());
+    let guard = GameAction::ActivateAbility {
+        card_id: stone,
+        ability_index: 0,
+        target: perm(land),
+        additional_targets: vec![],
+        x_value: None,
+        mode: Some(1),
+    };
+    assert!(go(&mut g, 0, guard));
+    let doom = Effect::DestroyNoRegen { what: Selector::Target(0) };
+    for left in [true, false] {
+        let mut ctx = crabomination::game::effects::EffectContext::for_ability(CardId(0), 1, perm(land));
+        ctx.targets = vec![Target::Permanent(land)].into();
+        g.resolve_effect(&doom, &ctx).unwrap();
+        assert_eq!(on_board(&g, land), left);
+        if left {
+            assert!(!g.battlefield_find(land).unwrap().tapped);
+        }
+    }
+}
+
+/// Skeletonize — "a creature dealt damage this way": prevented damage doesn't count.
+#[test]
+fn skeletonize_wants_its_damage_dealt() {
+    for prevented in [false, true] {
+        let mut g = game(2);
+        let foe = g.add_card_to_battlefield(1, body("Foe", 2, 4, if prevented { vec![Keyword::Protection(crabomination::mana::Color::Green)] } else { vec![] }));
+        if prevented {
+            let fog = Effect::PreventNextDamage { target: Selector::Target(0), amount: Value::Const(3) };
+            let mut ctx = crabomination::game::effects::EffectContext::for_ability(CardId(0), 1, perm(foe));
+            ctx.targets = vec![Target::Permanent(foe)].into();
+            g.resolve_effect(&fog, &ctx).unwrap();
+        }
+        play(&mut g, 0, catalog::skeletonize(), perm(foe));
+        assert!(on_board(&g, foe));
+        play(&mut g, 0, catalog::murder(), perm(foe));
+        let bones = g.battlefield.iter().filter(|c| c.controller == 0 && c.is_token).count();
+        assert_eq!(bones, usize::from(!prevented));
+    }
+}
+
+/// Heliod's Punishment twice on one creature: an activation is one Aura's.
+#[test]
+fn two_punishments_keep_their_own_counters() {
+    let mut g = game(2);
+    let foe = g.add_card_to_battlefield(1, body("Foe", 2, 2, vec![]));
+    g.clear_sickness(foe);
+    let auras = [0, 0].map(|p| play(&mut g, p, catalog::heliods_punishment(), perm(foe)));
+    assert!(go(&mut g, 1, ability(foe, 0, None)));
+    let left: u32 = auras.iter().map(|a| g.battlefield_find(*a).unwrap().counter_count(CounterType::Task)).sum();
+    assert_eq!(left, 7);
+}
+
+/// Decaying Soil — the seventh card can't use the ability its own arrival grants
+/// (CR 603.10a: a leaves-the-battlefield trigger looks back).
+#[test]
+fn decaying_soil_needs_seven_before() {
+    for (before, back) in [(6, false), (7, true)] {
+        let mut g = game(2);
+        g.add_card_to_battlefield(0, catalog::decaying_soil());
+        let mine = g.add_card_to_battlefield(0, body("Mine", 2, 2, vec![]));
+        for _ in 0..before {
+            g.add_card_to_graveyard(0, catalog::forest());
+        }
+        script(&mut g, vec![DecisionAnswer::Bool(true)]);
+        fund(&mut g, 0);
+        play(&mut g, 1, catalog::murder(), perm(mine));
+        assert_eq!(held(&g, 0, mine), back, "{before} cards before");
+    }
+}
+
+/// Shuriken deals the damage: a creature with protection from artifacts takes none.
+#[test]
+fn shuriken_is_the_source() {
+    let mut g = game(2);
+    let thrower = g.add_card_to_battlefield(0, body("Thrower", 1, 1, vec![]));
+    let star = g.add_card_to_battlefield(0, catalog::shuriken());
+    g.battlefield_find_mut(star).unwrap().attached_to = Some(thrower);
+    g.clear_sickness(thrower);
+    let foe = g.add_card_to_battlefield(1, body("Foe", 1, 5, vec![Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::Artifact))]));
+    assert!(go(&mut g, 0, ability(thrower, 0, perm(foe))));
+    assert_eq!(g.battlefield_find(foe).unwrap().damage, 0);
+    assert_eq!(g.battlefield_find(star).unwrap().controller, 1);
+}
+
+/// Whiskervale Forerunner — on your turn the creature may still go to hand.
+#[test]
+fn whiskervale_forerunner_may_keep_the_card() {
+    for deploy in [true, false] {
+        let mut g = game(2);
+        let mouse = g.add_card_to_battlefield(0, catalog::whiskervale_forerunner());
+        g.players[0].library.clear();
+        let find = g.add_card_to_library(0, body("Find", 1, 1, vec![]));
+        g.players[0].wants_ui = true;
+        put_on_stack(&mut g, 0, catalog::giant_growth(), perm(mouse));
+        for _ in 0..12 {
+            match g.pending_decision.as_ref().map(|d| d.decision.clone()) {
+                Some(crabomination::decision::Decision::SearchLibrary { .. }) => {
+                    g.submit_decision(DecisionAnswer::Search(Some(find))).unwrap();
+                }
+                Some(_) => {
+                    g.submit_decision(DecisionAnswer::Bool(deploy)).unwrap();
+                }
+                None if g.stack.is_empty() => break,
+                None => {
+                    g.perform_action(GameAction::PassPriority).unwrap();
+                }
+            }
+        }
+        assert_eq!((on_board(&g, find), held(&g, 0, find)), (deploy, !deploy));
+    }
+}
+
+/// CR 508.4 — Jet, Rebel Leader's creature attacks whom its controller picks.
+#[test]
+fn jets_recruit_picks_its_own_defender() {
+    let mut g = game(3);
+    let jet = g.add_card_to_battlefield(0, catalog::jet_rebel_leader());
+    g.players[0].library.clear();
+    let find = g.add_card_to_library(0, body("Find", 1, 1, vec![]));
+    g.players[0].wants_ui = true;
+    attack(&mut g, &[jet], 1);
+    for _ in 0..12 {
+        let Some(d) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+            if g.stack.is_empty() { break }
+            g.perform_action(GameAction::PassPriority).unwrap();
+            continue;
+        };
+        let answer = match &d {
+            crabomination::decision::Decision::ChooseTarget { .. } => DecisionAnswer::Target(Target::Player(2)),
+            crabomination::decision::Decision::ChooseCards { .. } => DecisionAnswer::Cards(vec![find]),
+            crabomination::decision::Decision::SearchLibrary { .. } => DecisionAnswer::Search(Some(find)),
+            other => panic!("{other:?}"),
+        };
+        g.submit_decision(answer).unwrap();
+    }
+    assert!(g.attacking().iter().any(|a| a.attacker == find && a.target == AttackTarget::Player(2)));
+}
+
+/// Riveteers Provocateur — "without blitz": a card that has it already isn't chosen.
+#[test]
+fn riveteers_provocateur_skips_a_card_with_blitz() {
+    let mut g = game(2);
+    let own = g.add_card_to_hand(0, catalog::riveteers_provocateur());
+    let bear = g.add_card_to_hand(0, body("Bear", 2, 2, vec![]));
+    for (id, ok) in [(own, false), (bear, true)] {
+        assert_eq!(g.evaluate_requirement_static(&R::HasBlitz.negate(), &Target::Permanent(id), 0, None), ok);
+    }
+}

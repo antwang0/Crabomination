@@ -324,10 +324,10 @@ pub enum Selector {
     /// (`CardInstance.created_by`) — "all tokens created with this
     /// enchantment" (Saproling Burst).
     TokensCreatedBySource,
-    /// Every creature the source blocked *this turn*, read from
-    /// the game-level `blocks_declared_this_turn` pair log — so it still resolves after
-    /// combat has been torn down (Defiant Vanguard's end-of-combat sweep).
-    CreaturesBlockedBySourceThisTurn,
+    /// Every creature the source blocked *this combat*, read from the game-level
+    /// pair log — so it still resolves after the blocker died (Cathedral
+    /// Membrane). "This turn" is `CreaturesBlockedByThisTurn(This)`.
+    CreaturesBlockedBySourceThisCombat,
     /// CR 702.171 — the creatures that saddled the source this turn
     /// (`CardInstance.saddled_by`; Calamity, The Gitrog).
     CreaturesThatSaddledSource,
@@ -335,6 +335,12 @@ pub enum Selector {
     /// than the effect's source — "creatures that were blocked by target Wall
     /// this turn" (the Legends Glyph cycle).
     CreaturesBlockedByThisTurn(std::sync::Arc<Selector>),
+    /// "All creatures that blocked or were blocked by it this turn" (Venomous
+    /// Breath): both sides, every combat of the turn.
+    BlockPartnersThisTurn(std::sync::Arc<Selector>),
+    /// Every `filter` permanent whose name is the first alphabetically among them
+    /// (Zzzyxas's Abyss).
+    FirstNamedAlphabetically(std::sync::Arc<crate::card::SelectionRequirement>),
     /// CR 702.76 — the card hidden (exiled) by the source via Hideaway: the
     /// exile-zone card stamped `exiled_with == ctx.source`. Resolves to that
     /// single card so the activated ability can play it from exile.
@@ -1993,6 +1999,8 @@ pub enum Predicate {
     /// CR 700.6 — `who` has the city's blessing. "As long as you have the
     /// city's blessing, …" (Ascend payoffs).
     HasCityBlessing { who: PlayerRef },
+    /// CR 114 — "as long as `who` has one or more emblems" (Baneslayer Aspirant).
+    HasEmblem { who: PlayerRef },
     /// `who` has discarded a card this turn (Asmoranomardicadaistinaculdacar's
     /// alternative-cost gate). Reads `Player.discarded_this_turn`.
     DiscardedThisTurn { who: PlayerRef },
@@ -6772,6 +6780,10 @@ pub enum Effect {
         /// Coming").
         #[serde(default)]
         plain: bool,
+        /// "… attacking that player" (Owlbear Cub). Without it the controller
+        /// picks what the creature attacks (CR 508.4).
+        #[serde(default)]
+        that_player: bool,
     },
     /// Unattach each resolved Equipment/Aura-like permanent from its host
     /// (Stolen Uniform's end-of-theft cleanup). Auras die to SBA afterward;
@@ -8572,13 +8584,19 @@ pub enum Effect {
     /// Glava, Five-Advents Mage — "the value of X becomes `to`" for the
     /// triggering spell (or activation), lowering a higher X too.
     SetXOfTriggering { to: u32 },
-    /// CR 705 — Desperate Gambit: flip for the source `what` resolves to (a
-    /// chosen one — `choose_one_then`); win: its next damage this turn
-    /// doubles, lose: it is prevented.
     /// "The next time [what] would deal combat damage this turn, it deals
     /// double that damage" (`doubled`), or "prevent that damage" (Impulsive
     /// Maneuvers).
     NextCombatDamageThisTurn { what: Selector, doubled: bool },
+    /// "Attacking doesn't cause creatures you control to tap this combat if this
+    /// is untapped" (Johan): asked as attackers are declared, no vigilance given.
+    AttackingDoesntTapThisCombat,
+    /// "The next time it would be destroyed this turn, remove all damage marked on
+    /// it instead" (Pyramids): no tap, and "can't be regenerated" doesn't stop it.
+    HealInsteadOfDestroyedThisTurn { what: Selector },
+    /// CR 705 — Desperate Gambit: flip for the source `what` resolves to (a
+    /// chosen one — `choose_one_then`); win: its next damage this turn
+    /// doubles, lose: it is prevented.
     CoinFlipDoubleOrPreventNextDamage { what: Selector },
     /// "Search your library and graveyard for five cards and exile the rest.
     /// Put the chosen cards on top of your library in any order. You lose half
@@ -13734,6 +13752,11 @@ pub struct LookPick {
     /// `to_battlefield` and `picked_lands_to_battlefield`.
     #[serde(default)]
     pub picked_matching_to_battlefield: Option<SelectionRequirement>,
+    /// "You may put it onto the battlefield. If you don't, put it into your hand"
+    /// (Whiskervale Forerunner, Break Out): a person is asked of each pick that
+    /// would deploy; a bot always deploys.
+    #[serde(default)]
+    pub may_keep_in_hand: bool,
     /// Picks routed to the battlefield gain haste until end of turn
     /// (Break Out).
     #[serde(default)]
@@ -13778,6 +13801,7 @@ impl Default for LookPick {
             rest_to_exile: false,
             rest_on_top: false,
             picked_matching_to_battlefield: None,
+            may_keep_in_hand: false,
             battlefield_haste: false,
             one_each: Vec::new(),
             rest_to_hand_if: None,

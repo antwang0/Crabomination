@@ -402,7 +402,7 @@ impl GameState {
         // Baron Helmut Zemo's own connive — don't see it); any other copy is
         // staged in hand.
         let in_exile = self.exile.iter().any(|c| c.id == id);
-        self.cast_copy_of_free(def, in_exile, ctx, events)
+        self.cast_copy_of_free(def, in_exile, None, ctx, events)
     }
 
     /// Stage a copy of `def` in exile (`in_exile`) or in hand, and cast it for free.
@@ -410,6 +410,7 @@ impl GameState {
         &mut self,
         def: std::sync::Arc<crate::card::CardDefinition>,
         in_exile: bool,
+        x: Option<u32>,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> bool {
@@ -442,7 +443,7 @@ impl GameState {
             return false;
         }
         let auto = self.auto_target_for_effect_avoiding(&effect, ctx.controller, Some(copy));
-        let cast = self.cast_card_for_free(ctx.controller, copy, zone, auto, vec![], None, None, false);
+        let cast = self.cast_card_for_free(ctx.controller, copy, zone, auto, vec![], None, x, false);
         match cast {
             // Still staged: a lock or the target gate forbade the cast.
             Ok(_) if self.find_card_zone(copy) == Some(zone) => {

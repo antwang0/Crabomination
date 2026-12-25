@@ -3033,7 +3033,7 @@ pub fn baneblade_scoundrel() -> CardDefinition {
             lose(Selector::Player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))), 1),
         ),
         Predicate::All(vec![
-            subject(R::BlockedSourceThisTurn),
+            subject(R::BlockedSourceThisCombat),
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttacking },
         ]),
     );

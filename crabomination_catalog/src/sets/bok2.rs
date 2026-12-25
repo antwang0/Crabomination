@@ -1000,7 +1000,8 @@ pub fn shuriken() -> CardDefinition {
                 tap_cost: true,
                 unattach_cost: true,
                 effect: Effect::Seq(vec![
-                    Effect::DealDamage {
+                    Effect::DealDamageFrom {
+                        source: Selector::AttachmentGranting,
                         to: target_filtered(R::Creature),
                         amount: Value::Const(2),
                     },

@@ -139,10 +139,15 @@ pub fn skeletonize() -> CardDefinition {
             Effect::WhenTargetDiesThisTurn {
                 slot: 0,
                 filter: None,
-                body: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: std::sync::Arc::new(skeleton_token()),
+                // Only one the damage reached (prevented or redirected, it wasn't "dealt damage this way").
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::DamagedBySourceThisTurn },
+                    then: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        definition: std::sync::Arc::new(skeleton_token()),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 }),
             },
             Effect::DealDamage {

@@ -1727,6 +1727,9 @@ pub use playtest_d::*;
 #[path = "../../../src/sets/decks/playtest_e.rs"]
 mod playtest_e;
 pub use playtest_e::*;
+#[path = "../../../src/sets/decks/playtest_f.rs"]
+mod playtest_f;
+pub use playtest_f::*;
 #[path = "../../../src/sets/decks/previews.rs"]
 mod previews;
 pub use previews::*;

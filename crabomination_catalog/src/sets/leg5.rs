@@ -72,7 +72,7 @@ pub fn infernal_medusa() -> CardDefinition {
                 event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
                 effect: Effect::AtEndOfCombat {
                     body: Box::new(Effect::Destroy {
-                        what: Selector::CreaturesBlockedBySourceThisTurn,
+                        what: Selector::CreaturesBlockedBySourceThisCombat,
                     }),
                 },
             },
@@ -85,7 +85,7 @@ pub fn infernal_medusa() -> CardDefinition {
                 effect: Effect::AtEndOfCombat {
                     body: Box::new(Effect::Destroy {
                         what: Selector::EachPermanent(
-                            R::BlockedSourceThisTurn
+                            R::BlockedSourceThisCombat
                                 .and(R::HasCreatureType(CreatureType::Wall).negate()),
                         ),
                     }),
