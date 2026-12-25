@@ -13,6 +13,7 @@ BIN as NEXT's audit build; `--a dflt` is the production pilot (~10x slower
 than the default `baseline`). `--decks LO-HI` sweeps only that range of target
 decks (1-based, inclusive) — the newest seats, say, where recent code lives.
 `--timeout` (default 1200 s) reports a block that never returns as HUNG.
+Exits 1 when any block was bad.
 """
 import argparse, collections, os, random, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -78,3 +79,4 @@ with ThreadPoolExecutor(a.jobs) as ex:
             bad += 1
             print(line, flush=True)
 print(f"SWEEP DONE seed={a.seed} blocks={len(work)} games={len(work) * a.games} bad={bad}", flush=True)
+sys.exit(1 if bad else 0)
