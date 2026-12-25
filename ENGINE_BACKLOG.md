@@ -207,6 +207,9 @@ without being ticked; ⚠ check a row against the code before writing its fix. R
   so a client can't say "between 0 and N".
 - A land tapped before a spell's *first* payment bounce can still take its place (client).
 - A click on the next prompt's modal right after answering one is not guarded: decisions carry no number.
+- The client reads priority as its own seat's, so a person controlling another player's turn (CR 724) can answer
+  that player's prompts but isn't offered their priority.
+- The greedy blocker's fix (power, not toughness) was bisected, not laddered.
 - The browser build and the running client were not looked at (no display here).
 
 **The audit did not cover:** most of `run_effect_body`'s arms, `effects/targeting.rs` after 1600,
