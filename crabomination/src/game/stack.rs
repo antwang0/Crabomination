@@ -3616,6 +3616,12 @@ impl GameState {
                     // suppressed by an opponent's Norn, 1+N with N of yours).
                     // `x_value` is threaded so `Value::XFromCost` ETBs
                     // (Pterafractyl, Static Prison) read the paid X.
+                    // CR 603.6d / 613.1f — stripped as it enters (Humility), it
+                    // has no such ability; one a static or its spell was
+                    // granted is judged with the rest.
+                    if self.lost_all_abilities(card_id) {
+                        etb_triggers.clear();
+                    }
                     let base_mult = crate::game::actions::etb_trigger_multiplier(
                         self,
                         caster,
@@ -7955,7 +7961,15 @@ impl GameState {
     /// player would receive priority, so the CR 903.9a commander return waits
     /// for the real sweep after the resolution: Danse Macabre can reanimate a
     /// commander it made someone sacrifice.
+    ///
+    /// CR 704.4 — in truth nothing is checked until the resolution is over (a
+    /// Tarmogoyf survives the Bolt that is about to be the first instant in a
+    /// graveyard). A Commander game waits; a duel keeps the sweep its nets
+    /// were trained under.
     pub(crate) fn check_state_based_actions_mid_resolution(&mut self, events: &mut Vec<GameEvent>) {
+        if self.resolution_depth > 0 && self.commander_game() {
+            return;
+        }
         // More of the same damage event is coming (`damage_run.rs`).
         if self.scratch.damage_run {
             return;
@@ -9284,7 +9298,10 @@ impl GameState {
                     // it would not have been created; 961 Virtuous Roles
                     // reached a pod's board cap, seed 29761 game 646).
                     None => c.definition.attaches_itself() || c.is_token,
-                    Some(attached_id) => self.battlefield.find_by_id(attached_id).is_none(),
+                    // CR 303.4d — an Aura that is also a creature enchants nothing.
+                    Some(attached_id) => {
+                        self.battlefield.find_by_id(attached_id).is_none() || self.computed_is_creature(c)
+                    }
                 }
             })
             .map(|c| c.id)
@@ -10899,6 +10916,12 @@ impl GameState {
         let Some(owner) = (0..self.players.len()).find(|&p| self.players[p].graveyard.iter().any(|c| c.id == id)) else {
             return;
         };
+        // CR 614.17 — Grafdigger's Cage and Soulless Jailer keep it there.
+        if self.players[owner].graveyard.iter().any(|c| {
+            c.id == id && self.battlefield_entry_from_zone_blocked(&c.definition, crate::card::Zone::Graveyard)
+        }) {
+            return;
+        }
         // CR 603.6a — the return is an entry like any other: its own enters
         // trigger (Kitchen Finks), its replacements (Geralf's Messenger enters
         // tapped) and "enters from a graveyard" all apply. ⚠ A two-player game

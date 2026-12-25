@@ -2185,7 +2185,8 @@ fn soulbond_tandem_lookout_partner_draws_on_combat_damage() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let lookout = g.add_card_to_battlefield(0, catalog::tandem_lookout());
     // Pair them directly (ETB pairing is exercised by the other Soulbond tests).
-    g.apply_soulbond_pairing(lookout);
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: lookout }]);
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().soulbond_partner, Some(lookout));
     g.add_card_to_library(0, catalog::grizzly_bears()); // a card to draw
     g.clear_sickness(bear);

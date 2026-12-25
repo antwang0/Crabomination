@@ -8337,7 +8337,7 @@ fn divide_damage_suspends_for_wants_ui_and_honors_split() {
     g.players[0].wants_ui = true;
     let bear_a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let bear_b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let mut bolt = catalog::forked_bolt();
+    let mut bolt = catalog::pyrotechnics();
     bolt.cost = Default::default();
     let id = g.add_card_to_hand(0, bolt);
     g.perform_action(GameAction::CastSpell {
@@ -8350,13 +8350,14 @@ fn divide_damage_suspends_for_wants_ui_and_honors_split() {
     .unwrap();
     drain_stack(&mut g);
     let pd = g.pending_decision.as_ref().expect("DivideDamage should suspend for wants_ui");
-    assert!(matches!(pd.decision, Decision::DivideDamage { total: 2, .. }));
-    // Pile both damage onto bear A instead of the auto-decider's 1/1 split.
-    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::DamageDivision(vec![2, 0])))
+    assert!(matches!(pd.decision, Decision::DivideDamage { total: 4, .. }), "{:?}", pd.decision);
+    // Not the auto-decider's 2/2 split, and at least one each (CR 601.2d):
+    // four and nothing is three and one.
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::DamageDivision(vec![4, 0])))
         .unwrap();
     assert!(g.pending_decision.is_none());
-    assert!(!g.battlefield.iter().any(|c| c.id == bear_a), "bear A took 2 and died");
-    assert!(g.battlefield.iter().any(|c| c.id == bear_b), "bear B took none");
+    assert!(!g.battlefield.iter().any(|c| c.id == bear_a), "bear A took 3 and died");
+    assert_eq!(g.battlefield_find(bear_b).unwrap().damage, 1, "bear B took its one");
 }
 
 #[test]

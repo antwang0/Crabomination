@@ -19,19 +19,25 @@ impl GameState {
         let max = self.evaluate_value(max, ctx).max(0) as usize;
         for ent in self.resolve_selector(who, ctx) {
             let EntityRef::Player(p) = ent else { continue };
-            for _ in 0..max {
-                if self.players[p].library.is_empty() {
+            // CR 614.6 — only a card that reaches the graveyard counts: under
+            // Leyline of the Void nothing does and the whole library goes.
+            // One pass over it, so a card that shuffles back can't loop.
+            let mut left = max;
+            for _ in 0..self.players[p].library.len() {
+                if left == 0 || self.players[p].library.is_empty() {
                     break;
                 }
                 let card = self.players[p].library.remove(0);
                 let hit = self.off_battlefield_card_matches(filter, &card, ctx.controller);
                 let cid = card.id;
-                if !self.route_to_graveyard(card, events) {
+                let arrived = !self.route_to_graveyard(card, events);
+                if arrived {
+                    left -= 1;
                     self.note_milled(p, cid);
                     events.push(GameEvent::CardMilled { player: p, card_id: cid });
                 }
                 self.scratch.last_moved_cards.push(cid);
-                if hit {
+                if hit && arrived {
                     break;
                 }
             }

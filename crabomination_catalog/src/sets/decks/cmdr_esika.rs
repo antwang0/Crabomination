@@ -1423,7 +1423,7 @@ pub fn voldaren_pariah() -> CardDefinition {
             effect: transform_self(),
             ..Default::default()
         }],
-        back_face: Some(back(abolisher, vec![Color::Black])),
+        back_face: Some(back(abolisher, vec![])),
         ..creature(
             "Voldaren Pariah",
             cost(&[generic(3), b(), b()]),

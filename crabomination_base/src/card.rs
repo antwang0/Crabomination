@@ -8839,18 +8839,22 @@ pub(crate) mod debug_flag {
 /// printed face stays under it (`unmodified`), so a copy's mana value is 0.
 #[inline(never)]
 fn back_face_with_mana_value(front: &CardDefinition) -> Option<Arc<CardDefinition>> {
-    let printed = front.back_face.as_ref()?.clone_arc();
-    let mana_value = front.cost.cmc();
-    if mana_value == 0 || !printed.cost.symbols.is_empty() {
-        return Some(printed);
-    }
-    let mut back = printed.boxed_clone();
-    back.cost.symbols.push(crate::mana::ManaSymbol::Generic(mana_value));
-    back.unmodified = Some(printed);
-    Some(Arc::from(back))
+    Some(front.back_face.as_ref()?.clone_arc().with_mana_value(front.cost.cmc()))
 }
 
 impl CardDefinition {
+    /// CR 202.3b-c — this costless face with the mana value its other faces
+    /// give it (a melded permanent's two fronts'); a copy of it has none.
+    pub fn with_mana_value(self: Arc<Self>, mana_value: u32) -> Arc<Self> {
+        if mana_value == 0 || !self.cost.symbols.is_empty() {
+            return self;
+        }
+        let mut face = self.boxed_clone();
+        face.cost.symbols.push(crate::mana::ManaSymbol::Generic(mana_value));
+        face.unmodified = Some(self);
+        Arc::from(face)
+    }
+
     /// CR 712.1 — a transforming double-faced card, told apart from a modal one
     /// (CR 712.8b) by an ability on either face that transforms it or returns
     /// it transformed (Search for Azcanta, the Ojer gods). Only a modal DFC's
@@ -8937,8 +8941,12 @@ impl CardDefinition {
     /// "…with no abilities" — no printed keywords and no static, triggered,
     /// activated or state-triggered ability (Rise from the Wreck).
     pub fn has_no_abilities(&self) -> bool {
-        self.keywords.is_empty()
-            && self.static_abilities.is_empty()
+        self.keywords.is_empty() && self.has_only_keyword_abilities()
+    }
+
+    /// Nothing printed but keywords, if that.
+    pub fn has_only_keyword_abilities(&self) -> bool {
+        self.static_abilities.is_empty()
             && self.triggered_abilities.is_empty()
             && self.activated_abilities.is_empty()
             && self.state_trigger.is_none()
@@ -13614,11 +13622,17 @@ impl CardInstance {
         if self.licid_creature_def.is_some() {
             return false;
         }
-        let Some(end_cost) = self.definition.activated_abilities.iter().find_map(|a| match &a.effect
-        {
-            Effect::LicidAttach { end_cost, .. } => Some(end_cost.clone()),
-            _ => None,
-        }) else {
+        // Alone, or the first step of what else it does (Dominating Licid).
+        fn end_cost_of(e: &Effect) -> Option<&crate::mana::ManaCost> {
+            match e {
+                Effect::LicidAttach { end_cost, .. } => Some(end_cost),
+                Effect::Seq(steps) => steps.iter().find_map(end_cost_of),
+                _ => None,
+            }
+        }
+        let Some(end_cost) =
+            self.definition.activated_abilities.iter().find_map(|a| end_cost_of(&a.effect)).cloned()
+        else {
             return false;
         };
         let mut def = (**self.definition).clone();
@@ -13630,7 +13644,7 @@ impl CardInstance {
         // The attach ability is what's lost; any other printed activation
         // (Nurturing Licid's regenerate) rides along on the Aura.
         def.activated_abilities
-            .retain(|a| !matches!(a.effect, Effect::LicidAttach { .. }));
+            .retain(|a| end_cost_of(&a.effect).is_none());
         def.activated_abilities.insert(
             0,
             crate::effect::ActivatedAbility {

@@ -3172,6 +3172,8 @@ impl GameState {
         {
             c.tapped = true;
         }
+        // CR 303.4f — a Copy Enchantment that is now an Aura enters attached.
+        self.attach_entering_aura_token(card_id, controller, events);
         true
     }
 
@@ -20512,8 +20514,10 @@ impl GameState {
                     return Ok(());
                 }
                 let id = self.next_id();
-                let mut melded =
-                    crate::card::CardInstance::new(id, std::sync::Arc::new(melded_def), p);
+                let mana_value = parts.iter().map(|c| c.definition.cost.cmc()).sum();
+                let mut melded = crate::card::CardInstance::new(id, melded_def, p);
+                let face = melded.definition.arc().with_mana_value(mana_value);
+                melded.set_definition(face);
                 melded.meld_parts = parts;
                 self.place_card_in_dest(
                     melded,
@@ -51314,7 +51318,7 @@ impl GameState {
                     budget -= 1;
                     let card = self.players[p].library.remove(0);
                     if !card.definition.is_land() || axis == MillShareAxis::AnyColor {
-                        colors.push(card.definition.printed_colors());
+                        colors.push(self.off_battlefield_colors(&card).iter().collect());
                     }
                     types.push(card.definition.card_types.clone());
                     let cid = card.id;

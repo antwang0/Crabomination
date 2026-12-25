@@ -4871,8 +4871,19 @@ impl GameState {
             // (ENGINE_BACKLOG).
             Predicate::EntityMatches { what, filter } => {
                 let ents = self.resolve_selector(what, ctx);
+                // "If the exiled card is a God card": the card in exile, not the
+                // permanent it was (a sleeping God had no God type).
+                let exiled_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InExile);
                 !ents.is_empty()
                     && ents.into_iter().all(|e| match e {
+                        EntityRef::Permanent(cid) | EntityRef::Card(cid)
+                            if exiled_card && self.exile.iter().any(|c| c.id == cid) =>
+                        {
+                            self.exile
+                                .iter()
+                                .find(|c| c.id == cid)
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
                         EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                             .evaluate_requirement_static(
                                 filter,
@@ -8434,7 +8445,8 @@ impl GameState {
                 // same two, so with neither in scope all three paths give the
                 // printed line. No cell, for the reason above.
                 let has_ctype = |ct: &crate::card::CreatureType| {
-                    if !self.creature_type_change_in_scope() {
+                    // CR 205.1a — a lost card type takes its creature types along.
+                    if !self.creature_type_change_in_scope() && !self.card_type_change_in_scope() {
                         return card.definition.subtypes.creature_types.contains(ct);
                     }
                     match computed() {
@@ -8679,7 +8691,13 @@ impl GameState {
                     R::AuraWithEnchantCreature => card.definition.is_aura_with_enchant_creature(),
                     R::HasMorphAbility => card.definition.has_morph_ability(),
                     R::HasFreerunning => card.definition.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
-                    R::HasNoAbilities => card.definition.has_no_abilities(),
+                    R::HasNoAbilities => match computed() {
+                        Some(cp) => {
+                            cp.lost_all_abilities
+                                || (cp.keywords().is_empty() && card.definition.has_only_keyword_abilities())
+                        }
+                        None => card.definition.has_no_abilities(),
+                    },
                     R::HasCyclingAbility => card.definition.has_cycling_ability(),
                     R::HasKickerAbility => card.definition.has_kicker_ability(),
                     R::HasActivatedAbility => card.definition.has_activated_ability(),

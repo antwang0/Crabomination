@@ -132,7 +132,8 @@ fn cr_303_4d_an_aura_creature_goes_to_the_graveyard() {
     g.clear_sickness(coat);
     g.perform_action(ability(coat, 0, perm(pac))).expect("an artifact too");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(pac).is_none());
+    let live = g.computed_permanent(pac).map(|c| c.card_types().to_vec());
+    assert!(live.is_none(), "{live:?}");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == pac));
 }
 
@@ -279,7 +280,7 @@ fn cr_707_10b_strionic_resonator_copies_a_trigger() {
     }
     let res = g.add_card_to_battlefield(0, catalog::strionic_resonator());
     seat(&mut g, 0);
-    g.perform_action(ability(res, 0, perm(cap))).expect("copy the Redcap's trigger");
+    g.perform_action(ability(res, 0, perm(g.top_ability_of(cap).expect("its trigger")))).expect("copy the Redcap's trigger");
     drain_stack(&mut g);
     assert_eq!(life - g.players[1].life, 4);
 }
@@ -400,7 +401,6 @@ fn cr_613_1a_a_copy_survives_a_strip() {
 fn cr_608_2d_path_to_exiles_land_is_its_controllers() {
     let mut g = game(2);
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    script(&mut g, vec![DecisionAnswer::Bool(true)]);
     play(&mut g, 0, catalog::path_to_exile(), perm(bear));
     let land = g.battlefield.iter().find(|c| c.definition.name == "Forest").expect("a basic");
     assert!(land.controller == 1 && land.tapped);

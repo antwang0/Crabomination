@@ -134,7 +134,7 @@ impl GameState {
     }
 
     /// CR 303.4f — an Aura token minted unattached (a token copy of an Aura:
-    /// Ondu Spiritdancer) enters attached to something it can enchant, the
+    /// Ondu Spiritdancer), or a permanent that entered as a copy of one, enters attached to something it can enchant, the
     /// headless pick of [`attach_hosts_for`](Self::attach_hosts_for); a Role
     /// prefers a host without one of `p`'s Roles (CR 704.5z would bin the
     /// older). With no host the orphan sweep bins it (CR 303.4g).
@@ -147,11 +147,20 @@ impl GameState {
         }
         let role = is_role(t);
         let hosts = self.attach_hosts_for(token, None, false, p);
+        let ids: Vec<CardId> = hosts
+            .iter()
+            .filter_map(|h| if let Target::Permanent(id) = h { Some(*id) } else { None })
+            .collect();
+        let asked = (ids.len() == hosts.len())
+            .then(|| self.person_picks(p, Some(token), "Enters attached to what?", &ids, (1, 1), crate::decision::PickValue::Gain))
+            .flatten();
         let wears_role = |h: &Target| {
             let &Target::Permanent(h) = h else { return false };
             self.battlefield.iter().any(|a| a.id != token && a.attached_to == Some(h) && a.controller == p && is_role(a))
         };
-        let pick = if role { hosts.iter().find(|h| !wears_role(h)).or(hosts.first()).cloned() } else { hosts.first().cloned() };
+        let pick = if let Some(&id) = asked.as_ref().and_then(|v| v.first()) {
+            Some(Target::Permanent(id))
+        } else if role { hosts.iter().find(|h| !wears_role(h)).or(hosts.first()).cloned() } else { hosts.first().cloned() };
         if let Some(h) = pick {
             self.attach_moved_aura(token, h, events);
         }

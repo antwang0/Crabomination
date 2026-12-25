@@ -1237,7 +1237,8 @@ fn lightning_mauler_soulbond_grants_haste() {
     let mut g = two_player_game();
     let partner = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let mauler = g.add_card_to_battlefield(0, catalog::lightning_mauler());
-    g.apply_soulbond_pairing(mauler);
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: mauler }]);
+    drain_stack(&mut g);
     // The pair is linked; the partner gains haste from the bonus.
     assert!(g.computed_permanent(partner).unwrap().keywords().contains(&Keyword::Haste)
         || g.battlefield_find(mauler).unwrap().soulbond_partner == Some(partner),

@@ -1101,6 +1101,8 @@ pub(crate) struct Gates<'a> {
     colors: Option<ColorSet>,
     /// The computed keywords (layer 6).
     keywords: Option<&'a [Keyword]>,
+    /// Pass 1 found every ability stripped.
+    stripped: bool,
 }
 
 impl Gates<'_> {
@@ -1111,6 +1113,7 @@ impl Gates<'_> {
         changeling: ChangelingRead::Instance,
         colors: None,
         keywords: None,
+        stripped: false,
     };
 }
 
@@ -1235,6 +1238,7 @@ fn compute_permanent_second_pass(
                 changeling,
                 colors: gate_colors,
                 keywords: gate_keywords.as_deref(),
+                stripped: pass1.lost_all_abilities,
             },
         )
     };
@@ -1274,6 +1278,10 @@ fn second_pass_is_moot(
     }
     // Pass 2 always hands in `changeling`; pass 1 reads the instance.
     if changeling.every_type(card) != card.has_keyword(&Keyword::Changeling) {
+        return false;
+    }
+    // "Creatures with no abilities" (Muraganda Petroglyphs) reads the strip.
+    if has_keyword_gated && pass1.lost_all_abilities {
         return false;
     }
     if has_type_gated && !same_set(&pass1.subtypes().creature_types, &card.definition.subtypes.creature_types) {
@@ -1820,11 +1828,12 @@ fn affects(
     card: &crate::card::CardInstance,
     gates: &Gates,
 ) -> bool {
-    // CR 613.6 — an effect that starts applying in layer 4 keeps the set it
-    // had there, fixed before layer 4 changed any type. So in the second
-    // pass a `CardMatch` that is part of a card-type changer (same source,
-    // same requirement) reads printed types; otherwise March of the
-    // Machines' "each noncreature artifact" would read its own output.
+    // CR 613.6 / 613.8 — an effect that starts applying in layer 4 keeps the
+    // set it had there, which depends on what every other type changer made
+    // (Mycosynth Lattice before March of the Machines) but never on its own
+    // output. So in the second pass a `CardMatch` that is part of a card-type
+    // changer (same source, same requirement) reads the types without it.
+    let others;
     let gate_card_types = match (&effect.affected, gates.card_types) {
         (AffectedPermanents::CardMatch { requirement, .. }, Some(_))
             if all.iter().any(|o| {
@@ -1836,11 +1845,73 @@ fn affects(
                     && matches!(&o.affected, AffectedPermanents::CardMatch { requirement: r, .. } if r == requirement)
             }) =>
         {
-            None
+            others = card_types_without(card, all, effect.source);
+            Some(others.as_slice())
         }
         _ => gates.card_types,
     };
-    affected_includes_gated(&effect.affected, effect.source, card, &Gates { card_types: gate_card_types, ..*gates })
+    // The same for "creatures with no abilities have [keyword]" (Jasmine
+    // Boreal, Ruxa): the keyword it gives doesn't end its own set.
+    let kept: Vec<Keyword>;
+    let mut gate_keywords = gates.keywords;
+    if let (AffectedPermanents::CardMatch { requirement, .. }, Some(kws)) = (&effect.affected, gates.keywords)
+        && mentions_no_abilities(requirement)
+    {
+        let given = |k: &Keyword| {
+            all.iter()
+                .any(|o| o.source == effect.source && matches!(&o.modification, Modification::AddKeyword(g) if g == k))
+        };
+        kept = kws.iter().filter(|k| !given(k)).cloned().collect();
+        gate_keywords = Some(&kept);
+    }
+    let gates = Gates { card_types: gate_card_types, keywords: gate_keywords, ..*gates };
+    affected_includes_gated(&effect.affected, effect.source, card, &gates)
+}
+
+fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
+    use SelectionRequirement as R;
+    match req {
+        R::HasNoAbilities => true,
+        R::And(a, b) | R::Or(a, b) => mentions_no_abilities(a) || mentions_no_abilities(b),
+        R::Not(inner) => mentions_no_abilities(inner),
+        _ => false,
+    }
+}
+
+/// `card`'s card types after every layer-4 type changer but `source`'s: the
+/// ones whose set asks for no card type first (CR 613.8 — the rest depend on
+/// them), then by timestamp.
+fn card_types_without(card: &crate::card::CardInstance, all: &[ContinuousEffect], source: CardId) -> Vec<CardType> {
+    let asks_types = |e: &ContinuousEffect| match &e.affected {
+        AffectedPermanents::CardMatch { requirement, .. } => requirement_leaf_bits(requirement) & leaf::CARD_TYPE != 0,
+        AffectedPermanents::Source | AffectedPermanents::Specific(_) => false,
+        _ => true,
+    };
+    let mut changers: Vec<&ContinuousEffect> = all
+        .iter()
+        .filter(|e| {
+            e.source != source
+                && matches!(
+                    e.modification,
+                    Modification::AddCardType(_) | Modification::RemoveCardType(_) | Modification::SetCardTypes(_)
+                )
+        })
+        .collect();
+    changers.sort_by_key(|e| (asks_types(e), e.timestamp));
+    let mut types = card.definition.card_types.clone();
+    for e in changers {
+        let gates = Gates { card_types: Some(&types), ..Gates::PRINTED };
+        if !affected_includes_gated(&e.affected, e.source, card, &gates) {
+            continue;
+        }
+        match &e.modification {
+            Modification::AddCardType(t) if !types.contains(t) => types.push(t.clone()),
+            Modification::RemoveCardType(t) => types.retain(|x| x != t),
+            Modification::SetCardTypes(ts) => types = ts.clone(),
+            _ => {}
+        }
+    }
+    types
 }
 
 /// Whether `card` is one of the permanents described by `affected`, given the
@@ -1873,6 +1944,7 @@ fn affected_includes_gated(
         changeling: changeling_types,
         colors: gate_colors,
         keywords: gate_keywords,
+        stripped,
     } = *gates;
     let computed_types = gate_card_types.unwrap_or(&card.definition.card_types);
     let colors = || gate_colors.unwrap_or_else(|| colors_from_card(card));
@@ -1986,7 +2058,7 @@ fn affected_includes_gated(
                 computed_types,
                 gate_types.map(|t| (t, changeling_types)),
                 gate_colors,
-                gate_keywords,
+                gate_keywords.map(|kws| (kws, stripped)),
             )
         }
         AffectedPermanents::CardMatchPowerGated { source_controller, requirement, power_at_least } => {
@@ -2037,7 +2109,8 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         | R::HasMutate | R::AuraWithEnchantCreature => true,
         // Keyword presence is live instance state too; see
         // `requirement_matches_card`'s doc.
-        R::HasKeyword(_) | R::HasToxic | R::HasCumulativeUpkeep | R::HasModular | R::HasProtection | R::HasPartner => true,
+        R::HasKeyword(_) | R::HasToxic | R::HasCumulativeUpkeep | R::HasModular | R::HasProtection | R::HasPartner
+        | R::HasNoAbilities => true,
         // OtherThanSource is matched in `affects()` (which knows the source id),
         // so it's safe to route a filter containing it through CardMatch.
         R::OtherThanSource => true,
@@ -2111,7 +2184,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
         R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
-        R::HasKeyword(_) | R::HasProtection | R::HasPartner => leaf::KEYWORD,
+        R::HasKeyword(_) | R::HasProtection | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
         R::Not(inner) => requirement_leaf_bits(inner),
         _ => 0,
@@ -2131,8 +2204,9 @@ pub(crate) fn requirement_matches_card_typed(
     ctypes: Option<(&[CreatureType], ChangelingRead)>,
     // CR 613.8 — the computed colors, else the printed ones.
     colors: Option<ColorSet>,
-    // CR 613.8 — the computed keywords, else the instance's own.
-    keywords: Option<&[Keyword]>,
+    // CR 613.8 — the computed keywords and whether a strip took every ability,
+    // else the instance's own.
+    keywords: Option<(&[Keyword], bool)>,
 ) -> bool {
     use SelectionRequirement as R;
     let def = &card.definition;
@@ -2200,12 +2274,17 @@ pub(crate) fn requirement_matches_card_typed(
         R::HasLandType(lt) => def.subtypes.land_types.contains(lt),
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
         R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e),
-        R::HasKeyword(k) => keywords.map_or_else(|| card.has_keyword(k), |kws| kws.contains(k)),
+        // CR 113 — granted keywords are abilities, and a strip leaves none.
+        R::HasNoAbilities => match keywords {
+            Some((kws, stripped)) => kws.is_empty() && (stripped || def.has_only_keyword_abilities()),
+            None => def.has_no_abilities() && card.granted_keywords_eot.is_empty() && card.keyword_counters.is_empty(),
+        },
+        R::HasKeyword(k) => keywords.map_or_else(|| card.has_keyword(k), |(kws, _)| kws.contains(k)),
         R::HasToxic => card.has_toxic(),
         R::HasCumulativeUpkeep => card.has_cumulative_upkeep(),
         R::HasModular => card.has_modular(),
-        R::HasProtection => keywords.map_or_else(|| card.has_protection(), |kws| kws.iter().any(Keyword::is_protection)),
-        R::HasPartner => keywords.map_or_else(|| card.has_partner(), |kws| kws.iter().any(Keyword::is_partner)),
+        R::HasProtection => keywords.map_or_else(|| card.has_protection(), |(kws, _)| kws.iter().any(Keyword::is_protection)),
+        R::HasPartner => keywords.map_or_else(|| card.has_partner(), |(kws, _)| kws.iter().any(Keyword::is_partner)),
         R::HasMutate => def.mutate.is_some(),
         R::AuraWithEnchantCreature => def.is_aura_with_enchant_creature(),
         // CR 105.2 — coloured pips (hybrid, Phyrexian included) UNION the

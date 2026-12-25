@@ -47,7 +47,7 @@ fn cr_616_1e_drawing_player_picks_among_applicable_replacements() {
     live_ascension(&mut g);
     g.players[0].wants_ui = true;
     // Mode(1) = Archmage's tutor, skipping the canonically-first exiled pile;
-    // Bool(true) accepts it, and the search then finds nothing.
+    // Bool(true) accepts it, and the search finds a card (CR 701.23d).
     g.decider = Box::new(ScriptedDecider::new(vec![
         DecisionAnswer::Mode(1),
         DecisionAnswer::Bool(true),
@@ -57,7 +57,7 @@ fn cr_616_1e_drawing_player_picks_among_applicable_replacements() {
     let mut events = Vec::new();
     assert!(g.draw_one(0, &mut events));
     assert!(g.exile.iter().any(|c| c.id == stashed), "the pile was not the chosen replacement");
-    assert_eq!(g.players[0].hand.len(), hand, "the tutor applied and found nothing");
+    assert_eq!(g.players[0].hand.len(), hand + 1, "the tutor applied");
 }
 
 #[test]

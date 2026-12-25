@@ -12356,7 +12356,6 @@ impl GameState {
         if self.cipher_encode_pending.is_some() {
             self.cipher_encode_pending = None;
         }
-        clear_opt_scratch!(self.haunt_pending);
     }
 
     /// Quintorius, Loremaster's "if that spell would be put into a graveyard,
@@ -18289,6 +18288,31 @@ impl GameState {
         // Gated on a strip being present: one scan of the gathered set
         // otherwise.
         if all_effects.iter().any(ability_strip::is_strip) {
+            // CR 305.7 / 613.8 — a land set to a basic type loses its abilities
+            // there and then, in layer 4: Urborg under Blood Moon makes no Swamp.
+            let retyped: SmallVec<[CardId; 4]> = all_effects
+                .iter()
+                .filter(|e| {
+                    matches!(e.modification, Modification::AddLandType(_) | Modification::SetLandTypes(_))
+                        && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                })
+                .filter_map(|e| self.battlefield.find_by_id(e.source).filter(|c| c.definition.is_land()))
+                .filter(|c| {
+                    all_effects.iter().any(|o| {
+                        o.source != c.id
+                            && matches!(o.modification, Modification::SetLandTypes(_))
+                            && crate::game::layers::affected_includes(&o.affected, o.source, c)
+                    })
+                })
+                .map(|c| c.id)
+                .collect();
+            if !retyped.is_empty() {
+                all_effects.retain(|e| {
+                    !(retyped.contains(&e.source)
+                        && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                        && e.layer as u8 >= Layer::L4Type as u8)
+                });
+            }
             let stripped = ability_strip::stripped_by(self.battlefield.iter(), &all_effects);
             if !stripped.is_empty() {
                 // CR 613.6 — an effect that started in an earlier layer keeps
@@ -37753,7 +37777,6 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::PairedWithSource
         | R::IsRingBearer
         | R::IsCommander
-        | R::HasNoAbilities
         // Not `HasName`: it is card-only (`layers::requirement_is_card_only`),
         // so `CardMatch` routes it, and listing it here too applied a
         // name-scoped `PumpPT` twice (Brothers Yamazaki was +4/+4).
