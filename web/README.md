@@ -9,8 +9,8 @@ the browser has no threads to run an in-process match on. A lobby's
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.129   # must equal the wasm-bindgen crate in Cargo.lock
 
+# Says which wasm-bindgen-cli to install, if the right one isn't there.
 web/build.sh                          # optimized bundle -> web/dist/  (--debug for fast iteration)
 python3 web/serve.py                  # serve web/dist on :8000
 
@@ -71,19 +71,21 @@ The game server and the static files are separate processes; neither needs
 the other's machine, but one VM can run both:
 
 ```sh
-cargo build --profile release-fast -p crabomination_server -p crabomination_art
-target/release-fast/fill_art crabomination_client/assets      # ~10 min the first time
+cargo build --profile server -p crabomination_server -p crabomination_art
+target/server/fill_art crabomination_client/assets      # ~10 min the first time
 web/build.sh                                                   # or copy web/dist from a build machine
-CRAB_BIND=0.0.0.0:7777 target/release-fast/crabomination_server &
+CRAB_BIND=0.0.0.0:7777 target/server/crabomination_server &
 python3 web/serve.py 8000                                      # or nginx/caddy over web/dist
 ```
 
 - Open **8000** (the page) and **7778** (the WebSocket browsers play over).
   7777 is only for native clients.
-- `release-fast` rather than `release`: `release` compiles the engine as one
-  codegen unit with LTO, and rustc has been OOM-killed at ~6 GB building that
-  in a container (CLAUDE.md). `release-fast` splits it into 16 units with
-  no LTO, so it needs much less memory and builds several times faster.
+- `server` is `release-fast` with unwinding panics. **Don't deploy any other
+  optimized profile**: they abort on a panic, so one engine bug would end every
+  match on the server instead of the one it happened in.
+  `release` also compiles the engine as one codegen unit with LTO, and rustc
+  has been OOM-killed at ~6 GB building that in a container (CLAUDE.md);
+  `release-fast` splits it into 16 units with no LTO.
 - `CRAB_STATUS_BIND` (the server's health/metrics page) must not take 7778.
 
 ## Notes

@@ -114,7 +114,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> bool {
         // CR 119.4 — a life payment needs that much life.
-        if life > 0 && self.players[p].life < life as i32 {
+        if !self.cost_life_payable(p, life) {
             return false;
         }
         let cost = &x_value.map_or_else(|| cost.clone(), |x| cost.with_x_value(x));
@@ -130,12 +130,7 @@ impl GameState {
             }
             Err(_) => return false,
         };
-        if life > 0 && !self.replace_life_payment(p, life, events) {
-            let applied = self.adjust_life_applied(p, -crate::game::life_amount(life));
-            if applied < 0 {
-                events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-            }
-        }
+        self.pay_life(p, life, events);
         match self.cast_card_aimed(p, card_id, crate::card::Zone::Exile, aim, x_value, false) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {

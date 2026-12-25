@@ -43,6 +43,10 @@ pub const SILENCE_LIMIT: Duration = Duration::from_secs(20);
 /// Largest payload either transport accepts, before and after decompression.
 pub const MAX_PAYLOAD: usize = 16 * 1024 * 1024;
 
+/// Largest payload the server accepts from a client: a pasted cube list is a
+/// few hundred KB at most, and everything else is far smaller.
+pub(super) const MAX_CLIENT_PAYLOAD: usize = 1024 * 1024;
+
 /// How many messages a client may send that the server can't read before it is
 /// disconnected: a newer client's unknown request is worth answering, a stream
 /// of garbage is not.

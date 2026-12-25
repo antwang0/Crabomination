@@ -753,15 +753,15 @@ fn kasmina_minus_x_capped_at_current_loyalty() {
     let k = g.add_card_to_battlefield(0, catalog::kasmina_enigma_sage());
     g.battlefield_find_mut(k).unwrap()
         .counters.insert(crabomination::card::CounterType::Loyalty, 2);
-    // Requesting X=9 with only 2 loyalty clamps to X=2 (loyalty → 0).
-    g.perform_action(GameAction::ActivateLoyaltyAbility {
-        card_id: k, ability_index: 1, target: None, x_value: Some(9),
-    }).expect("-X clamps to available loyalty");
+    // CR 118.3 / 606.6 — X = 9 can't be paid with 2 loyalty; X = 2 can.
+    let minus = |x| GameAction::ActivateLoyaltyAbility { card_id: k, ability_index: 1, target: None, x_value: Some(x) };
+    assert!(g.perform_action(minus(9)).is_err());
+    g.perform_action(minus(2)).expect("-2");
     drain_stack(&mut g);
     let fractal = g.battlefield.iter()
         .find(|c| c.definition.subtypes.creature_types.contains(&CreatureType::Fractal))
         .expect("a Fractal token");
-    assert_eq!(fractal.power(), 2, "X clamped to 2");
+    assert_eq!(fractal.power(), 2);
     // Loyalty hit 0 → the planeswalker is put into the graveyard (CR 704.5i).
     assert!(g.battlefield_find(k).is_none(), "0-loyalty walker dies");
 }

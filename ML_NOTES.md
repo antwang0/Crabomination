@@ -12808,3 +12808,24 @@ both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is
 `baseline`. Two-player Commander, which the lobby also gives the rule bot, was read first: 54.8 and 54.5 % of 8,000 games each (seeds 7857 /
 7867), 1.09x. Not measured: the lobby's `Search` bot, which has the fixes in its rollouts now too. The golden traces and the pod tables don't move:
 they play `EvalWeights::default()`, which is as it was, and so do the pods the precon power table was made from.
+
+**The audit's training rows (12-25).** What the trainers do differently; nothing was trained or re-read for it, and no recorded verdict
+is changed.
+
+- `selfplay_train` and `table_train` go on where they stopped: `run_state.json` beside `latest.safetensors` has the step, the next game,
+  the best metric and the stale count. **`--steps` and `--games` are the whole run's now**, so going on past a finished run needs a higher
+  number, not the same one. Before, a resume played its first games again, restarted the cosine and could overwrite `best`. The optimizer's
+  moments still start over. A run without the file starts from 0 and its old best is kept as `best-before-resume.safetensors`;
+  `table_train` refuses, as it would write over the `step<N>` files.
+- **`table_train`'s belief loss is a mean over the batch's belief slots.** It was the sum of one mean a pool, about 4x the weight in the
+  default mix, so losses and belief reads from before and after don't compare.
+- `table_train --games N` stops when the games are played and the reuse cap is reached. It went on to `--steps` over the final window.
+- The four builder gates read one pool-level t-interval (`run::pool_verdict`) over `CRAB_GATE_POOLS` pools. Wilson's is printed and labelled.
+- `--ema` averages from the loaded weights, and the last checkpoint has the average too. `--pg-only` refuses `--ema` and `--reset-unseen`.
+- `--holdout-file` with `--record-decisions` drops the value rows of the games whose decisions are held out: `--holdout` of them fewer to
+  train on. `val_policy` read a little high in such a run before.
+- `--reset-unseen` counts a loaded row that isn't the unknown row as seen.
+- `--distill-gen` writes whole pools of 8 in order and skips those the file has; `--distill-train` holds out every tenth pool. A label file
+  from before has no such order: generate it again before reading its holdout.
+- `deck_policy_train --expert-iter` exports the last generation, not the net from before the first, and saves each one's raw weights.
+- A loss or a weight that isn't finite ends the run before anything is saved.

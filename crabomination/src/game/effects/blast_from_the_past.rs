@@ -149,7 +149,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| self.evaluate_requirement_static_on(filter, c, me, ctx.source))
-                .map(|c| (c.id, c.definition.name, c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect()))
+                .map(|c| (c.id, c.definition.name, c.counter_kinds().map(|(k, _)| k).collect()))
                 .collect();
             picks.clear();
             for (cid, name, kinds) in open {

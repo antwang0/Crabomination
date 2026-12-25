@@ -375,7 +375,7 @@ fn respawn(
     for e in modal {
         commands.entity(e).despawn();
     }
-    state.spawned_for = None;
+    state.redraw = true;
 }
 
 /// ← / → on any ordered modal.

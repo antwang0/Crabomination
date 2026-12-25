@@ -157,7 +157,7 @@ def main():
         f"owns, in {len(by_file)} files, over {docs} documented factories "
         f"({scanned} read)"
     )
-    return 1 if ("--check" in sys.argv and rows) else 0
+    return 1 if ({"--check", "--gate"} & set(sys.argv) and rows) else 0
 
 
 if __name__ == "__main__":

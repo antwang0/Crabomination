@@ -483,19 +483,12 @@ pub fn tea_earl_grey_hot() -> CardDefinition {
 /// each turn — printed here as statics live while he is an Officer.
 pub fn nog_ambitious_cadet() -> CardDefinition {
     let is = |t: CreatureType| Predicate::EntityMatches { what: Selector::This, filter: R::HasCreatureType(t) };
-    let officer = |inner: StaticEffect| StaticEffect::WhileCondition { condition: is(CreatureType::Officer), inner: Box::new(inner) };
+    let gains = |description: &'static str, effect: StaticEffect| Effect::GainStaticAbility {
+        what: Selector::This,
+        ability: Box::new(StaticAbility { description, effect }),
+    };
     CardDefinition {
         keywords: vec![Keyword::Menace],
-        static_abilities: vec![
-            StaticAbility {
-                description: "You may play lands from your graveyard.",
-                effect: officer(StaticEffect::MayPlayLandsFromGraveyard),
-            },
-            StaticAbility {
-                description: "You may play an additional land on each of your turns.",
-                effect: officer(StaticEffect::ExtraLandPerTurn),
-            },
-        ],
         activated_abilities: vec![
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
@@ -530,11 +523,15 @@ pub fn nog_ambitious_cadet() -> CardDefinition {
                 mana_cost: cost(&[generic(3)]),
                 effect: Effect::If {
                     cond: is(CreatureType::Scout),
-                    then: Box::new(Effect::BecomeCreatureType {
-                        what: Selector::This,
-                        creature_types: vec![CreatureType::Ferengi, CreatureType::Officer],
-                        duration: Duration::Permanent,
-                    }),
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::BecomeCreatureType {
+                            what: Selector::This,
+                            creature_types: vec![CreatureType::Ferengi, CreatureType::Officer],
+                            duration: Duration::Permanent,
+                        },
+                        gains("You may play lands from your graveyard.", StaticEffect::MayPlayLandsFromGraveyard),
+                        gains("You may play an additional land on each of your turns.", StaticEffect::ExtraLandPerTurn),
+                    ])),
                     else_: Box::new(Effect::Noop),
                 },
                 ..Default::default()

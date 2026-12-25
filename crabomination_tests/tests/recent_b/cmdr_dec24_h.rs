@@ -544,3 +544,75 @@ fn venomous_fangs_destroys_by_a_trigger() {
     combat(&mut g);
     assert!(in_graveyard(&g, 1, foe));
 }
+
+/// "If they do" / "when they do": a Yes Man already dead, a Kain nobody can take, pay nothing.
+#[test]
+fn a_gift_nobody_took_pays_nothing() {
+    use crabomination::game::effects::EntityRef;
+    // Yes Man dies in response.
+    let mut g = pod(2);
+    let yes_man = ready(&mut g, 0, catalog::yes_man_personal_securitron());
+    let cards = g.players[0].hand.len();
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: yes_man, ability_index: 0, target: Some(Target::Player(1)), additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("activate");
+    destroy(&mut g, yes_man);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards, "no gift, no cards");
+
+    // Kain is dead by the time his trigger resolves.
+    let mut g = pod(2);
+    let kain = ready(&mut g, 0, catalog::kain_traitorous_dragoon());
+    let cards = g.players[0].hand.len();
+    let effect = catalog::kain_traitorous_dragoon().triggered_abilities[0].effect.clone();
+    destroy(&mut g, kain);
+    let mut ctx = EffectContext::for_trigger(kain, 0, Some(Target::Player(1)), 0);
+    ctx.event_amount = 2;
+    ctx.trigger_source = Some(EntityRef::Permanent(kain));
+    g.resolve_effect(&effect, &ctx).unwrap();
+    assert_eq!((g.players[0].hand.len(), g.players[0].life), (cards, 20));
+}
+
+/// "Up to N target creatures": the ability is there on a board without one.
+#[test]
+fn distributed_counters_may_have_no_target() {
+    for (def, index) in [(catalog::vivien_arkbow_ranger(), 0), (catalog::ajani_sleeper_agent(), 1)] {
+        let mut g = pod(2);
+        let name = def.name;
+        let loyalty = def.base_loyalty as u32;
+        let pw = ready(&mut g, 0, def);
+        g.battlefield_find_mut(pw).unwrap().counters.insert(CounterType::Loyalty, loyalty);
+        g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: pw, ability_index: index, target: None, x_value: None })
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        drain_stack(&mut g);
+    }
+}
+
+/// Disrupting Shoal may target any spell and asks its mana value as it resolves; Flowstone
+/// Flood's buyback is 3 life and a card at random.
+#[test]
+fn a_shoal_asks_on_resolution_and_a_flood_takes_a_card() {
+    for (x, countered) in [(1, true), (2, false)] {
+        let mut g = pod(2);
+        let bolt = hand(&mut g, 1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell { card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None })
+            .expect("bolt");
+        let shoal = hand(&mut g, 0, catalog::disrupting_shoal());
+        assert!(cast_x(&mut g, shoal, &[perm(bolt)], Some(x), None), "any spell is a legal target");
+        assert_eq!(g.players[0].life, if countered { 20 } else { 17 });
+    }
+
+    let mut g = pod(2);
+    let land = ready(&mut g, 1, catalog::island());
+    let flood_card = hand(&mut g, 0, catalog::flowstone_flood());
+    let fodder = hand(&mut g, 0, bear());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpellBuyback { card_id: flood_card, target: Some(perm(land)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("bought back");
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 0, fodder) && in_hand(&g, 0, flood_card) && !on_board(&g, land));
+    assert_eq!(g.players[0].life, 17);
+}

@@ -2103,8 +2103,9 @@ fn something_worth_saving_takes_the_swamp() -> Position {
     for c in top.into_iter().rev() {
         lib.insert(0, c);
     }
+    // Added at the bottom, it goes fourth from the top.
     g.add_card_to_library(0, body("Grizzly Cub", 2, 2));
-    let cub = g.players[0].library.pop().expect("just added");
+    let cub = g.players[0].library.pop().expect("just added to the bottom");
     g.players[0].library.insert(3, cub);
     g.add_card_to_hand(0, catalog::something_worth_saving());
     Position { state: g, checks: vec![Check::Dies(wurm)] }

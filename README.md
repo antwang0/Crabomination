@@ -5,15 +5,17 @@
 ![A two-player game in the Crabomination client](docs/media/duel.jpg)
 
 Crabomination is a from-scratch implementation of the Comprehensive Rules,
-with a hand-written catalog of over 32,000 cards, a Bevy client that plays
+with a hand-written catalog of about 29,000 printed cards, a Bevy client that plays
 duels and four-player Commander pods, and bots trained by self-play.
 
 - **Rules engine:** the stack, priority, state-based actions, the layer system,
   replacement effects, combat and multiplayer Commander. It is pure Rust with no
   rendering dependencies. 3,074 conformance tests are named after the 147
   Comprehensive Rules sections they cover ([coverage](docs/CR_COVERAGE.md)).
-- **Card catalog:** 32,867 card definitions, each a Rust factory function,
-  checked against Scryfall's oracle data by audit scripts and about 30,000 tests.
+- **Card catalog:** 32,867 card definitions, each a Rust factory function:
+  about 29,100 printed cards, checked against Scryfall's oracle data by audit
+  scripts and about 30,000 tests, and about 3,700 invented Strixhaven-style
+  ones, which have no oracle text to be checked against.
 - **Formats:** Modern, a Modern-style Cube, Sealed (Secrets of Strixhaven and
   Reality Fracture) and Draft, both against bots or online with friends, and
   Commander for 2 to 4 players.

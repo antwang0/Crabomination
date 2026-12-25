@@ -15,13 +15,30 @@ use crate::systems::inspector::NowLine;
 use crate::colors::{ColorMode, Tone};
 use crate::theme::{self, UiFonts};
 
-/// Tracks a pending top-card reveal popup.
+/// The most cards the reveal popup shows side by side.
+const REVEALS_SHOWN: usize = 5;
+
+/// Top cards revealed and not yet dismissed.
 #[derive(Resource, Default)]
 pub struct RevealPopupState {
-    /// Asset path of the card to show, or None when no popup is active.
-    pub card_path: Option<String>,
-    /// Which player's top card was revealed (sets the animation target).
-    pub revealed_player: Option<usize>,
+    /// Whose top card, and its name, oldest first.
+    pub cards: Vec<(usize, String)>,
+    /// The players whose deck is still to turn its top card up.
+    pub to_turn: Vec<usize>,
+}
+
+impl RevealPopupState {
+    /// `player`'s top card was revealed: beside those still up, the oldest
+    /// making room.
+    pub(crate) fn add(&mut self, player: usize, card: &str) {
+        if self.cards.len() == REVEALS_SHOWN {
+            self.cards.remove(0);
+        }
+        self.cards.push((player, card.to_string()));
+        if !self.to_turn.contains(&player) {
+            self.to_turn.push(player);
+        }
+    }
 }
 use crate::scryfall;
 use crate::systems::game_ui::InGameRoot;
@@ -1564,21 +1581,23 @@ pub fn reveal_popup(
     mut commands: Commands,
     mut state: ResMut<RevealPopupState>,
     existing: Query<Entity, With<RevealPopup>>,
+    view: Res<CurrentView>,
     asset_server: Res<AssetServer>,
     ui_fonts: Res<UiFonts>,
     mouse: Res<ButtonInput<MouseButton>>,
+    mut shown: Local<Vec<(usize, String)>>,
 ) {
-    if state.card_path.is_some() {
+    if !state.cards.is_empty() {
         // Dismiss on any mouse click.
         if mouse.just_pressed(MouseButton::Left) {
-            state.card_path = None;
+            state.cards.clear();
             for e in &existing { commands.entity(e).despawn(); }
             return;
         }
 
-        if existing.is_empty() {
-            let path = state.card_path.clone().unwrap();
-            let texture: Handle<Image> = asset_server.load(path);
+        if existing.is_empty() || *shown != state.cards {
+            for e in &existing { commands.entity(e).despawn(); }
+            shown.clone_from(&state.cards);
             commands
                 .spawn((
                     Node {
@@ -1602,15 +1621,36 @@ pub fn reveal_popup(
                         TextColor(theme::ACCENT_ORANGE),
                         Pickable::IGNORE,
                     ));
-                    p.spawn((
-                        ImageNode { image: texture, ..default() },
-                        Node {
-                            width: Val::Px(POPUP_WIDTH * 0.6),
-                            height: Val::Px(POPUP_HEIGHT * 0.6),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ));
+                    let size = if state.cards.len() > 1 { 0.4 } else { 0.6 };
+                    p.spawn((Node { column_gap: Val::Px(10.0), ..default() }, Pickable::IGNORE)).with_children(|row| {
+                        for (player, card) in &state.cards {
+                            row.spawn((
+                                Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(4.0), ..default() },
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|c| {
+                                let whose = view.0.as_ref().map_or_else(
+                                    || format!("P{player}"),
+                                    |cv| crate::systems::game_ui::table_awareness::seat_label(&cv.players, cv.your_seat, *player),
+                                );
+                                c.spawn((
+                                    Text::new(format!("{whose}: {card}")),
+                                    ui_fonts.tf(13.0),
+                                    TextColor(theme::TEXT_PRIMARY),
+                                    Pickable::IGNORE,
+                                ));
+                                c.spawn((
+                                    ImageNode { image: asset_server.load(scryfall::card_asset_path(card)), ..default() },
+                                    Node {
+                                        width: Val::Px(POPUP_WIDTH * size),
+                                        height: Val::Px(POPUP_HEIGHT * size),
+                                        ..default()
+                                    },
+                                    Pickable::IGNORE,
+                                ));
+                            });
+                        }
+                    });
                 });
         }
     } else {

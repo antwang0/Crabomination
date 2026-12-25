@@ -1715,6 +1715,10 @@ pub struct PlayerData {
     /// that player's turn begins.
     #[serde(default)]
     pub life_locked_until_next_turn: bool,
+    /// "You have no maximum hand size until your next turn" (Enter the
+    /// Infinite); cleared as that player's turn begins.
+    #[serde(default)]
+    pub no_max_hand_until_next_turn: bool,
     /// Spells this player controls can't be countered this turn (Veil of
     /// Summer). Set by `Effect::GrantSpellsUncounterableThisTurn`, reset at
     /// `do_untap`, read by `caster_grants_uncounterable_with_x`.
@@ -2187,6 +2191,7 @@ impl Player {
             cannot_gain_life_this_turn: false,
             life_locked_this_turn: false,
             life_locked_until_next_turn: false,
+            no_max_hand_until_next_turn: false,
             spells_uncounterable_this_turn: false,
             creature_spells_uncounterable_this_turn: false,
             uncounterable_by_spell_colors_this_turn: crate::mana::ColorSet::empty(),

@@ -1129,6 +1129,7 @@ impl Effect {
             | Effect::ChooseOpponentThen { then }
             | Effect::ChooseOpponentLedBy { then, .. }
             | Effect::ChooseOpponentWithMostLifeThen { then }
+            | Effect::ChoosePlayerWithLowestLifeThen { then }
             | Effect::AsPlayer { body: then, .. }
             | Effect::OpponentChoosesPermanentThen { body: then, .. }
             | Effect::EachOtherPlayerMayDraw { per_draw: then }
@@ -1466,7 +1467,8 @@ impl Effect {
             | Effect::EachPlayerChoosesCreatureTypeThen { then, .. }
             | Effect::ChooseOpponentThen { then }
             | Effect::ChooseOpponentLedBy { then, .. }
-            | Effect::ChooseOpponentWithMostLifeThen { then } => then.requires_target(),
+            | Effect::ChooseOpponentWithMostLifeThen { then }
+            | Effect::ChoosePlayerWithLowestLifeThen { then } => then.requires_target(),
             Effect::AsPlayer { who, body } => player_has_target(who) || body.requires_target(),
             Effect::IfCountersPut { body, then, .. } => body.requires_target() || then.requires_target(),
             Effect::DealDamageToPlayerOrPlaneswalker { who, .. } => player_has_target(who),
@@ -2487,6 +2489,7 @@ impl Effect {
             Effect::CastUpToNFromOpponentsExile { count } => value_has_target(count),
             Effect::DiscardAnyNumber { who, .. } => sel_has_target(who),
             Effect::SetNoMaxHandSize { who }
+            | Effect::NoMaxHandSizeUntilNextTurn { who }
             | Effect::LookAtHand { who }
             | Effect::PutCardFromHandOnTopOfLibrary { who } => sel_has_target(who),
             Effect::PutCardsFromHandOnBottom { who, count } => {
@@ -3252,7 +3255,9 @@ impl Effect {
             | Effect::CreateTokenCopiesHasteSac { who, count, source, .. } => {
                 player_has_target(who) || value_has_target(count) || sel_has_target(source)
             }
-            Effect::GrantTriggeredAbility { what, .. } | Effect::GrantStateTrigger { what, .. } => sel_has_target(what),
+            Effect::GrantTriggeredAbility { what, .. } | Effect::GrantStateTrigger { what, .. } | Effect::GainStaticAbility { what, .. } => {
+                sel_has_target(what)
+            }
             Effect::WatchCombatDamageUntilYourNextTurn { what, .. } => sel_has_target(what),
             Effect::PreventAllCombatDamageThisTurn => false,
             // The copy retargets itself; the chain rider declares no slot.
@@ -3874,6 +3879,7 @@ impl Effect {
             | Effect::AttackIfAbleThisTurn { who }
             | Effect::DiscardAnyNumber { who, .. }
             | Effect::SetNoMaxHandSize { who }
+            | Effect::NoMaxHandSizeUntilNextTurn { who }
             | Effect::SetMaxHandSize { who, .. }
             | Effect::ReduceMaxHandSize { who, .. }
             | Effect::Draw { who, .. }
@@ -4199,6 +4205,7 @@ impl Effect {
             | Effect::SkipNextUntaps { what, .. }
             | Effect::GrantTriggeredAbility { what, .. }
             | Effect::GrantStateTrigger { what, .. }
+            | Effect::GainStaticAbility { what, .. }
             | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
             | Effect::GainActivatedAbility { what, .. }
             | Effect::AddCardTypeIndefinitely { what, .. }
@@ -5604,6 +5611,7 @@ impl Effect {
             | Effect::AttackIfAbleThisTurn { .. }
             | Effect::DiscardAnyNumber { .. }
             | Effect::SetNoMaxHandSize { .. }
+            | Effect::NoMaxHandSizeUntilNextTurn { .. }
             | Effect::SetMaxHandSize { .. }
             | Effect::ReduceMaxHandSize { .. }
             | Effect::Draw { .. }
@@ -6017,6 +6025,7 @@ impl Effect {
                 | Effect::AttackIfAbleThisTurn { who }
                 | Effect::DiscardAnyNumber { who, .. }
                 | Effect::SetNoMaxHandSize { who }
+                | Effect::NoMaxHandSizeUntilNextTurn { who }
                 | Effect::SetMaxHandSize { who, .. }
                 | Effect::ReduceMaxHandSize { who, .. }
                 | Effect::Draw { who, .. }
@@ -6584,7 +6593,7 @@ impl Effect {
                 Effect::ReplaceYourNextDrawThisTurn { body, .. } => {
                     eff_find(body, slot, mode, kicked)
                 }
-                Effect::SetNoMaxHandSize { who } => sel_find(who, slot),
+                Effect::SetNoMaxHandSize { who } | Effect::NoMaxHandSizeUntilNextTurn { who } => sel_find(who, slot),
                 Effect::SetMaxHandSize { who, .. } => sel_find(who, slot),
                 Effect::Move { what, .. }
                 | Effect::BottomInRandomOrder { what }
@@ -6934,6 +6943,7 @@ impl Effect {
                 | Effect::SkipNextUntaps { what, .. }
                 | Effect::GrantTriggeredAbility { what, .. }
                 | Effect::GrantStateTrigger { what, .. }
+                | Effect::GainStaticAbility { what, .. }
                 | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
                 | Effect::GainActivatedAbility { what, .. }
                 | Effect::AddCardTypeIndefinitely { what, .. }
@@ -7151,6 +7161,7 @@ impl Effect {
                 | Effect::ChooseOpponentThen { then }
                 | Effect::ChooseOpponentLedBy { then, .. }
                 | Effect::ChooseOpponentWithMostLifeThen { then }
+                | Effect::ChoosePlayerWithLowestLifeThen { then }
                 | Effect::RevealDrawnCardThenIf { then, .. }
                 | Effect::AnyPlayerMayExileFromGraveyard { then, .. }
                 | Effect::EachPlayerMayExileAnyNumberFromGraveyard { then } => {

@@ -12,7 +12,7 @@ use crate::effect::shortcut::{
     declare_target_opponent, etb, landfall, mint_treasures, target_any, target_filtered,
 };
 use crate::effect::{
-    DelayedTriggerKind, Duration, Effect, ExiledPlaySpend, GraveyardPlayRider, LibraryPosition, LookPick, ManaPayload,
+    Duration, Effect, ExiledPlaySpend, GraveyardPlayRider, LibraryPosition, LookPick, ManaPayload,
     PlayerRef, Predicate, StaticEffect, Value, ZoneDest,
 };
 use crate::game::types::TurnStep;
@@ -218,13 +218,7 @@ pub fn live_long_and_prosper() -> CardDefinition {
             Effect::Seq(vec![
                 Effect::DoubleLife { who: Selector::You },
                 Effect::Draw { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You) },
-                // The limit is read only at cleanup, so untap-to-upkeep is the
-                // same (Enter the Infinite).
-                Effect::SetNoMaxHandSize { who: Selector::You },
-                Effect::DelayUntil {
-                    kind: DelayedTriggerKind::YourNextUpkeep,
-                    body: Box::new(Effect::SetMaxHandSize { who: Selector::You, size: Value::Const(7) }),
-                },
+                Effect::NoMaxHandSizeUntilNextTurn { who: Selector::You },
             ]),
         )
     }

@@ -59,7 +59,7 @@ impl GameState {
             }
             if let Some(i) = stop {
                 let c = &lib[i];
-                hits.push((seat, c.id, c.definition.power, c.definition.cost.cmc()));
+                hits.push((seat, c.id, self.pt_here(c, true), c.definition.cost.cmc()));
             }
             if exile {
                 for &id in &shown {

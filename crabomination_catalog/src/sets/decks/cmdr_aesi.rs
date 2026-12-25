@@ -235,16 +235,13 @@ pub fn trench_behemoth() -> CardDefinition {
             ]),
             ..Default::default()
         }],
-        // "During its controller's next combat phase": until this seat's next
-        // turn, which every opponent's turn comes before.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
             ),
-            effect: Effect::GrantKeyword {
+            effect: Effect::GrantKeywordThroughControllersNextCombat {
                 what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                 keyword: Keyword::MustAttack,
-                duration: Duration::UntilNextTurn,
             },
         }],
         ..creature("Trench Behemoth", cost(&[generic(5), u(), u()]), vec![CreatureType::Kraken], 7, 7)

@@ -1987,7 +1987,7 @@ impl GameState {
             if self.try_pay_with_auto_tap_queued(p, &pip).is_ok() {
                 continue;
             }
-            if !super::cast_cost::life_payable(self.players[p].life, 2) {
+            if !self.can_pay_life(p, 2) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
             }
             self.pay_life_cost(p, 2);
@@ -1996,7 +1996,7 @@ impl GameState {
         // much life.
         let life_tax = self.attack_life_tax_for(&attacks);
         if life_tax > 0 {
-            if !super::cast_cost::life_payable(self.players[p].life, life_tax) {
+            if !self.can_pay_life(p, life_tax) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
             }
             self.pay_life_cost(p, life_tax);
@@ -3678,7 +3678,7 @@ impl GameState {
             for (player, (mana, life)) in payers {
                 let snap = self.snapshot_payment_state(player);
                 // CR 119.4 — a life cost is unpayable below the amount owed.
-                let ok = self.players[player].life >= life as i32
+                let ok = self.can_pay_life(player, life)
                     && (mana == 0 || {
                         let cost = crate::mana::cost(&[crate::mana::generic(mana)]);
                         self.try_pay_with_auto_tap_queued(player, &cost).is_ok()
@@ -3742,6 +3742,7 @@ impl GameState {
         };
         let mut pt_deltas: SmallVec<[(CardId, i32); 8]> = SmallVec::new();
         let mut blocked: crate::game::types::SmallIdMap<CardId, usize> = Default::default();
+        let mut bushido_blockers: SmallVec<[CardId; 8]> = SmallVec::new();
         for &(b, a) in &assignments {
             *blocked.entry_or_default(a) += 1;
             let bk = kws_for(b);
@@ -3754,7 +3755,11 @@ impl GameState {
             if flank > 0 && !bk.has_kw(&Keyword::Flanking) {
                 pt_deltas.push((b, -flank));
             }
-            // Bushido on the blocker (it blocks).
+            // Bushido on the blocker (it blocks — once, however many it blocks).
+            if bushido_blockers.contains(&b) {
+                continue;
+            }
+            bushido_blockers.push(b);
             let bn = sum_n(bk, |k| if let Keyword::Bushido(x) = k { Some(*x as i32) } else { None });
             if bn > 0 { pt_deltas.push((b, bn)); }
         }
@@ -4016,11 +4021,17 @@ impl GameState {
         // with first strike or double strike deal combat damage. The same
         // gate applies to attackers (who deals?) and blockers (who strikes
         // back at the attacker?).
-        let fs_or_ds = |kws: &[Keyword]| {
+        let fs_or_ds = |_: CardId, kws: &[Keyword]| {
             kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
         };
+        // The regular step asks who struck first as this step began (CR 510.4).
+        let striking: Vec<CardId> =
+            computed.iter().filter(|c| fs_or_ds(c.id, c.keywords())).map(|c| c.id).collect();
+        if self.first_strikers_this_combat != striking {
+            self.first_strikers_this_combat = striking;
+        }
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, fs_or_ds, fs_or_ds, events)?;
+        self.resolve_combat_damage_with_filter(&computed, fs_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
         self.spend_next_combat_damage(&computed, fs_or_ds);
@@ -4051,16 +4062,18 @@ impl GameState {
             self.unmask_for_combat(false, events);
         }
         let computed = self.combat_damage_computed();
-        // CR 510.5: in the regular step, everyone who didn't deal first-strike
-        // damage deals now — no first strike, plus double strikers.
-        let regular_or_ds = |kws: &[Keyword]| {
-            !kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
+        // CR 510.4: after a first-strike step, whoever had neither keyword as
+        // that step began deals now, plus today's double strikers.
+        let struck = self.first_strikers_this_combat.clone();
+        let regular_or_ds = |id: CardId, kws: &[Keyword]| {
+            kws.has_kw(&Keyword::DoubleStrike)
+                || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, regular_or_ds, regular_or_ds, events)?;
+        self.resolve_combat_damage_with_filter(&computed, &regular_or_ds, events)?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
-        self.spend_next_combat_damage(&computed, regular_or_ds);
+        self.spend_next_combat_damage(&computed, &regular_or_ds);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.
@@ -4114,6 +4127,7 @@ impl GameState {
         if !self.blocked_attackers.is_empty() {
             self.blocked_attackers.clear();
         }
+        clear_cold!(self.first_strikers_this_combat);
         if !self.left_while_attacking.is_empty() {
             self.left_while_attacking.clear();
         }
@@ -4598,7 +4612,7 @@ impl GameState {
         &mut self,
         attacker_infos: &[AttackerInfo],
         computed: &[ComputedPermanent],
-        blocker_filter: &impl Fn(&[Keyword]) -> bool,
+        deals_now: &impl Fn(CardId, &[Keyword]) -> bool,
     ) -> bool {
         use crate::game::types::{CombatDecisionKind, PendingDecision, ResumeContext};
         // Reset the caches once when entering a new damage step (first-strike
@@ -4789,7 +4803,7 @@ impl GameState {
         };
         for bid in multi_blockers {
             let Some(bcp) = computed.iter().find(|c| c.id == bid) else { continue };
-            if !blocker_filter(bcp.keywords())
+            if !deals_now(bcp.id, bcp.keywords())
                 || bcp.keywords().has_kw(&Keyword::DealsNoCombatDamage)
                 || self.combat_damage_prevented_creatures.contains(&bid)
                 || self.assigns_no_combat_damage_this_turn.contains(&bid)
@@ -5056,8 +5070,7 @@ impl GameState {
     fn resolve_combat_damage_with_filter(
         &mut self,
         computed: &[ComputedPermanent],
-        attacker_filter: impl Fn(&[Keyword]) -> bool,
-        blocker_filter: impl Fn(&[Keyword]) -> bool,
+        deals_now: impl Fn(CardId, &[Keyword]) -> bool,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         // Each call is one combat-damage batch (first-strike and regular
@@ -5108,7 +5121,7 @@ impl GameState {
                     // CR 510.1 — "deals no combat damage this turn" (Master of
                     // Cruelties) skips both steps; CR 614.9 — so does a
                     // Maze-of-Ith'd attacker.
-                    should_deal: attacker_filter(kws)
+                    should_deal: deals_now(cp.id, kws)
                         && !kws.has_kw(&Keyword::DealsNoCombatDamage)
                         // CR 615.7 chosen-source prevention (Forge-Tender,
                         // Hallow, Awe Strike) is NOT short-circuited here: the
@@ -5127,7 +5140,7 @@ impl GameState {
         // surfaces as `pending_decision` and this returns; `submit_decision`
         // re-enters the step. Choices are cached in `combat_damage_order` /
         // `combat_damage_assignment` for the apply phase.
-        if self.gather_combat_damage_decisions(&attacker_infos, computed, &blocker_filter) {
+        if self.gather_combat_damage_decisions(&attacker_infos, computed, &deals_now) {
             return Ok(());
         }
         // Past the early returns this batch always emits an event, and the
@@ -5184,10 +5197,17 @@ impl GameState {
 
             // CR 510.1c: the attacking player's damage order for this attacker,
             // cached in PHASE 1; default is CardId order (declaration proxy).
-            let mut blocker_ids = self.blockers_of(atk.id);
+            // `strikers` hit back however this attacker's own damage goes.
+            let mut strikers = self.blockers_of(atk.id);
+            if strikers.len() > 1
+                && let Some(order) = self.combat_damage_order.get(&atk.id)
+            {
+                strikers = order.iter().copied().collect();
+            }
+            let mut blocker_ids = &strikers[..];
             // CR 510.1a — "assigns its combat damage as though it weren't
             // blocked" (Predatory Focus): drop the blockers so the whole hit
-            // lands on the player; the blockers still deal theirs below.
+            // lands on the player; `strikers` still deal theirs below.
             // Read off `atk`, this step's one snapshot: CR 510.1 assignment is
             // a single action before any damage, so a life total this loop
             // moves must not change which attackers count as blocked (and a
@@ -5196,22 +5216,19 @@ impl GameState {
                 || (atk.may_assign_as_unblocked
                     && self.combat_assigns_unblocked.contains(&(atk.id, true)))
             {
-                blocker_ids.clear();
+                blocker_ids = &[];
                 self.blocked_attackers.retain(|id| *id != atk.id);
-            }
-            if blocker_ids.len() > 1
-                && let Some(order) = self.combat_damage_order.get(&atk.id)
-            {
-                blocker_ids = order.iter().copied().collect();
             }
             // Butcher Orgg divides over the defending player's creatures
             // instead of its blockers, blocked or not.
             let free_targets = self.free_division_targets(atk.id, atk.free_divider, computed);
 
+            'deal: {
             // Goblin Psychopath — a lost coin flip sends this attacker's whole
             // assignment at its controller (CR 614.9). Soltari Guerrillas — the
             // armed charge sends it at a chosen creature instead.
-            if blocker_ids.is_empty()
+            if atk.should_deal
+                && blocker_ids.is_empty()
                 && free_targets.is_empty()
                 && matches!(atk.target, AttackTarget::Player(_))
                 && let Some(i) =
@@ -5229,15 +5246,16 @@ impl GameState {
                     self.scratch.in_combat_redirect = true;
                     self.deal_damage_to_from(to, scaled, Some(atk.id), events);
                     self.scratch.in_combat_redirect = false;
-                    continue;
+                    break 'deal;
                 }
             }
 
-            if let Some(seat) = self.take_combat_damage_diversion(atk.id) {
+            if atk.should_deal
+                && let Some(seat) = self.take_combat_damage_diversion(atk.id) {
                 let raw = if prevent_combat_damage { 0 } else { atk.power.max(0) as u32 };
                 let scaled = self.scale_combat_damage_asking(Some(atk.id), AttackTarget::Player(seat), raw);
                 self.deal_redirected_combat_damage_to_player(seat, scaled, atk.id, events);
-                continue;
+                break 'deal;
             }
 
             if blocker_ids.is_empty() && free_targets.is_empty() {
@@ -5245,7 +5263,7 @@ impl GameState {
                 // blockers left combat: no damage without trample, all to the
                 // player with it (CR 702.19g).
                 if self.blocked_attackers.contains(&atk.id) && !atk.has_trample {
-                    continue;
+                    break 'deal;
                 }
                 let raw = if prevent_combat_damage {
                     0
@@ -5399,10 +5417,6 @@ impl GameState {
                     let dealt = if self_prevented { 0 } else { dealt };
                     lifelink_dealt += dealt;
 
-                    // Karona's Zealot — a standing turn-scoped redirect moves
-                    // the whole combat-damage event onto another creature.
-                    let blocker_id =
-                        self.turn_damage_redirect_for(blocker_id).unwrap_or(blocker_id);
                     let excess = self.note_excess_damage(blocker_id, dealt.max(0) as u32, atk.has_deathtouch, Some(atk.id));
                     self.push_excess_damage_event(blocker_id, excess, true, events);
                     if dealt > 0 && let Some(b) = self.battlefield_find_mut(blocker_id) {
@@ -5462,6 +5476,7 @@ impl GameState {
                         });
                         creature_damage.push((atk.id, blocker_id, dealt as u32));
                     }
+                    self.damage_walker_creature(blocker_id, dealt.max(0) as u32, events);
                 }
 
                 self.scope_standing_damage(None, prevention_base);
@@ -5487,7 +5502,10 @@ impl GameState {
                     let a = self.attacking_player_of(atk.id);
                     self.adjust_life_emit(a, lifelink_dealt, events);
                 }
+            }
+            }
 
+            if !strikers.is_empty() {
                 // Only blockers whose own keywords deal in this step strike
                 // back (CR 510.4/510.5): a regular blocker waits for the
                 // regular step even against a first striker. One freeze scope
@@ -5501,9 +5519,12 @@ impl GameState {
                         // Inline storage: multi-blocks of more than four don't
                         // happen and this never leaves the frame.
                         let mut ids: SmallVec<[CardId; 4]> = SmallVec::new();
-                        for &bid in blocker_ids.iter() {
+                        for &bid in &strikers {
                             if !computed_of(bid)
-                                .is_some_and(|bc| blocker_filter(bc.keywords()))
+                                .is_some_and(|bc| deals_now(bid, bc.keywords()))
+                                // CR 510.1a — as the attacker's side reads it.
+                                || g.assigns_no_combat_damage_this_turn.contains(&bid)
+                                || computed_of(bid).is_some_and(|bc| bc.keywords().has_kw(&Keyword::DealsNoCombatDamage))
                                 // CR 615.12 — the rest is prevention, which an
                                 // unpreventable source ignores.
                                 || (!g.damage_is_unpreventable_now(Some(bid))
@@ -5622,7 +5643,7 @@ impl GameState {
                         let infect = all_wither
                             || bc.keywords().has_kw(&Keyword::Infect)
                             || bc.keywords().has_kw(&Keyword::Wither);
-                        let hit = self.turn_damage_redirect_for(atk.id).unwrap_or(atk.id);
+                        let hit = atk.id;
                         let excess =
                             self.note_excess_damage(hit, dmg, bc.keywords().has_kw(&Keyword::Deathtouch), Some(bid));
                         self.push_excess_damage_event(hit, excess, true, events);
@@ -5665,6 +5686,7 @@ impl GameState {
                                 from_card: Some(bid),
                             });
                         }
+                        self.damage_walker_creature(hit, dmg, events);
                         // CR 510.2 — this blocker dealt combat damage to a
                         // creature (post-prevention amount).
                         creature_damage.push((bid, atk.id, dmg));
@@ -5892,7 +5914,8 @@ impl GameState {
 
     /// Does damage from `source` to creature `recipient` meet one of
     /// `deal_damage_to_from`'s redirect arms (Jade Monolith / Mirrorwood's
-    /// one-shot, Blood of the Martyr)? The combat resolver then routes it there.
+    /// one-shot, Blood of the Martyr, a Palisade Giant or Karona's Zealot)? The
+    /// combat resolver then routes it there.
     fn combat_damage_meets_funnel_redirect(&self, recipient: CardId, source: CardId) -> bool {
         !self.in_damage_redirect
             && !self.damage_to_stands(recipient)
@@ -5901,7 +5924,8 @@ impl GameState {
                 .next_damage_redirect
                 .iter()
                 .any(|r| r.hit == recipient && r.source.is_none_or(|s| s == source))
-                || !self.martyrs_over(recipient).is_empty())
+                || !self.martyrs_over(recipient).is_empty()
+                || self.damage_redirect_target(crate::game::effects::EntityRef::Permanent(recipient)).is_some())
     }
 
     /// The combat half of `deal_damage_to_from`'s creature trigger fan-out,
@@ -6438,6 +6462,13 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> u32 {
         use crate::game::effects::EntityRef;
+        // CR 506.4c — what it attacked is gone, or no longer a planeswalker or battle.
+        let still = |id, t| self.battlefield_find(id).is_some_and(|c| self.computed_has_card_type(c, t));
+        match target {
+            AttackTarget::Planeswalker(id) if !still(id, crate::card::CardType::Planeswalker) => return 0,
+            AttackTarget::Battle(id) if !still(id, crate::card::CardType::Battle) => return 0,
+            _ => {}
+        }
         match target {
             // CR 800.4e — a player who has left the game is assigned none.
             AttackTarget::Player(p) if self.players[p].left_game => 0,
@@ -6674,24 +6705,16 @@ impl GameState {
                     .or_else(|| self.unblocked_combat_damage_absorber(p, atk.id))
                     .or_else(|| self.artifact_damage_martyr(p, atk.id))
                 {
-                    let excess = self.note_excess_damage(redirect, amount, atk.has_deathtouch, Some(atk.id));
-                    self.push_excess_damage_event(redirect, excess, true, events);
-                    if let Some(c) = self.battlefield_find_mut(redirect) {
-                        c.damage = c.damage.saturating_add(amount);
-                        c.dealt_damage_this_turn = true;
-                        c.damage_dealt_to_this_turn += amount;
-                        c.damaged_by_this_turn.push(atk.id);
-                        c.record_damage_from(atk.id, amount);
-                    }
-                    events.push(GameEvent::DamageDealt {
+                    self.in_damage_redirect = true;
+                    self.deal_rerouted_combat_damage(
+                        crate::game::effects::EntityRef::Permanent(redirect),
                         amount,
-                        to_player: None,
-                        to_card: Some(redirect),
-                        combat: true,
-                        from_controller: Some(atk.controller),
-                        from_card: Some(atk.id),
-                    });
-                    return amount;
+                        atk.id,
+                        events,
+                    );
+                    self.in_damage_redirect = false;
+                    // Its lifelink went with it.
+                    return 0;
                 }
                 // Phyrexian Unlife — at ≤ 0 life all damage lands as poison.
                 if atk.has_infect || (self.players[p].life <= 0 && self.player_unlife_active(p)) {
@@ -6863,13 +6886,7 @@ impl GameState {
                 let amount = amount - spill;
                 let excess = self.note_planeswalker_excess(pw_id, amount);
                 self.push_excess_damage_event(pw_id, excess, true, events);
-                let current =
-                    self.battlefield_find(pw_id).map_or(0, |c| c.counter_count(crate::card::CounterType::Loyalty));
-                let floored = self.loyalty_after_damage(pw_id, current, amount);
                 if let Some(pw) = self.battlefield_find_mut(pw_id) {
-                    let new_loyalty = floored;
-                    pw.counters
-                        .insert(crate::card::CounterType::Loyalty, new_loyalty);
                     // The same per-victim record the creature paths keep, so
                     // "destroy the creature that dealt damage to her"
                     // (`LastDamagerOf`, Vraska the Unseen's +1) has a damager.
@@ -6887,20 +6904,8 @@ impl GameState {
                         from_controller: Some(atk.controller),
                         from_card: Some(atk.id),
                     });
-                    events.push(GameEvent::LoyaltyChanged {
-                        card_id: pw_id,
-                        new_loyalty: new_loyalty as i32,
-                    });
-                    // Combat damage removes loyalty counters (Chandra, Fire
-                    // Artisan's removal trigger).
-                    let removed = current.saturating_sub(new_loyalty);
-                    if removed > 0 {
-                        events.push(GameEvent::CounterRemoved {
-                            card_id: pw_id,
-                            counter_type: crate::card::CounterType::Loyalty,
-                            count: removed,
-                        });
-                    }
+                    self.remove_loyalty_for_damage(pw_id, amount, events);
+                    self.mark_creature_walker(pw_id, amount, atk.has_infect || atk.has_wither, atk.has_deathtouch, events);
                 }
                 if amount > 0 {
                     let granted = self.static_granted_triggers_of(atk.id);

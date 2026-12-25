@@ -107,7 +107,16 @@ INNER = {
 # (walker, wrapper) pairs whose omission has been reviewed and is deliberate.
 # Add a line here only with the reason; an unreviewed pair belongs in the
 # report, not in this list.
-ALLOWED: dict[str, set[str]] = {}
+ALLOWED: dict[str, set[str]] = {
+    # `requires_target` descends into these and this walk doesn't, and no
+    # shipped card has a filtered slot under one: the catalog gate named above
+    # holds the day one does. (2026-12-25.)
+    "target_filter_for_slot_in_mode_kicked": {
+        "AsSubjectsAbility", "BlightThen", "ChooseDistinctPlayers", "EachPlayerVotesForAPlayer",
+        "EnlistThen", "FriendOrFoe", "GuessTopCardKind", "IfCountersPut",
+        "IgnoreAllButHighestRoll", "SecretNumbersMatch", "WithRandomPlayer",
+    },
+}
 
 # The wrapper whose omission from the LATENT walker is *correct*: one whose
 # body picks its own targets later (a reflexive or delayed trigger), so no
@@ -137,7 +146,9 @@ def _strip_comments(s: str) -> str:
 
 def wrapper_variants() -> list[str]:
     src = EFFECT.read_text()
-    body = _brace_body(src, re.search(r"\npub enum Effect \{", src).start())[1:-1]
+    # Comments go first: a comma or a brace in one split a variant in two, and
+    # the prose after it read as a wrapper of its own (`APNAP`, `Toph`).
+    body = _brace_body(re.sub(r"//.*", "", src[re.search(r"\npub enum Effect \{", src).start() :]), 0)[1:-1]
     out, depth, cur = [], 0, ""
     for ch in body:
         if ch in "{([":
@@ -213,7 +224,7 @@ def walker_bodies() -> dict[str, str]:
 
 def main() -> int:
     show_all = "--all" in sys.argv
-    check = "--check" in sys.argv
+    check = bool({"--check", "--gate"} & set(sys.argv))
     wrappers = wrapper_variants()
     bodies = walker_bodies()
     shared = _brace_body(QUERY.read_text(), QUERY.read_text().index("pub fn for_each_inner"))
