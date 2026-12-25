@@ -80,7 +80,8 @@ mod tests {
     fn every_pool_has_two_decks_to_deal() {
         for pool in CardPool::ALL {
             let dealt = deal(of_pool(pool), 2);
-            assert_ne!(dealt[0].name, dealt[1].name, "{}", pool.label());
+            // By list, not name: Modern and Pauper each have a "Burn".
+            assert!(!std::ptr::eq(dealt[0], dealt[1]), "{}", pool.label());
         }
         assert_eq!(named(CardPool::Pauper, "burn").unwrap().pool, CardPool::Pauper);
         assert!(named(CardPool::Standard, "Merfolk").is_none());

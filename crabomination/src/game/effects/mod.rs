@@ -19453,7 +19453,7 @@ impl GameState {
                     .map(|v| self.evaluate_value(v, ctx).max(0) as usize);
                 let mut ents = self.resolve_selector(what, ctx);
                 // "Untap up to six lands" (Time Spiral): which is the
-                // player's pick; a bot takes them in board order.
+                // player's pick; a bot takes its team's, in board order.
                 if let Some(cap) = cap {
                     let tapped: Vec<CardId> = ents
                         .iter()
@@ -19461,10 +19461,16 @@ impl GameState {
                         .filter(|id| self.battlefield_find(*id).is_some_and(|c| c.tapped))
                         .collect();
                     let prompt = format!("Untap up to {cap}");
-                    if tapped.len() > cap
+                    let theirs = |g: &Self, id| {
+                        g.battlefield_find(id).is_some_and(|c| !g.same_team(c.controller, ctx.controller))
+                    };
+                    let others = tapped.iter().any(|&id| theirs(self, id));
+                    if (tapped.len() > cap || others)
                         && let Some(ids) = self.person_picks(ctx.controller, ctx.source, prompt, &tapped, (0, cap), PickValue::Gain)
                     {
                         ents = ids.into_iter().map(EntityRef::Permanent).collect();
+                    } else if others {
+                        ents.retain(|e| e.as_permanent_id().is_none_or(|id| !theirs(self, id)));
                     }
                 }
                 let mut count = 0usize;

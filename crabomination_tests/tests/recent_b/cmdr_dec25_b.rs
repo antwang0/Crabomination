@@ -272,3 +272,37 @@ fn shuriken_changes_hands_once_thrown() {
     let star = g.battlefield_find(star).unwrap();
     assert_eq!((star.attached_to, star.controller), (None, 1));
 }
+
+/// Time Spiral untaps "up to six lands", anyone's: a bot leaves an opponent's tapped, a person may not.
+#[test]
+fn time_spiral_untaps_your_own_unless_you_say() {
+    for person in [false, true] {
+        let mut g = pod(2);
+        let theirs = ready(&mut g, 1, catalog::island());
+        let mine = ready(&mut g, 0, catalog::island());
+        for id in [theirs, mine] {
+            g.battlefield_find_mut(id).unwrap().tapped = true;
+        }
+        for seat in 0..2 {
+            for _ in 0..8 {
+                on_top(&mut g, seat, bear());
+            }
+        }
+        if person {
+            g.players[0].wants_ui = true;
+            g.players[0].manual_mana = true;
+        }
+        let spell = hand(&mut g, 0, catalog::time_spiral());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        while g.pending_decision.is_none() && !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!(g.pending_decision.is_some(), person);
+        if person {
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(vec![theirs]))).unwrap();
+        }
+        assert_eq!((tapped(&g, theirs), tapped(&g, mine)), (!person, person));
+    }
+}
