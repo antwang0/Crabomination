@@ -134,7 +134,7 @@ pub fn rabble_rouser() -> CardDefinition {
             mana_cost: cost(&[r()]),
             effect: Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },

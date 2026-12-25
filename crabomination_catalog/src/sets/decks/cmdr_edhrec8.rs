@@ -218,7 +218,7 @@ pub fn agent_of_the_shadow_thieves() -> CardDefinition {
         )))),
     }));
     let grant = |keyword| Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::EndOfTurn };
-    let ability = TriggeredAbility {
+    let ability = crate::effect::shortcut::recheck_if(TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
             Predicate::EntityMatches { what: Selector::This, filter: R::IsAttackingOpponentPlayer },
             richest,
@@ -228,7 +228,7 @@ pub fn agent_of_the_shadow_thieves() -> CardDefinition {
             grant(Keyword::Deathtouch),
             grant(Keyword::Indestructible),
         ]),
-    };
+    });
     CardDefinition {
         name: "Agent of the Shadow Thieves",
         cost: cost(&[generic(1), b()]),
@@ -239,7 +239,7 @@ pub fn agent_of_the_shadow_thieves() -> CardDefinition {
             "Commander creatures you own have \"Whenever this creature attacks a player, if no opponent has more life than that player, put a +1/+1 counter on this creature. It gains deathtouch and indestructible until end of turn.\"",
             StaticEffect::GrantTriggeredAbility {
                 filter: R::Creature.and(R::IsCommander).and(R::OwnedByYou),
-                ability: Box::new(ability),
+                ability: Box::new(crate::effect::shortcut::recheck_if(ability)),
             },
         )],
         ..Default::default()

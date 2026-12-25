@@ -10,7 +10,7 @@
 
 use super::GameState;
 use super::types::GameEvent;
-use crate::card::{CardInstance, CardType, CounterType};
+use crate::card::{CardInstance, CounterType};
 use crate::effect::StaticEffect;
 
 impl GameState {
@@ -18,7 +18,7 @@ impl GameState {
     /// source's grant, when one covers it right now.
     pub(crate) fn linked_exile_counter_cast(&self, p: usize, card: &CardInstance) -> Option<u32> {
         let src = card.exiled_with?;
-        if card.owner != p || !self.on_active_team(p) || !card.definition.card_types.contains(&CardType::Creature)
+        if card.owner != p || !self.on_active_team(p) || !self.computed_is_creature(card)
         {
             return None;
         }

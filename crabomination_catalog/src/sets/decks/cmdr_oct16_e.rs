@@ -1000,7 +1000,7 @@ pub fn war_machine_legacy_of_iron() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![your_combat(Effect::PumpPT {
             what: target_filtered(yours(R::Creature).and(R::OtherThanSource)),
-            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],
@@ -1124,11 +1124,11 @@ pub fn captain_america_liberator() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::Search {
+            etb(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ManaValueAtMost(3)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            }),
+            })),
             on_attack(Effect::CreateToken { who: PlayerRef::You, count: Value::count(equipment), definition: Arc::new(soldier) }),
         ],
         ..legend(creature(

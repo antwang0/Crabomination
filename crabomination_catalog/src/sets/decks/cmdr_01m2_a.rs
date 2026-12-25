@@ -676,10 +676,7 @@ pub fn verazol_the_split_current() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: kicked_cast(),
             effect: Effect::If {
-                cond: Predicate::ValueAtLeast(
-                    Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-                    Value::Const(2),
-                ),
+                cond: crate::effect::shortcut::this_can_lose(CounterType::PlusOnePlusOne, 2),
                 then: Box::new(Effect::MayDo {
                     description: "Remove two +1/+1 counters from Verazol to copy that spell?".into(),
                     body: Box::new(Effect::Seq(vec![
@@ -1007,8 +1004,7 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
 /// block. 0: exile the top card, play it this turn. −7: exile the top ten,
 /// copy an instant or sorcery among them three times and cast the copies free.
 pub fn chandra_pyromaster() -> CardDefinition {
-    let exiled_spells = Selector::MatchingAmong {
-        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+    let exiled_spells = Selector::ExiledThisResolution {
         filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
     };
     chandra(
@@ -1392,7 +1388,7 @@ fn vampire() -> R {
 /// an opponent controls until it leaves; attacking, target Vampire gets +X/+X
 /// where X is the exiled card's power.
 pub fn bishop_of_binding() -> CardDefinition {
-    let x = || Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource));
+    let x = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::CardExiledWithSource))));
     CardDefinition {
         triggered_abilities: vec![
             etb(Effect::ExileUntilSourceLeaves {

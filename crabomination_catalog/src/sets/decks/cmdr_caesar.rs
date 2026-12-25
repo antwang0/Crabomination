@@ -716,10 +716,10 @@ pub fn overseer_of_vault_76() -> CardDefinition {
                         kind: CounterType::Quest,
                         count: 3,
                         filter: R::Permanent,
-                        then: Box::new(Effect::Seq(vec![
+                        then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                             Effect::AddCounter { what: team(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                             Effect::GrantKeyword { what: team(), keyword: Keyword::Vigilance, duration: Duration::EndOfTurn },
-                        ])),
+                        ])) }),
                     }),
                 },
             },

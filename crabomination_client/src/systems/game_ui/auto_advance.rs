@@ -138,7 +138,7 @@ pub fn auto_advance_p0(
     // floods the server with `DecisionPending` rejections (most visibly
     // during mulligan).
     if cv.pending_decision.is_some() { return; }
-    if cv.priority != cv.your_seat { return; }
+    if !cv.you_act() { return; }
     // Click-to-advance went past its step without it coming (skipped, or
     // never a priority window): disarm and hold here, the first window
     // after it.

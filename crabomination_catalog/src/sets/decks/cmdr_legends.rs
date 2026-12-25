@@ -102,11 +102,11 @@ pub fn aragorn_the_uniter() -> CardDefinition {
 pub fn zur_the_enchanter() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_attack(Effect::Search {
+        triggered_abilities: vec![on_attack(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::Enchantment.and(R::ManaValueAtMost(3)),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-        })],
+        }))],
         ..legend(
             "Zur the Enchanter",
             cost(&[generic(1), w(), u(), b()]),
@@ -579,14 +579,12 @@ pub fn tergrid_god_of_fright() -> CardDefinition {
 
 /// Najeela, the Blade-Blossom — {2}{R} 3/2 Human Warrior. Whenever a Warrior
 /// attacks, you may have its controller create a 1/1 white Warrior token
-/// tapped and attacking (CR 508.3a). {W}{U}{B}{R}{G}: untap all attacking
+/// tapped and attacking. {W}{U}{B}{R}{G}: untap all attacking
 /// creatures; they gain trample, lifelink and haste until end of turn; after
 /// this phase there is an additional combat phase (CR 500.8). Activate
 /// only during combat.
 ///
-/// The "you may" is taken for your own Warriors and declined for an
-/// opponent's (a token attacking beside their Warrior never helps you), so
-/// the trigger is scoped to Warriors you control.
+/// The token's controller chooses what it attacks (CR 508.4).
 pub fn najeela_the_blade_blossom() -> CardDefinition {
     use crate::game::types::TurnStep;
     let warrior = TokenDefinition {
@@ -628,7 +626,7 @@ pub fn najeela_the_blade_blossom() -> CardDefinition {
                     count: Value::ONE,
                     definition: Arc::new(warrior),
                     cleanup: Default::default(),
-                    defender: Some(PlayerRef::DefendingPlayer),
+                    defender: None,
                 };
                 Effect::If {
                     cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::ControlledByYou },

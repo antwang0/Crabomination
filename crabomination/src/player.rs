@@ -1643,15 +1643,15 @@ pub struct PlayerData {
     /// The above changes colored mana only ("instead of any other color", Hall of Gemstone).
     #[serde(default)]
     pub lands_produce_color_spares_colorless: bool,
-    /// Dark Sphere — pending "prevent half the next damage dealt to you,
-    /// rounded down" shields. Cleared at end of turn.
+    /// Dark Sphere — the chosen sources whose next damage to this player is
+    /// halved, rounded down. Cleared at end of turn.
     #[serde(default)]
-    pub half_damage_shields: u32,
-    /// Eye for an Eye — pending mirrors: the next damage dealt to this player
-    /// is also dealt to the damaging source's controller. Cleared at end of
-    /// turn.
+    pub halved_sources: Vec<crate::card::CardId>,
+    /// Eye for an Eye — `(source, eye)`: the next damage the chosen `source`
+    /// deals to this player `eye` also deals to its controller. Cleared at end
+    /// of turn.
     #[serde(default)]
-    pub damage_mirrors: u32,
+    pub mirrored_sources: Vec<(crate::card::CardId, Option<crate::card::CardId>)>,
     /// Blood of the Martyr — damage that would be dealt to any creature may
     /// be dealt to this player instead. Cleared at end of turn.
     #[serde(default)]
@@ -2251,8 +2251,8 @@ impl Player {
             artifacts_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
             lands_produce_color_spares_colorless: false,
-            half_damage_shields: 0,
-            damage_mirrors: 0,
+            halved_sources: Vec::new(),
+            mirrored_sources: Vec::new(),
             creature_damage_to_you_this_turn: false,
             creatures_dont_untap_next_untap: 0,
             firebending_kept_red: 0,

@@ -2703,15 +2703,7 @@ pub fn component_collector() -> CardDefinition {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::MayDo {
                     description: "Tap or untap target nonland permanent?".to_string(),
-                    body: Box::new(Effect::ChooseMode(vec![
-                        Effect::Tap {
-                            what: target_filtered(SelectionRequirement::Nonland),
-                        },
-                        Effect::Untap {
-                            what: target_filtered(SelectionRequirement::Nonland),
-                            up_to: None,
-                        },
-                    ])),
+                    body: Box::new(Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Nonland) }),
                 },
             },
         ],

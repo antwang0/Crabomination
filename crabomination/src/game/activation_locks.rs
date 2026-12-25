@@ -298,6 +298,7 @@ impl GameState {
             power_up: false,
             embalm: false,
             treasure: false,
+            from_graveyard: false,
             boast: false,
             outlast: false,
         });

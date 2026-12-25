@@ -49,6 +49,18 @@ fn deck_cards() -> &'static [CardFactory] {
     })
 }
 
+/// `filter` as a list of card names, when that is all it is.
+fn listed_names<'a>(filter: &'a SelectionRequirement, names: &mut Vec<&'a str>) -> bool {
+    match filter {
+        SelectionRequirement::HasName(n) => {
+            names.push(n);
+            true
+        }
+        SelectionRequirement::Or(a, b) => listed_names(a, names) && listed_names(b, names),
+        _ => false,
+    }
+}
+
 /// What a value fixed by [`GameState::fixed_change`] is.
 fn fixed(v: &Value) -> i32 {
     if let Value::Const(n) = v { *n } else { 0 }
@@ -479,6 +491,11 @@ impl GameState {
     }
 
     pub(crate) fn random_card(&self, filter: &SelectionRequirement, p: usize) -> Option<Arc<CardDefinition>> {
+        // "Choose one at random" of a printed list: rejection sampling would not find it.
+        let mut names = Vec::new();
+        if listed_names(filter, &mut names) {
+            return crate::card_registry::lookup_arc_by_name(names.choose(&mut self.rng.draw())?);
+        }
         let all = deck_cards();
         (0..RANDOM_CARD_TRIES).find_map(|_| {
             let def = all.choose(&mut self.rng.draw())?();
@@ -660,7 +677,7 @@ impl GameState {
     /// first in the library on a tie.
     pub(crate) fn most_prevalent_type(&self, seat: usize) -> Option<CreatureType> {
         let mut tally: Vec<(CreatureType, u32)> = Vec::new();
-        for c in self.players[seat].library.iter().filter(|c| c.definition.is_creature()) {
+        for c in self.players[seat].library.iter().filter(|c| self.computed_is_creature(c)) {
             for &t in &c.definition.subtypes.creature_types {
                 match tally.iter_mut().find(|(k, _)| *k == t) {
                     Some((_, n)) => *n += 1,
@@ -977,7 +994,7 @@ impl GameState {
         let p = ctx.controller;
         let mut have: Vec<(usize, crate::mana::Color)> = crate::mana::Color::ALL
             .iter()
-            .map(|&c| (self.players[p].hand.iter().filter(|h| h.definition.printed_colors().contains(&c)).count(), c))
+            .map(|&c| (self.players[p].hand.iter().filter(|h| self.colors_here(h).contains(&c)).count(), c))
             .filter(|(n, _)| *n > 0)
             .collect();
         have.sort_by_key(|(n, _)| std::cmp::Reverse(*n));

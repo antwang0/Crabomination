@@ -160,7 +160,7 @@ fn dream_salvage_counts_discards() {
 fn halana_pays_to_bite() {
     let mut g = pod(2);
     ready(&mut g, 0, catalog::halana_kessig_ranger());
-    let giant = ready(&mut g, 1, catalog::grizzly_bears());
+    let giant = ready(&mut g, 1, catalog::serra_angel());
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
     let maw = g.add_card_to_hand(0, catalog::colossal_dreadmaw());
     fill_pool(&mut g);
@@ -168,7 +168,7 @@ fn halana_pays_to_bite() {
         .expect("cast");
     g.players[0].mana_pool.add_colorless(2);
     drain_stack(&mut g);
-    assert!(g.battlefield_find(giant).is_none(), "the Dreadmaw bit the Bears");
+    assert!(g.battlefield_find(giant).is_none(), "six from the Dreadmaw, not Halana's three");
 }
 
 /// Bower Passage keeps fliers from blocking your creatures.

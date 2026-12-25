@@ -293,10 +293,9 @@ pub fn uchuulon() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Uchuulon's power is equal to the number of Crabs, Oozes, and/or \
                           Horrors you control.",
-            effect: StaticEffect::PumpSelfByControlledPermanents {
-                filter: kin.and(R::Creature),
-                per_power: 1,
-                per_toughness: 0,
+            effect: StaticEffect::SelfBasePtFromValue {
+                power: Value::count(Selector::EachPermanent(kin.and(R::ControlledByYou))),
+                toughness: Value::Const(4),
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -515,7 +514,8 @@ pub fn roaming_throne() -> CardDefinition {
 /// Spiny Starfish — {2}{U} Creature — Starfish 0/1. {U}: Regenerate. At the
 /// beginning of each end step, if it regenerated this turn, create a 0/1 blue
 /// Starfish token for each time it regenerated this turn. (Each regeneration
-/// schedules one token at the next end step — the same tally.)
+/// schedules one token at the next end step, if it is still there: the same
+/// tally. One once the end step has begun comes too late.)
 pub fn spiny_starfish() -> CardDefinition {
     let starfish = TokenDefinition {
         name: "Starfish".into(),
@@ -533,12 +533,18 @@ pub fn spiny_starfish() -> CardDefinition {
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Regenerated, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::Regenerated, EventScope::SelfSource).with_filter(Predicate::Not(Box::new(
+                Predicate::Any(vec![Predicate::CurrentStepIs(TurnStep::End), Predicate::CurrentStepIs(TurnStep::Cleanup)]),
+            ))),
             effect: Effect::AtNextEndStep {
-                body: Box::new(Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: Arc::new(starfish),
+                body: Box::new(Effect::If {
+                    cond: Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        definition: Arc::new(starfish),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 }),
             },
         }],
@@ -1614,7 +1620,7 @@ pub fn riveteers_overlook() -> CardDefinition {
             // "If you do": a second trigger finds it already gone.
             Effect::If {
                 cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                     Effect::Search {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand.and(
@@ -1625,7 +1631,7 @@ pub fn riveteers_overlook() -> CardDefinition {
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
                     Effect::GainLife { who: Selector::You, amount: Value::ONE },
-                ])),
+                ])) }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],

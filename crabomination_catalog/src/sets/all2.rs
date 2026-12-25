@@ -73,12 +73,12 @@ pub fn agent_of_stromgald() -> CardDefinition {
 }
 
 /// Arcane Denial — a counterspell that pays its victim back: its controller
-/// "may draw up to two cards" (each draw a yes/no of theirs, so 0, 1 or 2).
+/// says how many of "up to two cards" before seeing any.
 pub fn arcane_denial() -> CardDefinition {
-    let may_draw = || Effect::MayDoBy {
+    let victim_draws = Effect::EachPlayerDrawsUpToElseGainsLife {
         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
-        description: "Draw a card (Arcane Denial)?".into(),
-        body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+        max: 2,
+        life_per_card: 0,
     };
     CardDefinition {
         name: "Arcane Denial",
@@ -86,9 +86,7 @@ pub fn arcane_denial() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
-            Effect::AtNextTurnsUpkeep {
-                body: Box::new(Effect::Seq(vec![may_draw(), may_draw()])),
-            },
+            Effect::AtNextTurnsUpkeep { body: Box::new(victim_draws) },
             cantrip_next_upkeep(),
         ]),
         ..Default::default()
@@ -251,7 +249,9 @@ pub fn foresight() -> CardDefinition {
             Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
             Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
             cantrip_next_upkeep(),
-        ])) },
+        ])),
+            may: false,
+        },
         ..Default::default()
     }
 }

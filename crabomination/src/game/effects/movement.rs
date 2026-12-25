@@ -924,9 +924,9 @@ impl GameState {
         // Dark Sphere — "prevent half that damage, rounded down" from the next
         // source to hit you this turn. One shield, one damage event.
         if let EntityRef::Player(p) = ent
-            && self.players[p].half_damage_shields > 0
+            && let Some(i) = self.players[p].halved_sources.iter().position(|c| Some(*c) == source)
         {
-            self.players[p].half_damage_shields -= 1;
+            self.players[p].halved_sources.remove(i);
             let prevented = amount / 2;
             if prevented > 0 {
                 events.push(GameEvent::DamagePrevented {
@@ -1025,7 +1025,7 @@ impl GameState {
                         .computed_permanent(src)
                         .map(|cp| cp.colors)
                         .or_else(|| {
-                            self.offboard_source(src).map(|c| c.definition.printed_color_set())
+                            self.offboard_source(src).map(|c| self.color_set_here(c))
                         })
                         .is_some_and(|cs| shield.gain_life_colors.iter().any(|c| cs.contains(c)));
                 if let Some(seat) = shield.gain_life_to.filter(|_| color_ok) {
@@ -1508,6 +1508,11 @@ impl GameState {
             });
             return 0;
         }
+        if let EntityRef::Permanent(c) = ent
+            && self.all_damage_to_matches_a_shield(c)
+        {
+            return 0;
+        }
         if self.turn.prevention_shields.is_empty() {
             return amount;
         }
@@ -1638,6 +1643,14 @@ impl GameState {
                 break;
             }
             let soak = match shield.remaining {
+                None if shield.random_most > 0 => {
+                    let soak = remaining.min({
+                        use rand::RngExt;
+                        self.rng.draw().random_range(1..=shield.random_most)
+                    });
+                    remaining -= soak;
+                    soak
+                }
                 // Forcefield — all but `all_but` of the event.
                 None if shield.all_but > 0 => {
                     let soak = remaining.saturating_sub(shield.all_but);
@@ -2487,24 +2500,12 @@ impl GameState {
                 // (combat or not, incl. infect→poison) marks them damaged
                 // this turn.
                 self.players[p].was_dealt_damage_this_turn = true;
-                // Eye for an Eye — pay the hit back to the source's
-                // controller. Guarded by `in_damage_redirect` so the mirror
-                // can't mirror itself.
-                if self.players[p].damage_mirrors > 0
-                    && !self.in_damage_redirect
-                    && let Some(dealer) = source.and_then(|s| self.damage_source_controller(s))
-                    && dealer != p
-                {
-                    self.players[p].damage_mirrors -= 1;
-                    self.in_damage_redirect = true;
-                    if combat {
-                        self.scratch.in_combat_redirect = false;
-                    }
-                    self.deal_damage_to_from(EntityRef::Player(dealer), amount, source, events);
-                    if combat {
-                        self.scratch.in_combat_redirect = true;
-                    }
-                    self.in_damage_redirect = false;
+                if combat {
+                    self.scratch.in_combat_redirect = false;
+                }
+                self.answer_eye_for_an_eye(p, source, amount, events);
+                if combat {
+                    self.scratch.in_combat_redirect = true;
                 }
                 // The Fallen — the source remembers who it has bled, forever.
                 //
@@ -3124,85 +3125,42 @@ impl GameState {
         self.face_down_onto_battlefield(cid, crate::card::CardInstance::turn_face_down, &dest, ctx, events);
     }
 
-    /// Exile `anchor_id` and every same-named card in the searched player's
-    /// graveyard, hand, and library, then shuffle that library (CR 701.19c):
-    /// a permanent's (or a just-exiled target's, CR 608.2h) controller —
-    /// Crumble to Dust, The End — else the card's owner (Surgical Extraction).
-    /// Returns the searched seat and how many cards left their hand.
-    pub(crate) fn exile_all_copies_of(&mut self, anchor_id: CardId, events: &mut Vec<GameEvent>) -> (Option<usize>, usize) {
-        let Some((name, owner)) = self
-            .find_card_anywhere(anchor_id)
-            .map(|c| (c.definition.name.to_string(), c.owner))
-        else {
-            return (None, 0);
-        };
+    /// Eye for an Eye — the chosen source has dealt `amount` to `p`: the Eye,
+    /// not that source, deals as much to its controller (ruling), `p` included.
+    pub(crate) fn answer_eye_for_an_eye(&mut self, p: usize, source: Option<CardId>, amount: u32, events: &mut Vec<GameEvent>) {
+        if amount == 0 || self.in_damage_redirect || self.players[p].mirrored_sources.is_empty() {
+            return;
+        }
+        let Some(source) = source else { return };
+        let Some(dealer) = self.damage_source_controller(source) else { return };
+        let eyes: Vec<Option<CardId>> =
+            self.players[p].mirrored_sources.iter().filter(|(s, _)| *s == source).map(|(_, eye)| *eye).collect();
+        if eyes.is_empty() {
+            return;
+        }
+        self.players[p].mirrored_sources.retain(|(s, _)| *s != source);
+        self.in_damage_redirect = true;
+        for eye in eyes {
+            self.deal_damage_to_from(EntityRef::Player(dealer), amount, eye, events);
+        }
+        self.in_damage_redirect = false;
+    }
+
+    /// The name "cards with the same name as that card" asks for, and whose
+    /// zones are searched: a permanent's (or a just-exiled target's, CR
+    /// 608.2h) controller — Crumble to Dust, The End — else the card's owner
+    /// (Surgical Extraction). A permanent is exiled on the way.
+    pub(crate) fn exile_name_anchor(&mut self, anchor_id: CardId, events: &mut Vec<GameEvent>) -> Option<(usize, &'static str)> {
+        let (name, owner) = self.find_card_anywhere(anchor_id).map(|c| (c.definition.name, c.owner))?;
         let owner = self
             .battlefield_find(anchor_id)
             .or_else(|| self.target_lki(anchor_id))
             .map_or(owner, |c| c.controller);
-        let mut from_hand = 0usize;
         if self.battlefield_find(anchor_id).is_some() {
             self.remove_from_battlefield_to_exile(anchor_id);
             events.push(GameEvent::PermanentExiled { card_id: anchor_id });
         }
-        // Sweep the owner's hidden/graveyard zones for same-named cards.
-        // Graveyard exiles get leaves-graveyard bookkeeping.
-        let mut swept: Vec<crate::card::CardInstance> = Vec::new();
-        let mut from_gy: Vec<CardId> = Vec::new();
-        let mut from_lib: Vec<CardId> = Vec::new();
-        // Re-borrow the seat per zone: `Player` is a CoW handle, so three
-        // `&mut` zone borrows can't be live at once.
-        for zi in 0..3 {
-            // Ask with a shared borrow first: `Player` is a CoW handle and
-            // the zones are CoW boxes, so taking `&mut` on a zone with no
-            // match unshares it for nothing.
-            let pl = &self.players[owner];
-            let cards: &[crate::card::CardInstance] = match zi {
-                0 => &pl.graveyard,
-                1 => &pl.hand,
-                _ => &pl.library,
-            };
-            if !cards.iter().any(|c| c.definition.name == name.as_str()) {
-                continue;
-            }
-            let pl = &mut self.players[owner];
-            let zone: &mut Vec<crate::card::CardInstance> = match zi {
-                0 => &mut pl.graveyard,
-                1 => &mut pl.hand,
-                _ => &mut pl.library,
-            };
-            let mut i = 0;
-            while i < zone.len() {
-                if zone[i].definition.name == name.as_str() {
-                    if zi == 0 {
-                        from_gy.push(zone[i].id);
-                    } else if zi == 2 {
-                        from_lib.push(zone[i].id);
-                    } else {
-                        from_hand += 1;
-                    }
-                    swept.push(zone.remove(i));
-                } else {
-                    i += 1;
-                }
-            }
-        }
-        for c in swept {
-            let cid = c.id;
-            self.exile.push(c);
-            events.push(GameEvent::PermanentExiled { card_id: cid });
-            // Chainable: Kotose's "you may play one of the exiled cards".
-            self.scratch.last_moved_cards.push(cid);
-        }
-        for cid in from_gy {
-            self.note_exiled_from_graveyard(owner, cid, events);
-        }
-        for cid in from_lib {
-            self.note_exiled_from_library(owner, cid, events);
-        }
-
-        self.shuffle_library(owner, events);
-        (Some(owner), from_hand)
+        Some((owner, name))
     }
 
     /// CR 614.12a — "enters with a counter for each … card in your graveyard" is
@@ -4422,7 +4380,7 @@ impl GameState {
             };
             if let Some((name, creature_type, color)) = token {
                 let owner = self.exile[pos].owner;
-                let mv = self.exile[pos].definition.cost.cmc() as i32;
+                let mv = self.zone_mana_value(&self.exile[pos]) as i32;
                 self.exile[pos].exiled_by = None;
                 let def = crate::card::CardDefinition {
                     name,

@@ -170,15 +170,9 @@ pub fn skizzik() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste, Keyword::Kicker(cost(&[r()]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+            event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::End), EventScope::AnyPlayer)
                 .with_filter(Predicate::Not(Box::new(Predicate::SpellWasKicked))),
-            effect: Effect::AtNextEndStep {
-                body: Box::new(Effect::Sacrifice {
-                    who: Selector::You,
-                    count: Value::ONE,
-                    filter: R::IsSource,
-                }),
-            },
+            effect: Effect::SacrificeSource,
         }],
         ..creature("Skizzik", cost(&[generic(3), r()]), vec![CreatureType::Elemental], 5, 3)
     }

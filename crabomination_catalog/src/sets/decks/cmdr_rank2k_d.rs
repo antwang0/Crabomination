@@ -181,7 +181,7 @@ pub fn eowyn_lady_of_rohan() -> CardDefinition {
     }
 }
 
-/// Fortune's Favor — {3}{U} instant: an opponent splits your top four into a
+/// Fortune's Favor — {3}{U} instant: target opponent splits your top four into a
 /// face-down and a face-up pile; one pile to hand, the other to the
 /// graveyard. (The split rides the Fact or Fiction resolver.)
 pub fn fortunes_favor() -> CardDefinition {
@@ -189,7 +189,11 @@ pub fn fortunes_favor() -> CardDefinition {
         "Fortune's Favor",
         cost(&[generic(3), u()]),
         CardType::Instant,
-        Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false },
+        crate::effect::shortcut::on_target_opponent(Effect::FactOrFiction {
+            count: Value::Const(4),
+            to_bottom: false,
+            you_split: false,
+        }),
     )
 }
 

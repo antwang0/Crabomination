@@ -4,7 +4,7 @@
 //! - CR 715 — Saga cards.
 //! - CR 722 — station cards.
 
-use crabomination::card::{CardType, CounterType, Keyword};
+use crabomination::card::{CardDefinition, CardType, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::game::types::{GameAction, TurnStep};
 use crabomination::game::*;
@@ -233,14 +233,26 @@ fn cr_722_4_station_ability_is_always_active() {
 
 // ── CR 601.2b — modal activated abilities ──
 
+/// A Kami whose ability prints "choose one — tap target creature; untap target creature".
+fn modal_kami() -> CardDefinition {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{Effect, shortcut::target_filtered};
+    let mut def = catalog::teardrop_kami();
+    def.activated_abilities[0].effect = Effect::ChooseMode(vec![
+        Effect::Tap { what: target_filtered(R::Creature) },
+        Effect::Untap { what: target_filtered(R::Creature), up_to: None },
+    ]);
+    def
+}
+
 /// CR 601.2b — the mode of a modal activated ability is chosen as part of the
 /// activation. A submitted mode is authoritative, which is the only way to pick
-/// a mode whose body takes a target (Teardrop Kami's tap / untap).
+/// a mode whose body takes a target.
 #[test]
 fn cr_601_2b_activated_ability_mode_is_submitted() {
     let run = |mode: Option<usize>| {
         let mut g = two_player_game();
-        let kami = g.add_card_to_battlefield(0, catalog::teardrop_kami());
+        let kami = g.add_card_to_battlefield(0, modal_kami());
         let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         g.battlefield_find_mut(bear).unwrap().tapped = true;
         g.perform_action(GameAction::ActivateAbility {
@@ -264,7 +276,7 @@ fn cr_601_2b_activated_ability_mode_is_submitted() {
 #[test]
 fn cr_601_2b_ability_view_lists_modes() {
     let mut g = two_player_game();
-    let kami = g.add_card_to_battlefield(0, catalog::teardrop_kami());
+    let kami = g.add_card_to_battlefield(0, modal_kami());
     let cv = crabomination::server::view::project(&g, 0);
     let pv = cv.battlefield.iter().find(|p| p.id == kami).expect("on battlefield");
     assert_eq!(pv.abilities[0].modes.len(), 2, "tap / untap");

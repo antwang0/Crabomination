@@ -912,11 +912,7 @@ pub fn kavaron_consumed() -> CardDefinition {
             seq(vec![
                 Effect::Move { what: chosen_one(), to: onto_yours() },
                 perpetually(Selector::LastMoved, change),
-                Effect::DelayUntilWithCapture {
-                    kind: DelayedTriggerKind::NextEndStep,
-                    capture: Selector::LastMoved,
-                    body: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
-                },
+                Effect::SacrificeAtNextEndStep { what: Selector::LastMoved },
             ]),
         ),
     )

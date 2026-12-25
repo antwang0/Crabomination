@@ -244,6 +244,10 @@ pub fn def_has_any_ability(def: &CardDefinition) -> bool {
 /// are fine. `core_rules::structural_audit` asserts none ships.
 pub fn stub_kind(def: &CardDefinition) -> Option<&'static str> {
     if def.is_instant() || def.is_sorcery() {
+        // Gunk: no mana cost to cast it for, only cycling.
+        if def.no_mana_cost && def.keywords.iter().any(|k| matches!(k, crate::card::Keyword::Cycling(_))) {
+            return None;
+        }
         if resolve_effect_is_empty(def) && def.triggered_abilities.is_empty() {
             return Some("BLANK SPELL (resolves to nothing)");
         }

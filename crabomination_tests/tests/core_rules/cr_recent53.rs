@@ -35,7 +35,10 @@ fn cr_113_3_any_player_may_activate_a_flagged_ability() {
     let mut g = two_player_game();
     let engine = g.add_card_to_battlefield(0, catalog::damping_engine());
     let jar = g.add_card_to_battlefield(0, catalog::memory_jar());
-    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    // Damping Engine's option is the permanent leader's alone.
+    for _ in 0..3 {
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    }
     g.priority.player_with_priority = 1;
     assert!(
         g.perform_action(GameAction::ActivateAbility {

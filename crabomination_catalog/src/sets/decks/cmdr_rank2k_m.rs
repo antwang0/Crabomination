@@ -30,8 +30,8 @@ fn top() -> Selector {
 
 /// Hans Eriksson — {2}{R}{G} legendary 1/4 Human Scout. Whenever it attacks,
 /// reveal the top card of your library: a creature card enters tapped and
-/// attacking (the defender Hans attacks) and fights Hans; anything else goes
-/// to your hand.
+/// attacking (the defender Hans attacks) and, as a reflexive trigger (CR
+/// 603.12), fights Hans; anything else goes to your hand.
 pub fn hans_eriksson() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
@@ -42,7 +42,9 @@ pub fn hans_eriksson() -> CardDefinition {
                 then: Box::new(Effect::Seq(vec![
                     Effect::Move { what: top(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true } },
                     Effect::JoinCombatAttacking { what: Selector::LastMoved },
-                    Effect::Fight { attacker: Selector::LastMoved, defender: Selector::This },
+                    Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::Fight { attacker: Selector::LastMoved, defender: Selector::This }),
+                    },
                 ])),
                 else_: Box::new(Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) }),
             },

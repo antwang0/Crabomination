@@ -957,7 +957,8 @@ impl MctsConfig {
 
     /// The search checks a move against the rule bot's in sixteen played-out
     /// worlds before it overrules it, close combat picks too (ladder
-    /// `-vf16-vp`, [`Self::verify`]). ML_NOTES x76.
+    /// `-vf16-vp`, [`Self::verify`]), adopted 2026-12-25 for the client's and
+    /// the lobby's duels (ML_NOTES x76: 58.0 +- 1.5 over FRA, SOS and Cube).
     pub fn with_overrule_check(self) -> Self {
         Self { verify: 16, verify_close: true, ..self }
     }
@@ -4619,6 +4620,7 @@ mod tests {
             ("-pf-rw5-rx-cr2-cr3-wl-anm5-ar", fra.with_small_margin().with_reply_fixes()),
             ("-pf-anm5-ar-vf16-vp", sos.with_small_margin().with_overrule_check()),
             ("-pf-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check()),
+            ("-pf-rw5-rx-cr2-cr3-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check().with_reply_fixes()),
         ];
         for (suffix, built) in built {
             let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");

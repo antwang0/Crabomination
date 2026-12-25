@@ -307,14 +307,14 @@ pub fn nightmare_lash() -> CardDefinition {
 }
 
 /// Dead-Iron Sledge — the equipped creature and whatever it meets in combat
-/// both die.
+/// both die, wherever the Sledge is by then.
 pub fn dead_iron_sledge() -> CardDefinition {
     let mutual_kill = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::SelfSource),
         effect: Effect::Destroy {
             what: Selector::Both(
-                std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))),
-                std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                std::sync::Arc::new(Selector::TriggerSource),
+                std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::TriggerSource))),
             ),
         },
     };
@@ -542,8 +542,8 @@ pub fn auriok_bladewarden() -> CardDefinition {
             tap_cost: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()
@@ -960,17 +960,15 @@ pub fn jinxed_choker() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
-            effect: Effect::ChooseMode(vec![
-                Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::ONE,
-                },
-                Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::ONE,
-                },
+            effect: crate::effect::shortcut::your_choice_of([
+                (
+                    "Remove one",
+                    Effect::RemoveCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                ),
+                (
+                    "Put a charge counter",
+                    Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                ),
             ]),
             ..Default::default()
         }],

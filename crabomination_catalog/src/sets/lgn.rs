@@ -1996,9 +1996,7 @@ pub fn skirk_alarmist() -> CardDefinition {
                     what: target_filtered(R::Creature.and(R::FaceDown).and(R::ControlledByYou)),
                     if_cant: None,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
-                },
+                Effect::SacrificeAtNextEndStep { what: Selector::Target(0) },
             ]),
             ..Default::default()
         }],
@@ -2195,9 +2193,10 @@ pub fn celestial_gatekeeper() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            // The exile is applied after the recursion; the printed order has
-            // no rules-visible difference (the Gatekeeper isn't a legal pick).
+            // The Gatekeeper may be a target: exiled first, it isn't returned
+            // (ruling).
             effect: Effect::Seq(vec![
+                Effect::Move { what: Selector::This, to: ZoneDest::Exile },
                 Effect::ApplyToTargets {
                     max_targets: 2,
                     min_targets: 0,
@@ -2208,14 +2207,16 @@ pub fn celestial_gatekeeper() -> CardDefinition {
                                 .or(R::HasCreatureType(CreatureType::Cleric)),
                         ),
                     effect: Box::new(Effect::Move {
-                        what: Selector::Target(0),
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::Target(0)),
+                            filter: R::InGraveyard,
+                        },
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: false,
                         },
                     }),
                 },
-                Effect::Move { what: Selector::This, to: ZoneDest::Exile },
             ]),
         }],
         ..creature(
@@ -2275,7 +2276,9 @@ pub fn corpse_harvester() -> CardDefinition {
                     filter: R::Land.and(R::HasLandType(crate::card::LandType::Swamp)),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..creature(

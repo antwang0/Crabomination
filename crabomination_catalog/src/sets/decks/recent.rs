@@ -2130,17 +2130,17 @@ pub fn alchemists_gift() -> CardDefinition {
                 toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
             },
-            Effect::ChooseMode(vec![
-                Effect::GrantKeyword {
+            crate::effect::shortcut::your_choice_of([
+                ("Deathtouch", Effect::GrantKeyword {
                     what: Selector::Target(0),
                     keyword: Keyword::Deathtouch,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
+                }),
+                ("Lifelink", Effect::GrantKeyword {
                     what: Selector::Target(0),
                     keyword: Keyword::Lifelink,
                     duration: Duration::EndOfTurn,
-                },
+                }),
             ]),
         ]),
         ..Default::default()
@@ -3917,14 +3917,14 @@ pub fn fountainport_bell() -> CardDefinition {
         name: "Fountainport Bell",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Library {
                 who: PlayerRef::You,
                 pos: LibraryPosition::Top,
             },
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_cost: true,
@@ -6134,21 +6134,21 @@ pub fn ruby_daring_tracker() -> CardDefinition {
     }
 }
 
-/// Anoint with Affliction — {1}{B} Instant. Exile target creature with mana
-/// value 3 or less. Corrupted — exile any creature instead if its controller
-/// has three or more poison counters.
+/// Anoint with Affliction — {1}{B} Instant. Exile target creature if it has
+/// mana value 3 or less, or if its controller has three or more poison
+/// counters (corrupted); both are asked on resolution, any creature is a target.
 pub fn anoint_with_affliction() -> CardDefinition {
     CardDefinition {
         name: "Anoint with Affliction",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Exile {
-            what: target_filtered(
-                SelectionRequirement::Creature.and(
-                    SelectionRequirement::ManaValueAtMost(3)
-                        .or(SelectionRequirement::ControllerCorrupted),
-                ),
-            ),
+        effect: Effect::If {
+            cond: Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: SelectionRequirement::ManaValueAtMost(3).or(SelectionRequirement::ControllerCorrupted),
+            },
+            then: Box::new(Effect::Exile { what: target_filtered(SelectionRequirement::Creature) }),
+            else_: Box::new(Effect::Noop),
         },
         ..Default::default()
     }

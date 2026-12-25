@@ -607,7 +607,7 @@ pub fn arni_renowned_champion() -> CardDefinition {
             }),
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource)))),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
@@ -2493,7 +2493,11 @@ pub fn hungering_puppetbeast() -> CardDefinition {
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::Seq(vec![
                 counters(Selector::This, Value::ONE),
-                Effect::ChooseMode(vec![gain(Keyword::Trample), gain(Keyword::Hexproof), gain(Keyword::Haste)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("Trample", gain(Keyword::Trample)),
+                    ("Hexproof", gain(Keyword::Hexproof)),
+                    ("Haste", gain(Keyword::Haste)),
+                ]),
             ]),
             ..Default::default()
         }],
@@ -3561,18 +3565,28 @@ pub fn loyal_sentry() -> CardDefinition {
 pub fn savior_of_ollenbock() -> CardDefinition {
     let mut trains = crate::effect::shortcut::training();
     let counter = trains.effect;
-    trains.effect = Effect::Seq(vec![
-        counter,
-            Effect::OptionalTargets {
-                min: 0,
-                body: Box::new(Effect::ExileUntilSourceLeaves {
-                    what: target_filtered(
-                        R::Creature.and(R::OtherThanSource).or(R::Creature.and(R::InGraveyard)),
-                    ),
-                    return_to: crate::card::ExileReturnZone::Battlefield,
+    let counters =
+        || Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    // CR 702.149c — it trains when the counter is put, and picks its target then.
+    trains.effect = Effect::WithX {
+        x: counters(),
+        body: Box::new(Effect::Seq(vec![
+            counter,
+            Effect::If {
+                cond: Predicate::ValueAtLeast(counters(), Value::Sum(vec![Value::XFromCost, Value::ONE])),
+                then: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::ExileUntilSourceLeaves {
+                            what: target_filtered(R::Creature.and(R::OtherThanSource).or(R::Creature.and(R::InGraveyard))),
+                            return_to: crate::card::ExileReturnZone::Battlefield,
+                        }),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
-        ]);
+        ])),
+    };
     CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "The exiled card returns by this permanent's own leave trigger.",

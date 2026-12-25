@@ -12,6 +12,75 @@ use crate::game::types::GameEvent;
 use crate::game::{GameError, GameState};
 
 impl GameState {
+    /// "Each player chooses a land they control of each basic land type" (Global
+    /// Ruin, Planar Overlay), in APNAP order; one land may answer for several
+    /// types. A headless seat spreads its picks when the chosen lands stay, and
+    /// doubles them up when they go (`few`). `None` = suspended.
+    fn a_land_of_each_basic_type(&mut self, few: bool, ctx: &EffectContext, effect: &Effect) -> Option<Vec<CardId>> {
+        let source = ctx.source.unwrap_or(CardId(0));
+        let mut cursor = 0;
+        let mut all: Vec<CardId> = Vec::new();
+        for seat in self.apnap_sort(self.living_seats().collect()) {
+            let mut picked: Vec<CardId> = Vec::new();
+            for land_type in crate::card::LandType::BASICS {
+                let mut lands: Vec<(CardId, String)> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller == seat && self.permanent_has_land_type(c, land_type))
+                    .map(|c| (c.id, c.definition.name.to_string()))
+                    .collect();
+                lands.sort_by_key(|(id, _)| picked.contains(id) != few);
+                let Some(&(auto, _)) = lands.first() else { continue };
+                let land = if lands.len() == 1 {
+                    auto
+                } else {
+                    let prompt = format!("Choose a land for {land_type:?}");
+                    let value = if few { PickValue::Cost } else { PickValue::Gain };
+                    self.ask_seat_cards_logged(&mut cursor, seat, prompt, source, lands, 1, 1, value, effect, vec![auto])?
+                        .first()
+                        .copied()
+                        .unwrap_or(auto)
+                };
+                if !picked.contains(&land) {
+                    picked.push(land);
+                }
+            }
+            all.append(&mut picked);
+        }
+        self.clear_answer_log();
+        Some(all)
+    }
+
+    /// `Effect::EachPlayerReturnsALandOfEachBasicType`.
+    pub(super) fn return_a_land_of_each_basic_type(
+        &mut self,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+        effect: &Effect,
+    ) {
+        let Some(lands) = self.a_land_of_each_basic_type(true, ctx, effect) else { return };
+        for id in lands {
+            self.move_card_to(id, &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOfMoved), ctx, events);
+        }
+    }
+
+    /// `Effect::EachPlayerKeepsOneOfEachBasicTypeSacrificesRest`.
+    pub(super) fn keep_a_land_of_each_basic_type(
+        &mut self,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+        effect: &Effect,
+    ) {
+        let Some(kept) = self.a_land_of_each_basic_type(false, ctx, effect) else { return };
+        let doomed: Vec<(CardId, usize)> = self
+            .battlefield
+            .iter()
+            .filter(|c| !kept.contains(&c.id) && self.computed_has_card_type(c, crate::card::CardType::Land))
+            .map(|c| (c.id, c.controller))
+            .collect();
+        self.sacrifice_together(doomed, ctx, events);
+    }
+
     /// `Effect::EachPlayerKeepsOneSacrificeRest` — every resolved player
     /// picks their keeper in APNAP order (CR 101.4; a bot keeps its highest
     /// mana value), then the rest go at once (CR 608.2c).

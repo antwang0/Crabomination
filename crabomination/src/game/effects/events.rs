@@ -267,7 +267,7 @@ fn event_payload_matches(
         }
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, outlast, tap_cost, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, outlast, tap_cost, from_graveyard, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -286,6 +286,7 @@ fn event_payload_matches(
                 T::Boast => *boast,
                 T::Outlast => *outlast,
                 T::NonManaTap => *tap_cost,
+                T::FromGraveyard => *from_graveyard,
             }
         }
         (EventKind::LandPutIntoGraveyard, GameEvent::CardPutIntoGraveyard { is_land, .. }) => {
@@ -346,7 +347,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
-        (A::PutIntoHandFromLibrary | A::SoughtCard, GameEvent::Acted { act: did, .. }) => act == *did,
+        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered, GameEvent::Acted { act: did, .. }) => act == *did,
         (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
         (A::Specialized, GameEvent::Specialized { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
@@ -472,7 +473,7 @@ fn reference_event_kind_matches(
         (EventKind::AbilityActivated, GameEvent::AbilityActivated { mana, .. }) => !mana,
         (
             EventKind::AbilityActivatedWith(t),
-            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, outlast, tap_cost, .. },
+            GameEvent::AbilityActivated { exhaust, sacrificed, paid, adapt, ninjutsu, mana, loyalty, power_up, embalm, treasure, boast, outlast, tap_cost, from_graveyard, .. },
         ) => {
             use crate::effect::ActivationTrait as T;
             match t {
@@ -491,6 +492,7 @@ fn reference_event_kind_matches(
                 T::Boast => *boast,
                 T::Outlast => *outlast,
                 T::NonManaTap => *tap_cost,
+                T::FromGraveyard => *from_graveyard,
             }
         }
         (EventKind::CardLeftGraveyard, GameEvent::CardLeftGraveyard { .. }) => true,
@@ -1633,11 +1635,13 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
 
 /// The seat a trigger's "that player" names: the event's actor, but for "when a
 /// spell or ability an opponent controls causes you to discard this card, that
-/// player …" (Psychic Purge) the seat that did it; the event itself stays the
-/// discarder's for the "you" and "an opponent" watchers.
+/// player …" (Psychic Purge) or "destroys a noncreature permanent you control"
+/// (Karmic Justice) the seat that did it; the event itself stays the victim's
+/// for the "you" and "an opponent" watchers.
 pub(crate) fn trigger_that_player(state: &GameState, event: &GameEvent) -> Option<usize> {
     match event {
         GameEvent::OpponentCausedYouToDiscard { by, .. } => Some(*by),
+        GameEvent::PermanentDestroyedByEffect { destroyer, .. } => Some(*destroyer),
         _ => event_actor(state, event),
     }
 }
@@ -2258,13 +2262,13 @@ mod tests {
             E::LandPlayed { player: 0, card_id: c, played: true, from_hand: true },
             E::SpellCast { player: 0, card_id: c, face: CastFace::Front },
             E::SpellTargetChanged { card_id: c, new_target: Target::Player(1) },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: true, adapt: false, tap_cost: true, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: true, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 2, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: true, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
-            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: true, power_up: false, embalm: false, treasure: false, boast: false, outlast: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: true, adapt: false, tap_cost: true, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: true, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 2, ninjutsu: false, mana: false, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: true, paid: 0, ninjutsu: false, mana: true, loyalty: false, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
+            E::AbilityActivated { source: c, exhaust: false, adapt: false, tap_cost: false, sacrificed: false, paid: 0, ninjutsu: false, mana: false, loyalty: true, power_up: false, embalm: false, treasure: false, boast: false, outlast: false, from_graveyard: false },
             E::ManaAdded { player: 0, color: crate::mana::Color::Green, source: Some(c) },
             E::ColorlessManaAdded { player: 0, source: None },
             E::PermanentEntered { card_id: c },

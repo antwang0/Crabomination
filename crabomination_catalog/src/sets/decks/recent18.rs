@@ -249,8 +249,7 @@ pub fn stormfist_crusader() -> CardDefinition {
 }
 
 /// Run Away Together — {1}{U} Instant. Choose two target creatures controlled by
-/// different players. Return those creatures to their owners' hands. The
-/// one-per-controller rule is `ForEachPlayerTarget`'s (CR 601.2c).
+/// different players. Return those creatures to their owners' hands.
 pub fn run_away_together() -> CardDefinition {
     CardDefinition {
         name: "Run Away Together",

@@ -917,29 +917,25 @@ pub fn hoverguard_sweepers() -> CardDefinition {
     }
 }
 
-/// Lunar Avenger — spends its sunburst counters on a keyword a turn.
+/// Lunar Avenger — spends its sunburst counters on a keyword a turn, chosen as
+/// the ability resolves.
 pub fn lunar_avenger() -> CardDefinition {
+    let gain = |label: &'static str, keyword| {
+        let effect = Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::EndOfTurn };
+        crate::effect::VoteOption::new(label, effect)
+    };
     CardDefinition {
         keywords: vec![Keyword::Sunburst],
         activated_abilities: vec![ActivatedAbility {
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
-            effect: Effect::ChooseMode(vec![
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Flying,
-                    duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::FirstStrike,
-                    duration: Duration::EndOfTurn,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Haste,
-                    duration: Duration::EndOfTurn,
-                },
-            ]),
+            effect: Effect::PlayerChoosesOne {
+                who: PlayerRef::You,
+                options: vec![
+                    gain("Flying", Keyword::Flying),
+                    gain("First strike", Keyword::FirstStrike),
+                    gain("Haste", Keyword::Haste),
+                ],
+            },
             ..Default::default()
         }],
         ..artifact_creature(

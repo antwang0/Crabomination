@@ -6,7 +6,7 @@
 //! in pick order); the choosing opponent is the next one in turn order.
 
 use super::EffectContext;
-use crate::card::{CardId, CardType};
+use crate::card::CardId;
 use crate::decision::PickValue;
 use crate::effect::Effect;
 use crate::game::GameState;
@@ -32,7 +32,7 @@ impl GameState {
             .library
             .iter()
             .take(limit)
-            .filter(|c| c.definition.card_types.contains(&CardType::Creature))
+            .filter(|c| self.computed_is_creature(c))
             .map(|c| (c.id, c.definition.name.to_string(), c.definition.power, c.definition.cost.cmc()))
             .collect();
         cands.sort_by_key(|c| (std::cmp::Reverse(c.3), c.0));

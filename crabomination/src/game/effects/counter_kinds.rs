@@ -94,12 +94,14 @@ impl GameState {
     }
 
     /// `Effect::AddCounterOfEachKindAmong`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn add_counter_of_each_kind_among(
         &mut self,
         onto: &Selector,
         who: &PlayerRef,
         filter: &SelectionRequirement,
         or_plus_one: bool,
+        effect: &Effect,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
@@ -113,13 +115,43 @@ impl GameState {
             (SelectionRequirement::IsSource, Some(src)) => self.counter_kinds_on(src),
             _ => self.counter_kinds_among(p, filter).into_iter().map(|(k, _)| k).collect(),
         };
+        // "You may put your choice of a +1/+1 counter or a counter of that kind", "on either of those tokens": every
+        // pick is made before the first counter lands. The first option is the headless pick.
+        let plus = CounterKind::Plain(CounterType::PlusOnePlusOne);
+        let (mut cursor, source) = (0, ctx.source.unwrap_or(CardId(0)));
+        let mut puts: Vec<(CardId, CounterKind)> = Vec::new();
         for (i, kind) in kinds.into_iter().enumerate() {
-            let kind = if or_plus_one && kind.preference() < 2 {
-                CounterKind::Plain(CounterType::PlusOnePlusOne)
+            let mut options: Vec<(String, Option<(CardId, CounterKind)>)> = Vec::new();
+            if or_plus_one {
+                let it = recipients[0];
+                options.push((format!("A {} counter", kind.label()), Some((it, kind.clone()))));
+                if kind != plus {
+                    let at = usize::from(kind.preference() >= 2);
+                    options.insert(at, ("A +1/+1 counter".into(), Some((it, plus.clone()))));
+                }
+                options.push(("No counter".into(), None));
             } else {
-                kind
+                let turn = i % recipients.len();
+                let order = recipients[turn..].iter().chain(&recipients[..turn]);
+                options.extend(order.enumerate().map(|(k, &id)| {
+                    let which = (turn + k) % recipients.len() + 1;
+                    (format!("The {} counter on permanent {which}", kind.label()), Some((id, kind.clone())))
+                }));
+            }
+            let labels = options.iter().map(|(l, _)| l.clone()).collect();
+            let pick = if options.len() == 1 {
+                0
+            } else {
+                let Some(n) = self.ask_seat_option(&mut cursor, p, "Which counter?".into(), source, labels, effect) else {
+                    return;
+                };
+                n
             };
-            self.put_counter_kind(recipients[i % recipients.len()], &kind, 1, ctx, events);
+            puts.extend(options.swap_remove(pick).1);
+        }
+        self.clear_answer_log();
+        for (id, kind) in puts {
+            self.put_counter_kind(id, &kind, 1, ctx, events);
         }
     }
 

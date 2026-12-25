@@ -11,15 +11,16 @@ use crate::game::types::GameEvent;
 use crate::game::{GameError, GameState};
 
 impl GameState {
-    /// `Effect::SacrificeAllButN` — each player sacrifices all but `keep` of
-    /// their matching permanents (`Effect::Sacrifice`'s weakest-first pick, so
-    /// the best are kept; a prompting seat chooses).
+    /// `Effect::SacrificeAllButN` — each player names the matching permanents
+    /// they keep, up to `keep` (the engine's default keeps the best), then all
+    /// the others are sacrificed at once.
     pub(super) fn sacrifice_all_but_n(
         &mut self,
         who: &Selector,
         keep: &Value,
         filter: &SelectionRequirement,
         ctx: &EffectContext,
+        effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let keep = self.evaluate_value(keep, ctx).max(0) as usize;
@@ -28,21 +29,104 @@ impl GameState {
             .into_iter()
             .filter_map(|e| if let EntityRef::Player(p) = e { Some(p) } else { None })
             .collect();
-        let steps: Vec<Effect> = seats
-            .into_iter()
-            .filter_map(|p| {
-                let have = self.sacrifice_candidates(p, filter, ctx.source).len();
-                (have > keep).then(|| Effect::Sacrifice {
-                    who: Selector::Player(PlayerRef::Seat(p)),
-                    count: Value::Const((have - keep) as i32),
-                    filter: filter.clone(),
-                })
-            })
-            .collect();
-        if steps.is_empty() {
-            return Ok(());
+        let source = ctx.source.unwrap_or(CardId(0));
+        let (mut cursor, mut doomed) = (0usize, Vec::new());
+        for p in seats {
+            if self.sacrifice_shielded(ctx, p) {
+                continue;
+            }
+            let have = self.sacrifice_candidates(p, filter, ctx.source);
+            let worst = self.auto_pick_sacrifices(&have, have.len().saturating_sub(keep), ctx.source, false, false);
+            let best: Vec<CardId> = have.iter().copied().filter(|id| !worst.contains(id)).collect();
+            let kept = if self.seat_prompts(p) && have.len() > keep {
+                let named = self.card_id_names(&have);
+                let prompt = format!("Choose up to {keep} to keep");
+                match self.ask_seat_cards_logged(
+                    &mut cursor, p, prompt, source, named, 0, keep as u32, PickValue::Gain, effect, best,
+                ) {
+                    Some(kept) => kept,
+                    None => return Ok(()),
+                }
+            } else {
+                best
+            };
+            doomed.extend(have.into_iter().filter(|id| !kept.contains(id)).map(|id| (id, p)));
         }
-        self.run_effect(&Effect::Seq(steps), ctx, events)
+        self.clear_answer_log();
+        self.sacrifice_together(doomed, ctx, events);
+        Ok(())
+    }
+
+    /// CR 101.4 — each of `seats` in turn chooses `n` permanents for every
+    /// `(n, filter)` of `wants`, no permanent twice, then everything chosen is
+    /// sacrificed at once. As many wants are met as can be: with one artifact
+    /// land and a plain land, "an artifact and a land" takes both.
+    pub(super) fn seats_sacrifice(
+        &mut self,
+        seats: Vec<usize>,
+        wants: &[(usize, &SelectionRequirement)],
+        ctx: &EffectContext,
+        effect: &Effect,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let source = ctx.source.unwrap_or(CardId(0));
+        let (mut cursor, mut doomed) = (0usize, Vec::<(CardId, usize)>::new());
+        for p in seats {
+            if self.sacrifice_shielded(ctx, p) {
+                continue;
+            }
+            let fits: Vec<Vec<CardId>> =
+                wants.iter().map(|(_, f)| self.sacrifice_candidates(p, f, ctx.source)).collect();
+            let mut taken: Vec<CardId> = Vec::new();
+            for (i, (n, _)) in wants.iter().enumerate() {
+                let mut open: Vec<CardId> = fits[i].iter().copied().filter(|id| !taken.contains(id)).collect();
+                // Not one a later want can't do without.
+                let reach = most_matched(&fits[i + 1..], &taken);
+                if reach > 0 {
+                    let free: Vec<CardId> = open
+                        .iter()
+                        .copied()
+                        .filter(|id| {
+                            taken.push(*id);
+                            let kept = most_matched(&fits[i + 1..], &taken) == reach;
+                            taken.pop();
+                            kept
+                        })
+                        .collect();
+                    if free.is_empty() {
+                        continue;
+                    }
+                    open = free;
+                }
+                let n = (*n).min(open.len());
+                if n == 0 {
+                    continue;
+                }
+                let auto = self.auto_pick_sacrifices(&open, n, ctx.source, false, false);
+                let mut picks = if open.len() > n && self.seat_prompts(p) {
+                    let named = self.card_id_names(&open);
+                    let prompt = if n == 1 { "Choose a permanent to sacrifice".into() } else { format!("Choose {n} permanents to sacrifice") };
+                    match self.ask_seat_cards_logged(
+                        &mut cursor, p, prompt, source, named, n as u32, n as u32, PickValue::Cost, effect, auto.clone(),
+                    ) {
+                        Some(picks) => picks,
+                        None => return Ok(()),
+                    }
+                } else {
+                    auto.clone()
+                };
+                for id in auto {
+                    if picks.len() < n && !picks.contains(&id) {
+                        picks.push(id);
+                    }
+                }
+                taken.extend(picks);
+            }
+            doomed.extend(taken.into_iter().map(|id| (id, p)));
+        }
+        self.clear_answer_log();
+        self.sacrifice_together(doomed, ctx, events);
+        Ok(())
     }
 
     /// `Effect::EachCreatureSacrificedUnlessLife` (Killing Wave) — APNAP, each
@@ -373,3 +457,26 @@ impl GameState {
     }
 }
 
+/// How many of `sets` can each be given a permanent of its own, none of them
+/// one of `taken`.
+fn most_matched(sets: &[Vec<CardId>], taken: &[CardId]) -> usize {
+    fn seat(i: usize, sets: &[Vec<CardId>], seen: &mut Vec<CardId>, held: &mut Vec<(CardId, usize)>) -> bool {
+        for &id in &sets[i] {
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            let at = held.iter().position(|(h, _)| *h == id);
+            if at.is_none_or(|k| seat(held[k].1, sets, seen, held)) {
+                match at {
+                    Some(k) => held[k].1 = i,
+                    None => held.push((id, i)),
+                }
+                return true;
+            }
+        }
+        false
+    }
+    let mut held = Vec::new();
+    (0..sets.len()).filter(|&i| seat(i, sets, &mut taken.to_vec(), &mut held)).count()
+}

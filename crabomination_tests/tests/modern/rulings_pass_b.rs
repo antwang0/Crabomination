@@ -1875,11 +1875,13 @@ fn recall_returns_one_card_per_discard() {
 fn ogre_head_helm_sacrifices_the_equipped_creature() {
     let mut g = pod(2);
     let helm = g.add_card_to_battlefield(0, catalog::ogre_head_helm());
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
     g.battlefield_find_mut(helm).unwrap().attached_to = Some(bear);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-    let body = catalog::ogre_head_helm().equipped_bonus.unwrap().triggered_abilities[0].effect.clone();
-    run_as(&mut g, helm, 0, &body);
+    swing(&mut g, 0, &[(bear, 1)]);
     assert!(g.battlefield_find(bear).is_none(), "the creature went");
     assert!(g.battlefield_find(helm).is_some(), "the Helm stays");
 }

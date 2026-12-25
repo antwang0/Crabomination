@@ -1164,11 +1164,11 @@ pub fn tempt_with_discovery() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::TemptingOffer {
             declined: None,
-            body: Box::new(Effect::Search {
+            body: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::Land,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            }),
+            })),
         },
         ..Default::default()
     }

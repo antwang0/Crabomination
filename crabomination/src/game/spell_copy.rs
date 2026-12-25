@@ -36,6 +36,9 @@ pub(crate) struct CastChoices {
     /// CR 601.2d — the announced split.
     #[serde(default)]
     cast_division: Vec<u32>,
+    /// How many of its targets an opponent chose.
+    #[serde(default)]
+    cast_opponent_picks: u8,
 }
 
 impl CastChoices {
@@ -66,6 +69,7 @@ impl CastChoices {
             cast_converted: c.cast_converted,
             impending_counters: c.impending_counters,
             cast_division: c.cast_division.clone(),
+            cast_opponent_picks: c.cast_opponent_picks,
         }
     }
 
@@ -93,6 +97,7 @@ impl CastChoices {
         c.warped = self.warped;
         c.cast_converted = self.cast_converted;
         c.cast_division = self.cast_division.clone();
+        c.cast_opponent_picks = self.cast_opponent_picks;
         c.impending_counters = self.impending_counters;
     }
 }

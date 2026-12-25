@@ -772,11 +772,11 @@ pub fn custodi_peacekeeper() -> CardDefinition {
 /// Smuggler Captain — {3}{B} 2/2 that tutors up whatever name it noted.
 pub fn smuggler_captain() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::NameNotedForSource,
             to: crate::effect::ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..creature(
             "Smuggler Captain",
             cost(&[generic(3), b()]),
@@ -982,12 +982,17 @@ pub fn kaya_ghost_assassin() -> CardDefinition {
             crate::card::LoyaltyAbility {
                 loyalty_cost: 0,
                 effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
-                    Effect::ChooseMode(vec![
-                        Effect::ExileReturnAtYourNextUpkeep { what: Selector::This },
-                        Effect::ExileReturnAtYourNextUpkeep {
-                            what: target_filtered(R::Creature),
-                        },
-                    ]),
+                    // Kaya or the target: chosen as it resolves (ruling), and
+                    // with no target chosen it is Kaya.
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::Target(0)),
+                        then: Box::new(Effect::MayDoElse {
+                            description: "Exile the creature, rather than Kaya?".into(),
+                            body: Box::new(Effect::ExileReturnAtYourNextUpkeep { what: target_filtered(R::Creature) }),
+                            else_: Box::new(Effect::ExileReturnAtYourNextUpkeep { what: Selector::This }),
+                        }),
+                        else_: Box::new(Effect::ExileReturnAtYourNextUpkeep { what: Selector::This }),
+                    },
                     Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
                 ])) },
                 ..Default::default()

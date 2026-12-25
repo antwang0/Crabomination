@@ -756,7 +756,7 @@ pub fn storm_queen_of_wakanda() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::Target(0),
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
@@ -770,7 +770,7 @@ pub fn storm_queen_of_wakanda() -> CardDefinition {
                 ),
                 effect: Effect::DealDamage {
                     to: Selector::TriggerSource,
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                    amount: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 },
             },
         ],

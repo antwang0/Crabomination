@@ -756,7 +756,9 @@ pub fn navigation_orb() -> CardDefinition {
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 },
                 Effect::Search { who: PlayerRef::You, filter: basic_or_gate(), to: ZoneDest::Hand(PlayerRef::You) },
-            ])) },
+            ])),
+                may: false,
+            },
             ..Default::default()
         }],
         ..Default::default()
@@ -3841,7 +3843,7 @@ pub fn maralen_fae_ascendant() -> CardDefinition {
                 Effect::OneCastPerTurnAmongGranted { what: Selector::ExiledThisResolution { filter: R::Any } },
                 Effect::CapGrantedCastsAtCast {
                     what: Selector::ExiledThisResolution { filter: R::Any },
-                    max_mana_value: Value::CountOf(std::sync::Arc::new(yours(R::Creature.and(kin())))),
+                    max_mana_value: Value::CountOf(std::sync::Arc::new(yours(kin()))),
                 },
             ])),
         }],

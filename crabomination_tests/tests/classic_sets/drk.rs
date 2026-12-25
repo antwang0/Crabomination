@@ -27,7 +27,7 @@ fn mana(g: &mut GameState, seat: usize) {
     g.players[seat].mana_pool.add_colorless(20);
 }
 
-fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
+fn cast_only(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
     mana(g, seat);
     g.priority.player_with_priority = seat;
     g.perform_action(GameAction::CastSpell {
@@ -38,6 +38,10 @@ fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
         x_value: None,
     })
     .expect("cast");
+}
+
+fn cast(g: &mut GameState, seat: usize, id: CardId, target: Option<Target>) {
+    cast_only(g, seat, id, target);
     drain_stack(g);
 }
 
@@ -1274,9 +1278,9 @@ fn the_fallen_remembers_a_planeswalker_it_attacked() {
 fn dark_sphere_halves_the_next_hit_rounded_down() {
     let mut g = main_phase();
     let sphere = g.add_card_to_battlefield(0, catalog::dark_sphere());
-    activate(&mut g, 0, sphere, None);
     let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-    cast(&mut g, 1, bolt, Some(Target::Player(0)));
+    cast_only(&mut g, 1, bolt, Some(Target::Player(0)));
+    activate(&mut g, 0, sphere, None);
     // 3 damage, half rounded down (1) prevented.
     assert_eq!(g.players[0].life, 18);
 }

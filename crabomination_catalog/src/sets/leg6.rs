@@ -255,7 +255,9 @@ pub fn hazezon_tamar() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Move {
-                    what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Sand)),
+                    what: Selector::EachPermanent(
+                        R::HasCreatureType(CreatureType::Sand).and(R::HasCreatureType(CreatureType::Warrior)),
+                    ),
                     to: ZoneDest::Exile,
                 },
             },
@@ -404,13 +406,15 @@ pub fn enchantment_alteration() -> CardDefinition {
         name: "Enchantment Alteration",
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ReattachTargetAura {
-            aura: Selector::TargetFiltered {
+        // The new host is chosen on resolution (ruling), of the old one's type.
+        effect: Effect::ReattachAura {
+            what: Selector::TargetFiltered {
                 slot: 0,
                 filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
                     .and(R::AttachedToMatching(std::sync::Arc::new(R::Creature.or(R::Land)))),
             },
-            to: Selector::TargetFiltered { slot: 1, filter: R::Creature.or(R::Land) },
+            same_controller: false,
+            lands_too: true,
         },
         ..Default::default()
     }

@@ -274,14 +274,13 @@ pub fn agadeem_occultist() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            // Any creature card may be targeted; the Allies are counted on
+            // resolution (ruling).
             effect: Effect::Move {
-                what: target_filtered(
-                    R::Creature
-                        .and(R::InOpponentGraveyard)
-                        .and(R::ManaValueAtMostControlledCount(std::sync::Arc::new(R::HasCreatureType(
-                            CreatureType::Ally,
-                        )))),
-                ),
+                what: Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(target_filtered(R::Creature.and(R::InOpponentGraveyard))),
+                    filter: R::ManaValueAtMostControlledCount(std::sync::Arc::new(R::HasCreatureType(CreatureType::Ally))),
+                },
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             ..Default::default()

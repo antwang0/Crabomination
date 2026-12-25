@@ -181,7 +181,7 @@ pub fn myrel_shield_of_argive() -> CardDefinition {
 /// X the difference between its power and toughness.
 pub fn doran_besieged_by_time() -> CardDefinition {
     let pump = || {
-        let p = || Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource));
+        let p = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::TriggerSource))));
         let t = || Value::ToughnessOf(std::sync::Arc::new(Selector::TriggerSource));
         let x = Value::Max(std::sync::Arc::new(Value::Diff(std::sync::Arc::new(p()), std::sync::Arc::new(t()))), std::sync::Arc::new(Value::Diff(std::sync::Arc::new(t()), std::sync::Arc::new(p()))));
         Effect::PumpPT { what: Selector::TriggerSource, power: x.clone(), toughness: x, duration: Duration::EndOfTurn }

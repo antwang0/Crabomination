@@ -548,12 +548,14 @@ pub fn resplendent_marshal() -> CardDefinition {
     let rally = || Effect::MayExileFromYourGraveyard {
         filter: R::Creature.and(R::OtherThanSource),
         max: Some(1),
-        then: Box::new(Effect::AddCounter {
-            what: Selector::EachPermanent(
-                R::Creature.and(R::ControlledByYou).and(R::OtherThanSource).and(R::SharesCreatureTypeWithLastMoved),
-            ),
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::ONE,
+        then: Box::new(Effect::ReflexiveTrigger {
+            body: Box::new(Effect::AddCounter {
+                what: Selector::EachPermanent(
+                    R::Creature.and(R::ControlledByYou).and(R::OtherThanSource).and(R::SharesCreatureTypeWithLastMoved),
+                ),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            }),
         }),
     };
     CardDefinition {

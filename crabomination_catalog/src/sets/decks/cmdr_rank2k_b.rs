@@ -87,7 +87,7 @@ fn level_up(mana: ManaCost, from_level: u8) -> ActivatedAbility {
 /// planeswalker you don't control.
 pub fn animists_might() -> CardDefinition {
     CardDefinition {
-        self_cost_reduction_if_target: Some((R::HasSupertype(Supertype::Legendary), 2)),
+        self_cost_reduction_if_target: Some((yours(R::Creature.and(R::HasSupertype(Supertype::Legendary))), 2)),
         ..spell(
             "Animist's Might",
             cost(&[generic(2), g()]),

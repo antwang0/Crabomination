@@ -650,7 +650,8 @@ pub fn gray_and_adira_forever_joined() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl).with_filter(
                 Predicate::ValueAtLeast(Value::NoncreatureSpellsCastThisTurn(PlayerRef::You), Value::ONE),
             ),
-            effect: sac_at_end_step(Effect::CreateTokenCopyOf {
+            // "It gains haste": not copiable (CR 707.2).
+            effect: sac_at_end_step(Effect::Seq(vec![Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
                 count: Value::ONE,
                 source: target_filtered(R::Creature.and(R::ControlledByYou)),
@@ -661,11 +662,12 @@ pub fn gray_and_adira_forever_joined() -> CardDefinition {
                 enters_tapped: false,
                 non_legendary: true,
                 legendary: false,
-                extra_keywords: vec![Keyword::Haste],
+                extra_keywords: vec![],
                 no_mana_cost: false,
                 enters_with_counters: None,
                 remove_keywords: vec![],
-            }),
+            },
+            Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::EndOfTurn }])),
         }],
         ..legend(
             "Gray and Adira, Forever Joined",

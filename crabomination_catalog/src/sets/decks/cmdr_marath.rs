@@ -143,7 +143,7 @@ pub fn fiery_justice() -> CardDefinition {
             },
             Effect::DealDamageDivided {
                 total: Value::Const(5),
-                filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                filter: R::any_target(),
                 max_targets: 5,
                 retaliate_to_source: false,
             },
@@ -163,12 +163,12 @@ pub fn from_the_ashes() -> CardDefinition {
             Effect::Destroy { what: Selector::EachPermanent(R::Land.and(R::Not(std::sync::Arc::new(R::IsBasicLand)))) },
             Effect::EachPlayerDoes {
                 who: PlayerRef::EachPlayer,
-                body: Box::new(Effect::SearchUpToN {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
                     who: PlayerRef::You,
                     filter: R::IsBasicLand,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     count: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::You),
-                }),
+                })),
             },
         ]),
         ..Default::default()
@@ -203,8 +203,7 @@ pub fn gahiji_honored_one() -> CardDefinition {
 
 /// Magus of the Arena — {3}, {T}: tap target creature you control and target
 /// creature of an opponent's choice they control; they fight. You name the
-/// opponent, who picks among their creatures you could target, at
-/// resolution (`OpponentChoosesPermanentThen`, `theirs`).
+/// opponent, who picks among their creatures you could target.
 pub fn magus_of_the_arena() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {

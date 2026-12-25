@@ -401,7 +401,7 @@ pub fn kozilek_the_great_distortion() -> CardDefinition {
         power: 12,
         toughness: 12,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec {
                 filter: Some(Predicate::ValueAtMost(
                     Value::HandSizeOf(PlayerRef::You),
@@ -416,7 +416,7 @@ pub fn kozilek_the_great_distortion() -> CardDefinition {
                     std::sync::Arc::new(Value::HandSizeOf(PlayerRef::You)),
                 ))),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::Any, 1)),
             discard_cost_matches_target_mv: true,

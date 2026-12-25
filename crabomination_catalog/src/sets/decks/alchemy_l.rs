@@ -1221,10 +1221,10 @@ pub fn opulent_clomper() -> CardDefinition {
             "This creature's power and toughness are each equal to the number of colors among permanents you control.",
             StaticEffect::SelfBasePtFromValue { power: hues(), toughness: hues() },
         )],
-        triggered_abilities: vec![upkeep(when(
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(upkeep(when(
             Predicate::EntityMatches { what: Selector::This, filter: missing },
             Effect::GainRandomMissingColor { what: Selector::This },
-        ))],
+        )))],
         ..creature("Opulent Clomper", cost(&[generic(1), g()]), vec![C::Ouphe], 0, 0)
     }
 }

@@ -1399,13 +1399,13 @@ pub fn ronin_warclub() -> CardDefinition {
 
 /// Stream of Consciousness — {1}{U} Arcane instant. Target player (slot 0)
 /// shuffles up to four target cards from their graveyard into their library
-/// (CR 601.2c, `SlotGroups` as Suffer the Past).
+/// (CR 601.2c, `SlotGroups` as Suffer the Past), the library alone with none.
 pub fn stream_of_consciousness() -> CardDefinition {
     arcane_instant(
         "Stream of Consciousness",
         cost(&[generic(1), u()]),
         Effect::SlotGroups(vec![
-            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::ShuffleLibrary { who: PlayerRef::Target(0) }) },
             Effect::ApplyToTargets {
                 max_targets: 4,
                 min_targets: 0,
@@ -1429,7 +1429,7 @@ pub fn toils_of_night_and_day() -> CardDefinition {
         // `Any`, which also matches a player. CR 601.2c: the printed
         // "**another** target permanent" forbids slot 1 from naming slot 0's
         // object, which two instances of "target" would otherwise allow.
-        let what = move || Selector::TargetFiltered {
+        let what = Selector::TargetFiltered {
             slot,
             filter: if slot == 0 {
                 R::Permanent
@@ -1437,10 +1437,7 @@ pub fn toils_of_night_and_day() -> CardDefinition {
                 R::Permanent.and(R::OtherThanTargetSlot(0))
             },
         };
-        Effect::ChooseMode(vec![
-            Effect::Tap { what: what() },
-            Effect::Untap { what: what(), up_to: None },
-        ])
+        Effect::TapOrUntap { what }
     };
     arcane_instant(
         "Toils of Night and Day",

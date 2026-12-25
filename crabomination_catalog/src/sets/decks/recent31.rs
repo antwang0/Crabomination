@@ -605,22 +605,22 @@ pub fn butcher_of_the_horde() -> CardDefinition {
                 1,
             )),
             effect: Effect::Seq(vec![
-                Effect::ChooseMode(vec![
-                    Effect::GrantKeyword {
+                crate::effect::shortcut::your_choice_of([
+                    ("Vigilance", Effect::GrantKeyword {
                         what: Selector::This,
                         keyword: Keyword::Vigilance,
                         duration: Duration::EndOfTurn,
-                    },
-                    Effect::GrantKeyword {
+                    }),
+                    ("Lifelink", Effect::GrantKeyword {
                         what: Selector::This,
                         keyword: Keyword::Lifelink,
                         duration: Duration::EndOfTurn,
-                    },
-                    Effect::GrantKeyword {
+                    }),
+                    ("Haste", Effect::GrantKeyword {
                         what: Selector::This,
                         keyword: Keyword::Haste,
                         duration: Duration::EndOfTurn,
-                    },
+                    }),
                 ]),
             ]),
             ..Default::default()

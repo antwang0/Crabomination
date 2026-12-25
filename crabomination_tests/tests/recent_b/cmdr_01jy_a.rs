@@ -858,7 +858,7 @@ fn militias_pride_adds_an_attacking_soldier() {
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
     flood(&mut g, 0);
     attack_with(&mut g, &[bears]);
-    let soldiers = g.battlefield.iter().filter(|c| c.definition.name == "Kithkin" && c.tapped).count();
+    let soldiers = g.battlefield.iter().filter(|c| c.definition.name == "Kithkin Soldier" && c.tapped).count();
     assert_eq!(soldiers, 1);
     assert_eq!(g.attacking().len(), 2);
 }

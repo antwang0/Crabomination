@@ -1597,20 +1597,20 @@ pub fn vhati_il_dal() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::SetBasePower {
+            effect: Effect::PlayerChoosesOne { who: PlayerRef::You, options: vec![
+                crate::effect::VoteOption::new("Power", Effect::SetBasePower {
                     what: target_filtered(R::Creature),
                     power: Value::ONE,
                     duration: Duration::EndOfTurn,
-                },
-                Effect::SetBasePT {
+                }),
+                crate::effect::VoteOption::new("Toughness", Effect::SetBasePT {
                     what: target_filtered(R::Creature),
                     // Base toughness 1 only: keep the base power, not the pumped one.
                     power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
-                },
-            ]),
+                }),
+            ] },
             ..Default::default()
         }],
         ..creature(

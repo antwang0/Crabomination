@@ -59,23 +59,38 @@ impl GameState {
         self.grant_loyalty_copies(p, 1, Some(pick), false);
     }
 
-    /// Called as `source`'s loyalty ability goes on the stack: push the
-    /// copies `p`'s grants owe it (CR 707.10 — a copy keeps the original's
-    /// targets), and spend the one-shot grants that applied.
+    /// The ability at the top of the first `depth` stack items is copied `n` times: a triggered ability
+    /// of `source`'s above it, so the copies resolve first and may be given new
+    /// targets (CR 707.10c).
+    fn push_copy_trigger_of(&mut self, depth: usize, p: usize, source: CardId, n: u32) {
+        let Some(crate::game::types::StackItem::Trigger { ability_id, .. }) =
+            depth.checked_sub(1).and_then(|i| self.stack.get(i))
+        else {
+            return;
+        };
+        let effect = crate::effect::Effect::CopyAbility {
+            what: crate::effect::Selector::ExactObjects(vec![CardId(*ability_id)]),
+            times: crate::effect::Value::Const(n as i32),
+        };
+        self.push_stack(crate::game::TriggerPush::new(source, p, effect).build());
+    }
+
+    /// Called as `source`'s loyalty ability goes on the stack: trigger the
+    /// copies `p`'s grants owe it, and spend the one-shot grants that applied.
     pub(crate) fn copy_loyalty_ability_for_grants(&mut self, p: usize, source: CardId) {
         // Rowan's Talent: each Aura of `p`'s on this planeswalker copies it.
-        let auras = self
+        let ability = self.stack.len();
+        let auras: Vec<CardId> = self
             .battlefield
             .iter()
             .filter(|c| c.controller == p && c.attached_to == Some(source))
-            .flat_map(|c| self.live_statics(c).iter())
-            .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::CopyAttachedPlaneswalkerLoyaltyAbilities))
-            .count();
-        if auras > 0
-            && let Some(item) = self.stack.last().cloned()
-        {
-            for _ in 0..auras {
-                self.push_stack(item.clone());
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, sa)))
+            .filter(|(_, sa)| matches!(sa.effect, StaticEffect::CopyAttachedPlaneswalkerLoyaltyAbilities))
+            .map(|(id, _)| id)
+            .collect();
+        for aura in auras {
+            for _ in 0..self.trigger_fires(p, aura) {
+                self.push_copy_trigger_of(ability, p, aura, 1);
             }
         }
         if self.players[p].loyalty_copy_grants.is_empty() {
@@ -107,17 +122,14 @@ impl GameState {
                     && matches!(dt.kind, crate::game::types::DelayedKind::YourNextInstantSorceryCastThisTurn))
             });
         }
-        let Some(item) = self.stack.last().cloned() else { return };
-        for _ in 0..copies {
-            self.push_stack(item.clone());
-        }
+        self.push_copy_trigger_of(ability, p, source, copies);
     }
 
     /// Magus Lucea Kane — called as an activated ability with {X} in its
     /// activation cost goes on the stack: push the copy a "when you next
     /// activate an ability with {X}" grant owes it, spend the grant and its
     /// linked spell rider.
-    pub(crate) fn copy_x_ability_for_grants(&mut self, p: usize) {
+    pub(crate) fn copy_x_ability_for_grants(&mut self, depth: usize, p: usize, source: CardId) {
         if !self.players[p].loyalty_copy_grants.iter().any(|g| g.x_ability) {
             return;
         }
@@ -132,26 +144,20 @@ impl GameState {
                     && matches!(dt.kind, crate::game::types::DelayedKind::YourNextSpellMatchingThisTurn(_)))
             });
         }
-        let Some(item) = self.stack.last().cloned() else { return };
-        for _ in 0..copies {
-            self.push_stack(item.clone());
-        }
+        self.push_copy_trigger_of(depth, p, source, copies);
     }
 
     /// Dynaheir, Invoker Adept — an ability paid with `spent` mana went on the
     /// stack: a "when you next activate an ability … by spending N or more
     /// mana" grant it meets copies it and is spent.
-    pub(crate) fn copy_costly_ability_for_grants(&mut self, p: usize, spent: u32) {
+    pub(crate) fn copy_costly_ability_for_grants(&mut self, depth: usize, p: usize, source: CardId, spent: u32) {
         let Some(pl) = self.players.get(p) else { return };
         if !pl.loyalty_copy_grants.iter().any(|g| g.min_mana > 0 && spent >= g.min_mana) {
             return;
         }
         let copies: u32 = pl.loyalty_copy_grants.iter().filter(|g| g.min_mana > 0 && spent >= g.min_mana).map(|g| g.copies).sum();
         self.players[p].loyalty_copy_grants.retain(|g| !(g.min_mana > 0 && spent >= g.min_mana));
-        let Some(item) = self.stack.last().cloned() else { return };
-        for _ in 0..copies {
-            self.push_stack(item.clone());
-        }
+        self.push_copy_trigger_of(depth, p, source, copies);
     }
 
     /// Teyo's −2: pick left (mode 0) or right (mode 1) until `ctx.controller`'s

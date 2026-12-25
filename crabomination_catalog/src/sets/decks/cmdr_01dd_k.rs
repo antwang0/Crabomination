@@ -958,18 +958,21 @@ pub fn narset_transcendent() -> CardDefinition {
 /// copy without paying its mana cost; X is the exiled card's mana value.
 pub fn elite_arcanist() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseOneAmong {
-            what: Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: crate::card::Zone::Hand,
-                filter: R::HasCardType(CardType::Instant),
-            },
-            chooser: PlayerRef::You,
-            chosen: Box::new(Effect::Move {
-                what: Selector::SeparatedPile { chosen: true },
-                to: ZoneDest::ExileWithSourceStamp,
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Exile an instant card from your hand?".into(),
+            body: Box::new(Effect::ChooseOneAmong {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Hand,
+                    filter: R::HasCardType(CardType::Instant),
+                },
+                chooser: PlayerRef::You,
+                chosen: Box::new(Effect::Move {
+                    what: Selector::SeparatedPile { chosen: true },
+                    to: ZoneDest::ExileWithSourceStamp,
+                }),
+                other: Box::new(Effect::Noop),
             }),
-            other: Box::new(Effect::Noop),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
@@ -1151,7 +1154,10 @@ pub fn slumbering_walker() -> CardDefinition {
         triggered_abilities: vec![crate::card::TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl),
             effect: Effect::If {
-                cond: Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }, Value::ONE),
+                cond: Predicate::All(vec![
+                    Predicate::SourceOnBattlefield,
+                    Predicate::ValueAtLeast(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }, Value::ONE),
+                ]),
                 then: Box::new(Effect::MayDo {
                     description: "Remove a counter from Slumbering Walker to return a small creature card?".into(),
                     body: Box::new(Effect::Seq(vec![

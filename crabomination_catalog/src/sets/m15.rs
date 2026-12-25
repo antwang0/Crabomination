@@ -1417,7 +1417,7 @@ pub fn siege_dragon() -> CardDefinition {
                     R::HasCreatureType(CreatureType::Wall).and(R::ControlledByOpponent),
                 ),
             }),
-            sweep,
+            crate::effect::shortcut::recheck_if(sweep),
         ],
         ..creature(
             "Siege Dragon",
@@ -2393,7 +2393,7 @@ pub fn boonweaver_giant() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Search for an Aura to attach?".into(),
-            body: Box::new(Effect::SearchAuraAttachToSource),
+            body: Box::new(Effect::SearchAuraAttachToSource { cap: None, everywhere: true }),
         })],
         ..creature(
             "Boonweaver Giant",
@@ -2743,7 +2743,8 @@ pub fn kurkesh_onakke_ancient() -> CardDefinition {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Artifact,
+                    // A permanent (CR 109.2), one sacrificed as the cost included; not a card cycled.
+                    filter: R::Artifact.and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
                 }),
             effect: Effect::MayPay {
                 description: "Pay {R} to copy that ability?".into(),

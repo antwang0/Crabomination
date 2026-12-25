@@ -937,6 +937,7 @@ pub fn great_train_heist() -> CardDefinition {
                     Effect::Seq(vec![
                         Effect::Draw { who: target_filtered(R::OpponentPlayer), amount: Value::Const(0) },
                         Effect::CreaturesYouControlDealingCombatDamageThisTurn {
+                            filter: None,
                             body: Box::new(Effect::CreateToken {
                                 who: PlayerRef::You,
                                 count: Value::ONE,

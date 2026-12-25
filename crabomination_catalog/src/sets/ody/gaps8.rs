@@ -118,16 +118,14 @@ pub fn thaumatog() -> CardDefinition {
 
 // ── Tappers and prevention ──────────────────────────────────────────────────
 
-/// Puppeteer — {2}{U} 1/2 that taps or untaps a creature.
+/// Puppeteer — {2}{U} 1/2 that taps or untaps a creature, chosen as
+/// the ability resolves.
 pub fn puppeteer() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                Effect::Tap { what: target_filtered(R::Creature) },
-                Effect::Untap { what: target_filtered(R::Creature), up_to: None },
-            ]),
+            effect: Effect::TapOrUntap { what: target_filtered(R::Creature) },
             ..Default::default()
         }],
         ..creature(

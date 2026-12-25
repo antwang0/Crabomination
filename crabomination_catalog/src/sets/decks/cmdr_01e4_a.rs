@@ -572,11 +572,11 @@ pub fn corpse_hauler() -> CardDefinition {
 /// search your library for an Aura card and put it into your hand.
 pub fn totem_guide_hartebeest() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         ..creature("Totem-Guide Hartebeest", cost(&[generic(4), w()]), vec![CreatureType::Antelope], 2, 5)
     }
 }
@@ -670,10 +670,13 @@ pub fn void_stalker() -> CardDefinition {
                 },
                 Effect::Move {
                     what: Selector::This,
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
+                    to: ZoneDest::Library {
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)),
+                        pos: LibraryPosition::Top,
+                    },
                 },
                 Effect::ShuffleLibrary { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))) },
-                Effect::ShuffleLibrary { who: PlayerRef::You },
+                Effect::ShuffleLibrary { who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This)) },
             ]),
             ..Default::default()
         }],
@@ -757,24 +760,22 @@ pub fn strength_in_numbers() -> CardDefinition {
 /// first strike or lifelink until end of turn.
 pub fn ballroom_brawlers() -> CardDefinition {
     let both = |keyword: Keyword| {
-        Effect::Seq(vec![
-            Effect::GrantKeyword { what: Selector::This, keyword: keyword.clone(), duration: Duration::EndOfTurn },
-            Effect::ApplyToTargets {
-                max_targets: 1,
-                min_targets: 0,
-                filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-                effect: Box::new(Effect::GrantKeyword {
-                    what: Selector::Target(0),
-                    keyword,
-                    duration: Duration::EndOfTurn,
-                }),
-            },
-        ])
+        let gain = |what| Effect::GrantKeyword { what, keyword: keyword.clone(), duration: Duration::EndOfTurn };
+        let ally = target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource));
+        Effect::Seq(vec![gain(Selector::This), gain(ally)])
+    };
+    // The choice is made as the ability resolves, not as it triggers.
+    let choice = Effect::PlayerChoosesOne {
+        who: PlayerRef::You,
+        options: vec![
+            crate::effect::VoteOption::new("First strike", both(Keyword::FirstStrike)),
+            crate::effect::VoteOption::new("Lifelink", both(Keyword::Lifelink)),
+        ],
     };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::ChooseMode(vec![both(Keyword::FirstStrike), both(Keyword::Lifelink)]),
+            effect: crate::effect::shortcut::up_to_one(choice),
         }],
         ..creature(
             "Ballroom Brawlers",
@@ -1871,7 +1872,12 @@ pub fn bridge_from_below() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken.and(R::OwnedByYou) },
                 ),
-                effect: make(1, token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie])),
+                // CR 603.4 — "if this card is in your graveyard" is asked again.
+                effect: Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::InYourGraveyard },
+                    then: Box::new(make(1, token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie]))),
+                    else_: Box::new(Effect::Noop),
+                },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
@@ -4632,15 +4638,20 @@ pub fn sphinx_bone_wand() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             }),
-            effect: Effect::MayDo {
-                description: "Put a charge counter on Sphinx-Bone Wand?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
-                    Effect::DealDamage {
-                        to: crate::effect::shortcut::target_any(),
-                        amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
-                    },
-                ])),
+            // Gone, it takes no counter, so it deals no damage (ruling).
+            effect: Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::MayDo {
+                    description: "Put a charge counter on Sphinx-Bone Wand?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+                        Effect::DealDamage {
+                            to: crate::effect::shortcut::target_any(),
+                            amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
+                        },
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..spell("Sphinx-Bone Wand", cost(&[generic(7)]), CardType::Artifact, Effect::Noop)
@@ -5833,10 +5844,9 @@ pub fn quicksmith_spy() -> CardDefinition {
                     effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
                     ..Default::default()
                 },
-                // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes this creature; the artifact's controller
-                // doesn't matter (a stolen artifact keeps the ability).
-                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
+                // "For as long as you control this creature" (CR 611.2b):
+                // `GameState::end_lost_control_grants` forgets the artifact.
+                condition: None,
             },
         }],
         ..creature("Quicksmith Spy", cost(&[generic(3), u()]), vec![CreatureType::Human, CreatureType::Artificer], 2, 3)
@@ -6017,8 +6027,7 @@ pub fn spirit_away() -> CardDefinition {
 /// Quicksmith Rebel — {3}{R} 3/2 Human Artificer. When it enters, target
 /// artifact you control gains "{T}: This artifact deals 2 damage to any
 /// target" while you control this creature (chosen as it enters, like
-/// Quicksmith Spy). "You" is read as the Rebel's owner: a stolen Rebel grants
-/// nothing; regained, it grants again (CR 611.2b says it shouldn't).
+/// Quicksmith Spy).
 pub fn quicksmith_rebel() -> CardDefinition {
     CardDefinition {
         // CR 115.1 — "target artifact you control": ward and hexproof apply.
@@ -6034,10 +6043,9 @@ pub fn quicksmith_rebel() -> CardDefinition {
                     effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::Const(2) },
                     ..Default::default()
                 },
-                // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes this creature; the artifact's controller
-                // doesn't matter (a stolen artifact keeps the ability).
-                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
+                // "For as long as you control this creature" (CR 611.2b):
+                // `GameState::end_lost_control_grants` forgets the artifact.
+                condition: None,
             },
         }],
         ..creature("Quicksmith Rebel", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Artificer], 3, 2)
@@ -7555,7 +7563,7 @@ pub fn ledev_champion() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::TapAnyNumberThenPumpPerTapped {
-            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped).and(R::OtherThanSource),
+            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped), // may tap itself (ruling)
             power: 1,
             toughness: 1,
         })],

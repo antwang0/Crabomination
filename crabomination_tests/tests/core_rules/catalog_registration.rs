@@ -910,6 +910,7 @@ fn every_card_has_the_subtypes_its_printing_has() {
                 | "Grist, the Hunger Tide"
                 // "Is also a Cleric, Rogue, Warrior, and Wizard", in every zone (CR 604.3).
                 | "Stonework Packbeast"
+                | "Veteran Adventurer"
                 // The types are the animation: "during your turn, Gideon
                 // Blackblade is a 4/4 Human Soldier that's still a
                 // planeswalker", wired as `StaticEffect::SelfIsCreatureIf`.
@@ -917,7 +918,8 @@ fn every_card_has_the_subtypes_its_printing_has() {
         ) {
             continue;
         }
-        let Some(tail) = line.split(" — ").nth(1) else {
+        // "Summon Goblin" — the Astral cards kept the 1993 type line.
+        let Some(tail) = line.split(" — ").nth(1).or_else(|| line.strip_prefix("Summon ")) else {
             // No subtypes printed and none in the body is the common case;
             // a body that invents one is still a finding.
             let ours = subtype_words(&def);
@@ -2562,8 +2564,8 @@ fn every_creature_carries_its_printed_subtypes() {
         .collect();
 
     // The cache holds the Vanguard avatar under this name, not the creature; the
-    // Packbeast "is also" four more types in its text (CR 604.3).
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Stonework Packbeast"];
+    // other two are "also" four more types in their text (CR 604.3).
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Stonework Packbeast", "Veteran Adventurer"];
     // CR 205.3m — "Time Lord" is the one creature type printed as two words,
     // so the whitespace split below would read it as two types it has never
     // heard of. Glue it back into the enum's spelling first.
@@ -3096,6 +3098,8 @@ fn every_land_taps_for_the_mana_it_prints() {
             || matches!(def.as_enters_effect, Some(crabomination::effect::Effect::ChooseHandColorsForSource { .. }))
             || statics.contains("LandType")
             || statics.contains("Grant")
+            // Wrenn and One taps for {G} only once its +1 says so.
+            || !def.loyalty_abilities.is_empty()
         {
             continue;
         }

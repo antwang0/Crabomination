@@ -464,6 +464,7 @@ pub fn surge_to_victory() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::CreaturesYouControlDealingCombatDamageThisTurn {
+                filter: None,
                 body: Box::new(cast_free(Selector::CardExiledWithSource, true)),
             },
         ]),

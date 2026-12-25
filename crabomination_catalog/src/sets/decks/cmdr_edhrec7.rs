@@ -825,11 +825,13 @@ pub fn saheeli_the_suns_brilliance() -> CardDefinition {
                     enters_tapped: false,
                     non_legendary: false,
                     legendary: false,
-                    extra_keywords: vec![Keyword::Haste],
+                    extra_keywords: vec![],
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
                 },
+                // "It gains haste": not copiable (CR 707.2).
+                Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                 Effect::SacrificeLastCreatedTokensAtNextEndStep,
             ]),
             ..Default::default()
@@ -1019,6 +1021,7 @@ pub fn dance_of_the_dead() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
+        effect: crate::effect::shortcut::enchant_buried_creature(true),
         equipped_bonus: Some(EquipBonus { power: 1, toughness: 1, ..Default::default() }),
         static_abilities: vec![static_ab(
             "Enchanted creature doesn't untap during its controller's untap step.",

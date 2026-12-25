@@ -29,8 +29,7 @@ fn counter_unless(n: u32) -> Effect {
 /// flying; gain 2 life. II — whenever one or more creatures you control with
 /// flying deal combat damage to a player this turn, look at that player's
 /// hand and draw a card. III — you may put a card you own from outside the
-/// game on top of your library: a no-op here (INCOMPLETE_CARDS — a Commander
-/// game has no sideboard to take it from).
+/// game on top of your library (a Commander deck has none, CR 903.11).
 pub fn the_ravens_warning() -> CardDefinition {
     let bird = TokenDefinition {
         name: "Bird".into(),
@@ -65,7 +64,7 @@ pub fn the_ravens_warning() -> CardDefinition {
                     ])),
                 },
             ),
-            (3, Effect::Noop),
+            (3, Effect::WishToLibrary { filter: R::Any, max: Value::ONE, on_top: true }),
         ],
         ..Default::default()
     }

@@ -5705,7 +5705,7 @@ Consulate Skygate	-llllll	kldc bbdc klrc
 Consulate Surveillance	-llll-l	kldu
 Consulate Turret	-llllll	aerc klrc
 Consult the Necrosages	--lllll	ravc
-Consult the Star Charts	lllll-l	eoer peoer
+Consult the Star Charts	lllll-l	eoer peoer pwcsr
 Consume Spirit	--lllll	mrdc 9edu 10eu ddcu m10u hopu dpau ps11u m12u pidwr dvdu plstu
 Consume Strength	---llll	apcc ddmc
 Consume the Meek	--lll-l	roer ddpr prmr
@@ -25886,7 +25886,7 @@ Seal of Strength	---llll	nemc emac plstc
 Seal of the Guildpact	---ll-l	c15r pz1r rvrr
 Sealed Fate	---ll-l	miru
 Sealock Monster	-llll-l	thsu ddou plstu
-Seam Rip	lllll-l	eoeu
+Seam Rip	lllll-l	eoeu pwcsr
 Sear	lllll-l	eclu
 Search Elemental	-------	mb2r
 Search Party Captain	-llllll	midc dblc plstc j25c
@@ -27675,7 +27675,7 @@ Sole Performer	-------	unfr
 Solemn Doomguide	---ll-l	clbr
 Solemn Offering	-llllll	m10c m11c m14c m15c bbdu
 Solemn Recruit	-llll-l	aerr paerr c20r clbr
-Solemn Simulacrum	lllll-l	mrdr cmdr m12r c14r c15r mpss c16r ddur cm2r c19r plstr c20r m21r pm21r prmr tsrs c21r afcr necr nccr clbr dmcr brcr j22r scdr oncr cmmr whor mkcr pipr m3cr blcr dscr fdnr pfdnr sldr drcr tdcr ficr socr mscr pw26r
+Solemn Simulacrum	lllll-l	mrdr cmdr m12r c14r c15r mpss c16r ddur cm2r c19r plstr c20r m21r pm21r prmr tsrs c21r afcr necr nccr clbr dmcr brcr j22r scdr oncr cmmr whor mkcr pipr m3cr blcr dscr fdnr pfdnr drcr tdcr ficr socr mscr sldr pw26r
 Solemnity	-llll-l	hour phour akrr
 Solfatara	---llll	visc
 Solid Footing	-llllll	ikoc
@@ -30413,7 +30413,7 @@ Thalakos Sentry	---llll	tmpc
 Thalia and The Gitrog Monster	-llll-l	momm pmomm schm
 Thalia's Geistcaller	---ll-l	c19r
 Thalia's Lancers	-llll-l	emnr pemnr plstr sirr
-Thalia's Lieutenant	-llll-l	psoir soir c20r j21r plstr
+Thalia's Lieutenant	-llll-l	psoir soir c20r j21r plstr sldr
 Thalia, Guardian of Thraben	-llll-l	dkar wmcr prmr a25r ha2r sldr pvowr vowr dblr mulr
 Thalia, Heretic Cathar	-llll-l	emnr pemnr prmr slcr sirr inrr sldr
 Thalia, the Survivor	lllll-l	frau

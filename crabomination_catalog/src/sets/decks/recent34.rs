@@ -308,12 +308,12 @@ pub fn land_tax() -> CardDefinition {
                 EventScope::ActivePlayer,
             )
             .with_filter(Predicate::OpponentControlsMoreLandsThanYou),
-            effect: Effect::SearchUpToN {
+            effect: crate::effect::shortcut::may_search(Effect::SearchUpToN {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::IsBasicLand,
                 to: ZoneDest::Hand(PlayerRef::You),
                 count: Value::Const(3),
-            },
+            }),
         }],
         ..Default::default()
     }

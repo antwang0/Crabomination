@@ -63,8 +63,8 @@ pub fn golden_tail_trainer() -> CardDefinition {
                         .and(R::IsModified)
                         .and(R::OtherThanSource),
                 ),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
         }],

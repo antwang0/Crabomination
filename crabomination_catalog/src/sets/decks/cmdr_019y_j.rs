@@ -192,11 +192,11 @@ pub fn anointer_of_valor() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {3} to put a +1/+1 counter on the attacker?".into(),
                 mana_cost: cost(&[generic(3)]),
-                body: Box::new(Effect::AddCounter {
+                body: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::AddCounter {
                     what: Selector::TriggerSource,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
-                }),
+                }) }),
                 else_: None,
             },
         }],
@@ -254,7 +254,13 @@ pub fn crackdown_construct() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact.or(R::Creature) },
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    // Not a card cycled or unearthed (ruling); one sacrificed as the cost counts.
+                    filter: R::Artifact
+                        .or(R::Creature)
+                        .and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
+                },
             ),
             effect: Effect::PumpPT {
                 what: Selector::This,

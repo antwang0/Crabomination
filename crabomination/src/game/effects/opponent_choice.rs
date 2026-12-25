@@ -32,6 +32,11 @@ impl GameState {
             g.seat_prompts(seat) || !matches!(g.decider.kind(), crate::decision::DeciderKind::Auto)
         };
         let source = ctx.source.unwrap_or(CardId(0));
+        // Announced with the spell or ability (`announced_pick.rs`).
+        if !untargeted && let Some((pick, own)) = self.read_opponent_pick(filter, theirs, false, ctx) {
+            let Some(Target::Permanent(pick)) = pick else { return Ok(()) };
+            return self.run_on_opponents_pick(pick, &ctx.targets[..own], body, ctx, events);
+        }
         let mut cursor = 0;
         let chooser = match chooser {
             Some(who) => match self.resolve_player(who, ctx) {
@@ -102,10 +107,22 @@ impl GameState {
         };
         self.clear_answer_log();
         let Some(pick) = ids.first().copied().or(auto) else { return Ok(()) };
+        self.run_on_opponents_pick(pick, &ctx.targets, body, ctx, events)
+    }
+
+    /// `body` with `pick` as `Target(0)` and the controller's `own` targets after it.
+    fn run_on_opponents_pick(
+        &mut self,
+        pick: CardId,
+        own: &[crate::game::types::Target],
+        body: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
         let ids = std::iter::once(pick)
-            .chain(ctx.targets.iter().filter_map(|t| match t {
-                Target::Permanent(id) => Some(*id),
-                Target::Player(_) => None,
+            .chain(own.iter().filter_map(|t| match t {
+                crate::game::types::Target::Permanent(id) => Some(*id),
+                crate::game::types::Target::Player(_) => None,
             }))
             .collect();
         self.run_effect(&Effect::BindTargetObjects { ids, body: Box::new(body.clone()) }, ctx, events)

@@ -77,6 +77,8 @@ use super::{
 ///   with the fixes bundle and the combat, search and hold-arm fixes
 ///   (`MctsConfig::with_combat_fix` / `with_search_fixes` / `with_hold_arm`;
 ///   Modern / SOS adopted 2026-11-12, +10 to +13 over the plain search).
+///   Since 2026-12-25 the search checks a move before it overrules the rules
+///   (`MctsConfig::with_overrule_check`; Modern not measured).
 ///   Without the policy net Modern and SOS keep the plain search on the
 ///   default weights.
 /// - Sealed is the client's local pilot, which was measured in it
@@ -104,7 +106,7 @@ fn default_bot(seats: usize, fra: bool, format: LobbyFormat, budget: SearchBudge
         cfg.policy_slot = slot;
         // After the weights are final: the search fixes set one of them.
         cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
-        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin().with_evidence_redeal();
+        cfg = cfg.with_extra_slots().with_play_fixes().with_small_margin().with_overrule_check().with_evidence_redeal();
         if fra {
             cfg = cfg.with_reply_fixes();
         }

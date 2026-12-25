@@ -124,6 +124,12 @@ impl GameState {
     /// an imprint of your own card (Prototype Portal's from hand, Idris's
     /// artifact) banks the best one.
     fn pick_cuts_as_gain(&self, ids: &[CardId], seat: usize, chosen: &Effect) -> (bool, bool) {
+        // Bouncing your own permanents is a cost, not a card back (Stormfront Riders).
+        if matches!(chosen, Effect::Move { to: ZoneDest::Hand(_), .. })
+            && ids.iter().all(|id| self.battlefield_find(*id).is_some_and(|c| c.controller == seat))
+        {
+            return (false, false);
+        }
         let keeps = matches!(chosen, Effect::Noop);
         let imprint = matches!(
             pick_head(chosen),
@@ -169,11 +175,26 @@ impl GameState {
         events: &mut Vec<GameEvent>,
         effect: &Effect,
     ) -> Result<(), GameError> {
-        let ids: Vec<CardId> = self
+        let mut ids: Vec<CardId> = self
             .resolve_selector(what, ctx)
             .into_iter()
             .filter_map(|e| e.as_card_id())
             .collect();
+        // CR 303.4f — the host picked for an Aura is one it can enchant (Nomad Mythmaker).
+        if let Effect::AttachAuraFromGraveyardTo { aura, host: Selector::SeparatedPile { .. } } = chosen
+            && let Some(aura) = self.resolve_selector(aura, ctx).into_iter().find_map(|e| e.as_card_id())
+        {
+            ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
+        }
+        // CR 701.3b — "attach target Aura to another creature": one it isn't on and can enchant (Crown of the Ages).
+        if let Effect::Attach { what, to: Selector::SeparatedPile { .. } } = chosen {
+            let moved = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id());
+            let auras: Vec<CardId> =
+                moved.filter(|&id| self.battlefield_find(id).is_some_and(|c| c.definition.is_aura())).collect();
+            if !auras.is_empty() {
+                ids.retain(|&h| auras.iter().any(|&a| self.aura_can_move_to(a, h)));
+            }
+        }
         let Some(seat) = self.resolve_player(chooser, ctx) else { return Ok(()) };
         if ids.is_empty() || n == 0 {
             // A resumed pick whose candidates all left while it waited (a

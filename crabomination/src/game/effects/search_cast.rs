@@ -40,6 +40,8 @@ impl GameState {
     /// [`note_library_searched`](Self::note_library_searched).
     pub(crate) fn begin_library_search(&mut self, p: usize, ctx: &EffectContext, events: &mut Vec<GameEvent>) -> bool {
         if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+            // "Search …, then shuffle": the shuffle still happens (Leonin Arbiter, Stranglehold rulings).
+            self.shuffle_library(p, events);
             return false;
         }
         self.note_library_searched(p, ctx, events);

@@ -75,8 +75,8 @@ fn arcane_denial_refunds_both_sides_next_upkeep() {
     let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
     cast(&mut g, 0, denial, Some(Target::Permanent(bolt)));
     assert_eq!(g.players[0].life, 20, "countered");
-    // "May draw up to two": the victim says yes to both draws.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    // "May draw up to two": the victim says how many, once.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
     next_upkeep(&mut g);
     assert_eq!(g.players[0].hand.len(), mine - 1 + 1, "you drew one");
     assert_eq!(g.players[1].hand.len(), theirs + 2, "they drew two");

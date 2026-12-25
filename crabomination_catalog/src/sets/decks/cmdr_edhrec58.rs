@@ -305,13 +305,13 @@ pub fn dragonlord_silumgar() -> CardDefinition {
 pub fn maximus_knight_apparent() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment)
                 .and(R::ManaValueAtLeast(2))
                 .and(R::ManaValueAtMost(2)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_may_be_source: true,

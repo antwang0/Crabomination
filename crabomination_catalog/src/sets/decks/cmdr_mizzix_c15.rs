@@ -226,7 +226,7 @@ pub fn meteor_blast() -> CardDefinition {
             body: Box::new(Effect::ApplyToTargets {
                 min_targets: 0,
                 max_targets: 20,
-                filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                filter: R::any_target(),
                 effect: Box::new(Effect::DealDamage { to: target_n(0), amount: Value::Const(4) }),
             }),
         },

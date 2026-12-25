@@ -878,21 +878,23 @@ pub fn cruel_tutor() -> CardDefinition {
 /// Perilous Voyage — {1}{U} Instant. Return target nonland permanent you
 /// don't control to its owner's hand; scry 2 if its mana value was 2 or less.
 pub fn perilous_voyage() -> CardDefinition {
+    let bounce = || Effect::Move {
+        what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate())),
+        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+    };
     spell(
         "Perilous Voyage",
         cost(&[generic(1), u()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByYou.negate())),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-            },
-            Effect::If {
-                cond: Predicate::EntityMatchesAny { what: Selector::LastMoved, filter: R::ManaValueAtMost(2) },
-                then: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+        // Its mana value as it was on the battlefield (a token, a Clone).
+        Effect::If {
+            cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueAtMost(2) },
+            then: Box::new(Effect::Seq(vec![
+                bounce(),
+                Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) },
+            ])),
+            else_: Box::new(bounce()),
+        },
     )
 }
 

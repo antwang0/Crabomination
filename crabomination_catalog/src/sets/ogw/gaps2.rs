@@ -415,11 +415,11 @@ pub fn general_tazri() -> CardDefinition {
     );
     CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: R::Creature.and(R::HasCreatureType(CreatureType::Ally)),
             to: ZoneDest::Hand(PlayerRef::You),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w(), u(), b(), r(), g()]),
             effect: Effect::PumpPT {

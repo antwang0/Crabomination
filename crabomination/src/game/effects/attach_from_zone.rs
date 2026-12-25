@@ -87,7 +87,7 @@ impl GameState {
                     let pl = &self.players[s];
                     !(pl.protected_from_everything
                         || pl.protected_from_seat(p)
-                        || def.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c)))
+                        || self.colors_here(inst).iter().any(|c| pl.protection_colors_eot.contains(c)))
                 })
                 .filter(|&s| self.evaluate_requirement_static(f, &Target::Player(s), p, Some(card)))
                 .collect();
@@ -100,18 +100,26 @@ impl GameState {
     /// Aura Graft — gain control of the targeted Aura, then attach it to another permanent it
     /// can enchant, chosen by its new controller (asked before anything changes, so a re-run
     /// replays). Control goes through the CR 613.7 stack; with no other host it stays put.
-    pub(crate) fn reattach_aura(&mut self, what: &Selector, steal: bool, ctx: &EffectContext, events: &mut Vec<GameEvent>, effect: &Effect) {
+    pub(crate) fn reattach_aura(&mut self, what: &Selector, steal: bool, (same_controller, lands_too): (bool, bool), ctx: &EffectContext, events: &mut Vec<GameEvent>, effect: &Effect) {
         let me = ctx.controller;
         let Some(aura) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else { return };
         let Some(old_host) = self.battlefield_find(aura).map(|c| c.attached_to) else { return };
         let seat_of = |h: CardId| self.battlefield_find(h).map(|c| c.controller);
         let old_seat = old_host.and_then(seat_of);
+        let kinds = |h: CardId| self.battlefield_find(h).map_or((false, false), |c| (self.computed_is_creature(c), lands_too && self.is_land_now(c)));
+        let was = old_host.map_or((true, false), kinds);
+        // "To another permanent of that type."
+        let same_kind = |h: CardId| {
+            let is = kinds(h);
+            (is.0 && was.0) || (is.1 && was.1)
+        };
         // CR 303.4d — whose Aura it is decides what it can enchant.
         let mine = if steal { me } else { self.battlefield_find(aura).map_or(me, |c| c.controller) };
         let hosts: Vec<Target> = self
             .attach_hosts_for(aura, None, false, mine)
             .into_iter()
-            .filter(|t| matches!(t, Target::Permanent(h) if Some(*h) != old_host && (steal || seat_of(*h) == old_seat)))
+            .filter(|t| matches!(t, Target::Permanent(h) if Some(*h) != old_host
+                && if same_controller { seat_of(*h) == old_seat } else { steal || same_kind(*h) }))
             .collect();
         let asks = self.seat_prompts(me) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
         let host = if asks && hosts.len() > 1 {

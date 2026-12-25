@@ -275,8 +275,8 @@ pub fn electrostatic_pummeler() -> CardDefinition {
             energy_cost: 3,
             effect: Effect::PumpPT {
                 what: Selector::This,
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
             ..Default::default()

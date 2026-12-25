@@ -1721,3 +1721,12 @@ pub use alchemy_p::*;
 #[path = "../../../src/sets/decks/playtest_c.rs"]
 mod playtest_c;
 pub use playtest_c::*;
+#[path = "../../../src/sets/decks/playtest_d.rs"]
+mod playtest_d;
+pub use playtest_d::*;
+#[path = "../../../src/sets/decks/playtest_e.rs"]
+mod playtest_e;
+pub use playtest_e::*;
+#[path = "../../../src/sets/decks/previews.rs"]
+mod previews;
+pub use previews::*;

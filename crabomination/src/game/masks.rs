@@ -29,7 +29,7 @@ impl GameState {
         let mut fits: Vec<(CardId, String, u32)> = self.players[me]
             .hand
             .iter()
-            .filter(|c| c.definition.is_creature() && !c.definition.cost.symbols.is_empty())
+            .filter(|c| self.computed_is_creature(c) && !c.definition.cost.symbols.is_empty())
             .filter(|c| spent.clone().pay(&c.definition.cost.with_x_value(0)).is_ok())
             .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
             .collect();

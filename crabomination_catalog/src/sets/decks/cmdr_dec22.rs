@@ -289,12 +289,12 @@ pub fn overwhelming_forces() -> CardDefinition {
 /// two if a land was destroyed this way.
 pub fn dire_strain_rampage() -> CardDefinition {
     let fetch = |n: i32| {
-        Box::new(Effect::SearchUpToN {
+        Box::new(crate::effect::shortcut::may_search(Effect::SearchUpToN {
             who: target_controller(),
             filter: R::IsBasicLand,
             to: ZoneDest::Battlefield { controller: target_controller(), tapped: true },
             count: Value::Const(n),
-        })
+        }))
     };
     CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(3), r(), g()]))],

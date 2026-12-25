@@ -248,7 +248,6 @@ pub fn suit_up() -> CardDefinition {
 /// Careful Consideration — {2}{U}{U} Instant. Target player draws four cards,
 /// then discards three (two if you cast it during your main phase).
 pub fn careful_consideration() -> CardDefinition {
-    use crate::game::types::TurnStep;
     CardDefinition {
         name: "Careful Consideration",
         cost: cost(&[generic(2), u(), u()]),
@@ -259,14 +258,7 @@ pub fn careful_consideration() -> CardDefinition {
                 amount: Value::Const(4),
             },
             Effect::If {
-                // "During your main phase" (CR 505.1) — not an opponent's.
-                cond: Predicate::All(vec![
-                    Predicate::IsTurnOf(PlayerRef::You),
-                    Predicate::Any(vec![
-                        Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                        Predicate::CurrentStepIs(TurnStep::PostCombatMain),
-                    ]),
-                ]),
+                cond: Predicate::YourMainPhase,
                 then: Box::new(Effect::Discard {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: Value::Const(2),

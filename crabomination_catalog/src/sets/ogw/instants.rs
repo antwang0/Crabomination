@@ -517,7 +517,7 @@ pub fn touch_of_the_void() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Devoid],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: crate::effect::Selector::Target(0) },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             deal(3, crate::effect::shortcut::target_any()),
         ]),
         ..Default::default()

@@ -1028,8 +1028,7 @@ fn wedding_crasher_draws_on_its_own_death() {
         g.add_card_to_library(0, catalog::forest());
     }
     let id = g.add_card_to_battlefield(0, catalog::wolfkin_outcast());
-    let mut ev = Vec::new();
-    g.transform_permanent(id, &mut ev);
+    g.set_day_night(crabomination::game::types::DayNight::Night, &mut Vec::new());
     let hand = g.players[0].hand.len();
     g.remove_to_graveyard_with_triggers(id);
     drain_stack(&mut g);

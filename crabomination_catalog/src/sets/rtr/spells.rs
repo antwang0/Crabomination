@@ -31,9 +31,7 @@ pub fn annihilating_fire() -> CardDefinition {
         // The replacement goes in first: damage checks state-based actions
         // mid-resolution, so a lethal hit died before a later step ran.
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::DealDamage {
                 to: target_any(),
                 amount: Value::Const(3),

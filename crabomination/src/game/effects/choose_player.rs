@@ -7,11 +7,26 @@
 use super::EffectContext;
 use crate::card::CardId;
 use crate::decision::{Decision, DecisionAnswer};
-use crate::effect::Effect;
+use crate::effect::{Effect, PlayerRef};
 use crate::game::GameState;
-use crate::game::types::{GameError, GameEvent, PendingEffectState};
+use crate::game::types::{GameError, GameEvent, PendingEffectState, StackItem, Target};
 
 impl GameState {
+    /// The player `source`'s enters trigger targets while that trigger is still
+    /// on the stack: "that player" of its leaves trigger (Laquatus's Champion).
+    pub(super) fn player_awaiting_remembrance(&self, source: CardId) -> Option<usize> {
+        self.stack.iter().find_map(|si| match si {
+            StackItem::Trigger { source: s, target: Some(Target::Player(p)), effect, .. }
+                if *s == source
+                    && matches!(&**effect, Effect::Seq(steps)
+                        if matches!(steps.first(), Some(Effect::RememberPlayerOnSource { who: PlayerRef::Target(0) }))) =>
+            {
+                Some(*p)
+            }
+            _ => None,
+        })
+    }
+
     /// The seats `chooser` may name, headless pick first: the most hostile
     /// opponent, then the other opponents in turn order, then (unless
     /// `opponent`) the chooser and its teammates.
@@ -124,7 +139,6 @@ impl GameState {
                 | Effect::PlayerReturnsPermanentsToHand { who: H, .. }
                 | Effect::SkipTurns { who: H, .. }
                 | Effect::NameCreatureTypeBy { who: H, .. }
-                | Effect::TokenCopyOfOpponentChoice { who: H }
                 | Effect::SecretNumbersMatch { opponent: H, .. }
                 | Effect::LookAtHand { who: Selector::Player(H) }
         );

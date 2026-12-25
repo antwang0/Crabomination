@@ -206,11 +206,11 @@ pub fn argivian_avenger() -> CardDefinition {
                     toughness: Value::Const(-1),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::ChooseMode(vec![
-                    grant(Keyword::Flying),
-                    grant(Keyword::Vigilance),
-                    grant(Keyword::Deathtouch),
-                    grant(Keyword::Haste),
+                crate::effect::shortcut::your_choice_of([
+                    ("Flying", grant(Keyword::Flying)),
+                    ("Vigilance", grant(Keyword::Vigilance)),
+                    ("Deathtouch", grant(Keyword::Deathtouch)),
+                    ("Haste", grant(Keyword::Haste)),
                 ]),
             ]),
             ..Default::default()

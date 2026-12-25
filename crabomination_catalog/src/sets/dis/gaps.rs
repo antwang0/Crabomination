@@ -404,11 +404,11 @@ pub fn ratcatcher() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::Search {
+            effect: crate::effect::shortcut::may_search(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasCreatureType(CreatureType::Rat),
                 to: ZoneDest::Hand(PlayerRef::You),
-            },
+            }),
         }],
         ..Default::default()
     }
@@ -783,9 +783,7 @@ pub fn demonfire() -> CardDefinition {
         as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
             // Install the exile-instead-of-die redirect before the damage lands.
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::Target(0),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::If {
                 cond: Predicate::HellbentActive { who: PlayerRef::You },
                 then: Box::new(Effect::DamageCantBePrevented {

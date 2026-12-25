@@ -2130,14 +2130,14 @@ pub fn omen_of_the_hunt() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Enchantment],
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::Search {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::Search {
             who: PlayerRef::You,
             filter: SelectionRequirement::IsBasicLand,
             to: ZoneDest::Battlefield {
                 controller: PlayerRef::You,
                 tapped: true,
             },
-        })],
+        }))],
         activated_abilities: vec![omen_sac_scry(cost(&[generic(2), g()]))],
         ..Default::default()
     }
@@ -3184,7 +3184,7 @@ pub fn underworld_fires() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn { what: each() },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::ForEach {
                 selector: each(),
                 body: Box::new(Effect::DealDamage {
@@ -5039,15 +5039,7 @@ pub fn stinging_lionfish() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![first_spell_each_opponents_turn(Effect::MayDo {
             description: "Tap or untap target nonland permanent?".into(),
-            body: Box::new(Effect::ChooseMode(vec![
-                Effect::Tap {
-                    what: target_filtered(SelectionRequirement::Nonland),
-                },
-                Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Nonland),
-                    up_to: None,
-                },
-            ])),
+            body: Box::new(Effect::TapOrUntap { what: target_filtered(SelectionRequirement::Nonland) }),
         })],
         ..Default::default()
     }

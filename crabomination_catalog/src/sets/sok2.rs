@@ -1095,7 +1095,7 @@ pub fn wine_of_blood_and_iron() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::PumpPT {
                     what: target_filtered(R::Creature),
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },

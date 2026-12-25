@@ -1275,7 +1275,10 @@ pub fn orcish_medicine() -> CardDefinition {
         cost(&[generic(1), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::ChooseMode(vec![gains(Keyword::Lifelink), gains(Keyword::Indestructible)]),
+            crate::effect::shortcut::your_choice_of([
+                ("Lifelink", gains(Keyword::Lifelink)),
+                ("Indestructible", gains(Keyword::Indestructible)),
+            ]),
             amass(Value::ONE),
         ]),
     )
@@ -2370,9 +2373,12 @@ pub fn sigurd_jarl_of_ravensthorpe() -> CardDefinition {
             once_per_turn: true,
             // CR 702.142a — boast: only if it attacked this turn.
             condition: Some(Predicate::SourceAttackedThisTurn),
-            effect: Effect::ChooseMode(vec![
-                lore(target_filtered(yours_saga())),
-                Effect::RemoveCounter { what: target_filtered(yours_saga()), kind: CounterType::Lore, amount: Value::ONE },
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Put a lore counter", lore(target_filtered(yours_saga()))),
+                (
+                    "Remove one",
+                    Effect::RemoveCounter { what: target_filtered(yours_saga()), kind: CounterType::Lore, amount: Value::ONE },
+                ),
             ]),
             ..Default::default()
         }],
@@ -2452,7 +2458,10 @@ pub fn historians_boon() -> CardDefinition {
                 effect: make(token("Soldier", CreatureType::Soldier, 1, vec![]), 1),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SagaFinalChapterResolved, EventScope::YourControl),
+                event: EventSpec::new(
+                    EventKind::Performed(crate::effect::KeywordAct::FinalChapterTriggered),
+                    EventScope::YourControl,
+                ),
                 effect: make(token("Angel", CreatureType::Angel, 4, vec![Keyword::Flying, Keyword::Vigilance]), 1),
             },
         ],

@@ -36,7 +36,11 @@ fn only_once(mut t: TriggeredAbility) -> TriggeredAbility {
 }
 
 fn second_main(cond: Predicate, effect: Effect) -> TriggeredAbility {
-    on(EventKind::StepBegins(TurnStep::PostCombatMain), EventScope::YourControl, when(cond, effect))
+    crate::effect::shortcut::intervening_if(on(
+        EventKind::StepBegins(TurnStep::PostCombatMain),
+        EventScope::YourControl,
+        when(cond, effect),
+    ))
 }
 
 fn crews_better() -> crate::card::StaticAbility {
@@ -180,10 +184,10 @@ pub fn current_curriculum() -> CardDefinition {
                 inner: Box::new(StaticEffect::GrantConvokeToSpells { filter: kind(C::Merfolk) }),
             },
         )],
-        triggered_abilities: vec![end_step(when(
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(end_step(when(
             control_n(R::Creature.and(R::Tapped), 2),
             conjure("Stonybrook Schoolmaster", onto_battlefield(true)),
-        ))],
+        )))],
         ..card("Current Curriculum", cost(&[generic(1), w()]), CardType::Enchantment, Effect::Noop)
     }
 }
@@ -347,10 +351,10 @@ pub fn landlore_navigator() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             on_attack(mint(n(1), crabomination_base::tokens::map_token())),
-            end_step(when(
+            crate::effect::shortcut::intervening_if(end_step(when(
                 Predicate::ValueAtLeast(Value::ArtifactsEnteredThisTurn(PlayerRef::You), n(2)),
                 conjure("Thieving Magpie", onto_battlefield(false)),
-            )),
+            ))),
         ],
         ..creature("Landlore Navigator", cost(&[generic(1), u()]), vec![C::Orc, C::Pirate], 2, 1)
     }
@@ -2008,7 +2012,10 @@ pub fn swiftspears_teachings() -> CardDefinition {
         seq(vec![
             boon(you_cast(
                 R::Creature,
-                Effect::ChooseMode(vec![gains(Keyword::Haste), gains(Keyword::Prowess)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("Haste", gains(Keyword::Haste)),
+                    ("Prowess", gains(Keyword::Prowess)),
+                ]),
             )),
             draw_n(1),
         ]),
@@ -2076,7 +2083,7 @@ pub fn tasteful_offering() -> CardDefinition {
 /// Rothga, Bonded Engulfer — {2}{G}{G} 4/4 trampler. Enters: a one-time boon: your next creature spell perpetually gets
 /// +X/+X, X its power.
 pub fn rothga_bonded_engulfer() -> CardDefinition {
-    let power = || Value::PowerOf(arc(Selector::TriggerSource));
+    let power = || Value::NonNeg(std::sync::Arc::new(Value::PowerOf(arc(Selector::TriggerSource))));
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![etb(boon(you_cast(

@@ -135,7 +135,7 @@ impl GameState {
             if card.definition.is_land() {
                 continue;
             }
-            let (owner, mv) = (card.owner, card.definition.cost.cmc());
+            let (owner, mv) = (card.owner, self.zone_mana_value(card));
             let prompt = format!("Cast {} without paying its mana cost?", card.definition.name);
             if !self.takes_free_cast(me, cid, ctx.source.unwrap_or(CardId(0)), prompt) {
                 continue;

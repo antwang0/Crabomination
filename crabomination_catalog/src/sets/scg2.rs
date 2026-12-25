@@ -495,7 +495,7 @@ pub fn fatal_mutation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::EnchantedBySource),
             effect: Effect::DestroyNoRegen {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                what: Selector::TriggerSource,
             },
         }],
         ..aura("Fatal Mutation", cost(&[b()]), R::Creature)
@@ -702,9 +702,8 @@ pub fn forgotten_ancient() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::SelfSource,
                 ),
-                // "You may move any number": the spread goes to your own
-                // creatures only — handing counters to an opponent is never
-                // the pick, and the engine's split is all-or-nothing.
+                // The spread goes to your own creatures only: handing counters
+                // to an opponent is never the pick.
                 effect: Effect::MayDo {
                     description: "Move the +1/+1 counters onto your other creatures?".into(),
                     body: Box::new(Effect::DistributeCountersFromSource {
@@ -849,7 +848,7 @@ pub fn uncontrolled_infestation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
+            effect: Effect::Destroy { what: Selector::TriggerSource },
         }],
         ..aura("Uncontrolled Infestation", cost(&[generic(1), r()]), R::IsNonbasicLand)
     }

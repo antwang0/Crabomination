@@ -4,7 +4,7 @@
 //! 30k lines: the arms here call in, so the Commander rules stay readable and
 //! the big match keeps one line per variant.
 
-use crate::card::{CardId, CardInstance, CreatureType, Keyword, KeywordSlice};
+use crate::card::{CardId, CardInstance, CreatureType, Keyword};
 use crate::decision::{Decision, DecisionAnswer};
 use crate::effect::{Effect, ManaPayload, PlayerRef, Value};
 use crate::game::GameState;
@@ -60,7 +60,7 @@ impl GameState {
         let mut n = 0usize;
         let mut cursor = 0;
         while let Some(card) = self.players[seat].library.get(n) {
-            let mv = card.definition.cost.cmc();
+            let mv = self.zone_mana_value(card);
             let more = if ask {
                 self.ask_seat_bool(
                     &mut cursor,
@@ -638,25 +638,10 @@ impl GameState {
         let Some(player) = self.players.get(seat) else { return false };
         let ids: Vec<CardId> = player.commanders.to_vec();
         ids.into_iter().any(|id| {
-            let (types, changeling): (Vec<CreatureType>, bool) =
-                match self.computed_permanent(id) {
-                    Some(cp) => (
-                        cp.subtypes().creature_types.clone(),
-                        cp.keywords().contains(&Keyword::Changeling),
-                    ),
-                    None => match self.find_card_anywhere(id) {
-                        Some(c) => (
-                            c.definition.subtypes.creature_types.clone(),
-                            c.definition.keywords.has_kw(&Keyword::Changeling),
-                        ),
-                        None => return false,
-                    },
-                };
-            if types.is_empty() {
-                return false;
-            }
-            (changeling && kind.creature)
-                || kind.changeling
+            let Some(c) = self.find_card_anywhere(id) else { return false };
+            let (every, types) = self.creature_types_now(c);
+            (every && kind.creature)
+                || (kind.changeling && (every || !types.is_empty()))
                 || types.iter().any(|t| kind.creature_types.contains(t))
         })
     }

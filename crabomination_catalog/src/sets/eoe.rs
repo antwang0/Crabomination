@@ -4255,8 +4255,8 @@ pub fn hemosymbic_mite() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
                 ),
-                power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                toughness: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
+                toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
                 duration: Duration::EndOfTurn,
             },
         }],
@@ -6901,10 +6901,10 @@ pub fn illvoi_infiltrator() -> CardDefinition {
 pub fn cryoshatter() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     // The Aura's own triggers (its controller's), not abilities granted to the
-    // host — the Frozen Solid shape.
+    // host. "It" is the creature that tapped, wherever the Aura is by then.
     let destroy_host = |event: EventKind| TriggeredAbility {
         event: EventSpec::new(event, EventScope::EnchantedBySource),
-        effect: Effect::Destroy { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
+        effect: Effect::Destroy { what: Selector::TriggerSource },
     };
     CardDefinition {
         name: "Cryoshatter",
@@ -8227,7 +8227,7 @@ pub fn close_encounter() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::ChooseCreatureOrWarped],
         effect: Effect::DealDamage {
             to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::XFromCost,
+            amount: Value::ChosenForCostPower,
         },
         ..Default::default()
     }

@@ -222,7 +222,7 @@ pub fn iron_craw_crusher() -> CardDefinition {
         toughness: 6,
         triggered_abilities: vec![on_attack(Effect::PumpPT {
             what: target_filtered(SelectionRequirement::IsAttacking),
-            power: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::This)))),
             toughness: Value::Const(0),
             duration: Duration::EndOfTurn,
         })],

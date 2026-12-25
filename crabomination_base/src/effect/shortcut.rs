@@ -16,6 +16,11 @@ pub fn target_any() -> Selector {
     )
 }
 pub fn trigger_source() -> Selector { Selector::TriggerSource }
+/// "If a creature dealt damage this way would die this turn, exile it instead" on
+/// a spell, before its damage: a creature whose damage was prevented just dies.
+pub fn damage_exiles_if_it_kills() -> Effect {
+    Effect::GrantDamageExilesVictimThisTurn { what: Selector::This }
+}
 /// "Target opponent" for a body that names its player as `PlayerRef::Target(0)`:
 /// a bare `Target(0)` gets the implicit any-player slot (the caster included),
 /// so the slot is declared here as `OpponentPlayer` (CR 115.1).
@@ -598,7 +603,12 @@ pub fn if_given_away(then: Effect) -> Effect {
 /// "Search your library for an A card and a B card": the searches in `body` are
 /// one — one tax, one "whenever a player searches", one shuffle (CR 701.23).
 pub fn one_search(body: Effect) -> Effect {
-    Effect::OneSearch { body: Box::new(body) }
+    Effect::OneSearch { body: Box::new(body), may: false }
+}
+
+/// "You may search your library for …, then shuffle": one search its searcher may decline (CR 701.23).
+pub fn may_search(body: Effect) -> Effect {
+    Effect::OneSearch { body: Box::new(body), may: true }
 }
 
 /// "Create `n` …": one creation of `n` tokens, not `n` creations of one.
@@ -1480,18 +1490,24 @@ pub fn etb_pump_each_with_type(creature_type: crate::card::CreatureType) -> Trig
     })
 }
 
-/// Predicate matching "it's your turn and the current step is a main phase"
-/// — the resolution-time test for Addendum (CR 702.124): a spell cast during
-/// your main phase resolves during that same step, so this is exact.
+/// "If you cast this spell during your main phase" (Addendum), asked as it
+/// resolves: a spell resolves in the phase it was cast in. A copy wasn't cast.
 pub fn cast_during_your_main() -> Predicate {
-    use crate::turn_step::TurnStep;
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::PostCombatMain),
-        ]),
-    ])
+    Predicate::YourMainPhase
+}
+
+/// "Your choice of [A], [B] or [C]" — chosen as it resolves (CR 608.2d), so nothing is announced.
+pub fn your_choice_of<const N: usize>(options: [(&str, Effect); N]) -> Effect {
+    Effect::PlayerChoosesOne {
+        who: PlayerRef::You,
+        options: options.into_iter().map(|(label, effect)| crate::effect::VoteOption::new(label, effect)).collect(),
+    }
+}
+
+/// "Remove `n` `kind` counters from this. If you do, …": whether it can. A source
+/// that left the battlefield has none to remove, whatever it last had.
+pub fn this_can_lose(kind: crate::card::CounterType, n: u32) -> Predicate {
+    Predicate::All(vec![Predicate::SourceOnBattlefield, Predicate::SourceHasCountersAtLeast { counter: kind, n }])
 }
 
 /// "Cast this spell only during [steps]" as a `cast_condition`: the current
@@ -2510,6 +2526,9 @@ pub fn tribute(n: u32, otherwise: Effect) -> TriggeredAbility {
 pub fn exploit(payoff: Effect) -> TriggeredAbility {
     let sacrifice =
         || Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: SelectionRequirement::Creature };
+    // CR 603.3d — "when this exploits a creature" is its own trigger: its target is
+    // chosen then, and none being legal doesn't stop the exploiting.
+    let payoff = if payoff.requires_target() { Effect::ReflexiveTrigger { body: Box::new(payoff) } } else { payoff };
     etb(Effect::MayDo {
         description: "Exploit — sacrifice a creature?".into(),
         // CR 702.110b — it exploits only what is sacrificed while it is still here;
@@ -3259,7 +3278,8 @@ pub fn scavenge(cost: crate::mana::ManaCost) -> ActivatedAbility {
         effect: Effect::AddCounter {
             what: target_filtered(SelectionRequirement::Creature),
             kind: CounterType::PlusOnePlusOne,
-            amount: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+            // Its power as it left the graveyard to pay for this.
+            amount: Value::SacrificedPower,
         },
         ..Default::default()
     }
@@ -3508,6 +3528,15 @@ pub fn dragon_as_cast() -> Predicate {
     ])
 }
 
+/// "Enchant creature card in a graveyard" (Animate Dead): the Aura spell's target.
+/// Nothing runs it: the enters trigger, fed the spell's target, returns the card.
+pub fn enchant_buried_creature(tapped: bool) -> Effect {
+    Effect::Move {
+        what: target_filtered(SelectionRequirement::Creature.from_any_graveyard()),
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped },
+    }
+}
+
 /// "`chooser` chooses one of `what`, then `body`" — a choice made on
 /// resolution (CR 608.2d), not a target; `body` reads the pick as
 /// [`chosen_one`] (God-Pharaoh's Gift, The Mending of Dominaria).
@@ -3529,6 +3558,7 @@ pub fn search_their_library_up_to(
             count,
             body: Box::new(Effect::SearchPickedBy { who, picker: PlayerRef::You, filter, to }),
         }),
+        may: false,
     }
 }
 

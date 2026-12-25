@@ -46,13 +46,10 @@ pub fn karmic_justice() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::Noncreature,
             }),
-            // The printed clause scopes the retaliation to the destroying
-            // opponent; the target filter is any opponent's permanent, which
-            // is exact in a two-player game.
             effect: Effect::MayDo {
                 description: "Destroy a permanent that opponent controls?".into(),
                 body: Box::new(Effect::Destroy {
-                    what: target_filtered(R::Permanent.and(R::ControlledByOpponent)),
+                    what: target_filtered(R::Permanent.and(R::ControlledByTriggerPlayer)),
                 }),
             },
         }],
@@ -83,14 +80,17 @@ pub fn liquid_fire() -> CardDefinition {
     }
 }
 
-/// The state trigger both of Bomb Squad's abilities check: a creature at four
-/// fuse counters loses them, burns its controller for 4, and dies.
-fn detonate() -> Effect {
-    Effect::ForEach {
-        selector: Selector::EachPermanent(
-            R::Creature.and(R::WithCounterAtLeast(CounterType::Fuse, 4)),
+/// "Whenever a creature has four or more fuse counters on it", however they
+/// got there: it loses them, burns its controller for 4, and dies.
+fn detonate() -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::CounterAdded(CounterType::Fuse), EventScope::AnyPlayer).with_filter(
+            crate::effect::Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::Creature.and(R::WithCounterAtLeast(CounterType::Fuse, 4)),
+            },
         ),
-        body: Box::new(Effect::Seq(vec![
+        effect: Effect::Seq(vec![
             Effect::RemoveCounter {
                 what: Selector::TriggerSource,
                 kind: CounterType::Fuse,
@@ -103,7 +103,7 @@ fn detonate() -> Effect {
                 amount: Value::Const(4),
             },
             Effect::Destroy { what: Selector::TriggerSource },
-        ])),
+        ]),
     }
 }
 
@@ -112,14 +112,11 @@ pub fn bomb_squad() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::AddCounter {
-                    what: target_filtered(R::Creature),
-                    kind: CounterType::Fuse,
-                    amount: Value::ONE,
-                },
-                detonate(),
-            ]),
+            effect: Effect::AddCounter {
+                what: target_filtered(R::Creature),
+                kind: CounterType::Fuse,
+                amount: Value::ONE,
+            },
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -127,17 +124,12 @@ pub fn bomb_squad() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::Seq(vec![
-                Effect::AddCounter {
-                    what: Selector::EachPermanent(
-                        R::Creature.and(R::WithCounter(CounterType::Fuse)),
-                    ),
-                    kind: CounterType::Fuse,
-                    amount: Value::ONE,
-                },
-                detonate(),
-            ]),
-        }],
+            effect: Effect::AddCounter {
+                what: Selector::EachPermanent(R::Creature.and(R::WithCounter(CounterType::Fuse))),
+                kind: CounterType::Fuse,
+                amount: Value::ONE,
+            },
+        }, detonate()],
         ..creature("Bomb Squad", cost(&[generic(3), r()]), vec![CreatureType::Dwarf], 1, 1)
     }
 }

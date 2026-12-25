@@ -37,6 +37,18 @@ impl GameState {
         Some(id)
     }
 
+    /// Liliana's Other Contract — `p`'s loss turns one over instead; false with none.
+    pub(crate) fn apply_loss_transform_self(&mut self, p: usize, events: &mut Vec<crate::game::GameEvent>) -> bool {
+        let turns = |c: &crate::card::CardInstance| {
+            c.controller == p
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ReplaceControllerLossWithTransformSelf))
+        };
+        let Some(id) = self.battlefield.iter().find(|c| turns(c)).map(|c| c.id) else { return false };
+        self.players[p].pending_deck_loss = false;
+        let ctx = crate::game::effects::EffectContext::for_ability(id, p, None);
+        self.run_effect(&crate::effect::Effect::ExileSelfReturnTransformed, &ctx, events).is_ok()
+    }
+
     /// CR 614 — Enduring Angel: a life reduction of `delta` that would leave
     /// `seat` at 0 or less instead transforms the Angel and makes the life
     /// total `life`; returns the delta that gets there (or `delta` untouched).

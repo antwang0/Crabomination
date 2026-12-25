@@ -813,9 +813,8 @@ pub fn needle_spires() -> CardDefinition {
 // ── Colorless creature-lands ({T}: Add {C}; animate into a creature) ─────────
 
 /// Build a colorless manland: enters untapped, `{T}: Add {C}`, and a
-/// mana-cost ability that animates it into a creature until end of turn. The
-/// "artifact creature" half of Mishra's/Inkmoth/Blinkmoth is approximated as a
-/// plain creature (no artifact-type add yet).
+/// mana-cost ability that animates it into a creature until end of turn
+/// (`artifact`: an artifact creature, Mishra's Factory and the Nexuses).
 pub(crate) fn colorless_manland(
     name: &'static str,
     animate_cost: ManaCost,

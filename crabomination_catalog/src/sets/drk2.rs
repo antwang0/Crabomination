@@ -679,36 +679,29 @@ pub fn gaeas_touch() -> CardDefinition {
     }
 }
 
-/// Venom — whatever the enchanted creature meets in combat dies with it.
+/// Venom — each non-Wall creature that blocks or is blocked by the enchanted
+/// creature is destroyed at end of combat, wherever the Aura is by then.
 pub fn venom() -> CardDefinition {
-    let body = || Effect::AtEndOfCombat {
-        body: Box::new(Effect::Destroy {
-            what: Selector::CreaturesInCombatWith(std::sync::Arc::new(host())),
-        }),
-    };
-    let not_wall = |what: Selector| {
-        Predicate::Not(Box::new(Predicate::EntityMatches {
-            what,
-            filter: R::HasCreatureType(CreatureType::Wall),
-        }))
+    let punish = |kind| TriggeredAbility {
+        event: EventSpec::new(kind, EventScope::SelfSource),
+        effect: Effect::ForEach {
+            selector: Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::TriggerSource))),
+                filter: R::HasCreatureType(CreatureType::Wall).negate(),
+            },
+            body: Box::new(Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::EndOfCombat,
+                capture: Selector::TriggerSource,
+                body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+            }),
+        },
     };
     aura(
         "Venom",
         cost(&[generic(1), g(), g()]),
         R::Creature,
         EquipBonus {
-            triggered_abilities: vec![
-                TriggeredAbility {
-                    event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource)
-                        .with_filter(not_wall(Selector::BlockedAttacker)),
-                    effect: body(),
-                },
-                TriggeredAbility {
-                    event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource)
-                        .with_filter(not_wall(Selector::BlockingCreatures)),
-                    effect: body(),
-                },
-            ],
+            triggered_abilities: vec![punish(EventKind::Blocks), punish(EventKind::BecomesBlocked)],
             triggers_on_equipment: true,
             ..Default::default()
         },

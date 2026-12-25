@@ -22,7 +22,7 @@ import printed_name  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FACTORY = re.compile(r"^pub fn (\w+)\(\) -> CardDefinition \{.*?^\}", re.M | re.S)
 QUOTED = re.compile(r"[\"“](?:When|Whenever|At) ")
-OWN = re.compile(r"(?:When(?:ever)?|or) (?:enchanted|equipped) |of (?:enchanted|equipped) \w+'s controller")
+OWN = re.compile(r"(?:When(?:ever)?|or) (?:enchanted|equipped|fortified) |of (?:enchanted|equipped|fortified) \w+'s controller")
 REVIEWED = {
     "Simian Sling": "frozen (cube): a commander_texts row",
     "Aegis of the Legion": "the bearer has mentor; the shield counter is folded into it",

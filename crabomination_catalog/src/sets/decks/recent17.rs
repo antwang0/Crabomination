@@ -403,8 +403,7 @@ pub fn seasoned_hallowblade() -> CardDefinition {
 }
 
 /// Dryad Greenseeker — {1}{G} Dryad 1/3. {T}: Look at the top card of your
-/// library. If it's a land card, you may reveal it and put it into your hand
-/// (taken whenever it's a land; the top card is revealed either way).
+/// library. If it's a land card, you may reveal it and put it into your hand.
 pub fn dryad_greenseeker() -> CardDefinition {
     CardDefinition {
         name: "Dryad Greenseeker",
@@ -419,15 +418,14 @@ pub fn dryad_greenseeker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             // Put into hand, not drawn (no draw triggers); a nonland stays on top.
-            effect: Effect::RevealTopThenIf {
+            effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
-                filter: SelectionRequirement::Land,
-                then: Box::new(Effect::Move {
-                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
-                    to: ZoneDest::Hand(PlayerRef::You),
-                }),
-                else_: None,
-            },
+                count: Value::ONE,
+                pick_filter: Some(SelectionRequirement::Land),
+                optional: true,
+                rest_on_top: true,
+                ..Default::default()
+            })),
             ..Default::default()
         }],
         ..Default::default()

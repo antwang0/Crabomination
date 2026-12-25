@@ -451,10 +451,19 @@ pub fn ravenous_rotbelly() -> CardDefinition {
             one_more(0),
             one_more(1),
             one_more(2),
-            Effect::Sacrifice {
-                who: Selector::Player(PlayerRef::EachOpponent),
-                count: sacrificed(),
-                filter: R::Creature,
+            Effect::If {
+                cond: Predicate::ValueAtLeast(sacrificed(), Value::ONE),
+                then: Box::new(Effect::WithX {
+                    x: sacrificed(),
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::Sacrifice {
+                            who: Selector::Player(PlayerRef::EachOpponent),
+                            count: Value::XFromCost,
+                            filter: R::Creature,
+                        }),
+                    }),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]))],
         ..creature("Ravenous Rotbelly", cost(&[generic(4), b()]), vec![CreatureType::Zombie, CreatureType::Horror], 4, 5)

@@ -1023,7 +1023,7 @@ pub fn monstrous_emergence() -> CardDefinition {
                 slot: 0,
                 filter: R::Creature,
             },
-            amount: Value::XFromCost,
+            amount: Value::ChosenForCostPower,
         },
         ..Default::default()
     }

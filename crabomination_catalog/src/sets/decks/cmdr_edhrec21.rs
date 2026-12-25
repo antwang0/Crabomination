@@ -204,11 +204,11 @@ pub fn owen_grady_raptor_trainer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sorcery_speed: true,
-            effect: Effect::ChooseMode(vec![
-                counter(Keyword::Menace),
-                counter(Keyword::Trample),
-                counter(Keyword::Reach),
-                counter(Keyword::Haste),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Menace", counter(Keyword::Menace)),
+                ("Trample", counter(Keyword::Trample)),
+                ("Reach", counter(Keyword::Reach)),
+                ("Haste", counter(Keyword::Haste)),
             ]),
             ..Default::default()
         }],

@@ -579,8 +579,7 @@ pub fn mystical_dispute() -> CardDefinition {
 }
 
 /// Pest Control — {W}{B} Sorcery. "Destroy all nonland permanents with mana
-/// value 1 or less. / Cycling {2}." `ForEach + If` over `Nonland`
-/// permanents, destroying any whose `ManaValueOf` is ≤ 1.
+/// value 1 or less. / Cycling {2}."
 pub fn pest_control() -> CardDefinition {
     use crate::card::Keyword;
     CardDefinition {
@@ -589,18 +588,8 @@ pub fn pest_control() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         // Cycling {2}, not Convoke (`audit_keyword_drift.py`).
         keywords: vec![Keyword::Cycling(cost(&[generic(2)]))],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Nonland),
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    Value::ONE,
-                ),
-                then: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-                else_: Box::new(Effect::Noop),
-            }),
+        effect: Effect::Destroy {
+            what: Selector::EachPermanent(SelectionRequirement::Nonland.and(SelectionRequirement::ManaValueAtMost(1))),
         },
         ..Default::default()
     }

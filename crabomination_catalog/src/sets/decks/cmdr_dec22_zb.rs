@@ -104,14 +104,14 @@ pub fn burn_at_the_stake() -> CardDefinition {
 /// Eerie Interference — {2}{W} instant. No damage from creatures to you or your creatures this turn.
 pub fn eerie_interference() -> CardDefinition {
     let to = vec![Selector::You, each(mine())];
-    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to };
+    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false };
     card("Eerie Interference", cost(&[generic(2), w()]), CardType::Instant, effect)
 }
 
 /// Chameleon Blur — {3}{G} instant. No damage from creatures to players this turn.
 pub fn chameleon_blur() -> CardDefinition {
     let to = vec![Selector::Player(PlayerRef::EachPlayer)];
-    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to };
+    let effect = Effect::PreventAllDamageByCreaturesThisTurn { to, gain_life: false };
     card("Chameleon Blur", cost(&[generic(3), g()]), CardType::Instant, effect)
 }
 

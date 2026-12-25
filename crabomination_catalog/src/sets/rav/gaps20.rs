@@ -59,7 +59,7 @@ pub fn auratouched_mage() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::SearchAuraAttachToSource)],
+        triggered_abilities: vec![etb(Effect::SearchAuraAttachToSource { cap: None, everywhere: false })],
         ..Default::default()
     }
 }
@@ -134,9 +134,7 @@ pub fn chant_of_vitu_ghazi() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Convoke],
         // Noncombat damage by creatures (fights, pingers) is prevented too.
-        effect: Effect::PreventAllDamageByMatchingThisTurn {
-            filter: crate::card::SelectionRequirement::Creature,
-        },
+        effect: Effect::PreventAllDamageByCreaturesThisTurn { to: vec![], gain_life: true },
         ..Default::default()
     }
 }

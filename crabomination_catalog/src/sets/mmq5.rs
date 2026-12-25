@@ -452,18 +452,7 @@ pub fn indentured_djinn() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            // "Each other player may draw up to three cards": three yes/no draws.
-            effect: Effect::EachPlayerDoes {
-                who: PlayerRef::EachOpponent,
-                body: Box::new(Effect::Seq(
-                    (0..3)
-                        .map(|_| Effect::MayDo {
-                            description: "Draw a card?".into(),
-                            body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
-                        })
-                        .collect(),
-                )),
-            },
+            effect: Effect::EachPlayerDrawsUpToElseGainsLife { who: PlayerRef::EachOpponent, max: 3, life_per_card: 0 },
         }],
         ..creature(
             "Indentured Djinn",
@@ -484,11 +473,11 @@ pub fn hired_giant() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::EachPlayerDoes {
                 who: PlayerRef::EachOpponent,
-                body: Box::new(Effect::Search {
+                body: Box::new(crate::effect::shortcut::may_search(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Land,
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
+                })),
             },
         }],
         ..creature("Hired Giant", cost(&[generic(3), r()]), vec![CreatureType::Giant], 4, 4)
@@ -569,10 +558,12 @@ pub fn instigator() -> CardDefinition {
             mana_cost: cost(&[generic(1), b(), b()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::GrantKeyword {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
+            effect: Effect::AsPlayer {
+                who: PlayerRef::Target(0),
+                body: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByYou),
+                    keyword: Keyword::MustAttack,
+                }),
             },
             ..Default::default()
         }],
@@ -917,7 +908,7 @@ pub fn crag_saurian() -> CardDefinition {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).per_damage_source(),
             effect: Effect::GainControl {
                 what: Selector::This,
-                to: Some(PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This))),
+                to: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
                 duration: Duration::Permanent,
             },
         }],
@@ -1035,10 +1026,16 @@ pub fn chameleon_spirit() -> CardDefinition {
 pub fn conspiracy() -> CardDefinition {
     CardDefinition {
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
-        static_abilities: vec![StaticAbility {
-            description: "Creatures you control are the chosen type.",
-            effect: StaticEffect::CreaturesYouControlAreChosenType,
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "Creatures you control are the chosen type.",
+                effect: StaticEffect::CreaturesYouControlAreChosenType,
+            },
+            StaticAbility {
+                description: "The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+                effect: StaticEffect::OwnedCardsOffBattlefieldAreChosenTypeToo { filter: R::Creature },
+            },
+        ],
         ..enchantment("Conspiracy", cost(&[generic(3), b(), b()]))
     }
 }

@@ -6,7 +6,8 @@
 //! the same variable, and the decks are no format's.
 //!
 //! `CRAB_POD_SALT_NAMES="Yixlid Jailer|Drain Power"` draws from those cards only,
-//! seated or not: a batch of new cards, over and over.
+//! seated or not: a batch of new cards, over and over. Alone it salts four a
+//! deck, and a name no castable card answers to is called out.
 
 use std::sync::OnceLock;
 
@@ -19,7 +20,10 @@ use super::PodDeck;
 /// Cards per deck, read once (`None`: off).
 pub(crate) fn rate() -> Option<usize> {
     static RATE: OnceLock<Option<usize>> = OnceLock::new();
-    *RATE.get_or_init(|| std::env::var("CRAB_POD_SALT").ok().and_then(|s| s.parse().ok()).filter(|&n| n > 0))
+    *RATE.get_or_init(|| match std::env::var("CRAB_POD_SALT") {
+        Ok(n) => n.parse().ok().filter(|&n| n > 0),
+        Err(_) => std::env::var_os("CRAB_POD_SALT_NAMES").map(|_| 4),
+    })
 }
 
 struct Grain {
@@ -41,7 +45,7 @@ fn shaker() -> &'static [Grain] {
             .collect();
         let named = std::env::var("CRAB_POD_SALT_NAMES").ok();
         let wanted = |name: &str| named.as_ref().is_some_and(|l| l.split('|').any(|n| n == name));
-        crabomination_catalog::sets::all_factories::all_catalog_card_factories()
+        let grains: Vec<Grain> = crabomination_catalog::sets::all_factories::all_catalog_card_factories()
             .filter(|f| named.is_some() || !seated.contains(&(*f as usize)))
             .filter_map(|factory| {
                 let d = factory();
@@ -68,7 +72,11 @@ fn shaker() -> &'static [Grain] {
                 });
                 (castable && deck_card).then(|| Grain { factory, name: d.name, identity: crate::format::color_identity(&d) })
             })
-            .collect()
+            .collect();
+        for name in named.iter().flat_map(|l| l.split('|')).filter(|n| !grains.iter().any(|g| g.name == *n)) {
+            eprintln!("salt: no castable nonland card is named {name:?}");
+        }
+        grains
     })
 }
 

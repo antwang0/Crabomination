@@ -1444,10 +1444,10 @@ pub fn assassin_initiate() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
-            effect: Effect::ChooseMode(vec![
-                until_eot(me(), Keyword::Flying),
-                until_eot(me(), Keyword::Deathtouch),
-                until_eot(me(), Keyword::Lifelink),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Flying", until_eot(me(), Keyword::Flying)),
+                ("Deathtouch", until_eot(me(), Keyword::Deathtouch)),
+                ("Lifelink", until_eot(me(), Keyword::Lifelink)),
             ]),
             ..Default::default()
         }],
@@ -1773,28 +1773,14 @@ pub fn bleeding_effect() -> CardDefinition {
         Keyword::Trample,
         Keyword::Vigilance,
     ];
-    let mine = || Selector::EachMatching { zone: ZoneRef::Battlefield, filter: R::Creature.and(R::ControlledByYou) };
+    let mine = Selector::EachMatching { zone: ZoneRef::Battlefield, filter: R::Creature.and(R::ControlledByYou) };
     CardDefinition {
         name: "Bleeding Effect",
         cost: cost(&[generic(2), w(), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::Seq(
-                kws.into_iter()
-                    .map(|k| Effect::If {
-                        cond: Predicate::ValueAtLeast(
-                            Value::CardsInGraveyardMatching {
-                                who: PlayerRef::You,
-                                filter: R::Creature.and(R::HasKeyword(k.clone())),
-                            },
-                            Value::ONE,
-                        ),
-                        then: Box::new(until_eot(mine(), k)),
-                        else_: Box::new(Effect::Noop),
-                    })
-                    .collect(),
-            ),
+            effect: Effect::GainKeywordsYourCreaturesHave { what: mine, keywords: kws.into(), in_graveyard: true },
         }],
         ..Default::default()
     }

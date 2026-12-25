@@ -893,10 +893,8 @@ pub fn kotose_the_silent_spider() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::ClearLastMoved,
-            Effect::ExileSameNameAsTarget {
-                what: target_filtered(R::InOpponentGraveyard.and(R::IsBasicLand.negate())),
-                draw_for_hand_exiles: false,
-            },
+            Effect::Move { what: target_filtered(R::InOpponentGraveyard.and(R::IsBasicLand.negate())), to: crate::effect::ZoneDest::Exile },
+            Effect::ExileSameNameAsTarget { what: Selector::Target(0), draw_for_hand_exiles: false },
             // Exactly one of them, ever, and only while you control Kotose
             // (rulings 2022-02-18; CR 611.2b).
             Effect::GrantMayPlay {
@@ -1337,11 +1335,19 @@ pub fn lodestone_bauble() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             effect: Effect::Seq(vec![
                 crate::effect::shortcut::graveyard_targets_to_top_any_order(4, R::IsBasicLand),
-                Effect::AsPlayer {
-                    who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                    body: Box::new(Effect::AtNextTurnsUpkeep {
-                        body: Box::new(Effect::Draw { who: Selector::Player(PlayerRef::You), amount: Value::ONE }),
-                    }),
+                // With no target a player is chosen all the same (ruling): you.
+                {
+                    let draws = |who| Effect::AsPlayer {
+                        who,
+                        body: Box::new(Effect::AtNextTurnsUpkeep {
+                            body: Box::new(Effect::Draw { who: Selector::Player(PlayerRef::You), amount: Value::ONE }),
+                        }),
+                    };
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::Target(0)),
+                        then: Box::new(draws(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))))),
+                        else_: Box::new(draws(PlayerRef::You)),
+                    }
                 },
             ]),
             ..Default::default()

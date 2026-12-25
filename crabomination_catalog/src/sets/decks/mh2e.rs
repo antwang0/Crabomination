@@ -129,15 +129,23 @@ pub fn breyas_apprentice() -> CardDefinition {
     }
 }
 
-/// Calibrated Blast — {2}{R} instant. Reveal until a nonland; damage equal
-/// to its mana value to any target. Flashback {3}{R}{R}.
+/// Calibrated Blast — {2}{R} instant. Reveal until a nonland; when you do,
+/// damage equal to its mana value to any target. Flashback {3}{R}{R}.
 pub fn calibrated_blast() -> CardDefinition {
     CardDefinition {
         name: "Calibrated Blast",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Flashback(cost(&[generic(3), r(), r()]))],
-        effect: Effect::RevealUntilNonlandDamage { to: target_any() },
+        // CR 603.12 — the target is picked once the card is known.
+        effect: Effect::RevealUntilNonlandThen {
+            then: Box::new(Effect::WithX {
+                x: Value::LastRevealedManaValue,
+                body: Box::new(Effect::Reflexive {
+                    body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::XFromCost }),
+                }),
+            }),
+        },
         ..Default::default()
     }
 }

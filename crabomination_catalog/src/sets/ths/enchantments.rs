@@ -515,9 +515,9 @@ pub fn xenagos_god_of_revels() -> CardDefinition {
                 },
                 Effect::PumpPT {
                     what: Selector::Target(0),
-                    power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    power: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                     // "+X/+X, where X is that creature's power".
-                    toughness: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
+                    toughness: Value::NonNeg(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0))))),
                     duration: Duration::EndOfTurn,
                 },
             ]),

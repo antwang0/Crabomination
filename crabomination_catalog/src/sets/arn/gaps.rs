@@ -1086,9 +1086,12 @@ pub fn drop_of_honey() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            // "If two or more creatures are tied for least power, you choose one."
+            // "If two or more creatures are tied for least power, you choose one",
+            // one without indestructible if there is one.
             upkeep(crate::effect::shortcut::choose_one_then(
-                Selector::EachPermanent(R::HasLeastPowerAmong(std::sync::Arc::new(R::Creature))),
+                Selector::EachPermanent(
+                    R::HasLeastPowerAmong(std::sync::Arc::new(R::Creature)).and(R::HasKeyword(Keyword::Indestructible).negate()),
+                ),
                 PlayerRef::You,
                 Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
             )),

@@ -411,7 +411,7 @@ pub fn serpentine_spike() -> CardDefinition {
             cost(&[generic(5), r(), r()]),
             CardType::Sorcery,
             Effect::Seq(vec![
-                Effect::ExileIfWouldDieThisTurn { what: Selector::AllTargets },
+                crate::effect::shortcut::damage_exiles_if_it_kills(),
                 Effect::DealDamage {
                     to: target_filtered(R::Creature),
                     amount: Value::Const(2),
@@ -562,8 +562,9 @@ pub fn planar_outburst() -> CardDefinition {
 /// Encircling Fissure — {2}{W} Instant. Prevent all combat damage target
 /// opponent's creatures would deal this turn. Awaken 2—{4}{W}.
 pub fn encircling_fissure() -> CardDefinition {
-    let body = crate::effect::shortcut::on_target_opponent(Effect::PreventCombatDamageByTargetThisTurn {
-        target: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
+    // Whoever's creature it is as the damage would be dealt (ruling).
+    let body = crate::effect::shortcut::on_target_opponent(Effect::PreventAllCombatDamageByMatchingThisTurn {
+        filter: R::Creature.and(R::SameControllerAsTargetSlot(0)),
     });
     CardDefinition {
         alternative_cost: Some(awaken(2, cost(&[generic(4), w()]), 1, body.clone())),

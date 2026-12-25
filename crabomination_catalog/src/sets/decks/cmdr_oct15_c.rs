@@ -1856,9 +1856,14 @@ pub fn master_skald() -> CardDefinition {
                         up_to: false,
                         to: ZoneDest::Exile,
                     },
-                    Effect::Move {
-                        what: target_filtered(R::InYourGraveyard.and(R::Artifact.or(R::Enchantment))),
-                        to: ZoneDest::Hand(PlayerRef::You),
+                    // The target may be the very card exiled (ruling): it stays there.
+                    Effect::If {
+                        cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard },
+                        then: Box::new(Effect::Move {
+                            what: target_filtered(R::InYourGraveyard.and(R::Artifact.or(R::Enchantment))),
+                            to: ZoneDest::Hand(PlayerRef::You),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             }),
@@ -2103,14 +2108,14 @@ pub fn arni_brokenbrow() -> CardDefinition {
         activated_abilities: vec![crate::effect::shortcut::boast(
             cost(&[generic(1)]),
             // "You may have" — chosen on resolution; taken only when it raises
-            // his power (the rulings: with nothing bigger, "Arni objects").
+            // his base power (the rulings: with nothing bigger, "Arni objects").
             Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::Sum(vec![
                         Value::ONE,
                         Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
                     ]),
-                    Value::Sum(vec![Value::ONE, Value::PowerOf(std::sync::Arc::new(Selector::This))]),
+                    Value::Sum(vec![Value::ONE, Value::BasePowerOf(std::sync::Arc::new(Selector::This))]),
                 ),
                 then: Box::new(Effect::SetBasePower {
                     what: Selector::This,

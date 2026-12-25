@@ -1272,11 +1272,8 @@ pub fn chariot_of_the_sun() -> CardDefinition {
                     keyword: Keyword::Flying,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::SetBasePT {
+                Effect::SetBaseToughness {
                     what: Selector::Target(0),
-                    // Only base toughness changes: keep base power, so counters
-                    // and pumps aren't counted twice.
-                    power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },

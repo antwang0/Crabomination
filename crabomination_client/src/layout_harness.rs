@@ -1479,12 +1479,15 @@ pub struct ScreenshotClock {
     since_view: Option<f32>,
     taken_at: Option<f32>,
     saved: bool,
+    /// Frames since the first view, for the log.
+    frames: u32,
 }
 
 /// Save the primary window to `--screenshot` once the view has been up for
-/// the delay, then exit when the file is there: a frame or two after the
-/// request, or many without a graphics card (Windows' own software renderer,
-/// 2026-12-24, needed more than the two seconds this used to wait).
+/// the delay, then exit when the file is there: a few frames after the
+/// request, which take their time without a graphics card (Windows' own
+/// software renderer, 2026-12-24, needed more than the two seconds this used
+/// to wait).
 pub fn capture_screenshot(
     mut commands: Commands,
     args: Res<HarnessArgs>,
@@ -1501,6 +1504,7 @@ pub fn capture_screenshot(
     let t = clock.since_view.get_or_insert(0.0);
     *t += time.delta_secs();
     let now = *t;
+    clock.frames += 1;
     match clock.taken_at {
         None if now >= args.screenshot_delay => {
             let mut save = save_to_disk(path.clone());
@@ -1511,8 +1515,10 @@ pub fn capture_screenshot(
                 },
             );
             clock.taken_at = Some(now);
+            println!("asked for the picture in frame {}", clock.frames);
         }
         Some(_) if clock.saved => {
+            println!("the picture was there by frame {}", clock.frames);
             exit.write(AppExit::Success);
         }
         Some(at) if now - at > 60.0 => {

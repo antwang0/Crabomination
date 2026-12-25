@@ -987,7 +987,11 @@ pub fn the_night_of_the_doctor() -> CardDefinition {
                 what: target_filtered(R::Creature.and(legendary()).and(R::InYourGraveyard)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
-            Effect::ChooseMode(vec![kw(Keyword::FirstStrike), kw(Keyword::Vigilance), kw(Keyword::Lifelink)]),
+            crate::effect::shortcut::your_choice_of([
+                ("First strike", kw(Keyword::FirstStrike)),
+                ("Vigilance", kw(Keyword::Vigilance)),
+                ("Lifelink", kw(Keyword::Lifelink)),
+            ]),
         ])),
     ])
 }
@@ -1049,7 +1053,7 @@ pub fn the_war_games() -> CardDefinition {
                     PlayerRef::You,
                     Effect::Seq(vec![
                         Effect::Exile { what: chosen_one() },
-                        Effect::Exile { what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Warrior)) },
+                        Effect::ReflexiveTrigger { body: Box::new(Effect::Exile { what: Selector::EachPermanent(R::HasCreatureType(CreatureType::Warrior)) }) },
                     ]),
                 )),
             }),

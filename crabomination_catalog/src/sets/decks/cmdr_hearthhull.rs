@@ -76,14 +76,14 @@ fn sac_land(name: &'static str, types: [LandType; 3]) -> CardDefinition {
             Effect::SacrificeSource,
             Effect::If {
                 cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::Seq(vec![
                     Effect::Search {
                         who: PlayerRef::You,
                         filter: R::IsBasicLand.and(R::HasLandType(a).or(R::HasLandType(b)).or(R::HasLandType(c))),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
                     Effect::GainLife { who: Selector::You, amount: Value::ONE },
-                ])),
+                ])) }),
                 else_: Box::new(Effect::Noop),
             },
         ]))],
@@ -181,7 +181,7 @@ pub fn eumidian_hatchery() -> CardDefinition {
 /// way. Encore {6}{B}{B}.
 pub fn eumidian_wastewaker() -> CardDefinition {
     // Run as the choosing player, so "you" is them.
-    let discard_or_sacrifice = |who: PlayerRef| Effect::PlayerChoosesOne {
+    let choice = |who: PlayerRef| Effect::PlayerChoosesOne {
         who,
         options: vec![
             crate::effect::VoteOption::new(
@@ -193,6 +193,16 @@ pub fn eumidian_wastewaker() -> CardDefinition {
                 Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Permanent },
             ),
         ],
+    };
+    // A player who can't do one must do the other (ruling).
+    let discard_or_sacrifice = |who: PlayerRef| Effect::If {
+        cond: Predicate::ValueAtLeast(Value::HandSizeOf(who.clone()), Value::ONE),
+        then: Box::new(Effect::If {
+            cond: Predicate::SelectorExists(Selector::ControlledBy { who: who.clone(), filter: R::Permanent }),
+            then: Box::new(choice(who.clone())),
+            else_: Box::new(Effect::Discard { who: Selector::Player(who.clone()), amount: Value::ONE, random: false }),
+        }),
+        else_: Box::new(Effect::Sacrifice { who: Selector::Player(who), count: Value::ONE, filter: R::Permanent }),
     };
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::Seq(vec![

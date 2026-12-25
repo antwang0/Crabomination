@@ -404,7 +404,7 @@ pub fn spider_bot() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::SearchUpToN {
+        triggered_abilities: vec![etb(crate::effect::shortcut::may_search(Effect::SearchUpToN {
             who: PlayerRef::You,
             filter: R::IsBasicLand,
             to: ZoneDest::Library {
@@ -412,7 +412,7 @@ pub fn spider_bot() -> CardDefinition {
                 pos: LibraryPosition::Top,
             },
             count: Value::Const(1),
-        })],
+        }))],
         ..Default::default()
     }
 }

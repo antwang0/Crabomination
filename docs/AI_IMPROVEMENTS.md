@@ -11,8 +11,9 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63b
 
 `claude/modern_decks` read the same 600 games and fixed many of the same mistakes. Its set won more, so **the app plays that one**:
 `MctsConfig::with_play_fixes` and `with_small_margin` (ladder `-pf-wl-anm5-ar`; FRA 52.05 +- 1.10 for the margin alone, on top of a set
-that gated STRONGER; ML_NOTES x63 gate, x64, x67). In FRA it also has `with_reply_fixes` (`-rw5-rx-cr2-cr3`, x74b) since 2026-12-25. This
-branch's other versions stay on the ladder, off, and are to be deleted once nothing uses them. "On since 2026-12-23" below means this branch's version was on until the merge.
+that gated STRONGER; ML_NOTES x63 gate, x64, x67). Since 2026-12-25 with `with_overrule_check` too (`-vf16-vp`, 58.0 +- 1.5; x76), and in FRA
+with `with_reply_fixes` (`-rw5-rx-cr2-cr3`, x74b). This branch's other versions stay on the ladder, off, and are to be deleted once nothing uses
+them. "On since 2026-12-23" below means this branch's version was on until the merge.
 
 | Mistake | In the app (`-pf` name) | This branch's version, off |
 |---|---|---|
@@ -258,4 +259,4 @@ look careless and cost nothing.
 
 **What it says about where to look.** Two readings (44 games, 14 habits priced) found one rare habit worth fixing (row 52) and one small
 one (54), and x80 found no kind of decision that leaks. More hand-written rules won't add much. A better check of the search's own pick
-does: `-vf16-vp` (x76) reads 56.6 in FRA, 58.5 in SOS and 55.6 in Cube against the client's pilot, with its last cell still to play.
+does: `-vf16-vp` (x76) won 58.0 +- 1.5 of its games against the client's pilot over FRA, SOS and Cube.

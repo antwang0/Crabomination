@@ -21,7 +21,7 @@ import sys
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".scryfall_cache.json")
 # Read and right: a dedicated effect carries the delayed verb itself.
 DEDICATED = {
-    "Echo Chamber",  # TokenCopyOfOpponentChoice exiles
+    "Echo Chamber",  # OpponentChoosesPermanentThen: the copy is exiled
     "Emperor of Bones",  # the reanimation half is omitted (its doc)
     "Feather, the Redeemed",  # MarkExileReturnOnResolve
     "Flickerform",  # FlickerHostWithAuras
