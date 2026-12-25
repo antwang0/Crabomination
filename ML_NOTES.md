@@ -12802,7 +12802,7 @@ both FRA cells of x76 together, and a bot chooses to draw in FRA only if that is
 
 **x76, the match, first cell (12-25):** `-vf16-vp` against the client's pilot, FRA 7611: 56.6 +- 3.1 over 620 games, stopped early by
 `--stop-bar`, which flatters the size. Three cells to go; the rule reads all four. **SOS 7639: 58.5 +- 2.9**, also stopped at 620 games.
-**Cube 7643: 55.6 +- 2.9**, stopped at 519. The last cell, FRA 7627, is playing. Going first won 44.6 +- 5.3 of the Cube games by pairs, 47.0 +- 4.2 with
+**Cube 7643: 55.6 +- 2.9**, stopped at 519. Going first won 44.6 +- 5.3 of the Cube games by pairs, 47.0 +- 4.2 with
 x80's 200: still no drawing in Cube (x82).
 
 **x78, ADOPTED by the user (12-25): every Commander bot has the duel bots' fixes** (`EvalWeights::commander` = the default with
@@ -12854,3 +12854,20 @@ It ran past the search's deadline unchecked; under a deadline it now has half of
 **x79b, REGISTERED (12-25 05:45, `str` running and unread).** `str` plays `dflt`, which is no longer what sits in a pod. One seat of
 `mcts-pod-256` (the share leaf on `EvalWeights::commander`) among three `fra-fixes`, today's Medium: 1,200 pods, seed 7907. Hard searches in the
 client's pods iff that interval is wholly above 1.05x and the time a move passes (`.ladder/x79/field.sh`).
+
+**x76, READ (12-25): the double-check PASSES.** FRA 7627, the last cell: **60.8 +- 2.8** (737 games). The four by inverse variance: **58.0 +- 1.5**,
+none under 49.0 (56.6, 60.8, SOS 58.5, Cube 55.6). All four stopped early, which flatters the size. Switching it on is the user's call; it is off.
+
+The wait in the client, on a quiet box (24 games a line, `-mt12`, one game at a time; the ladder has no deadline):
+
+| | mean searched move | p50 | p99 | max |
+|---|---|---|---|---|
+| FRA | 0.058 -> 0.072 s | 0.040 -> 0.056 | 0.30 -> 0.27 | 0.64 -> 0.50 |
+| SOS | 0.029 -> 0.043 s | 0.025 -> 0.034 | 0.10 -> 0.18 | 0.14 -> 0.26 |
+
+The same 256 rollouts a decision as the one-thread table above, 23x faster: ten threads' worth of work at once, and each at twice the
+speed of the crowded box. The client's 2 s deadline isn't reached here. Not timed: a small machine, where the check adds at most 1 s to a move.
+
+**x82, SETTLED (12-25): bots go first.** x75 and both FRA cells of x76 by pairs: 47.8 +- 2.2, 52.1 +- 4.5 and 55.6 +- 4.1, together **49.8 +- 1.8** over
+2,117 pairs, so not below 50. SOS (48.6 +- 4.7) and Cube (47.0 +- 4.2) say the same. x75's 47.8 alone would have met the rule by 0.03 of a
+point, and the next 677 pairs took it back.

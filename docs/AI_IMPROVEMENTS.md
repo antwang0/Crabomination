@@ -255,4 +255,4 @@ look careless and cost nothing.
 
 **What it says about where to look.** Two readings (44 games, 14 habits priced) found one rare habit worth fixing (row 52) and one small
 one (54), and x80 found no kind of decision that leaks. More hand-written rules won't add much. A better check of the search's own pick
-does: `-vf16-vp` (x76) reads 56.6 in FRA and 58.5 in SOS against the client's pilot, with its last cells still to play.
+does: `-vf16-vp` (x76) won 58.0 +- 1.5 of its games against the client's pilot over FRA, SOS and Cube.
