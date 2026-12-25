@@ -104,11 +104,12 @@ fn cr_702_100d_evolve_per_instance() {
     assert_eq!(plus(&g, raptor), 2);
 }
 
-/// CR 701.40f — under Grafdigger's Cage a creature card on top can't be
-/// manifested and stays there; a land can.
+/// CR 701.40f — what can't enter is the face-down object, a creature: under
+/// Grafdigger's Cage no card of a library is manifested, a land neither (its
+/// ruling, 2019-07-12), and it stays there.
 #[test]
 fn cr_701_40f_manifest_under_the_cage() {
-    for (def, manifested) in [(catalog::serra_angel as fn() -> CardDefinition, false), (catalog::forest, true)] {
+    for (def, manifested) in [(catalog::serra_angel as fn() -> CardDefinition, false), (catalog::forest, false)] {
         let mut g = game(2);
         g.add_card_to_battlefield(1, catalog::grafdiggers_cage());
         let top = to_top(&mut g, 0, def());

@@ -26387,7 +26387,9 @@ impl GameState {
             if let GameEvent::SpellCast { player, .. } = e
                 && let Some(n) = self.players.get(*player).map(|pl| pl.rad_per_cast).filter(|n| *n > 0)
             {
-                self.give_player_counters(*player, crate::game::types::PlayerCounter::Rad, n, None, &mut Vec::new());
+                let mut given = Vec::new();
+                self.give_player_counters(*player, crate::game::types::PlayerCounter::Rad, n, None, &mut given);
+                self.scratch.pending_cost_events.extend(given);
             }
         }
         for e in events {
@@ -31738,7 +31740,11 @@ impl GameState {
                                 let ctx = crate::game::effects::EffectContext::for_ability(
                                     cid, p, None,
                                 );
-                                let _ = self.resolve_effect_driven(&extra, &ctx);
+                                if let Ok(events) = self.resolve_effect_driven(&extra, &ctx)
+                                    && !events.is_empty()
+                                {
+                                    self.scratch.pending_cost_events.extend(events);
+                                }
                             }
                             // Fire any self-source ETB triggers (the same hook
                             // play_land uses), so static-as-replaced abilities

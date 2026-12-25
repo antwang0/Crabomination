@@ -130,3 +130,17 @@ pub fn leak(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// Two against two: what a card does to its controller's teammate, who is no opponent (read the rows whose text speaks of
+/// opponents alone; CR 102.3, 810.2).
+pub fn ally(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |act: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        let (a, c, d, e) = (b.seat[0], b.seat[2], b.seat[1], b.seat[3]);
+        b.g.assign_teams(vec![vec![a, c], vec![d, e]]).ok()?;
+        if act { go(&mut b, ev)?; }
+        let all = digest(&b.g, &b.seat, &[b.src]);
+        Some(all.into_iter().filter(|l| l.starts_with("p2 ") || l.contains(" p2 ")).collect::<Vec<_>>())
+    };
+    diff(run(false)?, run(true)?)
+}

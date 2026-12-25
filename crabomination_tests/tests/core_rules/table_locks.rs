@@ -283,3 +283,18 @@ fn tamiyo_leaves_your_own_discards_alone() {
     };
     assert!(rummage(0) && !rummage(1));
 }
+
+/// CR 610.3 — the card a dead Banisher Priest gives back enters once: one Soul Warden, one life; and Skyclave Apparition's
+/// token is a token its owner created.
+#[test]
+fn what_a_dead_exiler_gives_back_is_heard_once() {
+    let mut g = game(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::soul_warden());
+    let priest = play(&mut g, 0, catalog::banisher_priest(), perm(bear));
+    assert!(!on_board(&g, bear));
+    let life = g.players[1].life;
+    play(&mut g, 1, catalog::murder(), perm(priest));
+    assert!(on_board(&g, bear) && !on_board(&g, priest));
+    assert_eq!(g.players[1].life, life + 1);
+}

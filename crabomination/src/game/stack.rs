@@ -10310,6 +10310,9 @@ impl GameState {
             }
             let mut events = Vec::new();
             self.on_left_battlefield(id, &mut events);
+            if !events.is_empty() {
+                self.scratch.pending_cost_events.extend(events);
+            }
             // Ravenous Slime's counters, when the creature really went to exile.
             if let (Some(src), crate::card::Zone::Exile) = (slime_redirect, resolved)
                 && slime_power > 0
