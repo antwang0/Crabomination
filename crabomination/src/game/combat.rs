@@ -2195,7 +2195,7 @@ impl GameState {
         // and/or one or more planeswalkers you control" fires once per
         // declaration, not per attacker (Cunning Rhetoric). Declared outside
         // the per-attacker loop because the batch is the whole declaration.
-        let mut defender_batch_fired: Vec<(CardId, usize)> = Vec::new();
+        let mut defender_batch_fired: Vec<(CardId, usize, Option<AttackTarget>)> = Vec::new();
         // CR 508.1m / 603.3d — a defender-side trigger that picks its own
         // target ("target creature attacking you", Lulu) waits for the whole
         // declaration, so its choice sees every attacker.
@@ -2449,8 +2449,10 @@ impl GameState {
                 /// this file: it was once dropped, so `.with_filter` on a
                 /// defender-side trigger was silently ignored (Reveille Squad's
                 /// "if this creature is untapped").
+                /// The last field is the planeswalker a "once for each planeswalker
+                /// attacked" trigger counts by (Oath of Kaya).
                 type Listener =
-                    (CardId, Effect, Option<crate::card::Predicate>, Option<(usize, bool)>);
+                    (CardId, Effect, Option<crate::card::Predicate>, Option<(usize, bool)>, Option<AttackTarget>);
                 let mut listeners: Vec<Listener> = Vec::new();
                 let listens = |t: &crate::card::TriggeredAbility| {
                     t.event.kind == EventKind::Attacks
@@ -2475,6 +2477,7 @@ impl GameState {
                                 t.effect.clone(),
                                 t.event.filter.clone(),
                                 once_key(Some(i), t),
+                                (is_pw_attack && t.event.batch_per_defender).then_some(atk.target),
                             ));
                         }
                     }
@@ -2482,12 +2485,12 @@ impl GameState {
                         // A granted trigger has no printed index, so it passes
                         // `None` — the dispatcher's `trig_idx < n_printed` rule.
                         self.for_each_granted_trigger_matching(c.id, listens, |t| {
-                            listeners.push((c.id, t.effect.clone(), t.event.filter.clone(), None))
+                            listeners.push((c.id, t.effect.clone(), t.event.filter.clone(), None, None))
                         });
                     }
                 };
                 self.battlefield.for_each_triggerer_or_all(own_attacks_grant, visit);
-                for (src, effect, filter, once) in listeners {
+                for (src, effect, filter, once, walker) in listeners {
                     // CR 603.2 — the trigger's own condition, before the
                     // once-key, so a rejected declaration doesn't spend the slot.
                     //
@@ -2515,10 +2518,10 @@ impl GameState {
                         let key = (src, i);
                         let spent = if per_turn {
                             !self.triggered_once_per_turn_used.insert(key)
-                        } else if defender_batch_fired.contains(&key) {
+                        } else if defender_batch_fired.contains(&(src, i, walker)) {
                             true
                         } else {
-                            defender_batch_fired.push(key);
+                            defender_batch_fired.push((src, i, walker));
                             false
                         };
                         if spent {

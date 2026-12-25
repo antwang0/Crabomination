@@ -3695,9 +3695,7 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
-- 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
-- 🟡 Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
 - 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
@@ -3755,11 +3753,10 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Not re-asked on resolution: Kozilek the Great Distortion, Agent of the Shadow Thieves, Guild Artisan, Sword Coast Sailor, Krang & Shredder, Fear of the Dark, Siege Dragon.
 - 🟡 Close Encounter, Muck Drubb, Time to Reflect, Gate Smasher, Oculus Whelp, Crumbling Colossus, Live Long and Prosper (a negative total), Case of the Burning Masks, Giant Oyster, Moment of Truth, Invasive Surgery: a ruling's corner each.
 
-## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh, `01WRuXc4ZJ`)
+## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh and -eighth)
 
-The 6,000 most-seated cards that have rulings of their own; 3,884 are unread.
+All 9,884 seated cards that have rulings of their own are read.
 
-- 🟡 A target an opponent chooses, announced with the spell: Arena, Magus of the Arena, Volcanic Offering, Cuombajj Witches, Karplusan Minotaur, Mogg Assassin.
 - 🟡 Counted or read too late: Subira (power 2 or less), Boneyard Mycodrax and Dodgy Jalopy (scavenge), Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host), Medomai's Prophecy.
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke, Curse of Hospitality.
 - 🟡 Damage dealers: Vraska the Unseen +1 and Tephraderm hear one of two; Foot Chopper reads the current host; Ghyrson Starn and Kelermorph miss planeswalkers and battles.
@@ -3769,3 +3766,22 @@ The 6,000 most-seated cards that have rulings of their own; 3,884 are unread.
 - 🟡 Dance of the Dead, Animate Dead: the Aura spell doesn't target. Dragon's Fire: the chosen Dragon's power as cast. Run Away Together: two creatures of one controller.
 - 🟡 Historian's Boon, Craig Boone, Gaea's Blessing, Desperate Gambit, Dark Sphere, Orcus's return, Kodama of the Center Tree, Valgavoth, Poetic Ingenuity, Neerdiv (encore, scavenge), Cut Short, Conjurer's Mantle, Permeating Mass, Curie's copy, Mister Negative, Aegis of the Legion, Dancer's Chakrams, Bleeding Effect: a ruling's corner each.
 - 🟡 "You may" that always does: Isolated Watchtower, Trophy Mage and kin, Cleansing Wildfire, Guidelight Pathmaker, Earth Rumble, Last Light of Durin's Day. Arcane Denial: the second card is offered after the first is seen.
+- 🟡 "Your choice of flying or haste", "tap or untap": chosen as a mode while the ability goes on the stack, where the ruling says on resolution (`PlayerChoosesOne`, `TapOrUntap`). Some forty left, among them Urza's Avenger, Vhati il-Dal, Sigurd, Jinxed Choker, Stinging Lionfish, Butcher of the Horde, Vivien Monsters' Advocate, Gideon Blackblade.
+- 🟡 "A pinger's or a payoff's target, chosen by another player": Pandemonium, Necrotic Plague (`announced_pick.rs` does "of an opponent's choice").
+- 🟡 "For as long as you control this" stands in as ownership: Quicksmith Rebel, Quicksmith Spy.
+- 🟡 Basic land types only: Traveler's Cloak, Shimmer. Permanents only, not spells: Glamerdye, Sleight of Mind.
+- 🟡 A death rider also covers a creature whose damage was all prevented: Skeletonize, Crush the Weak, Annihilating Fire.
+- 🟡 A payoff resolved inside its ability, with no window to respond: Explosion of Riches, Resplendent Marshal, Ravenous Rotbelly, Savior of Ollenbock.
+- 🟡 The engine picks, nobody is asked: Goblin Festival, Bribe Taker, Niv-Mizzet Reborn, Scholarship Sponsor, Portent of Calamity, Monstrous Emergence.
+- 🟡 An amount or a count read at the wrong time: Reap, Monstrous Emergence, Impelled Giant (the cost's power), Unbreathing Horde (not itself).
+- 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
+- 🟡 Entering or leaving one after another, not together: Pyxis of Pandemonium, Stormfront Riders, Vaevictis Asmadi the Dire.
+- 🟡 Might of Old Krosa: a copy still gets +4/+4. Gomazoa: shuffles its controller's and the active player's libraries, not the owners'. Aphetto Dredging: one chosen type, not a shared one.
+- 🟡 Eye for an Eye: the next damage from any source. Reveka: skips its controller's untap, not yours. Fight or Flight: a later arrival can attack. Heliod's Punishment: two on one creature share counters.
+- 🟡 Rampaging Raptor: any battle. Thirsting Axe: marks the Axe. Niko, Light of Hope: the Shards revert at cleanup. Crown of the Ages: targets the new host. Damping Engine: may be paid twice, with an activated ability.
+- 🟡 Lightning Storm: no discard ability on the stack. Veteran Adventurer: its types only on the battlefield. Jet, Rebel Leader: attacks Jet's defender. Agadeem Occultist: the check restricts the target.
+- 🟡 Lodestone Bauble: with no target nobody draws. Assembled Alphas: a partner that left spares its controller. Doubling Chant: a search per creature. Goblin Flectomancer: may change only some targets.
+- 🟡 Acolyte's Reward: the original source deals the redirected damage. Rod of Absorption: a static, not a trigger. The Raven's Warning III does nothing.
+- 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Decaying Soil: triggers on the seventh card itself. Kathril: one plain hexproof counter. Fortune's Favor: both piles are seen. Delaying Shield: removes counters of every kind.
+- 🟡 Adeline (frozen): */4 is a 7c bonus. Supplant Form: copied before the bounce. Jester's Scepter: the exiled card is no cost. Chariot of the Sun: base power too. Devious Cover-Up: no shuffle without targets. Thalakos Dreamsower: its own controller.
+- 🟡 Unchecked class: a delayed "sacrifice it" through `SacrificePermanent { Target(0) }` takes it from whoever controls it (Angrath the Flame-Chained and others); `SacrificeAtNextEndStep` is the one for "you".

@@ -149,14 +149,16 @@ pub fn ogre_head_helm() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(3)]))],
-        triggered_abilities: vec![on_damage(Selector::This)],
-        equipped_bonus: Some(EquipBonus {
-            power: 2,
-            toughness: 2,
-            triggered_abilities: vec![on_damage(Selector::TriggerSource)],
-            triggers_on_equipment: true,
-            ..Default::default()
-        }),
+        triggered_abilities: vec![
+            on_damage(Selector::This),
+            // The equipped creature's hit: "it" is the dealer, wherever the Helm goes.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
+                    .dealt_by(R::IsHostOfSource),
+                effect: wheel(Selector::TriggerSource),
+            },
+        ],
+        equipped_bonus: Some(EquipBonus { power: 2, toughness: 2, ..Default::default() }),
         ..creature("Ogre-Head Helm", cost(&[generic(1), r()]), vec![CreatureType::Ogre], 2, 2)
     }
 }
