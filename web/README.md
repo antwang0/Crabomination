@@ -9,8 +9,8 @@ the browser has no threads to run an in-process match on. A lobby's
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.129   # must equal the wasm-bindgen crate in Cargo.lock
 
+# Says which wasm-bindgen-cli to install, if the right one isn't there.
 web/build.sh                          # optimized bundle -> web/dist/  (--debug for fast iteration)
 python3 web/serve.py                  # serve web/dist on :8000
 
