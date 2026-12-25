@@ -2943,17 +2943,28 @@ pub fn iroh_tea_master() -> CardDefinition {
                             to: Some(PlayerRef::Target(1)),
                             duration: Duration::Permanent,
                         },
-                        Effect::CreateToken {
-                            who: PlayerRef::You,
-                            count: Value::ONE,
-                            definition: std::sync::Arc::new(ally_token()),
-                        },
-                        Effect::AddCounter {
-                            what: Selector::LastCreatedToken,
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                                SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),
-                            ))),
+                        // "When you do": only if they took it.
+                        Effect::If {
+                            cond: Predicate::EntityMatches {
+                                what: Selector::Target(0),
+                                filter: SelectionRequirement::Permanent
+                                    .and(SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::ControlledByYou))),
+                            },
+                            then: Box::new(Effect::Seq(vec![
+                                Effect::CreateToken {
+                                    who: PlayerRef::You,
+                                    count: Value::ONE,
+                                    definition: std::sync::Arc::new(ally_token()),
+                                },
+                                Effect::AddCounter {
+                                    what: Selector::LastCreatedToken,
+                                    kind: CounterType::PlusOnePlusOne,
+                                    amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
+                                        SelectionRequirement::OwnedByYou.and(SelectionRequirement::ControlledByOpponent),
+                                    ))),
+                                },
+                            ])),
+                            else_: Box::new(Effect::Noop),
                         },
                     ])),
                 },

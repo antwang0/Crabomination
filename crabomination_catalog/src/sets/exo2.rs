@@ -726,7 +726,7 @@ pub fn shattering_pulse() -> CardDefinition {
 pub fn slaughter() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Buyback(ManaCost::default())],
-        buyback_additional_cost: Some(AdditionalCastCost::PayLife { amount: 4 }),
+        buyback_additional_costs: vec![AdditionalCastCost::PayLife { amount: 4 }],
         ..instant(
             "Slaughter",
             cost(&[generic(2), b(), b()]),
@@ -742,7 +742,7 @@ pub fn flowstone_flood() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Buyback(ManaCost::default())],
-        buyback_additional_cost: Some(AdditionalCastCost::PayLife { amount: 3 }),
+        buyback_additional_costs: vec![AdditionalCastCost::PayLife { amount: 3 }, AdditionalCastCost::DiscardRandom { count: 1 }],
         ..instant(
             "Flowstone Flood",
             cost(&[generic(3), r()]),

@@ -2629,10 +2629,6 @@ pub enum StaticEffect {
     /// "Land cards in your graveyard have dredge N" (The Necrobloom, CR
     /// 702.52) — read by `GameState::try_dredge_instead_of_draw`.
     YourGraveyardLandsHaveDredge(u32),
-    /// The Ozolith: when a creature its controller controls leaves the
-    /// battlefield with counters on it, those counters move onto this
-    /// permanent (applied at the leave funnels).
-    CollectsLeaverCounters,
     /// Karn, the Great Creator: activated abilities of artifacts the
     /// controller's opponents control can't be activated.
     OpponentsCantActivateArtifactAbilities,
@@ -3174,6 +3170,10 @@ pub enum StaticEffect {
         /// the printed subtypes (Midnight Mangler).
         #[serde(default)]
         creature_types: Vec<crate::card::CreatureType>,
+        /// CR 205.1b — "he's a 3/4 Ninja creature", with no "that's still a
+        /// planeswalker": the other card types go (Kaito, Bane of Nightmares).
+        #[serde(default)]
+        only_creature: bool,
     },
     /// "You and creatures you control have protection from the chosen card
     /// type" (Serra's Emissary). The type is the source's

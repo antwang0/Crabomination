@@ -121,7 +121,7 @@ impl GameState {
                 }
                 self.died_card_snapshots.insert(id, self.lki_clone(c));
             }
-            self.remove_from_battlefield_to_graveyard_raw(id);
+            events.append(&mut self.remove_to_graveyard_with_triggers(id));
         }
     }
 }

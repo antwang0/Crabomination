@@ -509,11 +509,8 @@ impl GameState {
             CumulativeUpkeepCost::Life(per) => {
                 let total = per * n;
                 // Auto-pay life only while it leaves the player alive.
-                if self.players[seat].life > total as i32 {
-                    let applied = self.adjust_life_applied(seat, -crate::game::life_amount(total));
-                    if applied < 0 {
-                        events.push(GameEvent::LifeLost { player: seat, amount: (-applied) as u32 });
-                    }
+                if self.life_to_pay(seat) > total as i32 {
+                    self.pay_life(seat, total, events);
                     true
                 } else {
                     false

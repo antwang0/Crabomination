@@ -64,6 +64,7 @@ pub fn midnight_mangler() -> CardDefinition {
             effect: StaticEffect::SelfIsCreatureIf {
                 creature_types: vec![],
                 condition: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
+                only_creature: false,
             },
         }],
         ..Default::default()

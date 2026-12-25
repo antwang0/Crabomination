@@ -838,13 +838,7 @@ impl GameState {
         // combat phase, since each combat phase has its own end.
         let left_combat = self.step == TurnStep::EndCombat;
         if left_combat {
-            self.remove_all_from_combat();
-            self.expire_end_of_combat_effects();
-            self.revert_temporary_control(&[crate::effect::Duration::EndOfCombat]);
-            self.revert_temporary_copies(&[crate::effect::Duration::EndOfCombat]);
-            self.end_combat_control();
-            let mut cleanup = self.process_attacking_token_cleanup();
-            events.append(&mut cleanup);
+            self.leave_combat(true, &mut events);
         }
 
         self.step = next;
@@ -2016,11 +2010,12 @@ impl GameState {
             crate::decision::DecisionAnswer::Amount(n) => n.clamp(1, final_ch),
             _ => 1,
         };
-        if self.counters_locked_on(card_id) {
+        // CR 614.16 — "enters with" is a placement: Doubling Season doubles the
+        // chosen number, and the chapter that triggers is the total's (CR
+        // 702.155c).
+        let chosen = self.place_counters(card_id, crate::card::CounterType::Lore, chosen);
+        if chosen == 0 {
             return;
-        }
-        if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
-            card.add_counters(crate::card::CounterType::Lore, chosen);
         }
         self.note_lore_counters(card_id, controller, chosen);
         let effects: Vec<Effect> = self
@@ -3994,24 +3989,28 @@ impl GameState {
                 events.push(GameEvent::PermanentExiled { card_id: cid });
             }
         }
-        // CR 725.1b — remove all attackers and blockers from combat.
-        self.attacking.clear();
-        self.clear_attacked_seats_this_combat();
-        if !self.attacked_permanent_defenders.is_empty() {
-            self.attacked_permanent_defenders.clear();
-        }
-        if !self.attack_player_requirements.is_empty() {
-            self.attack_player_requirements.clear();
-        }
-        // Dropped, not cleared — see `resolve_combat`.
-        self.block_map = Default::default();
-        self.blocked_attackers.clear();
-        clear_cold!(self.attack_bands);
-        self.blockers_declared = false;
-        self.set_combat_damage_dealt(false);
-        // CR 725.1d — the turn skips straight to the cleanup step.
+        // CR 725.1b — remove all attackers and blockers from combat; a combat
+        // cut short is over (CR 511.2).
+        self.leave_combat(self.step.is_combat_phase(), &mut events);
+        // CR 725.1d — the turn skips straight to the cleanup step, a banked
+        // end step included.
+        self.additional_end_steps = 0;
         self.step = TurnStep::End;
         self.advance_step(events)
+    }
+
+    /// CR 511.2 / 511.3 — nothing attacks or blocks any more; with `ends` the
+    /// combat phase is over too, and what lasts "until end of combat" with it.
+    fn leave_combat(&mut self, ends: bool, events: &mut Vec<GameEvent>) {
+        self.remove_all_from_combat();
+        clear_cold!(self.cant_attack_player_this_combat);
+        if ends {
+            self.expire_end_of_combat_effects();
+            self.revert_temporary_control(&[crate::effect::Duration::EndOfCombat]);
+            self.revert_temporary_copies(&[crate::effect::Duration::EndOfCombat]);
+            self.end_combat_control();
+            events.append(&mut self.process_attacking_token_cleanup());
+        }
     }
 
     /// CR 725.2 — end the combat phase: exile the stack (724.2b), then leave
@@ -4180,12 +4179,7 @@ impl GameState {
                             matches!(sa.effect, crate::effect::StaticEffect::GainLifeFromRadiation)
                         })
                 });
-                let applied = self.adjust_life_applied(p, if heals { 1 } else { -1 });
-                if applied < 0 {
-                    events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
-                } else if applied > 0 {
-                    events.push(GameEvent::LifeGained { player: p, amount: applied as u32 });
-                }
+                self.adjust_life_emit(p, if heals { 1 } else { -1 }, &mut events);
             }
         }
         self.check_state_based_actions_into(&mut events);
@@ -5747,6 +5741,7 @@ impl GameState {
                 || !pl.pending_is_discounts.is_empty()
                 || !pl.pending_spell_discounts.is_empty()
                 || !pl.next_matching_spell_discounts.is_empty()
+                || !pl.free_next_spells.is_empty()
                 || !pl.pending_affinity_next_spell.is_empty()
                 || !pl.pending_affinity_next_noncreature.is_empty()
             {
@@ -5869,6 +5864,10 @@ impl GameState {
             self.players[p].protected_from_seats_until_next_turn = 0;
         }
         self.players[p].life_locked_until_next_turn = false;
+        if self.players[p].no_max_hand_until_next_turn {
+            self.players[p].no_max_hand_until_next_turn = false;
+        }
+        self.end_grants_until_turn_of(p);
         {
             // One `Player::deref_mut` for the run: `Player` is a CoW handle,
             // so each write below was its own `Arc::make_mut`.
@@ -5919,6 +5918,7 @@ impl GameState {
         // Forbidding Spirit's "until your next turn" attack tax expires when
         // the taxed player's own turn begins.
         self.players[p].attack_tax_until_your_turn = 0;
+        self.players[p].attack_tax_on_you_until_your_turn = 0;
         self.players[p].attack_life_tax_until_your_turn = 0;
     }
 
@@ -6045,8 +6045,16 @@ impl GameState {
         // CR 514.3a — check state-based actions and triggered abilities. If
         // anything is waiting, players receive priority in the cleanup step;
         // once they all pass with an empty stack, another cleanup happens.
+        let mark = events.len();
         self.check_state_based_actions_into(events);
-        if !self.stack.is_empty() || self.pending_decision.is_some() {
+        // Heard here: the turn is over before the caller could dispatch them.
+        let swept = events.split_off(mark);
+        let acted = !swept.is_empty();
+        if acted {
+            self.dispatch_triggers_for_events(&swept);
+            self.scratch.quiet_events.extend(swept);
+        }
+        if acted || !self.stack.is_empty() || self.pending_decision.is_some() {
             if self.pending_decision.is_none() {
                 self.give_priority_to_active();
             }
@@ -6429,6 +6437,9 @@ impl GameState {
         clear_turn!(self.double_next_damage_from);
         clear_turn!(self.next_combat_damage);
         self.damaged_creatures_die_this_turn = false;
+        if self.turn.opponent_creatures_exile_for != 0 {
+            self.turn.opponent_creatures_exile_for = 0;
+        }
         if self.turn.damaged_opponent_creatures_die_for != 0 {
             self.turn.damaged_opponent_creatures_die_for = 0;
         }
@@ -6483,13 +6494,33 @@ impl GameState {
                 None => self.decider.decide(&decision),
             };
             if matches!(answer, DecisionAnswer::Bool(true)) {
-                if let Some(c) = self.battlefield.find_by_id_mut(id) {
-                    c.tapped = false;
-                }
+                let mut untapped = Vec::new();
+                self.untap_permanent(id, &mut untapped);
+                self.scratch.pending_cost_events.extend(untapped);
                 return true;
             }
         }
         false
+    }
+
+    /// Give `p` `n` extra turns after this one (CR 500.7).
+    pub(crate) fn bank_extra_turns(&mut self, p: usize, n: u32) {
+        let Some(pl) = self.players.get_mut(p) else { return };
+        pl.extra_turns = pl.extra_turns.saturating_add(n);
+        self.extra_turn_order.extend(std::iter::repeat_n(p, n as usize));
+    }
+
+    /// The seat whose banked extra turn comes next, off the list. A count
+    /// nobody listed (an older save) is the active team's.
+    fn newest_extra_turn(&mut self) -> Option<usize> {
+        while !self.extra_turn_order.is_empty() {
+            let p = self.extra_turn_order.pop()?;
+            if self.players.get(p).is_some_and(|pl| pl.is_alive() && pl.extra_turns > 0) {
+                return Some(p);
+            }
+        }
+        // CR 805.8 — a teammate's extra turn is the team's.
+        self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0)
     }
 
     /// The end of the turn: consume extra turns / skip-turn debt, advance the
@@ -6529,27 +6560,30 @@ impl GameState {
         // *beginning* the turn, so the charge is still spent: without that,
         // one Time Warp under it would re-offer the same extra turn every
         // pass and the game would never move on.
-        // CR 805.8 — a teammate's extra turn is the team's.
-        let extra = self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0);
-        let takes_extra = extra.is_some();
-        let active = extra.unwrap_or(active);
-        let denied = takes_extra && (self.extra_turn_denied_for(active) || self.offer_turn_skip_to_untap(active));
-        // CR 500.7 — the newest extra turn is the one taken; its Kang lock
-        // bit is spent with it either way.
-        let locked = takes_extra && {
-            let pl = &mut self.players[active];
+        // CR 500.7 — the newest extra turn is the one taken, whoever it
+        // belongs to; its Kang lock bit is spent with it either way.
+        let mut taken = None;
+        while let Some(p) = self.newest_extra_turn() {
+            let denied = self.extra_turn_denied_for(p) || self.offer_turn_skip_to_untap(p);
+            let pl = &mut self.players[p];
             let bit = 1u32.checked_shl(pl.extra_turns - 1).unwrap_or(0);
-            let set = pl.power_up_locked_extra & bit != 0;
-            if set {
+            let locked = pl.power_up_locked_extra & bit != 0;
+            if locked {
                 pl.power_up_locked_extra &= !bit;
             }
-            set
-        };
-        if denied {
-            self.players[active].extra_turns -= 1;
+            pl.extra_turns -= 1;
+            if !denied {
+                taken = Some((p, locked));
+                break;
+            }
         }
-        if takes_extra && !denied {
-            self.players[active].extra_turns -= 1;
+        if let Some((seat, locked)) = taken {
+            // The turn order picks up where it was interrupted.
+            if !self.same_team(seat, active) && self.turn_rotation_from.is_none() {
+                self.turn_rotation_from = Some(active);
+            }
+            self.active_player_idx = seat;
+            let active = seat;
             self.players[active].extra_turns_begun += 1;
             self.current_turn_is_extra = true;
             self.turn_number += 1;
@@ -6563,6 +6597,11 @@ impl GameState {
             // with skip-turn debt (Ral Zarek's -7). Capped at `players.len()`
             // iterations in case everyone skips.
             let n_players = self.players.len();
+            if self.turn_rotation_from.is_some()
+                && let Some(seat) = self.turn_rotation_from.take()
+            {
+                self.active_player_idx = seat;
+            }
             for _ in 0..n_players.max(1) {
                 let from = self.active_player_idx;
                 self.active_player_idx = self.next_turn_seat(from);
@@ -6889,7 +6928,7 @@ impl GameState {
             .iter()
             .filter(|c| c.owner != p)
             .flat_map(|c| {
-                let amount: u32 = c.counters.iter().map(|(_, n)| *n).sum();
+                let amount = c.counter_sum();
                 let on_p = c.attached_to_player == Some(p);
                 self.live_triggers(c)
                     .iter()
@@ -7290,7 +7329,7 @@ impl GameState {
             {
                 let mut card = *card;
                 card.controller = card.owner;
-                if caster == p || card.cast_via_flashback {
+                if caster == p || card.exiled_off_the_stack() {
                     events.push(GameEvent::PermanentExiled { card_id: card.id });
                     self.exile.push(card);
                 } else if let Some(card) = self.bottom_instead_of_graveyard(card) {
@@ -7555,6 +7594,7 @@ impl GameState {
             self.steal_penalty_armed.len(),
             self.damaged_creatures_die_this_turn,
             self.turn.damaged_opponent_creatures_die_for,
+            self.turn.opponent_creatures_exile_for,
         )
             .hash(&mut h);
         sba_census::tick(h.finish());
@@ -8378,7 +8418,7 @@ impl GameState {
         if self.temporary_copies.iter().any(|tc| {
             matches!(tc.duration, crate::effect::Duration::WhileSourceAttached | crate::effect::Duration::WhileSourceTapped)
         }) {
-            let lapsed: Vec<CardId> = self
+            let lapsed: Vec<(CardId, Option<CardId>)> = self
                 .temporary_copies
                 .iter()
                 .filter(|tc| match tc.duration {
@@ -8390,22 +8430,14 @@ impl GameState {
                     }
                     _ => false,
                 })
-                .map(|tc| tc.card)
+                .map(|tc| (tc.card, tc.source))
                 .collect();
-            let mut reverted = false;
-            for card in lapsed {
-                if let Some(pos) = self.temporary_copies.iter().position(|tc| tc.card == card)
-                    && let Some(def) = self.temporary_copies[pos].original_def()
-                {
-                    self.temporary_copies.remove(pos);
-                    if let Some(c) = self.battlefield.find_by_id_mut(card) {
-                        c.set_definition(def);
-                        reverted = true;
-                    }
-                }
-            }
             // A reverted copy swaps the definition back, so re-read the flags.
-            if reverted {
+            if !lapsed.is_empty() {
+                use crate::effect::Duration::{WhileSourceAttached, WhileSourceTapped};
+                self.revert_temporary_copies_where(|tc| {
+                    matches!(tc.duration, WhileSourceAttached | WhileSourceTapped) && lapsed.contains(&(tc.card, tc.source))
+                });
                 scan = self.sba_board_scan();
             }
         }
@@ -9570,7 +9602,13 @@ impl GameState {
             // CR 704.7 — one loss replacement (Lich's Mirror) covers every
             // game-ending SBA at once, and refills the library, so the armed
             // deck-out is spent with it (inside `apply_loss_reset`).
-            if lost && !(cover.cant_lose(i) || self.player_cant_lose_game(i)) {
+            let spared = lost && (cover.cant_lose(i) || self.player_cant_lose_game(i));
+            // CR 704.5b — "since the last time state-based actions were
+            // checked": an attempt survived once is not held against them.
+            if spared && decked {
+                self.players[i].pending_deck_loss = false;
+            }
+            if lost && !spared {
                 if self.apply_loss_reset(i, events) {
                     // ⚠ The armed deck-out is spent INSIDE the reset now,
                     // before its own seven draws — which can arm a fresh one
@@ -9779,7 +9817,6 @@ impl GameState {
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
-            self.collect_leaver_counters(&card);
             // Churning Reservoir: an oil-countered permanent bound for a
             // graveyard flips its controller's oil-activity flag.
             if card.counter_count(crate::card::CounterType::Oil) > 0 {
@@ -9956,6 +9993,7 @@ impl GameState {
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
+                || (was_creature && self.an_opponent_in(self.turn.opponent_creatures_exile_for, card.controller))
                 || (own_flags_live && card.definition.dies_to_exile)
                 || valentin_redirect.is_some()
                 || slime_redirect.is_some()
@@ -9989,9 +10027,7 @@ impl GameState {
             // same replacement grants the extra turn (no trigger, no stack).
             if own_flags_live && card.definition.dies_to_exile_extra_turn && resolved == crate::card::Zone::Exile {
                 let p = card.controller;
-                if let Some(pl) = self.players.get_mut(p) {
-                    pl.extra_turns = pl.extra_turns.saturating_add(1);
-                }
+                self.bank_extra_turns(p, 1);
             }
             // CR 702.69 — bump the turn's "permanents put into a graveyard
             // from the battlefield" tally for Gravestorm. Only when the
@@ -10168,7 +10204,6 @@ impl GameState {
         };
         self.remove_effects_from_source(id);
         self.remove_from_combat(id);
-        self.collect_leaver_counters(&card);
         let owner = card.owner;
         let leaver = was_creature.then_some((card.id, card.controller));
         // CR 603.10 — the leaver's snapshot is its last form on the
@@ -10228,7 +10263,6 @@ impl GameState {
             }
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
-            self.collect_leaver_counters(&card);
             let resolved = self.resolve_zone_change(
                 id,
                 crate::card::Zone::Battlefield,

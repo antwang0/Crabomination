@@ -536,6 +536,21 @@ pub fn up_to_one(body: Effect) -> Effect {
     Effect::OptionalTargets { min: 0, body: Box::new(body) }
 }
 
+/// "… gains control of this. If they do, `then`": only once another player holds it.
+pub fn if_given_away(then: Effect) -> Effect {
+    Effect::If {
+        cond: Predicate::All(vec![
+            Predicate::SourceOnBattlefield,
+            Predicate::EntityMatches {
+                what: Selector::This,
+                filter: SelectionRequirement::Not(std::sync::Arc::new(SelectionRequirement::ControlledByYou)),
+            },
+        ]),
+        then: Box::new(then),
+        else_: Box::new(Effect::Noop),
+    }
+}
+
 /// "Search your library for an A card and a B card": the searches in `body` are
 /// one — one tax, one "whenever a player searches", one shuffle (CR 701.23).
 pub fn one_search(body: Effect) -> Effect {

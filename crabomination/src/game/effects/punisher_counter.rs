@@ -44,7 +44,7 @@ impl GameState {
         let victim = self.caster_of_spell_targeted_by(spell);
         let mut cursor = 0;
         for seat in self.seats_in_turn_order_from(ctx.controller) {
-            if !self.players[seat].is_alive() || self.players[seat].life < life as i32 {
+            if !self.players[seat].is_alive() || !self.can_pay_life(seat, life) {
                 continue;
             }
             let pays = if self.seat_prompts(seat) {

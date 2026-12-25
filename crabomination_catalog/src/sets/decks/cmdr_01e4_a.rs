@@ -3295,7 +3295,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
         loyalty_abilities: vec![
             loyalty(
                 1,
-                Effect::Seq(vec![
+                crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::DistributeCounters {
                         total: Value::Const(2),
                         counter: CounterType::PlusOnePlusOne,
@@ -3304,7 +3304,7 @@ pub fn vivien_arkbow_ranger() -> CardDefinition {
                     },
                     trample(0),
                     trample(1),
-                ]),
+                ])),
             ),
             loyalty(
                 -3,
@@ -6266,7 +6266,8 @@ pub fn farrels_mantle() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AttacksAndIsntBlocked, EventScope::EnchantedBySource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDoBy {
+                who: PlayerRef::ControllerOf(std::sync::Arc::new(host())),
                 description: "Have it deal its power plus 2 to another creature (no combat damage)?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamageFrom {
@@ -6469,6 +6470,7 @@ pub fn rusted_relic() -> CardDefinition {
                 effect: StaticEffect::SelfIsCreatureIf {
                     condition: Predicate::MetalcraftActive { who: PlayerRef::You },
                     creature_types: vec![CreatureType::Golem],
+                    only_creature: false,
                 },
             },
             // A noncreature definition carries no base P/T (`base_power`).

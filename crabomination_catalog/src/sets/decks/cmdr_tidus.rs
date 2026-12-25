@@ -636,7 +636,7 @@ pub fn summon_valefor() -> CardDefinition {
 /// or tapped creature. II, III: Ghostly Prison until your next turn. IV: a
 /// Treasure per opponent with a creature of power 4 or greater.
 pub fn summon_yojimbo() -> CardDefinition {
-    let tax = || Effect::TaxAttackersUntilYourNextTurn { amount: Value::Const(2) };
+    let tax = || Effect::TaxAttackersOfYouUntilYourNextTurn { amount: Value::Const(2) };
     CardDefinition {
         keywords: vec![Keyword::Vigilance],
         ..summon(

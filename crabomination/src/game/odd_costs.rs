@@ -79,7 +79,7 @@ impl GameState {
                 Some((n, n.div_ceil(2)))
             }
             A::PayLifeX => {
-                let n = self.players[p].life.max(0) as u32;
+                let n = self.life_to_pay(p).max(0) as u32;
                 Some((n, n / 4))
             }
             A::ExileFromGraveyardXFromCost { filter } => {

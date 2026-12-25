@@ -54,7 +54,7 @@ impl GameState {
     pub(crate) fn spend_next_combat_damage(
         &mut self,
         computed: &[super::layers::ComputedPermanent],
-        deals: impl Fn(&[crate::card::Keyword]) -> bool,
+        deals: impl Fn(crate::card::CardId, &[crate::card::Keyword]) -> bool,
     ) {
         if self.turn.next_combat_damage.is_empty() || self.combat_damage_paused() {
             return;
@@ -62,7 +62,7 @@ impl GameState {
         let mut left = std::mem::take(&mut self.turn.next_combat_damage);
         left.retain(|(id, _)| {
             let fights = self.attacking.iter().any(|a| a.attacker == *id) || self.is_blocking(*id);
-            !(fights && computed.iter().find(|c| c.id == *id).is_some_and(|c| deals(c.keywords())))
+            !(fights && computed.iter().find(|c| c.id == *id).is_some_and(|c| deals(c.id, c.keywords())))
         });
         self.turn.next_combat_damage = left;
     }

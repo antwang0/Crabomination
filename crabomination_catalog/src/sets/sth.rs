@@ -1069,10 +1069,10 @@ pub fn constant_mists() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(crate::card::AdditionalCastCost::SacrificePermanent {
+        buyback_additional_costs: vec![crate::card::AdditionalCastCost::SacrificePermanent {
             filter: R::Land,
             count: 1,
-        }),
+        }],
         effect: Effect::PreventAllCombatDamageThisTurn,
         ..Default::default()
     }

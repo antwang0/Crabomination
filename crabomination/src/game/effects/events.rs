@@ -466,7 +466,8 @@ fn reference_event_kind_matches(
         (EventKind::TurnBegins, GameEvent::TurnStarted { .. }) => true,
         (EventKind::CounterAdded(k), GameEvent::CounterAdded { counter_type, .. }) => counter_type == k,
         (EventKind::CounterRemoved(k), GameEvent::CounterRemoved { counter_type, .. }) => counter_type == k,
-        (EventKind::AnyCounterAdded, GameEvent::CounterAdded { .. } | GameEvent::KeywordCounterAdded { .. }) => true,
+        (EventKind::AnyCounterAdded, GameEvent::CounterAdded { counter_type, .. }) => !counter_type.is_designation(),
+        (EventKind::AnyCounterAdded, GameEvent::KeywordCounterAdded { .. }) => true,
         (EventKind::AbilityActivated, GameEvent::AbilityActivated { mana, .. }) => !mana,
         (
             EventKind::AbilityActivatedWith(t),
@@ -1299,8 +1300,10 @@ fn event_matches_spec_rest(
         EventScope::FromYourGraveyardAnyPlayer => true,
         EventScope::FromYourGraveyardSourceDamagedOpponent => matches!(
             event,
-            GameEvent::DamageDealt { to_player: Some(p), from_controller: Some(fc), .. }
-                if *fc == source.owner && !state.same_team(*p, source.owner)
+            GameEvent::DamageDealt { to_player, from_controller: Some(fc), .. }
+                // No player damaged: a permanent, which only a `DealtDamage`
+                // spec reads (Bloodfeather Phoenix's battle).
+                if *fc == source.owner && to_player.is_none_or(|p| !state.same_team(p, source.owner))
         ),
         EventScope::FromYourGraveyard => {
             spec.actor_is_opponent
@@ -1518,13 +1521,15 @@ fn event_matches_spec_rest(
                     .and_then(|a| a.attached_to)
                     .is_some_and(|host| host == *cid)
             }
-            // "Whenever enchanted creature becomes blocked" (Beastmaster's
-            // Magemark). Either side of the block can be the host; the
-            // trigger's own `EventKind` picks which, so match both.
-            GameEvent::BlockerDeclared { blocker, attacker } => state
-                .battlefield_find(source.id)
-                .and_then(|a| a.attached_to)
-                .is_some_and(|host| host == *blocker || host == *attacker),
+            // "Whenever enchanted creature becomes blocked" / "blocks": the
+            // `EventKind` says which side of the block is the host.
+            GameEvent::BlockerDeclared { blocker, attacker } => {
+                let subject = match spec.kind {
+                    EventKind::BecomesBlocked | EventKind::BecomesBlockedByNOrMore(_) => attacker,
+                    _ => blocker,
+                };
+                state.battlefield_find(source.id).and_then(|a| a.attached_to) == Some(*subject)
+            }
             // CR 303.4a — "whenever enchanted PLAYER …" (Psychic Possession,
             // the Curse cycle). Player-anchored Auras match on the seat.
             GameEvent::CardDrawn { player, .. } => state

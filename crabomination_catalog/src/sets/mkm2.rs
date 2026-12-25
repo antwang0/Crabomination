@@ -190,6 +190,7 @@ pub fn case_of_the_gorgons_kiss() -> CardDefinition {
                 always(StaticEffect::SelfIsCreatureIf {
                     condition: Predicate::True,
                     creature_types: vec![CreatureType::Gorgon],
+                    only_creature: false,
                 }),
                 always(StaticEffect::SetBasePtIf {
                     condition: Predicate::True,

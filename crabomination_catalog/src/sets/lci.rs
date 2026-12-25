@@ -5396,11 +5396,7 @@ pub fn malicious_eclipse() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-                ),
-            },
+            Effect::OpponentCreaturesExiledIfTheyDieThisTurn,
             Effect::PumpPT {
                 what: Selector::EachPermanent(SelectionRequirement::Creature),
                 power: Value::Const(-2),

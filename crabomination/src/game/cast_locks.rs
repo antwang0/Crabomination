@@ -221,9 +221,16 @@ impl GameState {
 
     /// Both checks for a cast that doesn't route through the hand path —
     /// flashback, escape, foretell, retrace, harmonize, an alternative cost, a
-    /// may-play grant.
+    /// may-play grant — and the locks on the zone it comes from (Grafdigger's
+    /// Cage, Drannith Magistrate).
     pub(crate) fn zone_cast_lock(&self, p: usize, card_id: CardId) -> Result<(), GameError> {
+        use crate::card::Zone;
         let Some(card) = self.find_card_anywhere(card_id) else { return Ok(()) };
+        if let Some(zone @ (Zone::Graveyard | Zone::Exile)) = self.find_card_zone(card_id)
+            && self.cast_from_zone_blocked(p, &card.definition, zone)
+        {
+            return Err(GameError::CardNotInHand(card_id));
+        }
         self.cast_condition_met(p, card)?;
         self.face_cast_lock(p, card)
     }

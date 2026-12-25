@@ -4261,10 +4261,6 @@ pub struct HeuristicBot {
     /// The baseline exists so bot changes can be A/B-laddered against the
     /// previous behavior.
     scored: bool,
-    /// Ad Nauseam-style reveal series: the asks all happen before any life
-    /// is lost, so the bot tracks what it has already committed to across
-    /// consecutive prompts from the same source. `(source, cards, life)`.
-    reveal_commit: Option<(CardId, usize, i32)>,
     /// "You may" answers taken this step. CR 733.2 — an optional loop is
     /// one a player stops by declining; two Enduring Scalelords feed each
     /// other a +1/+1 counter forever, so past [`OPTIONAL_LOOP_CAP`] yeses in
@@ -4338,7 +4334,6 @@ impl HeuristicBot {
             attackers_declared: false,
             blocks_declared: false,
             scored: true,
-            reveal_commit: None,
             optional_yes_this_step: 0,
             weights: EvalWeights::default(),
         }
@@ -4421,7 +4416,6 @@ impl Bot for HeuristicBot {
         self.last_step_key = None;
         self.attackers_declared = false;
         self.blocks_declared = false;
-        self.reveal_commit = None;
         self.optional_yes_this_step = 0;
     }
 
@@ -5083,32 +5077,6 @@ impl HeuristicBot {
         // Any pending decision addressed to us: auto-answer it.
         if let Some(pending) = &state.pending_decision {
             if pending.acting_player() == seat {
-                // Ad Nauseam's per-reveal prompt is the one STATEFUL
-                // policy (it tracks committed reveals on the bot struct
-                // across the series — see `RevealTopToHandLoseLifeRepeat`),
-                // so it answers here; every other decision goes through
-                // [`decide_pending_policy`], the same table simulations
-                // use.
-                if let crate::decision::Decision::OptionalTrigger { source, kind, .. } =
-                    &pending.decision
-                    && matches!(kind, crate::decision::OptionalKind::RevealTopLoseLife)
-                {
-                    let (cards, life_committed) = match &self.reveal_commit {
-                        Some((s, c, l)) if *s == *source => (*c, *l),
-                        _ => (0, 0),
-                    };
-                    let mv = state.players[seat]
-                        .library
-                        .get(cards)
-                        .map(|c| c.definition.cost.cmc() as i32)
-                        .unwrap_or(0);
-                    let yes = state.effective_life(seat) - life_committed - mv > 10;
-                    self.reveal_commit =
-                        if yes { Some((*source, cards + 1, life_committed + mv)) } else { None };
-                    return Some(BotStep::plain(GameAction::SubmitDecision(
-                        crate::decision::DecisionAnswer::Bool(yes),
-                    )));
-                }
                 let mut answer =
                     decide_pending_policy(state, seat, &self.weights, &pending.decision, true);
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
@@ -5530,10 +5498,7 @@ impl HeuristicBot {
 /// picks fall back to mode 0 and self-costly optional triggers to the
 /// introspection screen's decline — because inside a sim that recursion
 /// would multiply whole-state clones for marginal fidelity, and both
-/// fallbacks are the pre-policy floor. The stateful Ad Nauseam reveal
-/// family (a running life commitment on the bot struct) is handled by
-/// `next_action` before this table; a sim reaching it here declines, the
-/// conservative read.
+/// fallbacks are the pre-policy floor.
 pub(crate) fn decide_pending_policy(
     state: &GameState,
     seat: usize,
@@ -8339,10 +8304,13 @@ pub fn decide_optional_trigger(
             let paid = (*offset as usize / crate::game::effects::library_dig::VAULT_WINDOW) as u32;
             (!state.vault_window_helpful(seat, *offset as usize) && life_after(paid + 1) > 10, false)
         }
-        // The one stateful family: answered on the bot struct in
-        // `next_action`, which tracks the reveals committed so far. A sim
-        // reaching it has no series to track, so it declines.
-        K::RevealTopLoseLife => (false, false),
+        // The next card is unknown: price the library's average, keep 10 back.
+        K::RevealTopLoseLife { committed } => {
+            let library = &state.players[seat].library;
+            let total: u32 = library.iter().map(|c| c.definition.cost.cmc()).sum();
+            let average = total.div_ceil(library.len().max(1) as u32) as i32;
+            (state.effective_life(seat) - committed - average > 10, false)
+        }
     };
     if !take && priced && eval_modes {
         decide_optional_by_outcome(state, seat, w).unwrap_or(false)
@@ -13645,6 +13613,23 @@ fn cast_candidates_all<'a>(
             additional_targets: additional_targets.clone(),
             mode: None,
             x_value: None,
+        };
+        // "Kicker {X}": the largest X the mana makes; a kick for 0 is none.
+        let kicked = if c.definition.has_kicker().is_some_and(|k| k.has_x()) {
+            let most = state.players[seat].mana_pool.total() + state.untapped_mana_colors(seat).len() as u32;
+            let with = |x| {
+                let mut a = kicked.clone();
+                if let GameAction::CastSpellKicked { x_value, .. } = &mut a {
+                    *x_value = Some(x);
+                }
+                a
+            };
+            match (1..=most).rev().map(with).find(|a| GameState::would_accept_on(state, a.clone())) {
+                Some(a) => a,
+                None => continue,
+            }
+        } else {
+            kicked
         };
         // CR 702.175 — a granted offspring paid beside the card's own kicker
         // or offspring (Agate Instigator under Zinnia) is pure upside too.

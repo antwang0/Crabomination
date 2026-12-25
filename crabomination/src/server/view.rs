@@ -3124,7 +3124,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::AddPoison { .. } => "Add poison",
         Effect::RevealUntilFind { .. } => "Reveal until find",
         Effect::Drain { .. } | Effect::DrainLifeLost { .. } => "Drain",
-        Effect::SetNoMaxHandSize { .. } => "No max hand size",
+        Effect::SetNoMaxHandSize { .. } | Effect::NoMaxHandSizeUntilNextTurn { .. } => "No max hand size",
         Effect::FlipCoin { .. } => "Flip coin",
         Effect::Proliferate => "Proliferate",
         Effect::LookAtTop { .. } => "Look at top",
@@ -3153,7 +3153,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::NameCreatureTypeAmong { .. } => {
             "Name creature type"
         }
-        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } => "Grant ability",
+        Effect::GrantTriggeredAbility { .. } | Effect::GrantStateTrigger { .. } | Effect::GainStaticAbility { .. } => "Grant ability",
         Effect::LoseAllAbilities { .. } => "Remove abilities",
         Effect::DiscardAnyNumber { .. } => "Discard any number",
         Effect::SacrificeGreatestMV { .. } => "Sacrifice (highest MV)",

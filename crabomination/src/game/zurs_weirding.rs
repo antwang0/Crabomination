@@ -31,7 +31,7 @@ impl GameState {
         let (id, name) = (top.id, top.definition.name);
         let others: Vec<usize> = self.living_seats().filter(|&q| q != p).collect();
         for q in self.apnap_sort(others) {
-            if !self.cost_life_payable(q, self.players[q].life, life) {
+            if !self.can_pay_life(q, life) {
                 continue;
             }
             let pays = matches!(

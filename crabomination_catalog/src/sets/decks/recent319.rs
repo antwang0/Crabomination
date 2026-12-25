@@ -1064,10 +1064,12 @@ pub fn loxodon_peacekeeper() -> CardDefinition {
                 EventScope::SelfSource,
             )
             .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
-            effect: Effect::GainControl {
-                what: Selector::This,
-                to: Some(PlayerRef::LowestLife),
-                duration: Duration::Permanent,
+            effect: Effect::ChoosePlayerWithLowestLifeThen {
+                then: Box::new(Effect::GainControl {
+                    what: Selector::This,
+                    to: Some(PlayerRef::ChosenPlayerOfSource),
+                    duration: Duration::Permanent,
+                }),
             },
         }],
         ..creature(

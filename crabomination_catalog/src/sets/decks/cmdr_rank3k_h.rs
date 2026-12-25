@@ -331,7 +331,7 @@ pub fn ajani_sleeper_agent() -> CardDefinition {
             ),
             loyalty(
                 -3,
-                Effect::Seq(vec![
+                crate::effect::shortcut::up_to_one(Effect::Seq(vec![
                     Effect::DistributeCounters {
                         total: Value::Const(3),
                         counter: CounterType::PlusOnePlusOne,
@@ -343,7 +343,7 @@ pub fn ajani_sleeper_agent() -> CardDefinition {
                         keyword: Keyword::Vigilance,
                         duration: Duration::EndOfTurn,
                     },
-                ]),
+                ])),
             ),
             loyalty(
                 -6,

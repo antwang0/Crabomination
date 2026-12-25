@@ -262,6 +262,7 @@ pub fn weatherlight_compleated() -> CardDefinition {
             effect: StaticEffect::SelfIsCreatureIf {
                 condition: Predicate::ValueAtLeast(phyresis(), Value::Const(4)),
                 creature_types: vec![CreatureType::Phyrexian],
+                only_creature: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {

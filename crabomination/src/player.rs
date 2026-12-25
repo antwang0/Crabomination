@@ -1544,6 +1544,9 @@ pub struct PlayerData {
     /// untap. Summed with `AttackTaxToController` in `declare_attackers`.
     #[serde(default)]
     pub attack_tax_until_your_turn: u32,
+    /// The half of it that taxes attacks on the player alone (Summon: Yojimbo).
+    #[serde(default)]
+    pub attack_tax_on_you_until_your_turn: u32,
     /// Sivitri, Dragon Master's +1 — the same window, paid in **life** per
     /// attacker (CR 119.4 gates it on the attacker's life total).
     #[serde(default)]
@@ -1702,6 +1705,10 @@ pub struct PlayerData {
     /// that player's turn begins.
     #[serde(default)]
     pub life_locked_until_next_turn: bool,
+    /// "You have no maximum hand size until your next turn" (Enter the
+    /// Infinite); cleared as that player's turn begins.
+    #[serde(default)]
+    pub no_max_hand_until_next_turn: bool,
     /// Spells this player controls can't be countered this turn (Veil of
     /// Summer). Set by `Effect::GrantSpellsUncounterableThisTurn`, reset at
     /// `do_untap`, read by `caster_grants_uncounterable_with_x`.
@@ -2173,6 +2180,7 @@ impl Player {
             cannot_gain_life_this_turn: false,
             life_locked_this_turn: false,
             life_locked_until_next_turn: false,
+            no_max_hand_until_next_turn: false,
             spells_uncounterable_this_turn: false,
             creature_spells_uncounterable_this_turn: false,
             uncounterable_by_spell_colors_this_turn: crate::mana::ColorSet::empty(),
@@ -2211,6 +2219,7 @@ impl Player {
             cant_lose_this_turn: false,
             damage_floor_this_turn: false,
             attack_tax_until_your_turn: 0,
+            attack_tax_on_you_until_your_turn: 0,
             attack_life_tax_until_your_turn: 0,
             spell_names_cast_this_turn: crate::copyvec::CopyVec::new(),
             spell_ids_cast_this_turn: crate::copyvec::CopyVec::new(),

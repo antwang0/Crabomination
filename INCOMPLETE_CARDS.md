@@ -529,7 +529,6 @@ Residue (open):
 - 🟡 **Zaffai and the Tempests** — the free IS cast is pre-picked at your first main. `ZeroAlternativeCostOncePerYourTurn { IS }` is the fix, but Zaffai is in the SOS pool (frozen for nets).
 - 🟡 **Jadzi, Steward of Fate** — Oracle's Gift counters only the new Fractals; in the cube pool (frozen).
 - ~~🟡 **Back for Seconds** — the two graveyard targets are auto-picked~~ (sixty-eighth: `MoveChosen`).
-- 🟡 **Song of Freyalise** — the mana grant is revoked at your next upkeep, not as your turn begins.
 - ~~Ral, Monsoon Mage — returns transformed under the controller's control~~ ✅ `ExileSelfReturnTransformedToOwner` (13 cards + craft).
 
 **"Up to one target" shipped as a required target** (CR 601.2c; oracle scan over seated cards, 37 rows).
@@ -564,8 +563,7 @@ Selectors that broke a printed tie by battlefield order (`LeastPowerAmongAll`, `
 | Midnight Crusader Shuttle | their greatest-power creature | a creature of your choice |
 | Every villainous choice (CR 701.55a) | the harm estimate, never asked | a UI / scripted chooser is asked; headless seats keep the estimate |
 
-Open: 🟡 Juxtapose (each player's tie — two picks in one exchange; unseated), 🟡 Loxodon Peacekeeper (`PlayerRef::
-LowestLife` tie, unseated). ~~Galactus (an opponent tied for most life — earliest seat)~~ (seventy-fourth:
+Open: 🟡 Juxtapose (each player's tie — two picks in one exchange; unseated). ~~Galactus (an opponent tied for most life — earliest seat)~~ (seventy-fourth:
 `Effect::ChooseOpponentWithMostLifeThen`, + The Black Gate, The Master, Gallifrey's End; picked at beginning of combat). Frozen (cube): Triumph of
 Gerrard (I–III are "target creature you control with the greatest power", shipped untargeted on
 `GreatestPowerYouControl`), Elite Spellbinder / Zero, Incorporeal Sensate ("you may exile" is forced — shared arm).
@@ -3504,7 +3502,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Werewolf Ransacker~~ ✅ | stale row (2026-12-13): the 3 damage reads the artifact's last controller (`ControllerOf(Target(0))`, CR 608.2h) — `werewolf_ransacker_burns_the_stolen_artifacts_controller` | — |
 | 🟡 Noctis, Heir Apparent | warp-strike's return is a delayed trigger read off its activator's next declaration, not its owner's when they differ | `DelayedKind::PlayersNextDeclareAttackers` |
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
-| 🟡 Bloodfeather Phoenix | only an instant or sorcery's damage to an *opponent* returns it — damage to a battle doesn't | `FromYourGraveyardSourceDamagedOpponent` + `dealt_by` |
 | ~~Curse of Shaken Faith~~ ✅ | fixed 2026-10-30: a second trigger on `SpellCopied` by the enchanted player (any copy, first spell or not) | — |
 | ~~Curse of Surveillance~~ ✅ | fixed 2026-12-03: `ApplyToTargets` over `Player ∧ ¬SourceEnchantedPlayer`; the bot feeds only friendly seats (`player_slot_is_gift`) | — |
 | 🟡 The Unluckiest Planeswalker | the +1's Gremlin rides your next Aura spell this turn, not the spending of that specific mana | `OnYourNextSpellMatchingThisTurn` |
@@ -3620,7 +3617,6 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Deep Space Scan / Enter the Infinite | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)
 
@@ -3636,7 +3632,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Nog, Ambitious Cadet | {3}: the Scout becomes an Officer and *gains* "you may play lands from your graveyard" and an extra land play | printed as statics live `WhileCondition(is an Officer)` — an effect that later strips the Officer type takes the gained abilities with it (no effect-level static grant exists) |
 
 ## EDHREC singles short only their commander (2026-11-26, `01WRuXc5Gy`)
 
@@ -3713,23 +3708,17 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
-- 🟡 Altar of the Wretched: protection isn't among the shared keywords.
 - 🟡 Forgotten Ancient: moves all or nothing, spread evenly over your own creatures.
 - 🟡 Dragonkin Berserker: only its own boast is cheaper.
 - 🟡 Whiskervale Forerunner: on your turn the pick can't go to hand.
-- 🟡 Champions of Minas Tirith: an unpaid tax holds all turn, not this combat.
-- 🟡 Summon: Yojimbo: the tax covers your planeswalkers too.
-- 🟡 Mizzix, Replica Rider: the copy goes at the next end step, not yours.
 - 🟡 Mogg Assassin: another player's "target of their choice" is the controller's or untargeted.
 - 🟡 Raubahn, Legion's Initiative, Desperate Gambit, Tower Winder, Princess Yue, Kodama of the Center Tree, Political Triumph: as their comments say.
 - 🟡 Vraska, Swarm's Eminence: noncombat damage to a planeswalker isn't heard (`EventKind` is full).
-- 🟡 Kaito, Bane of Nightmares: on your turn he is a creature and still a planeswalker; the text drops the type. Check the ruling first.
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
 
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
 
-- 🟡 Bloodfeather Phoenix: its spell damaging a battle isn't heard.
-- 🟡 Blood Beckoning: kicked, it may name one target.
+
 - 🟡 Historian's Boon: the Angel comes as the final chapter resolves, not as it triggers.
 - 🟡 Rowan's Talent: the copied ability keeps its targets.
 - 🟡 Danny Pink: "for the first time each turn" forgets what came before him.
@@ -3744,17 +3733,13 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 
 - 🟡 Shuriken: the unattach cost leaves `AttachmentGranting` nothing to hand over, and the equipped creature, not Shuriken, deals the damage.
-- 🟡 Farrel's Mantle: its creature's controller isn't asked, the Aura's is.
 - 🟡 Goblin Crash Pilot, Throw Shade: the ability deals the damage, not the creature sacrificed.
-- 🟡 Wood Elemental: +1/+1 counters where its power and toughness are defined.
-- 🟡 Flowstone Flood: buyback asks 3 life and no random discard (`buyback_additional_cost` holds one cost).
-- 🟡 Codespell Cleric: any two spells cast this turn, not the Cleric as the second.
+
+
 - 🟡 Stalwart Successor, Danny Pink: "for the first time each turn" counts from their own arrival.
 - 🟡 Herald of Anafenza: any activated ability of it, not outlast alone.
 - 🟡 Camel: the creatures banded with it aren't covered.
-- 🟡 Trench Behemoth: "its controller's next combat phase" ends with your next turn.
-- 🟡 Malicious Eclipse: a creature that comes later isn't exiled.
-- 🟡 Disrupting Shoal: only a spell of mana value X may be targeted.
+
 - 🟡 Xu-Ifit, Osteoharmonist (outside Commander): what it returns still has its enters trigger.
 - 🟡 Goblin Artisans: may pick a spell another Artisans has targeted.
 - 🟡 Johan: untapped is asked once, and the creatures have vigilance.

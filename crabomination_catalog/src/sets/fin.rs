@@ -8515,19 +8515,15 @@ pub fn kain_traitorous_dragoon() -> CardDefinition {
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
                 },
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::TriggerEventAmount,
-                },
-                Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::TriggerEventAmount,
-                    definition: std::sync::Arc::new(treasure()),
-                },
-                Effect::LoseLife {
-                    who: Selector::You,
-                    amount: Value::TriggerEventAmount,
-                },
+                crate::effect::shortcut::if_given_away(Effect::Seq(vec![
+                    Effect::Draw { who: Selector::You, amount: Value::TriggerEventAmount },
+                    Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::TriggerEventAmount,
+                        definition: std::sync::Arc::new(treasure()),
+                    },
+                    Effect::LoseLife { who: Selector::You, amount: Value::TriggerEventAmount },
+                ])),
             ]),
         }],
         ..Default::default()

@@ -941,6 +941,7 @@ pub fn grond_the_gatebreaker() -> CardDefinition {
                     )),
                 ]),
                 creature_types: vec![],
+                only_creature: false,
             },
         }],
         ..Default::default()

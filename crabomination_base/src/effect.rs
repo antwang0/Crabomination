@@ -2724,6 +2724,9 @@ pub enum Predicate {
     /// planeswalkers or battles they protect) is being attacked this combat,
     /// by anyone (Party Dude's "one or more of your opponents are attacked").
     AnOpponentIsAttacked,
+    /// The source's own cast was the `n`th spell you cast this turn (Codespell
+    /// Cleric), whatever was cast since.
+    SourceWasYourNthSpellThisTurn(u32),
     /// The resolving spell was kicked (CR 702.32; `EffectContext.kicked`). Tear
     /// Asunder. `false` outside a spell.
     SpellWasKicked,
@@ -5308,6 +5311,9 @@ pub enum Effect {
     /// planeswalkers costs {amount} per creature
     /// (`Player.attack_tax_until_your_turn`).
     TaxAttackersUntilYourNextTurn { amount: Value },
+    /// The form that taxes attacks on you alone, not on your planeswalkers
+    /// (Summon: Yojimbo).
+    TaxAttackersOfYouUntilYourNextTurn { amount: Value },
     /// "Until your next turn, creatures can't attack you" (Chronomantic
     /// Escape): the controller's `attackable_only_by_until_next_turn` shield,
     /// admitting no attacker. Planeswalkers they control stay attackable.
@@ -5521,6 +5527,9 @@ pub enum Effect {
     /// `Player.max_hand_size = None`, skipping the CR 514.1 discard in
     /// `do_cleanup`.
     SetNoMaxHandSize { who: Selector },
+    /// "No maximum hand size until your next turn" (Enter the Infinite), laid
+    /// over whatever limit the player has (CR 402.2).
+    NoMaxHandSizeUntilNextTurn { who: Selector },
     /// `who` chooses a card from their hand and puts it on top of their library
     /// (CR 701). No-op if the hand is empty. Enter the Infinite's "then put a
     /// card from your hand on top of your library."
@@ -7207,6 +7216,9 @@ pub enum Effect {
     /// damage, destroy it". The lethal-damage SBA treats *any* marked damage as
     /// lethal for the rest of the turn (indestructible still survives).
     DamagedCreaturesDieThisTurn,
+    /// "If a creature an opponent controls would die this turn, exile it
+    /// instead" (Malicious Eclipse), later arrivals included.
+    OpponentCreaturesExiledIfTheyDieThisTurn,
     /// Poison Breath: `DamagedCreaturesDieThisTurn` limited to your opponents'
     /// creatures.
     DamagedOpponentCreaturesDieThisTurn,
@@ -8682,6 +8694,10 @@ pub enum Effect {
     /// trigger, baked onto it until it leaves (Olivia, Crimson Bride's
     /// "When you don't control a legendary Vampire, exile this creature").
     GrantStateTrigger { what: Selector, trigger: Box<crate::card::StateTriggeredAbility> },
+    /// `what` gains `ability` for as long as it's this object (Nog, Ambitious
+    /// Cadet's "gains 'You may play lands from your graveyard'"): baked, so
+    /// no copiable value and gone when it leaves (CR 400.7).
+    GainStaticAbility { what: Selector, ability: Box<StaticAbility> },
     /// "Loses all abilities": a layer-6 `Modification::RemoveAllAbilities`, which
     /// clears keywords and sets `lost_all_abilities` so triggers and activations
     /// skip printed abilities (CR 113.10b). Turn to Frog, Lignify.
@@ -9898,6 +9914,10 @@ pub enum Effect {
         count: Value,
         grant_haste: bool,
         sacrifice_eot: bool,
+        /// "At the beginning of *your* end step, sacrifice this permanent", an
+        /// ability the copy has (Mizzix, Replica Rider).
+        #[serde(default)]
+        sacrifice_your_eot: bool,
         /// CR 707.10c — "you may choose new targets for the copy" (Nalfeshnee
         /// copying an Aura spell).
         #[serde(default)]
@@ -10467,6 +10487,10 @@ pub enum Effect {
     /// `PlayerRef::HighestLifeOpponent`); `then` reads `ChosenPlayerOfSource`.
     /// Galactus, The Black Gate, The Master, Gallifrey's End.
     ChooseOpponentWithMostLifeThen { then: Box<Effect> },
+    /// "The player with the lowest life total … if two or more are tied, you
+    /// choose one of them" (Loxodon Peacekeeper); headless as
+    /// `PlayerRef::LowestLife`, bound as `ChosenPlayerOfSource`.
+    ChoosePlayerWithLowestLifeThen { then: Box<Effect> },
     /// "Choose an opponent at random. [body]" with one pick for the whole
     /// body (Truth or Consequences: one opponent takes every consequences
     /// vote's damage), read back by `PlayerRef::ChosenPlayerOfSource`.
@@ -13148,6 +13172,8 @@ pub enum Effect {
     /// "Creatures `who` controls can't attack `defender` this turn"
     /// (Web of Inertia's punishment half). Cleared at cleanup.
     CantAttackPlayerThisTurn { who: PlayerRef, defender: PlayerRef },
+    /// The one-combat form (Champions of Minas Tirith): lifted as combat ends.
+    CantAttackPlayerThisCombat { who: PlayerRef, defender: PlayerRef },
     /// "`who` can't attack `defender` or planeswalkers `defender` controls
     /// this turn" (Sandswirl Wanderglyph) — a player-level ban (CR 508.1)
     /// covering every creature `who` controls; cleared at cleanup.

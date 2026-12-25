@@ -392,15 +392,19 @@ pub fn stangg() -> CardDefinition {
 /// Wood Elemental — as big as the Forests you feed it.
 pub fn wood_elemental() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: R::Land.and(R::HasLandType(LandType::Forest)).and(R::Untapped),
-            per_each: Box::new(Effect::AddCounter {
+        as_enters_effect: Some(Effect::Seq(vec![
+            Effect::SacrificeAnyNumber {
+                who: PlayerRef::You,
+                filter: R::Land.and(R::HasLandType(LandType::Forest)).and(R::Untapped),
+                per_each: Box::new(Effect::Noop),
+            },
+            Effect::SetBasePT {
                 what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            }),
-        }),
+                power: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Any },
+                toughness: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Any },
+                duration: Duration::Permanent,
+            },
+        ])),
         ..creature("Wood Elemental", cost(&[generic(3), g()]), vec![CreatureType::Elemental], 0, 0)
     }
 }

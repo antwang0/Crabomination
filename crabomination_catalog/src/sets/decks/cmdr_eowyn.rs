@@ -298,7 +298,7 @@ pub fn champions_of_minas_tirith() -> CardDefinition {
                     body: Box::new(Effect::UnlessPlayerPays {
                         who: PlayerRef::ActivePlayer,
                         cost: crate::card::WardCost::GenericXFromCost,
-                        then: Box::new(Effect::CantAttackPlayerThisTurn {
+                        then: Box::new(Effect::CantAttackPlayerThisCombat {
                             who: PlayerRef::ActivePlayer,
                             defender: PlayerRef::You,
                         }),

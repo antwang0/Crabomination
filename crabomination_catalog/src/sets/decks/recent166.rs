@@ -348,6 +348,7 @@ pub fn phoenix_fleet_airship() -> CardDefinition {
                     Value::Const(8),
                 ),
                 creature_types: vec![],
+                only_creature: false,
             },
         }],
         ..Default::default()

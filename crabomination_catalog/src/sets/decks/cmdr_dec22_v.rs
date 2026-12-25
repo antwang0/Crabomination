@@ -1461,7 +1461,7 @@ pub fn warden_of_the_wall() -> CardDefinition {
             crate::sets::enters_tapped(),
             static_ab(
                 "During turns other than yours, this artifact is a 2/3 Gargoyle artifact creature with flying.",
-                StaticEffect::SelfIsCreatureIf { condition: off_turn(), creature_types: vec![CreatureType::Gargoyle] },
+                StaticEffect::SelfIsCreatureIf { condition: off_turn(), creature_types: vec![CreatureType::Gargoyle], only_creature: false },
             ),
             static_ab(
                 "During turns other than yours, this artifact is 2/3.",

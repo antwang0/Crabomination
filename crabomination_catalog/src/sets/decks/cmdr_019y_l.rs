@@ -125,7 +125,7 @@ pub fn infernal_sovereign() -> CardDefinition {
 pub fn demonic_collusion() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Buyback(ManaCost::new(vec![]))],
-        buyback_additional_cost: Some(AdditionalCastCost::Discard { count: 2, filter: None }),
+        buyback_additional_costs: vec![AdditionalCastCost::Discard { count: 2, filter: None }],
         ..spell(
             "Demonic Collusion",
             cost(&[generic(3), b(), b()]),

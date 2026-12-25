@@ -1308,6 +1308,7 @@ pub fn grand_master_of_flowers() -> CardDefinition {
                 effect: StaticEffect::SelfIsCreatureIf {
                     condition: big(),
                     creature_types: vec![CreatureType::Dragon, CreatureType::God],
+                    only_creature: true,
                 },
             },
             StaticAbility {

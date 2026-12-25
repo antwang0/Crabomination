@@ -4630,6 +4630,7 @@ pub fn gideon_blackblade() -> CardDefinition {
                 effect: StaticEffect::SelfIsCreatureIf {
                 creature_types: vec![],
                     condition: your_turn.clone(),
+                    only_creature: false,
                 },
             },
             StaticAbility {

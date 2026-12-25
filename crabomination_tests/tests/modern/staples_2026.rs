@@ -1354,11 +1354,8 @@ fn ad_nauseam_reveals_until_stopped() {
     let id = g.add_card_to_hand(0, catalog::ad_nauseam());
     g.players[0].mana_pool.add(Color::Black, 2);
     g.players[0].mana_pool.add_colorless(3);
-    // Yes (bears), yes (bolt is now top? order: add_to_library puts at ...)
-    g.decider = Box::new(ScriptedDecider::new([
-        DecisionAnswer::Bool(true),
-        DecisionAnswer::Bool(false),
-    ]));
+    // The first reveal isn't asked; "repeat this process?" is.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
     let life = g.players[0].life;
     g.perform_action(GameAction::CastSpell {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
