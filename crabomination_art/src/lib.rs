@@ -362,6 +362,13 @@ impl Requests {
         false
     }
 
+    /// Queue `file` again if it was asked for before.
+    fn again(&mut self, file: &str) {
+        if self.seen.contains(file) && !self.urgent.iter().chain(&self.background).any(|f| f == file) {
+            self.urgent.push_back(file.to_string());
+        }
+    }
+
     fn pop(&mut self) -> Option<String> {
         if let Some(file) = self.urgent.pop_front() {
             return Some(file);
@@ -407,6 +414,23 @@ pub fn note_definition_wanted(def: &crabomination_base::card::CardDefinition) {
         note_image_wanted(card_filename(prep.name));
     }
 }
+
+/// Have cards look like their full art printing, or in their usual frame. The
+/// pictures follow while [`serve_requested_images`] runs, or as it starts.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn show_full_art(on: bool) {
+    if full_art::show(on) {
+        let (queue, ready) = &*REQUESTS;
+        if let Ok(mut queue) = queue.lock() {
+            queue.urgent.push_front(OTHER_FRAMES.into());
+            ready.notify_one();
+        }
+    }
+}
+
+/// In the queue in a filename's place: [`show_full_art`] has changed.
+#[cfg(not(target_arch = "wasm32"))]
+const OTHER_FRAMES: &str = "";
 
 /// Block until a requested filename is queued, and take it.
 #[cfg(not(target_arch = "wasm32"))]
@@ -459,6 +483,22 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
             .get(file)
             .filter(|spec| !spec.is_fictional() && !unavailable.contains(file) && !stored.has(spec))
     };
+    let settling = std::sync::Mutex::new(());
+    let settle = || {
+        let _one = settling.lock();
+        let chosen = choose::chosen_files(&cards_dir);
+        let (there, gone) = full_art::settle(&cards_dir, by_file.values(), |spec| chosen.contains(&spec.filename()));
+        if let Ok(mut completed) = progress.completed.lock() {
+            completed.extend(there.iter().map(|file| format!("cards/{file}")));
+        }
+        // What is on screen keeps its old picture until the new one is there.
+        let (queue, ready) = &*REQUESTS;
+        if let Ok(mut queue) = queue.lock() {
+            gone.iter().for_each(|file| queue.again(file));
+            ready.notify_all();
+        }
+    };
+    settle();
     let bulk: std::sync::OnceLock<Option<BulkIndex>> = std::sync::OnceLock::new();
     let bulk_started = std::sync::atomic::AtomicBool::new(false);
     let manifest = std::sync::Mutex::new(());
@@ -466,6 +506,10 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
         for _ in 0..DOWNLOAD_WORKERS {
             scope.spawn(|| loop {
                 let file = next_request();
+                if file == OTHER_FRAMES {
+                    settle();
+                    continue;
+                }
                 let Some(spec) = needed(&file) else { continue };
                 if !bulk_started.load(Ordering::Relaxed)
                     && queued_requests().iter().filter_map(&needed).filter(|spec| looked_up(spec)).count() >= BULK_THRESHOLD
@@ -481,7 +525,14 @@ pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress
                     });
                 }
                 progress.total.fetch_add(1, Ordering::Relaxed);
-                fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                loop {
+                    let full = full_art::shown();
+                    fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                    // The switch was turned meanwhile: it is the wrong one.
+                    if full_art::shown() == full {
+                        break;
+                    }
+                }
                 progress.done.fetch_add(1, Ordering::Relaxed);
             });
         }
@@ -577,6 +628,8 @@ pub fn ensure_card_images_with_progress(
     }
 
     convert_png_art(&cards_dir, progress);
+    // More of what is there.
+    full_art::show(full_art::is_shown_in(&cards_dir));
 
     // Negative cache: card names Scryfall has already told us it can't serve
     // (404 / 422). Loaded from `cards/.unavailable.txt` so a doomed card

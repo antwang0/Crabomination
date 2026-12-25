@@ -119,13 +119,13 @@ pub fn update_alt_tooltip(
         return;
     }
 
-    // Spawn fresh tooltip pinned to the bottom-right corner so it
-    // never overlaps the centered peek-popup card art.
+    // Spawn fresh tooltip pinned to the bottom-left corner so it never
+    // overlaps the centered peek-popup card art or the turn buttons.
     let panel = commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                right: Val::Px(10.0),
+                left: Val::Px(10.0),
                 bottom: Val::Px(10.0),
                 padding: UiRect::all(Val::Px(8.0)),
                 ..default()

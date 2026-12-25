@@ -177,7 +177,7 @@ pub(crate) fn read_list(path: &std::path::Path) -> Result<String, String> {
 /// one, and older programs write "Jötun" and "Urza's" in one byte a letter.
 fn text_of(bytes: &[u8]) -> Option<String> {
     let wide = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
-        String::from_utf16(&rest.chunks_exact(2).map(|pair| unit([pair[0], pair[1]])).collect::<Vec<_>>()).ok()
+        String::from_utf16(&rest.as_chunks::<2>().0.iter().map(|pair| unit(*pair)).collect::<Vec<_>>()).ok()
     };
     let text = match bytes {
         [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).ok()?,

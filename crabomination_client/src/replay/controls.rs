@@ -1,4 +1,4 @@
-//! The replay's controls, in the left column where a player has the turn
+//! The replay's controls, in the control column where a player has the turn
 //! buttons, and its keys.
 //!
 //! The strip in the middle is the whole game: a click or a drag goes there.
@@ -40,19 +40,19 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// The panel's place in the left column.
+/// The panel's place in the control column.
 #[derive(Component)]
 pub struct ReplayPanel;
 
-/// Fill the left column's place for the controls, hidden until there is a
+/// Fill the control column's place for the controls, hidden until there is a
 /// replay to control.
 pub fn spawn_replay_panel(column: &mut ChildSpawnerCommands) {
     column.spawn((
         Node {
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(5.0),
-            width: Val::Px(STRIP.x + 12.0),
             padding: UiRect::all(Val::Px(6.0)),
+            border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
             display: Display::None,
             ..default()
         },
@@ -62,7 +62,7 @@ pub fn spawn_replay_panel(column: &mut ChildSpawnerCommands) {
 }
 
 /// The strip's size, in UI px, and a bar's with the gap after it.
-const STRIP: Vec2 = Vec2::new(159.0, 40.0);
+const STRIP: Vec2 = Vec2::new(crate::systems::game_ui::COLUMN_WIDTH - 12.0, 40.0);
 const BAR: f32 = 3.0;
 /// Room under the bars for the turns' marks.
 const MARKS: f32 = 6.0;
@@ -434,9 +434,8 @@ fn sync_open_hands(
     let f = &*fonts;
     let node = Node {
         position_type: PositionType::Absolute,
-        right: Val::Px(10.0),
-        // Over the shortcut hint.
-        bottom: Val::Px(34.0),
+        left: Val::Px(10.0),
+        top: Val::Px(crate::systems::game_ui::UNDER_TURN_PANEL),
         width: Val::Px(280.0),
         padding: UiRect::all(Val::Px(8.0)),
         border_radius: BorderRadius::all(theme::RADIUS_BUTTON),

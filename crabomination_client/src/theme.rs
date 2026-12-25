@@ -625,7 +625,7 @@ mod tests {
         assert_eq!(at(1280.0, 720.0, 130), 1.125);
         assert_eq!(
             crate::systems::settings_menu::ui_size_label(130, 1.125),
-            "130 % (113 % in this window)"
+            "130 % (here 113 %)"
         );
         assert_eq!(crate::systems::settings_menu::ui_size_label(0, 1.333), "Auto (133 %)");
         assert_eq!(crate::systems::settings_menu::ui_size_label(90, 0.9), "90 %");

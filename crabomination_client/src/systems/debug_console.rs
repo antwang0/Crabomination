@@ -296,12 +296,10 @@ fn spawn_panel(
     commands
         .spawn((
             Node {
-                // Anchored bottom-right so the panel doesn't overlap the
-                // viewer's hand, deck pile, or hovered-card popup in the
-                // top-left corner.
+                // Beside the control column: the turn buttons stay in reach.
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(10.0),
-                right: Val::Px(10.0),
+                right: Val::Px(crate::systems::game_ui::COLUMN_WIDTH + 18.0),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(10.0)),
                 row_gap: Val::Px(8.0),

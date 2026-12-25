@@ -598,7 +598,7 @@ pub fn gimlis_reckless_might() -> CardDefinition {
                 keyword: Keyword::Haste,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
                 .with_filter(Predicate::FormidableActive { who: PlayerRef::You }),
             effect: Effect::OptionalTargets {
@@ -608,7 +608,7 @@ pub fn gimlis_reckless_might() -> CardDefinition {
                     defender: Selector::TargetFiltered { slot: 1, filter: theirs() },
                 }),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

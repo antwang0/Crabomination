@@ -2613,6 +2613,13 @@ impl GameState {
                 .max()
                 .unwrap_or(0),
             Value::AsTriggered(v) => self.evaluate_value(v, ctx),
+            Value::DamageDealtThisTurnTo(s) => self
+                .resolve_selector(s, ctx)
+                .iter()
+                .filter_map(|e| e.as_card_id())
+                .filter_map(|id| self.battlefield_find(id).or_else(|| self.leaves_bf_lki.get(&id)))
+                .map(|c| c.damage_dealt_to_this_turn as i32)
+                .sum(),
             Value::DamageDealtToSourceThisTurn => ctx
                 .source
                 .and_then(|id| {
@@ -5384,9 +5391,15 @@ impl GameState {
             }
             Predicate::SourceIsCreature => ctx
                 .source
-                .and_then(|cid| self.computed_permanent(cid))
-                .map(|c| c.card_types().contains(&crate::card::CardType::Creature))
-                .unwrap_or(false),
+                .is_some_and(|cid| match self.computed_permanent(cid) {
+                    Some(c) => c.card_types().contains(&crate::card::CardType::Creature),
+                    // CR 603.10a — as it last was (Phyrexian Totem's own death).
+                    None => self
+                        .died_card_snapshots
+                        .get(&cid)
+                        .or_else(|| self.leaves_bf_lki.get(&cid))
+                        .is_some_and(|c| c.definition.is_creature() || c.damage > 0),
+                }),
             Predicate::SourceSaddled => ctx
                 .source
                 .and_then(|cid| self.battlefield.find_by_id(cid))

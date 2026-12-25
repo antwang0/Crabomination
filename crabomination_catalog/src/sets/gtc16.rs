@@ -140,7 +140,10 @@ pub fn soul_ransom() -> CardDefinition {
                     who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This))),
                     amount: Value::Const(2),
                 },
-                Effect::SacrificeSource,
+                Effect::AsPlayer {
+                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::This)),
+                    body: Box::new(Effect::SacrificeSource),
+                },
             ]),
             ..Default::default()
         }],

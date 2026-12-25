@@ -654,7 +654,7 @@ pub fn mordant_dragon() -> crate::card::CardDefinition {
 /// control an Island.
 pub fn shoreline_salvager() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasLandType(LandType::Island).and(R::ControlledByYou),
@@ -663,7 +663,7 @@ pub fn shoreline_salvager() -> crate::card::CardDefinition {
                 description: "Draw a card".into(),
                 body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
             },
-        }],
+        })],
         ..creature("Shoreline Salvager", cost(&[generic(3), b()]), vec![CreatureType::Surrakar], 3, 3)
     }
 }
@@ -672,7 +672,7 @@ pub fn shoreline_salvager() -> crate::card::CardDefinition {
 /// discard if you control a Swamp.
 pub fn slavering_nulls() -> crate::card::CardDefinition {
     crate::card::CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(Selector::EachPermanent(
                     R::HasLandType(LandType::Swamp).and(R::ControlledByYou),
@@ -685,7 +685,7 @@ pub fn slavering_nulls() -> crate::card::CardDefinition {
                     random: false,
                 }),
             },
-        }],
+        })],
         ..creature("Slavering Nulls", cost(&[generic(1), r()]), vec![CreatureType::Goblin, CreatureType::Zombie], 2, 1)
     }
 }
@@ -758,7 +758,7 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::MayDo {
             description: "Put that creature card on top of your library".into(),
-            body: Box::new(Effect::Seq(vec![
+            body: Box::new(Effect::If { cond: crate::effect::Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard }, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
@@ -770,7 +770,7 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
                         pos: crate::effect::LibraryPosition::Top,
                     },
                 },
-            ])),
+            ])) }),
         },
         ..Default::default()
     }
@@ -1028,6 +1028,7 @@ pub fn razor_boomerang() -> crate::card::CardDefinition {
         equipped_bonus: Some(EquipBonus {
             activated_abilities: vec![ActivatedAbility {
                 tap_cost: true,
+                unattach_cost: true,
                 effect: Effect::Seq(vec![
                     Effect::DealDamage { to: target_any(), amount: Value::Const(1) },
                     Effect::Move {

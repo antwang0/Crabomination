@@ -196,7 +196,7 @@ pub fn steam_vines() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::Seq(vec![
+            effect: Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
                         Selector::attached_to(Selector::This),
@@ -209,7 +209,7 @@ pub fn steam_vines() -> CardDefinition {
                     chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                     filter: R::Land,
                 },
-            ]),
+            ])) },
         }],
         ..aura("Steam Vines", cost(&[generic(1), r(), r()]), R::Land)
     }

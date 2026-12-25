@@ -247,7 +247,7 @@ pub fn gatewatch_beacon() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         enters_with_counters: Some((CounterType::Loyalty, Value::Const(3))),
         activated_abilities: vec![crate::sets::tap_add(Color::White)],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Planeswalker },
@@ -266,7 +266,7 @@ pub fn gatewatch_beacon() -> CardDefinition {
                     amount: Value::ONE,
                 }),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

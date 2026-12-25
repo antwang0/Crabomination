@@ -91,7 +91,7 @@ pub fn barbflare_gremlin() -> CardDefinition {
     let tapper = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
                 Predicate::EntityMatches { what: Selector::This, filter: R::Tapped },
@@ -101,7 +101,7 @@ pub fn barbflare_gremlin() -> CardDefinition {
                 // "Then that land deals 1 damage to that player."
                 Effect::DealDamageFrom { source: Selector::TriggerSource, to: Selector::Player(tapper()), amount: Value::ONE },
             ]),
-        }],
+        })],
         ..creature("Barbflare Gremlin", cost(&[generic(3), r()]), vec![CreatureType::Gremlin], 3, 2)
     }
 }

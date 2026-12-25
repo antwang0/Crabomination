@@ -41,6 +41,7 @@ pub struct TextInputGuard<'w> {
     export_prompt: Res<'w, ExportPromptState>,
     auto_rematch: Res<'w, AutoRematchState>,
     fields: Option<Res<'w, FieldFocus>>,
+    keymap: Option<Res<'w, crate::systems::keymap_panel::KeymapPanel>>,
 }
 
 impl TextInputGuard<'_> {
@@ -56,6 +57,8 @@ impl TextInputGuard<'_> {
             || self.export_prompt.active
             || self.auto_rematch.focused
             || self.fields.as_ref().is_some_and(|f| f.has_keys())
+            // A key pressed for a shortcut is not that shortcut yet.
+            || self.keymap.as_ref().is_some_and(|k| k.open)
     }
 }
 
@@ -68,12 +71,14 @@ pub fn text_input_active(
     export_prompt: Res<ExportPromptState>,
     auto_rematch: Res<AutoRematchState>,
     fields: Option<Res<FieldFocus>>,
+    keymap: Option<Res<crate::systems::keymap_panel::KeymapPanel>>,
 ) -> bool {
     chat.open
         || console.card_input_focused
         || export_prompt.active
         || auto_rematch.focused
         || fields.is_some_and(|f| f.has_keys())
+        || keymap.is_some_and(|k| k.open)
 }
 
 #[cfg(test)]

@@ -155,6 +155,7 @@ pub(crate) mod attack_static {
     pub const ATTACK_TAX: u32 = 1 << 3;
     /// `OpponentsMustAttackWithAtLeastOne` (Seeker of Slaanesh).
     pub const MUST_ATTACK_WITH_ONE: u32 = 1 << 4;
+    pub const SIDE_ATTACKS_WITH_THIS: u32 = 1 << 5;
 }
 
 /// Tag which of `declare_attackers_banded`'s rejections fired, under
@@ -276,6 +277,7 @@ pub(crate) fn attack_static_scan(state: &GameState) -> u32 {
                 SE::OpponentsMustAttackWithAtLeastOne | SE::OpponentsMustAttackYouWithAtLeastOne => {
                     attack_static::MUST_ATTACK_WITH_ONE
                 }
+                SE::SideAttacksIfThisAttacks => attack_static::SIDE_ATTACKS_WITH_THIS,
                 _ => 0,
             };
         }
@@ -1437,7 +1439,7 @@ impl GameState {
                     || g.side_attacks_if_able(p)
                     || g.any_creature_lure(p)
                     || !g.attack_player_requirements.is_empty()
-                    || statics & attack_static::MUST_ATTACK_WITH_ONE != 0
+                    || statics & (attack_static::MUST_ATTACK_WITH_ONE | attack_static::SIDE_ATTACKS_WITH_THIS) != 0
                     || g.board_keyword_in_scope(&[
                         Keyword::MustAttack,
                         Keyword::MustAttackOrBlock,
@@ -1713,11 +1715,21 @@ impl GameState {
             }
         }
 
-        // CR 508.1d — Rowan Kenrith's +2: every creature able to attack must.
-        if self.side_attacks_if_able(p) {
+        // CR 508.1d — Rowan Kenrith's +2: every creature able to attack must;
+        // so does an attacking Viashino Bey.
+        let side_attacks = self.side_attacks_if_able(p)
+            || statics & attack_static::SIDE_ATTACKS_WITH_THIS != 0
+                && attacks.iter().any(|a| {
+                    self.battlefield_find(a.attacker).is_some_and(|c| {
+                        self.live_statics(c)
+                            .iter()
+                            .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SideAttacksIfThisAttacks))
+                    })
+                });
+        if side_attacks {
             had_to.extend(attacks.iter().map(|a| a.attacker));
         }
-        if self.side_attacks_if_able(p)
+        if side_attacks
             && let Some(c) = self.battlefield.iter().find(|c| {
                 c.controller == p
                     && self.computed_is_creature(c)
@@ -6049,7 +6061,9 @@ impl GameState {
             return 0;
         }
         // Gloom Surgeon — a prevention, so unpreventable damage stands (CR 615.12).
-        if exiles && !self.damage_is_unpreventable_now(Some(source)) && !self.prevention_off() {
+        // The cards go either way (ruling).
+        if exiles {
+            let stands = self.damage_is_unpreventable_now(Some(source)) || self.prevention_off();
             let ctx = crate::game::effects::EffectContext::for_ability(recipient, own, None);
             let exile = crate::effect::Effect::ExileTopOfLibrary {
                 who: crate::effect::Selector::You,
@@ -6058,7 +6072,7 @@ impl GameState {
                 face_down: false,
             };
             let _ = self.run_effect(&exile, &ctx, events);
-            return 0;
+            return if stands { dealt } else { 0 };
         }
         // Ironscale Hydra ("prevent that damage and put a +1/+1 counter")
         // grows by exactly one; the replace-with-counters family by the

@@ -1302,7 +1302,7 @@ pub fn mire_blight() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::EnchantedBySource),
             effect: Effect::Destroy {
-                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                what: Selector::TriggerSource,
             },
         }],
         ..aura("Mire Blight", cost(&[b()]), EquipBonus::default())
@@ -2093,7 +2093,7 @@ pub fn bloodchief_ascension() -> CardDefinition {
                 Value::LifeLostThisTurn(PlayerRef::EachOpponent),
                 Value::Const(2),
             )),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::OpponentControl)
                     .with_filter(Predicate::SourceHasCountersAtLeast {
                         counter: CounterType::Quest,
@@ -2107,7 +2107,7 @@ pub fn bloodchief_ascension() -> CardDefinition {
                         amount: Value::Const(2),
                     }),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

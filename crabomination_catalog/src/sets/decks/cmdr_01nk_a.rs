@@ -429,7 +429,7 @@ pub fn ajanis_last_stand() -> CardDefinition {
         cost: cost(&[generic(2), w(), w()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.or(R::Planeswalker) },
                 ),
@@ -438,15 +438,15 @@ pub fn ajanis_last_stand() -> CardDefinition {
                     then: Box::new(mint()),
                     else_: None,
                 },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::OpponentCausedYouToDiscard, EventScope::SelfSource).with_filter(
                     Predicate::SelectorExists(Selector::EachPermanent(
                         R::HasLandType(LandType::Plains).and(R::ControlledByYou),
                     )),
                 ),
                 effect: mint(),
-            },
+            }),
         ],
         ..Default::default()
     }

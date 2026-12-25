@@ -28,9 +28,9 @@
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use crabomination::card::Keyword;
+use crabomination::card::{CardInstance, Keyword};
 use crabomination::decision::Decision;
-use crabomination::game::types::TurnStep;
+use crabomination::game::types::{PendingDecision, TurnStep};
 use crabomination::game::{GameAction, GameState};
 use crabomination::recommend::Pilot;
 use crabomination::server::bot::{EvalWeights, rating_fix_mask};
@@ -55,6 +55,15 @@ fn is_decl(a: &GameAction) -> bool {
     matches!(a, GameAction::DeclareAttackers(_) | GameAction::DeclareBlockers(_))
 }
 
+/// Whether the pending question names a card of `library`: a search, a look at
+/// its top. Until 2026-12-25 any question counted, so a mulligan's
+/// alternatives were played out with the real next draws, which made the
+/// better ones look up to fifty points better.
+fn shows_library(pending: &PendingDecision, library: &[CardInstance]) -> bool {
+    let text = format!("{pending:?}");
+    text.split("CardId(").skip(1).filter_map(|t| t.split(')').next()?.parse().ok()).any(|id: u32| library.iter().any(|c| c.id.0 == id))
+}
+
 /// Win (1), loss (0), draw or cap (0.5) for `seat` after `arm`, the cards
 /// `seat` cannot see redealt.
 fn playout(st: &GameState, seat: usize, arm: &GameAction, seed: u64, w: EvalWeights) -> Option<f64> {
@@ -70,9 +79,12 @@ fn playout(st: &GameState, seat: usize, arm: &GameAction, seed: u64, w: EvalWeig
     g.players[opp].library = lib.into();
     let mut own: Vec<_> = g.players[seat].library.iter().cloned().collect();
     // A scry or a search has already seen cards: leave the library alone.
-    let known = match g.pending_decision.as_ref().map(|p| &p.decision) {
-        Some(Decision::Scry { cards, .. }) => cards.len().min(own.len()),
-        Some(_) => own.len(),
+    let known = match g.pending_decision.as_deref() {
+        Some(p) => match &p.decision {
+            Decision::Scry { cards, .. } => cards.len().min(own.len()),
+            _ if shows_library(p, &own) => own.len(),
+            _ => 0,
+        },
         None => 0,
     };
     own[known..].shuffle(&mut r);

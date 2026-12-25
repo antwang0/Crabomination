@@ -325,7 +325,12 @@ pub fn thought_gorger() -> CardDefinition {
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::HandSizeOf(PlayerRef::You),
                 },
-                discard_your_hand(),
+                // Gone, it takes no counters, and "if you do" fails.
+                Effect::If {
+                    cond: crate::effect::Predicate::SourceOnBattlefield,
+                    then: Box::new(discard_your_hand()),
+                    else_: Box::new(Effect::Noop),
+                },
             ])),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
@@ -669,13 +674,13 @@ pub fn phyrexian_totem() -> CardDefinition {
                 ]),
             ),
         ],
-        triggered_abilities: vec![filtered(
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(filtered(
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
                 effect: Effect::Sacrifice { who: Selector::You, count: Value::TriggerEventAmount, filter: R::Any },
             },
             Predicate::SourceIsCreature,
-        )],
+        ))],
         ..permanent("Phyrexian Totem", cost(&[generic(3)]), CardType::Artifact)
     }
 }

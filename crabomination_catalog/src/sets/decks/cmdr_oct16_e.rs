@@ -624,7 +624,7 @@ pub fn undercellar_sweep() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
             etb(Effect::TakeInitiative { who: PlayerRef::You }),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource).with_filter(initiative),
                 effect: Effect::CreateTokenAttacking {
                     who: PlayerRef::You,
@@ -633,7 +633,7 @@ pub fn undercellar_sweep() -> CardDefinition {
                     cleanup: Default::default(),
                     defender: Some(PlayerRef::EachPlayerYouAreAttacking),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

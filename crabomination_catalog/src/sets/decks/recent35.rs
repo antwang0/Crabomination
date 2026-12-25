@@ -304,7 +304,11 @@ pub fn narcolepsy() -> CardDefinition {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
-            ),
+            )
+            .with_filter(crate::effect::Predicate::EntityMatches {
+                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                filter: SelectionRequirement::Untapped,
+            }),
             effect: Effect::Tap {
                 what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
             },

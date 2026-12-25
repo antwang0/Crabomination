@@ -102,9 +102,26 @@ pub struct Config {
     pub paths: PathsConfig,
     pub graphics: GraphicsConfig,
     pub gameplay: GameplayConfig,
+    pub look: LookConfig,
     /// Remapped keyboard shortcuts: action name → key name, only the ones
     /// moved off their default (`crate::keybinds::Keybinds::overrides`).
     pub keybinds: std::collections::BTreeMap<String, String>,
+}
+
+/// The cards on your side of the table (`crate::looks`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LookConfig {
+    #[serde(flatten)]
+    pub mine: crabomination::look::Look,
+    /// Show the playmats and card backs others picked.
+    pub others: bool,
+}
+
+impl Default for LookConfig {
+    fn default() -> Self {
+        LookConfig { mine: Default::default(), others: true }
+    }
 }
 
 /// The live, whole config kept as a resource so settings systems can
@@ -195,7 +212,10 @@ pub struct GameplayConfig {
     /// Show the value net's read of your win chance in a duel
     /// (`ClientView::win_estimate`). Default: true.
     pub win_meter: bool,
-    /// Say what the others did when your turn starts (`systems::turn_recap`).
+    /// Cards look like their full art printing, if they have one
+    /// (`crabomination_art::show_full_art`). Default: true.
+    pub full_art: bool,
+    /// Say what the others did when your turn starts (`systems::recap`).
     /// Default: true.
     pub turn_recap: bool,
     /// Whole cards on the table, not their art under a large name
@@ -232,6 +252,7 @@ impl Default for GameplayConfig {
             high_contrast: false,
             sound_volume: 0.6,
             win_meter: true,
+            full_art: true,
             turn_recap: true,
             whole_cards: false,
             seen_intro: false,

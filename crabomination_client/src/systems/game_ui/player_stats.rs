@@ -16,7 +16,7 @@ use crate::theme::{self, UiFonts};
 
 use super::{
     ManaPipRow, OpponentStatsContainer, OpponentStatusPanel, PlayerHudPanel,
-    PlayerStatsRow,
+    PlayerStatsRow, ViewerNameRow,
 };
 
 // ── Stat chips ───────────────────────────────────────────────────────────────
@@ -312,10 +312,20 @@ pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
     })
 }
 
+/// Cards under the top of a library that its chip names; more are counted. A
+/// puzzle shows its whole library, and the chip once read "Island, then
+/// Island, Island, …" over half the screen.
+const BELOW_TOP: usize = 3;
+
 /// ", then B, C": the rest of a library top the viewer has looked at.
 fn below_top(known: &[crabomination::net::KnownCard]) -> String {
     let rest: Vec<&str> = known.iter().skip(1).map(|c| c.name.as_str()).collect();
-    if rest.is_empty() { String::new() } else { format!(", then {}", rest.join(", ")) }
+    if rest.is_empty() {
+        return String::new();
+    }
+    let more = rest.len().saturating_sub(BELOW_TOP);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    format!(", then {}{more}", rest[..rest.len().min(BELOW_TOP)].join(", "))
 }
 
 /// "open 4 {U}{R}": the untapped mana sources `seat` controls and the
@@ -613,8 +623,10 @@ pub(super) fn spawn_stat_chip(
             padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            // The row wraps by the chips' own widths (`fit_player_hud_width`).
+            // The row wraps by the chips' own widths (they are never
+            // squeezed), and one longer than the row wraps in itself.
             flex_shrink: 0.0,
+            max_width: Val::Percent(100.0),
             border_radius: BorderRadius::all(Val::Px(3.0)),
             ..default()
         },
@@ -668,39 +680,6 @@ pub(crate) fn seat_color(seat: usize) -> Color {
     Tone::SEATS[seat % Tone::SEATS.len()].color()
 }
 
-/// Spawn a small square avatar badge — the seat's identity colour with
-/// the player's first initial. Leads each player row so the player is
-/// recognisable at a glance without reading the name.
-fn spawn_avatar(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, seat: usize, name: &str) {
-    let initial = name
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase())
-        .unwrap_or('?');
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(24.0),
-                height: Val::Px(24.0),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(5.0)),
-                ..default()
-            },
-            BackgroundColor(seat_color(seat)),
-            Pickable::IGNORE,
-        ))
-        .with_children(|a| {
-            a.spawn((
-                Text::new(initial.to_string()),
-                ui_fonts.tf(15.0),
-                TextColor(Color::srgb(0.08, 0.08, 0.10)),
-                Pickable::IGNORE,
-            ));
-        });
-}
-
 /// Threshold-graded `(background, text)` colours for the life badge,
 /// mirroring the tiers the old crest life numeral used.
 pub(super) fn life_badge_style(life: i32) -> (Color, Color) {
@@ -745,7 +724,7 @@ fn spawn_life_badge(
             crate::systems::hover_tip::HoverTip(format!("Life {life} (started at {starting_life})")),
         ))
         .with_children(|chip| {
-            chip.spawn(super::life_ticker::readout_text(ticker, readout, life, ui_fonts, 18.0));
+            chip.spawn(super::life_ticker::readout_text(ticker, readout, life, ui_fonts, 24.0));
         });
 }
 
@@ -1083,36 +1062,49 @@ fn spawn_link_chips(row: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, link: &S
     }
 }
 
-/// Rebuild the viewer's stat chip row whenever the view changes.
-/// Sibling system to `update_mana_pips` — same visual vocabulary, so
-/// the entire HUD-strip reads as a single chip-based status bar.
+/// Rebuild the viewer's panel, their name and life over a row of chips,
+/// whenever the view changes. Sibling system to `update_mana_pips` — same
+/// visual vocabulary.
+#[allow(clippy::too_many_arguments)]
 pub fn update_player_stats_chips(
     mut commands: Commands,
     view: Res<CurrentView>,
     ui_fonts: Res<UiFonts>,
     row_q: Query<Entity, With<PlayerStatsRow>>,
+    name_q: Query<Entity, With<ViewerNameRow>>,
     ticker: Res<super::life_ticker::LifeTicker>,
     gameplay: Res<crate::config::GameplayConfig>,
-    link: Res<ServerLink>,
+    (link, portraits): (Res<ServerLink>, Res<crate::looks::Portraits>),
     mut checked: Local<CheckedConditions>,
 ) {
-    if !view.is_changed() && !link.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !portraits.is_changed() {
         return;
     }
-    let Ok(row) = row_q.single() else { return };
+    let (Ok(row), Ok(top)) = (row_q.single(), name_q.single()) else { return };
     let Some(cv) = &view.0 else { return };
     let Some(p) = cv.players.iter().find(|p| p.seat == cv.your_seat) else { return };
     let checked = checked.of(cv, p);
     let checks = |c: Condition| checked & c.bit() != 0;
     commands.entity(row).despawn_children();
-    commands.entity(row).with_children(|row| {
-        // Out of a pod that goes on: the dimmed "☠ OUT · cause" summary an
-        // opponent's row collapses to, not a live-looking status bar.
-        if p.eliminated && super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
+    commands.entity(top).despawn_children();
+    // Out of a pod that goes on: the dimmed "☠ OUT · cause" summary an
+    // opponent's row collapses to, not a live-looking status bar.
+    let mut out = false;
+    commands.entity(top).with_children(|top| {
+        out = p.eliminated && super::table_awareness::spawn_opponent_summary(top, &ui_fonts, &ticker, &portraits, p, cv);
+        if out {
             return;
         }
-        spawn_avatar(row, &ui_fonts, p.seat, &p.name);
-        spawn_stat_chip(row, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
+        super::table_awareness::spawn_avatar(top, &ui_fonts, p.seat, &p.name, portraits.of(p.seat), 34.0);
+        spawn_stat_chip(top, &ui_fonts, StatChipKind::Name, super::table_awareness::short_name(&p.name));
+        // The life total at the other end.
+        top.spawn((Node { flex_grow: 1.0, ..default() }, Pickable::IGNORE));
+        spawn_life_badge(top, &ui_fonts, &ticker, p.seat, p.life, p.starting_life);
+    });
+    if out {
+        return;
+    }
+    commands.entity(row).with_children(|row| {
         if let Some(team) = super::table_awareness::team_label(cv, p.seat) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Team, team);
         }
@@ -1123,7 +1115,6 @@ pub fn update_player_stats_chips(
         if link.table.is_some_and(|t| t.allow_cheats) {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Cheats, "Cheats on".to_string());
         }
-        spawn_life_badge(row, &ui_fonts, &ticker, p.seat, p.life, p.starting_life);
         // CR 903.10a commander damage taken — surfaced right next to life
         // since 21 from a single commander is its own loss condition. Only
         // present in Commander games (the vec is empty otherwise).
@@ -1517,13 +1508,14 @@ pub fn update_player_stats_chips(
         );
         // CR 117.1 — say plainly who the game is waiting on. The turn
         // marker alone was read as "it's their move", which is wrong for
-        // every response window on the active player's own turn.
-        if p.seat == cv.priority {
+        // every response window on the active player's own turn. When it is on
+        // us the Pass button beside this says so.
+        if p.seat == cv.priority && p.seat != cv.your_seat {
             spawn_stat_chip(
                 row,
                 &ui_fonts,
                 StatChipKind::Priority,
-                if p.seat == cv.your_seat { "→ your priority".to_string() } else { "→ priority".to_string() },
+                "→ priority".to_string(),
             );
         }
         if p.seat == cv.active_player {
@@ -1832,8 +1824,9 @@ pub fn update_opponent_stats_rows(
     ticker: Res<super::life_ticker::LifeTicker>,
     link: Res<ServerLink>,
     muted: Res<crate::systems::reactions::Muted>,
+    portraits: Res<crate::looks::Portraits>,
 ) {
-    if !view.is_changed() && !link.is_changed() && !muted.is_changed() {
+    if !view.is_changed() && !link.is_changed() && !muted.is_changed() && !portraits.is_changed() {
         return;
     }
     let Ok(container) = container_q.single() else { return };
@@ -1873,7 +1866,7 @@ pub fn update_opponent_stats_rows(
                 // Avatar, name, large life, hand/library, clickable
                 // graveyard/exile — or a dimmed "☠ OUT" for a dead seat,
                 // whose remaining chips no longer matter.
-                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
+                if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, &portraits, p, cv) {
                     return;
                 }
                 spawn_link_chips(row, &ui_fonts, &link, muted.is(p.seat, &p.name), p.seat);

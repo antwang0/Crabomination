@@ -506,14 +506,15 @@ pub fn heartseeker() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,
+            // The equipped creature's own ability (its color, its haste).
+            activated_abilities: vec![ActivatedAbility {
+                tap_cost: true,
+                unattach_cost: true,
+                effect: Effect::Destroy { what: target_filtered(R::Creature) },
+                ..Default::default()
+            }],
             ..Default::default()
         }),
-        activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::IsHostOfSource),
-            unattach_cost: true,
-            effect: Effect::Destroy { what: target_filtered(R::Creature) },
-            ..Default::default()
-        }],
         ..equipment("Heartseeker", cost(&[generic(4)]), cost(&[generic(5)]))
     }
 }

@@ -45,7 +45,7 @@
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
-use crabomination::card::{CardId, CounterType};
+use crabomination::card::CounterType;
 use crabomination::game::{GameState, TurnStep};
 
 /// Command-line options for the harness, parsed once in `main`.
@@ -95,6 +95,8 @@ pub struct HarnessArgs {
     pub lesson: bool,
     /// `--draft`: go straight into a Cube draft's first pack.
     pub draft: bool,
+    /// `--draft N`: with N cards picked already, as a bot would (45: all).
+    pub draft_picks: usize,
     /// `--intro`: show the first-game welcome even in a screenshot run.
     pub intro: bool,
     pub menu_format: Option<crate::menu::MatchFormat>,
@@ -109,12 +111,19 @@ pub struct HarnessArgs {
     /// (`crate::colors`).
     pub color_blind: bool,
     pub high_contrast: bool,
+    /// `--your-look`: "Your Look" is open on the menu.
+    pub your_look: bool,
+    /// `--looks`: every seat has a portrait, a playmat and card backs of its
+    /// own, for this run ([`sample_look`]).
+    pub looks: bool,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
     /// `--demo-damage`: a batch of damage events, client-side only, a moment
     /// before the screenshot.
     pub demo_damage: bool,
+    /// `--recap`: what the others did since our last turn.
+    pub recap: bool,
     /// `--stack`: the viewer has cast two spells and holds priority;
     /// `--stack-depth N`, N of them.
     pub stack: Option<usize>,
@@ -137,9 +146,6 @@ pub struct HarnessArgs {
     /// `--life-change`: every seat's life total swings, client-side, a
     /// moment before the screenshot.
     pub life_change: bool,
-    /// `--recap`: the others have each had a turn, and the recap says what
-    /// they did ([`recap_for_screenshot`]).
-    pub recap: bool,
     /// `--game-over`: the game is over, lost, after a made-up win-chance
     /// series ([`end_game_for_screenshot`]).
     pub game_over: bool,
@@ -207,6 +213,8 @@ impl HarnessArgs {
             hold_seat: value("--hold-seat").and_then(|v| v.parse().ok()),
             deck_picker: args.iter().any(|a| a == "--deck-picker"),
             saved_decks: args.iter().any(|a| a == "--saved-decks"),
+            your_look: args.iter().any(|a| a == "--your-look"),
+            looks: args.iter().any(|a| a == "--looks"),
             deck_builder: args
                 .iter()
                 .any(|a| a == "--deck-builder")
@@ -217,6 +225,7 @@ impl HarnessArgs {
             puzzle: value("--puzzle").and_then(|v| v.parse().ok()),
             lesson: args.iter().any(|a| a == "--lesson"),
             draft: args.iter().any(|a| a == "--draft"),
+            draft_picks: value("--draft").and_then(|v| v.parse().ok()).unwrap_or(0),
             intro: args.iter().any(|a| a == "--intro"),
             menu_format: value("--menu-format").and_then(|f| crate::menu::MatchFormat::from_cli(&f)),
             host_lobby: args.iter().any(|a| a == "--host-lobby"),
@@ -227,6 +236,7 @@ impl HarnessArgs {
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
+            recap: args.iter().any(|a| a == "--recap"),
             stack: value("--stack-depth")
                 .and_then(|v| v.parse().ok())
                 .or(args.iter().any(|a| a == "--stack").then_some(2)),
@@ -244,7 +254,6 @@ impl HarnessArgs {
             combat: value("--combat").and_then(|v| CombatScene::parse(&v)),
             tokens: args.iter().any(|a| a == "--tokens"),
             life_change: args.iter().any(|a| a == "--life-change"),
-            recap: args.iter().any(|a| a == "--recap"),
             game_over: args.iter().any(|a| a == "--game-over"),
             impacts: value("--impacts").and_then(|v| v.parse().ok()),
             partners: args.iter().any(|a| a == "--partners"),
@@ -388,6 +397,18 @@ pub fn fixture_state(seats: usize, partners: bool, viewer_hand: Option<usize>) -
     g
 }
 
+/// The look `seat` has with `--looks`.
+pub fn sample_look(seat: usize) -> crabomination::look::Look {
+    let [portrait, mat, back] = [
+        ["Ruin Crab", "Misty Rainforest", "Brainstorm"],
+        ["Goblin Guide", "Mountain", "Lightning Bolt"],
+        ["Serra Angel", "Plains", "Swords to Plowshares"],
+        ["Dark Confidant", "Swamp", "Damnation"],
+    ][seat % 4]
+        .map(String::from);
+    crabomination::look::Look { portrait, mat, back }
+}
+
 /// `--stack`: seat 0 casts Lightning Bolt at seat 1's Serra Angel and, holding
 /// priority, Giant Growth on its own Luminarch Aspirant — two items on the
 /// stack, the pump on top, with the match waiting on the viewer.
@@ -475,6 +496,7 @@ pub fn open_deck_picker_for_screenshot(
     mut page: ResMut<crate::menu::MenuPage>,
     mut picker: ResMut<crate::deck_picker::DeckPicker>,
     mut saved: ResMut<crate::saved_decks::SavedDecksPanel>,
+    mut look: ResMut<crate::looks::page::LookPage>,
     mut done: Local<bool>,
 ) {
     if *done {
@@ -494,6 +516,9 @@ pub fn open_deck_picker_for_screenshot(
     }
     if args.saved_decks {
         saved.open();
+    }
+    if args.your_look {
+        look.open();
     }
 }
 
@@ -568,6 +593,14 @@ pub fn start_draft_for_screenshot(
         format.0 = crate::menu::MatchFormat::Cube;
         next_state.set(crate::menu::AppState::Drafting);
         *done = true;
+    }
+}
+
+/// `--draft N`: make its first N picks.
+pub fn draft_picks_for_screenshot(mut args: ResMut<HarnessArgs>, mut session: ResMut<crate::systems::draft::DraftSession>) {
+    for _ in 0..std::mem::take(&mut args.draft_picks) {
+        let pick = crabomination::draft::bot_pick(session.user_pack(), session.user_picks()).unwrap_or(0);
+        session.process_user_pick(pick);
     }
 }
 
@@ -660,6 +693,31 @@ const DEMO_HITS: &[(usize, &str, u32)] = &[
     (0, "Luminarch Aspirant", 1),
     (0, "Hangarback Walker", 4),
 ];
+
+/// `--recap`: a round of the others' turns before ours, once.
+pub fn inject_recap_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    names: Res<crate::game::CardNames>,
+    mut events: ResMut<crate::net_plugin::LatestServerEvents>,
+    mut done: Local<bool>,
+) {
+    use crabomination::net::GameEventWire as E;
+    let Some(cv) = view.0.as_ref().filter(|_| args.recap && !*done && !names.by_id.is_empty()) else { return };
+    *done = true;
+    let theirs = |seat: usize, name: &str| {
+        cv.battlefield.iter().find(|p| p.controller == seat && p.name == name).map(|p| p.id).expect("on the fixture's board")
+    };
+    for seat in 1..cv.players.len() {
+        events.0.push(E::TurnStarted { player: seat, turn: 1 + seat as u32 });
+        events.0.push(E::LandPlayed { player: seat, card_id: theirs(seat, "Island"), played: true });
+        for name in ["Serra Angel", "Oblivion Ring"] {
+            events.0.push(E::SpellCast { player: seat, card_id: theirs(seat, name), face: Default::default() });
+        }
+        events.0.push(E::AttackerDeclared(theirs(seat, "Tarmogoyf")));
+    }
+    events.0.push(E::TurnStarted { player: cv.your_seat, turn: cv.turn });
+}
 
 /// `--demo-damage`: add [`DEMO_HITS`] to the event batch once, a third of a
 /// second before the screenshot — the view itself is untouched, so only the
@@ -965,38 +1023,6 @@ pub fn swing_life_for_screenshot(
             p.life += swing;
         }
     }
-}
-
-/// `--recap`: every other seat has had a turn, by the events the recap reads.
-/// Runs after `poll_net`.
-pub fn recap_for_screenshot(
-    args: Res<HarnessArgs>,
-    view: Res<crate::net_plugin::CurrentView>,
-    mut events: ResMut<crate::net_plugin::LatestServerEvents>,
-    mut frames: Local<u32>,
-) {
-    use crabomination::net::GameEventWire as E;
-    let Some(cv) = view.0.as_ref().filter(|_| args.recap) else { return };
-    // Once the table before those turns has been seen.
-    *frames += 1;
-    if *frames != 10 {
-        return;
-    }
-    let round = &mut events.0;
-    for p in cv.players.iter().filter(|p| p.seat != cv.your_seat) {
-        round.push(E::TurnStarted { player: p.seat, turn: cv.turn });
-        let theirs: Vec<_> = cv.battlefield.iter().filter(|c| c.controller == p.seat).collect();
-        let creatures = theirs.iter().filter(|c| c.power > 0);
-        let cards = p.graveyard.iter().take(2);
-        round.extend(cards.map(|c| E::SpellCast { player: p.seat, card_id: c.id, face: Default::default() }));
-        round.push(E::StepChanged(TurnStep::DeclareAttackers));
-        round.extend(creatures.clone().map(|c| E::AttackerDeclared(c.id)));
-        round.push(E::StepChanged(TurnStep::CombatDamage));
-        let hit = creatures.map(|c| c.power as u32).sum();
-        round.push(E::DamageDealt { amount: hit, to_player: Some(cv.your_seat), to_card: None });
-        round.push(E::CombatResolved);
-    }
-    round.push(E::TurnStarted { player: cv.your_seat, turn: cv.turn });
 }
 
 /// `--game-over`: the view says seat 1 won, and the review has a series to
@@ -1370,7 +1396,7 @@ pub fn stage_combat_for_screenshot(
 
 /// `--decision`: put a decision of that kind up for the viewer, in the view
 /// only (the paused match asks nothing), over the cards in their hand — a
-/// scry of three, a search of all of them with every other one ineligible,
+/// scry of three, a search of them and the table's with the Islands ineligible,
 /// or a discard of one. Re-staged whenever a fresh view replaces it.
 pub fn stage_decision_for_screenshot(
     args: Res<HarnessArgs>,
@@ -1399,15 +1425,13 @@ pub fn stage_decision_for_screenshot(
     let source_name = cv.players[player].graveyard.first().map(|c| c.name.clone());
     let decision = match kind {
         HarnessDecision::Scry => DecisionWire::Scry { player, cards: cards.into_iter().take(3).collect(), mode: Default::default() },
-        // The table's cards stand in for a library, every third one of them
-        // to be had.
-        HarnessDecision::Search => DecisionWire::SearchLibrary {
-            player,
-            eligible: Some((0..cv.battlefield.len() as u32).step_by(3).map(|i| CardId(900_000 + i)).collect()),
-            candidates: (900_000..).map(CardId).zip(cv.battlefield.iter().map(|c| c.name.clone())).collect(),
-            library_of: Some(player),
-            from_top: false,
-        },
+        HarnessDecision::Search => {
+            // A library's worth: what is on the table too.
+            let board = cv.battlefield.iter().filter(|p| p.controller == player).map(|p| (p.id, p.name.clone()));
+            let candidates: Vec<_> = cards.into_iter().chain(board).collect();
+            let eligible = candidates.iter().filter(|(_, name)| name != "Island").map(|(id, _)| *id).collect();
+            DecisionWire::SearchLibrary { player, eligible: Some(eligible), candidates, library_of: Some(player), from_top: false }
+        }
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
         HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
         HarnessDecision::Color => {

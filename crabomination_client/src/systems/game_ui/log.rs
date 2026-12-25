@@ -551,58 +551,43 @@ pub fn draw_log(
 #[derive(Component)]
 pub struct LogRow(pub u64);
 
-/// How tall the game log may grow, in a window that has the room, and the
-/// least it keeps in one that hasn't.
-pub(super) const LOG_MOST_HEIGHT: f32 = 420.0;
-const LOG_LEAST_HEIGHT: f32 = 100.0;
-/// Left free under it: the "F1 / ? Shortcuts" line.
-const LOG_BOTTOM_MARGIN: f32 = 34.0;
-
 /// Keep the game log positioned just below the opponent status panel. The
 /// panel grows with the opponent count (one chip-row each, wrapping to a
 /// couple of lines in Commander), so a fixed log `top` would overlap it for
 /// 3+ players. Reads the panel's live computed height and parks the log 8px
-/// under it. The recap of the others' turns goes between them while it is up.
-/// `ComputedNode::size` is in physical px: read as logical, the
+/// under it. `ComputedNode::size` is in physical px: read as logical, the
 /// log sat 45 % of the panel's height too low on a 1.45x display.
+///
+/// The recap of the others' turns goes between the two (`systems::recap`).
 pub fn position_log_below_opponents(
-    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
-    ui_scale: Res<UiScale>,
     panel_q: Query<&bevy::ui::ComputedNode, With<OpponentStatusPanel>>,
-    mut recap_q: Query<(&bevy::ui::ComputedNode, &mut Node), With<crate::systems::turn_recap::RecapPanel>>,
+    mut recap_q: Query<
+        (&bevy::ui::ComputedNode, &mut Node),
+        (With<crate::systems::recap::RecapPanel>, Without<GameLogOuterPanel>, Without<GameLogStub>, Without<crate::lesson::panel::LessonPanel>),
+    >,
     mut log_q: Query<
-        (&mut Node, Has<GameLogOuterPanel>),
-        (
-            Or<(With<GameLogOuterPanel>, With<GameLogStub>, With<crate::lesson::panel::LessonPanel>)>,
-            Without<crate::systems::turn_recap::RecapPanel>,
-        ),
+        &mut Node,
+        Or<(With<GameLogOuterPanel>, With<GameLogStub>, With<crate::lesson::panel::LessonPanel>)>,
     >,
 ) {
     let Ok(panel) = panel_q.single() else { return };
-    let height = |node: &bevy::ui::ComputedNode| node.size().y * node.inverse_scale_factor();
-    let panel_h = height(panel);
+    let panel_h = panel.size().y * panel.inverse_scale_factor();
     if panel_h <= 0.0 {
         return;
     }
     // Panel sits at top:10; place the log (or its stub) 8px below its
     // bottom edge.
-    let mut below = 10.0 + panel_h + 8.0;
-    for (recap, mut node) in &mut recap_q {
-        if node.top != Val::Px(below) {
-            node.top = Val::Px(below);
+    let mut top = 10.0 + panel_h + 8.0;
+    if let Ok((recap, mut node)) = recap_q.single_mut() {
+        if node.top != Val::Px(top) {
+            node.top = Val::Px(top);
         }
-        below += height(recap) + 8.0;
+        top += recap.size().y * recap.inverse_scale_factor() + 8.0;
     }
-    let target = Val::Px(below);
-    // Above the shortcuts line in the corner, whatever is on top of it.
-    let room = windows.single().map_or(f32::INFINITY, |w| w.height() / ui_scale.0 - below - LOG_BOTTOM_MARGIN);
-    let tallest = Val::Px(room.clamp(LOG_LEAST_HEIGHT, LOG_MOST_HEIGHT).round());
-    for (mut node, log) in &mut log_q {
-        if node.top != target {
-            node.top = target;
-        }
-        if log && node.max_height != tallest {
-            node.max_height = tallest;
+    let target = Val::Px(top);
+    for mut log in &mut log_q {
+        if log.top != target {
+            log.top = target;
         }
     }
 }

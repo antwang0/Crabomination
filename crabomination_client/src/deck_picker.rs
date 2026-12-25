@@ -1,12 +1,13 @@
 //! The deck picker: which deck each seat has in a game against bots.
 //!
 //! The button beside "Decks" on the menu opens it over the menu: a tab per
-//! seat (you, then the bots), a search box, and a list of every stock deck
-//! for the format ([`DeckKind`]) under a "Random" row and your saved decks
-//! ([`crate::saved_decks`]). Clicking a row gives the selected seat that deck.
-//! The choices are kept in [`MenuFields`] and dealt by [`crate::dealing`].
+//! seat (you, then the bots), a search box, and a tile ([`crate::deck_tile`])
+//! for "Random", for each of your saved decks ([`crate::saved_decks`]) and for
+//! every stock deck of the format ([`DeckKind`]). Clicking one gives the
+//! selected seat that deck. The choices are kept in [`MenuFields`] and dealt by
+//! [`crate::dealing`].
 //!
-//! Each row says how good the deck is, as far as the computer can tell: its
+//! Each tile says how good the deck is, as far as the computer can tell: its
 //! chance against other stock decks if bots play them all
 //! (`crabomination::deck_odds`), and a Commander deck's bracket. A bot left on
 //! Random is dealt a deck about as good as yours, so that one that wins three
@@ -16,11 +17,13 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 
 use crate::dealing::{DeckChoice, DeckKind, Strength, own_deck};
+use crate::deck_tile::{DeckFace, deck_tile, without_colors};
 use crate::menu::{DecksButton, MenuFields, MenuRoot};
 use crate::saved_decks::DeckName;
+use crate::systems::hover_tip::HoverTip;
 use crate::theme::{self, FIELD_BG_FOCUSED, HoverTint, RADIUS_BUTTON, UiFonts, button_selected_good_bg};
-use crate::ui_button::{Button, Interaction};
-use crate::ui_kit::{Look, Pick, button, column, note, panel, pick, row, set_text, text, with_node};
+use crate::ui_button::Interaction;
+use crate::ui_kit::{Look, Pick, button, note, panel, pick, row, set_text, text, with_node};
 
 #[derive(Resource, Default)]
 pub(crate) struct DeckPicker {
@@ -40,6 +43,7 @@ struct SavedEntry {
     /// Its commanders, if it isn't named for them.
     detail: String,
     strength: Strength,
+    face: DeckFace,
 }
 
 impl DeckPicker {
@@ -56,7 +60,9 @@ fn saved_decks(kind: DeckKind) -> Vec<SavedEntry> {
         let deck = own_deck(kind, &d)?;
         let commanders = deck.commanders.iter().map(|f| f().name).collect::<Vec<_>>().join(" + ");
         let detail = if commanders == d.name { String::new() } else { commanders };
-        Some(SavedEntry { name: d.name.into(), detail, strength: Strength::of(&deck.commanders, &deck.main) })
+        let strength = Strength::of(&deck.commanders, &deck.main);
+        let face = DeckFace::of(&deck.commanders, &deck.main, Some(strength.colors));
+        Some(SavedEntry { name: d.name.into(), detail, strength, face })
     };
     crate::saved_decks::load_all().into_iter().filter_map(entry).collect()
 }
@@ -65,16 +71,18 @@ fn saved_decks(kind: DeckKind) -> Vec<SavedEntry> {
 struct Row {
     choice: DeckChoice,
     name: String,
+    /// Its commanders in full, or the pool it is of.
     detail: String,
     strength: Option<Strength>,
     chance: Option<f32>,
+    face: DeckFace,
 }
 
 /// So many are listed: there are thousands of Commander decks.
 const SHOWN: usize = 150;
 
-/// The decks that the search finds, yours first; those of them that are shown
-/// know their chances.
+/// The decks that the search finds, yours first unless the strongest are;
+/// those of them that are shown know their chances and their faces.
 fn listed(picker: &DeckPicker, kind: DeckKind, strengths: Option<&[Strength]>, seats: usize) -> Vec<Row> {
     let words = picker.query.to_lowercase();
     let finds = |d: &&SavedEntry| {
@@ -84,9 +92,10 @@ fn listed(picker: &DeckPicker, kind: DeckKind, strengths: Option<&[Strength]>, s
     let yours = picker.saved.iter().filter(finds).map(|d| Row {
         choice: DeckChoice::Saved(d.name.clone()),
         name: d.name.to_string(),
-        detail: if d.detail.is_empty() { "yours".into() } else { format!("{} · yours", d.detail) },
+        detail: d.detail.clone(),
         strength: Some(d.strength),
         chance: None,
+        face: d.face.clone(),
     });
     let stock = kind.stock();
     let any = kind == DeckKind::Sixty(crabomination::format::CardPool::Any);
@@ -97,14 +106,21 @@ fn listed(picker: &DeckPicker, kind: DeckKind, strengths: Option<&[Strength]>, s
         detail: if any || kind == DeckKind::Pod { stock[i].detail.clone() } else { String::new() },
         strength: strengths.map(|all| all[i]),
         chance: None,
+        face: DeckFace::default(),
     });
     let mut rows: Vec<Row> = yours.chain(theirs).collect();
-    if picker.best_first {
+    if !picker.best_first {
+        // The stock decks come in the order they were added in.
+        rows.sort_by_cached_key(|row| (!matches!(row.choice, DeckChoice::Saved(_)), row.name.to_lowercase()));
+    } else {
         let score = |row: &Row| row.strength.map_or(f32::MIN, |s| s.score);
         rows.sort_by(|a, b| score(b).total_cmp(&score(a)));
     }
     for row in rows.iter_mut().take(SHOWN) {
         row.chance = row.strength.and_then(|s| s.chance(kind, seats));
+        if let DeckChoice::Stock(i) = row.choice {
+            row.face = kind.face(i);
+        }
     }
     rows
 }
@@ -202,24 +218,22 @@ pub(crate) fn sync_deck_picker(
             detail: detail.into(),
             strength: None,
             chance: None,
+            face: DeckFace::default(),
         };
-        deck_row(l, f, kind, &random);
+        tile(l, f, &random);
         for row in rows.iter().take(SHOWN) {
-            deck_row(l, f, kind, row);
+            tile(l, f, row);
         }
         if rows.len() > SHOWN {
             let more = format!("And {} more. Type a name to find one.", rows.len() - SHOWN);
-            l.spawn((note(f, more), Node { flex_shrink: 0.0, margin: UiRect::all(Val::Px(8.0)), ..default() }));
+            l.spawn((note(f, more), Node { width: Val::Percent(100.0), margin: UiRect::all(Val::Px(8.0)), ..default() }));
         }
     });
 }
 
-/// How wide the columns are after the name: the bracket's and the chance's.
-const COLUMNS: [f32; 2] = [62.0, 48.0];
-
-fn cell(width: f32) -> Node {
-    Node { width: Val::Px(width), flex_shrink: 0.0, justify_content: JustifyContent::FlexEnd, ..default() }
-}
+const COLUMNS: f32 = 4.0;
+const TILE: f32 = 206.0;
+const GAP: f32 = 8.0;
 
 fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: usize) {
     let whole = Node {
@@ -272,79 +286,50 @@ fn spawn_overlay(commands: &mut Commands, f: &UiFonts, kind: DeckKind, seats: us
                 pick(r, f, "By Name", None, BestFirst(false));
                 pick(r, f, "Strongest First", None, BestFirst(true));
             });
-            p.spawn(Node { padding: UiRect::axes(Val::Px(10.0), Val::ZERO), flex_shrink: 0.0, ..row(12.0) }).with_children(|r| {
-                r.spawn((note(f, "Deck"), Node { flex_grow: 1.0, ..default() }));
-                if kind == DeckKind::Pod {
-                    r.spawn(cell(COLUMNS[0])).with_child(note(f, "Bracket"));
-                }
-                r.spawn(cell(COLUMNS[1])).with_child(note(f, "Wins"));
-            });
             p.spawn((
                 // What the rest leaves: with six seats, their tabs take two rows.
                 Node {
-                    height: Val::Px(400.0),
+                    width: Val::Px(COLUMNS * TILE + (COLUMNS - 1.0) * GAP),
+                    height: Val::Px(520.0),
                     flex_shrink: 1.0,
                     min_height: Val::Px(0.0),
+                    flex_wrap: FlexWrap::Wrap,
+                    align_content: AlignContent::FlexStart,
+                    column_gap: Val::Px(GAP),
+                    row_gap: Val::Px(GAP),
                     overflow: Overflow::scroll_y(),
-                    ..column(2.0)
+                    ..default()
                 },
                 bevy::ui_widgets::ScrollArea,
                 DeckList,
             ));
             let others = if seats == 2 { "another of these decks" } else { "others of these decks" };
-            p.spawn(note(f, format!("Wins: how often it would beat {others}, by the computer's estimate from bot games.")));
+            p.spawn(note(f, format!("Wins: how often a deck would beat {others}, by the computer's estimate from bot games.")));
             p.spawn(Node { justify_content: JustifyContent::SpaceBetween, flex_shrink: 0.0, ..row(8.0) }).with_children(|r| {
                 r.spawn(note(f, "Press a deck to give it to the player picked above. Esc closes."));
                 button(r, f, "Done", Look::Primary, DoneButton);
             });
         });
         with_node(window, |mut n| {
-            n.width = Val::Px(660.0);
             n.max_height = Val::Vh(98.0);
         });
     });
 }
 
-/// One row: the deck's name and what it is led by, and how good it is, in
-/// columns.
-fn deck_row(l: &mut ChildSpawnerCommands, f: &UiFonts, kind: DeckKind, deck: &Row) {
-    l.spawn((
-        Button,
-        Node {
-            padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
-            border_radius: BorderRadius::all(RADIUS_BUTTON),
-            flex_shrink: 0.0,
-            ..row(12.0)
-        },
-        BackgroundColor(theme::FIELD_BG),
-        HoverTint::new(theme::FIELD_BG),
-        DeckRow(deck.choice.clone()),
-    ))
-    .with_children(|r| {
-        let name = Node { flex_shrink: 0.0, max_width: Val::Px(330.0), overflow: Overflow::clip(), ..default() };
-        r.spawn((name, Pickable::IGNORE))
-            .with_child((text(f, deck.name.clone(), 13.0, theme::TEXT_PRIMARY), TextLayout::no_wrap()));
-        let detail = Node {
-            flex_grow: 1.0,
-            flex_basis: Val::Px(0.0),
-            min_width: Val::Px(0.0),
-            justify_content: JustifyContent::FlexEnd,
-            overflow: Overflow::clip(),
-            ..default()
-        };
-        r.spawn((detail, Pickable::IGNORE)).with_child((note(f, deck.detail.clone()), TextLayout::no_wrap()));
-        let mut column = |width, value: Option<String>| {
-            // An empty text would have the height of its default font.
-            let mut cell = r.spawn((cell(width), Pickable::IGNORE));
-            if let Some(value) = value {
-                cell.with_child(text(f, value, 13.0, theme::text_body()));
-            }
-        };
-        if kind == DeckKind::Pod {
-            column(COLUMNS[0], deck.strength.and_then(|s| s.bracket).map(|b| b.to_string()));
-        }
-        column(COLUMNS[1], deck.chance.map(|p| format!("{:.0} %", 100.0 * p)));
-    });
+/// A deck's tile, with how good it is.
+fn tile(l: &mut ChildSpawnerCommands, f: &UiFonts, deck: &Row) {
+    let random = deck.choice == DeckChoice::Random;
+    let bracket = deck.strength.and_then(|s| s.bracket).map(|b| format!("Bracket {b}"));
+    let wins = deck.chance.map(|p| format!("Wins {:.0} %", 100.0 * p));
+    let good = [bracket, wins].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    let detail = if random { &deck.detail } else { &good };
+    let mark = matches!(deck.choice, DeckChoice::Saved(_)).then_some("Yours");
+    let mut tile = deck_tile(l, f, TILE, &deck.face, without_colors(&deck.name), detail, mark);
+    tile.insert(DeckRow(deck.choice.clone()));
+    if !random {
+        let whole = if deck.detail.is_empty() { deck.name.clone() } else { format!("{}: {}", deck.name, deck.detail) };
+        tile.insert(HoverTip::new(whole));
+    }
 }
 
 /// Keep the tabs' labels, the choices' marks and the search text current.
@@ -492,7 +477,7 @@ mod tests {
     }
 
     #[test]
-    fn the_strongest_come_first_if_asked() {
+    fn decks_come_by_name_or_the_strongest_first() {
         let kind = DeckKind::Sixty(CardPool::Pauper);
         let picker = DeckPicker { seat: 1, ..default() };
         let strengths: Vec<Strength> = STOCK_DECKS.iter().map(|d| Strength::of(&[], &d.main)).collect();
@@ -500,6 +485,8 @@ mod tests {
         let of_pool = STOCK_DECKS.iter().filter(|d| d.pool == CardPool::Pauper).count();
         let (by_name, by_chance) = (rows(false), rows(true));
         assert_eq!((by_name.len(), by_chance.len()), (of_pool, of_pool));
+        assert!(by_name.is_sorted_by_key(|r| r.name.to_lowercase()));
+        assert!(by_name.iter().all(|r| r.face.card.is_some()));
         let chances: Vec<f32> = by_chance.iter().map(|r| r.strength.unwrap().score).collect();
         assert!(chances.is_sorted_by(|a, b| a >= b), "{chances:?}");
         assert!(listed(&picker, kind, None, 2).iter().all(|r| r.strength.is_none()));
