@@ -35,18 +35,23 @@
 <body>
     <div id="loading">Loading Crabomination… (first load downloads the game, ~40&nbsp;MB compressed)</div>
     <script type="module">
-        import init from "./crabomination_client.js";
-        init().catch((e) => {
-            // Bevy's wasm entry point "throws" a control-flow exception to
-            // hand the main loop to the browser — not an error.
-            if (!e.message?.includes("Using exceptions for control flow")) {
-                document.getElementById("loading").textContent =
-                    "Failed to start: " + e;
-                throw e;
-            }
-        }).finally(() => {
-            document.getElementById("loading")?.remove();
-        });
+        const loading = document.getElementById("loading");
+        // Imported here and not at the top, or a script that doesn't load
+        // would leave "Loading" up for good.
+        import("./crabomination_client.js")
+            .then((game) => game.default())
+            .catch((e) => {
+                // Bevy's wasm entry point "throws" a control-flow exception to
+                // hand the main loop to the browser — not an error.
+                if (!e?.message?.includes("Using exceptions for control flow")) throw e;
+            })
+            .then(
+                () => loading.remove(),
+                (e) => {
+                    loading.textContent = "Failed to start: " + e;
+                    throw e;
+                },
+            );
     </script>
 </body>
 </html>

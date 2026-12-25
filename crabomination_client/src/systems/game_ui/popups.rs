@@ -1120,8 +1120,8 @@ pub fn pay_times_cast_action(
 
 // ── Reveal animation trigger ─────────────────────────────────────────────────
 
-/// When RevealPopupState activates, start a RevealPeekAnimation on the top
-/// deck card of the revealed player's pile.
+/// Start a RevealPeekAnimation on the top deck card of each player's pile a
+/// card was just revealed from.
 #[allow(clippy::type_complexity)]
 pub fn trigger_reveal_animation(
     mut reveal: ResMut<RevealPopupState>,
@@ -1134,17 +1134,16 @@ pub fn trigger_reveal_animation(
     >,
     mut commands: Commands,
 ) {
-    let Some(player) = reveal.revealed_player.take() else {
+    if reveal.to_turn.is_empty() {
         return;
-    };
-
+    }
     // Top of the pile = highest index for that owner. face_up = 180° around
     // the card's local Y axis so the flip rotates along the long edge.
-    let top = deck_cards
-        .iter()
-        .filter(|(_, dp, _)| dp.owner == player)
-        .max_by_key(|(_, dp, _)| dp.index);
-    if let Some((entity, _, transform)) = top {
+    let players = std::mem::take(&mut reveal.to_turn);
+    let tops = players.into_iter().filter_map(|player| {
+        deck_cards.iter().filter(|(_, dp, _)| dp.owner == player).max_by_key(|(_, dp, _)| dp.index)
+    });
+    for (entity, _, transform) in tops {
         let face_up = transform.rotation * Quat::from_rotation_y(std::f32::consts::PI);
         commands
             .entity(entity)
