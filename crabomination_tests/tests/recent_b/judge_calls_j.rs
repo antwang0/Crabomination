@@ -200,3 +200,30 @@ fn cr_601_3_a_free_cast_minds_when_it_may_be_cast() {
     assert!(in_hand(&g, 0, bait));
     assert!(exiled(&g, bolt) && exiled(&g, calamity));
 }
+
+#[test]
+fn cr_205_1a_a_land_that_is_one_no_longer() {
+    // Darksteel Mutation takes a Dryad Arbor's landhood, its Forest and its mana with it.
+    let mut g = pod(2);
+    let arbor = ready(&mut g, 0, catalog::dryad_arbor());
+    cast(&mut g, catalog::darksteel_mutation(), &[perm(arbor)]);
+    let cp = g.computed_permanent(arbor).unwrap();
+    assert!(!cp.card_types().contains(&CardType::Land) && cp.subtypes().land_types.is_empty());
+    let forest = crabomination::card::SelectionRequirement::HasLandType(crabomination::card::LandType::Forest);
+    assert!(!g.evaluate_requirement_static(&forest, &perm(arbor), 0, None));
+    let tap = GameAction::ActivateAbility { card_id: arbor, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None };
+    g.priority.player_with_priority = 0;
+    assert!(g.perform_action(tap).is_err());
+}
+
+#[test]
+fn cr_903_9b_a_commander_by_command() {
+    let mut g = edh(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let old = g.players[0].commanders[0];
+    cast(&mut g, catalog::youre_in_command(), &[perm(bear)]);
+    assert!(g.is_commander(bear) && !g.is_commander(old));
+    script(&mut g, [yes()]);
+    cast(&mut g, catalog::unsummon(), &[perm(bear)]);
+    assert!(g.players[0].command.iter().any(|c| c.id == bear), "it may go to the command zone instead of the hand");
+}

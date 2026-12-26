@@ -8792,6 +8792,8 @@ impl GameState {
                     if self.commander_cast_count.contains_key(&id) {
                         self.commander_cast_count.remove(&id);
                     }
+                    // CR 903.9b goes with the designation.
+                    self.replace_commander_redirect(owner, id);
                 }
                 Ok(())
             }

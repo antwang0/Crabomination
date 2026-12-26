@@ -23,6 +23,11 @@ impl GameState {
         self.creature_type_change_in_scope() || self.card_type_change_in_scope()
     }
 
+    /// The same of land types: a land that became something else (Darksteel Mutation on a Dryad Arbor) has none.
+    pub(crate) fn land_types_may_change(&self) -> bool {
+        self.land_type_change_in_scope() || self.card_type_change_in_scope()
+    }
+
     /// Whether the permanent `cid` currently has creature type `ct`. Not for
     /// use inside the layer gather (it may compute the layer view).
     pub(crate) fn permanent_has_creature_type(&self, cid: CardId, ct: CreatureType) -> bool {
@@ -142,7 +147,7 @@ impl GameState {
     /// layer pass, or for a card off the battlefield, the printed line.
     pub(crate) fn permanent_has_land_type(&self, c: &CardInstance, lt: LandType) -> bool {
         if self.layer_reads_are_printed()
-            || !self.land_type_change_in_scope()
+            || !self.land_types_may_change()
             || self.battlefield.find_by_id(c.id).is_none()
         {
             return c.definition.has_land_type(lt);

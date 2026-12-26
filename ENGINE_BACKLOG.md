@@ -736,6 +736,10 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 
 - TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
+## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine)
+
+Claimed: a second two hundred judge questions, `recent_b::judge_calls_{k..z}`, the class behind each wrong one, and pod seeds 34860-34919.
+
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 
 Tests `recent_b::judge_calls{,_b..j}`, `recent_b::{playtest_o,playtest_p,unknown_event_b}`. Pod seeds 34740-34799.
@@ -756,6 +760,8 @@ Tests `recent_b::judge_calls{,_b..j}`, `recent_b::{playtest_o,playtest_p,unknown
 - ✅ CR 103.5a / 902.5: opening hands and mulligans take the Vanguard's hand modifier (and Sovereign's Realm's). CR 702.88a: a permanent spell rebounds.
 - ✅ A name-scoped static ("creatures with a chosen name get") reached no layer; the legend rule keeps the Dark Depths with fewer counters; a target in the
   command zone was no card to a filter (`requirement_card_off_battlefield`).
+- ✅ **From the pods:** CR 601.3: a free cast went round "cast this spell only if" and lost the spell that offered it (Invoke Calamity). CR 205.1a: what
+  stopped being a land kept its land types for the printed fast paths (`land_types_may_change`, the twin of `creature_types_may_change`).
 - **73 playtest and Unknown Event cards** (CARD_BACKLOG). New rules of their own: commander enchantments (`follows_its_commander`), lands that cost mana,
   life staked in secret, counters that work backwards, an emblem that saves once, "you can't attack with an odd number".
 - **Right already, asked anyway:** the other 180-odd, which stay as tests.

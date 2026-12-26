@@ -39644,7 +39644,8 @@ fn check_commanders(
             let now = g.commander_cast_count.get(&cmd).copied().unwrap_or(0);
             let (was, before) = seen.iter().find(|s| s.0 == cmd).map_or(("unknown", 0), |s| (s.1, s.2));
             assert!(
-                !zone.starts_with("nowhere"),
+                // A token made a commander ceases to exist like any other (its zone was never noted).
+                !zone.starts_with("nowhere") || was == "unknown",
                 "seed {seed}: p{i}'s commander {cmd:?} left {was} for {zone} (turn {}, {:?}, after {actions} actions; pending {:?})",
                 g.turn_number,
                 g.step,
@@ -39668,7 +39669,10 @@ fn check_commanders(
     seen.retain(|s| !g.players.iter().any(|p| p.commanders.contains(&s.0)));
     for p in g.players.iter() {
         seen.extend(
-            p.commanders.iter().map(|&c| (c, zone_label(g, c), g.commander_cast_count.get(&c).copied().unwrap_or(0))),
+            p.commanders
+                .iter()
+                .filter(|&&c| g.find_card_anywhere(c).is_some_and(|b| !b.is_token))
+                .map(|&c| (c, zone_label(g, c), g.commander_cast_count.get(&c).copied().unwrap_or(0))),
         );
     }
 }
