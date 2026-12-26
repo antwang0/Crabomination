@@ -39,7 +39,7 @@ fn elf() -> R {
 
 /// The number of Elves you control.
 fn elves() -> Value {
-    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(elf().and(R::Creature).and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(elf().and(R::ControlledByYou))))
 }
 
 fn elf_warrior() -> TokenDefinition {
@@ -402,7 +402,7 @@ pub fn pride_of_the_perfect() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Elves you control get +2/+0.",
             effect: StaticEffect::PumpPT {
-                applies_to: Selector::EachPermanent(elf().and(R::Creature).and(R::ControlledByYou)),
+                applies_to: Selector::EachPermanent(elf().and(R::ControlledByYou)),
                 power: 2,
                 toughness: 0,
             },

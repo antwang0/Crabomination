@@ -56,9 +56,17 @@ pub fn inspiration_from_beyond() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             },
-            Effect::ReturnGraveyardCardsToHand {
-                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-                max: Value::ONE,
+            // No "may".
+            Effect::MoveChosen {
+                filter: None,
+                from: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                },
+                count: Value::ONE,
+                up_to: false,
+                to: crate::effect::ZoneDest::Hand(PlayerRef::You),
             },
         ]),
         ..Default::default()

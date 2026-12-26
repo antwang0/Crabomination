@@ -6000,13 +6000,6 @@ pub fn purphoross_intervention() -> CardDefinition {
             ..Default::default()
         },
         dynamic_pt: Some((Value::XFromCost, Value::ONE)),
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(crate::game::TurnStep::End),
-                EventScope::AnyPlayer,
-            ),
-            effect: Effect::SacrificeSource,
-        }],
         ..Default::default()
     };
     CardDefinition {
@@ -6014,11 +6007,15 @@ pub fn purphoross_intervention() -> CardDefinition {
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(elemental),
-            },
+            Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(elemental),
+                },
+                // The spell's delayed trigger, no ability of the token.
+                Effect::SacrificeAtNextEndStep { what: Selector::LastCreatedTokens },
+            ]),
             Effect::DealDamage {
                 to: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
@@ -6230,7 +6227,7 @@ pub fn elspeth_suns_nemesis() -> CardDefinition {
 /// 1/1 white Human Soldier token.
 fn soldier_token() -> TokenDefinition {
     TokenDefinition {
-        name: "Soldier".into(),
+        name: "Human Soldier".into(),
         power: 1,
         toughness: 1,
         card_types: vec![CardType::Creature],

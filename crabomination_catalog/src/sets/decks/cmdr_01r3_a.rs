@@ -203,11 +203,11 @@ pub fn natures_blessing() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g(), w()]),
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::ChooseMode(vec![
-                Effect::AddCounter { what: creature(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                gain(Keyword::Banding),
-                gain(Keyword::FirstStrike),
-                gain(Keyword::Trample),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("+1/+1 counter", Effect::AddCounter { what: creature(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                ("Banding", gain(Keyword::Banding)),
+                ("First strike", gain(Keyword::FirstStrike)),
+                ("Trample", gain(Keyword::Trample)),
             ]),
             ..Default::default()
         }],

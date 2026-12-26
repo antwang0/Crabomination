@@ -211,9 +211,9 @@ pub fn mercurial_transformation() -> CardDefinition {
             spell_subtypes: vec![SpellSubtype::Lesson],
             ..Default::default()
         },
-        effect: Effect::ChooseMode(vec![
-            frog_or_octopus(CreatureType::Frog, 1, 1),
-            frog_or_octopus(CreatureType::Octopus, 4, 4),
+        effect: crate::effect::shortcut::your_choice_of([
+            ("Frog", frog_or_octopus(CreatureType::Frog, 1, 1)),
+            ("Octopus", frog_or_octopus(CreatureType::Octopus, 4, 4)),
         ]),
         ..Default::default()
     }

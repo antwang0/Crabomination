@@ -693,7 +693,7 @@ pub fn eomer_king_of_rohan() -> CardDefinition {
         keywords: vec![Keyword::DoubleStrike],
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
-            Value::count(Selector::EachPermanent(yours().and(human()).and(R::OtherThanSource))),
+            Value::count(Selector::EachPermanent(R::ControlledByYou.and(human()).and(R::OtherThanSource))),
         )),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             target_monarch(),

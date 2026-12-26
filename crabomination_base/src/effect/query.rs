@@ -1013,6 +1013,7 @@ impl Effect {
             | Effect::CapTargetsAtX { body, .. }
             | Effect::TargetsExactlyX { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -1376,6 +1377,7 @@ impl Effect {
             | Effect::CapSpellsThisTurn { .. }
             | Effect::CastExiledFreeOwnersLoseLife { .. }
             | Effect::CastExiledFree { .. }
+            | Effect::CastFreeIfAble { .. }
             | Effect::DestroyOnePerOpponent { .. }
             | Effect::DamageEachCreatureOfChosenColor { .. }
             | Effect::ForetellFromHand { .. }
@@ -2343,6 +2345,7 @@ impl Effect {
             | Effect::TargetsExactlyX { body }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -3388,7 +3391,7 @@ impl Effect {
             Effect::PreventAllDamageThisTurn { target, .. }
             | Effect::TurnFaceDown { what: target }
             | Effect::TurnFaceDownAs { what: target, .. }
-            | Effect::PreventAllDamageThisTurnWithCounters { target }
+            | Effect::PreventAllDamageThisTurnWithCounters { target, .. }
             | Effect::PreventAllDamageFromChosenColorThisTurn { target }
             | Effect::PreventDamageToAndByUntilYourNextTurn { target } => sel_has_target(target),
             Effect::PreventOpposingDamageThisTurnReflecting { target, reflect_to } => {
@@ -4192,6 +4195,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -4551,6 +4555,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -4780,6 +4785,7 @@ impl Effect {
                 | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
+                | Effect::DamageThisWayExiles { body }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
                 | Effect::BindTargetSlot { body, .. }
@@ -5047,6 +5053,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -5175,6 +5182,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -5335,6 +5343,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -5837,6 +5846,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -6226,6 +6236,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -6633,6 +6644,7 @@ impl Effect {
                 | Effect::RepeatWhileMay { body, .. }
                 | Effect::OneSearch { body, .. }
                 | Effect::CapTargetsAt { body, .. }
+                | Effect::DamageThisWayExiles { body }
                 | Effect::ForEachOpponentTarget { body }
                 | Effect::ForEachPlayerTarget { body }
                 | Effect::BindTargetSlot { body, .. }
@@ -6821,7 +6833,7 @@ impl Effect {
                 | Effect::PreventNextDamageWithCounters { target, .. }
                 | Effect::PreventNextDamageAndGainLife { target, .. }
                 | Effect::PreventAllDamageThisTurn { target, .. }
-                | Effect::PreventAllDamageThisTurnWithCounters { target }
+                | Effect::PreventAllDamageThisTurnWithCounters { target, .. }
                 | Effect::PreventAllDamageFromChosenColorThisTurn { target }
                 | Effect::PreventDamageToAndByUntilYourNextTurn { target }
                 | Effect::ReplaceNextDamageWithDestroy { target }
@@ -7730,6 +7742,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -7853,6 +7866,7 @@ impl Effect {
             Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
@@ -7971,6 +7985,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
@@ -8003,6 +8018,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::OptionalTargets { body, .. }
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
@@ -8081,6 +8097,7 @@ impl Effect {
             | Effect::RepeatWhileMay { body, .. }
             | Effect::OneSearch { body, .. }
             | Effect::CapTargetsAt { body, .. }
+            | Effect::DamageThisWayExiles { body }
             | Effect::ForEachOpponentTarget { body }
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }

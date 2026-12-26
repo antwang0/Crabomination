@@ -835,7 +835,11 @@ pub fn pride_sovereign() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![static_ab(
             "This creature gets +1/+1 for each other Cat you control.",
-            StaticEffect::PumpPTPerOtherOfType { creature_type: CreatureType::Cat, power: 1, toughness: 1 },
+            StaticEffect::PumpSelfByControlledPermanents {
+                filter: R::HasCreatureType(CreatureType::Cat).and(R::OtherThanSource),
+                per_power: 1,
+                per_toughness: 1,
+            },
         )],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),

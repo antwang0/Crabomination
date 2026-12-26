@@ -1037,7 +1037,7 @@ pub fn dain_of_the_ancient_halls() -> CardDefinition {
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::count(Selector::EachPermanent(
-                    R::Creature.and(R::HasCreatureType(CreatureType::Dwarf)).and(R::ControlledByYou),
+                    R::HasCreatureType(CreatureType::Dwarf).and(R::ControlledByYou),
                 )),
             },
         }],

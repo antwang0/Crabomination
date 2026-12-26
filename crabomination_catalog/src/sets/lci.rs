@@ -6830,7 +6830,7 @@ pub fn gishath_suns_avatar() -> CardDefinition {
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::HasCreatureType(
                     CreatureType::Dinosaur,
                 )),
-                all_tapped: false,
+                all_tapped: false, all: false,
             },
         }],
         ..Default::default()

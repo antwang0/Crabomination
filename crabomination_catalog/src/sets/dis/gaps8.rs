@@ -117,6 +117,7 @@ pub fn brace_for_impact() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::PreventAllDamageThisTurnWithCounters {
             target: target_filtered(R::Creature.and(R::Multicolored)),
+            prevented_only: true,
         },
         ..Default::default()
     }

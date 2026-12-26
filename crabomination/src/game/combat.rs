@@ -6146,7 +6146,7 @@ impl GameState {
         // Sekki trades counters for tokens instead of growing (CR 615). The
         // gate is exactly `trade_counters_for_damage`'s own: without the
         // static it returns `false`, and `dealt > 0` is checked above.
-        if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), events) {
+        if sekki && self.trade_counters_for_damage(recipient, dealt as u32, Some(source), true, events) {
             return 0;
         }
         // Gloom Surgeon — a prevention, so unpreventable damage stands (CR 615.12).
@@ -6272,12 +6272,13 @@ impl GameState {
 
     /// Sekki, Seasons' Guide (CR 615) — prevent `dealt` damage to `recipient`,
     /// remove that many counters, and mint that many tokens. Returns false
-    /// (damage stands) when `recipient` has no such static.
+    /// (damage stands) when `recipient` has no such static, or can't prevent it.
     pub(crate) fn trade_counters_for_damage(
         &mut self,
         recipient: CardId,
         dealt: u32,
         source: Option<CardId>,
+        combat: bool,
         events: &mut Vec<GameEvent>,
     ) -> bool {
         if dealt == 0 {
@@ -6297,12 +6298,16 @@ impl GameState {
             self.sacrifice_group(picks, controller, events);
             return true;
         }
-        if self.prevention_off() {
+        // CR 615.12 — unpreventable damage stands, but the rest of a "prevent
+        // that damage and …" still happens (Bloatfly Swarm's ruling).
+        if self.battlefield_find(recipient).is_none_or(|c| self.live_statics(c).is_empty()) {
             return false;
         }
+        let stops = !self.damage_is_unpreventable_now_for(source, combat);
         // Swans of Bryn Argoll — prevent it; the source's controller draws
         // that many (CR 615.5: a sourceless or vanished source draws none).
-        if self.battlefield_find(recipient).is_some_and(|c| {
+        // "Prevented this way": none when it can't be.
+        if stops && self.battlefield_find(recipient).is_some_and(|c| {
             self.live_statics(c)
                 .iter()
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfSourceControllerDraws))
@@ -6332,7 +6337,7 @@ impl GameState {
                 };
                 let ctx = crate::game::effects::EffectContext::for_ability(recipient, controller, None);
                 self.push_reflexive_trigger(&shed, &ctx, crate::game::effects::EntityRef::Permanent(recipient), 0);
-                return true;
+                return stops;
             }
         }
         // Khârn the Betrayer — prevent it, and it changes hands (CR 800.4:
@@ -6348,7 +6353,7 @@ impl GameState {
             if let Some(to) = self.name_opponent(controller, recipient, "Choose the opponent who gains control") {
                 self.layer_control(recipient, to, None);
             }
-            return true;
+            return stops;
         }
         // Bloatfly Swarm — only while a counter remains; each removed counter
         // is a rad counter for every player.
@@ -6371,7 +6376,7 @@ impl GameState {
                 let placer = self.battlefield_find(recipient).map(|c| c.controller);
                 self.give_player_counters(p, crate::game::types::PlayerCounter::Rad, removed, placer, events);
             }
-            return true;
+            return stops;
         }
         let Some((counter, token)) = self.battlefield_find(recipient).and_then(|c| {
             self.live_statics(c).iter().find_map(|s| match &s.effect {
@@ -6401,7 +6406,7 @@ impl GameState {
         }
         let def = crabomination_base::tokens::token_card_arc(&token);
         self.mint_tokens_scaled(def, controller, dealt, false, events);
-        true
+        stops
     }
 
     /// Phytohydra (CR 614) — does `id` replace incoming damage with that many

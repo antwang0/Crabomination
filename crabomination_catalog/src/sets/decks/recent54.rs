@@ -531,7 +531,7 @@ pub fn woodland_champion() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::IsToken.and(R::OtherThanSource),
+                    filter: R::IsToken,
                 })
                 .once_per_batch(),
             effect: Effect::OverTriggerBatch {

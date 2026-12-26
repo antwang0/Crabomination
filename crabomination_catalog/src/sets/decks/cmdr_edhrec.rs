@@ -3305,7 +3305,7 @@ pub fn welcome_to() -> CardDefinition {
                 pool: ManaPayload::OfColor(
                     Color::Green,
                     Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                        R::Creature.and(R::HasCreatureType(CreatureType::Dinosaur)).and(R::ControlledByYou),
+                        R::HasCreatureType(CreatureType::Dinosaur).and(R::ControlledByYou),
                     ))),
                 ),
             },
@@ -4015,7 +4015,7 @@ pub fn muxus_goblin_grandee() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 filter: R::Creature.and(R::HasCreatureType(CreatureType::Goblin)).and(R::ManaValueAtMost(5)),
-                all_tapped: false,
+                all_tapped: false, all: true,
             }),
             on_attack(Effect::PumpPT { what: Selector::This, power: others(), toughness: others(), duration: Duration::EndOfTurn }),
         ],
@@ -5174,7 +5174,7 @@ pub fn unwind() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CounterSpell { what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(R::Noncreature)) },
             Effect::Untap {
-                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::Const(3)),
             },
         ]),

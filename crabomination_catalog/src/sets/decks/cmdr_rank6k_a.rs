@@ -351,8 +351,8 @@ pub fn cartouche_of_ambition() -> CardDefinition {
                 },
             },
         ],
-        triggered_abilities: vec![etb(Effect::OptionalTargets {
-            min: 0,
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Put a -1/-1 counter on it?".into(),
             body: Box::new(Effect::AddCounter {
                 what: target_filtered(R::Creature),
                 kind: CounterType::MinusOneMinusOne,

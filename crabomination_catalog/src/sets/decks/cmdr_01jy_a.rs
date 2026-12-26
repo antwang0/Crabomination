@@ -1688,7 +1688,7 @@ pub fn goldmeadow_nomad() -> CardDefinition {
 /// control attacks alone, it gets +X/+X until end of turn, X the Kithkin you
 /// control.
 pub fn thoughtweft_imbuer() -> CardDefinition {
-    let x = || Value::PermanentCountControlledByMatching(PlayerRef::You, R::Creature.and(kithkin()));
+    let x = || Value::PermanentCountControlledByMatching(PlayerRef::You, kithkin());
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::AttackingAlone),

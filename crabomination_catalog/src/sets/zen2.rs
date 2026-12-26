@@ -1515,7 +1515,7 @@ pub fn explorers_scope() -> CardDefinition {
             triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-                effect: Effect::RevealTopLandToBattlefieldElseHand { who: PlayerRef::You, tapped: true, nonland_stays: true, look: false, may: true },
+                effect: Effect::RevealTopLandToBattlefieldElseHand { who: PlayerRef::You, tapped: true, nonland_stays: true, look: true, may: true },
             }],
             ..Default::default()
         }),

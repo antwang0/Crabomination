@@ -108,7 +108,7 @@ pub fn brightfield_mustang() -> CardDefinition {
 /// A 4/4 red Dinosaur Dragon with flying (Draconautics Engineer's exhaust token).
 fn dino_dragon_token() -> TokenDefinition {
     TokenDefinition {
-        name: "Dragon".into(),
+        name: "Dinosaur Dragon".into(),
         power: 4,
         toughness: 4,
         card_types: vec![CardType::Creature],

@@ -1968,7 +1968,7 @@ pub fn treachery() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Untap {
-                    what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land },
+                    what: Selector::EachPermanent(R::Land),
                     up_to: Some(Value::Const(5)),
                 },
             ]),

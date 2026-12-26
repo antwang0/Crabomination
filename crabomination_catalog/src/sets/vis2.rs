@@ -101,7 +101,7 @@ pub fn mundungu() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::CounterUnless {
-                what: Selector::Target(0),
+                what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack),
                 cost: WardCost::ManaAndLife(cost(&[generic(1)]), 1),
             },
             ..Default::default()
@@ -582,9 +582,16 @@ pub fn teferis_realm() -> CardDefinition {
             effect: Effect::EachPlayerDoes {
                 who: PlayerRef::ActivePlayer,
                 body: Box::new(Effect::Seq(vec![
-                    Effect::ChooseCardTypeForSource,
+                    Effect::ChooseCardTypeFromForSource {
+                        options: vec![CardType::Artifact, CardType::Creature, CardType::Land, CardType::Enchantment],
+                    },
                     Effect::PhaseOut {
-                        what: Selector::EachPermanent(R::IsSourceChosenCardType.and(R::NotToken)),
+                        what: Selector::EachPermanent(
+                            R::IsSourceChosenCardType
+                                .and(R::NotToken)
+                                // "Or non-Aura enchantment."
+                                .and(R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).negate()),
+                        ),
                         until_source_leaves: false,
                     },
                 ])),

@@ -351,7 +351,10 @@ impl GameState {
             return Ok(());
         };
         // CR 305.2 — playing the land uses a land play: own turn, one left.
-        if land_or_hand && land && self.on_active_team(p) && self.can_player_play_land(p) {
+        // "You may": a person is asked, and "if you don't" it goes to hand.
+        let playable = land_or_hand && land && self.on_active_team(p) && self.can_player_play_land(p);
+        let keep = || vec!["Play it".to_string(), "Put it into your hand".to_string()];
+        if playable && self.person_picks_option(p, Some(top), "Play the land on top of your library?", 2, keep) != Some(1) {
             self.players[p].lands_played_this_turn += 1;
             let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
             self.move_card_to(top, &dest, ctx, events);

@@ -769,12 +769,9 @@ pub fn kinsbaile_borderguard() -> CardDefinition {
             CounterType::PlusOnePlusOne,
             Value::CountMatching {
                 sel: std::sync::Arc::new(Selector::EachPermanent(
-                    R::Creature
-                        .and(R::HasCreatureType(CreatureType::Kithkin))
-                        .and(R::ControlledByYou)
-                        .and(R::OtherThanSource),
+                    R::HasCreatureType(CreatureType::Kithkin).and(R::ControlledByYou).and(R::OtherThanSource),
                 )),
-                filter: R::Creature,
+                filter: R::Permanent,
             },
         )),
         triggered_abilities: vec![on_dies(Effect::CreateToken {

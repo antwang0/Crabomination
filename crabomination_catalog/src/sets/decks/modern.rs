@@ -17503,7 +17503,7 @@ pub fn voice_of_the_provinces() -> CardDefinition {
 /// A 3/3 colorless Phyrexian Golem artifact creature token.
 fn phyrexian_golem_token() -> crate::card::TokenDefinition {
     crate::card::TokenDefinition {
-        name: "Golem".into(),
+        name: "Phyrexian Golem".into(),
         power: 3,
         toughness: 3,
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -36321,7 +36321,7 @@ pub fn risen_reef() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: true,
-                nonland_stays: false, look: false,
+                nonland_stays: false, look: true,
                 may: true,
             },
         }],
@@ -36398,7 +36398,7 @@ pub fn master_splicer() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(1),
             definition: std::sync::Arc::new(TokenDefinition {
-                name: "Golem".into(),
+                name: "Phyrexian Golem".into(),
                 power: 3,
                 toughness: 3,
                 card_types: vec![CardType::Artifact, CardType::Creature],
@@ -38946,7 +38946,7 @@ pub fn wellwisher() -> CardDefinition {
 pub fn timberwatch_elf() -> CardDefinition {
     use crate::effect::Duration;
     let elf_count = || Value::CountMatching {
-        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Creature)),
+        sel: std::sync::Arc::new(Selector::EachPermanent(SelectionRequirement::Permanent)),
         filter: SelectionRequirement::HasCreatureType(CreatureType::Elf),
     };
     CardDefinition {
@@ -63221,7 +63221,7 @@ pub fn parcelbeast() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: false,
-                nonland_stays: false, look: false,
+                nonland_stays: false, look: true,
                 may: true,
             },
             ..Default::default()

@@ -105,7 +105,7 @@ pub fn disa_the_restless() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                    .once_per_batch_across_players(),
+                    .once_per_batch(),
                 effect: make(Value::ONE, tarmogoyf_token()),
             },
         ],

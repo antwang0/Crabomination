@@ -522,8 +522,8 @@ pub fn eladamri_korvecdal() -> CardDefinition {
             tap_cost: true,
             tap_n_filter: Some((R::Creature.and(R::OtherThanSource), 2)),
             condition: Some(crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You)),
-            effect: Effect::ChooseMode(vec![
-                Effect::PutFromHandOntoBattlefield {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("From your hand", Effect::PutFromHandOntoBattlefield {
                     who: crate::effect::PlayerRef::You,
                     filter: R::Creature,
                     count: Value::ONE,
@@ -532,8 +532,8 @@ pub fn eladamri_korvecdal() -> CardDefinition {
                     sacrifice_eot: false,
                     return_eot: false,
                     then: None,
-                },
-                Effect::If {
+                }),
+                ("Top of your library", Effect::If {
                     cond: crate::effect::Predicate::EntityMatches { what: top(), filter: R::Creature },
                     then: Box::new(Effect::Move {
                         what: top(),
@@ -543,7 +543,7 @@ pub fn eladamri_korvecdal() -> CardDefinition {
                         },
                     }),
                     else_: Box::new(Effect::Noop),
-                },
+                }),
             ]),
             ..Default::default()
         }],

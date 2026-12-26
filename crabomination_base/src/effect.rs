@@ -9570,6 +9570,11 @@ pub enum Effect {
     /// creatures", where the cap is computed at resolution rather than paid as
     /// {X} (Mogis's Marauder's devotion-to-black cap).
     CapTargetsAt { amount: Value, body: Box<Effect> },
+    /// "If a creature dealt damage this way would die this turn, exile it instead" of an
+    /// ability: the source's damage in `body` alone, not what it deals later (The War Doctor).
+    DamageThisWayExiles { body: Box<Effect> },
+    /// "Its controller casts it without paying its mana cost if able" (Omen Machine): no may.
+    CastFreeIfAble { what: Selector },
     /// CR 601.2c — "for each opponent, [verb] up to one target X that player
     /// controls": a transparent wrapper over an `ApplyToTargets` capping the
     /// targets at the opponent count and forbidding two with one controller.
@@ -10955,6 +10960,9 @@ pub enum Effect {
         filter: SelectionRequirement,
         #[serde(default)]
         all_tapped: bool,
+        /// "Put all", untapped (Muxus): nobody is asked.
+        #[serde(default)]
+        all: bool,
     },
 
     /// Reveal `who`'s top card: a land enters (`tapped`: Risen Reef), otherwise
@@ -12953,7 +12961,8 @@ pub enum Effect {
     /// "Prevent all damage that would be dealt to `target` this turn. For each
     /// 1 damage prevented this way, put a +1/+1 counter on it." Brace for
     /// Impact — the counter rider rides the shield (`counters_on_target`).
-    PreventAllDamageThisTurnWithCounters { target: Selector },
+    /// `prevented_only: false` is "put that many", unpreventable damage included.
+    PreventAllDamageThisTurnWithCounters { target: Selector, prevented_only: bool },
     /// "The next time an instant or sorcery spell would deal damage to you this
     /// turn, that spell deals that damage to its controller instead" (Aegis of Honor).
     ReflectNextSpellDamage,

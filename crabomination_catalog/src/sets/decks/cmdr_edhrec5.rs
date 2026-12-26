@@ -1842,7 +1842,7 @@ pub fn rotwidow_pack() -> CardDefinition {
                 make(spider_token(1, 2, Color::Green, false), 1),
                 Effect::LoseLife {
                     who: Selector::Player(PlayerRef::EachOpponent),
-                    amount: Value::PermanentCountControlledByMatching(PlayerRef::You, R::Creature.and(spider())),
+                    amount: Value::PermanentCountControlledByMatching(PlayerRef::You, spider()),
                 },
             ]),
             ..Default::default()

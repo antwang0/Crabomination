@@ -153,7 +153,9 @@ impl GameState {
     /// CR 603.3c — can `m`, a mode of `source`'s trigger, find a target the
     /// source may aim at? The same pick `trigger_mode_and_target` then makes.
     pub(crate) fn trigger_mode_has_target(&self, m: &Effect, controller: usize, source: CardId) -> bool {
-        self.auto_target_for_trigger_xc(m, controller, &[source], 0, 0, source).is_some()
+        // A permanent's trigger reads the X it was cast with (Orcus, CR 107.3m).
+        let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
+        self.auto_target_for_trigger_xc(m, controller, &[source], x, 0, source).is_some()
     }
 
     /// Source-aware auto-target picker: with `avoid_source` set, any *other*

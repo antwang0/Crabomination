@@ -1402,7 +1402,7 @@ pub fn palinchron() -> CardDefinition {
             // "Untap up to seven lands": the controller picks, so never an
             // opponent's (the battlefield-order walk untapped theirs first).
             effect: Effect::Untap {
-                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::Const(7)),
             },
         }],

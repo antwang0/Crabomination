@@ -2839,6 +2839,10 @@ pub struct PreventionShield {
     /// counter on that creature." Applies to the shielded permanent itself.
     #[serde(default)]
     pub counters_on_target: bool,
+    /// "Put that many", not "for each 1 damage prevented this way": placed even when
+    /// the damage can't be prevented (CR 615.12; Gatta and Luzzu).
+    #[serde(default)]
+    pub counters_stand: bool,
     /// The kind `counters_on_target` places; `None` is +1/+1 (Sacred Boon's
     /// +0/+1).
     #[serde(default)]

@@ -2001,7 +2001,11 @@ pub fn stonebinders_familiar() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardExiled, EventScope::AnyPlayer)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::You))
+                // A token isn't a card.
+                .with_filter(Predicate::All(vec![
+                    Predicate::IsTurnOf(PlayerRef::You),
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::NotToken },
+                ]))
                 .once_per_turn(),
             effect: Effect::AddCounter {
                 what: Selector::This,

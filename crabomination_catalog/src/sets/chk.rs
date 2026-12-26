@@ -79,17 +79,20 @@ pub fn kodamas_might() -> CardDefinition {
     }
 }
 
-/// Hinder — {1}{U}{U} Instant. Counter target spell; its owner puts it on the
-/// top or bottom of their library instead of the graveyard.
+/// Hinder — {1}{U}{U} Instant. Counter target spell; it goes to the top or bottom of its
+/// owner's library, as you choose, instead of the graveyard.
 pub fn hinder() -> CardDefinition {
     CardDefinition {
         name: "Hinder",
         cost: cost(&[generic(1), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::CounterSpellToZone {
-            what: target_filtered(SelectionRequirement::IsSpellOnStack),
-            zone: crate::effect::CounteredSpellZone::OwnerLibraryTopOrBottom,
-        },
+        effect: crate::effect::shortcut::your_choice_of([
+            ("Bottom of its owner's library", crate::effect::CounteredSpellZone::OwnerLibraryBottom),
+            ("Top of its owner's library", crate::effect::CounteredSpellZone::OwnerLibraryTop),
+        ]
+        .map(|(label, zone)| {
+            (label, Effect::CounterSpellToZone { what: target_filtered(SelectionRequirement::IsSpellOnStack), zone })
+        })),
         ..Default::default()
     }
 }
@@ -1455,14 +1458,16 @@ pub fn jugan_the_rising_star() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![crate::effect::shortcut::on_dies(
-            Effect::DistributeCounters {
+        // "You may distribute."
+        triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::DistributeCounters {
                 total: Value::Const(5),
                 counter: CounterType::PlusOnePlusOne,
                 filter: SelectionRequirement::Creature,
                 max_targets: 5,
-            },
-        )],
+            }),
+        })],
         ..Default::default()
     }
 }

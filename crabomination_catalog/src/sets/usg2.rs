@@ -2580,9 +2580,10 @@ pub fn catastrophe() -> CardDefinition {
     sorcery(
         "Catastrophe",
         cost(&[generic(4), w(), w()]),
-        Effect::ChooseMode(vec![
-            Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Land) },
-            Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) },
+        crate::effect::shortcut::your_choice_of([
+            // Only the creatures can't be regenerated.
+            ("Lands", Effect::Destroy { what: Selector::EachPermanent(R::Land) }),
+            ("Creatures", Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) }),
         ]),
     )
 }

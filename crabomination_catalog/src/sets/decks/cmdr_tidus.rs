@@ -196,6 +196,7 @@ pub fn gatta_and_luzzu() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![etb(Effect::PreventAllDamageThisTurnWithCounters {
             target: target_filtered(yours(R::Creature)),
+            prevented_only: false,
         })],
         ..creature(
             "Gatta and Luzzu",

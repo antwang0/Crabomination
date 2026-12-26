@@ -23,7 +23,7 @@ pub fn peregrine_drake() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Untap {
-            what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
+            what: Selector::EachPermanent(R::Land),
             up_to: Some(Value::Const(5)),
         })],
         ..Default::default()

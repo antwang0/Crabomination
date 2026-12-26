@@ -284,6 +284,11 @@ impl GameState {
             if !self.attach_hosts_for(id, Some(h), false, ctx.controller).is_empty() {
                 self.put_attached(id, Target::Permanent(h), ctx, events);
                 self.scratch.last_moved_cards.push(id);
+            } else if self.find_card_anywhere(id).is_some_and(|c| c.definition.is_equipment()) {
+                // An Equipment that can't be attached to it enters all the same.
+                let to = ZoneDest::Battlefield { controller: crate::effect::PlayerRef::You, tapped: false };
+                self.move_card_to(id, &to, ctx, events);
+                self.scratch.last_moved_cards.push(id);
             }
         }
     }

@@ -1145,10 +1145,9 @@ pub fn the_war_doctor() -> CardDefinition {
             // No counters, no damage, and so no creature "dealt damage this way".
             on_attack(Effect::If {
                 cond: Predicate::ValueAtLeast(time_counters_on_self(), Value::ONE),
-                then: Box::new(Effect::Seq(vec![
-                    crate::effect::shortcut::damage_exiles_if_it_kills(),
-                    Effect::DealDamage { to: target_filtered(R::any_target()), amount: time_counters_on_self() },
-                ])),
+                then: Box::new(Effect::DamageThisWayExiles {
+                    body: Box::new(Effect::DealDamage { to: target_filtered(R::any_target()), amount: time_counters_on_self() }),
+                }),
                 else_: Box::new(Effect::Noop),
             }),
         ],

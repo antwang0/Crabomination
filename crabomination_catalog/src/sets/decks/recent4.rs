@@ -543,7 +543,6 @@ pub fn snap() -> CardDefinition {
             Effect::Untap {
                 what: Selector::EachPermanent(
                     SelectionRequirement::Land
-                        .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::Tapped),
                 ),
                 up_to: Some(Value::Const(2)),

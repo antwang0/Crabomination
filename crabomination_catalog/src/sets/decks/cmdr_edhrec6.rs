@@ -1518,7 +1518,7 @@ pub fn desmond_miles() -> CardDefinition {
                 applies_to: Selector::This,
                 power: Value::Sum(vec![
                     Value::count(Selector::EachPermanent(
-                        R::Creature.and(assassin()).and(R::ControlledByYou).and(R::OtherThanSource),
+                        assassin().and(R::ControlledByYou).and(R::OtherThanSource),
                     )),
                     Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: assassin() },
                 ]),
@@ -1667,7 +1667,7 @@ pub fn lydia_frye() -> CardDefinition {
             effect: Effect::Surveil {
                 who: PlayerRef::You,
                 amount: Value::count(Selector::EachPermanent(
-                    R::Creature.and(assassin()).and(R::Tapped).and(R::ControlledByYou),
+                    assassin().and(R::Tapped).and(R::ControlledByYou),
                 )),
             },
         }],

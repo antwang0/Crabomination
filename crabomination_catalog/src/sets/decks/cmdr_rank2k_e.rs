@@ -183,7 +183,7 @@ pub fn namor_the_sub_mariner() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Namor's power is equal to the number of Merfolk you control.",
             effect: StaticEffect::SelfBasePtFromValue {
-                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(merfolk().and(R::ControlledByYou)))),
+                power: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(R::HasCreatureType(CreatureType::Merfolk).and(R::ControlledByYou)))),
                 toughness: Value::Const(4),
             },
         }],

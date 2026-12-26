@@ -170,8 +170,14 @@ pub fn war_elephant() -> CardDefinition {
 pub fn camel() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Banding],
-        // "As long as this creature is attacking" (the creatures banded with it aren't covered).
+        // "This creature and creatures banded with this creature" (bands are attackers).
         static_abilities: vec![crate::card::StaticAbility {
+            description: "While this is attacking, prevent all damage Deserts would deal to creatures banded with it.",
+            effect: crate::effect::StaticEffect::GrantKeyword {
+                applies_to: crate::effect::Selector::BandedWith(std::sync::Arc::new(crate::effect::Selector::This)),
+                keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),
+            },
+        }, crate::card::StaticAbility {
             description: "While attacking, prevent all damage Deserts would deal to this creature.",
             effect: crate::effect::StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::PreventDamageFromMatching(std::sync::Arc::new(R::HasLandType(LandType::Desert))),

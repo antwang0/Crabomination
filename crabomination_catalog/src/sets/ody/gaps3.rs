@@ -352,7 +352,7 @@ pub fn patron_wizard() -> CardDefinition {
             tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Wizard))),
             tap_other_may_be_source: true,
             effect: Effect::CounterUnless {
-                what: Selector::Target(0),
+                what: crate::effect::shortcut::target_filtered(R::IsSpellOnStack),
                 cost: crate::card::WardCost::Mana(cost(&[generic(1)])),
             },
             ..Default::default()

@@ -64,22 +64,22 @@ pub fn risky_move() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::GainedControlOfThis, EventScope::SelfSource),
-                effect: Effect::FlipCoin {
-                    count: Value::Const(1),
-                    on_heads: Box::new(Effect::Noop),
-                    // "Choose a creature you control and an opponent" — choices,
-                    // not targets (CR 608.2d); losing the flip hands it over.
-                    on_tails: Box::new(Effect::ChooseOpponentThen {
-                        then: Box::new(Effect::ChooseOneAmong {
-                            what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                            chooser: PlayerRef::You,
-                            chosen: Box::new(Effect::GainControl {
+                // "Choose a creature you control and an opponent. Flip a coin": choices,
+                // not targets (CR 608.2d), and made before the flip.
+                effect: Effect::ChooseOpponentThen {
+                    then: Box::new(Effect::ChooseOneAmong {
+                        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        chooser: PlayerRef::You,
+                        chosen: Box::new(Effect::FlipCoin {
+                            count: Value::Const(1),
+                            on_heads: Box::new(Effect::Noop),
+                            on_tails: Box::new(Effect::GainControl {
                                 what: Selector::SeparatedPile { chosen: true },
                                 to: Some(PlayerRef::ChosenPlayerOfSource),
                                 duration: Duration::Permanent,
                             }),
-                            other: Box::new(Effect::Noop),
                         }),
+                        other: Box::new(Effect::Noop),
                     }),
                 },
             },

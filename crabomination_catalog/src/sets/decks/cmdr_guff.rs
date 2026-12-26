@@ -151,10 +151,12 @@ pub fn chandra_awakened_inferno() -> CardDefinition {
                 LoyaltyAbility { condition: None,
                     loyalty_cost: 0,
                     x_cost: true,
-                    effect: Effect::Seq(vec![
-                        crate::effect::shortcut::damage_exiles_if_it_kills(),
-                        Effect::DealDamage { to: target_filtered(R::Creature.or(R::Planeswalker)), amount: Value::XFromCost },
-                    ]),
+                    effect: Effect::DamageThisWayExiles {
+                        body: Box::new(Effect::DealDamage {
+                            to: target_filtered(R::Creature.or(R::Planeswalker)),
+                            amount: Value::XFromCost,
+                        }),
+                    },
                 },
             ],
         )

@@ -1708,7 +1708,7 @@ pub fn majestic_genesis() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::GreatestCommanderManaValueInPlayOrCommandZone(PlayerRef::You),
             filter: R::PermanentCard,
-            all_tapped: false,
+            all_tapped: false, all: false,
         },
     )
 }

@@ -2866,7 +2866,7 @@ impl GameState {
             }
             Value::SourceCrewerCount => ctx
                 .source
-                .and_then(|s| self.battlefield_find(s))
+                .and_then(|s| self.battlefield_find(s).or_else(|| self.lki_snapshot(s)).or_else(|| self.leaves_bf_lki.get(&s)))
                 .map(|c| c.crewed_by.len() as i32)
                 .unwrap_or(0),
             Value::GraveyardSizeOf(p) => self.resolve_player(p, ctx).map(|p| self.players[p].graveyard_card_count() as i32).unwrap_or(0),

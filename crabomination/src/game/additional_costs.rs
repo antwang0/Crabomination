@@ -199,6 +199,22 @@ impl GameState {
             {
                 c.exiled_with = Some(card.id);
             }
+            // "Put each card exiled with it into its owner's hand" (Fear of
+            // Abduction): the one its cost exiled too.
+            if self.live_statics(card).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger))
+                && costs.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::ExilePermanent { .. }))
+            {
+                for id in self.cost_exiled_cards.to_vec() {
+                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
+                        c.exiled_by = Some(crate::card::ExileLink {
+                            source: card.id,
+                            return_to: crate::card::ExileReturnZone::Hand,
+                            monarch_guard: None,
+                        });
+                        c.exiled_with = Some(card.id);
+                    }
+                }
+            }
             // CR 601.2h — remember the permanent tapped for the cost (Swallow
             // Whole's counter goes on it).
             if let Some(id) = self.cost_tapped_for_cast.take()

@@ -90,7 +90,7 @@ fn chocobo_racetrack_makes_bird_on_landfall() {
     g.perform_action(GameAction::PlayLand(land)).expect("play land");
     drain_stack(&mut g);
     let birds = g.battlefield.iter()
-        .filter(|c| c.is_token && c.definition.name == "Racetrack Bird").count();
+        .filter(|c| c.is_token && c.definition.name == "Bird").count();
     assert_eq!(birds, 1, "one Bird token from landfall");
 }
 
@@ -2400,7 +2400,7 @@ fn retrieve_the_esper_makes_robot() {
         card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Retrieve the Esper");
     drain_stack(&mut g);
-    let robot = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Robot").unwrap();
+    let robot = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Robot Warrior").unwrap();
     assert_eq!((robot.power(), robot.toughness()), (3, 3), "3/3 from hand cast (no counters)");
 }
 
@@ -2909,7 +2909,7 @@ fn call_the_mountain_chocobo_fetches_and_makes_bird() {
     }).expect("cast Call the Mountain Chocobo");
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Mountain"), "Mountain in hand");
-    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Chocobo").count(), 1, "one Bird token");
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Bird").count(), 1, "one Bird token");
 }
 
 /// Traveling Chocobo lets you cast Bird spells and play lands off the top.

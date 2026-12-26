@@ -89,11 +89,11 @@ pub fn rin_and_seri_inseparable() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::DealDamage {
                     to: target_any(),
-                    amount: Value::count(yours(R::Creature.and(R::HasCreatureType(CreatureType::Dog)))),
+                    amount: Value::count(yours(R::HasCreatureType(CreatureType::Dog))),
                 },
                 Effect::GainLife {
                     who: Selector::You,
-                    amount: Value::count(yours(R::Creature.and(R::HasCreatureType(CreatureType::Cat)))),
+                    amount: Value::count(yours(R::HasCreatureType(CreatureType::Cat))),
                 },
             ]),
             ..Default::default()

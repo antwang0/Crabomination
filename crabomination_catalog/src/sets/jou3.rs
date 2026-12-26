@@ -357,17 +357,21 @@ pub fn dakra_mystic() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             tap_cost: true,
-            effect: Effect::MayDoElse {
-                description: "Put the revealed cards into their owners' graveyards?".into(),
-                body: Box::new(Effect::Mill {
-                    who: Selector::Player(PlayerRef::EachPlayer),
-                    amount: Value::Const(1),
-                }),
-                else_: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::EachPlayer),
-                    amount: Value::Const(1),
-                }),
-            },
+            // Revealed first; "put into their owners' graveyards" is no mill.
+            effect: Effect::Seq(vec![
+                Effect::RevealTopOfLibrary { who: PlayerRef::EachPlayer },
+                Effect::MayDoElse {
+                    description: "Put the revealed cards into their owners' graveyards?".into(),
+                    body: Box::new(Effect::Move {
+                        what: Selector::TopOfLibrary { who: PlayerRef::EachPlayer, count: Value::ONE },
+                        to: crate::effect::ZoneDest::Graveyard,
+                    }),
+                    else_: Box::new(Effect::Draw {
+                        who: Selector::Player(PlayerRef::EachPlayer),
+                        amount: Value::Const(1),
+                    }),
+                },
+            ]),
             ..Default::default()
         }],
         ..creature(

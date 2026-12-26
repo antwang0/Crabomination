@@ -2059,7 +2059,7 @@ pub fn goma_fada_vanguard() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(Effect::GrantKeyword {
             what: target_filtered(
-                R::Creature.and(R::ControlledByOpponent).and(R::PowerAtMostYourCount(std::sync::Arc::new(R::Creature.and(warrior())))),
+                R::Creature.and(R::ControlledByOpponent).and(R::PowerAtMostYourCount(std::sync::Arc::new(warrior()))),
             ),
             keyword: Keyword::CantBlock,
             duration: Duration::EndOfTurn,
@@ -2721,7 +2721,7 @@ pub fn skeletal_swarming() -> CardDefinition {
                 description: "Each Skeleton you control gets +X/+0, where X is the number of other Skeletons you control.",
                 effect: StaticEffect::PumpPTByValue {
                     applies_to: yours.clone(),
-                    power: Value::Diff(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(yours))), std::sync::Arc::new(Value::ONE)),
+                    power: Value::Diff(std::sync::Arc::new(Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(skeleton().and(R::ControlledByYou))))), std::sync::Arc::new(Value::ONE)),
                     toughness: Value::ZERO,
                 },
             },

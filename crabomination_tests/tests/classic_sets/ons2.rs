@@ -836,7 +836,7 @@ fn risky_move_changes_hands_and_gambles_a_creature() {
     let move_ = g.add_card_to_battlefield(0, catalog::risky_move());
     let victim = g.add_card_to_battlefield(1, bear());
     // Losing the flip hands the chosen creature to the chosen opponent.
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(false)]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Cards(vec![victim]), DecisionAnswer::Bool(false)]));
     g.active_player_idx = 1;
     g.step = TurnStep::Untap;
     g.priority.player_with_priority = 1;

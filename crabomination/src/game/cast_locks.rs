@@ -5,7 +5,8 @@
 
 use super::GameState;
 use super::actions::cast_static;
-use crate::card::{CardId, CardInstance};
+use crate::card::{CardId, CardInstance, Predicate, Value};
+use crate::effect::PlayerRef;
 use crate::game::GameError;
 
 impl GameState {
@@ -255,6 +256,13 @@ impl GameState {
             return Ok(());
         }
         let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);
+        // Out of its graveyard as it is announced (CR 601.2a), it is no card there.
+        if let Predicate::ValueAtLeast(Value::GraveyardSizeOf(PlayerRef::You), n) = cond
+            && self.players[p].graveyard.iter().any(|c| c.id == card.id)
+        {
+            let others = self.players[p].graveyard_card_count() as i32 - 1;
+            return if others >= self.evaluate_value(n, &ctx) { Ok(()) } else { Err(GameError::SelectionRequirementViolated) };
+        }
         if self.evaluate_predicate(cond, &ctx) { Ok(()) } else { Err(GameError::SelectionRequirementViolated) }
     }
 

@@ -237,13 +237,13 @@ pub fn creeping_renaissance() -> CardDefinition {
             "Creeping Renaissance",
             cost(&[generic(3), g(), g()]),
             CardType::Sorcery,
-            Effect::ChooseMode(vec![
-                back(CardType::Creature),
-                back(CardType::Land),
-                back(CardType::Enchantment),
-                back(CardType::Artifact),
-                back(CardType::Planeswalker),
-                back(CardType::Battle),
+            crate::effect::shortcut::your_choice_of([
+                ("Creature", back(CardType::Creature)),
+                ("Land", back(CardType::Land)),
+                ("Enchantment", back(CardType::Enchantment)),
+                ("Artifact", back(CardType::Artifact)),
+                ("Planeswalker", back(CardType::Planeswalker)),
+                ("Battle", back(CardType::Battle)),
             ]),
         )
     }

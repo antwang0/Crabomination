@@ -405,7 +405,8 @@ impl GameState {
             None
         } else if let Some(src) = source {
             // CR 702.16b — a pick protected from the source is passed over.
-            self.auto_target_for_trigger_xc(view, controller, &[src], 0, 0, src)
+            let x = self.battlefield_find(src).map_or(0, |c| c.cast_x_value);
+            self.auto_target_for_trigger_xc(view, controller, &[src], x, 0, src)
         } else {
             self.auto_target_for_effect_avoiding(view, controller, source)
         };

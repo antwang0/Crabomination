@@ -90,10 +90,6 @@ fn token(name: &str, colors: Vec<Color>, types: Vec<CreatureType>, p: i32, t: i3
     }
 }
 
-fn trigger_is(filter: R) -> Predicate {
-    Predicate::EntityMatches { what: Selector::TriggerSource, filter }
-}
-
 fn eot(what: Selector, keyword: Keyword) -> Effect {
     Effect::GrantKeyword { what, keyword, duration: Duration::EndOfTurn }
 }
@@ -193,7 +189,7 @@ pub fn the_first_doctor() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(trigger_is(R::HasKeyword(Keyword::Cascade))),
+                    .with_filter(Predicate::CastSpellHasCascade),
                 effect: plus(target_filtered(R::Artifact.or(R::Creature)), 1),
             },
         ],

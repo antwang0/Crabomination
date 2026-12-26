@@ -567,7 +567,7 @@ pub fn zimones_hypothesis() -> CardDefinition {
                     other: Box::new(Effect::Noop),
                 }),
             },
-            Effect::ChooseMode(vec![bounce(true), bounce(false)]),
+            crate::effect::shortcut::your_choice_of([("Odd", bounce(true)), ("Even", bounce(false))]),
         ]),
         ..Default::default()
     }

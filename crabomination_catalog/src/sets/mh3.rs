@@ -535,13 +535,13 @@ pub fn breathe_your_last() -> CardDefinition {
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Instant],
         // Count colors before destroying so the life gain reads the live object.
-        effect: Effect::Seq(vec![
-            Effect::Destroy { what: target() },
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ColorCountOf(std::sync::Arc::new(target())),
-            },
-        ]),
+        effect: Effect::WithX {
+            x: Value::ColorCountOf(std::sync::Arc::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: target() },
+                Effect::GainLife { who: Selector::You, amount: Value::XFromCost },
+            ])),
+        },
         ..Default::default()
     }
 }

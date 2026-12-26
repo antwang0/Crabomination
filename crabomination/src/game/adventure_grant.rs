@@ -17,12 +17,24 @@ impl GameState {
         }
     }
 
+    /// "Each instant and sorcery card in your graveyard has flashback" (Lier) is an adventurer
+    /// card's too, for its Adventure alone, which is what is cast (CR 715.3a).
+    fn adventure_has_flashback(&self, player: usize, card: CardId) -> bool {
+        let Some(c) = self.players.get(player).and_then(|pl| pl.graveyard.iter().find(|c| c.id == card)) else {
+            return false;
+        };
+        c.definition.adventure.as_ref().is_some_and(|a| {
+            let half = super::cast_cost::half_spell_probe(c, Some(a.name), &a.cost, &a.card_types);
+            self.graveyard_flashback_grant(player, &half).is_some()
+        })
+    }
+
     /// `player` may cast `card`'s Adventure from their graveyard now.
     pub(crate) fn adventure_grant_live(&self, player: usize, card: CardId) -> bool {
         self.players.get(player).is_some_and(|pl| {
             pl.adventure_graveyard_grants.iter().any(|&(c, _)| c == card)
                 && pl.graveyard.iter().any(|c| c.id == card)
-        })
+        }) || self.adventure_has_flashback(player, card)
     }
 
     /// Lapse the grants made before the turn that just ended, when it was

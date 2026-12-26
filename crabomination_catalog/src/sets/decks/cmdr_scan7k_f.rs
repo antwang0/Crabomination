@@ -337,15 +337,31 @@ pub fn tainted_adversary() -> CardDefinition {
     };
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::MayPayRepeatedly {
-            who: PlayerRef::You,
-            description: "Pay {2}{B} for a counter and two decayed Zombies?".into(),
-            mana_cost: cost(&[generic(2), b()]),
-            body: Box::new(Effect::Seq(vec![
-                plus_one(Selector::This, Value::ONE),
-                Effect::CreateToken { who: PlayerRef::You, count: Value::Const(2), definition: Arc::new(zombie) },
-            ])),
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::MayPayRepeatedly {
+                who: PlayerRef::You,
+                description: "Pay {2}{B} for a counter and two decayed Zombies?".into(),
+                mana_cost: cost(&[generic(2), b()]),
+                body: Box::new(Effect::Noop),
+            },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::TimesPaidThisEffect, Value::ONE),
+                then: Box::new(Effect::WithX {
+                    x: Value::TimesPaidThisEffect,
+                    body: Box::new(Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::Seq(vec![
+                            plus_one(Selector::This, Value::XFromCost),
+                            Effect::CreateToken {
+                                who: PlayerRef::You,
+                                count: Value::Times(Arc::new(Value::XFromCost), Arc::new(Value::Const(2))),
+                                definition: Arc::new(zombie),
+                            },
+                        ])),
+                    }),
+                }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]))],
         ..creature("Tainted Adversary", cost(&[generic(1), b()]), vec![CreatureType::Zombie], 2, 3)
     }
 }

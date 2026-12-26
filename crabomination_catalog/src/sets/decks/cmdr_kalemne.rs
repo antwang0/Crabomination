@@ -29,7 +29,7 @@ fn giant() -> R {
 }
 
 fn giants_you_control() -> Value {
-    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(giant().and(R::Creature).and(R::ControlledByYou))))
+    Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(giant().and(R::ControlledByYou))))
 }
 
 /// Anya, Merciless Angel — +3/+3 per opponent below half their starting life;
@@ -85,7 +85,7 @@ pub fn borderland_behemoth() -> CardDefinition {
             description: "This creature gets +4/+4 for each other Giant you control.",
             effect: StaticEffect::PumpSelfByValue {
                 amount: Value::CountOf(std::sync::Arc::new(Selector::EachPermanent(
-                    giant().and(R::Creature).and(R::ControlledByYou).and(R::OtherThanSource),
+                    giant().and(R::ControlledByYou).and(R::OtherThanSource),
                 ))),
                 per_power: 4,
                 per_toughness: 4,
@@ -288,7 +288,7 @@ pub fn stinkdrinker_daredevil() -> CardDefinition {
 
 /// Sunrise Sovereign — other Giants you control get +2/+2 and trample.
 pub fn sunrise_sovereign() -> CardDefinition {
-    let others = || Selector::EachPermanent(giant().and(R::Creature).and(R::ControlledByYou).and(R::OtherThanSource));
+    let others = || Selector::EachPermanent(giant().and(R::ControlledByYou).and(R::OtherThanSource));
     CardDefinition {
         static_abilities: vec![
             StaticAbility {

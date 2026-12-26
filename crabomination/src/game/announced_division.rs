@@ -19,6 +19,7 @@ fn divided(effect: &Effect, mode: usize) -> Option<(&Value, &'static str)> {
         Effect::DealDamageDivided { total, .. } => Some((total, "damage")),
         Effect::PreventNextDamageDivided { total, .. } => Some((total, "prevention")),
         Effect::DistributeCounters { total, counter, .. } => Some((total, super::effects::counter_noun(*counter))),
+        Effect::OptionalTargets { body, .. } => divided(body, mode),
         Effect::Seq(steps) => steps.iter().find_map(|e| divided(e, mode)),
         Effect::ChooseMode(modes) => modes.get(mode).and_then(|e| divided(e, 0)),
         _ => None,

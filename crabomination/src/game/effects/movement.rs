@@ -932,6 +932,22 @@ impl GameState {
         // CR 615.12 — unpreventable damage leaves every shield untouched,
         // Dark Sphere's half-shield included.
         if self.damage_is_unpreventable(source, combat_masked(statics, combat)) {
+            // "Prevent that damage and put that many +1/+1 counters on it": the counters
+            // still go on (Gatta and Luzzu's ruling).
+            if amount > 0
+                && let EntityRef::Permanent(cid) = ent
+                && self.turn.prevention_shields.iter().any(|s| s.counters_stand && s.target == PreventionTarget::Permanent(cid))
+            {
+                let n = self.place_counters(cid, CounterType::PlusOnePlusOne, amount);
+                if n > 0 {
+                    events.push(GameEvent::CounterAdded {
+                        card_id: cid,
+                        counter_type: CounterType::PlusOnePlusOne,
+                        count: n,
+                        placer: self.resolution_causer,
+                    });
+                }
+            }
             return amount;
         }
         // Dark Sphere — "prevent half that damage, rounded down" from the next
@@ -2350,7 +2366,7 @@ impl GameState {
         // CR 615 — Sekki, Seasons' Guide: prevent the damage, trading that
         // many +1/+1 counters for that many Spirit tokens.
         if let EntityRef::Permanent(tgt) = ent
-            && self.trade_counters_for_damage(tgt, amount, source, events)
+            && self.trade_counters_for_damage(tgt, amount, source, combat, events)
         {
             return;
         }

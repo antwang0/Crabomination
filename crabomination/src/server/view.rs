@@ -2965,6 +2965,7 @@ fn structural_children(effect: &Effect) -> Vec<&Effect> {
         | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
         | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
         | Effect::CapTargetsAt { body, .. }
+        | Effect::DamageThisWayExiles { body }
         | Effect::CapTargetsAtX { body }
         | Effect::TargetsExactlyX { body }
         | Effect::OneSearch { body, .. }

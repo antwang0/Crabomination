@@ -2007,7 +2007,7 @@ pub fn pore_over_the_pages() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::Const(3) },
-            Effect::Untap { what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)), up_to: Some(Value::Const(2)) },
+            Effect::Untap { what: Selector::EachPermanent(R::Land), up_to: Some(Value::Const(2)) },
             Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
         ]),
         ..Default::default()

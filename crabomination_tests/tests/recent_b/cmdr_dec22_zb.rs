@@ -166,7 +166,7 @@ fn brain_gorgers_can_be_bought_off() {
     for pays in [true, false] {
         let mut g = pod(2);
         let bear = ready(&mut g, 1, catalog::grizzly_bears());
-        script(&mut g, [DecisionAnswer::Bool(false), DecisionAnswer::Bool(pays)]);
+        script(&mut g, [DecisionAnswer::Bool(pays)]);
         let id = cast(&mut g, catalog::brain_gorgers(), None);
         assert_eq!(g.battlefield_find(id).is_some(), !pays);
         assert_eq!(g.battlefield_find(bear).is_some(), !pays);

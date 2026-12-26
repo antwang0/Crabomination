@@ -140,7 +140,7 @@ pub fn magitek_armor() -> CardDefinition {
 /// token that gets +1/+0 until end of turn whenever a land you control enters.
 pub fn chocobo_racetrack() -> CardDefinition {
     let bird = TokenDefinition {
-        name: "Racetrack Bird".into(),
+        name: "Bird".into(),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],
@@ -4342,7 +4342,7 @@ pub fn world_map() -> CardDefinition {
 /// it. Flashback {5}{U}.
 pub fn retrieve_the_esper() -> CardDefinition {
     let robot = TokenDefinition {
-        name: "Robot".into(),
+        name: "Robot Warrior".into(),
         power: 3,
         toughness: 3,
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -5320,7 +5320,7 @@ pub fn from_father_to_son() -> CardDefinition {
 /// Flashback {5}{R}.
 pub fn call_the_mountain_chocobo() -> CardDefinition {
     let bird = TokenDefinition {
-        name: "Chocobo".into(),
+        name: "Bird".into(),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],

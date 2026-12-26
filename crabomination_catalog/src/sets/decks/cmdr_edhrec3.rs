@@ -924,24 +924,19 @@ pub fn orcus_prince_of_undeath() -> CardDefinition {
         },
         Effect::LoseLife { who: Selector::You, amount: Value::XFromCost },
     ]);
-    let reanimate = Effect::WithX {
-        x: Value::XFromCost,
-        body: Box::new(Effect::ReflexiveTrigger {
-            body: Box::new(Effect::CapTargetsAt {
-                amount: Value::XFromCost,
-                body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
-                    min_targets: 0,
-                    filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMostX),
-                    effect: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: Selector::Target(0),
-                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        },
-                        Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-                    ])),
-                }),
-            }),
+    let reanimate = Effect::CapTargetsAt {
+        amount: Value::XFromCost,
+        body: Box::new(Effect::ApplyToTargets {
+            max_targets: 15,
+            min_targets: 0,
+            filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMostX),
+            effect: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+                Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ])),
         }),
     };
     CardDefinition {

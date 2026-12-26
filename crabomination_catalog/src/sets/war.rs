@@ -5427,7 +5427,7 @@ pub fn finale_of_revelation() -> CardDefinition {
                     },
                     draw_x(),
                     Effect::Untap {
-                        what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
+                        what: Selector::EachPermanent(R::Land),
                         up_to: Some(Value::Const(5)),
                     },
                     Effect::SetNoMaxHandSize { who: Selector::You },

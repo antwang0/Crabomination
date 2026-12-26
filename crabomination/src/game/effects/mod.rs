@@ -6190,6 +6190,19 @@ impl GameState {
                             source,
                             whole_turn: *whole_turn,
                         });
+                    } else if let EntityRef::Player(p) = ent {
+                        // "To this creature and/or you" (Glarecaster).
+                        self.turn.prevention_shields.push(crate::game::types::PreventionShield {
+                            target: crate::game::types::PreventionTarget::Player(p),
+                            source,
+                            one_event: !*whole_turn,
+                            redirect_to: dest.as_permanent_id(),
+                            redirect_to_player: match dest {
+                                EntityRef::Player(q) => Some(q),
+                                _ => None,
+                            },
+                            ..Default::default()
+                        });
                     }
                 }
                 Ok(())
@@ -10005,6 +10018,39 @@ impl GameState {
                 self.run_effect(body, &sub, events)
             }
 
+            Effect::DamageThisWayExiles { body } => {
+                let new = ctx.source.filter(|s| !self.damage_exiles_victim_eot.contains(s));
+                if let Some(s) = new {
+                    self.damage_exiles_victim_eot.insert(s);
+                }
+                let out = self.run_effect(body, ctx, events);
+                if let Some(s) = new {
+                    self.damage_exiles_victim_eot.remove(&s);
+                }
+                out
+            }
+
+            Effect::CastFreeIfAble { what } => {
+                let p = ctx.controller;
+                let Some(cid) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else { return Ok(()) };
+                let (Some(zone), Some(def)) = (self.find_card_zone(cid), self.find_card_anywhere(cid).map(|c| c.definition.arc()))
+                else {
+                    return Ok(());
+                };
+                if def.is_land() {
+                    return Ok(());
+                }
+                // A person makes the spell's choices.
+                if self.asks_immediate_cast(p) {
+                    return self.run_effect(&Effect::CastFreeNaming { card: cid, player: p, zone, exile_after: false }, ctx, events);
+                }
+                let auto = self.auto_target_for_effect_avoiding(&def.effect, p, Some(cid));
+                if let Ok(mut evs) = self.cast_card_for_free(p, cid, zone, auto, vec![], None, None, false) {
+                    events.append(&mut evs);
+                }
+                Ok(())
+            }
+
             Effect::BindTargetSlot { slot, count, body } => {
                 // Runtime continuation only: the mode's own target slots moved
                 // to slot 0 on, which is what the modal arms do inline.
@@ -12128,9 +12174,11 @@ impl GameState {
 
             Effect::MillThenBranchByType { land, creature, noncreature } => {
                 let p = ctx.controller;
-                let branch = if self.players[p].library.is_empty() {
-                    None
-                } else {
+                let mut bodies = Vec::new();
+                for _ in 0..self.mill_count_for(p, 1) {
+                    if self.players[p].library.is_empty() {
+                        break;
+                    }
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
                     let is_land = card.definition.is_land();
@@ -12140,12 +12188,20 @@ impl GameState {
                         events.push(GameEvent::CardMilled { player: p, card_id: cid });
                     }
                     self.scratch.last_moved_cards.push(cid);
-                    Some(if is_land { land } else if is_creature { creature } else { noncreature })
-                };
-                if let Some(sub) = branch {
-                    self.run_effect(sub, ctx, events)?;
+                    // A land creature card is both (Dryad Arbor); a branch that says "otherwise"
+                    // is the same body twice and runs once.
+                    let (land_card, creature_card) = (is_land, is_creature);
+                    if land_card {
+                        bodies.push((**land).clone());
+                    }
+                    if creature_card && (!land_card || creature != noncreature) {
+                        bodies.push((**creature).clone());
+                    }
+                    if !land_card && !creature_card {
+                        bodies.push((**noncreature).clone());
+                    }
                 }
-                Ok(())
+                self.run_effect(&Effect::Seq(bodies), ctx, events)
             }
 
             Effect::MillThenDrawPerType { who, amount, filter } => {
@@ -13275,22 +13331,25 @@ impl GameState {
             }
 
             Effect::BottomHandThenDrawThatMany { who } => {
-                for p in self.resolve_players(who, ctx) {
+                let seats = self.resolve_players(who, ctx);
+                for (i, p) in seats.iter().copied().enumerate() {
                     let n = self.players[p].hand.len();
                     if n == 0 {
                         continue;
                     }
                     let mut hand: Vec<_> = self.players[p].hand.drain(..).collect();
                     self.commander_zone_redirect_all(&mut hand, crate::card::Zone::Hand, crate::card::Zone::Library);
+                    let bottomed = crate::effect::Value::Const(hand.len() as i32);
                     self.players[p].library.extend(hand);
-                    self.run_effect(
-                        &Effect::Draw {
-                            who: Selector::Player(PlayerRef::Seat(p)),
-                            amount: crate::effect::Value::Const(n as i32),
-                        },
-                        ctx,
-                        events,
-                    )?;
+                    // "In any order", and then the draw.
+                    let who = PlayerRef::Seat(p);
+                    let draw = Effect::Draw { who: Selector::Player(who.clone()), amount: crate::effect::Value::Const(n as i32) };
+                    self.run_effect(&Effect::Seq(vec![Effect::OrderLibraryBottom { who, count: bottomed }, draw]), ctx, events)?;
+                    if splice_after_suspend(&mut self.suspend_signal, || {
+                        per_seat_continuation(&seats[i + 1..], |q| Effect::BottomHandThenDrawThatMany { who: PlayerRef::Seat(q) })
+                    }) {
+                        return Ok(());
+                    }
                 }
                 Ok(())
             }
@@ -13975,29 +14034,27 @@ impl GameState {
             }
 
             Effect::LookTopKeepMatchingOnTop { who, count, take, filter } => {
-                // Look at the top N, keep up to `take` matches on top (in
-                // library order), bottom the rest. Auto-takes the matches —
-                // there is no downside to revealing them.
+                // Look at the top N, keep up to `take` matches on top, bottom
+                // the rest. A headless seat keeps what matches, in library order.
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 let take = self.evaluate_value(take, ctx).max(0) as usize;
                 let looked: Vec<CardId> =
                     self.players[p].library.iter().take(n).map(|c| c.id).collect();
-                let mut kept = 0usize;
-                let (mut top, mut bottom) = (Vec::new(), Vec::new());
-                for id in looked {
-                    let matches = self.players[p]
-                        .library
-                        .iter()
-                        .find(|c| c.id == id)
-                        .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, p));
-                    if matches && kept < take {
-                        kept += 1;
-                        top.push(id);
-                    } else {
-                        bottom.push(id);
-                    }
-                }
+                let fits: Vec<CardId> = looked
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        let card = self.players[p].library.iter().find(|c| c.id == id);
+                        card.is_some_and(|c| self.evaluate_requirement_on_card(filter, c, p))
+                    })
+                    .collect();
+                let max = take.min(fits.len());
+                // "You may reveal …": which, in the order named, or none.
+                let top = self
+                    .person_picks(p, ctx.source, "Keep which on top? (the first on top)", &fits, (0, max), PickValue::Gain)
+                    .unwrap_or_else(|| fits[..max].to_vec());
+                let bottom: Vec<CardId> = looked.into_iter().filter(|id| !top.contains(id)).collect();
                 let mut moved: Vec<crate::card::CardInstance> = Vec::new();
                 for id in top.iter().chain(bottom.iter()) {
                     if let Some(c) = Self::take_card(&mut self.players[p].library, *id) {
@@ -14012,7 +14069,8 @@ impl GameState {
                         self.players[p].library.push(c);
                     }
                 }
-                Ok(())
+                let n = crate::effect::Value::Const(bottom.len() as i32);
+                self.order_library_bottom(&PlayerRef::Seat(p), &n, ctx, events)
             }
 
             Effect::OrderLibraryBottom { who, count } => self.order_library_bottom(who, count, ctx, events),
@@ -17972,7 +18030,13 @@ impl GameState {
                 let mut cursor = 0usize;
                 // A bid is life paid: offered up to life - 1, and priced as a
                 // cost (a bot opens and tops at 4, the cards it buys).
-                let cap = |g: &Self, p: usize| u32::try_from(g.players[p].life.saturating_sub(1)).unwrap_or(0);
+                // A person may bid what they haven't got.
+                let cap = |g: &Self, p: usize| {
+                    if g.poses_to_person(p) {
+                        return 999;
+                    }
+                    u32::try_from(g.players[p].life.saturating_sub(1)).unwrap_or(0)
+                };
                 let bid_kind = AmountKind::Cost { free: 4 };
                 let open_cap = cap(self, ctx.controller);
                 let open = if *opens_at_zero {
@@ -23735,9 +23799,7 @@ impl GameState {
                     .collect();
                 names.sort();
                 names.dedup();
-                if names.is_empty() {
-                    return Ok(());
-                }
+                // With no name to look for, the library is searched and shuffled all the same.
                 let strips = self
                     .resolve_players(who, ctx)
                     .into_iter()
@@ -33920,7 +33982,8 @@ impl GameState {
                         bottom_after: false,
                         undaunted: false,
                         affinity_for_artifacts: false,
-                        enters_tapped: false,
+                        // "Each land played this way enters tapped."
+                        enters_tapped: card.definition.is_land(),
                     });
                     card.exiled_with = Some(source);
                     self.exile.push(card);
@@ -35888,11 +35951,10 @@ impl GameState {
                 let seats = self.apnap_sort(self.resolve_players(who, ctx));
                 for (i, p) in seats.iter().copied().enumerate() {
                     let sub = EffectContext { controller: p, ..ctx.clone() };
+                    // Heads or tails that nobody called: no winner, no loser (CR 705.2).
                     if self.flip_one_coin(p) {
-                        events.push(GameEvent::CoinFlipWon { player: p });
                         self.run_effect(on_heads, &sub, events)?;
                     } else {
-                        events.push(GameEvent::CoinFlipLost { player: p });
                         self.run_effect(on_tails, &sub, events)?;
                     }
                     // CR 101.4 — the seats after a suspending branch still
@@ -35925,6 +35987,18 @@ impl GameState {
                 // Turn order from the controller, so the caster is asked first.
                 let order = self.seats_in_turn_order_from(ctx.controller);
                 seats.sort_by_key(|s| order.iter().position(|q| q == s).unwrap_or(usize::MAX));
+                // "May tap an untapped creature": one with none has nothing to accept
+                // (Reservoir Kraken).
+                if let Effect::If { cond, else_, .. } = &**accepted
+                    && matches!(**else_, Effect::Noop)
+                {
+                    seats.retain(|&s| {
+                        let prev = self.accepting_player.replace(s);
+                        let can = self.evaluate_predicate(cond, ctx);
+                        self.accepting_player = prev;
+                        can
+                    });
+                }
                 let mut cursor = 0;
                 for seat in seats {
                     let Some(yes) = self.ask_seat_bool(
@@ -36757,7 +36831,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::RevealTopNPutMatchingToBattlefield { who, count, filter, all_tapped } => {
+            Effect::RevealTopNPutMatchingToBattlefield { who, count, filter, all_tapped, all } => {
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 if n == 0 { return Ok(()); }
                 // "Put any number of [filter] cards from among them onto the
@@ -36777,7 +36851,7 @@ impl GameState {
                         .collect();
                     let chosen = if matching.is_empty() {
                         Vec::new()
-                    } else if *all_tapped {
+                    } else if *all || *all_tapped {
                         matching.iter().map(|(id, _)| *id).collect()
                     } else {
                         let all: Vec<CardId> = matching.iter().map(|(id, _)| *id).collect();
@@ -36818,11 +36892,9 @@ impl GameState {
                         );
                     }
                     let mut rest: Vec<CardId> = top_ids.into_iter().filter(|c| !to_bf.contains(c)).collect();
-                    if *all_tapped {
-                        // "The rest on the bottom of your library in a random order."
-                        use rand::seq::SliceRandom;
-                        rest.shuffle(&mut self.rng.draw());
-                    }
+                    // "The rest on the bottom of your library in a random order."
+                    use rand::seq::SliceRandom;
+                    rest.shuffle(&mut self.rng.draw());
                     for cid in rest {
                         self.move_card_to(
                             cid,
@@ -44642,6 +44714,13 @@ impl GameState {
                 let riders: Vec<CardId> =
                     self.auras_at_death.get(&dead).map(|r| r.iter().map(|(id, _)| *id).collect()).unwrap_or_default();
                 let me = ctx.controller;
+                // "Any number"; Rhuk's "all Equipment" asks nothing.
+                let riders = if *equipment_only {
+                    riders
+                } else {
+                    let max = riders.len();
+                    self.person_picks(me, ctx.source, "Return or attach which?", &riders, (0, max), PickValue::Gain).unwrap_or(riders)
+                };
                 for id in riders {
                     if self.battlefield_find(host_id).is_none() {
                         break;
@@ -45456,11 +45535,12 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PreventAllDamageThisTurnWithCounters { target } => {
+            Effect::PreventAllDamageThisTurnWithCounters { target, prevented_only } => {
                 for s in self.prevention_targets(target, ctx) {
                     self.turn.prevention_shields.push(crate::game::types::PreventionShield {
                         target: s,
                         counters_on_target: true,
+                        counters_stand: !prevented_only,
                         ..Default::default()
                     });
                 }
@@ -46955,7 +47035,6 @@ impl GameState {
             }
 
             Effect::AuraSwapFromHand => {
-                use crate::decision::{Decision, DecisionAnswer};
                 let Some(source) = ctx.source else { return Ok(()) };
                 let Some(host) = self.battlefield_find(source).and_then(|c| c.attached_to)
                 else {
@@ -46965,36 +47044,28 @@ impl GameState {
                 let mut cands: Vec<(CardId, u32, String)> = self.players[p]
                     .hand
                     .iter()
-                    .filter(|c| {
-                        c.definition
-                            .subtypes
-                            .enchantment_subtypes
-                            .contains(&crate::card::EnchantmentSubtype::Aura)
-                    })
+                    // CR 701.12b — one that can't enchant it can't be exchanged.
+                    .filter(|c| c.definition.is_aura() && !self.attach_hosts_for(c.id, Some(host), false, p).is_empty())
                     .map(|c| (c.id, c.definition.cost.cmc(), c.definition.name.to_string()))
                     .collect();
                 if cands.is_empty() {
                     return Ok(());
                 }
                 cands.sort_by_key(|(_, mv, _)| std::cmp::Reverse(*mv));
-                let pick = if self.seat_prompts(p) || cands.len() > 1 {
-                    let answer = self.decider.decide(&Decision::ChooseCards {
-                        source,
-                        prompt: "Exchange with which Aura?".into(),
-                        candidates: cands.iter().map(|(id, _, n)| (*id, n.clone())).collect(),
-                        min: 1,
-                        max: 1,
-                        eligible: None,
-                        value: PickValue::Gain,
-                    });
-                    match answer {
-                        DecisionAnswer::Cards(ids) => ids.first().copied(),
-                        _ => None,
-                    }
-                    .unwrap_or(cands[0].0)
-                } else {
-                    cands[0].0
+                let Some(picked) = self.ask_seat_cards(
+                    p,
+                    "Exchange with which Aura?".into(),
+                    source,
+                    cands.iter().map(|(id, _, n)| (*id, n.clone())).collect(),
+                    1,
+                    1,
+                    PickValue::Gain,
+                    effect,
+                ) else {
+                    return Ok(());
                 };
+                self.clear_answer_log();
+                let pick = picked.first().copied().unwrap_or(cands[0].0);
                 // Source Aura → owner's hand; picked Aura → battlefield on
                 // the same host.
                 self.move_card_to(source, &ZoneDest::Hand(crate::effect::PlayerRef::You), ctx, events);

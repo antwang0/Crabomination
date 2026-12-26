@@ -379,7 +379,7 @@ pub fn phyrexian_grimoire() -> CardDefinition {
 
 /// Reap — {1}{G} Instant. Slot 0 is the opponent; slots 1-4 are graveyard
 /// cards, each returned only if the opponent's black permanent count reaches
-/// that far (four is the practical ceiling for "up to X").
+/// that far.
 ///
 /// The graveyard slots carry `InYourGraveyard` because the card says "from
 /// your graveyard": a bare `Selector::Target(n)` declares no filter, so
@@ -405,7 +405,7 @@ pub fn reap() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::OptionalTargets {
             min: 1,
-            body: Box::new(Effect::Seq(std::iter::once(crate::effect::shortcut::declare_target_opponent()).chain((1..=4).map(take)).collect())),
+            body: Box::new(Effect::Seq(std::iter::once(crate::effect::shortcut::declare_target_opponent()).chain((1..=15).map(take)).collect())),
         },
         ..Default::default()
     }
