@@ -738,7 +738,7 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine) — three hundred more judge questions, and cards with more than one face
 
-Tests `recent_b::judge_calls_{k..z,za,zb,zc}` over `recent_b::judge_kit` (every card as Commander prints it, state-based actions after each step). Pod seeds
+Tests `recent_b::judge_calls_{k..z,za..ze}`, `core_rules::free_cast_asks` over `recent_b::judge_kit` (every card as Commander prints it, state-based actions after each step). Pod seeds
 34860-34919.
 
 - 💡 **Same method, thirty classes of question, about one in forty wrong now** (it was one in twelve), and nearly all of the wrong ones were one subject:
@@ -762,6 +762,13 @@ Tests `recent_b::judge_calls_{k..z,za,zb,zc}` over `recent_b::judge_kit` (every 
 - ✅ Settle the Wreckage targets its player (Leyline of Sanctity stops it).
 - ✅ **The client: a person had no way to play a land out of a graveyard or anything off the top of a library** (Crucible, Muldrotha, Lurrus, Future Sight, Courser):
   `ClientView::zone_plays` (`game/zone_plays.rs`), on the graveyard's cast strip and in its browser.
+- ✅ **CR 730: mutated onto a melded pair, the mutating card left the game** when the pile did (pod seed 34861 game 39), and a pile whose first card was
+  transformed, flipped, face down, prototyped or a copy came apart as what it had been showing. The first card keeps what lies under it (`apply_mutate`),
+  a copy knows whether it is the pile's or a card's (`TempCopy::in_pile`), and "every card of this permanent" is `component_cards()`. A saved game keeps the pile.
+- ✅ **Scratch reset while its body was waiting for an answer**: a player asked mid-effect came back to an emptied pile (Plargg and Nassari cast nothing; its
+  "unclaimed stash" line in a pod log was the lead) or a chosen number of 0 (Choice of Damnations drained nobody, or took every permanent). The census: a
+  `self.x = …` straight after `run_effect(body)` resets only when `suspend_signal` is none, or the body goes in a `BindScratch`.
+- ✅ The client's "game you left" could offer an older one: two names given in one second sorted 9 after 10 (`game_record::new_name`).
 - **⚠** A test that puts a permanent straight into a Commander game (`resolve_effect`) hears its entry only at the next `check_state_based_actions`:
   `judge_kit::enters` settles. A duel sweeps mid-resolution, so ask a rules question in `judge_kit::pod`.
 - **OPEN:** an escape given to a split or modal card (Underworld Breach) casts the front only; an Adventure off a Bolas's Citadel (life for mana) is refused.

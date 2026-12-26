@@ -1890,9 +1890,13 @@ impl GameState {
         if splice_after_suspend(&mut self.suspend_signal, || other.clone()) {
             return Ok(());
         }
-        let run = self.run_effect(other, ctx, events);
-        self.separated_piles = (Vec::new(), Vec::new());
-        run
+        self.run_effect(other, ctx, events)?;
+        // `other` parked on an ask reads the piles again when it is answered
+        // (Plargg and Nassari's pick was cast from an emptied pile).
+        if self.suspend_signal.is_none() {
+            self.separated_piles = (Vec::new(), Vec::new());
+        }
+        Ok(())
     }
 
     /// Pin one piece of resolver scratch for an `Effect::BindScratch` body,
@@ -17787,9 +17791,11 @@ impl GameState {
                     }
                 }
                 self.nonland_cards_exiled_this_effect = nonland;
-                let r = self.run_effect(then, ctx, events);
-                self.nonland_cards_exiled_this_effect = 0;
-                r
+                self.run_effect(then, ctx, events)?;
+                if self.suspend_signal.is_none() {
+                    self.nonland_cards_exiled_this_effect = 0;
+                }
+                Ok(())
             }
 
             Effect::PlayerChoosesNumber { who, prompt, max, then, uncapped } => {
@@ -17815,9 +17821,13 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 self.chosen_number_this_resolution = n;
-                let r = self.run_effect(then, ctx, events);
-                self.chosen_number_this_resolution = 0;
-                r
+                self.run_effect(then, ctx, events)?;
+                // A body parked on an ask reads the number again when it is
+                // answered (Choice of Damnations drained nobody).
+                if self.suspend_signal.is_none() {
+                    self.chosen_number_this_resolution = 0;
+                }
+                Ok(())
             }
 
             Effect::EachPlayerPaysLifeForTokens { definition } => {
@@ -19271,9 +19281,11 @@ impl GameState {
                     _ => best as usize,
                 };
                 self.chosen_sector = Sector::ALL.get(idx).copied();
-                let out = self.run_effect(body, ctx, events);
-                self.chosen_sector = None;
-                out
+                self.run_effect(body, ctx, events)?;
+                if self.suspend_signal.is_none() {
+                    self.chosen_sector = None;
+                }
+                Ok(())
             }
 
             Effect::TapAndLockWhileSourcePresent { what, while_you_control } => {
@@ -37648,10 +37660,11 @@ impl GameState {
                 let payoff = if winner == Some(me) { Some(&**on_win) } else { on_lose.as_deref() };
                 if let Some(payoff) = payoff {
                     // "That player" in the payoff is the clashed opponent.
-                    let prev = self.scratch.chosen_opponent_scratch.replace(opp);
-                    let r = self.run_effect(payoff, ctx, events);
-                    self.scratch.chosen_opponent_scratch = prev;
-                    r?;
+                    let bound = Effect::BindScratch {
+                        scratch: ScratchBinding::ChosenOpponent(opp),
+                        body: Box::new(payoff.clone()),
+                    };
+                    return self.run_effect(&bound, ctx, events);
                 }
                 Ok(())
             }

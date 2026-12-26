@@ -46,6 +46,8 @@ residual; bodies are otherwise verbatim.
   after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
 - A pod's Medium and Hard are the same bot. In a duel Medium beats Easy 87 % (FRA) and 72 % (SOS) of the time, and Hard beats
   Medium 76 % and 68 % (ML_NOTES x77, 2026-12-25).
+- Not seen on screen: a library's playable top card on the graveyard's cast strip (`ClientView::zone_plays`, Future Sight,
+  Crucible of Worlds), 2026-12-26; its tests pass.
 - Not seen on screen, only tested or read: spectator view, lobby, LAN host, reconnect, keymap clash row, legend-rule
   buttons, chess clock, animated and transformed cards, pad input.
 
