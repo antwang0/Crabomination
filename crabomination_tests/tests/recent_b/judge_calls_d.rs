@@ -1,14 +1,14 @@
 //! Judge questions, fourth part: being targeted, triggers in piles, tokens and zones.
 
-use crabomination::card::{CardDefinition, CardId, CounterType, Keyword};
+use crabomination::card::{CardId, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, shortcut};
-use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::types::{GameAction, TurnStep};
 use crabomination::game::{GameState, drain_stack};
 
 use super::cmdr_kit::*;
-use super::judge_kit::{announce, now};
+use super::judge_kit::announce;
 
 fn counters(g: &mut GameState, id: CardId, kind: CounterType, n: u32) {
     g.battlefield_find_mut(id).unwrap().add_counters(kind, n);

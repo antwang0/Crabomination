@@ -31,7 +31,7 @@ fn cr_701_a_spell_returned_to_hand() {
 fn cr_608_2c_brago_blinks_them_together() {
     let mut g = pod(2);
     let brago = ready(&mut g, 0, catalog::brago_king_eternal());
-    let elf = ready(&mut g, 0, catalog::elvish_visionary());
+    ready(&mut g, 0, catalog::elvish_visionary());
     let warden = ready(&mut g, 0, catalog::soul_warden());
     let ring = ready(&mut g, 0, catalog::sol_ring());
     g.battlefield_find_mut(ring).unwrap().tapped = true;

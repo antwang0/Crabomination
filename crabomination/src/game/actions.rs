@@ -5843,7 +5843,7 @@ impl GameState {
         if !self.players[p].graveyard[i].definition.has_modal_land_back() {
             return Err(GameError::NotALand(card_id));
         }
-        self.players[p].graveyard.iter_mut().nth(i).expect("found above").play_back_face();
+        self.players[p].graveyard[i].play_back_face();
         let played = self.play_land_from_graveyard(card_id);
         if played.is_err()
             && let Some(c) = self.players[p].graveyard.iter_mut().find(|c| c.id == card_id)
