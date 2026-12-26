@@ -780,10 +780,14 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine)
+
+First plays of the cards no test names, factory names `s`..`z`, longest text first (tests `recent_b::first_plays_s*`); the two-hundred-forty-fifth's gates; pod seeds 35340-35399.
+
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-sixth, `01WRuXc4F1` routine) — payments kept in hand, what makes a land a land, and cards nobody had played
 
 Open INCOMPLETE rows, ~190 judge questions (**one in fifty wrong**), then a census (statics that ask about their source) and **first plays**: 9,270 catalog cards had no test
-naming them; ~270 of the wordiest are played now (**one in seventy wrong**, all in the wordiest third). Tests `recent_b::{open_rows_b,judge_calls_{zt..zz},source_statics,first_plays_{a..h}}`.
+naming them; ~320 of the wordiest are played now (**one in seventy wrong**, all in the wordiest third). Tests `recent_b::{open_rows_b,judge_calls_{zt..zz},source_statics,first_plays_{a..h}}`.
 
 - ✅ **"Unless they pay {2} before that step", "any time you could cast an instant, you may pay {1}"**: `Effect::PayAnyTime` at the root of a delayed trigger's body (`shortcut::unless_paid_before`),
   paid by `GameAction::PayNow` (`game/pay_now.rs`), listed in `play_ways`, taken by bots out of idle mana (`server/pay_now.rs`): Glass Asp, Nafs Asp, Sabertooth Cobra, Quenchable Fire, Guardian Angel.
@@ -795,8 +799,11 @@ naming them; ~270 of the wordiest are played now (**one in seventy wrong**, all 
 - ✅ **CR 601.2c / 603.3c**: a mode with an "up to one" target may be chosen for nothing, by a person, and by anyone when the other modes are worse (Kobayashi Maru lost a turn early).
 - ✅ **A filter that lost its source**: Semblance Anvil never discounted; `Value::PermanentCountControlledByMatching` counted the source among "other" (Butch DeLoria, Eagle of the Great Shelf, Serah Farron
   alone with one other legend); Triarch Stalker's choice was kept nowhere.
+- ✅ **A stale layer memo**: an Aura whose host had just died still read it from last-known information (Combat Research), which `gather_key` can't witness. Found by the precon sample's audit, one hit in
+  1,024; `CRAB_MEMO_AUDIT=n` audits one in n.
+- ✅ **CR 614.12**: a permanent's own "enters with an additional counter" counts when it is about that permanent alone (Brokers' Safeguard). ✅ Halo Forager pays {0}; Ruin in Their Wake's land may go to hand.
 - ✅ Oath of Ghouls compared graveyards the wrong way round. ✅ A discard of the whole hand asks a person nothing.
-- 💡 First plays from here: `comm -23` of the factories against `catalog::name(` in the tests, by oracle length (~570 of 8,857 read). ⚠ A scripted answer of the wrong kind is *spent* as a "no": print
+- 💡 First plays from here: `comm -23` of the factories against `catalog::name(` in the tests, by oracle length (the first 725 of 8,857 read). ⚠ A scripted answer of the wrong kind is *spent* as a "no": print
   `asked(&g)`. ⚠ `Value` filters are asked with `ctx.source`: "other than this" works in a count.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fifth, `01WRuXc6o2` routine) — what a person could not do
