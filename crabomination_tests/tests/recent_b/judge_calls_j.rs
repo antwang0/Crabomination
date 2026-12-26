@@ -189,3 +189,14 @@ fn cr_122_a_skate_doubles_what_is_there() {
     assert!(loyalty(&mut g, chandra, 3, Some(Target::Player(1))));
     assert_eq!(count(&g, chandra, CounterType::Loyalty), 1);
 }
+
+#[test]
+fn cr_601_3_a_free_cast_minds_when_it_may_be_cast() {
+    // Take the Bait: "only during combat on an opponent's turn". Invoke Calamity casts the other one and is exiled.
+    let mut g = pod(2);
+    let bait = hand(&mut g, 0, catalog::take_the_bait());
+    let bolt = bury(&mut g, 0, catalog::lightning_bolt());
+    let calamity = cast(&mut g, catalog::invoke_calamity(), &[]);
+    assert!(in_hand(&g, 0, bait));
+    assert!(exiled(&g, bolt) && exiled(&g, calamity));
+}

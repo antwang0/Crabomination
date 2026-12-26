@@ -39791,6 +39791,8 @@ pub(crate) fn play_pod_game_observed(
     // count holds while it is in the game (debug; checked on settled boards).
     #[cfg(debug_assertions)]
     let owned_at_start = owned_card_counts(&g);
+    #[cfg(debug_assertions)]
+    let commanders_at_start: Vec<Vec<crate::card::CardId>> = g.players.iter().map(|p| p.commanders.to_vec()).collect();
     let mut census =
         if into.is_some() { ActionCensus::forced() } else { ActionCensus::armed() };
     // The budget counts plays, not priority passes (`PodOutcome::plays`), with
@@ -40148,6 +40150,7 @@ pub(crate) fn play_pod_game_observed(
                 if let Some(cp) = g.computed_permanent(c.id)
                     && cp.card_types().contains(&crate::card::CardType::Creature)
                     && cp.toughness <= 0
+                    && !cp.keywords().contains(&crate::card::Keyword::SurvivesZeroToughness)
                 {
                     let mut probe = g.clone();
                     probe.check_state_based_actions();
@@ -40173,6 +40176,7 @@ pub(crate) fn play_pod_game_observed(
                 }
                 if let Some(h) = c.attached_to
                     && g.battlefield_find(h).is_none()
+                    && !g.follows_its_commander(c, h)
                 {
                     let zone = zone_label(&g, h);
                     panic!(
@@ -40328,7 +40332,9 @@ pub(crate) fn play_pod_game_observed(
         }
         // CR 408.1 / 903.3 — a command zone holds its own player's objects,
         // and a card there is a commander or a card that lives there (a
-        // plane, phenomenon, scheme, conspiracy or vanguard). Debug-only.
+        // plane, phenomenon, scheme, conspiracy or vanguard), one that was a commander
+        // until an effect named another (`MakeCommander`), or a stand-in for an
+        // emblem's ability. Debug-only.
         #[cfg(debug_assertions)]
         if !g.is_game_over() {
             use crate::card::CardType as T;
@@ -40336,6 +40342,8 @@ pub(crate) fn play_pod_game_observed(
                 if let Some(c) = p.command.iter().find(|c| {
                     c.owner != i
                         || (!p.commanders.contains(&c.id)
+                            && !c.is_token
+                            && !commanders_at_start[i].contains(&c.id)
                             && !c.definition.card_types.iter().any(|t| {
                                 matches!(t, T::Plane | T::Phenomenon | T::Scheme | T::Conspiracy | T::Vanguard)
                             }))

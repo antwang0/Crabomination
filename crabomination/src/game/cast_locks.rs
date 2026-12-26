@@ -209,6 +209,9 @@ impl GameState {
             || self.hand_card_locked(p, card.id)
             // Teferi — never "any time they could cast a sorcery" mid-resolution.
             || self.player_locked_to_sorcery_timing(p)
+            // "Cast this spell only if …" binds a free cast too (Invoke Calamity picked Take the Bait, pod 34751).
+            || self.cast_condition_met(p, card).is_err()
+            || (card.definition.cast_only_during_combat && !self.step.is_combat_phase())
         {
             return true;
         }
