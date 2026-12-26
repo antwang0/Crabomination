@@ -12686,8 +12686,7 @@ impl GameState {
             return Some(card);
         }
         card.bottom_on_leave_stack = false;
-        let owner = card.owner;
-        self.players[owner].library.push(card);
+        self.bottom_of_library_instead(card);
         None
     }
 
@@ -12785,7 +12784,7 @@ impl GameState {
             let mut card = card;
             if self.graveyard_bottomed_for(&card) {
                 card.revert_transform();
-                self.players[owner].library.push(card);
+                self.bottom_of_library_instead(card);
                 return true;
             }
             let (_, void, stamped_by) = self.graveyard_exile_redirects(&card, true);

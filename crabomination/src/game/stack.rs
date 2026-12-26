@@ -10730,7 +10730,7 @@ impl GameState {
                 self.shuffle_into_library_instead(card);
             }
             // Wheel of Sun and Moon.
-            Zone::Graveyard if bottom_on_graveyard => self.players[owner].library.push(card),
+            Zone::Graveyard if bottom_on_graveyard => self.bottom_of_library_instead(card),
             // CR 614.6 — Rest in Peace / Leyline of the Void redirect the
             // graveyard arrival to exile; CR 702.146 — so does a Disturb
             // back face.

@@ -576,3 +576,22 @@ fn gaze_of_the_gorgon_lapses() {
     assert_eq!(g.delayed_triggers.len(), 1);
     assert_eq!(g.delayed_triggers[0].expires_after_turn, Some(g.turn_number));
 }
+
+/// CR 903.9b — under Wheel of Sun and Moon a dying commander is bound for its owner's library, so it may
+/// go to the command zone (pod seed 34925, game 20).
+#[test]
+fn cr_903_9b_a_commander_under_the_wheel() {
+    let mut g = pod(2);
+    let wheel = ready(&mut g, 1, catalog::wheel_of_sun_and_moon());
+    g.battlefield_find_mut(wheel).unwrap().attached_to_player = Some(0);
+    let id = g.players[0].commanders[0];
+    let at = g.players[0].command.iter().position(|c| c.id == id).unwrap();
+    let mut card = g.players[0].command.remove(at);
+    card.controller = 0;
+    g.battlefield.push(card);
+    destroy(&mut g, id);
+    assert!(g.players[0].command.iter().any(|c| c.id == id));
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    destroy(&mut g, bear);
+    assert_eq!(g.players[0].library.last().map(|c| c.id), Some(bear));
+}

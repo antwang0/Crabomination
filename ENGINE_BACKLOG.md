@@ -757,6 +757,7 @@ was wrong; ~210 put right, the rest are INCOMPLETE_CARDS' "third reading".
   missed an Oblivion Ring and a flicker. ✅ **CR 701.38: a vote on cards is a vote** (extra votes, `Voted`, `VotingFinished`: Council's Judgment, Custodi Squire).
 - ✅ **CR 603.7: "whenever that creature is dealt damage this turn"** is `Effect::WheneverDealtDamageThisTurn` (Arcbond), a delayed trigger and no granted ability.
   ✅ **CR 603.7b: an "at end of combat" that never comes lapses with the turn.** ✅ **CR 601.2c: a `CapTargetsAt` ability counts its X as it is activated.**
+- ✅ **CR 903.9b: a commander bottomed instead of buried** (Wheel of Sun and Moon, Quintorius) is offered the command zone: `bottom_of_library_instead` (pod seed 34925).
 - ✅ **`EventSpec::of_a_permanent`**: "an ability of a creature" isn't one a card in a graveyard has (Harsh Mentor and four more).
 - ⚠ **A headless `ask_seat_amount` answers 0 under `AutoDecider`**, the bot its kind's best: a test over "any number" scripts an `Amount`.
 - ✅ **A champion, a champion's victim, Mossbridge Troll's tappers, Liar's Pendulum's name** and three dozen more picks are a person's now.

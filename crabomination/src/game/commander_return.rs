@@ -172,6 +172,18 @@ impl GameState {
         self.players[owner].library.push(card);
         let mut rng = self.rng.draw();
         self.players[owner].library.shuffle(&mut rng);
+        self.offer_command_zone_from_library(owner, id);
+    }
+
+    /// "Put it on the bottom of its owner's library instead" of a graveyard (Wheel of
+    /// Sun and Moon, Quintorius), CR 903.9b's offer included.
+    pub(crate) fn bottom_of_library_instead(&mut self, card: crate::card::CardInstance) {
+        let (owner, id) = (card.owner, card.id);
+        self.players[owner].library.push(card);
+        self.offer_command_zone_from_library(owner, id);
+    }
+
+    fn offer_command_zone_from_library(&mut self, owner: usize, id: CardId) {
         if self.players[owner].commanders.contains(&id)
             && self.resolve_zone_change(id, Zone::Graveyard, Zone::Library) == Zone::Command
         {
