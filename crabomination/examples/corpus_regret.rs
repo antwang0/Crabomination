@@ -7,7 +7,7 @@
 //! not flattered by the picking.
 //!
 //! ```text
-//! corpus_regret --records DIR [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--holding "A;B"] [--dying] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
+//! corpus_regret --records DIR [--table "P0;P1"] [--versus-scripted [--rf adopted,landplan]] [--per-class 100] [--classes "a;b"] [--cards "A;B"] [--holding "A;B"] [--dying] [--one-in 8] [--threads 4] [--from 0] [--to 600] > rows.jsonl
 //! ```
 //!
 //! `--versus-scripted` is the cheap question: only where the scripted bot (`fra-fixes`) would do something else, and against that
@@ -18,6 +18,12 @@
 //! the same rows. `CRAB_NET` and `CRAB_POLICY_NET` as for a ladder run. Spots with a single move are skipped, and the class
 //! `play` stands for every class at once (sampled as they come up in games). One spot in eight is looked at; `--one-in 1` looks at
 //! every one, for a class too rare to fill otherwise.
+//!
+//! `--table "P0;P1;..."` prices many versions of the search's double-check (`MctsConfig::verify`) on the same spots: P0 is asked at
+//! every sampled spot, and where it searched, the rule bot's move, its own pick, its best other arms (`--arms`, 4) and the picks of
+//! P1.. are each played out in shared worlds by several kinds of check (`CHECKS`), then to the end of the game in 64 other worlds
+//! (`truth`). One row a searched spot, every playout's result in it, so that which check would have picked what, and what that is
+//! worth, is read off afterwards (`scripts/check_table.py`). `--per-class` counts searched spots.
 //!
 //! `--rf` asks a scripted bot with other rating fixes (the names after `+rf:` on the ladder) for that move; the playouts keep
 //! `fra-fixes`. That prices a new rule at the spots where it disagrees with the recorded bot.
@@ -36,7 +42,7 @@ use crabomination::recommend::Pilot;
 use crabomination::server::bot::{EvalWeights, rating_fix_mask};
 use crabomination::server::decision_menu::{self, Keying};
 use crabomination::server::game_record::{self, Line};
-use crabomination::server::mcts::{MctsConfig, PinnedStreams, menu_profile};
+use crabomination::server::mcts::{MctsConfig, PinnedStreams, menu_profile, move_playouts, watch};
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
@@ -152,6 +158,84 @@ fn dying(st: &GameState, seat: usize) -> bool {
     hit > 0 && hit >= st.players[seat].life
 }
 
+/// The checks `--table` plays: its name, the turns a playout runs (0: the search's three), whether its bots play without the value
+/// net, and in how many worlds.
+const CHECKS: [(&str, u32, bool, u32); 4] = [("net3", 0, false, 64), ("mat3", 0, true, 64), ("mat6", 6, true, 64), ("matfull", 60, true, 64)];
+
+/// `--table`: one searched spot, every check's playouts and the truth. `None` where P0 searched nothing (or a declaration the
+/// fresh bot could not know was made already).
+fn check_table(s: &Spot, pilots: &[MctsConfig], arms: usize, base: u64, w: EvalWeights) -> Option<serde_json::Value> {
+    let ask = |cfg: &MctsConfig| {
+        let _pin = PinnedStreams::install(base ^ 0xA5C);
+        let t = std::time::Instant::now();
+        let (a, spot) = watch::during(|| Pilot::Mcts(*cfg).build().next_action(&s.state, s.seat));
+        (a.unwrap_or(GameAction::PassPriority), spot, t.elapsed().as_secs_f64())
+    };
+    let (_, spot, took) = ask(&pilots[0]);
+    let spot = spot?;
+    let mut secs = vec![took];
+    let key = |x: &GameAction| decision_menu::key_with(&s.state, s.seat, x, KEY);
+    // The candidates, as arms of P0's search: its pick, the rule bot's move, then the arms the halving kept longest.
+    let mut of: Vec<usize> = vec![spot.search];
+    of.extend(spot.rule.filter(|r| *r != spot.search));
+    let mut rest: Vec<usize> = (0..spot.arms.len()).filter(|i| spot.visits[*i] > 0 && !of.contains(i)).collect();
+    rest.sort_by(|&a, &b| spot.visits[b].cmp(&spot.visits[a]).then(spot.means[b].total_cmp(&spot.means[a])));
+    let room = arms + usize::from(spot.rule.is_some_and(|r| r != spot.search));
+    of.extend(rest.into_iter().take(room.saturating_sub(of.len())));
+    for i in [spot.unchecked, spot.pick] {
+        if !of.contains(&i) {
+            of.push(i);
+        }
+    }
+    let mut moves: Vec<GameAction> = of.iter().map(|&i| spot.arms[i].clone()).collect();
+    let at = |i: usize| of.iter().position(|&x| x == i);
+    let mut picks = vec![at(spot.pick)?];
+    for p in &pilots[1..] {
+        let (a, other, took) = ask(p);
+        secs.push(took);
+        // A hold is a pass whose playouts cast nothing: told apart from the plain one by which arm it was.
+        let held = other.is_some_and(|o| o.hold == Some(o.pick));
+        let twin = spot.hold.and_then(at).filter(|_| held);
+        picks.push(twin.or_else(|| moves.iter().position(|m| key(m) == key(&a))).unwrap_or_else(|| {
+            moves.push(a);
+            moves.len() - 1
+        }));
+    }
+    if !is_decl(&s.action) && moves.iter().any(is_decl) {
+        return None;
+    }
+    // The rule bot's pass is a plain one, whichever arm carries it (`MctsBot::best_checked`).
+    let hold = spot.hold.filter(|h| spot.rule != Some(*h)).and_then(at);
+    let mut checks = serde_json::Map::new();
+    let short = |v: Vec<Vec<f64>>| -> Vec<Vec<f64>> {
+        v.into_iter().map(|a| a.into_iter().map(|x| (x * 1e4).round() / 1e4).collect()).collect()
+    };
+    for (n, (name, turns, material, worlds)) in CHECKS.into_iter().enumerate() {
+        let cfg = MctsConfig { verify_turns: turns, verify_material: material, ..pilots[0] }.judge();
+        let t = std::time::Instant::now();
+        let seed = base.wrapping_mul(0xD6E8_FEB8_6659_FD93) ^ n as u64;
+        let _pin = PinnedStreams::install(seed);
+        checks.insert(name.into(), serde_json::json!(short(move_playouts(cfg, &s.state, s.seat, &moves, hold, worlds, seed))));
+        secs.push(t.elapsed().as_secs_f64());
+    }
+    let truth: Vec<Vec<f64>> = moves
+        .iter()
+        .map(|a| {
+            (1_000_000..1_000_064u64)
+                .map(|j| playout(&s.state, s.seat, a, base ^ (j + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15), w))
+                .collect::<Option<Vec<f64>>>()
+        })
+        .collect::<Option<_>>()?;
+    Some(serde_json::json!({
+        "class": s.class, "game": s.game, "line": s.line, "seat": s.seat, "turn": s.state.turn_number,
+        "step": format!("{:?}", s.state.step), "moves": moves.iter().map(|a| game_record::describe(&s.state, a)).collect::<Vec<_>>(),
+        "visits": of.iter().map(|&i| spot.visits[i]).collect::<Vec<_>>(),
+        "means": of.iter().map(|&i| (spot.means[i] * 1e4).round() / 1e4).collect::<Vec<_>>(),
+        "arms": spot.arms.len(), "hold": spot.hold.and_then(at), "rule": spot.rule.and_then(at), "search": 0, "unchecked": at(spot.unchecked),
+        "picks": picks, "checks": checks, "truth": truth, "secs": secs,
+    }))
+}
+
 /// The class of `action` taken by `seat` at `st`, and the card it is about.
 fn class(st: &GameState, seat: usize, action: &GameAction) -> Option<(String, String)> {
     if let Some(p) = &st.pending_decision {
@@ -221,15 +305,18 @@ fn main() {
     let last_chance = args.iter().any(|a| a == "--dying");
     let scripted = args.iter().any(|a| a == "--versus-scripted");
     let pair = get("--a").zip(get("--b")).map(|(a, b)| [search_pilot(&a), search_pilot(&b)]);
-    if pair.is_some() {
+    let table: Option<Vec<MctsConfig>> = get("--table").map(|v| v.split(';').map(search_pilot).collect());
+    let arms = num("--arms", 4);
+    let searching = pair.is_some() || table.is_some();
+    if searching {
         use crabomination::server::net_eval::{SLOT_BEST, SLOT_CANDIDATE, load_slot};
         for (slot, var) in [(SLOT_BEST, "CRAB_NET"), (SLOT_CANDIDATE, "CRAB_POLICY_NET")] {
-            let net = std::env::var(var).unwrap_or_else(|_| panic!("--a / --b need {var}"));
+            let net = std::env::var(var).unwrap_or_else(|_| panic!("--a / --b / --table need {var}"));
             load_slot(slot, std::path::Path::new(&net)).expect("a net");
         }
     }
     // One class of everything, for the two-bot question.
-    let whole = pair.is_some() && only.as_ref().is_some_and(|o| o.iter().any(|c| c == "play"));
+    let whole = searching && only.as_ref().is_some_and(|o| o.iter().any(|c| c == "play"));
     let w = EvalWeights::fra_fixes_on();
     let fixes = get("--rf").map_or(w.rating_fixes, |v| rating_fix_mask(&v).expect("known fix names"));
     let asked = EvalWeights { rating_fixes: fixes, ..w };
@@ -273,7 +360,7 @@ fn main() {
                         *n += 1;
                         // Thin early: a game cannot fill a class alone.
                         let thin = tag <= u64::MAX / one_in as u64;
-                        if pair.is_some() {
+                        if searching {
                             if !thin {
                                 return;
                             }
@@ -313,7 +400,7 @@ fn main() {
     }
     jobs.sort_by_key(|j| j.0);
     eprintln!("{} classes, {} sampled spots", counts.len(), jobs.len());
-    if pair.is_some() {
+    if searching {
         let (l, c) = (looked.into_inner(), chances.into_inner());
         println!("{}", serde_json::json!({ "looked": l, "chances": c, "chances_a_game": (one_in * c) as f64 / (hi - lo) as f64 }));
     }
@@ -358,6 +445,16 @@ fn main() {
                         Some(())
                     };
                     let report = |best: &GameAction, legal: usize, screen: Option<f64>| versus(&s.action, best, legal, screen);
+                    if let Some(pilots) = &table {
+                        match check_table(s, pilots, arms, base, w) {
+                            Some(v) => {
+                                row(v);
+                                *state.lock().unwrap().entry(s.group.clone()).or_default() += 1;
+                            }
+                            None => row(serde_json::json!({ "class": s.class, "unsearched": true })),
+                        }
+                        continue;
+                    }
                     if let Some([a, b]) = &pair {
                         let ask = |cfg: &MctsConfig| {
                             let _pin = PinnedStreams::install(base ^ 0xA5C);
