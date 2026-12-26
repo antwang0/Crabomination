@@ -143,3 +143,14 @@ fn a_whole_hand_is_no_question() {
     cast(&mut g, catalog::mind_rot(), &[Target::Player(1)]);
     assert!(g.pending_decision.is_none() && cards(&g, 1) == 0 && in_graveyard(&g, 1, kept));
 }
+
+/// "You may pay {X}. When you do …": {0} is an amount, and an Ancestral Vision is a card of mana value 0.
+#[test]
+fn a_forager_pays_nothing() {
+    let mut g = pod(2);
+    let vision = bury(&mut g, 0, catalog::ancestral_vision());
+    let held = cards(&g, 0);
+    script(&mut g, [yes()]);
+    enters(&mut g, 0, catalog::halo_forager());
+    assert_eq!((cards(&g, 0) - held, exiled(&g, vision)), (3, true), "{}", asked(&g));
+}

@@ -180,6 +180,8 @@ mod first_plays_c;
 mod first_plays_d;
 mod first_plays_e;
 mod first_plays_f;
+mod first_plays_g;
+mod first_plays_h;
 mod fra;
 mod cmdr_01jy_a;
 mod cmdr_01r3_a;
