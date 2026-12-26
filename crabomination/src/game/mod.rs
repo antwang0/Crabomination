@@ -8288,8 +8288,6 @@ impl GameState {
     /// CR 902.2–902.5 — seat `seat`'s Vanguard avatar: the card starts in the
     /// command zone, its CR 211/212 modifiers adjust that player's maximum
     /// hand size and starting life, and its abilities function from there.
-    /// (Static abilities from the command zone are not modelled — the shipped
-    /// avatars use activated and triggered abilities.)
     pub fn seat_vanguard(
         &mut self,
         seat: usize,
