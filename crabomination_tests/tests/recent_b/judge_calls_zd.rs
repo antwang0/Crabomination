@@ -3,9 +3,8 @@
 use crabomination::card::{CardId, SelectionRequirement as R};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
-use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::types::{GameAction, TurnStep};
 use crabomination::game::{GameState, drain_stack};
-use crabomination::mana::Color;
 
 use super::judge_kit::*;
 

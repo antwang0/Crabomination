@@ -1,11 +1,11 @@
 //! Judge questions, sixth part: what comes up at a Commander table.
 
-use crabomination::card::{CardDefinition, CardId, CounterType, Keyword};
+use crabomination::card::{CardId, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
-use crabomination::effect::{Effect, Selector, Value, shortcut};
+use crabomination::effect::{Effect, Value, shortcut};
 use crabomination::game::types::{GameAction, Target, TurnStep};
-use crabomination::game::{GameState, drain_stack};
+use crabomination::game::drain_stack;
 use crabomination::mana::Color;
 
 use super::cmdr_kit::*;

@@ -159,7 +159,7 @@ impl GameState {
         let was = (card.granted_flashback_eot.clone(), card.granted_alt_cast_cost_eot.clone());
         let billed = was.1.is_some().then(|| face_cost_from_exile(card, &half.cost));
         let own_cost = was.0.as_ref() == Some(&card.definition.cost);
-        let card = self.players[p].graveyard.iter_mut().nth(at).expect("indexed above");
+        let card = &mut self.players[p].graveyard[at];
         card.front_face = Some(card.definition.arc());
         card.set_definition(std::sync::Arc::new(def));
         if own_cost {

@@ -21633,7 +21633,7 @@ impl GameState {
                     let Some(n) = self.ask_seat_amount(
                         &mut 0,
                         ctx.controller,
-                        format!("Put up to {}", kind.counted(cap as u32)),
+                        format!("Put up to {}", kind.counted(cap)),
                         source,
                         cap,
                         AmountKind::Upside,
@@ -31628,7 +31628,7 @@ impl GameState {
                 let imprints: Vec<&crate::card::CardInstance> =
                     self.exile.iter().filter(|c| c.exiled_with == Some(src)).collect();
                 // Two of one name: "the other" is whichever wasn't matched.
-                let Some(same) = imprints.iter().position(|c| crate::card::name_has(&c.definition.name, &cast_name))
+                let Some(same) = imprints.iter().position(|c| crate::card::name_has(c.definition.name, &cast_name))
                 else {
                     return Ok(());
                 };
