@@ -5,7 +5,7 @@ use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, Selector};
 use crabomination::game::drain_stack;
-use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::game::types::{GameAction, Target, TurnStep};
 
 use super::judge_kit::*;
 
@@ -249,4 +249,36 @@ fn cr_114_4_emblems_hear_combat() {
     assert!(attack(&mut g, bear, 1));
     drain_stack(&mut g);
     assert_eq!(pt(&g, bear), (5, 5), "+1/+1 for each Plains");
+}
+
+/// CR 114.4: an emblem's static is read where a permanent's is: no maximum hand size, and storm on instants and sorceries.
+#[test]
+fn cr_114_4_emblem_statics_count() {
+    let last = |def: crabomination::card::CardDefinition| def.loyalty_abilities.last().unwrap().effect.clone();
+    for def in [catalog::mordenkainen(), catalog::tamiyo_the_moon_sage(), catalog::wrenn_and_seven()] {
+        let name = def.name;
+        let mut g = pod(2);
+        let id = ready(&mut g, 0, def.clone());
+        assert_eq!(g.effective_max_hand_size(0), Some(7));
+        resolve(&mut g, &last(def), id, 0);
+        assert_eq!((g.effective_max_hand_size(0), g.effective_max_hand_size(1)), (None, Some(7)), "{name}");
+    }
+    let mut g = pod(2);
+    let ral = ready(&mut g, 0, catalog::ral_crackling_wit());
+    resolve(&mut g, &last(catalog::ral_crackling_wit()), ral, 0);
+    cast(&mut g, catalog::ornithopter(), &[]);
+    let before = life(&g, 1);
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(1)]);
+    assert_eq!(before - life(&g, 1), 6, "the Bolt and one storm copy");
+
+    // Shellfish Scholar's "this turn": Think Twice's flashback {2}{U} for {U}.
+    let mut g = pod(2);
+    let scholar = ready(&mut g, 0, catalog::shellfish_scholar());
+    let thought = bury(&mut g, 0, catalog::think_twice());
+    let discount = catalog::shellfish_scholar().activated_abilities[0].effect.clone();
+    resolve(&mut g, &discount, scholar, 0);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastFlashback { card_id: thought, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("for {U}");
 }

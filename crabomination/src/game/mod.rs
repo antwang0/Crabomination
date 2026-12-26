@@ -11766,6 +11766,9 @@ impl GameState {
         {
             return true;
         }
+        if self.emblem_statics(owner).any(|e| matches!(e, crate::effect::StaticEffect::ControllerPlaysWithHandRevealed)) {
+            return true;
+        }
         if self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
                 crate::effect::StaticEffect::ControllerPlaysWithHandRevealed => c.controller == owner,
@@ -12993,6 +12996,12 @@ impl GameState {
             self.static_spares_from_loss(src, seat)
                 || (src.controller == seat && self.permanent_has_keyword(src.id, &kw))
         })
+    }
+
+    /// CR 114.4 — the static abilities of `seat`'s emblems. No battlefield or
+    /// command-zone walk sees them: a static an emblem carries is read here too.
+    pub(crate) fn emblem_statics(&self, seat: usize) -> impl Iterator<Item = &crate::effect::StaticEffect> {
+        self.players.get(seat).into_iter().flat_map(|p| p.emblems.iter()).flat_map(|e| e.statics.iter()).map(|sa| &sa.effect)
     }
 
     /// CR 114.4 — an emblem's "you can't lose the game and your opponents

@@ -754,6 +754,8 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
   Hydro-Man, Wowzer, The Bird Pool: asked again on resolution.
 - ✅ **CR 114.4: "whenever you attack" and "whenever … deals combat damage" from an emblem or a "this turn, whenever"** never triggered: Kaito Shizuki's −7, the last
   chapter of Roads Go Ever, Ever On, Basri Ket's −2 (one trigger for the declaration).
+- ✅ **CR 114.4: statics on an emblem that nothing read** (`emblem_statics(seat)`): no maximum hand size (Tamiyo, Mordenkainen, Wrenn and Seven), storm (Ral, Crackling
+  Wit), Shellfish Scholar's discount, Truth or Dare's open hand. The other ~20 statics emblems carry have a reader each.
 - ✅ **`intervening_if` over a bare body** did nothing; it takes the "if" from the filter now (17 more cards: Withering Wisps, Demonic Rising, Graf Rats, ...).
 - ✅ `command_zone_sources` sits behind `offboard_keyword_grants`: a game with no plane or scheme pays one bool.
 - ✅ Reservoir Kraken asks each opponent and makes one Fish; Angel of Serenity's "may"; Fractal Tender wants *your* counter; Nessian Wilds Ravager has tribute.

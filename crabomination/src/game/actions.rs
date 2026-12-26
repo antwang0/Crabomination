@@ -2581,6 +2581,13 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     if from_exile && card.may_play_until.as_ref().is_some_and(|m| m.affinity_for_artifacts && m.player == caster) {
         reduction = reduction.saturating_add(artifacts_for_affinity(state, caster));
     }
+    // Shellfish Scholar's "spells you cast from your graveyard this turn".
+    if from_graveyard {
+        reduction += state
+            .emblem_statics(caster)
+            .map(|e| if let StaticEffect::GraveyardCastCostReduction { amount } = e { *amount } else { 0 })
+            .sum::<u32>();
+    }
     // CR 315.5 — a face-up conspiracy's cost statics apply from the command
     // zone (Hymn of the Wilds, Brago's Favor), so walk those too.
     for src in srcs {
@@ -4642,7 +4649,10 @@ impl crate::game::GameState {
         }
         // One lane read in front of the four walks (PERF `(-238)`); a clear
         // lane is the printed default and nothing else.
-        if self.plane_statics().any(|(_, e)| matches!(e, StaticEffect::AllPlayersNoMaximumHandSize)) {
+        if self.plane_statics().any(|(_, e)| matches!(e, StaticEffect::AllPlayersNoMaximumHandSize))
+            // CR 114.4 — Tamiyo, Mordenkainen and Wrenn and Seven's emblems.
+            || self.emblem_statics(player).any(|e| matches!(e, StaticEffect::NoMaximumHandSize))
+        {
             return None;
         }
         if !self.battlefield.has_hand_size_static() {
@@ -14261,7 +14271,10 @@ impl GameState {
                     .iter()
                     .filter(|c| c.controller == p)
                     .flat_map(|c| self.live_statics(c).iter())
-                    .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells))
+                    .map(|sa| &sa.effect)
+                    // Ral, Crackling Wit's emblem.
+                    .chain(self.emblem_statics(p))
+                    .filter(|e| matches!(e, crate::effect::StaticEffect::GrantStormToISSpells))
                     .count();
         }
         let storm_copies = (storms > 0)
