@@ -780,7 +780,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-sixth, `01WRuXc4F1` routine) — payments kept in hand, what makes a land a land, and cards nobody had played
 
 Open INCOMPLETE rows, ~190 judge questions (**one in fifty wrong**), then a census (statics that ask about their source) and **first plays**: 9,270 catalog cards had no test
-naming them; ~270 of the wordiest are played now (**one in seventy wrong**, all in the wordiest third). Tests `recent_b::{open_rows_b,judge_calls_{zt..zz},source_statics,first_plays_{a..f}}`.
+naming them; ~270 of the wordiest are played now (**one in seventy wrong**, all in the wordiest third). Tests `recent_b::{open_rows_b,judge_calls_{zt..zz},source_statics,first_plays_{a..g}}`.
 
 - ✅ **"Unless they pay {2} before that step", "any time you could cast an instant, you may pay {1}"**: `Effect::PayAnyTime` at the root of a delayed trigger's body (`shortcut::unless_paid_before`),
   paid by `GameAction::PayNow` (`game/pay_now.rs`), listed in `play_ways`, taken by bots out of idle mana (`server/pay_now.rs`): Glass Asp, Nafs Asp, Sabertooth Cobra, Quenchable Fire, Guardian Angel.
