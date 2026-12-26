@@ -47,6 +47,19 @@ pub(crate) fn half_spell_probe(
     probe
 }
 
+/// What a permission to cast exiled `card` bills for a face (or half) of it that prints `cost`:
+/// nothing for a free one, that much of any mana where the grant said so (CR 609.4b).
+pub(crate) fn face_cost_from_exile(card: &CardInstance, cost: &ManaCost) -> ManaCost {
+    let generic = |c: &ManaCost| c.symbols.iter().all(|s| matches!(s, crate::mana::ManaSymbol::Generic(_)));
+    match card.granted_alt_cast_cost_eot.as_ref() {
+        None => ManaCost::default(),
+        Some(g) if *g != card.definition.cost && generic(g) && !generic(&card.definition.cost) => {
+            ManaCost::new(vec![crate::mana::generic(cost.cmc())])
+        }
+        Some(_) => cost.clone(),
+    }
+}
+
 /// A card cast transformed (disturb): CR 712.6b — the spell has its back
 /// face's characteristics, its mana value from the front face's mana cost.
 pub(crate) fn disturb_probe(card: &CardInstance) -> CardInstance {
@@ -59,6 +72,121 @@ pub(crate) fn disturb_probe(card: &CardInstance) -> CardInstance {
 }
 
 impl GameState {
+    /// The cost of a half that prints `cost`, cast from where the card is: a hop out of exile
+    /// goes by its permission.
+    pub(crate) fn half_cost_where_it_is(&self, p: usize, card_id: crate::card::CardId, cost: &ManaCost) -> ManaCost {
+        if self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
+            return cost.clone();
+        }
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id);
+        card.map_or_else(|| cost.clone(), |c| face_cost_from_exile(c, cost))
+    }
+
+    /// The top card of `p`'s library, when `action` casts another face of it — an Adventure, an
+    /// Omen, a right half, a modal back — that a plain "from the top of your library" covers.
+    pub(crate) fn library_top_face_cast(&self, p: usize, action: &super::types::GameAction) -> Option<crate::card::CardId> {
+        use super::types::GameAction as A;
+        use crate::effect::StaticEffect;
+        let (A::CastAdventure { card_id, .. }
+        | A::CastOmen { card_id, .. }
+        | A::CastSplitRight { card_id, .. }
+        | A::CastSpellBack { card_id, .. }) = action
+        else {
+            return None;
+        };
+        let top = self.players[p].library.first().filter(|c| c.id == *card_id)?;
+        let d = &top.definition;
+        let face = match action {
+            A::CastAdventure { .. } => d.adventure.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
+            A::CastOmen { .. } => d.omen.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
+            A::CastSplitRight { .. } => {
+                d.split.as_ref().filter(|s| !s.aftermath).map(|s| half_spell_probe(top, None, &s.right.cost, &s.right.card_types))
+            }
+            _ => (!d.is_transforming_dfc()).then(|| disturb_probe(top)),
+        }?;
+        if self.cast_from_zone_blocked(p, &face.definition, crate::card::Zone::Library) {
+            return None;
+        }
+        let covers = self.players[p].play_from_top_this_turn
+            || self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
+                c.definition.static_abilities.iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|eff| {
+                    matches!(eff, StaticEffect::PlayFromLibraryTop { filter } if self.library_top_grant_covers(filter, c, &face, p))
+                })
+            });
+        covers.then_some(*card_id)
+    }
+
+    /// Cast [`library_top_face_cast`](Self::library_top_face_cast)'s card through the hand
+    /// pipeline; refused, or stopped to ask, it is back on top.
+    pub(crate) fn cast_face_off_the_top(
+        &mut self,
+        p: usize,
+        id: crate::card::CardId,
+        action: super::types::GameAction,
+    ) -> Result<Vec<super::types::GameEvent>, super::types::GameError> {
+        let card = self.players[p].library.remove(0);
+        self.players[p].hand.push(card);
+        self.casting_hop = Some((id, crate::game::HopFrom::LibraryTop));
+        let cast = self.perform_action_dispatch(action);
+        self.casting_hop = None;
+        if let Some(card) = self.players[p].remove_from_hand(id) {
+            self.players[p].library.insert(0, card);
+        }
+        cast
+    }
+
+    /// The right half of a split card in the graveyard, by a flashback something gave it
+    /// (Snapcaster Mage, Past in Flames): that half alone is cast, for its own cost (CR 709.3b).
+    pub(crate) fn cast_buried_half(
+        &mut self,
+        at: usize,
+        target: Option<Target>,
+        more: Vec<Target>,
+        mode: Option<usize>,
+        x_value: Option<u32>,
+    ) -> Result<Vec<super::types::GameEvent>, super::types::GameError> {
+        let p = self.priority.player_with_priority;
+        let card = &self.players[p].graveyard[at];
+        let id = card.id;
+        let Some(half) = card.definition.split.as_ref().filter(|s| !s.aftermath).map(|s| s.right.clone()) else {
+            return Err(super::types::GameError::CardNotInHand(id));
+        };
+        let mut def = (*half_spell_probe(card, Some(card.definition.half_name(1)), &half.cost, &half.card_types).definition.arc()).clone();
+        def.effect = half.effect;
+        def.split = None;
+        // Past in Flames here is a permission to cast it, billed like one from exile.
+        let permitted = card.may_play_until.is_some_and(|m| m.player == p);
+        let was = (card.granted_flashback_eot.clone(), card.granted_alt_cast_cost_eot.clone());
+        let billed = was.1.is_some().then(|| face_cost_from_exile(card, &half.cost));
+        let own_cost = was.0.as_ref() == Some(&card.definition.cost);
+        let card = self.players[p].graveyard.iter_mut().nth(at).expect("indexed above");
+        card.front_face = Some(card.definition.arc());
+        card.set_definition(std::sync::Arc::new(def));
+        if own_cost {
+            card.granted_flashback_eot = Some(half.cost);
+        }
+        if billed.is_some() {
+            card.granted_alt_cast_cost_eot = billed;
+        }
+        let cast = if permitted {
+            self.cast_from_zone_without_paying(id, target, more, mode, x_value)
+        } else {
+            self.cast_flashback(id, target, more, mode, x_value)
+        };
+        if cast.is_err()
+            && let Some(c) = self.players[p].graveyard.iter_mut().find(|c| c.id == id)
+        {
+            c.revert_transform();
+            if own_cost {
+                c.granted_flashback_eot = was.0;
+            }
+            if was.1.is_some() {
+                c.granted_alt_cast_cost_eot = was.1;
+            }
+        }
+        cast
+    }
+
     /// CR 601.2f for a half-card cast: the taxes, then the generic and
     /// colored reductions, read against [`half_spell_probe`].
     pub(crate) fn apply_half_cast_cost_modifiers(

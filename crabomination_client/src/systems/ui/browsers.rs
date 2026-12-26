@@ -32,10 +32,34 @@ pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> 
 }
 
 /// The server says this graveyard card can be used right now: a cast
-/// (`castable_graveyard`) or one of its graveyard abilities
-/// (`activatable_graveyard`).
+/// (`castable_graveyard`), one of its graveyard abilities
+/// (`activatable_graveyard`), or a permission (`zone_plays`).
 pub(crate) fn graveyard_usable_now(cv: &crabomination::net::ClientView, id: crabomination::card::CardId) -> bool {
-    cv.castable_graveyard.contains(&id) || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+    cv.castable_graveyard.contains(&id)
+        || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+        || cv.zone_plays.iter().any(|z| z.card == id && !z.from_library)
+}
+
+/// The badge and the click of a card a permission lets the viewer play.
+pub(crate) fn zone_recast(z: &crabomination::net::ZonePlay) -> (String, GraveyardRecast) {
+    use crabomination::net::ZonePlayHow::{Cast, Land, LandBack};
+    let badge = match z.how {
+        Cast => "Cast",
+        Land => "Play",
+        LandBack => "Play as a land",
+    };
+    (badge.to_string(), GraveyardRecast::Zone { how: z.how, from_library: z.from_library })
+}
+
+/// What a click on this card of the viewer's graveyard does right now: its own keyword's cast
+/// or ability where the server takes it, else what a permission allows.
+pub(crate) fn graveyard_click_of(
+    cv: &crabomination::net::ClientView,
+    c: &crabomination::net::GraveyardCardView,
+) -> Option<(String, GraveyardRecast)> {
+    let own = cv.castable_graveyard.contains(&c.id) || cv.activatable_graveyard.iter().any(|(id, _)| *id == c.id);
+    let lent = cv.zone_plays.iter().find(|z| z.card == c.id && !z.from_library).filter(|_| !own);
+    lent.map(zone_recast).or_else(|| graveyard_recast_of(c))
 }
 
 /// A graveyard tile: the card's name, its recast badge ("Flashback {N}",
@@ -53,7 +77,8 @@ fn graveyard_tiles(cv: &crabomination::net::ClientView, owner: usize) -> Vec<Gra
         .iter()
         .rev()
         .map(|c| {
-            let (badge, recast) = match graveyard_recast_of(c) {
+            let click = if own_graveyard { graveyard_click_of(cv, c) } else { graveyard_recast_of(c) };
+            let (badge, recast) = match click {
                 Some((badge, recast)) => (Some(badge), Some(recast)),
                 None => (None, None),
             };
@@ -832,7 +857,8 @@ pub fn graveyard_recast_click(
             GraveyardRecast::Retrace => Some(crate::game::HandCastVariant::Retrace),
             _ => None,
         };
-        if let Some(variant) = armed_variant.filter(|_| item.needs_target) {
+        let plain_cast = matches!(recast, GraveyardRecast::Zone { how: crabomination::net::ZonePlayHow::Cast, .. });
+        if item.needs_target && (armed_variant.is_some() || plain_cast) {
             let legal = view
                 .0
                 .as_ref()
@@ -844,7 +870,7 @@ pub fn graveyard_recast_click(
             targeting.active = true;
             targeting.pending_card_id = Some(*card_id);
             targeting.back_face_pending = false;
-            targeting.pending_cast_variant = Some(variant);
+            targeting.pending_cast_variant = armed_variant;
             if let Some(l) = legal {
                 *legal_targets = l;
             }
@@ -879,6 +905,14 @@ pub fn graveyard_recast_click(
             },
             // A land under the same permission is played, not cast.
             GraveyardRecast::MayPlayLand => GameAction::PlayLand(*card_id),
+            GraveyardRecast::Zone { how, from_library } => match (how, from_library) {
+                (crabomination::net::ZonePlayHow::Cast, _) => GameAction::CastSpell {
+                    card_id: *card_id, target: None, additional_targets: vec![], mode: None, x_value: None,
+                },
+                (crabomination::net::ZonePlayHow::LandBack, _) => GameAction::PlayLandBack(*card_id),
+                (crabomination::net::ZonePlayHow::Land, true) => GameAction::PlayLand(*card_id),
+                (crabomination::net::ZonePlayHow::Land, false) => GameAction::PlayLandFromGraveyard(*card_id),
+            },
             GraveyardRecast::Ability(_) => continue, // handled above
             GraveyardRecast::Escape(n) => {
                 // Auto-pick the first N *other* cards of the viewer's

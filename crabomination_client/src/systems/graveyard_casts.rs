@@ -19,12 +19,12 @@ use crabomination::card::CardId;
 use crabomination::net::ClientView;
 
 use crate::MainCamera;
-use crate::card::{CARD_THICKNESS, CardHighlightAssets, GraveyardPile};
+use crate::card::{CARD_THICKNESS, CardHighlightAssets, DeckPile, GraveyardPile};
 use crate::colors::Tone;
 use crate::game::{GraveyardBrowserState, TargetingState};
 use crate::net_plugin::CurrentView;
 use crate::systems::game_ui::InGameRoot;
-use crate::systems::ui::{GraveyardCardItem, graveyard_recast_of};
+use crate::systems::ui::{GraveyardCardItem, GraveyardRecast, graveyard_click_of, graveyard_usable_now, zone_recast};
 use crate::theme::{self, UiFonts};
 use crate::ui_button::Button;
 
@@ -39,7 +39,7 @@ const MARGIN: f32 = 8.0;
 /// Root of the cast strip, holding the cards it was built for.
 #[derive(Component)]
 pub struct GraveyardCastStrip {
-    cards: Vec<CardId>,
+    tiles: Vec<StripTile>,
 }
 
 /// The green castable ring on the viewer's graveyard pile.
@@ -49,11 +49,21 @@ pub struct GraveyardCastableHighlight {
     front: Entity,
 }
 
-/// The viewer's graveyard cards the strip offers right now, top of the
-/// graveyard first: castable per the server, while the viewer can act on a
-/// click (holds priority, no decision or targeting pick open) and the
-/// graveyard browser — which offers the same tiles — is closed.
-pub(crate) fn strip_cards(cv: &ClientView, targeting: &TargetingState, browser_open: bool) -> Vec<CardId> {
+/// One card on the strip.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StripTile {
+    pub id: CardId,
+    pub name: String,
+    pub badge: String,
+    pub recast: GraveyardRecast,
+    pub needs_target: bool,
+}
+
+/// What the strip offers right now: the top card of the viewer's library if a permission lets
+/// them play it, then their graveyard, top first. Only while they can act on a click (they hold
+/// priority, no decision or targeting pick is open) and the graveyard browser — which offers
+/// the same tiles — is closed.
+pub(crate) fn strip_tiles(cv: &ClientView, targeting: &TargetingState, browser_open: bool) -> Vec<StripTile> {
     let seat = cv.your_seat;
     let acting = cv.game_over.is_none()
         && cv.priority == seat
@@ -61,12 +71,15 @@ pub(crate) fn strip_cards(cv: &ClientView, targeting: &TargetingState, browser_o
         && !targeting.active
         && !browser_open;
     let Some(me) = cv.players.get(seat).filter(|_| acting) else { return Vec::new() };
-    me.graveyard
-        .iter()
-        .rev()
-        .filter(|c| crate::systems::ui::graveyard_usable_now(cv, c.id) && graveyard_recast_of(c).is_some())
-        .map(|c| c.id)
-        .collect()
+    let top = cv.zone_plays.iter().filter(|z| z.from_library).map(|z| {
+        let (badge, recast) = zone_recast(z);
+        StripTile { id: z.card, name: z.name.clone(), badge: format!("{badge} · library"), recast, needs_target: z.needs_target }
+    });
+    let buried = me.graveyard.iter().rev().filter(|c| graveyard_usable_now(cv, c.id)).filter_map(|c| {
+        let (badge, recast) = graveyard_click_of(cv, c)?;
+        Some(StripTile { id: c.id, name: c.name.clone(), badge, recast, needs_target: c.needs_target })
+    });
+    top.chain(buried).collect()
 }
 
 fn strip_size(n: usize) -> Vec2 {
@@ -104,32 +117,34 @@ pub fn sync_graveyard_cast_strip(
     ui_scale: Res<UiScale>,
     windows: Query<&Window, With<PrimaryWindow>>,
     camera_q: Query<(&Camera, &GlobalTransform), With<MainCamera>>,
-    piles: Query<(&GraveyardPile, &GlobalTransform, &Visibility)>,
+    piles: Query<(Option<&GraveyardPile>, Option<&DeckPile>, &GlobalTransform, &Visibility)>,
     mut strips: Query<(Entity, &GraveyardCastStrip, &mut Node)>,
 ) {
-    let cards = match view.0.as_ref() {
-        Some(cv) => strip_cards(cv, &targeting, browser.open),
+    let tiles = match view.0.as_ref() {
+        Some(cv) => strip_tiles(cv, &targeting, browser.open),
         None => Vec::new(),
     };
     let mut current: Option<Entity> = None;
     for (e, strip, _) in &strips {
-        if strip.cards == cards && current.is_none() {
+        if strip.tiles == tiles && current.is_none() {
             current = Some(e);
         } else {
             commands.entity(e).despawn();
         }
     }
-    let Some(cv) = view.0.as_ref().filter(|_| !cards.is_empty()) else { return };
+    let Some(cv) = view.0.as_ref().filter(|_| !tiles.is_empty()) else { return };
 
     // Placement: beside the viewer's own pile, as it is drawn now.
-    let size = strip_size(cards.len());
+    let size = strip_size(tiles.len());
     let at = (|| {
         let (camera, eye) = camera_q.single().ok()?;
         let win = windows.single().ok()?;
         let win = Vec2::new(win.width(), win.height()) / ui_scale.0;
-        let (_, gtf, _) = piles
-            .iter()
-            .find(|(p, _, vis)| p.owner == cv.your_seat && **vis != Visibility::Hidden)?;
+        // The graveyard's pile, or with nothing in it the library's.
+        let shown = |vis: &Visibility| *vis != Visibility::Hidden;
+        let grave = piles.iter().find(|(p, _, _, vis)| p.is_some_and(|p| p.owner == cv.your_seat) && shown(vis));
+        let deck = || piles.iter().find(|(_, d, _, vis)| d.is_some_and(|d| d.owner == cv.your_seat) && shown(vis));
+        let (_, _, gtf, _) = grave.or_else(deck)?;
         let rect = crate::systems::ui::card_screen_rect(camera, eye, &ui_scale, gtf)?;
         Some(strip_position(rect, size, win))
     })();
@@ -145,7 +160,6 @@ pub fn sync_graveyard_cast_strip(
         Some(at) => (at.x, at.y, Display::Flex),
         None => (-1000.0, -1000.0, Display::None),
     };
-    let Some(me) = cv.players.get(cv.your_seat) else { return };
     commands
         .spawn((
             Node {
@@ -161,12 +175,12 @@ pub fn sync_graveyard_cast_strip(
             },
             BackgroundColor(theme::OVERLAY_BG_HEAVY),
             InGameRoot,
-            GraveyardCastStrip { cards: cards.clone() },
+            GraveyardCastStrip { tiles: tiles.clone() },
         ))
         .with_children(|strip| {
             strip.spawn((
                 Node { height: Val::Px(HEADER_H), ..default() },
-                Text::new("Cast from graveyard"),
+                Text::new(if tiles.iter().any(|t| matches!(t.recast, GraveyardRecast::Zone { .. })) { "Play from here" } else { "Cast from graveyard" }),
                 ui_fonts.tf(13.0),
                 TextColor(Tone::Castable.color()),
                 Pickable::IGNORE,
@@ -177,9 +191,7 @@ pub fn sync_graveyard_cast_strip(
                     Pickable::IGNORE,
                 ))
                 .with_children(|row| {
-                    for id in &cards {
-                        let Some(c) = me.graveyard.iter().find(|c| c.id == *id) else { continue };
-                        let Some((badge, recast)) = graveyard_recast_of(c) else { continue };
+                    for c in &tiles {
                         let texture: Handle<Image> =
                             asset_server.load(crate::scryfall::card_asset_path(&c.name));
                         row.spawn((
@@ -193,7 +205,7 @@ pub fn sync_graveyard_cast_strip(
                             BorderColor::all(Tone::Castable.color()),
                             GraveyardCardItem {
                                 name: c.name.clone(),
-                                recast: Some((c.id, recast)),
+                                recast: Some((c.id, c.recast)),
                                 needs_target: c.needs_target,
                             },
                             crate::systems::ui_card_hover::UiCardHover::card(&c.name, Some(c.id)),
@@ -218,7 +230,7 @@ pub fn sync_graveyard_cast_strip(
                             ))
                             .with_children(|b| {
                                 b.spawn((
-                                    crate::mana_text::mana_text(badge, 12.0, theme::TEXT_PRIMARY),
+                                    crate::mana_text::mana_text(c.badge.clone(), 12.0, theme::TEXT_PRIMARY),
                                     Pickable::IGNORE,
                                 ));
                             });
@@ -243,7 +255,9 @@ pub fn update_graveyard_castable_glow(
     let glow_seat = view
         .0
         .as_ref()
-        .filter(|cv| !targeting.active && (!cv.castable_graveyard.is_empty() || !cv.activatable_graveyard.is_empty()))
+        .filter(|cv| !targeting.active && (!cv.castable_graveyard.is_empty()
+            || !cv.activatable_graveyard.is_empty()
+            || cv.zone_plays.iter().any(|z| !z.from_library)))
         .map(|cv| cv.your_seat);
     for (entity, pile, marker) in &piles {
         match (glow_seat == Some(pile.owner), marker) {
@@ -280,6 +294,36 @@ mod tests {
     use super::*;
     use crabomination::catalog;
 
+    fn strip_ids(cv: &ClientView, targeting: &TargetingState, open: bool) -> Vec<CardId> {
+        strip_tiles(cv, targeting, open).into_iter().map(|t| t.id).collect()
+    }
+
+    /// Crucible of Worlds and Oracle of Mul Daya: the land in the graveyard and the one on the
+    /// library are on the strip, each with the action that plays it.
+    #[test]
+    fn the_strip_offers_what_a_permission_lets_you_play() {
+        use crabomination::net::ZonePlayHow;
+        let mut g = crabomination::game::two_player_game();
+        g.step = crabomination::game::TurnStep::PreCombatMain;
+        g.add_card_to_battlefield(0, catalog::crucible_of_worlds());
+        g.add_card_to_battlefield(0, catalog::oracle_of_mul_daya());
+        let forest = g.add_card_to_graveyard(0, catalog::forest());
+        let bala = g.add_card_to_graveyard(0, catalog::bala_ged_recovery());
+        let top = g.add_card_to_library(0, catalog::island());
+        let cv = crabomination::server::view::project(&g, 0);
+        let tiles = strip_tiles(&cv, &TargetingState::default(), false);
+        let how: Vec<_> = tiles.iter().map(|t| (t.id, t.recast)).collect();
+        let zone = |how, from_library| GraveyardRecast::Zone { how, from_library };
+        assert_eq!(
+            how,
+            [
+                (top, zone(ZonePlayHow::Land, true)),
+                (bala, zone(ZonePlayHow::LandBack, false)),
+                (forest, zone(ZonePlayHow::Land, false)),
+            ],
+        );
+    }
+
     /// The strip offers exactly the server's castable graveyard cards, and
     /// only while a click on one would be taken: on priority, not mid-pick,
     /// not under the open browser.
@@ -292,12 +336,12 @@ mod tests {
         cv.priority = 0;
         cv.castable_graveyard = vec![fb];
         let idle = TargetingState::default();
-        assert_eq!(strip_cards(&cv, &idle, false), vec![fb]);
-        assert!(strip_cards(&cv, &idle, true).is_empty(), "the browser offers them");
+        assert_eq!(strip_ids(&cv, &idle, false), vec![fb]);
+        assert!(strip_ids(&cv, &idle, true).is_empty(), "the browser offers them");
         let aiming = TargetingState { active: true, ..Default::default() };
-        assert!(strip_cards(&cv, &aiming, false).is_empty(), "mid-targeting");
+        assert!(strip_ids(&cv, &aiming, false).is_empty(), "mid-targeting");
         cv.priority = 1;
-        assert!(strip_cards(&cv, &idle, false).is_empty(), "off priority");
+        assert!(strip_ids(&cv, &idle, false).is_empty(), "off priority");
     }
 
     /// Beside the pile toward the nearer edge when it fits; above it when

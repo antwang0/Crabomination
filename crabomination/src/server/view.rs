@@ -247,6 +247,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         attack_bands: state.attack_bands_view(),
         castable_command: affordances.castable_command,
         castable_graveyard: affordances.castable_graveyard,
+        zone_plays: affordances.zone_plays,
     }
 }
 

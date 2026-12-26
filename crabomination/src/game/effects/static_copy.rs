@@ -211,7 +211,7 @@ impl GameState {
             // printed card again; `revert_copy_on_leave`
             // restores this (a dead Clone is a Clone in the
             // graveyard, so Vizier's embalm stays available).
-            self.temporary_copies.push(crate::game::TempCopy {
+            self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
     until_turn_of: None,
     shapeshifter: false,
                 card: cid,

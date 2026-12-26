@@ -9059,6 +9059,11 @@ impl CardDefinition {
         Arc::from(face)
     }
 
+    /// A modal double-faced card with a land on its back (CR 712.11).
+    pub fn has_modal_land_back(&self) -> bool {
+        self.back_face.as_ref().is_some_and(|b| b.is_land()) && !self.is_transforming_dfc()
+    }
+
     /// CR 712.1 — a transforming double-faced card, told apart from a modal one
     /// (CR 712.8b) by an ability on either face that transforms it or returns
     /// it transformed (Search for Azcanta, the Ojer gods). Only a modal DFC's
@@ -13123,6 +13128,12 @@ impl CardInstance {
     #[inline]
     /// "You may cast this card from exile" (`Keyword::ExileCast`): a
     /// face-up, nonland card in exile its owner may cast for its own cost.
+    /// CR 715.3d — on an adventure, waiting for `p`: whoever cast the Adventure spell, which
+    /// needn't be the card's owner.
+    pub fn adventure_of(&self, p: usize) -> bool {
+        self.on_adventure && self.controller == p
+    }
+
     pub fn self_exile_castable(&self) -> bool {
         !self.face_down
             && !self.definition.is_land()
@@ -13787,6 +13798,15 @@ impl CardInstance {
     /// be turned face down.
     pub fn is_double_faced(&self) -> bool {
         self.definition.back_face.is_some() || self.front_face.is_some() || !self.meld_parts.is_empty()
+            || self.mutate_stack.iter().any(|c| c.is_double_faced())
+    }
+
+    /// The cards this permanent is made of when it is more than one (CR 712.4 / 730.2):
+    /// a melded pair, a mutated pile, or a pile with a melded pair in it.
+    pub fn component_cards(&self) -> impl Iterator<Item = &CardInstance> {
+        self.meld_parts.iter().chain(self.mutate_stack.iter().flat_map(|c| {
+            c.meld_parts.iter().chain(c.meld_parts.is_empty().then_some(c))
+        }))
     }
 
     /// Turn this card face down as a 2/2 of creature type `t`
@@ -14022,6 +14042,11 @@ impl CardInstance {
         if let Some((kind, n)) = counters {
             self.add_counters(kind, n);
         }
+        // CR 730.2e — turned face up over the cards beneath it.
+        if !self.mutate_stack.is_empty() {
+            self.mutate_stack[0].turn_face_up();
+            self.rebuild_mutate_definition();
+        }
         Some(name)
     }
 
@@ -14125,13 +14150,35 @@ impl CardInstance {
         if self.mutate_stack.is_empty() {
             // Seed the pile with a bare component carrying the host's printed
             // card, so leaving the battlefield can scatter every component.
-            let mut host = CardInstance::new(self.id, self.definition.arc(), self.owner);
+            // It keeps what it was showing and what lies under that: a melded
+            // pair's halves, a front face, a face-down card, a prototype's card.
+            let face = self.pre_grant_definition.clone().unwrap_or_else(|| self.definition.arc());
+            let mut host = CardInstance::new(self.id, face, self.owner);
             host.is_token = self.is_token;
+            host.meld_parts = std::mem::take(&mut self.meld_parts);
+            host.front_face = self.front_face.clone();
+            host.transformed = self.transformed;
+            host.face_up_def = self.face_up_def.clone();
+            host.face_down = self.face_down;
+            host.unflipped_def = self.unflipped_def.clone();
+            host.flipped = self.flipped;
+            host.prototype_printed = self.prototype_printed.clone();
+            host.cast_as_prototype = self.cast_as_prototype;
             self.mutate_stack.push(host);
         }
         let mut incoming = incoming;
         incoming.mutate_onto = None;
         if on_top {
+            // CR 730.2a — only the topmost card's characteristics show.
+            self.front_face = None;
+            self.transformed = false;
+            self.face_up_def = None;
+            self.face_down = false;
+            self.cloaked = false;
+            self.unflipped_def = None;
+            self.flipped = false;
+            self.prototype_printed = None;
+            self.cast_as_prototype = false;
             self.mutate_stack.insert(0, incoming);
         } else {
             self.mutate_stack.push(incoming);
@@ -14170,7 +14217,7 @@ impl CardInstance {
         // CR 731.2d — the merged permanent is a token only if its *topmost*
         // component is one.
         let top_is_token = top.is_token;
-        self.set_definition(Arc::new(def));
+        self.set_face_under_grants(Arc::new(def));
         self.is_token = top_is_token;
     }
 

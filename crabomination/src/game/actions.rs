@@ -5681,7 +5681,7 @@ impl GameState {
             && foreign_hand.is_none()
             && !self.players[p].has_in_hand(card_id)
             && self.exile.iter().any(|c| {
-                c.id == card_id && c.on_adventure && c.owner == p && c.definition.is_land()
+                c.id == card_id && c.adventure_of(p) && c.definition.is_land()
             });
         let from_exile = !from_top
             && !self.players[p].has_in_hand(card_id)
@@ -5834,8 +5834,7 @@ impl GameState {
     /// CR 712.11 — "you may play lands from your graveyard" (Crucible of Worlds) takes a
     /// modal card whose back face is a land: only the face being played is asked about.
     fn play_buried_land_back(&mut self, p: usize, i: usize, card_id: CardId) -> Result<Vec<GameEvent>, GameError> {
-        let d = &self.players[p].graveyard[i].definition;
-        if d.is_transforming_dfc() || !d.back_face.as_ref().is_some_and(|b| b.is_land()) {
+        if !self.players[p].graveyard[i].definition.has_modal_land_back() {
             return Err(GameError::NotALand(card_id));
         }
         self.players[p].graveyard.iter_mut().nth(i).expect("found above").play_back_face();
@@ -5852,10 +5851,7 @@ impl GameState {
     /// top card (Oracle of Mul Daya): the front's types don't matter (CR 712.11).
     fn library_top_back_playable(&mut self, p: usize, card_id: CardId) -> bool {
         let Some(top) = self.players[p].library.first() else { return false };
-        if top.id != card_id
-            || top.definition.is_transforming_dfc()
-            || !top.definition.back_face.as_ref().is_some_and(|b| b.is_land())
-        {
+        if top.id != card_id || !top.definition.has_modal_land_back() {
             return false;
         }
         self.players[p].library[0].play_back_face();
@@ -6719,7 +6715,7 @@ impl GameState {
                 }
                 return r;
             }
-            return self.cast_back_face_elsewhere(card_id, target, additional_targets, mode, x_value);
+            return Err(GameError::CardNotInHand(card_id));
         }
         let card = self.players[p].hand.iter_mut().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
         // CR 712.2 / 202.1a — a transforming DFC's back face prints no
@@ -6730,6 +6726,13 @@ impl GameState {
             None => return Err(GameError::NotALand(card_id)),
             Some(back) if back.cost.symbols.is_empty() => return Err(GameError::NoManaCost),
             Some(_) => {}
+        }
+        let printed = card.definition.back_face.as_ref().map(|b| b.cost.clone()).unwrap_or_default();
+        // A permission to cast it from exile bills the face being cast (CR 712.11).
+        let billed = super::cast_cost::face_cost_from_exile(card, &printed);
+        let front = card.granted_alt_cast_cost_eot.clone();
+        if front.is_some() {
+            card.granted_alt_cast_cost_eot = Some(billed);
         }
         card.play_back_face();
         // Delegate to the regular cast path. The back face's cost,
@@ -6745,58 +6748,11 @@ impl GameState {
             && let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id)
         {
             c.revert_transform();
+            if front.is_some() {
+                c.granted_alt_cast_cost_eot = front;
+            }
         }
         result
-    }
-
-    /// CR 712.11 — a permission to play a card in exile, or off the top of the library, covers
-    /// the spell on its back as well (2020-09-25).
-    fn cast_back_face_elsewhere(
-        &mut self,
-        card_id: CardId,
-        target: Option<Target>,
-        additional_targets: Vec<Target>,
-        mode: Option<usize>,
-        x_value: Option<u32>,
-    ) -> Result<Vec<GameEvent>, GameError> {
-        let p = self.priority.player_with_priority;
-        let spell_back = |c: &crate::card::CardInstance| {
-            c.id == card_id
-                && c.definition.back_face.as_ref().is_some_and(|b| !b.is_land() && !b.cost.symbols.is_empty())
-        };
-        if self.players[p].library.first().is_some_and(spell_back) {
-            self.players[p].library[0].play_back_face();
-            let cast = self.cast_spell(card_id, target, additional_targets, mode, x_value);
-            if cast.is_err()
-                && let Some(c) = self.players[p].library.iter_mut().find(|c| c.id == card_id)
-            {
-                c.revert_transform();
-            }
-            return cast;
-        }
-        let i = self
-            .exile
-            .iter()
-            .position(|c| spell_back(c) && c.may_play_until.is_some_and(|m| m.player == p))
-            .ok_or(GameError::CardNotInHand(card_id))?;
-        let c = &mut self.exile[i];
-        let front = c.definition.cost.clone();
-        c.play_back_face();
-        // A grant that has you pay the card's cost asks for the cost of the face cast.
-        let own_cost = c.granted_alt_cast_cost_eot.as_ref() == Some(&front);
-        if own_cost {
-            c.granted_alt_cast_cost_eot = Some(c.definition.cost.clone());
-        }
-        let cast = self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value);
-        if cast.is_err()
-            && let Some(c) = self.exile.iter_mut().find(|c| c.id == card_id)
-        {
-            c.revert_transform();
-            if own_cost {
-                c.granted_alt_cast_cost_eot = Some(front);
-            }
-        }
-        cast
     }
 
     /// CR 702.160 — cast a Prototype artifact creature for its prototype
@@ -8225,7 +8181,7 @@ impl GameState {
     /// A library-top grant's `filter` against `card`, its source-relative
     /// leaves concretized against the granting permanent `src` first —
     /// Realmwalker's chosen type, Cemetery Illuminator's exiled card types.
-    fn library_top_grant_covers(
+    pub(crate) fn library_top_grant_covers(
         &self,
         filter: &crate::card::SelectionRequirement,
         src: &crate::card::CardInstance,
@@ -10086,11 +10042,8 @@ impl GameState {
         if !extra.is_empty() && !self.additional_costs_payable(p, &extra) {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut cost = if adv.cost.has_x() {
-            adv.cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            adv.cost.clone()
-        };
+        let printed = self.half_cost_where_it_is(p, card_id, &adv.cost);
+        let mut cost = if printed.has_x() { printed.with_x_value(x_value.unwrap_or(0)) } else { printed };
         // CR 903.8 — an Adventure cast from the command zone (on the
         // dispatcher's hop) owes the commander tax, ahead of the discounts.
         let commander_hop = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
@@ -10187,11 +10140,8 @@ impl GameState {
         if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut cost = if omen.cost.has_x() {
-            omen.cost.with_x_value(x_value.unwrap_or(0))
-        } else {
-            omen.cost.clone()
-        };
+        let printed = self.half_cost_where_it_is(p, card_id, &omen.cost);
+        let mut cost = if printed.has_x() { printed.with_x_value(x_value.unwrap_or(0)) } else { printed };
         // The half's own line; Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
         let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
@@ -10252,7 +10202,7 @@ impl GameState {
         let pos = self
             .exile
             .iter()
-            .position(|c| c.id == card_id && c.owner == p && (c.on_adventure || c.self_exile_castable()))
+            .position(|c| c.id == card_id && (c.adventure_of(p) || c.owner == p && c.self_exile_castable()))
             .ok_or(GameError::CardNotInHand(card_id))?;
         // An adventurer's creature half counts as cast from hand (the
         // existing tally); a "cast this card from exile" card doesn't.

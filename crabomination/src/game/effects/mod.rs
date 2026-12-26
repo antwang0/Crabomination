@@ -23022,7 +23022,7 @@ impl GameState {
                     new_def.activated_abilities.push(a);
                 }
                 let original = std::mem::replace(c.definition_mut(), std::sync::Arc::new(new_def));
-                self.temporary_copies.push(crate::game::TempCopy {
+                self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
                     until_turn_of: None,
                     shapeshifter: false,
                     card: cid,
@@ -40863,7 +40863,7 @@ impl GameState {
                             | crate::effect::Duration::UntilEndOfYourNextTurn
                     )
                     .then_some((ctx.controller, self.turn_number));
-                    self.temporary_copies.push(crate::game::TempCopy {
+                    self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
                     until_turn_of,
                     shapeshifter: false,
                         card: cid,
@@ -45817,7 +45817,7 @@ impl GameState {
                     new_def.activated_abilities.push(a);
                 }
                 let original = std::mem::replace(c.definition_mut(), std::sync::Arc::new(new_def));
-                self.temporary_copies.push(crate::game::TempCopy {
+                self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
                     until_turn_of: None,
                     shapeshifter: false,
                     card: cid,

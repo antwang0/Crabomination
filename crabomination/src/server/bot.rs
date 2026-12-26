@@ -7940,11 +7940,7 @@ fn pick_land_back_to_play(state: &GameState, seat: usize) -> Option<CardId> {
     if !state.commander_game() {
         return None;
     }
-    let land_back = |c: &&crate::card::CardInstance| {
-        !c.definition.is_land()
-            && !c.definition.is_transforming_dfc()
-            && c.definition.back_face.as_ref().is_some_and(|b| b.is_land())
-    };
+    let land_back = |c: &&crate::card::CardInstance| !c.definition.is_land() && c.definition.has_modal_land_back();
     let me = &state.players[seat];
     let buried = state.player_may_play_lands_from_graveyard(seat).then_some(me.graveyard.iter()).into_iter().flatten();
     let pick = me.hand.iter().filter(land_back).max_by_key(|c| (c.definition.cost.cmc(), c.id));
@@ -14731,14 +14727,14 @@ fn cast_candidates_all<'a>(
     // Adventure creature (CR 716) and plotted cards (CR 702.170d): cast the
     // creature half / a plotted card from exile. `would_accept` enforces the
     // later-turn + sorcery-speed timing, so this is only offered when legal.
-    for c in state.exile.iter().filter(|c| c.owner == seat) {
-        let action = if c.on_adventure && c.definition.is_land() {
+    for c in state.exile.iter().filter(|c| c.owner == seat || c.adventure_of(seat)) {
+        let action = if c.adventure_of(seat) && c.definition.is_land() {
             // CR 716.3d — a land half is played, not cast (FIN's Town cycle).
             if !land_drop_fits_board(state, seat) {
                 continue;
             }
             GameAction::PlayLand(c.id)
-        } else if c.on_adventure || c.self_exile_castable() {
+        } else if c.adventure_of(seat) || c.owner == seat && c.self_exile_castable() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
                 state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
             } else {

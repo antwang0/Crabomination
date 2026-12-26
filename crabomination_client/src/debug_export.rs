@@ -361,6 +361,7 @@ mod tests {
             attack_bands: vec![],
             castable_command: vec![],
             castable_graveyard: vec![],
+            zone_plays: vec![],
             activatable_graveyard: vec![],
         }
     }

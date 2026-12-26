@@ -3726,6 +3726,7 @@ impl GameState {
         // CR 702.140e — a merged (mutated) permanent leaving the battlefield
         // becomes its individual component cards in that zone.
         if !card.mutate_stack.is_empty() && intended != crate::card::Zone::Battlefield {
+            self.drop_pile_copies(card.id);
             for mut part in std::mem::take(&mut card.mutate_stack) {
                 if intended == crate::card::Zone::Exile {
                     part.pile_left = Some(card.id);

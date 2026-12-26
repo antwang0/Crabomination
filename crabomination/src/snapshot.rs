@@ -127,6 +127,9 @@ pub struct CardSnapshot {
     /// `#[serde(default)]` so older snapshots load as empty.
     #[serde(default)]
     pub meld_parts: Vec<CardSnapshot>,
+    /// CR 730 merged-component cards, topmost first.
+    #[serde(default)]
+    pub mutate_stack: Vec<CardSnapshot>,
     pub evoked: bool,
     pub cast_from_hand: bool,
     /// `#[serde(default)]` so snapshots predating the field load as
@@ -308,6 +311,7 @@ fn card_snap(c: &CardInstance) -> CardSnapshot {
         is_token: c.is_token,
         loyalty_uses_this_turn: c.loyalty_uses_this_turn,
         meld_parts: c.meld_parts.iter().map(card_snap).collect(),
+        mutate_stack: c.mutate_stack.iter().map(card_snap).collect(),
         evoked: c.evoked,
         cast_from_hand: c.cast_from_hand,
         cast_via_flashback: c.cast_via_flashback,
@@ -501,6 +505,10 @@ fn restore_card(cs: CardSnapshot) -> Result<CardInstance, LoadError> {
         .into_iter()
         .map(restore_card)
         .collect::<Result<Vec<_>, _>>()?;
+    c.mutate_stack = cs.mutate_stack.into_iter().map(restore_card).collect::<Result<Vec<_>, _>>()?;
+    if !c.mutate_stack.is_empty() {
+        c.rebuild_mutate_definition();
+    }
     c.evoked = cs.evoked;
     c.cast_from_hand = cs.cast_from_hand;
     c.cast_via_flashback = cs.cast_via_flashback;
@@ -588,6 +596,18 @@ mod tests {
             .expect("Mindful Biomancer should round-trip");
         assert_eq!(bio_back.once_per_turn_used, vec![0],
             "Once-per-turn tracker must persist through snapshot/restore");
+    }
+
+    #[test]
+    fn snapshot_round_trips_a_mutated_pile() {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let over = CardInstance::new(crate::card::CardId(900), crate::catalog::sea_dasher_octopus(), 0);
+        g.battlefield_find_mut(bear).unwrap().apply_mutate(over, true);
+        let back = GameSnapshot::capture(&g).restore().unwrap();
+        let c = back.battlefield_find(bear).unwrap();
+        assert_eq!(c.definition.name, "Sea-Dasher Octopus");
+        assert_eq!(c.component_cards().map(|p| p.definition.name).collect::<Vec<_>>(), ["Sea-Dasher Octopus", "Grizzly Bears"]);
     }
 
     #[test]
@@ -894,6 +914,7 @@ mod tests {
             is_token: false,
             loyalty_uses_this_turn: 0,
             meld_parts: vec![],
+            mutate_stack: vec![],
             evoked: false,
             cast_from_hand: false,
             cast_via_flashback: false,

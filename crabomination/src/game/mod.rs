@@ -166,6 +166,7 @@ mod blight_cost;
 mod object_locks;
 mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
+mod zone_plays;
 mod zurs_weirding;
 // CR 106.7 — "could produce" mana.
 mod could_produce;
@@ -1517,6 +1518,8 @@ pub struct HandAffordances {
     /// The seat's graveyard cards castable from there right now (Flashback,
     /// Mayhem, Harmonize, Disturb, Escape, Retrace), dry-run with auto targets.
     pub castable_graveyard: Vec<CardId>,
+    /// Cards a permission lets the seat play from its graveyard or off its library.
+    pub zone_plays: Vec<crate::net::ZonePlay>,
 }
 
 /// CR 802 / 803 — the multiplayer attack option in force.
@@ -4938,6 +4941,10 @@ pub struct TempCopy {
     /// for the rest. These used to revert at this turn's cleanup.
     #[serde(default)]
     pub(crate) until_turn_of: Option<(usize, u32)>,
+    /// CR 730.2 — the card has since merged: what is a copy is the card in the
+    /// pile, not the pile.
+    #[serde(default)]
+    pub(crate) in_pile: bool,
 }
 
 impl TempCopy {
@@ -7947,7 +7954,7 @@ impl GameState {
             return None;
         }
         let c = self.battlefield.find_by_id(id)?;
-        c.meld_parts.iter().chain(c.mutate_stack.iter()).map(|part| part.id).find(|&c| designated(c))
+        c.component_cards().map(|part| part.id).find(|&c| designated(c))
     }
 
     /// [`Self::is_commander`] for an instance already in hand: reads its own
@@ -7956,7 +7963,7 @@ impl GameState {
     pub fn is_commander_instance(&self, card: &crate::card::CardInstance) -> bool {
         let designated = |c: crate::card::CardId| self.players.iter().any(|p| p.commanders.contains(&c));
         designated(card.id)
-            || card.meld_parts.iter().chain(card.mutate_stack.iter()).any(|part| designated(part.id))
+            || card.component_cards().any(|part| designated(part.id))
     }
 
     /// Whether the battlefield object `id` is one of `seat`'s own commanders,
@@ -7971,7 +7978,7 @@ impl GameState {
                 .battlefield
                 .find_by_id(id)
                 .is_some_and(|c| {
-                    c.meld_parts.iter().chain(c.mutate_stack.iter()).any(|part| p.commanders.contains(&part.id))
+                    c.component_cards().any(|part| p.commanders.contains(&part.id))
                 })
     }
 
@@ -12717,6 +12724,7 @@ impl GameState {
         if !card.mutate_stack.is_empty() {
             let mut card = card;
             let mut any_exiled = false;
+            self.drop_pile_copies(card.id);
             for part in std::mem::take(&mut card.mutate_stack) {
                 any_exiled |= self.route_to_graveyard(part, events);
             }
@@ -16270,15 +16278,15 @@ impl GameState {
                     else {
                         continue;
                     };
-                    let matching: Vec<CardId> = self
-                        .battlefield
+                    // CR 613.8 — the types as layer 4 leaves them (an animated Mutavault, a
+                    // frogged Sliver), like Coat of Arms' below.
+                    let matching: Vec<CardId> = crate::game::layers::apply_layers(&self.battlefield, &all_effects)
                         .iter()
-                        // Printed line (inside the gather) plus changeling, CR 702.73a.
-                        .filter(|c| {
-                            c.definition.subtypes.creature_types.contains(creature_type)
-                                || c.has_keyword(&crate::card::Keyword::Changeling)
+                        .filter(|cp| {
+                            cp.subtypes().creature_types.contains(creature_type)
+                                || cp.keywords().contains(&crate::card::Keyword::Changeling)
                         })
-                        .map(|c| c.id)
+                        .map(|cp| cp.id)
                         .collect();
                     let others = matching.len().saturating_sub(1) as i32;
                     if others == 0 {
@@ -20517,6 +20525,12 @@ impl GameState {
     /// leaves the battlefield: restore the pre-copy definition on the
     /// departing card and drop its pending revert entries. Called from the
     /// battlefield-leave funnels alongside `turn_face_up`.
+    /// A pile about to come apart (CR 730.3): what it became a copy of as a pile is
+    /// over; what its first card was a copy of leaves with that card.
+    pub(crate) fn drop_pile_copies(&mut self, pile: CardId) {
+        retain_cold!(self.temporary_copies, |tc| tc.card != pile || tc.in_pile);
+    }
+
     pub(crate) fn revert_copy_on_leave(&mut self, card: &mut crate::card::CardInstance) {
         // Mystic Reflection's model leaving: keep what it was a copy of.
         if let Some(n) = self.next_entries_copy.as_mut()
@@ -20593,7 +20607,14 @@ impl GameState {
                 } else if let Some(def) = tc.original_def()
                     && let Some(c) = self.battlefield.find_by_id_mut(tc.card)
                 {
-                    c.set_definition(def);
+                    if tc.in_pile {
+                        if let Some(part) = c.mutate_stack.iter_mut().find(|p| p.id == tc.card) {
+                            part.set_definition(def);
+                            c.rebuild_mutate_definition();
+                        }
+                    } else {
+                        c.set_definition(def);
+                    }
                 }
             } else {
                 kept.push(tc);
@@ -22166,6 +22187,9 @@ impl GameState {
         {
             return self.cast_hopped_from_exile(self.priority.player_with_priority, id, |g| g.perform_action_dispatch(action));
         }
+        if let Some(id) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
+            return self.cast_face_off_the_top(self.priority.player_with_priority, id, action);
+        }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
             GameAction::PlayLandBack(id) => self.play_land_with_face(id, true),
@@ -22269,7 +22293,10 @@ impl GameState {
                 additional_targets,
                 mode,
                 x_value,
-            } => self.cast_split_half(card_id, target, additional_targets, mode, x_value, false),
+            } => match self.players[self.priority.player_with_priority].graveyard.iter().position(|c| c.id == card_id) {
+                Some(at) => self.cast_buried_half(at, target, additional_targets, mode, x_value),
+                None => self.cast_split_half(card_id, target, additional_targets, mode, x_value, false),
+            },
             GameAction::CastSplitFused {
                 card_id,
                 target,
@@ -33572,7 +33599,7 @@ impl GameState {
                 let mut events = Vec::new();
                 if !card.is_token {
                     if card.exiled_off_the_stack() {
-                        self.exile.push(card);
+                        self.exile_off_stack(card);
                     } else if let Some(card) = self.bottom_instead_of_graveyard(card) {
                         self.route_to_graveyard(card, &mut events);
                     }
@@ -33651,7 +33678,7 @@ impl GameState {
                 let mut events = Vec::new();
                 if !card.is_token {
                     if card.exiled_off_the_stack() {
-                        self.exile.push(card); // CR 702.34a
+                        self.exile_off_stack(card); // CR 702.34a
                     } else if let Some(card) = self.bottom_instead_of_graveyard(card) {
                         self.route_to_graveyard(card, &mut events);
                     }
@@ -33910,7 +33937,7 @@ impl GameState {
                     })))
         {
             self.schedule_rebound(&card, caster);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // Flashback (CR 702.34a): a spell cast via its Flashback cost is
@@ -33919,7 +33946,7 @@ impl GameState {
         // resolver consults that flag (it used to overload `kicked`,
         // which collided with cards that have both Kicker and Flashback).
         if card.cast_via_flashback {
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // CR 701.x — "Then exile this spell": cards with `exile_on_resolve = true`
@@ -33940,7 +33967,7 @@ impl GameState {
             card.exiled_with = Some(foundry);
             self.players[caster].cards_exiled_this_turn =
                 self.players[caster].cards_exiled_this_turn.saturating_add(1);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             events.push(GameEvent::PermanentExiled { card_id });
             return Ok(events);
         }
@@ -33964,7 +33991,7 @@ impl GameState {
             if n > 0 && !card.is_token {
                 card.add_counters(crate::card::CounterType::Time, n);
             }
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // Gandalf of the Secret Fire — exile it suspended (CR 702.62a).
@@ -33976,7 +34003,7 @@ impl GameState {
             card.add_counters(crate::card::CounterType::Time, n);
             self.players[caster].cards_exiled_this_turn =
                 self.players[caster].cards_exiled_this_turn.saturating_add(1);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             events.push(GameEvent::CounterAdded {
                 card_id: cid,
                 counter_type: crate::card::CounterType::Time,
@@ -33994,7 +34021,7 @@ impl GameState {
             card.add_counters(kind, 1);
             self.players[caster].cards_exiled_this_turn =
                 self.players[caster].cards_exiled_this_turn.saturating_add(1);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // CR 702.170 — Lilah, Undefeated Slickshot: exile the resolving spell
@@ -34003,7 +34030,7 @@ impl GameState {
             let cid = card.id;
             self.players[caster].cards_exiled_this_turn =
                 self.players[caster].cards_exiled_this_turn.saturating_add(1);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             self.plotted_cards.insert(cid);
             self.plotted_this_turn.insert(cid);
             self.fire_becomes_plotted_triggers(cid, caster);
@@ -34017,7 +34044,7 @@ impl GameState {
             let src = card.id;
             self.players[caster].cards_exiled_this_turn =
                 self.players[caster].cards_exiled_this_turn.saturating_add(1);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             self.delayed_triggers.push(DelayedTrigger {
                 controller: caster,
                 source: src,
@@ -34040,7 +34067,7 @@ impl GameState {
         if let Some(creature) = self.cipher_encode_pending.take() {
             let mut card = card;
             card.encoded_on = Some(creature);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // Beacon cycle: "Shuffle this card into its owner's library."
@@ -34064,7 +34091,7 @@ impl GameState {
         // Revel in Silence's "exile this" rider.
         if self.exile_resolving_spell {
             self.exile_resolving_spell = false;
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // Journey to the Oracle's "return this to its owner's hand" rider.
@@ -34084,7 +34111,7 @@ impl GameState {
         // CR 702.127e — an Aftermath half (right half cast from the graveyard)
         // is exiled on resolution rather than returning to the graveyard.
         if card.exiled_off_the_stack() {
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // CR 716 — an adventure spell goes to exile (not the graveyard) on
@@ -34093,14 +34120,15 @@ impl GameState {
             let mut card = card;
             card.adventuring = false;
             card.on_adventure = true;
-            self.exile.push(card);
+            card.controller = caster;
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // CR 725.1a — a spell that ended the turn is exiled along with the
         // rest of the stack instead of going to the graveyard (Day's
         // Undoing). The flag stays set; `resolve_top_of_stack` consumes it.
         if self.end_requested.is_some() {
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return Ok(events);
         }
         // All Hallow's Eve — the spell exiled itself instead of resolving into
@@ -34112,7 +34140,7 @@ impl GameState {
             let mut card = card;
             let card_id = card.id;
             card.add_counters(fuse.counter, fuse.count);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             events.push(GameEvent::PermanentExiled { card_id });
             events.push(GameEvent::CounterAdded {
                 card_id,
@@ -34137,7 +34165,7 @@ impl GameState {
                 let mut card = card;
                 let card_id = card.id;
                 card.add_counters(crate::card::CounterType::Time, n);
-                self.exile.push(card);
+                self.exile_off_stack(card);
                 events.push(GameEvent::PermanentExiled { card_id });
                 events.push(GameEvent::CounterAdded {
                     card_id,
@@ -34157,7 +34185,7 @@ impl GameState {
             card.counters.clear();
             card.absorbed_by = None;
             card.exiled_with = Some(rod);
-            self.exile.push(card);
+            self.exile_off_stack(card);
             events.push(GameEvent::PermanentExiled { card_id });
             return Ok(events);
         }

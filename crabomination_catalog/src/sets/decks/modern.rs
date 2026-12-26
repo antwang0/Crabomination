@@ -49265,15 +49265,7 @@ pub fn bottomless_pool_locker_room() -> CardDefinition {
                 name: "Locker Room".to_string(),
                 cost: cost(&[generic(4), u()]),
                 triggered_abilities: vec![TriggeredAbility {
-                    event: {
-                        let mut e = EventSpec::new(
-                            EventKind::DealsCombatDamageToPlayer,
-                            EventScope::YourControl,
-                        );
-                        // "one or more creatures" — collapse same-batch fan-out.
-                        e.once_per_turn = true;
-                        e
-                    },
+                    event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).once_per_batch(),
                     effect: Effect::Draw {
                         who: Selector::You,
                         amount: Value::ONE,

@@ -39524,13 +39524,10 @@ fn trace_line(g: &GameState, action: &crate::game::GameAction) -> String {
 fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
     let mut n = vec![Vec::new(); g.players.len()];
     let mut add = |c: &crate::card::CardInstance| {
-        let parts: Vec<&crate::card::CardInstance> = if !c.meld_parts.is_empty() {
-            c.meld_parts.iter().collect()
-        } else if !c.mutate_stack.is_empty() {
-            c.mutate_stack.iter().collect()
-        } else {
-            vec![c]
-        };
+        let mut parts: Vec<&crate::card::CardInstance> = c.component_cards().collect();
+        if parts.is_empty() {
+            parts.push(c);
+        }
         for part in parts {
             if !part.is_token
                 && !g.is_conjured(part.id)
@@ -39565,12 +39562,12 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
     let has = |z: &[crate::card::CardInstance]| z.iter().any(|c| c.id == id);
     if g.battlefield_find(id).is_some() {
         "the battlefield"
-    } else if g.battlefield.iter().any(|c| c.meld_parts.iter().chain(c.mutate_stack.iter()).any(|p| p.id == id)) {
+    } else if g.battlefield.iter().any(|c| c.component_cards().any(|p| p.id == id)) {
         "a melded or merged permanent"
     } else if has(&g.phased_out)
         // A phased-out merged or melded permanent keeps its parts (Talon Gates
         // of Madara phasing out a mutated commander, seed 221030).
-        || g.phased_out.iter().any(|c| c.meld_parts.iter().chain(c.mutate_stack.iter()).any(|p| p.id == id))
+        || g.phased_out.iter().any(|c| c.component_cards().any(|p| p.id == id))
     {
         "phased out"
     } else if has(&g.exile) {
@@ -39602,7 +39599,7 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
         // Still a failure (CR 713.8: off the battlefield a melded or merged
         // card is its parts), but one that names where the shell went.
         let inside = |z: &[crate::card::CardInstance]| {
-            z.iter().any(|c| c.meld_parts.iter().chain(c.mutate_stack.iter()).any(|p| p.id == id))
+            z.iter().any(|c| c.component_cards().any(|p| p.id == id))
         };
         if inside(&g.exile) {
             Some("nowhere (inside a melded or merged card in exile)")
