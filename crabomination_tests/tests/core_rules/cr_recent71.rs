@@ -142,7 +142,7 @@ fn cr_702_22_tolaria_strips_all_band_abilities() {
 
 // ── CR 805 — shared team turns ──────────────────────────────────────────────
 
-fn two_headed_giant() -> GameState {
+pub(super) fn two_headed_giant() -> GameState {
     let mut g = game_with_format(crabomination::format::Format::TwoHeadedGiant, 4);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;

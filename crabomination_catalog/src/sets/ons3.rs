@@ -632,6 +632,7 @@ pub fn tempting_wurm() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
             others_only: true,
+            opponents_only: true,
             repeat: true,
             step: 0,
             put_this_round: false,

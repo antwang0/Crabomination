@@ -714,7 +714,7 @@ Claimed: pod seeds 34680-34739; card files `decks/playtest_{j,k,l,m,n}` (what is
 Tests `core_rules::table_locks`, `recent_b::playtest_{h,i}`. Pod seeds 34620-34679.
 
 - 💡 **`meta_sweep`'s lock modes** (`meta_sweep_parts/locks.rs`; half a minute each on a binary built at `opt-level=1`, many minutes at 0): every card
-  played beside a permanent that says what can't happen (31 modes: `caged`, `nosac`, `noland`, `nosearch`, `taxed`, ...); a row is an arm that skipped the
+  played beside a permanent that says what can't happen (35 modes: `caged`, `nosac`, `noland`, `nosearch`, `taxed`, ...); a row is an arm that skipped the
   door. `scripts/lock_rows.py` drops the rows the card's text explains. Also `whole` (every card is in one zone, under one owner), `settled` (state-based
   actions have nothing left), `leak` (a hand or library seen by who shouldn't), `ally`.
 - ✅ **CR 614.17: cards lifted off a library entered past Grafdigger's Cage** (some forty digs, reveals and polymorphs: Collected Company, See the
@@ -728,6 +728,11 @@ Tests `core_rules::table_locks`, `recent_b::playtest_{h,i}`. Pod seeds 34620-346
 - ✅ **CR 701.3b: an Aura that arrives attached, or is moved, "becomes attached"** (`moved_aura_events`, `enter_attached`): Role tokens, searched and
   returned Auras; Siona and Eriette heard cast ones only.
 - ✅ **CR 101.2: "you may cast your commander" and "cast a copy of a random card"** met neither Drannith Magistrate nor Teferi.
+- ✅ **CR 118.9d: a spell cast "without paying its mana cost" as something resolved owed no tax** (Thalia, Sphere of Resistance, Trinisphere): cascade,
+  discover, rebound, suspend, "you may cast it" — some 170 cards, one funnel (`cast_card_aimed`). Madness is taxed and discounted.
+- ✅ **CR 613.7: a trigger or an activated ability an Aura, an Equipment, a static or an effect gave outlived a "loses all abilities" that came later**
+  (Dress Down over Snake Umbra, over The Tabernacle): `grant_stripped`, `host_bonus`; an earlier strip still leaves the grant.
+- ✅ **CR 102.3: "[creatures with flying] your opponents control" on a static took a teammate's** (`spare_teammates`); Tempting Wurm asked one.
 - ✅ A tutor for "a card" revealed it under Aven Mindcensor; paying any amount of life under a life lock panicked (Minion of the Wastes, Nameless Race);
   Madcap Experiment dealt no damage; Assemble the Team didn't search.
 - New primitives: `Keyword::AlsoCommander`, `R::CreatesToken`, `Value::{LifeGainEventsThisTurn, DistinctManaValuesPlayedThisTurn}`,

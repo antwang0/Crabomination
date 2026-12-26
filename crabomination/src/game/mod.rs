@@ -7147,6 +7147,28 @@ impl GameState {
         crate::team::TeamId(seat)
     }
 
+    /// CR 810 / 102.3 — "your opponents control" on a static leaves the source's team out: `push_static_ability_effects`
+    /// has no game to read the teams from.
+    pub(crate) fn spare_teammates(&self, affected: &mut AffectedPermanents) {
+        match affected {
+            AffectedPermanents::AllOpponents { source_controller, friendly_seats, .. } if friendly_seats.is_empty() => {
+                let mut seats = self.teammates(*source_controller);
+                seats.push(*source_controller);
+                *friendly_seats = seats;
+            }
+            AffectedPermanents::CardMatch { source_controller, requirement } if self.teams.iter().any(|t| t.members.len() > 1) => {
+                use crate::card::SelectionRequirement as R;
+                if requirement.mentions(&R::ControlledByOpponent) {
+                    let mates = self.teammates(*source_controller);
+                    *requirement = std::sync::Arc::new(mates.into_iter().fold((**requirement).clone(), |req, m| {
+                        req.and(R::ControlledBySeat(m as u8).negate())
+                    }));
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Seats sharing a team with `seat`, excluding `seat` itself. Empty
     /// for singleton-team seats.
     pub fn teammates(&self, seat: usize) -> Vec<usize> {
@@ -15165,17 +15187,7 @@ impl GameState {
             // Crackling Drake-style "creatures opponents control" anthem doesn't buff
             // the partner.
             for e in &mut all_effects[start..] {
-                if let AffectedPermanents::AllOpponents {
-                    source_controller,
-                    friendly_seats,
-                    ..
-                } = &mut e.affected
-                    && friendly_seats.is_empty()
-                {
-                    let mut seats = self.teammates(*source_controller);
-                    seats.push(*source_controller);
-                    *friendly_seats = seats;
-                }
+                self.spare_teammates(&mut e.affected);
             }
         }
         // CR 114 — static-ability emblems (Vivien Reid's −8 anthem). Emblems
@@ -15206,17 +15218,7 @@ impl GameState {
                 );
                 for e in &mut all_effects[start..] {
                     e.duration = EffectDuration::Indefinite;
-                    if let AffectedPermanents::AllOpponents {
-                        source_controller,
-                        friendly_seats,
-                        ..
-                    } = &mut e.affected
-                        && friendly_seats.is_empty()
-                    {
-                        let mut seats = self.teammates(*source_controller);
-                        seats.push(*source_controller);
-                        *friendly_seats = seats;
-                    }
+                    self.spare_teammates(&mut e.affected);
                 }
                 // Live-conditional and value-scaled team anthems (`PumpTeamIf`,
                 // `PumpPTByValue`) don't fold through
@@ -15307,17 +15309,7 @@ impl GameState {
                         }
                         _ => {}
                     }
-                    if let AffectedPermanents::AllOpponents {
-                        source_controller,
-                        friendly_seats,
-                        ..
-                    } = &mut e.affected
-                        && friendly_seats.is_empty()
-                    {
-                        let mut seats = self.teammates(*source_controller);
-                        seats.push(*source_controller);
-                        *friendly_seats = seats;
-                    }
+                    self.spare_teammates(&mut e.affected);
                 }
             }
         }

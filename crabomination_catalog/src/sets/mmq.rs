@@ -1522,6 +1522,7 @@ pub fn hunted_wumpus() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Creature,
             others_only: true,
+            opponents_only: false,
             repeat: false,
             step: 0,
             put_this_round: false,
@@ -1537,6 +1538,7 @@ pub fn charmed_griffin() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Artifact.or(R::Enchantment),
             others_only: true,
+            opponents_only: false,
             repeat: false,
             step: 0,
             put_this_round: false,

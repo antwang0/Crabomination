@@ -10473,6 +10473,9 @@ pub enum Effect {
         filter: SelectionRequirement,
         #[serde(default)]
         others_only: bool,
+        /// "Each opponent": a teammate isn't one (Tempting Wurm).
+        #[serde(default)]
+        opponents_only: bool,
         /// Eureka — "repeat this process until no one puts a card onto the
         /// battlefield". Loops the whole pass while any seat played.
         #[serde(default)]
