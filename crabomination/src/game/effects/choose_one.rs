@@ -294,6 +294,15 @@ impl GameState {
         self.source_or_last_known(id).filter(|c| c.transformed).and_then(|c| c.front_face.clone())
     }
 
+    /// [`Self::give_other_face`] for every token just made copying `source`.
+    pub(super) fn copy_faces_of(&mut self, source: CardId, minted: &[CardId]) {
+        if let Some(front) = self.other_face_of(source) {
+            for &token in minted {
+                self.give_other_face(token, Some(&front));
+            }
+        }
+    }
+
     pub(super) fn give_other_face(&mut self, token: CardId, front: Option<&std::sync::Arc<crate::card::CardDefinition>>) {
         if let Some(front) = front
             && let Some(c) = self.battlefield_find_mut(token)

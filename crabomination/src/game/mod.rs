@@ -4887,6 +4887,9 @@ pub(crate) struct TempControl {
     /// that player's first cleanup after `installed.1`.
     #[serde(default)]
     pub(crate) installed: Option<(usize, u32)>,
+    /// CR 702.26f — ended while `card` was phased out: control moves as it phases in.
+    #[serde(default)]
+    pub(crate) lapsed: bool,
 }
 
 impl TempControl {
@@ -4905,6 +4908,7 @@ impl TempControl {
             while_matches: None,
             while_monarch: None,
             installed: None,
+            lapsed: false,
         }
     }
 }
@@ -20494,7 +20498,8 @@ impl GameState {
     /// mid-stack changes nothing on the board: the entry above inherits its
     /// `original_controller` (two Treasure Nabbers on one permanent unwind to the
     /// right seat). Only when the top ends does control move, to what the
-    /// highest survivor gives. Entries whose card left are dropped (CR 800.4).
+    /// highest survivor gives. Entries whose card left are dropped (CR 800.4); those of
+    /// one phased out lapse, and settle in `phase_in_card`.
     pub(crate) fn settle_temporary_control(&mut self, all: Vec<TempControl>, ended: &[bool]) -> Vec<TempControl> {
         let mut kept: Vec<Option<TempControl>> = vec![None; all.len()];
         let mut done: Vec<bool> = vec![false; all.len()];
@@ -20504,6 +20509,7 @@ impl GameState {
             }
             let card = all[start].card;
             let on_battlefield = self.battlefield.find_by_id(card).is_some();
+            let phased_out = !on_battlefield && self.phased_out.iter().any(|c| c.id == card);
             // The controller under the run of ended entries being walked.
             let mut below: Option<usize> = None;
             for i in start..all.len() {
@@ -20511,6 +20517,10 @@ impl GameState {
                     continue;
                 }
                 done[i] = true;
+                if phased_out {
+                    kept[i] = Some(TempControl { lapsed: all[i].lapsed || ended[i], ..all[i].clone() });
+                    continue;
+                }
                 if !on_battlefield {
                     continue; // card left play — nothing to revert
                 }

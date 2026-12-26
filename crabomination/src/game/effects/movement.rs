@@ -805,8 +805,16 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
-        if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
+        // Combat damage dealt together is one event: one counter, not one a source.
+        let shed = combat && self.scratch.combat_counter_shed.contains(&cid);
+        if !shed && self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
+        }
+        if shed {
+            return !self.damage_is_unpreventable_now_for(source, combat);
+        }
+        if combat {
+            self.scratch.combat_counter_shed.push(cid);
         }
         let Some(c) = self.battlefield_find_mut(cid) else { return false };
         c.remove_counters(CounterType::Shield, 1);
@@ -3526,6 +3534,9 @@ impl GameState {
                 // Prized Amalgam's gate — record gy→battlefield entries.
                 if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                     self.entered_from_graveyard_this_turn.insert(cid);
+                    if self.entered_from_hand_this_turn.contains(&cid) {
+                        self.entered_from_hand_this_turn.remove(&cid);
+                    }
                 }
                 // "When this card is put into your hand from your graveyard"
                 // (Golgari Brownscale). Emitted for any graveyard→hand return.
@@ -3567,6 +3578,9 @@ impl GameState {
                 // A blinked one entered from exile, wherever it came from before.
                 if self.entered_from_graveyard_this_turn.contains(&cid) {
                     self.entered_from_graveyard_this_turn.remove(&cid);
+                }
+                if self.entered_from_hand_this_turn.contains(&cid) {
+                    self.entered_from_hand_this_turn.remove(&cid);
                 }
             }
             self.place_card_in_dest(card, owner, &resolved_dest, events);

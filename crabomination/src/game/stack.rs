@@ -4151,12 +4151,14 @@ impl GameState {
         self.pending_permanent_deaths.clear();
         let mut events = Vec::new();
         while let Some(item) = self.stack.pop() {
-            if let StackItem::Spell { card, .. } = item
-                && !card.is_token
-            {
-                let cid = card.id;
-                self.exile.push(*card);
-                events.push(GameEvent::PermanentExiled { card_id: cid });
+            match item {
+                StackItem::Spell { card, .. } if !card.is_token => {
+                    let cid = card.id;
+                    self.exile.push(*card);
+                    events.push(GameEvent::PermanentExiled { card_id: cid });
+                }
+                StackItem::Trigger { source, activated: false, .. } => self.rearm_state_triggers(source),
+                _ => {}
             }
         }
         // CR 725.1b — remove all attackers and blockers from combat; a combat
@@ -4469,6 +4471,9 @@ impl GameState {
                 } else {
                     idx += 1;
                 }
+            }
+            for &id in &to_phase_out {
+                self.end_effects_tracking(id);
             }
         }
         // CR 702.26 — "when this phases in" triggers. Phasing in isn't an ETB,
@@ -8347,7 +8352,8 @@ impl GameState {
 
         // CR 603.8 — the general state trigger: "When [condition], [effect]."
         // Latched per permanent so it goes on the stack once while the
-        // condition holds and re-arms once it's false again.
+        // condition holds; re-armed once it's false with none waiting, and
+        // as one is countered (`rearm_state_triggers`).
         let state_triggers: Vec<(CardId, usize)> = if scan.state_trigger {
             self.battlefield
                 .iter()
@@ -8373,7 +8379,9 @@ impl GameState {
             };
             let ctx = crate::game::effects::EffectContext::for_ability(id, ctrl, None);
             if !self.evaluate_predicate(&st.condition, &ctx) {
-                self.state_trigger_armed.remove(&id);
+                if self.state_trigger_armed.contains(&id) && !self.state_trigger_waits(id, &st.effect) {
+                    self.state_trigger_armed.remove(&id);
+                }
                 continue;
             }
             if self.state_trigger_armed.insert(id) {
@@ -8487,6 +8495,8 @@ impl GameState {
             let all = std::mem::take(&mut self.temporary_control);
             let mut ended = Vec::with_capacity(all.len());
             for tc in &all {
+                // CR 702.26f — phased out, it ends what tracks it, not what tracks its thief.
+                let away = self.phased_out.iter().any(|c| c.id == tc.card);
                 let holds = (!tc.while_source_tapped
                     || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.tapped))
                     && (!tc.while_source_attached
@@ -8495,7 +8505,7 @@ impl GameState {
                         }))
                     && (!tc.while_you_control_source
                         || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|src| {
-                            self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
+                            away || self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
                         }))
                     && tc.while_counter.is_none_or(|k| {
                         self.battlefield_find(tc.card).is_some_and(|c| c.counter_count(k) > 0)
@@ -8710,7 +8720,9 @@ impl GameState {
                     )
             });
             if !alone {
-                self.no_other_sacrifice_armed.remove(&id);
+                if self.no_other_sacrifice_armed.contains(&id) && !self.state_trigger_waits(id, &Effect::SacrificeSource) {
+                    self.no_other_sacrifice_armed.remove(&id);
+                }
             } else if self.no_other_sacrifice_armed.insert(id) {
                 self.push_pending_trigger(
                     crate::game::types::PendingTriggerPush {

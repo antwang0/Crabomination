@@ -10,7 +10,7 @@
 
 use super::GameState;
 use super::effects::EntityRef;
-use super::types::{StackItem, Target};
+use super::types::{DelayedKind, StackItem, Target};
 use crate::card::{CardId, CardInstance};
 use crate::effect::{Effect, EventKind, EventScope};
 
@@ -41,6 +41,17 @@ fn names(item: &StackItem, id: CardId) -> (bool, bool) {
                 || matches!(&**effect, Effect::WithTriggerBatch { ids, .. } | Effect::OverTriggerBatch { ids, .. } if ids.contains(&id)),
         ),
     }
+}
+
+/// Whether `kind` waits on something the permanent `id` will do. Its leaving is not
+/// among them: a blink is that very event.
+fn watches(kind: &DelayedKind, id: CardId) -> bool {
+    use DelayedKind as K;
+    matches!(kind,
+        K::WhenTokenDies(c) | K::WhenHauntedCreatureDies(c) | K::WhenCardAttacksOpponentThisTurn(c)
+        | K::WhenCardAttacksUnblockedThisTurn(c) | K::SourceDealsDamageThisTurn(c) | K::WhenCardDealtDamageThisTurn(c)
+        | K::SourceDealsCombatDamageToPlayerThisTurn(c) | K::SourceDealsCombatDamageUntilYourNextTurn(c)
+        | K::SourceDealsCombatDamageToPlayerUntilYourNextTurn(c) if *c == id)
 }
 
 impl GameState {
@@ -88,6 +99,15 @@ impl GameState {
         // "doesn't untap" of its own (Dungeon Geists) — says nothing of this one.
         let id = card.id;
         self.forget_ring_bearer(id);
+        self.rearm_state_triggers(id);
+        // "Sacrifice it at end of combat" named the one that attacked (decayed).
+        if self.attacking_token_cleanup.iter().any(|(c, _)| *c == id) {
+            self.attacking_token_cleanup.retain(|(c, _)| *c != id);
+        }
+        // Nor the one a haunt, or "when that creature attacks / is dealt damage", waits on.
+        if self.delayed_triggers.iter().any(|t| watches(&t.kind, id)) {
+            self.delayed_triggers.retain(|t| !watches(&t.kind, id));
+        }
         // It is no longer the card that was discarded (Shadow of the Grave).
         if self.players[card.owner].discarded_this_turn.contains(&id) {
             self.players[card.owner].discarded_this_turn.retain(|d| *d != id);
@@ -100,6 +120,12 @@ impl GameState {
             }
             if locks {
                 self.battlefield[i].release_untap_lock();
+            }
+        }
+        // CR 702.26i — an Aura or Equipment phased out alone was on the old one.
+        for i in 0..self.phased_out.len() {
+            if self.phased_out[i].attached_to == Some(id) {
+                self.phased_out[i].attached_to = None;
             }
         }
         if !self.stack.is_empty() {

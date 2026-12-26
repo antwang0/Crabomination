@@ -26,7 +26,14 @@ impl GameState {
         {
             c.attached_to = None;
         }
+        let id = c.id;
         self.battlefield.push(c);
+        // CR 702.26f — a control effect that ended meanwhile no longer affects it.
+        if self.temporary_control.iter().any(|tc| tc.card == id && tc.lapsed) {
+            let all = std::mem::take(&mut self.temporary_control);
+            let ended: Vec<bool> = all.iter().map(|tc| tc.card == id && tc.lapsed).collect();
+            self.temporary_control = self.settle_temporary_control(all, &ended);
+        }
     }
 
     /// CR 702.26 — phase out `ids` and anything attached to them (702.26g),
@@ -71,7 +78,22 @@ impl GameState {
                 idx += 1;
             }
         }
+        for id in ids {
+            self.end_effects_tracking(id);
+        }
         phased
+    }
+
+    /// CR 702.26f — "for as long as" effects that track a permanent phasing out
+    /// (a Sower, a Tidebinder) end: they can no longer see it.
+    pub(crate) fn end_effects_tracking(&mut self, id: CardId) {
+        self.remove_effects_from_source(id);
+        let tracks = |tc: &crate::game::TempControl| tc.source == Some(id) && !tc.by_static;
+        if self.temporary_control.iter().any(tracks) {
+            let all = std::mem::take(&mut self.temporary_control);
+            let ended: Vec<bool> = all.iter().map(tracks).collect();
+            self.temporary_control = self.settle_temporary_control(all, &ended);
+        }
     }
 
     /// Phase in every permanent phased out "until" `source` does something.

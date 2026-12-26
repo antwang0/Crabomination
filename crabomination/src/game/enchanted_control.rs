@@ -29,7 +29,8 @@ impl GameState {
             let ended: Vec<bool> = (0..list.len())
                 .map(|i| {
                     let tc = &list[i];
-                    if !tc.by_static {
+                    // A phased-out host brings its Aura back with it (CR 702.26g).
+                    if !tc.by_static || self.phased_out.iter().any(|c| c.id == tc.card) {
                         return false;
                     }
                     let given = list[i + 1..]

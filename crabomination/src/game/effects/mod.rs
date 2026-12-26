@@ -4911,14 +4911,7 @@ impl GameState {
                         events.push(GameEvent::PermanentPhasedIn { card_id: id });
                     }
                 }
-                for id in leaving {
-                    if let Some(pos) = self.battlefield.iter().position(|c| c.id == id) {
-                        self.remove_from_combat(id);
-                        let c = self.battlefield.remove(pos);
-                        self.phased_out.push(c);
-                        events.push(GameEvent::PermanentPhasedOut { card_id: id });
-                    }
-                }
+                self.phase_out_permanents(leaving.into_iter().collect(), None, events);
                 Ok(())
             }
 
@@ -26382,6 +26375,7 @@ impl GameState {
                 let n = self.scaled_token_count(p, 1, true);
                 let minted: Vec<CardId> =
                     (0..n).map(|_| self.mint_token_onto_battlefield(def.clone(), p, false, events)).collect();
+                self.copy_faces_of(src_id, &minted);
                 self.record_token_twins(&minted);
                 Ok(())
             }

@@ -10364,6 +10364,17 @@ impl CardDefinition {
         d.static_abilities.extend(case.solved_static.iter().cloned());
         d
     }
+    /// [`Self::case_definition_solved`] undone: the "Solved —" abilities it appended, dropped.
+    pub fn case_definition_unsolved(&self) -> CardDefinition {
+        let mut d = self.clone();
+        if let Some(case) = self.case.as_deref() {
+            let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
+            t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
+            a.truncate(a.len().saturating_sub(case.solved_activated.len()));
+            s.truncate(s.len().saturating_sub(case.solved_static.len()));
+        }
+        d
+    }
     pub fn has_kicker(&self) -> Option<&ManaCost> {
         // Offspring (CR 702.175) is an optional additional cast cost that
         // reuses the Kicker pipeline (pay it → `SpellWasKicked` → ETB mints a
@@ -12614,6 +12625,8 @@ impl CardData {
         // CR 710.3 — flipped is a status: what is copied is the top half.
         match self.unflipped_def.as_ref().filter(|_| self.flipped) {
             Some(top) => top.copiable(),
+            // CR 719.3c — so is solved: a copy of a solved Case isn't.
+            None if self.case_solved => Arc::new(self.own_definition().case_definition_unsolved()),
             None => self.own_definition(),
         }
     }
@@ -14012,17 +14025,8 @@ impl CardInstance {
     pub fn reset_case(&mut self) {
         if self.case_solved && self.definition.case.is_some() {
             self.case_solved = false;
-            // Rebuild from the case data on the current (solved) def by dropping
-            // the appended solved abilities: re-derive from the un-appended base.
-            // The base always-on abilities are those minus the solved set.
-            if let Some(case) = self.definition.case.clone() {
-                let mut d = (**self.definition).clone();
-                let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
-                t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
-                a.truncate(a.len().saturating_sub(case.solved_activated.len()));
-                s.truncate(s.len().saturating_sub(case.solved_static.len()));
-                self.set_definition(Arc::new(d));
-            }
+            let unsolved = Arc::new(self.definition.case_definition_unsolved());
+            self.set_definition(unsolved);
         }
     }
 

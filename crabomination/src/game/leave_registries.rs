@@ -172,7 +172,8 @@ impl GameState {
             || t.combat_damage_becomes_draws.contains(&id)
             || t.double_next_damage_from.contains(&id)
             || t.next_combat_damage.iter().any(|(c, _)| *c == id)
-            || t.mirrormind_used.contains(&id);
+            || t.mirrormind_used.contains(&id)
+            || t.more_loyalty_uses.iter().any(|(c, _)| *c == id);
         if !stale {
             return;
         }
@@ -190,5 +191,6 @@ impl GameState {
         t.double_next_damage_from.retain(|c| *c != id);
         t.next_combat_damage.retain(|(c, _)| *c != id);
         t.mirrormind_used.retain(|c| *c != id);
+        t.more_loyalty_uses.retain(|(c, _)| *c != id);
     }
 }

@@ -200,7 +200,29 @@ impl GameState {
         let gone = self.stack.remove(pos);
         if matches!(gone, StackItem::Trigger { activated: true, .. }) {
             self.countered_activations_this_turn.push(gone);
+        } else if let StackItem::Trigger { source, .. } = gone {
+            self.rearm_state_triggers(source);
         }
+    }
+
+    /// CR 603.8 — a state trigger of `id` triggers again if its condition still
+    /// holds: the last one was countered, or `id` is a new object.
+    pub(crate) fn rearm_state_triggers(&mut self, id: CardId) {
+        macro_rules! drop_id {
+            ($($f:ident)*) => {$(
+                if self.$f.contains(&id) {
+                    self.$f.remove(&id);
+                }
+            )*};
+        }
+        drop_id!(state_trigger_armed no_other_sacrifice_armed steal_penalty_armed);
+    }
+
+    /// CR 603.8 — `id`'s state trigger doing `effect` hasn't left the stack yet.
+    pub(crate) fn state_trigger_waits(&self, id: CardId, effect: &crate::effect::Effect) -> bool {
+        self.stack.iter().any(|si| {
+            matches!(si, StackItem::Trigger { source, activated: false, effect: e, .. } if *source == id && **e == *effect)
+        })
     }
 
     /// `counter_stack_ability_at` for every stack ability `hit` accepts; returns
