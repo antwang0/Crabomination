@@ -2764,6 +2764,10 @@ pub struct ResolutionScratch {
     /// How deep the resolving search itself says it goes (`Effect::SearchTopThird`).
     #[serde(skip)]
     pub(crate) search_depth: Option<usize>,
+    /// Commanders this resolution unseated (`Effect::StripCommander`): the death
+    /// it also caused was still a commander's (CR 603.10a).
+    #[serde(default)]
+    pub(crate) unseated_commanders: Vec<CardId>,
     /// CR 603.10a — permanents one `Effect::Exile` of several objects has
     /// already exiled (snapshots): one simultaneous event, so a leaves listener
     /// among them sees the later ones leave. `None` outside such an exile;
@@ -7705,8 +7709,12 @@ impl GameState {
             for active in self.active_team_members() {
                 if active < self.players.len()
                     && self.players[active].speed >= 1
-                    && self.players[active].speed < 4
                     && !self.players[active].speed_increased_this_turn
+                    && (self.players[active].speed < 4
+                        || self.battlefield.iter().any(|c| {
+                            c.controller == active
+                                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpeedUncapped))
+                        }))
                     && !self.same_team(seat, active)
                 {
                     self.players[active].speed += 1;
@@ -11687,7 +11695,7 @@ impl GameState {
 
     /// True when a static forbids `def` entering the battlefield from
     /// `zone` (Cage: creature cards from graveyards/libraries; Jailer:
-    /// permanent cards from graveyards).
+    /// permanent cards from graveyards; Worms of the Earth: lands from anywhere).
     pub(crate) fn battlefield_entry_from_zone_blocked(
         &self,
         def: &crate::card::CardDefinition,
@@ -11704,6 +11712,7 @@ impl GameState {
                 && !def.is_land()
                 && matches!(zone, Zone::Graveyard | Zone::Library)
                 && self.nonland_graveyard_library_locked())
+            || (def.is_land() && self.lands_cant_enter_the_battlefield())
     }
 
     /// The escape cost `card` can be cast for from `p`'s graveyard: its
@@ -26605,6 +26614,16 @@ impl GameState {
         self.stamp_absorbed_spells(events);
         self.fire_offspring_triggers(events);
         self.apply_as_attached_choices(events);
+        // CR 303.4 / 701.3b — an Aura that arrives attached or is moved "becomes
+        // attached" as surely as a cast one, whose event the resolution pushes.
+        let with_auras: Vec<GameEvent>;
+        let moved_auras = self.moved_aura_events(events);
+        let events: &[GameEvent] = if moved_auras.is_empty() {
+            events
+        } else {
+            with_auras = events.iter().cloned().chain(moved_auras).collect();
+            &with_auras
+        };
         // The kinds this batch can reach at all, ORed once (PERF `(-195)`). Most
         // (permanent, trigger) pairs match no event in the batch, so the per-pair
         // gate answers with one AND instead of an `event_matches_spec` per event,
@@ -32097,7 +32116,9 @@ impl GameState {
                         // every seat (`CardInstance::known_to`). An any-card
                         // tutor (Demonic Tutor) reveals nothing. Read before the
                         // take, while the library still holds the pick.
+                        // One looking only so deep (Aven Mindcensor) is no filter.
                         let revealed = from_zone == crate::card::Zone::Library
+                            && !must_find
                             && matches!(to, crate::effect::ZoneDest::Hand(_))
                             && eligible.as_ref().is_some_and(|e| {
                                 self.players[player].library.iter().any(|c| !e.contains(&c.id))
@@ -32792,10 +32813,10 @@ impl GameState {
                 };
                 let mut events = vec![];
                 if let Some(cid) = chosen_id {
-                    let card = if let Some(card) =
-                        Self::take_card(&mut self.players[player].hand, *cid)
-                    {
-                        Some(card)
+                    let held = self.players[player].hand.iter().find(|c| c.id == *cid);
+                    let card = if let Some(c) = held {
+                        let blocked = self.battlefield_entry_from_zone_blocked(&c.definition, crate::card::Zone::Hand);
+                        if blocked { None } else { Self::take_card(&mut self.players[player].hand, *cid) }
                     } else {
                         // Grafdigger's Cage / Soulless Jailer — locked
                         // graveyard cards can't enter the battlefield (hand
@@ -37136,6 +37157,7 @@ fn static_effect_to_effects(
             // Read by `stack_has_split_second`; no layer effect.
             | StaticEffect::YourSpellsHaveSplitSecondIfArtifactManaSpent
             | StaticEffect::YourISSpellsHaveSplitSecond
+            | StaticEffect::YourSpellsHaveSplitSecond
             // Read by `activate_ability`'s cost path; no layer effect.
             | StaticEffect::MaySpendManaAsAnyColorForYourCreatureAbilities
             // Read by `deal_damage_to_from`'s noncombat funnel.
@@ -38187,6 +38209,9 @@ fn static_effect_to_effects(
             | StaticEffect::MatchingLoyaltyAbilitiesCostExtra { .. }
             // Read by `record_commander_damage`.
             | StaticEffect::CommanderDamageToOpponentsTripled
+            // Read as speed increases, and by the Role state-based action.
+            | StaticEffect::SpeedUncapped
+            | StaticEffect::KeepsEveryRole
             // Zabaz — read where the modular death trigger moves counters.
             | StaticEffect::ModularBonusCounters(_) => {},
 

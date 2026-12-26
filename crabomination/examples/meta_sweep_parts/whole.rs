@@ -52,6 +52,8 @@ pub fn whole(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let mut b = crossed(def, ev);
     let names: HashMap<CardId, (&'static str, bool)> = everywhere(&b.g).iter().map(|(id, _, _, c)| (*id, (c.definition.name, c.is_token))).collect();
     go(&mut b, ev)?;
+    // A player who left took everything along (CR 800.4a).
+    if b.g.players.iter().any(|p| !p.is_alive()) { return None; }
     let mut out = vec![];
     let now = everywhere(&b.g);
     let mut seen: HashMap<CardId, &'static str> = HashMap::new();
@@ -124,7 +126,13 @@ pub fn leak(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
                     || b.g.players[b.seat[v]].hand.iter().any(|c| c.definition.name == name)
             };
             for name in [format!("Zzhand{o}"), format!("Zzdeck{o}")] {
-                if hidden(&name) && !open(&name) && view.contains(&name) { out.push(format!("p{v} sees {name}")); }
+                if hidden(&name) && !open(&name) && view.contains(&name) {
+                    if std::env::var_os("DBG").is_some() {
+                        let at = view.find(&name).unwrap_or(0);
+                        eprintln!("{}", view.get(at.saturating_sub(400)..at + 60).unwrap_or(""));
+                    }
+                    out.push(format!("p{v} sees {name}"));
+                }
             }
         }
     }

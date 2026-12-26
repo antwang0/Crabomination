@@ -213,6 +213,14 @@ impl GameState {
         Some(out)
     }
 
+    /// A permanent that enters attached to `host` (CR 303.4f / 701.3).
+    pub(crate) fn enter_attached(&mut self, id: CardId, host: CardId, events: &mut Vec<GameEvent>) {
+        if let Some(c) = self.battlefield_find_mut(id) {
+            c.attached_to = Some(host);
+            events.push(GameEvent::AttachmentMoved { attachment: id, attached_to: Some(host) });
+        }
+    }
+
     /// Attach the Aura a `Move` just put onto the battlefield (see
     /// [`aura_hosts_for_move`](Self::aura_hosts_for_move)) to a permanent or,
     /// enchanting a player, to a seat (CR 303.4f).

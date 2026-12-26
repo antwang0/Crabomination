@@ -9543,7 +9543,11 @@ impl GameState {
                     .enchantment_subtypes
                     .contains(&crate::card::EnchantmentSubtype::Role)
             }) {
-                if let Some(host) = c.attached_to {
+                if let Some(host) = c.attached_to
+                    && !self.battlefield_find(host).is_some_and(|h| {
+                        self.live_statics(h).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::KeepsEveryRole))
+                    })
+                {
                     by_host
                         .entry((host, c.controller))
                         .or_default()

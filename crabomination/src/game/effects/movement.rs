@@ -3633,8 +3633,7 @@ impl GameState {
             return self.place_from_library(card, default_player, &next, events);
         }
         if matches!(dest, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. })
-            && (self.battlefield_entry_from_zone_blocked(&card.definition, crate::card::Zone::Library)
-                || card.definition.is_land() && self.lands_cant_enter_the_battlefield())
+            && self.battlefield_entry_from_zone_blocked(&card.definition, crate::card::Zone::Library)
         {
             let owner = card.owner;
             self.players[owner].library.push(card);

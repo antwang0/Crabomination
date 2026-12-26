@@ -9140,10 +9140,10 @@ impl GameState {
                     R::IsEnchanted => self.permanent_is_enchanted(*cid),
                     R::EnchantedByAnotherAura => self.enchanted_by_aura_other_than(*cid, source),
                     R::EnchantedByYourAura => self.enchanted_by_aura_of(*cid, controller),
-                    R::IsCommander => match hint {
+                    R::IsCommander => (match hint {
                         Some(c) if c.id == *cid => self.is_commander_instance(c),
                         _ => self.is_commander(*cid),
-                    },
+                    }) || self.scratch.unseated_commanders.contains(cid),
                     R::PutIntoGraveyardFromBattlefieldThisTurn => {
                         self.deaths.graveyard_from_battlefield_this_turn.contains(cid)
                     }
@@ -10949,7 +10949,9 @@ impl GameState {
             R::IsModified => {
                 card.has_any_counter() || self.left_modified_by_attachments(card)
             }
-            R::IsCommander => self.is_commander_instance(card),
+            R::IsCommander => {
+                self.is_commander_instance(card) || self.scratch.unseated_commanders.contains(&card.id)
+            }
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
             // tap-an-equipped-creature cost).
             R::IsEquipped => self.attached_equipment_count(card.id) > 0 || self.left_equipped(card),

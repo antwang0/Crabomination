@@ -22224,8 +22224,10 @@ impl GameState {
                     || (card.kicked
                         && card.definition.keywords.has_kw(&crate::card::Keyword::SplitSecondIfKicked))
                     || (card.cast_artifact_mana > 0 && self.grants_artifact_mana_split_second(card.controller))
-                    || ((card.definition.is_instant() || card.definition.is_sorcery())
-                        && self.grants_is_split_second(card.controller))
+                    || self.grants_split_second(
+                        card.controller,
+                        card.definition.is_instant() || card.definition.is_sorcery(),
+                    )
             }
             _ => false,
         })
@@ -22243,12 +22245,16 @@ impl GameState {
     }
 
     /// Samut, Tyrant of Naktamun — `seat` controls a
-    /// `YourISSpellsHaveSplitSecond` static.
-    fn grants_is_split_second(&self, seat: usize) -> bool {
+    /// `YourISSpellsHaveSplitSecond` static, or The Misty Stepper's for any spell.
+    fn grants_split_second(&self, seat: usize, is: bool) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == seat
                 && self.live_statics(c).iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::YourISSpellsHaveSplitSecond)
+                    match sa.effect {
+                        crate::effect::StaticEffect::YourISSpellsHaveSplitSecond => is,
+                        crate::effect::StaticEffect::YourSpellsHaveSplitSecond => true,
+                        _ => false,
+                    }
                 })
         })
     }

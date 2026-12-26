@@ -7054,9 +7054,7 @@ impl GameState {
                                 },
                                 events,
                             );
-                            if let Some(c) = self.battlefield_find_mut(cid) {
-                                c.attached_to = Some(hid);
-                            }
+                            self.enter_attached(cid, hid, events);
                         }
                         None => rest.push(card),
                     }
@@ -7366,8 +7364,8 @@ impl GameState {
                     tapped: true,
                 };
                 for id in picked {
-                    if let Some(card) = Self::take_card(&mut self.players[me].hand, id) {
-                        self.place_card_in_dest(card, me, &dest, events);
+                    self.move_card_to(id, &dest, ctx, events);
+                    if self.battlefield_find(id).is_some() {
                         self.scratch.last_moved_cards.push(id);
                     }
                 }
@@ -8772,6 +8770,32 @@ impl GameState {
                 let done = self.run_effect(&search, ctx, events);
                 self.scratch.search_depth = None;
                 done
+            }
+
+            Effect::StripCommander { what } => {
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
+                    let Some(p) =
+                        self.players.iter_mut().find(|p| p.commanders.len() >= 2 && p.commanders.contains(&id))
+                    else {
+                        continue;
+                    };
+                    p.commanders.retain(|c| *c != id);
+                    self.scratch.unseated_commanders.push(id);
+                }
+                Ok(())
+            }
+
+            Effect::RandomMissingToken { options } => {
+                use rand::seq::IndexedRandom;
+                let you = ctx.controller;
+                let missing: Vec<_> = options
+                    .iter()
+                    .filter(|t| !self.battlefield.iter().any(|c| c.controller == you && c.is_token && c.definition.name == &*t.name))
+                    .cloned()
+                    .collect();
+                let Some(token) = missing.choose(&mut self.rng.draw()).cloned() else { return Ok(()) };
+                let mint = Effect::CreateToken { who: PlayerRef::You, count: crate::effect::Value::ONE, definition: std::sync::Arc::new(token) };
+                self.run_effect(&mint, ctx, events)
             }
 
             Effect::ForgetChosenModes => {
@@ -11356,7 +11380,10 @@ impl GameState {
                                 .min_by_key(|c| c.definition.cost.cmc())
                                 .map(|c| c.id);
                             let Some(cid) = pick else { break };
-                            self.discard_card(seat, cid, events);
+                            // A shielded hand stays as it is (Tamiyo, Collector of Tales).
+                            if !self.discard_card(seat, cid, events) {
+                                break;
+                            }
                         }
                     }
                 }
@@ -18681,14 +18708,8 @@ impl GameState {
                         continue;
                     };
                     if is_land {
-                        if let Some(card) = self.players[p].remove_from_hand(cid) {
-                            self.place_card_in_dest(
-                                card,
-                                p,
-                                &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                                events,
-                            );
-                        }
+                        let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
+                        self.move_card_to(cid, &dest, ctx, events);
                         continue;
                     }
                     let Some(def) = self.find_card_anywhere(cid).map(|c| c.definition.arc())
@@ -23779,8 +23800,8 @@ impl GameState {
                         ctx,
                         events,
                     );
-                    if cid != host && let Some(c) = self.battlefield_find_mut(cid) {
-                        c.attached_to = Some(host);
+                    if cid != host {
+                        self.enter_attached(cid, host, events);
                     }
                 }
                 for (kind, n) in noted {
@@ -23852,10 +23873,8 @@ impl GameState {
                     if cid == *host && self.battlefield_find(cid).is_none() {
                         return Ok(());
                     }
-                    if cid != *host
-                        && let Some(c) = self.battlefield.find_by_id_mut(cid)
-                    {
-                        c.attached_to = Some(*host);
+                    if cid != *host {
+                        self.enter_attached(cid, *host, events);
                     }
                 }
                 Ok(())
@@ -28503,9 +28522,7 @@ impl GameState {
                     let def = token_card_arc(definition);
                     // Each copy attaches.
                     for minted in self.mint_tokens_exact(def, ctx.controller, n, false, events) {
-                        if let Some(c) = self.battlefield_find_mut(minted) {
-                            c.attached_to = Some(host);
-                        }
+                        self.enter_attached(minted, host, events);
                     }
                 }
                 Ok(())
@@ -29875,7 +29892,10 @@ impl GameState {
                 Ok(())
             }
             Effect::CastRandomCopyFree { filter } => {
-                if let Some(def) = self.random_card(filter, ctx.controller) {
+                // The copy is staged in hand, but it was never there (Drannith Magistrate).
+                if let Some(def) = self.random_card(filter, ctx.controller)
+                    && !self.cast_from_zone_blocked(ctx.controller, &def, crate::card::Zone::Command)
+                {
                     // "If that spell has {X} in its mana cost, X is 3" (Twenty Lessons, off a `WithX`).
                     self.cast_copy_of_free(def, false, (ctx.x_value > 0).then_some(ctx.x_value), ctx, events);
                 }
@@ -44082,9 +44102,7 @@ impl GameState {
                     ctx,
                     events,
                 );
-                if let Some(c) = self.battlefield_find_mut(aura_id) {
-                    c.attached_to = Some(host_id);
-                }
+                self.enter_attached(aura_id, host_id, events);
                 Ok(())
             }
 
@@ -44126,9 +44144,7 @@ impl GameState {
                             ctx,
                             events,
                         );
-                        if let Some(c) = self.battlefield_find_mut(id) {
-                            c.attached_to = Some(host_id);
-                        }
+                        self.enter_attached(id, host_id, events);
                     } else if self
                         .battlefield_find(id)
                         .is_some_and(|c| c.controller == me && c.definition.is_equipment())
@@ -44167,9 +44183,7 @@ impl GameState {
                 for host in targets {
                     // Each copy attaches.
                     for minted in self.mint_tokens_exact(def.clone(), ctx.controller, n, false, events) {
-                        if let Some(c) = self.battlefield_find_mut(minted) {
-                            c.attached_to = Some(host);
-                        }
+                        self.enter_attached(minted, host, events);
                     }
                 }
                 Ok(())
@@ -44560,9 +44574,7 @@ impl GameState {
                     ctx,
                     events,
                 );
-                if let Some(c) = self.battlefield_find_mut(src) {
-                    c.attached_to = Some(host);
-                }
+                self.enter_attached(src, host, events);
                 Ok(())
             }
 
@@ -44617,9 +44629,7 @@ impl GameState {
                         events,
                     );
                 }
-                if let Some(c) = self.battlefield_find_mut(src) {
-                    c.attached_to = Some(host);
-                }
+                self.enter_attached(src, host, events);
                 Ok(())
             }
 
@@ -51282,9 +51292,7 @@ impl GameState {
                 // CR 111.1 — the multipliers apply; each copy attaches (a
                 // doubled Role then meets CR 303.7's one-Role rule).
                 for minted in self.mint_tokens_scaled(def, ctx.controller, 1, false, events) {
-                    if let Some(c) = self.battlefield_find_mut(minted) {
-                        c.attached_to = Some(tid);
-                    }
+                    self.enter_attached(minted, tid, events);
                 }
                 Ok(())
             }

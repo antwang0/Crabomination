@@ -45,17 +45,25 @@ fn locks(how: &str) -> Vec<(usize, CardDefinition)> {
             let mine = || StaticEffect::OthersCantGainControlOfYour { filter: crabomination::card::SelectionRequirement::Any };
             (1..N).map(|s| (s, carrier(vec![mine()]))).collect()
         }
-        "nountap" => vec![(3, carrier(vec![StaticEffect::CantBecomeUntapped { applies_to: Selector::EachPermanent(crabomination::card::SelectionRequirement::Any) }]))],
         "noland" => vec![(3, carrier(vec![StaticEffect::LandsCantEnterTheBattlefield]))],
+        "fromhand" => vec![(1, catalog::drannith_magistrate())],
+        "attime" => vec![(1, catalog::teferi_time_raveler())],
+        "hushed" => vec![(3, catalog::torpor_orb())],
+        "taxed" => vec![(3, catalog::sphere_of_resistance())],
+        "humbled" => vec![(3, catalog::dress_down())],
+        "angels" => vec![(0, catalog::divine_visitation())],
+        "factory" => vec![(0, catalog::academy_manufactor())],
+        "endless" => each(catalog::platinum_angel),
         "lasting" => each(catalog::avacyn_angel_of_hope),
         _ => vec![],
     }
 }
 
-pub const MODES: [&str; 23] = [
+pub const MODES: [&str; 31] = [
     "nogain", "nolife", "nocounter", "nodraw", "onedraw", "nograve", "caged", "uncast", "alltapped", "nosearch", "onespell", "myturn", "nodamage",
     "twotokens", "twocounters", "twodamage", "twolife", "nosac", "lasting", "nodiscard",
-    "notheft", "nountap", "noland",
+    "notheft", "nountap", "noland", "fromhand", "attime", "hushed", "endless",
+    "taxed", "humbled", "angels", "factory",
 ];
 
 /// `def` and `how`'s locks in play, before and after `ev`.
@@ -74,17 +82,40 @@ fn played(def: &CardDefinition, ev: &str, how: &str) -> Option<(GameState, Board
     }
     if how == "nountap" {
         let tap: Vec<CardId> = b.g.battlefield.iter().filter(|c| !c.definition.is_land() && c.id != b.src).map(|c| c.id).collect();
-        for id in tap { b.g.battlefield_find_mut(id)?.tapped = true; }
+        for id in tap {
+            b.g.battlefield_find_mut(id)?.tapped = true;
+            // The lock is per object: one that remembers each.
+            let lock = carrier(vec![StaticEffect::CantBecomeUntapped { applies_to: Selector::ChosenPermanentOfSource }]);
+            let pin = b.g.add_card_to_battlefield(b.seat[3], lock);
+            b.g.battlefield_find_mut(pin)?.chosen_permanent = Some(id);
+            held.push((pin, "Carrier", b.seat[3]));
+        }
     }
     let before = b.g.clone();
     if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+    if how == "taxed" {
+        // Not a mana to its name: a spell "without paying its mana cost" still owes the {1}.
+        for p in &mut b.g.players { p.mana_pool.empty(); }
+        let lands: Vec<CardId> = b.g.battlefield.iter().filter(|c| c.id != b.src).map(|c| c.id).collect();
+        for id in lands { b.g.battlefield_find_mut(id)?.tapped = true; }
+    }
+    if how == "humbled" {
+        let mute = |id: CardId| b.g.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
+        return b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if mute(*source))).then_some((before, b));
+    }
+    if how == "hushed" {
+        // What a creature's entry triggered is on the stack, or isn't.
+        let creature = if ev == "etb" { b.src } else { b.g.battlefield.iter().map(|c| c.id).max()? };
+        if !matches!(ev, "etb" | "enter" | "o-enter") || !b.g.computed_permanent(creature)?.card_types().contains(&CardType::Creature) { return None; }
+        return b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { .. })).then_some((before, b));
+    }
     if !drain(&mut b.g) { return None; }
     // A lock that left, changed sides or was made something else holds no more.
     let holds = |(id, name, seat): &(CardId, &str, usize)| {
         b.g.battlefield_find(*id).is_some_and(|c| c.definition.name == *name && c.controller == *seat)
             && !b.g.computed_permanent(*id).is_some_and(|c| c.lost_all_abilities)
     };
-    if b.g.is_game_over() || !held.iter().all(holds) { return None; }
+    if (b.g.is_game_over() && how != "endless") || !held.iter().all(holds) { return None; }
     Some((before, b))
 }
 
@@ -99,6 +130,7 @@ pub fn locked(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> 
     let old_bf = ids(was.battlefield.iter());
     let old_lib: HashSet<CardId> = was.players.iter().flat_map(|p| p.library.iter()).map(|c| c.id).collect();
     let old_gy: HashSet<CardId> = was.players.iter().flat_map(|p| p.graveyard.iter()).map(|c| c.id).collect();
+    let old_hand: HashSet<CardId> = was.players.iter().flat_map(|p| p.hand.iter()).map(|c| c.id).collect();
     let new = || g.battlefield.iter().filter(|c| !old_bf.contains(&c.id));
     for (l, &s) in seat.iter().enumerate() {
         let (p, q) = (&was.players[s], &g.players[s]);
@@ -117,6 +149,19 @@ pub fn locked(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> 
                 let n = q.hand.iter().filter(|c| old_lib.contains(&c.id)).count();
                 if n > 1 { out.push(format!("p{l} {n} cards of the library in hand")); }
             }
+            // Whatever seat 0 cast, by where the card was; a copy was nowhere.
+            "fromhand" if l == 0 => out.extend(q.spell_ids_cast_this_turn.iter().filter(|id| {
+                !p.spell_ids_cast_this_turn.contains(id) && !old_hand.contains(id) && **id != b.src && ev != "cast"
+            }).map(|id| format!("p0 cast {} from elsewhere", g.find_card_anywhere(*id).map_or("a copy", |c| c.definition.name)))),
+            // Teferi's ruling: nothing is cast while something else resolves.
+            "attime" if l == 0 && !ev.contains("cast") => {
+                let n = q.spells_cast_this_turn.saturating_sub(p.spells_cast_this_turn);
+                if n > u32::from(ev == "self") { out.push(format!("p0 cast {n}")); }
+            }
+            "taxed" if l == 0 => {
+                let n = q.spells_cast_this_turn.saturating_sub(p.spells_cast_this_turn);
+                if n > u32::from(ev == "self" || ev.contains("cast")) { out.push(format!("p0 cast {n}")); }
+            }
             "onespell" | "myturn" => {
                 let n = q.spells_cast_this_turn;
                 if (how == "onespell" && n > 1) || (how == "myturn" && l != 1 && n > 0 && g.active_player_idx == seat[1]) { out.push(format!("p{l} cast {n}")); }
@@ -125,6 +170,19 @@ pub fn locked(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> 
         }
     }
     match how {
+        "angels" => out.extend(new().filter(|c| {
+            c.is_token && c.controller == seat[0] && c.definition.name != "Angel" && c.definition.is_creature()
+        }).map(|c| format!("token {}", c.definition.name))),
+        "factory" => {
+            let n = |name: &str| new().filter(|c| c.is_token && c.controller == seat[0] && c.definition.name == name).count();
+            let made = ["Clue", "Food", "Treasure"].map(n);
+            if made[0] != made[1] || made[1] != made[2] { out.push(format!("Clue, Food, Treasure {made:?}")); }
+        }
+        "hushed" | "humbled" => out.extend(g.stack.iter().filter_map(|i| match i {
+            StackItem::Trigger { source, .. } => Some(format!("trigger of {}", g.find_card_anywhere(*source).map_or("?", |c| c.definition.name))),
+            _ => None,
+        })),
+        "endless" if g.is_game_over() => out.push(format!("over: {:?}", g.game_over)),
         "nocounter" => {
             for c in g.battlefield.iter().filter(|c| !c.definition.is_planeswalker()) {
                 let then = was.battlefield_find(c.id).map_or(0, |o| o.counters.iter().map(|(_, n)| *n).sum::<u32>());

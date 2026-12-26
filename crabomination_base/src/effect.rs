@@ -7980,6 +7980,10 @@ pub enum Effect {
     /// graveyard is ordered, so this is index 0 — the oldest card, not the
     /// freshest one `ExileFromGraveyard`'s auto-pick would take.
     ExileBottomOfGraveyard { who: PlayerRef },
+    /// "If its owner has two or more commanders, that card stops being a commander" (The Zassacre Zirl).
+    StripCommander { what: Selector },
+    /// "Create one of the following at random you don't already control", told apart by name (Grek the Ogre).
+    RandomMissingToken { options: Vec<TokenDefinition> },
     /// "All modes reset and can be chosen again": forget what `ChooseUnchosenMode` picked for this source (Yet Another
     /// Night in Vegas).
     ForgetChosenModes,

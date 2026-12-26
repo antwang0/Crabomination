@@ -2571,7 +2571,7 @@ impl Effect {
             | Effect::ReturnSelfAttachedTo { host: what }
             | Effect::ReturnSelfTransformedAttachedTo { host: what }
             | Effect::GrantCantAttackYou { what, .. } => sel_has_target(what),
-            Effect::Suspect { what } | Effect::ClearSuspected { what } => sel_has_target(what),
+            Effect::Suspect { what } | Effect::ClearSuspected { what } | Effect::StripCommander { what } => sel_has_target(what),
             Effect::ReplaceCreatureTypeText { what, .. } => sel_has_target(what),
             Effect::Detain { what } => sel_has_target(what),
             Effect::Fateseal { who, amount } => {
@@ -2604,7 +2604,7 @@ impl Effect {
             Effect::Heist { who } => player_has_target(who),
             Effect::HeistTake { what } => sel_has_target(what),
             Effect::SeekAmongTop { count, .. } => value_has_target(count),
-            Effect::ForgetChosenModes | Effect::SearchTopThird | Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
+            Effect::ForgetChosenModes | Effect::RandomMissingToken { .. } | Effect::SearchTopThird | Effect::DoubleTeam | Effect::GetBoon { .. } | Effect::SpendBoon { .. } | Effect::MarkTriggeredOnce => false,
             Effect::SpellEntersWithKeywordCounter { what, .. }
             | Effect::SpellEntersTapped { what }
             | Effect::GainRandomMissingColor { what }

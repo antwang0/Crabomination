@@ -88,7 +88,8 @@
 //!                       keywords, or an activated and a triggered ability
 //!   meta_sweep nogain, nolife, nocounter, nodraw, onedraw, nograve, caged, uncast,
 //!     alltapped, nosearch, onespell, myturn, nodamage, nosac, lasting, nodiscard,
-//!     notheft, nountap, noland  a rule of the
+//!     notheft, nountap, noland, fromhand, attime, hushed,
+//!     endless, taxed, humbled, angels, factory  a rule of the
 //!                       table no card gets round (Leyline of Punishment, Platinum
 //!                       Emperion, Solemnity, ...: CR 101.2); `scripts/lock_rows.py`
 //!                       leaves out the rows the card's text explains

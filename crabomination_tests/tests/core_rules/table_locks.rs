@@ -298,3 +298,66 @@ fn what_a_dead_exiler_gives_back_is_heard_once() {
     assert!(on_board(&g, bear) && !on_board(&g, priest));
     assert_eq!(g.players[1].life, life + 1);
 }
+
+/// CR 701.23 — a search for "a card" reveals nothing, however few cards Aven Mindcensor lets it look at.
+#[test]
+fn a_shallow_tutor_reveals_nothing() {
+    let mut g = game(2);
+    library_of(&mut g, 0, catalog::craw_wurm, 7);
+    g.add_card_to_battlefield(1, catalog::aven_mindcensor());
+    let hand = g.players[0].hand.len();
+    play(&mut g, 0, catalog::demonic_tutor(), None);
+    assert_eq!(g.players[0].hand.len(), hand + 1);
+    let found = g.players[0].hand.last().unwrap();
+    assert_eq!((found.definition.name, found.known_to), ("Craw Wurm", 0));
+}
+
+/// CR 614.17 — a found land stays in the library past Worms of the Earth, whichever way the search asked.
+#[test]
+fn no_land_is_fetched_past_worms_of_the_earth() {
+    for (wormy, asked) in [(false, true), (true, true), (true, false)] {
+        let mut g = game(2);
+        library_of(&mut g, 0, catalog::forest, 3);
+        if wormy {
+            g.add_card_to_battlefield(1, catalog::worms_of_the_earth());
+        }
+        if asked {
+            let forest = g.players[0].library[0].id;
+            script(&mut g, vec![DecisionAnswer::Search(Some(forest))]);
+        }
+        play(&mut g, 0, catalog::rampant_growth(), None);
+        assert_eq!((entered(&g, "Forest"), g.players[0].library.len()), if wormy { (0, 3) } else { (1, 2) });
+    }
+}
+
+/// Tamiyo, Collector of Tales against "each player discards down to the fewest": the shielded hand stays, and the
+/// effect ends.
+#[test]
+fn balance_leaves_a_shielded_hand() {
+    let mut g = game(2);
+    g.add_card_to_battlefield(1, catalog::tamiyo_collector_of_tales());
+    for _ in 0..3 {
+        g.add_card_to_hand(1, catalog::forest());
+    }
+    let held = g.players[1].hand.len();
+    play(&mut g, 0, catalog::balance(), None);
+    assert!(g.players[0].hand.len() < held && g.players[1].hand.len() == held);
+}
+
+/// CR 101.2 — "you may cast your commander" meets Drannith Magistrate, and Teferi off a sorcery's timing.
+#[test]
+fn geode_golem_meets_the_magistrate() {
+    let locks: [Option<Def>; 3] = [None, Some(catalog::drannith_magistrate), Some(catalog::teferi_time_raveler)];
+    for lock in locks {
+        let mut g = game(2);
+        if let Some(lock) = lock {
+            g.add_card_to_battlefield(1, lock());
+        }
+        g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()]);
+        let boss = g.players[0].commanders[0];
+        script(&mut g, vec![DecisionAnswer::Bool(true)]);
+        g.resolve_effect(&Effect::CastCommanderWithoutPaying, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+        drain_stack(&mut g);
+        assert_eq!(on_board(&g, boss), lock.is_none());
+    }
+}
