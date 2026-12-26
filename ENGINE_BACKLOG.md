@@ -827,6 +827,8 @@ method, for the next look: list an enum's variants and grep the *client* for eac
   crew is worth a stop at the beginning of combat, and Fortifications and Bludgeon Brawl's Equipment are offered too. Found by `CRAB_POD_LISTED`.
 - ✅ **Eight choices the engine made for a person as for a bot**: riot (CR 702.136a), devour (702.82a; it ate only small tokens), the body of a Primal Clay, a wish's card (Karn, the Great Creator's too), the plane kept on top,
   the creature returned instead of an empty draw, left or right (CR 803), Land Equilibrium's land. `scripts/audit_unasked_person.py` is the gate: whatever branches on `seat_prompts` and asks no person is listed with its reason.
+- ✅ **CR 509.1b: a creature that can block several attackers could be given one** (Palace Guard; `ClientView::block_limits`, `BlockingState::{pick,aim,step_back}`), and a planned block couldn't be moved or taken back.
+- ✅ An "X can't be 0" ability (Lair of the Hydra) and an improvise or convoke cast whose helpers also make its mana (Kappa Cannoneer) weren't offered: the last three of `CRAB_POD_LISTED` over 183 games.
 - ✅ **"Any player may activate this ability"** had its rows in the menu, and no menu on another player's permanent (Excavation).
 - ✅ **CR 701.28: "as this transforms, attach it to a player"** stranded its question when the flip came off the stack (Curse of Leeches). Found by the pods.
 - ✅ **Modes in words**: 340 modes on 255 cards (every shock land's two among them) were offered to a person as "choose target", and "destroy all creatures" read "destroy target". `view::mode_description` names every step;

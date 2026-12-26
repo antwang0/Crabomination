@@ -699,6 +699,39 @@ pub struct BlockingState {
     pub declared: bool,
 }
 
+impl BlockingState {
+    fn blocks(&self, blocker: CardId) -> usize {
+        self.assignments.iter().filter(|(b, _)| *b == blocker).count()
+    }
+
+    /// A click on a creature that may block `most` attackers: it blocks next, anew if it can block no more.
+    pub fn pick(&mut self, blocker: CardId, most: usize) {
+        if self.blocks(blocker) >= most {
+            self.assignments.retain(|(b, _)| *b != blocker);
+        }
+        self.selected_blocker = Some(blocker);
+    }
+
+    /// The picked creature blocks `attacker`, or no longer does.
+    pub fn aim(&mut self, attacker: CardId, most: usize) {
+        let Some(blocker) = self.selected_blocker else { return };
+        match self.assignments.iter().position(|pair| *pair == (blocker, attacker)) {
+            Some(i) => drop(self.assignments.remove(i)),
+            None => self.assignments.push((blocker, attacker)),
+        }
+        if self.blocks(blocker) >= most {
+            self.selected_blocker = None;
+        }
+    }
+
+    /// Let go of the picked creature; with none picked, of every block planned.
+    pub fn step_back(&mut self) {
+        if self.selected_blocker.take().is_none() {
+            self.assignments.clear();
+        }
+    }
+}
+
 /// Tracks the viewer's in-progress attack plan during the DeclareAttackers
 /// step. Each entry is a chosen attacker + the defender (player or
 /// planeswalker) it's been pointed at. Cleared on submit, on Esc/right-
@@ -834,5 +867,30 @@ mod log_tests {
         assert_eq!(log.entries.len(), 3);
         assert!(log.entries[1].divider);
         assert_eq!(log.entries.back().unwrap().text, "Bear deals 1");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// CR 509.1b — one block a creature, or as many as it may make; each can be taken back.
+    #[test]
+    fn blocks_are_planned_and_taken_back() {
+        let [guard, bear, a, b] = [1, 2, 3, 4].map(CardId);
+        let mut plan = BlockingState::default();
+        plan.pick(bear, 1);
+        plan.aim(a, 1);
+        assert_eq!((plan.assignments.clone(), plan.selected_blocker), (vec![(bear, a)], None));
+        plan.pick(bear, 1);
+        plan.aim(b, 1);
+        assert_eq!(plan.assignments, [(bear, b)], "moved, not doubled");
+        plan.pick(guard, 2);
+        plan.aim(a, 2);
+        assert_eq!(plan.selected_blocker, Some(guard), "it may block another");
+        plan.aim(b, 2);
+        assert_eq!((plan.assignments.len(), plan.selected_blocker), (3, None));
+        plan.step_back();
+        assert!(plan.assignments.is_empty());
     }
 }

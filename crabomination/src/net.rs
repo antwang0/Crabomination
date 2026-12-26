@@ -1343,6 +1343,9 @@ pub struct ClientView {
     /// rejection. Empty outside the Declare Blockers step.
     #[serde(default)]
     pub legal_block_targets: Vec<(CardId, Vec<CardId>)>,
+    /// How many attackers each of the viewer's blockers may block, where that is more than one.
+    #[serde(default)]
+    pub block_limits: Vec<(CardId, u32)>,
     /// CR 702.69 — permanents put into a graveyard from the battlefield this
     /// turn (any controller). Drives the client's Gravestorm-count badge, the
     /// graveyard-storm analog of the per-player `spells_cast_this_turn` Storm
@@ -1519,7 +1522,7 @@ impl ClientView {
         clear!(
             pending_decision, attackable_players, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
             pitchable_hand, legal_attackers, crew_ready,
-            legal_blockers, legal_block_targets, play_ways,
+            legal_blockers, legal_block_targets, block_limits, play_ways,
         );
         play_lists!(clear);
         self.read_only = true;
@@ -1597,6 +1600,11 @@ impl ClientView {
                 // An attacker whose defender isn't on the wire (an older
                 // server) could be coming at anyone.
                 || attacks.any(|a| a.defending_player.is_none_or(|d| self.same_team(seat, d))))
+    }
+
+    /// How many attackers `blocker` may block (CR 509.1b).
+    pub fn most_blocks(&self, blocker: CardId) -> usize {
+        self.block_limits.iter().find(|(b, _)| *b == blocker).map_or(1, |(_, n)| *n as usize)
     }
 
     /// May `blocker` legally be assigned to `attacker` right now? Reads the

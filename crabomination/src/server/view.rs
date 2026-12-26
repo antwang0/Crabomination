@@ -243,6 +243,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         legal_attackers: moves_for.map(|s| state.legal_attackers(s)).unwrap_or_default(),
         legal_blockers: moves_for.map(|s| state.legal_blockers(s)).unwrap_or_default(),
         legal_block_targets: moves_for.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
+        block_limits: moves_for.map(|s| state.block_limits(s)).unwrap_or_default(),
         permanents_to_graveyard_this_turn: state.permanents_to_graveyard_this_turn,
         // CR 702.22h — the bands, so a defender sees which attackers a single
         // block would drag in.

@@ -360,6 +360,7 @@ mod tests {
             legal_attackers: vec![],
             legal_blockers: vec![],
             legal_block_targets: vec![],
+            block_limits: vec![],
             attack_bands: vec![],
             castable_command: vec![],
             castable_graveyard: vec![],

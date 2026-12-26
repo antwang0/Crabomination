@@ -137,6 +137,8 @@ pub fn update_hint(
     if viewer_is_defending {
         let msg = if blocking.selected_blocker.is_some() {
             "Click / Enter on an attacker to assign the block. Esc cancels.".to_string()
+        } else if !blocking.assignments.is_empty() {
+            format!("{pass}: block like this. Click a blocker to move it, right-click to take the blocks back.")
         } else {
             format!("Click / Enter on a creature to block with it. Tab / ← →: select. {pass} skip.")
         };

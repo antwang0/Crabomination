@@ -652,7 +652,13 @@ impl GameState {
                 GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode: None },
             )
         };
-        takes(None) || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
+        // "X can't be 0" (Lair of the Hydra).
+        let needs_x = || {
+            self.battlefield_find(id).and_then(|c| c.definition.activated_abilities.get(i)).is_some_and(|a| a.x_nonzero)
+        };
+        takes(None)
+            || needs_x() && takes(Some(1))
+            || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
     }
 
     /// `(graveyard card, ability index)` for each `from_graveyard` activated
@@ -941,6 +947,17 @@ impl GameState {
                 .map(|c| c.id)
                 .collect()
         })
+    }
+
+    /// CR 509.1b — `seat`'s legal blockers that may block more than one attacker, and how many.
+    pub fn block_limits(&self, seat: usize) -> Vec<(CardId, u32)> {
+        self.legal_blockers(seat)
+            .into_iter()
+            .filter_map(|id| {
+                let most = self.max_blocks_on(id, self.computed_permanent(id)?.keywords());
+                (most > 1).then_some((id, u32::try_from(most).unwrap_or(u32::MAX)))
+            })
+            .collect()
     }
 
     /// Which of the declared attackers each of `seat`'s legal blockers may
@@ -1534,14 +1551,31 @@ impl GameState {
                 }
                 _ => (None, Vec::new()),
             };
-            if Self::would_accept_on(template, GameAction::CastSpellConvoke {
-                card_id: *id,
-                target,
-                additional_targets,
-                mode: None,
-                x_value: None,
-                convoke_creatures: helpers,
-            }) {
+            // With every helper tapped, or with those that make mana left to make it (a Signet's blue).
+            let idle: Vec<CardId> = helpers
+                .iter()
+                .copied()
+                .filter(|h| {
+                    self.battlefield_find(*h).is_some_and(|c| {
+                        !c.definition.activated_abilities.iter().any(|a| is_mana_ability_effect(&a.effect))
+                    })
+                })
+                .collect();
+            let takes = |convoke_creatures: Vec<CardId>| {
+                Self::would_accept_on(
+                    template,
+                    GameAction::CastSpellConvoke {
+                        card_id: *id,
+                        target: target.clone(),
+                        additional_targets: additional_targets.clone(),
+                        mode: None,
+                        x_value: None,
+                        convoke_creatures,
+                    },
+                )
+            };
+            let mixed = !idle.is_empty() && idle.len() < helpers.len();
+            if takes(helpers) || mixed && takes(idle) {
                 out.push(*id);
             }
         }

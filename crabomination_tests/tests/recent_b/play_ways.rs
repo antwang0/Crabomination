@@ -696,3 +696,40 @@ fn a_person_wishes_for_the_card_they_name() {
     pick(&mut g, &ids[1..]);
     assert!(in_hand(&g, 0, ids[1]) && !in_hand(&g, 0, ids[0]));
 }
+
+/// CR 509.1b — the view says which blockers may take more than one attacker.
+#[test]
+fn a_blocker_of_several_says_so() {
+    let mut g = pod(2);
+    let (guard, bear) = (ready(&mut g, 1, catalog::palace_guard()), ready(&mut g, 1, catalog::grizzly_bears()));
+    let foe = ready(&mut g, 0, catalog::hill_giant());
+    assert!(attack(&mut g, foe, 1));
+    g.step = TurnStep::DeclareBlockers;
+    g.players[1].wants_ui = true;
+    let cv = crabomination::server::view::project(&g, 1);
+    assert!(cv.legal_blockers.contains(&bear) && cv.most_blocks(bear) == 1);
+    assert!(cv.most_blocks(guard) > 1);
+}
+
+/// Three plays a sweep found nobody was offered: "X can't be 0", and helpers that also make the mana.
+#[test]
+fn plays_a_first_guess_refuses_are_offered() {
+    let mut g = pod(2);
+    let lair = ready(&mut g, 0, catalog::lair_of_the_hydra());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::forest());
+    }
+    g.priority.player_with_priority = 0;
+    assert!(g.compute_hand_affordances(0).activatable_permanents.contains(&lair));
+
+    let mut g = pod(2);
+    let cannoneer = g.add_card_to_hand(0, catalog::kappa_cannoneer());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::ornithopter());
+    }
+    for d in [catalog::sol_ring(), catalog::mox_sapphire()] {
+        ready(&mut g, 0, d);
+    }
+    g.priority.player_with_priority = 0;
+    assert!(g.compute_hand_affordances(0).convokable.contains(&cannoneer));
+}

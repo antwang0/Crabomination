@@ -193,17 +193,15 @@ pub fn handle_game_input(
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::BlockerPlan)
             {
-                blocking.selected_blocker = None;
+                blocking.step_back();
                 return;
             }
             if activate
                 && let Some((game_id, controller)) = hovered_bf.iter().next()
             {
                 if cv.may_declare_blocker(your_seat, controller.0) {
-                    let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
-                    let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
-                    if is_creature && !already_assigned {
-                        blocking.selected_blocker = Some(game_id.0);
+                    if cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature()) {
+                        blocking.pick(game_id.0, cv.most_blocks(game_id.0));
                     }
                 } else if let Some(blocker_id) = blocking.selected_blocker {
                     let is_attacker = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.attacking);
@@ -211,8 +209,7 @@ pub fn handle_game_input(
                     // declaration illegal, so drop it here rather than let the
                     // server reject the batch.
                     if is_attacker && cv.block_is_legal(blocker_id, game_id.0) {
-                        blocking.assignments.push((blocker_id, game_id.0));
-                        blocking.selected_blocker = None;
+                        blocking.aim(game_id.0, cv.most_blocks(blocker_id));
                     }
                 }
             }
