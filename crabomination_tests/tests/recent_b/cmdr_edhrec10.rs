@@ -380,6 +380,7 @@ fn basri_ket_rallies_soldiers_to_the_attack() {
         Attack { attacker: b, target: AttackTarget::Player(1) },
     ]))
     .expect("attack");
+    assert_eq!(g.stack.len(), 1, "one trigger for the declaration");
     drain_stack(&mut g);
     let soldiers: Vec<_> = g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Soldier").collect();
     assert_eq!(soldiers.len(), 2);

@@ -4210,6 +4210,8 @@ pub struct GameState {
     /// recomputed at cleanup by [`offboard_keyword_grants_now`], set by every
     /// `command.push` / `emblems.push`. The recompute counts a face-down
     /// conspiracy as live, so a hidden agenda turning up needs no writer.
+    /// Also the gate of [`command_zone_sources`](Self::command_zone_sources),
+    /// so a plane or scheme counts whatever it does.
     ///
     /// [`offboard_keyword_grants_now`]: Self::offboard_keyword_grants_now
     #[serde(default = "serde_true")]
@@ -8347,16 +8349,11 @@ impl GameState {
     /// `seat`'s own avatars and conspiracies, and the face-up planes it controls
     /// or that speak of every player (CR 311.5).
     fn command_static_sources(&self, seat: usize) -> impl Iterator<Item = &CardInstance> {
-        self.players.iter().enumerate().flat_map(move |(owner, pl)| {
-            pl.command.iter().filter(move |c| {
-                c.command_zone_statics_active()
-                    && if c.definition.is_plane() {
-                        c.controller == seat || c.statics_for_each_player()
-                    } else {
-                        owner == seat
-                    }
-            })
-        })
+        let own = self.players.get(seat).into_iter().flat_map(|p| p.command.iter()).filter(|c| !c.definition.is_plane());
+        let planes = self
+            .command_zone_sources()
+            .filter(move |c| c.definition.is_plane() && (c.controller == seat || c.statics_for_each_player()));
+        own.chain(planes).filter(|c| c.command_zone_statics_active())
     }
 
     /// Every object contributing controller-scoped statics to *any* seat —
@@ -14528,11 +14525,11 @@ impl GameState {
             p.command.iter().any(|c| {
                 // `statics_in_command_zone` counts whole: the creature-type
                 // gate reads the flag for it too.
+                // So do planes and schemes: `command_zone_sources` is behind it.
                 c.definition.statics_in_command_zone
-                    || (c.definition.is_scheme()
-                        || c.definition.is_vanguard()
-                        || c.definition.is_plane()
-                        || c.definition.is_conspiracy())
+                    || c.definition.is_plane()
+                    || c.definition.is_scheme()
+                    || (c.definition.is_vanguard() || c.definition.is_conspiracy())
                         && card_can_grant_keyword(c, &|_| true, true)
             }) || p.emblems.iter().any(|em| {
                 em.statics.iter().any(|sa| static_effect_grants_keyword(&sa.effect, &|_| true))
@@ -35182,9 +35179,10 @@ impl GameState {
     /// Look up a card instance by id across every visible zone (battlefield →
     /// graveyards / hands / libraries → exile → stack), wherever it lives.
     /// Cards whose abilities function from the command zone: face-up planes
-    /// and schemes (CR 901.7 / 904.8).
+    /// and schemes (CR 901.7 / 904.8). Behind a flag: a dozen board walks ask.
     pub(crate) fn command_zone_sources(&self) -> impl Iterator<Item = &CardInstance> {
-        self.players
+        let players = if self.offboard_keyword_grants { &self.players[..] } else { &[] };
+        players
             .iter()
             .flat_map(|p| p.command.iter())
             .filter(|c| c.definition.is_plane() || c.definition.is_scheme())

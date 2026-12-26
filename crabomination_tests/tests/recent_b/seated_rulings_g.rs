@@ -220,3 +220,33 @@ fn reservoir_kraken_makes_one_fish() {
     assert!(bears.iter().all(|b| tapped(&g, *b)) && tapped(&g, kraken));
     assert_eq!(named(&g, "Fish"), 1);
 }
+
+/// CR 114.4: an emblem hears combat damage (Kaito Shizuki's -7), and a "this turn, whenever you attack" hears the
+/// attack (Roads Go Ever, Ever On's last chapter).
+#[test]
+fn cr_114_4_emblems_hear_combat() {
+    let mut g = pod(2);
+    let kaito = ready(&mut g, 0, catalog::kaito_shizuki());
+    let emblem = catalog::kaito_shizuki().loyalty_abilities[2].effect.clone();
+    resolve(&mut g, &emblem, kaito, 0);
+    for _ in 0..2 {
+        on_top(&mut g, 0, catalog::vampire_nighthawk());
+    }
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let before = g.battlefield.len();
+    fight_out(&mut g, &[(bear, 1)], &[]);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.len(), before + 1, "one fetched for the one hit");
+
+    let mut g = pod(2);
+    let saga = ready(&mut g, 0, catalog::roads_go_ever_ever_on());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::plains());
+    }
+    let last = catalog::roads_go_ever_ever_on().saga_chapters.last().unwrap().1.clone();
+    resolve(&mut g, &last, saga, 0);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    assert!(attack(&mut g, bear, 1));
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, bear), (5, 5), "+1/+1 for each Plains");
+}

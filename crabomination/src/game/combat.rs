@@ -8652,23 +8652,27 @@ impl GameState {
         for (i, trig) in any_player {
             by_kind[i].push(trig);
         }
-        // CR 901.7 — a face-up plane listens from the command zone (Undercity
-        // Reaches, Paliano).
-        for c in self.command_zone_sources() {
-            for (idx, t) in c.definition.triggered_abilities.iter().enumerate() {
+        // CR 901.7 / 114.4 — a face-up plane listens from the command zone
+        // (Undercity Reaches, Paliano), and so does an emblem (Kaito Shizuki).
+        let planes = self.command_zone_sources().map(|c| (c.id, c.controller, &c.definition.triggered_abilities[..]));
+        let emblems = self.players.iter().enumerate().flat_map(|(p, pl)| {
+            pl.emblems.iter().map(move |e| (e.source.unwrap_or(CardId(0)), p, &e.triggered[..]))
+        });
+        for (id, controller, triggers) in planes.chain(emblems) {
+            for (idx, t) in triggers.iter().enumerate() {
                 let hears = match t.event.scope {
-                    crate::effect::EventScope::YourControl => attacker_controller == Some(c.controller),
+                    crate::effect::EventScope::YourControl => attacker_controller == Some(controller),
                     crate::effect::EventScope::AnyPlayer => true,
                     _ => false,
                 };
                 if hears
                     && let Some(i) = slot(&t.event)
                     && t.event.dealer_filter.as_ref().is_none_or(|f| {
-                        self.evaluate_requirement_static(f, &Target::Permanent(source), c.controller, Some(c.id))
+                        self.evaluate_requirement_static(f, &Target::Permanent(source), controller, Some(id))
                     })
                 {
                     let filter = t.event.filter.clone();
-                    by_kind[i].push((c.id, t.effect.clone(), c.controller, filter, true, once_key(Some(idx), t)));
+                    by_kind[i].push((id, t.effect.clone(), controller, filter, true, once_key(Some(idx), t)));
                 }
             }
         }

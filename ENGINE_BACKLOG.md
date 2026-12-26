@@ -751,8 +751,11 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - ✅ **Cards can't enter from exile this turn** (Bad Wolf Bay): `move_card_to`'s scan never asked about exile.
 - ✅ **CR 702.104a: tribute is paid as the creature enters** (`shortcut::tribute_as_it_enters`), 11 cards; the unpaid half triggers and aims only once nobody paid.
 - ✅ **CR 603.4: "if this is an enchantment"** (17 Opal, Hidden and Veiled cards, Lurking Skirge), **Eminence** (`shortcut::eminence`: Edgar, Inalla, Sidar Jabari, Arahbo),
-  Hydro-Man, Wowzer (`intervening_if` on a body that is no `If` does nothing), The Bird Pool: asked again on resolution.
-- ✅ **"Whenever you attack" from an emblem or a "this turn, whenever"** never triggered (CR 114.4); Basri Ket's −2 is one trigger for the declaration.
+  Hydro-Man, Wowzer, The Bird Pool: asked again on resolution.
+- ✅ **CR 114.4: "whenever you attack" and "whenever … deals combat damage" from an emblem or a "this turn, whenever"** never triggered: Kaito Shizuki's −7, the last
+  chapter of Roads Go Ever, Ever On, Basri Ket's −2 (one trigger for the declaration).
+- ✅ **`intervening_if` over a bare body** did nothing; it takes the "if" from the filter now (17 more cards: Withering Wisps, Demonic Rising, Graf Rats, ...).
+- ✅ `command_zone_sources` sits behind `offboard_keyword_grants`: a game with no plane or scheme pays one bool.
 - ✅ Reservoir Kraken asks each opponent and makes one Fish; Angel of Serenity's "may"; Fractal Tender wants *your* counter; Nessian Wilds Ravager has tribute.
 - ✅ **Bot:** up to three more planar rolls on idle mana after combat (`server/planar_die.rs`). **Client:** the plane chip says what is counted on it.
 

@@ -524,7 +524,8 @@ pub fn control_enchanted() -> crate::card::StaticAbility {
 
 /// CR 603.4 — an intervening "if": a trigger whose body is `If { cond, … }`
 /// also checks `cond` as the event happens (no trigger when false), not only
-/// on resolution. Composes with an existing filter.
+/// on resolution. Composes with an existing filter; a bare body under a filter
+/// takes the "if" from there ([`recheck_if`]).
 pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
     if let Effect::If { cond, .. } = &t.effect {
         t.event.filter = Some(match t.event.filter.take() {
@@ -534,8 +535,11 @@ pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
             Some(f) => Predicate::All(vec![f, cond.clone()]),
             None => cond.clone(),
         });
+        t
+    } else {
+        // The "if" is in the filter alone: ask it again on resolution.
+        recheck_if(t)
     }
-    t
 }
 
 /// CR 603.4 — the reverse of [`intervening_if`]: a trigger whose "if" is its
