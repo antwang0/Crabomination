@@ -10679,6 +10679,9 @@ pub enum GoadHold {
 /// in `CardData`.
 #[derive(Debug, Clone, Default)]
 pub struct CardCold {
+    /// CR 712.21c / 730.3c — the merged permanent (its id then) this exiled card was
+    /// one of: "return that card" finds all of them. Cleared as it leaves exile.
+    pub pile_left: Option<CardId>,
     /// How many times it has attacked since it entered, counted only for a
     /// card that reads it (Rampaging Ursaguana).
     pub times_attacked_this_game: u16,
@@ -14080,6 +14083,15 @@ impl CardInstance {
         self.set_face_under_grants(back);
         self.transformed = true;
         true
+    }
+
+    /// CR 712.11 — play or cast a modal double-faced card as its back face. It hasn't
+    /// transformed; [`revert_transform`](Self::revert_transform) turns it front up again
+    /// in the next zone (CR 712.8a) or when the play is refused.
+    pub fn play_back_face(&mut self) {
+        let Some(back) = self.definition.back_face.clone() else { return };
+        self.front_face = Some(self.definition.arc());
+        self.set_definition(Arc::new(*back));
     }
 
     pub fn revert_transform(&mut self) {

@@ -7919,6 +7919,27 @@ pub(super) fn casts_plain_permanent(state: &GameState, seat: usize, a: &GameActi
     })
 }
 
+/// A modal card to play as the land on its back (CR 712.11), for a seat short of lands
+/// with no other to play: the one whose front it is furthest from casting. Commander
+/// games only — the duel pools' nets were trained without it.
+fn pick_land_back_to_play(state: &GameState, seat: usize) -> Option<CardId> {
+    const ENOUGH: usize = 6;
+    if !state.commander_game() {
+        return None;
+    }
+    let land_back = |c: &&crate::card::CardInstance| {
+        !c.definition.is_land()
+            && !c.definition.is_transforming_dfc()
+            && c.definition.back_face.as_ref().is_some_and(|b| b.is_land())
+    };
+    let me = &state.players[seat];
+    let buried = state.player_may_play_lands_from_graveyard(seat).then_some(me.graveyard.iter()).into_iter().flatten();
+    let pick = me.hand.iter().filter(land_back).max_by_key(|c| (c.definition.cost.cmc(), c.id));
+    let pick = buried.filter(land_back).max_by_key(|c| c.id).or(pick)?;
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
+    (lands < ENOUGH).then_some(pick.id)
+}
+
 /// Choose which land to play this turn. Among the lands the engine would
 /// accept, prefer the one that covers the most colors the bot's hand wants
 /// but can't yet produce from the lands it already controls — basic
@@ -15607,6 +15628,15 @@ fn main_phase_action_with(
         && let Some(land_id) = pick_land_to_play(state, seat, w)
     {
         let action = GameAction::PlayLand(land_id);
+        if let Some(g) = GameState::accept_on(state, action.clone()) {
+            return BotStep { action, settled: Some(Box::new(g)) };
+        }
+    }
+
+    if can_play_land
+        && let Some(land) = pick_land_back_to_play(state, seat)
+    {
+        let action = GameAction::PlayLandBack(land);
         if let Some(g) = GameState::accept_on(state, action.clone()) {
             return BotStep { action, settled: Some(Box::new(g)) };
         }

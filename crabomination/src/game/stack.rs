@@ -10545,14 +10545,20 @@ impl GameState {
         // its two component cards.
         let mut card = card;
         if !card.meld_parts.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.meld_parts) {
+            for mut part in std::mem::take(&mut card.meld_parts) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
         // CR 702.140e — a merged (mutated) permanent leaves as its components.
         if !card.mutate_stack.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.mutate_stack) {
+            for mut part in std::mem::take(&mut card.mutate_stack) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;

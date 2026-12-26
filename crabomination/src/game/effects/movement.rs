@@ -3195,10 +3195,23 @@ impl GameState {
         // CR 607 — the linked-exile stamp, applied after the hop lands.
         if matches!(dest, ZoneDest::ExileWithSourceStamp) {
             self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-            if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
-                c.exiled_with = ctx.source;
-            }
+            self.stamp_exiled(cid, |c| c.exiled_with = ctx.source);
             return;
+        }
+        if let ZoneDest::Battlefield { controller, tapped } = dest {
+            let pile = self.exiled_pile(cid);
+            if !pile.is_empty() {
+                // The merged permanent's own owner is no longer a card's to ask.
+                let controller = match controller {
+                    PlayerRef::OwnerOf(_) => PlayerRef::OwnerOfMoved,
+                    p => p.clone(),
+                };
+                let dest = ZoneDest::Battlefield { controller, tapped: *tapped };
+                for part in pile {
+                    self.move_card_to(part, &dest, ctx, events);
+                }
+                return;
+            }
         }
         // The Master, Multiplied — your own trigger can't exile your creature
         // token.
@@ -3233,11 +3246,11 @@ impl GameState {
             self.drop_old_links(cid);
         }
         // CR 400.4a — a nonpermanent card that would enter the battlefield
-        // remains in its previous zone. Face-down cards are exempt: they enter
+        // remains in its previous zone (CR 712.14a: a modal card as its front). Face-down cards are exempt: they enter
         // as 2/2 creatures (CR 708.2a), whatever the real card's types are.
         if matches!(dest, ZoneDest::Battlefield { .. })
             && self.find_card_anywhere(cid).is_some_and(|c| {
-                !c.face_down && !c.definition.is_permanent() && c.definition.back_face.is_none()
+                !c.face_down && !c.definition.is_permanent()
             })
         {
             return;
@@ -3702,7 +3715,10 @@ impl GameState {
         // leaves as its two component cards; the melded shell ceases to
         // exist.
         if !card.meld_parts.is_empty() && intended != crate::card::Zone::Battlefield {
-            for part in std::mem::take(&mut card.meld_parts) {
+            for mut part in std::mem::take(&mut card.meld_parts) {
+                if intended == crate::card::Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_in_dest(part, default_player, dest, events);
             }
             return;
@@ -3710,7 +3726,10 @@ impl GameState {
         // CR 702.140e — a merged (mutated) permanent leaving the battlefield
         // becomes its individual component cards in that zone.
         if !card.mutate_stack.is_empty() && intended != crate::card::Zone::Battlefield {
-            for part in std::mem::take(&mut card.mutate_stack) {
+            for mut part in std::mem::take(&mut card.mutate_stack) {
+                if intended == crate::card::Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_in_dest(part, default_player, dest, events);
             }
             return;
@@ -4399,6 +4418,7 @@ impl GameState {
             })
             .map(|c| c.id)
             .collect();
+        let mut tokens: Vec<(usize, (&'static str, crate::card::CreatureType, crate::mana::Color), i32)> = Vec::new();
         for cid in linked {
             let Some(pos) = self.exile.iter().position(|c| c.id == cid) else {
                 continue;
@@ -4414,29 +4434,19 @@ impl GameState {
                 }
                 _ => None,
             };
-            if let Some((name, creature_type, color)) = token {
+            if let Some(kind) = token {
                 let owner = self.exile[pos].owner;
                 let mv = self.zone_mana_value(&self.exile[pos]) as i32;
                 self.exile[pos].exiled_by = None;
-                let def = crate::card::CardDefinition {
-                    name,
-                    cost: crate::mana::ManaCost::default(),
-                    card_types: vec![crate::card::CardType::Creature],
-                    subtypes: crate::card::Subtypes {
-                        creature_types: vec![creature_type],
-                        ..Default::default()
-                    },
-                    color_indicator: vec![color],
-                    power: mv,
-                    toughness: mv,
-                    ..Default::default()
-                };
-                // CR 111.1 — the owner's token takes their multipliers.
-                self.mint_tokens_scaled(def.into(), owner, 1, false, events);
+                // One token a player, for the sum of the cards they own (2020-09-25).
+                match tokens.iter_mut().find(|t| t.0 == owner && t.1.0 == kind.0) {
+                    Some(t) => t.2 += mv,
+                    None => tokens.push((owner, kind, mv)),
+                }
                 continue;
             }
-            let mut card = self.exile.remove(pos);
-            let return_to = card.exiled_by.take().map(|l| l.return_to);
+            let return_to = self.exile[pos].exiled_by.map(|l| l.return_to);
+            let card = self.exile_remove_at(pos);
             let owner = card.owner;
             // CR 800.4a — a departed owner's card leaves the game rather than
             // return: the departure pass exiled a stolen Yannik, whose return
@@ -4484,6 +4494,20 @@ impl GameState {
                     });
                 }
             }
+        }
+        for (owner, (name, creature_type, color), mv) in tokens {
+            let def = crate::card::CardDefinition {
+                name,
+                cost: crate::mana::ManaCost::default(),
+                card_types: vec![crate::card::CardType::Creature],
+                subtypes: crate::card::Subtypes { creature_types: vec![creature_type], ..Default::default() },
+                color_indicator: vec![color],
+                power: mv,
+                toughness: mv,
+                ..Default::default()
+            };
+            // CR 111.1 — the owner's token takes their multipliers.
+            self.mint_tokens_scaled(def.into(), owner, 1, false, events);
         }
     }
 

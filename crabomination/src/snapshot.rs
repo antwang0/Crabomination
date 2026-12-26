@@ -115,6 +115,9 @@ pub struct CardSnapshot {
     /// back-compat.
     #[serde(default)]
     pub transformed: bool,
+    /// CR 712.11 — a modal card in play (or on the stack) as its back face.
+    #[serde(default)]
+    pub played_as_back: bool,
     pub is_token: bool,
     /// CR 606.3 loyalty activations this turn. `#[serde(default)]` for
     /// back-compat with pre-counter (bool) snapshots.
@@ -301,6 +304,7 @@ fn card_snap(c: &CardInstance) -> CardSnapshot {
         bestowed: c.bestowed,
         face_down: c.face_down,
         transformed: c.transformed,
+        played_as_back: c.front_face.is_some() && !c.transformed,
         is_token: c.is_token,
         loyalty_uses_this_turn: c.loyalty_uses_this_turn,
         meld_parts: c.meld_parts.iter().map(card_snap).collect(),
@@ -486,6 +490,9 @@ fn restore_card(cs: CardSnapshot) -> Result<CardInstance, LoadError> {
         c.front_face = Some(c.definition.arc());
         c.set_definition(std::sync::Arc::new(back));
         c.transformed = true;
+    }
+    if cs.played_as_back {
+        c.play_back_face();
     }
     c.is_token = cs.is_token;
     c.loyalty_uses_this_turn = cs.loyalty_uses_this_turn;
@@ -883,6 +890,7 @@ mod tests {
             bestowed: false,
             face_down: false,
             transformed: false,
+            played_as_back: false,
             is_token: false,
             loyalty_uses_this_turn: 0,
             meld_parts: vec![],

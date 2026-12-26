@@ -11916,9 +11916,9 @@ impl GameState {
                 self.run_effect(&Effect::ExileFromHand { who: who.clone(), amount: amount.clone() }, ctx, events)?;
                 let moved: Vec<CardId> = self.scratch.last_moved_cards.get(before..).unwrap_or_default().to_vec();
                 for cid in moved {
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = ctx.source;
-                    }
+                    });
                 }
                 Ok(())
             }
@@ -12343,9 +12343,9 @@ impl GameState {
                     let cid = card.id;
                     self.place_card_in_dest(card, p, &ZoneDest::Exile, events);
                     self.scratch.last_moved_cards.push(cid);
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = ctx.source;
-                    }
+                    });
                 }
                 Ok(())
             }
@@ -16186,9 +16186,9 @@ impl GameState {
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Card(cid) | EntityRef::Permanent(cid)) = ent else { continue };
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = Some(link);
-                    }
+                    });
                 }
                 Ok(())
             }
@@ -16455,9 +16455,9 @@ impl GameState {
                     } else {
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
                     }
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = source;
-                    }
+                    });
                 }
                 self.close_exile_batch(batch);
                 Ok(())
@@ -16780,9 +16780,9 @@ impl GameState {
                     } else {
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
                     }
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = source;
-                    }
+                    });
                 }
                 self.close_exile_batch(batch);
                 Ok(())
@@ -17363,7 +17363,10 @@ impl GameState {
                 let Some(source) =
                     ctx.source.filter(|s| !ctx.source_gone && self.battlefield_find(*s).is_some())
                 else {
-                    if self.departed_source_returns_by_trigger(ctx) {
+                    // "When this leaves, the exiled card's owner creates a token" is a
+                    // second trigger too (Skyclave Apparition, 2020-09-25).
+                    use crate::card::ExileReturnZone::{IllusionToken, SpiritToken};
+                    if matches!(return_to, IllusionToken | SpiritToken) || self.departed_source_returns_by_trigger(ctx) {
                         let gone = Effect::Move { what: what.clone(), to: ZoneDest::Exile };
                         return self.run_effect(&gone, ctx, events);
                     }
@@ -17451,14 +17454,14 @@ impl GameState {
                     }
                     self.remove_from_battlefield_to_exile(cid);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_by = Some(crate::card::ExileLink {
                             source,
                             return_to: crate::card::ExileReturnZone::Battlefield,
                             monarch_guard: None,
                         });
                         c.exiled_with = Some(source);
-                    }
+                    });
                 }
                 self.close_exile_batch(batch);
                 // CR 610.3 — as above, when the source picked itself.
@@ -17526,7 +17529,7 @@ impl GameState {
                     }
                     self.remove_from_battlefield_to_exile(cid);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_by = Some(crate::card::ExileLink {
                             source,
                             return_to: crate::card::ExileReturnZone::Battlefield,
@@ -17534,7 +17537,7 @@ impl GameState {
                         });
                         // "for each card exiled with it" (Value::CardsExiledWithSourceCount).
                         c.exiled_with = Some(source);
-                    }
+                    });
                 }
                 self.close_exile_batch(batch);
                 Ok(())
@@ -17551,13 +17554,13 @@ impl GameState {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     self.remove_from_battlefield_to_exile(cid);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_by = Some(crate::card::ExileLink {
                             source: source.unwrap_or(cid),
                             return_to: crate::card::ExileReturnZone::Battlefield,
                             monarch_guard: Some(ctx.controller),
                         });
-                    }
+                    });
                 }
                 self.close_exile_batch(batch);
                 Ok(())
@@ -23764,9 +23767,9 @@ impl GameState {
                     .collect();
                 for cid in std::iter::once(host).chain(auras) {
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = Some(src);
-                    }
+                    });
                 }
                 // The note survives in the exiled object's (otherwise unread)
                 // counter map, so `CoffinReturn` can restore it.
@@ -23810,9 +23813,9 @@ impl GameState {
                     else {
                         continue;
                     };
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = None;
-                    }
+                    });
                     self.move_card_to(
                         cid,
                         &ZoneDest::Battlefield {
@@ -23848,9 +23851,9 @@ impl GameState {
                     .collect();
                 for cid in std::iter::once(host).chain(auras.iter().copied()) {
                     self.move_card_to(cid, &crate::effect::ZoneDest::Exile, ctx, events);
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                    self.stamp_exiled(cid, |c| {
                         c.exiled_with = Some(src);
-                    }
+                    });
                 }
                 self.delayed_triggers.push(DelayedTrigger {
                     controller: ctx.controller,
@@ -33458,9 +33461,9 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 let attraction = picked.first().copied().unwrap_or(auto);
-                if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                self.stamp_exiled(cid, |c| {
                     c.exiled_with = Some(attraction);
-                }
+                });
                 let sub = EffectContext::for_ability(attraction, me, None);
                 self.run_effect(
                     &Effect::AddCounter { what: Selector::This, kind: CounterType::Midway, amount: crate::effect::Value::ONE },
@@ -40619,9 +40622,9 @@ impl GameState {
                         // Exile the top card (face up), stamped so a later pass
                         // can tell it from anything else in the zone.
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                        if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                        self.stamp_exiled(cid, |c| {
                             c.exiled_with = Some(source);
-                        }
+                        });
                         if dup {
                             // Same name as a card already exiled this way → the
                             // process ends with this card exiled, none to hand.
@@ -51526,13 +51529,13 @@ impl GameState {
             Some(cid) => {
                 self.remove_from_battlefield_to_exile(cid);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
-                if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                self.stamp_exiled(cid, |c| {
                     c.exiled_by = Some(crate::card::ExileLink {
                         source,
                         return_to: crate::card::ExileReturnZone::Battlefield,
                         monarch_guard: None,
                     });
-                }
+                });
             }
             None => self.sacrifice_by(ctx, source, p, events),
         }
@@ -53028,13 +53031,13 @@ impl GameState {
                 self.players[ctx.controller].cards_exiled_this_turn =
                     self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
             }
-            if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+            self.stamp_exiled(cid, |c| {
                 c.exiled_by = Some(crate::card::ExileLink {
                     source,
                     return_to,
                     monarch_guard: None,
                 });
-            }
+            });
             // Chainable: a follow-up `GrantMayPlay(LastMoved)` lets
             // the controller cast the exiled card (Hostage Taker).
             self.scratch.last_moved_cards.push(cid);
