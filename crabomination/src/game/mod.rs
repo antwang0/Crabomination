@@ -9715,6 +9715,11 @@ impl GameState {
         controller: usize,
     ) -> Vec<(crate::card::CounterType, u32)> {
         use crate::effect::StaticEffect;
+        // CR 614.12 — the entrant's own ability counts when it is about that permanent alone
+        // (a perpetual "this creature enters with an additional shield counter": Brokers' Safeguard).
+        let only_itself = |e: &StaticEffect| {
+            matches!(e, StaticEffect::MatchingEntersWithExtraCounters { filter: SelectionRequirement::IsSource, .. })
+        };
         let Some(ec) = self.battlefield.find_by_id(entering) else {
             return vec![];
         };
@@ -9756,11 +9761,13 @@ impl GameState {
             // CR 614.1c — a filtered rider names its own types: Thunderous
             // Velocipede's and Blaster's reach a Vehicle that isn't a creature.
             for src in self.all_static_sources() {
-                if src.controller != controller || src.id == entering {
+                if src.controller != controller {
                     continue;
                 }
                 for sa in &src.definition.static_abilities {
-                    if let Some(e) = self.active_static(&sa.effect, src) {
+                    if let Some(e) = self.active_static(&sa.effect, src)
+                        && (src.id != entering || only_itself(e))
+                    {
                         pw_specs.extend(self.filtered_enter_counters(e, src, entering, controller));
                     }
                 }
@@ -9772,13 +9779,16 @@ impl GameState {
         let (changeling, entering_types) = self.creature_types_now(ec);
         let mut specs = pw_specs;
         for src in self.all_static_sources() {
-            if src.controller != controller || src.id == entering {
+            if src.controller != controller {
                 continue;
             }
             for sa in &src.definition.static_abilities {
                 // Gated riders (Master Chef's "while you control your
                 // commander") count only while their gate is open.
                 let Some(effect) = self.active_static(&sa.effect, src) else { continue };
+                if src.id == entering && !only_itself(effect) {
+                    continue;
+                }
                 match effect {
                     StaticEffect::ChosenTypeEntersWithCounter { kind }
                         if src
@@ -39932,7 +39942,7 @@ mod dropped_static_ratchet {
         let ctx = crate::game::effects::EffectContext::for_ability(aura, 0, None);
         g.resolve_effect(&Effect::Destroy { what: Selector::AttachedTo(Selector::This.into()) }, &ctx).unwrap();
         assert!(g.battlefield_find(dog).is_none() && g.battlefield_find(aura).is_some());
-        let crate::effect::StaticEffect::WhileCondition { condition, .. } = &g.battlefield_find(aura).unwrap().definition.static_abilities[0].effect else { panic!() };
+        let crate::effect::StaticEffect::WhileCondition { condition, .. } = &g.live_statics(g.battlefield_find(aura).unwrap())[0].effect else { panic!() };
         assert!(g.evaluate_predicate(condition, &ctx), "the trap: the host is remembered");
         assert_eq!(lent(&g), 0);
     }
