@@ -1,25 +1,11 @@
 //! Judge questions, fiftieth part: copies of spells, triggers and tokens that double, and doors into the battlefield that are shut.
 
-use crabomination::card::CardDefinition;
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target};
-use crabomination::game::{GameState, drain_stack};
+use crabomination::game::drain_stack;
 
 use super::judge_kit::*;
-
-fn may_cast(g: &GameState, seat: usize, def: CardDefinition, targets: &[Target]) -> bool {
-    let mut g = g.clone();
-    flood(&mut g, seat);
-    let card_id = hand(&mut g, seat, def);
-    g.priority.player_with_priority = seat;
-    let (target, additional_targets) = (targets.first().cloned(), targets.iter().skip(1).cloned().collect());
-    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets, mode: None, x_value: None }).is_ok()
-}
-
-fn of_name(g: &GameState, name: &str) -> usize {
-    g.battlefield.iter().filter(|c| c.definition.name == name).count()
-}
 
 /// Zada copies for yours, Mirrorwing for the caster's, Ink-Treader for everyone's; two targets on one spell copy nothing.
 #[test]
@@ -184,7 +170,7 @@ fn a_xorn_and_a_season() {
     ready(&mut g, 0, catalog::xorn());
     ready(&mut g, 0, catalog::doubling_season());
     cast(&mut g, catalog::strike_it_rich(), &[]);
-    assert_eq!(of_name(&g, "Treasure"), 4);
+    assert_eq!(of_name(&g, "Treasure").len(), 4);
 }
 
 /// Mirkwood Bats: two for two Soldiers, one for each sacrificed; a token destroyed is neither.
@@ -314,7 +300,7 @@ fn an_outlaws_taps() {
     let mut g = pod(2);
     let magda = ready(&mut g, 0, catalog::magda_brazen_outlaw());
     assert!(attack(&mut g, magda, 1));
-    assert_eq!((of_name(&g, "Treasure"), pt(&g, magda)), (1, (2, 1)));
+    assert_eq!((of_name(&g, "Treasure").len(), pt(&g, magda)), (1, (2, 1)));
 }
 
 /// Goldspan Dragon: a Treasure for each spell that names it, whoever's, and its Treasures give two.

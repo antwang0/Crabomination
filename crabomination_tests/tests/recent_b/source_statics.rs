@@ -307,3 +307,14 @@ fn a_dagger_that_glows() {
     assert!(block(&mut dull, &[(elf, bear)]) && !has(&dull, bear, Keyword::FirstStrike));
     assert!(block(&mut g, &[(goblin, bear)]) && has(&g, bear, Keyword::FirstStrike));
 }
+
+/// "Each *other* …": a count that forgot its source counted it too (Serah Farron alone was two legends).
+#[test]
+fn others_do_not_include_oneself() {
+    let mut g = pod(2);
+    let eagle = ready(&mut g, 0, catalog::eagle_of_the_great_shelf());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    assert!(attack(&mut g, eagle, 1));
+    let base = catalog::eagle_of_the_great_shelf();
+    assert_eq!(pt(&g, eagle).0, base.power + 1);
+}

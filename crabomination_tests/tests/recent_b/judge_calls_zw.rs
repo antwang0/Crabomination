@@ -1,21 +1,12 @@
 //! Judge questions, forty-ninth part: counters that move, planeswalkers, and when a thing may be cast or put into play.
 
-use crabomination::card::{CardDefinition, CardId, CounterType, Keyword};
+use crabomination::card::{CardId, CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
 
 use super::judge_kit::*;
-
-fn may_cast(g: &GameState, seat: usize, def: CardDefinition, targets: &[Target]) -> bool {
-    let mut g = g.clone();
-    flood(&mut g, seat);
-    let card_id = hand(&mut g, seat, def);
-    g.priority.player_with_priority = seat;
-    let (target, additional_targets) = (targets.first().cloned(), targets.iter().skip(1).cloned().collect());
-    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets, mode: None, x_value: None }).is_ok()
-}
 
 /// Aether Vial: the count is read as it resolves, and what comes in wasn't cast, whoever has said Teferi.
 #[test]

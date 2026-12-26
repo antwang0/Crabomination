@@ -1,6 +1,6 @@
 //! Cards no test had ever played, the wordiest first: each does what it says, once.
 
-use crabomination::card::{CardId, CounterType, CreatureType, Keyword};
+use crabomination::card::{CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target, TurnStep};
@@ -9,25 +9,8 @@ use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
-fn of_name(g: &GameState, name: &str) -> Vec<CardId> {
-    g.battlefield.iter().filter(|c| c.definition.name == name).map(|c| c.id).collect()
-}
-
 fn deck(g: &GameState, seat: usize) -> usize {
     g.players[seat].library.len()
-}
-
-/// Enters a Saga with `n` chapters already read, and reads the next.
-fn chapter(g: &mut GameState, id: CardId, n: u32) {
-    g.battlefield_find_mut(id).unwrap().remove_counters(CounterType::Lore, 99);
-    put(g, id, CounterType::Lore, n - 1);
-    g.active_player_idx = g.battlefield_find(id).unwrap().controller;
-    g.step = TurnStep::Draw;
-    while g.step != TurnStep::PreCombatMain {
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
-    drain_stack(g);
-    settle(g);
 }
 
 #[test]

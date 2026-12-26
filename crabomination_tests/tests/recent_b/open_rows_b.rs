@@ -131,3 +131,15 @@ fn a_rebuke_for_those_present() {
     ping(&mut g, early);
     assert!(on_board(&g, late) && !on_board(&g, early));
 }
+
+/// A person who must discard the whole hand isn't asked which cards.
+#[test]
+fn a_whole_hand_is_no_question() {
+    let mut g = pod(2);
+    g.players[1].wants_ui = true;
+    g.players[1].manual_mana = true;
+    hand(&mut g, 1, catalog::forest());
+    let kept = hand(&mut g, 1, catalog::forest());
+    cast(&mut g, catalog::mind_rot(), &[Target::Player(1)]);
+    assert!(g.pending_decision.is_none() && cards(&g, 1) == 0 && in_graveyard(&g, 1, kept));
+}

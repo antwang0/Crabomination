@@ -1664,6 +1664,11 @@ mod recent110 {
         g.add_card_to_graveyard(0, catalog::grizzly_bears());
         g.add_card_to_graveyard(0, catalog::lightning_bolt());
         g.add_card_to_graveyard(0, catalog::forest());
+        for seat in 0..2 {
+            for _ in 0..4 {
+                g.add_card_to_library(seat, catalog::island());
+            }
+        }
         let emmy = g.add_card_to_hand(0, catalog::emrakul_the_promised_end());
         g.players[0].mana_pool.add_colorless(10);
         g.step = crabomination::game::TurnStep::PreCombatMain;
@@ -2154,6 +2159,10 @@ mod emrakul_cnt {
         drain_stack(&mut g);
         assert!(g.battlefield_find(emmy).is_some());
         assert!(g.pending_player_control.contains(&(1, 0)), "player 0 controls player 1's next turn");
-        assert_eq!(g.players[1].extra_turns, 1, "and they take an extra turn after it");
+        assert_eq!(g.players[1].extra_turns, 0, "owed after that turn, not before it");
+        while g.turn_number < 3 {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!((g.active_player_idx, g.acting_seat_for(1)), (1, 1), "their own extra turn");
     }
 }

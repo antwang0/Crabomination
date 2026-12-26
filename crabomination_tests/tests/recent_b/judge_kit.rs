@@ -180,3 +180,31 @@ pub fn fight_out(g: &mut GameState, attackers: &[(CardId, usize)], blocks: &[(Ca
 pub fn asked(g: &GameState) -> String {
     format!("{:?}", g.decider.kind())
 }
+
+/// The permanents of that name, in play order.
+pub fn of_name(g: &GameState, name: &str) -> Vec<CardId> {
+    g.battlefield.iter().filter(|c| c.definition.name == name).map(|c| c.id).collect()
+}
+
+/// Whether `seat` could cast `def` at `targets` right now, mana aside.
+pub fn may_cast(g: &GameState, seat: usize, def: CardDefinition, targets: &[Target]) -> bool {
+    let mut g = g.clone();
+    flood(&mut g, seat);
+    let card_id = hand(&mut g, seat, def);
+    g.priority.player_with_priority = seat;
+    let (target, additional_targets) = (targets.first().cloned(), targets.iter().skip(1).cloned().collect());
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets, mode: None, x_value: None }).is_ok()
+}
+
+/// Reads chapter `n` of the Saga `id` in its controller's next precombat main phase.
+pub fn chapter(g: &mut GameState, id: CardId, n: u32) {
+    g.battlefield_find_mut(id).unwrap().remove_counters(CounterType::Lore, 99);
+    put(g, id, CounterType::Lore, n - 1);
+    g.active_player_idx = g.battlefield_find(id).unwrap().controller;
+    g.step = TurnStep::Draw;
+    while g.step != TurnStep::PreCombatMain {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    drain_stack(g);
+    settle(g);
+}

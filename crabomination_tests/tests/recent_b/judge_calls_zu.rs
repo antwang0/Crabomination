@@ -9,15 +9,6 @@ use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
-fn may_cast(g: &GameState, seat: usize, def: crabomination::card::CardDefinition, targets: &[Target]) -> bool {
-    let mut g = g.clone();
-    flood(&mut g, seat);
-    let card_id = hand(&mut g, seat, def);
-    g.priority.player_with_priority = seat;
-    let (target, additional_targets) = (targets.first().cloned(), targets.iter().skip(1).cloned().collect());
-    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets, mode: None, x_value: None }).is_ok()
-}
-
 /// Damping Sphere: an Ancient Tomb gives one {C}, a Forest its {G}; and it taxes by the caster's own spells.
 #[test]
 fn a_damped_tomb() {

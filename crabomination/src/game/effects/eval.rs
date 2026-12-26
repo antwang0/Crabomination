@@ -2792,7 +2792,7 @@ impl GameState {
                                 filter,
                                 &crate::game::types::Target::Permanent(c.id),
                                 ctx.controller,
-                                None,
+                                ctx.source,
                             )
                     })
                     .map(|c| c.definition.name)
@@ -11329,7 +11329,7 @@ impl GameState {
             .iter()
             .filter(|c| {
                 c.controller == seat
-                    && self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, None)
+                    && self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, ctx.source)
             })
             .take(cap)
             .count() as i32

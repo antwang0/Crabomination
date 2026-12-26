@@ -9,23 +9,6 @@ use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
-fn of_name(g: &GameState, name: &str) -> Vec<CardId> {
-    g.battlefield.iter().filter(|c| c.definition.name == name).map(|c| c.id).collect()
-}
-
-/// Reads chapter `n` of `id` in its controller's next precombat main phase.
-fn chapter(g: &mut GameState, id: CardId, n: u32) {
-    g.battlefield_find_mut(id).unwrap().remove_counters(CounterType::Lore, 99);
-    put(g, id, CounterType::Lore, n - 1);
-    g.active_player_idx = g.battlefield_find(id).unwrap().controller;
-    g.step = TurnStep::Draw;
-    while g.step != TurnStep::PreCombatMain {
-        g.perform_action(GameAction::PassPriority).unwrap();
-    }
-    drain_stack(g);
-    settle(g);
-}
-
 #[test]
 fn jinxed_choker() {
     let mut g = pod(2);

@@ -382,9 +382,9 @@ rounded off; no row here.
 - 🟡 **A choice nobody is asked for**: Panglacial Wurm (a person, mid-search);
   Silent Hallcreeper (mode and target as the trigger goes on the stack);
   Alms Collector ×2; Debt of Loyalty (which shield).
-- 🟡 **A trigger or permission that is a flag**: Cursed Wombat (counters it entered with); Hellish Rebuke (catches permanents that arrive later); Timothar ×2 with a token doubler;
+- 🟡 **A trigger or permission that is a flag**: Cursed Wombat (counters it entered with); Timothar ×2 with a token doubler;
   Fealty to the Realm.
-- 🟡 **Order and timing**: Emrakul, the Promised End (the extra turn comes after the controlled one); Tempt with Mayhem; Zndrsplt's Judgment and Divergent
+- 🟡 **Order and timing**: Tempt with Mayhem; Zndrsplt's Judgment and Divergent
   Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider); Crafty Cutpurse and doublers;
   World at War cast in a third main phase; Feather, the Redeemed and flashback.
 - 🟡 **Copies**: Infinite Reflection (the Aura moved first); Muddle (myriad once a copy);
@@ -396,17 +396,15 @@ rounded off; no row here.
 
 ### Unseated cards, fifth reading (ranks 660-1355 by rulings length; 2026-12-26)
 
-- 🟡 **"You may pay any time you could cast an instant"** (a window a player keeps): Glass Asp, Nafs Asp, Sabertooth Cobra, Quenchable Fire, Guardian Angel.
 - 🟡 **Moved in response**: Infinite Authority, Aggression. **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
-- 🟡 **Not simultaneous**: Wrath of the Skies, Face Yourself. **Third main phase**: World at War. **Dice**: Chicken à la King hears d6s only.
+- 🟡 **Not simultaneous**: Face Yourself. **Third main phase**: World at War. **Dice**: Chicken à la King hears d6s only.
 
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
 - 🟡 **Text changed on a spell** (CR 612): Spectral Shift, Sleight of Mind, Magical Hack, Crystal Spray; the color of a permanent spell after it enters: Blind Seer, Ersatz Gnomes, Vodalian Mystic.
 - 🟡 **A choice nobody is asked for**: Vault 21, Shadrix's
   modes, Quina-type riders per event.
-- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Quenchable Fire's payment
-  window, Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
+- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
 - 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Mysterious Stranger may name fewer;
@@ -3568,7 +3566,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Bound by Moonsilver~~ ✅ | fixed 2026-10-27: `StaticEffect::CantTransform { IsHostOfSource }` | — |
 | ~~Farmstead~~ ✅ | fixed 2026-12-23: the land has the ability (`EquipBonus::triggered_abilities`), so it is the land's controller's upkeep | — |
 | 🟡 Jester's Scepter | the exiled card is binned as the ability resolves, not as its cost, and is always one that names the target spell | a pick of an exiled card as a cost |
-| 🟡 Guardian Angel | the "until end of turn, you may pay {1} any time you could cast an instant: prevent the next 1 damage to that permanent or player" rider is missing — only the prevent-X shield resolves | a player-hosted activated ability (an emblem with `activated`, offered by the action enumerator and the bot) |
 | 🟡 Monitor Monitor | a person is asked die by die since 2026-12-23, so several dice of one roll can't be rerolled together | `roll_one_die` does not know its batch |
 | ~~Command Performance~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |
 | ~~Done for the Day~~ ✅ | fixed 2026-12-23: every kind of sticker, paid for in tickets (CR 123.3c) | — |

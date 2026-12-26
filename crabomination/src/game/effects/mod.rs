@@ -12014,6 +12014,13 @@ impl GameState {
                         hand: candidates,
                     };
                     let pending = PendingEffectState::DiscardChosenPending { target_player: p, max: None };
+                    // The whole hand is no question for a person.
+                    if self.poses_to_person(p) && count as usize == self.players[p].hand.len() {
+                        let all = self.players[p].hand.iter().map(|c| c.id).collect();
+                        let mut applied = self.apply_pending_effect_answer(pending, &DecisionAnswer::Discard(all))?;
+                        events.append(&mut applied);
+                        continue;
+                    }
                     if self.seat_prompts(p) {
                         // Suspend for this seat; the continuation re-runs
                         // the discard for every seat not yet processed so a
@@ -36596,16 +36603,14 @@ impl GameState {
                 // body runs under the upkeep player's control.
                 let seat = self.the_active_player(ctx.event_player);
                 let mine = self.player_tally(seat, *tally);
-                let lead = self
-                    .living_seats()
-                    .filter(|&q| !self.same_team(q, seat))
-                    .filter(|&q| self.player_tally(q, *tally) > mine)
-                    .max_by_key(|&q| self.player_tally(q, *tally));
-                let Some(other) = lead else { return Ok(()) };
-                let ahead: Vec<usize> = self
-                    .living_seats()
-                    .filter(|&q| !self.same_team(q, seat) && self.player_tally(q, *tally) > mine)
-                    .collect();
+                // Oath of Ghouls is for whoever has *more* dead creatures than the other.
+                let gap = |q: usize| {
+                    let theirs = self.player_tally(q, *tally);
+                    let mine_leads = *tally == crate::card::PlayerTally::CreatureCardsInGraveyard;
+                    if mine_leads { mine - theirs } else { theirs - mine }
+                };
+                let ahead: Vec<usize> = self.living_seats().filter(|&q| !self.same_team(q, seat) && gap(q) > 0).collect();
+                let Some(other) = ahead.iter().copied().max_by_key(|&q| gap(q)) else { return Ok(()) };
                 let other = if ahead.len() > 1 { self.person_picks_seat(seat, &ahead).unwrap_or(other) } else { other };
                 let mut sub = ctx.clone();
                 sub.controller = seat;
