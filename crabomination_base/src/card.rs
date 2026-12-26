@@ -6114,7 +6114,6 @@ impl SelectionRequirement {
                 | Self::SpellTargetsCreature
                 | Self::SpellTargetsMatching(_)
                 | Self::SpellWouldDestroyALandYouControl
-            | Self::FaceDownCreatureCard
                 | Self::FaceDownCreatureCard
                 | Self::SpellTargetsOnlySource
                 | Self::SpellWithSingleTarget

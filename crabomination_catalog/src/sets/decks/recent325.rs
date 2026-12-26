@@ -8,7 +8,6 @@ use crate::card::{
     OpeningHandEffect, Predicate, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::card::ExileReturnZone;
 use crate::effect::shortcut::{etb, target_filtered};
 use crate::effect::{
     Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Selector, ZoneDest,

@@ -30412,13 +30412,11 @@ impl GameState {
                 let slot = self
                     .person_picks_option(ctx.controller, ctx.source, "Change which target?", slots.len(), || names)
                     .map_or(first, |i| slots[i]);
-                if let StackItem::Spell { target, additional_targets, .. } | StackItem::Trigger { target, additional_targets, .. } =
-                    &mut self.stack[idx]
-                {
-                    match slot {
-                        0 => *target = Some(me),
-                        n => additional_targets[n - 1] = me,
-                    }
+                let (StackItem::Spell { target, additional_targets, .. } | StackItem::Trigger { target, additional_targets, .. }) =
+                    &mut self.stack[idx];
+                match slot {
+                    0 => *target = Some(me),
+                    n => additional_targets[n - 1] = me,
                 }
                 self.remark_stack_targets(idx);
                 self.announce_new_targets(idx, &before, events);
@@ -40833,7 +40831,6 @@ impl GameState {
                         break;
                     }
                     let card = self.players[p].library.remove(0);
-                    let cid = card.id;
                     match miss_dest {
                         // "Put the rest into your graveyard" is no mill (CR 701.13).
                         crate::effect::RevealMissDest::Graveyard => self.bin_off_library(p, card, events),

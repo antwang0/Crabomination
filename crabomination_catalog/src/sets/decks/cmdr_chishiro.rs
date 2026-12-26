@@ -11,7 +11,7 @@ use crate::card::{
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{on_attack, target_filtered};
-use crate::effect::{Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, ZoneDest};
+use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, g, generic, r, x};
 use std::sync::Arc;

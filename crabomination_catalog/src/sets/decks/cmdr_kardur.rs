@@ -36,10 +36,6 @@ fn instant_or_sorcery() -> R {
     R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))
 }
 
-fn opposing_creatures() -> R {
-    R::Creature.and(R::ControlledByOpponent)
-}
-
 /// Archfiend of Depravity — flying; at each opponent's end step they keep up
 /// to two creatures and sacrifice the rest.
 pub fn archfiend_of_depravity() -> CardDefinition {
