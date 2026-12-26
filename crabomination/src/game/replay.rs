@@ -124,13 +124,21 @@ impl GameState {
             return Ok(());
         }
         self.undo_but_ask(before);
+        let per_kick = matches!(action, GameAction::CastSpellMultikicked { card_id, .. }
+            if self.find_card_anywhere(card_id).is_some_and(|c| c.definition.effect.targets_one_plus_kicks()));
         self.note_replay(Some(action), Picks::default());
         let mut probe = self.clone();
         for p in probe.players.iter_mut().filter(|p| p.manual_mana) {
             p.let_the_engine_pay();
         }
         // One answer: its replay is held here in turn, and settles the next.
-        if let Err(e @ GameError::Mana(_)) = probe.settle_target_ask() {
+        // Nor of one with fewer targets than its kicks want (Comet Storm).
+        let refused = match probe.settle_target_ask() {
+            Err(e @ GameError::Mana(_)) => Some(e),
+            Err(e @ GameError::InvalidTarget) if per_kick => Some(e),
+            _ => None,
+        };
+        if let Some(e) = refused {
             self.pending_decision = None;
             self.scratch.replay = None;
             return Err(e);

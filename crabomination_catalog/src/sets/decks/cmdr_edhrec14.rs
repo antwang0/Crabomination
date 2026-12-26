@@ -2202,7 +2202,7 @@ pub fn sin_prodder() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![at_your(
             TurnStep::Upkeep,
-            Effect::AnyPlayerMayAccept {
+            Effect::Seq(vec![Effect::RevealTopCard { who: PlayerRef::You }, Effect::AnyPlayerMayAccept {
                 who: PlayerRef::EachOpponent,
                 prompt: "Put Sin Prodder's revealed card into its owner's graveyard and take damage equal to its mana value?".into(),
                 accepted: Box::new(Effect::Seq(vec![
@@ -2213,7 +2213,7 @@ pub fn sin_prodder() -> CardDefinition {
                     Effect::Move { what: top(), to: ZoneDest::Graveyard },
                 ])),
                 otherwise: Box::new(Effect::Move { what: top(), to: ZoneDest::Hand(PlayerRef::You) }),
-            },
+            }]),
         )],
         ..creature("Sin Prodder", cost(&[generic(2), r()]), vec![CreatureType::Devil], 3, 2)
     }

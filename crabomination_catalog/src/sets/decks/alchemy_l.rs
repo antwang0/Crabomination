@@ -428,7 +428,7 @@ pub fn plunderers_prize() -> CardDefinition {
 pub fn predatory_sludge() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
-        as_enters_effect: Some(Effect::ChoosePermanentForSource { filter: R::ControlledByYou.negate() }),
+        as_enters_effect: Some(Effect::ChoosePermanentForSource { optional: false, filter: R::ControlledByYou.negate() }),
         triggered_abilities: vec![filtered(
             on(EventKind::PermanentDied, EventScope::AnyPlayer, conjure("Predatory Sludge", to_your_hand())),
             Predicate::TriggerSourceIsSourcesChosenPermanent,
@@ -751,19 +751,15 @@ pub fn skyshroud_ambush() -> CardDefinition {
 /// Sleuth Instructor — {1}{W} 3/2, disguise {1}{W}. It or another of your permanents is turned face up, once ever: seek a
 /// non-Elephant creature card of mana value 3 or less and cloak it.
 pub fn sleuth_instructor() -> CardDefinition {
-    let lead = seq(vec![
-        Effect::MarkTriggeredOnce,
-        if_moved(
-            seek(R::Creature.and(kind(C::Elephant).negate()).and(R::ManaValueAtMost(3))),
-            Effect::CloakPileWithTop { what: Selector::LastMoved, count: n(0), tapped: false },
-        ),
-    ]);
+    let lead = if_moved(
+        seek(R::Creature.and(kind(C::Elephant).negate()).and(R::ManaValueAtMost(3))),
+        Effect::CloakPileWithTop { what: Selector::LastMoved, count: n(0), tapped: false },
+    );
+    let mut lead = on(EventKind::TurnedFaceUp, EventScope::YourControl, lead);
+    lead.event = lead.event.only_once();
     CardDefinition {
         keywords: vec![Keyword::Disguise(cost(&[generic(1), w()]))],
-        triggered_abilities: vec![filtered(
-            on(EventKind::TurnedFaceUp, EventScope::YourControl, lead),
-            not(Predicate::SourceTriggeredOnce),
-        )],
+        triggered_abilities: vec![lead],
         ..creature("Sleuth Instructor", cost(&[generic(1), w()]), vec![C::Elephant, C::Detective], 3, 2)
     }
 }

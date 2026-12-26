@@ -4335,9 +4335,8 @@ impl crate::game::GameState {
                 _ => None,
             })
             .or_else(|| {
-                self.turn.graveyard_unearth_eot.iter().find_map(|(seat, filter, cost)| {
-                    (*seat == owner && self.evaluate_requirement_on_card(filter, card, owner)).then(|| cost.clone())
-                })
+                let mut granted = self.turn.graveyard_unearth_eot.iter();
+                granted.find_map(|(seat, cards, cost)| (*seat == owner && cards.contains(&card.id)).then(|| cost.clone()))
             })
         {
             out.push(crate::effect::shortcut::unearth(cost));
@@ -5254,10 +5253,7 @@ impl crate::game::GameState {
                     }
                     Some(chosen)
                 }
-                ExtraManaKind::Mirror => resolved.iter().find_map(|e| match e {
-                    GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
-                    _ => None,
-                }),
+                ExtraManaKind::Mirror => self.mirrored_type(p, src_id, resolved),
                 ExtraManaKind::MirrorPerOtherNamesake => {
                     let name = self.battlefield_find(land_id).map(|l| l.definition.name);
                     let n = self
@@ -5267,10 +5263,7 @@ impl crate::game::GameState {
                             l.id != land_id && l.controller == p && self.is_land_now(l) && Some(l.definition.name) == name
                         })
                         .count() as u32;
-                    let color = resolved.iter().find_map(|e| match e {
-                        GameEvent::ManaAdded { player, color, .. } if *player == p => Some(*color),
-                        _ => None,
-                    });
+                    let color = self.mirrored_type(p, src_id, resolved);
                     for _ in 0..n {
                         if let Some(color) = color {
                             self.players[p].mana_pool.add(color, 1);
@@ -5353,6 +5346,30 @@ impl crate::game::GameState {
 }
 
 impl GameState {
+    /// "One mana of any type that land produced": of several, `p`'s pick. `None` is colorless.
+    fn mirrored_type(&mut self, p: usize, source: CardId, resolved: &[GameEvent]) -> Option<ManaColor> {
+        let mut colors: Vec<ManaColor> = Vec::new();
+        for e in resolved {
+            if let GameEvent::ManaAdded { player, color, .. } = e
+                && *player == p
+                && !colors.contains(color)
+            {
+                colors.push(*color);
+            }
+        }
+        if colors.is_empty() {
+            return None;
+        }
+        if resolved.iter().any(|e| matches!(e, GameEvent::ColorlessManaAdded { player, .. } if *player == p)) {
+            let names = || colors.iter().map(|c| format!("{c:?}")).chain(["Colorless".to_string()]).collect();
+            let i = self.person_picks_option(p, Some(source), "Add which type of mana?", colors.len() + 1, names);
+            if let Some(i) = i {
+                return colors.get(i).copied();
+            }
+        }
+        Some(if colors.len() > 1 { self.chosen_mana_color(p, &colors, Some(source)) } else { colors[0] })
+    }
+
     /// The colours a permanent's mana abilities can produce (Mana Web's
     /// "could produce any type of mana that land could produce").
     pub(crate) fn colors_produced_by(&self, id: CardId) -> Vec<ManaColor> {
@@ -7531,6 +7548,9 @@ impl GameState {
                 self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Library)
             })
             && self.library_top_playable(p, card_id)
+            && self.players[p].library.first().is_some_and(|c| {
+                !c.definition.cost.has_x() || self.library_top_covers(p, &with_x_paid(c, x_value.unwrap_or(0)))
+            })
         {
             let capped = self.library_top_capped_source(p, card_id);
             // Into the Pit: pick the sacrifice now (the seat's decider; the
@@ -8080,11 +8100,16 @@ impl GameState {
     /// CR 401.6 — true when `card_id` is the top card of `p`'s library and a
     /// `PlayFromLibraryTop` static `p` controls covers it.
     pub fn library_top_playable(&self, p: usize, card_id: CardId) -> bool {
-        use crate::effect::StaticEffect;
         let Some(card) = self.players[p].library.first() else { return false };
-        if card.id != card_id {
-            return false;
-        }
+        // CR 202.3e — an {X} card is castable if some X is one the grant covers.
+        card.id == card_id
+            && (self.library_top_covers(p, card)
+                || card.definition.cost.has_x() && (1..=20).any(|x| self.library_top_covers(p, &with_x_paid(card, x))))
+    }
+
+    /// [`library_top_playable`](Self::library_top_playable) of `card`, the top one as it would be cast.
+    fn library_top_covers(&self, p: usize, card: &crate::card::CardInstance) -> bool {
+        use crate::effect::StaticEffect;
         // CR 401.6 — turn-scoped "play lands and cast spells from the top of
         // your library" grant (The Belligerent) covers any top card.
         if self.players[p].play_from_top_this_turn {
@@ -11219,6 +11244,18 @@ impl GameState {
         if !self.players[p].has_in_hand(card_id) {
             return Err(GameError::CardNotInHand(card_id));
         }
+        // CR 702.33c — "one target, then another for each time it was kicked":
+        // a target past that was never chosen.
+        let per_kick = self.players[p]
+            .hand
+            .iter()
+            .find(|c| c.id == card_id)
+            .is_some_and(|c| c.definition.effect.targets_one_plus_kicks())
+            .then_some(self.cast_kick_count as usize);
+        let additional_targets = match per_kick {
+            Some(n) => additional_targets.into_iter().take(n).collect(),
+            None => additional_targets,
+        };
         // One battlefield walk for the six cost-pipeline statics this
         // function used to ask about separately — see `cast_cost_scan`.
         let cost_statics = cast_cost_scan(self);
@@ -11862,9 +11899,8 @@ impl GameState {
                 .is_some_and(|e| destroy_x(e) || matches!(e, Effect::TargetsExactlyX { .. })),
             e => destroy_x(e),
         };
-        if exactly_x
-            && usize::from(target.is_some()) + additional_targets.len() != x_value.unwrap_or(0) as usize
-        {
+        let chosen = usize::from(target.is_some()) + additional_targets.len();
+        if (exactly_x && chosen != x_value.unwrap_or(0) as usize) || per_kick.is_some_and(|n| chosen != n + 1) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::InvalidTarget);
@@ -14464,7 +14500,11 @@ impl GameState {
         use crate::card::{Keyword, WardCost};
         use crate::effect::Selector;
 
-        for tgt in targets {
+        for (i, tgt) in targets.iter().enumerate() {
+            // "Becomes the target" once, in however many slots.
+            if targets[..i].contains(tgt) {
+                continue;
+            }
             let perm_id = match tgt {
                 Target::Permanent(id) => *id,
                 Target::Player(pl) => {
@@ -14949,11 +14989,12 @@ impl GameState {
                                 }),
                             // "Up to N targets" slots past the printed
                             // minimum may be declined.
-                            card.definition.effect.target_slot_optional_x(
-                                slot,
-                                mode,
-                                x_value.unwrap_or(0),
-                            ),
+                            !card.definition.effect.targets_one_plus_kicks()
+                                && card.definition.effect.target_slot_optional_x(
+                                    slot,
+                                    mode,
+                                    x_value.unwrap_or(0),
+                                ),
                             // CR 115.3 — the slots of one multi-target
                             // instance must name distinct objects.
                             // `Some(first)`: distinct from the picks at
@@ -28711,4 +28752,15 @@ pub(crate) fn ability_protection_keyword(k: &Keyword) -> bool {
             | Keyword::ProtectionFromColorsOutsideCommanderIdentity
             | Keyword::ProtectionFromEverything
     )
+}
+
+/// `card` as a spell cast with {X} = `x`, for a question about its mana value.
+fn with_x_paid(card: &crate::card::CardInstance, x: u32) -> crate::card::CardInstance {
+    let mut c = card.clone();
+    for s in &mut c.definition_make_mut().cost.symbols {
+        if matches!(s, crate::mana::ManaSymbol::X) {
+            *s = crate::mana::ManaSymbol::Generic(x);
+        }
+    }
+    c
 }

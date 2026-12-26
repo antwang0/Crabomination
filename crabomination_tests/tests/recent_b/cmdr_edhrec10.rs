@@ -1272,7 +1272,7 @@ fn relentless_dead_keeps_coming_back() {
     let mut g = pod(2);
     let rd = ready(&mut g, 0, catalog::relentless_dead());
     let ghoul = g.add_card_to_graveyard(0, catalog::archghoul_of_thraben());
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Amount(3), DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
     // The {X} trigger was put on the stack last, so it resolves (and asks)
     // first.
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());

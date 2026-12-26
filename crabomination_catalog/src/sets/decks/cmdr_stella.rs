@@ -379,7 +379,8 @@ pub fn leyline_dowser() -> CardDefinition {
                     filter: instant_or_sorcery(),
                     take: Value::ONE,
                     otherwise: None,
-                },
+mandatory: false,
+},
                 ..Default::default()
             },
             ActivatedAbility {

@@ -354,6 +354,8 @@ pub fn intuition() -> CardDefinition {
             chosen_to: ZoneDest::Hand(PlayerRef::You),
             rest_to: ZoneDest::Graveyard,
             filter: None,
+            exact: false,
+            any_names: true,
         }),
     )
 }

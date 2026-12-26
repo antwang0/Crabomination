@@ -33,7 +33,7 @@ fn targeted_effects_carry_slot_filters() {
             what: tgt(),
             return_to: crate::card::ExileReturnZone::Battlefield,
         },
-        Effect::ExileReturnNextEndStep { what: tgt(), loyalty: false },
+        Effect::ExileReturnNextEndStep { what: tgt(), loyalty: false, any_type: false },
         Effect::ExileReturnAtOwnersNextEndStep { what: tgt() },
         Effect::ExileWithSource { what: tgt() },
         Effect::ExileSameNameAsTarget { what: tgt(), draw_for_hand_exiles: false },

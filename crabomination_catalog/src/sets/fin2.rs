@@ -1564,6 +1564,7 @@ pub fn zenos_yae_galvus() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 Effect::ChoosePermanentForSource {
+                    optional: false,
                     filter: R::Creature.and(R::ControlledByOpponent),
                 },
                 Effect::PumpPT {
@@ -1748,7 +1749,8 @@ pub fn terra_magical_adept() -> CardDefinition {
             filter: R::Enchantment,
             take: Value::ONE,
             otherwise: None,
-        })],
+mandatory: false,
+})],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), r(), g()]),
             tap_cost: true,

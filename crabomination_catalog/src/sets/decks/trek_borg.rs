@@ -389,7 +389,8 @@ pub fn transwarp_hub() -> CardDefinition {
             filter: R::Artifact,
             take: Value::Const(2),
             otherwise: None,
-        })],
+mandatory: false,
+})],
         ..spacecraft(
             "Transwarp Hub",
             cost(&[generic(2), u()]),

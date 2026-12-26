@@ -118,13 +118,6 @@ pub fn burakos_party_leader() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         can_be_commander: true,
         keywords: vec![Keyword::ChooseABackground],
-        static_abilities: [CreatureType::Cleric, CreatureType::Rogue, CreatureType::Warrior, CreatureType::Wizard]
-            .into_iter()
-            .map(|creature_type| StaticAbility {
-                description: "Burakos is also a Cleric, Rogue, Warrior, and Wizard.",
-                effect: StaticEffect::AddCreatureTypeToMatching { applies_to: Selector::This, creature_type },
-            })
-            .collect(),
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
             Effect::LoseLife { who: Selector::Player(PlayerRef::DefendingPlayer), amount: Value::PartyCount },
             Effect::CreateToken { who: PlayerRef::You, count: Value::PartyCount, definition: treasure() },
@@ -132,7 +125,14 @@ pub fn burakos_party_leader() -> CardDefinition {
         ..creature(
             "Burakos, Party Leader",
             cost(&[generic(3), b()]),
-            vec![CreatureType::Orc],
+            vec![
+                CreatureType::Orc,
+                // "Also a …": in every zone (CR 604.3).
+                CreatureType::Cleric,
+                CreatureType::Rogue,
+                CreatureType::Warrior,
+                CreatureType::Wizard,
+            ],
             2,
             4,
         )

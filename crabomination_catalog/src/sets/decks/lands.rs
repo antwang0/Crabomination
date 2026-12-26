@@ -2532,18 +2532,31 @@ pub fn cave_of_the_frost_dragon() -> CardDefinition {
 pub fn hive_of_the_eye_tyrant() -> CardDefinition {
     use crate::card::{CreatureType, Keyword, SelectionRequirement as R};
     use crate::effect::shortcut::target_filtered;
-    afr_land(
+    let mut d = afr_land(
         "Hive of the Eye Tyrant",
         Color::Black,
         cost(&[generic(3), crate::mana::b()]),
         3,
         3,
-        vec![CreatureType::Horror],
+        vec![CreatureType::Beholder],
         vec![Keyword::Menace],
         Some(Effect::Exile {
             what: target_filtered(R::InGraveyard.and(R::OwnedByDefendingPlayer)),
         }),
-    )
+    );
+    // The attack trigger is the animation's gift, once for each activation.
+    let gift = d.triggered_abilities.remove(0);
+    let animate = &mut d.activated_abilities[1];
+    let become_ = std::mem::replace(&mut animate.effect, Effect::Noop);
+    animate.effect = Effect::Seq(vec![
+        become_,
+        Effect::GrantTriggeredAbility {
+            what: Selector::This,
+            trigger: Box::new(gift),
+            duration: crate::effect::Duration::EndOfTurn,
+        },
+    ]);
+    d
 }
 
 /// Lair of the Hydra — {X}{G}: X/X Hydra.

@@ -60,6 +60,7 @@ pub(super) fn event_color(ev: &crabomination::net::GameEventWire) -> Color {
         E::AttackerDeclared(_)
         | E::BlockerDeclared { .. }
         | E::AttackerWentUnblocked { .. }
+        | E::BecameBlocked { .. }
         | E::CombatResolved
         | E::FirstStrikeDamageResolved => theme::ACCENT_ORANGE,
 
@@ -131,6 +132,7 @@ fn event_topic(ev: &crabomination::net::GameEventWire) -> LogTopic {
         E::AttackerDeclared(_)
         | E::BlockerDeclared { .. }
         | E::AttackerWentUnblocked { .. }
+        | E::BecameBlocked { .. }
         | E::CombatResolved
         | E::FirstStrikeDamageResolved
         | E::CreatureFought { .. }

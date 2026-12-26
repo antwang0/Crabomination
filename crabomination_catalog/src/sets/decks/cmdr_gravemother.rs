@@ -240,6 +240,7 @@ pub fn for_the_ancestors() -> CardDefinition {
         effect: Effect::ChooseCreatureTypeThen {
             who: PlayerRef::You,
             then: Box::new(Effect::RevealTopTakeMatchingToHand {
+                may: true,
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 filter: R::IsSourceChosenCreatureType,

@@ -3,7 +3,7 @@
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Effect, EventKind, EventScope, EventSpec, Keyword,
-    Predicate, SelectionRequirement as R, Selector, StaticAbility, StaticEffect, Subtypes,
+    Predicate, SelectionRequirement as R, Selector, Subtypes,
     TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{etb, target_filtered};
@@ -108,7 +108,14 @@ pub fn tajuru_paragon() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Elf],
+            creature_types: vec![
+                CreatureType::Elf,
+                // "Also a …": in every zone (CR 604.3).
+                CreatureType::Cleric,
+                CreatureType::Rogue,
+                CreatureType::Warrior,
+                CreatureType::Wizard,
+            ],
             ..Default::default()
         },
         power: 3,
@@ -117,21 +124,6 @@ pub fn tajuru_paragon() -> CardDefinition {
         // Warrior, and Wizard" — four types, where changeling is every one of
         // them (a Sliver, a Dragon, an Eldrazi …).
         keywords: vec![Keyword::Kicker(cost(&[generic(3)]))],
-        static_abilities: [
-            CreatureType::Cleric,
-            CreatureType::Rogue,
-            CreatureType::Warrior,
-            CreatureType::Wizard,
-        ]
-        .into_iter()
-        .map(|creature_type| StaticAbility {
-            description: "This creature is also a Cleric, Rogue, Warrior, and Wizard.",
-            effect: StaticEffect::AddCreatureTypeToMatching {
-                applies_to: Selector::This,
-                creature_type,
-            },
-        })
-        .collect(),
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::LookPickToHand(Box::new(LookPick {

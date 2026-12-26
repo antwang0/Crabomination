@@ -134,6 +134,7 @@ pub fn ajani_unyielding() -> CardDefinition {
                 loyalty_cost: 2,
                 x_cost: false,
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(3),
                     filter: R::Permanent.and(R::Nonland),

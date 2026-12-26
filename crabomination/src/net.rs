@@ -3733,6 +3733,7 @@ pub enum GameEventWire {
     AttackerDeclared(CardId),
     BlockerDeclared { blocker: CardId, attacker: CardId },
     AttackerWentUnblocked { attacker: CardId },
+    BecameBlocked { attacker: CardId },
     CombatResolved,
     FirstStrikeDamageResolved,
     TopCardRevealed { player: usize, card_name: String, is_land: bool },
@@ -4204,6 +4205,7 @@ impl From<&GameEvent> for GameEventWire {
                 blocker: *blocker,
                 attacker: *attacker,
             },
+            GameEvent::BecameBlocked { attacker } => GameEventWire::BecameBlocked { attacker: *attacker },
             GameEvent::AttackerWentUnblocked { attacker } => {
                 GameEventWire::AttackerWentUnblocked { attacker: *attacker }
             }
@@ -4611,6 +4613,7 @@ impl GameEventWire {
             E::BlockerDeclared { blocker, attacker } => {
                 format!("{} blocks {}", name(*blocker), name(*attacker))
             }
+            E::BecameBlocked { attacker } => format!("{} becomes blocked", name(*attacker)),
             E::AttackerWentUnblocked { attacker } => {
                 format!("{} attacks and is unblocked", name(*attacker))
             }

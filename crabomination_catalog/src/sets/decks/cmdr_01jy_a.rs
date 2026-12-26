@@ -195,6 +195,7 @@ pub fn covenant_of_minds() -> CardDefinition {
                 who: PlayerRef::Target(0),
                 prompt: "Put the three revealed cards into their hand (else they bin them and draw five)?".into(),
                 accepted: Box::new(Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(3),
                     filter: R::Any,

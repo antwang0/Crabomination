@@ -904,27 +904,27 @@ pub fn phyrexian_splicer() -> CardDefinition {
     artifact(
         "Phyrexian Splicer",
         cost(&[generic(2)]),
-        vec![ActivatedAbility {
-            mana_cost: cost(&[generic(2)]),
-            tap_cost: true,
-            effect: Effect::MoveChosenKeyword {
-                options: vec![
-                    Keyword::Flying,
-                    Keyword::FirstStrike,
-                    Keyword::Trample,
-                    Keyword::Shadow,
-                ],
-                from: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: crate::card::SelectionRequirement::Creature,
-                },
-                to: Selector::TargetFiltered {
-                    slot: 1,
-                    filter: crate::card::SelectionRequirement::Creature.and(crate::card::SelectionRequirement::OtherThanTargetSlot(0)),
-                },
-            },
-            ..Default::default()
-        }],
+        // "Choose an ability" is part of activating it, so one apiece.
+        [Keyword::Flying, Keyword::FirstStrike, Keyword::Trample, Keyword::Shadow]
+            .into_iter()
+            .map(|k| ActivatedAbility {
+                mana_cost: cost(&[generic(2)]),
+                tap_cost: true,
+                effect: Effect::Seq(vec![
+                    Effect::LoseKeyword {
+                        what: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::HasKeyword(k.clone())) },
+                        keyword: k.clone(),
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::GrantKeyword {
+                        what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
+                        keyword: k,
+                        duration: Duration::EndOfTurn,
+                    },
+                ]),
+                ..Default::default()
+            })
+            .collect(),
     )
 }
 

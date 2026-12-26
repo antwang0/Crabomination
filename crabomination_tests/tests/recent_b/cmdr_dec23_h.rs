@@ -547,7 +547,7 @@ fn cr_601_2c_only_an_offered_target_is_taken() {
 fn cr_601_2f_an_unpayable_kick_or_x_asks_for_no_target() {
     let mut g = pod(2);
     let bears = ready(&mut g, 0, catalog::grizzly_bears());
-    ready(&mut g, 0, catalog::hill_giant());
+    let giant = ready(&mut g, 0, catalog::hill_giant());
     g.players[0].wants_ui = true;
     g.players[0].manual_mana = true;
     g.players[0].mana_pool.add(Color::Green, 4);
@@ -557,12 +557,13 @@ fn cr_601_2f_an_unpayable_kick_or_x_asks_for_no_target() {
             card_id: spell,
             times,
             target: Some(perm(bears)),
-            additional_targets: vec![],
+            additional_targets: vec![perm(giant); (times == 1) as usize],
             mode: None,
             x_value: Some(1),
         })
     };
-    assert!(kicked(&mut g, 3).is_err() && g.pending_decision.is_none());
+    let r = kicked(&mut g, 3);
+    assert!(r.is_err() && g.pending_decision.is_none(), "{r:?} {:?}", g.pending_decision.as_ref().map(|p| &p.decision));
     assert!(kicked(&mut g.clone(), 1).is_ok());
     g.perform_action(GameAction::CastSpell {
         card_id: spell,

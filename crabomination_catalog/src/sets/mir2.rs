@@ -429,6 +429,7 @@ pub fn gravebane_zombie() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If this creature would die, put it on top of its owner's library instead.",
             effect: StaticEffect::DiesToLibraryTopInstead {
+                may: false,
                 filter: R::HasName("Gravebane Zombie".into()),
             },
         }],

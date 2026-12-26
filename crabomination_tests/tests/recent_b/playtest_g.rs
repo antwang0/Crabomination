@@ -456,10 +456,10 @@ fn save_point_reloads() {
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     assert!(!activate(&mut g, point, 0, &[]), "not outside combat");
     assert!(attack(&mut g, bear, 1));
-    let more = g.additional_bare_combats;
+    let more = g.additional_combat_phases;
     assert!(activate(&mut g, point, 0, &[]));
     assert!(g.attacking().is_empty() && !tapped(&g, bear));
-    assert_eq!(g.additional_bare_combats, more + 1);
+    assert_eq!(g.additional_combat_phases, more + 1);
 }
 
 #[test]

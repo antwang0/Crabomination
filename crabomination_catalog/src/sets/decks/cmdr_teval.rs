@@ -241,7 +241,8 @@ pub fn thranduil_sindarin_liege() -> CardDefinition {
                 filter: R::Land,
                 take: Value::Const(2),
                 otherwise: None,
-            },
+mandatory: false,
+},
         })),
         ..legend(
             "Thranduil, Sindarin Liege",

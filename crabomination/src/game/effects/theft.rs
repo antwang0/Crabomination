@@ -88,6 +88,7 @@ impl GameState {
         rest_to_graveyard: bool,
         any_color: bool,
         take: u32,
+        cast_only: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
@@ -140,8 +141,13 @@ impl GameState {
                 events.push(GameEvent::PermanentExiled { card_id: pick });
                 self.note_exiled_from_library(seat, pick, events);
                 self.grant_any_type_play(pick, ctx.controller);
-                if any_color && let Some(c) = self.exile.iter_mut().find(|c| c.id == pick) {
-                    c.granted_alt_cast_cost_eot = Some(c.definition.cost.colored_as_generic());
+                if let Some(c) = self.exile.iter_mut().find(|c| c.id == pick) {
+                    if any_color {
+                        c.granted_alt_cast_cost_eot = Some(c.definition.cost.colored_as_generic());
+                    }
+                    if cast_only && let Some(m) = c.may_play_until.as_mut() {
+                        m.cast_only = true;
+                    }
                 }
             }
         }

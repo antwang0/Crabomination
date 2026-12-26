@@ -1506,12 +1506,13 @@ pub fn barren_glory() -> CardDefinition {
 /// cost {X} less, X its power. Day/night changing: a +1/+1 counter on it.
 pub fn vadrik_astral_archmage() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![Predicate::IsDay, Predicate::IsNight]))),
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

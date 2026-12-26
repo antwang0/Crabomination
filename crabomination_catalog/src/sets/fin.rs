@@ -678,6 +678,10 @@ pub fn zidane_tantalus_thief() -> CardDefinition {
         ])), TriggeredAbility {
             event: EventSpec::new(EventKind::LostControl { yours: true }, EventScope::AnyPlayer),
             effect: mint_treasures(1),
+        }, TriggeredAbility {
+            // "Including itself."
+            event: EventSpec::new(EventKind::LostControl { yours: false }, EventScope::AnyPlayer),
+            effect: mint_treasures(1),
         }],
         ..Default::default()
     }

@@ -1042,7 +1042,7 @@ mod recent279 {
         let cav = g.add_card_to_battlefield(0, catalog::sunrise_cavalier());
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         // The second triggered ability is the day/night payoff.
-        let effect = catalog::sunrise_cavalier().triggered_abilities[1].effect.clone();
+        let effect = catalog::sunrise_cavalier().triggered_abilities[0].effect.clone();
         let ctx = EffectContext { targets: vec![Target::Permanent(bear)], ..EffectContext::for_ability(cav, 0, None) };
         g.resolve_effect(&effect, &ctx).unwrap();
         assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "2/2 → 3/3");
@@ -1055,7 +1055,7 @@ mod recent279 {
         let cel = g.add_card_to_battlefield(0, catalog::celestus_sanctifier());
         let keep = g.add_card_to_library(0, catalog::forest());
         let bin = g.add_card_to_library(0, catalog::island());
-        let effect = catalog::celestus_sanctifier().triggered_abilities[1].effect.clone();
+        let effect = catalog::celestus_sanctifier().triggered_abilities[0].effect.clone();
         g.resolve_effect(&effect, &EffectContext::for_ability(cel, 0, None)).unwrap();
         // Exactly one of the top two is binned; the other stays in the library.
         let two = [keep, bin];

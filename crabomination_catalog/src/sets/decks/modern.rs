@@ -18784,6 +18784,7 @@ pub fn thundertrap_trainer() -> CardDefinition {
                 count: Value::Const(4),
                 filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
                 distinct_powers: false,
+                may: false,
             }),
         ],
         ..Default::default()
@@ -19818,6 +19819,7 @@ pub fn torsten_founder_of_benalia() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: true,
                     who: PlayerRef::You,
                     count: Value::Const(7),
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Land),
@@ -36599,13 +36601,12 @@ pub fn death_baron() -> CardDefinition {
     use crate::card::StaticAbility;
     use crate::effect::StaticEffect;
     let tribe = || {
+        use SelectionRequirement as R;
+        // "Skeletons you control and other Zombies you control": a Baron made a Skeleton counts.
         Selector::EachPermanent(
-            SelectionRequirement::HasCreatureType(CreatureType::Zombie)
-                .or(SelectionRequirement::HasCreatureType(
-                    CreatureType::Skeleton,
-                ))
-                .and(SelectionRequirement::ControlledByYou)
-                .and(SelectionRequirement::OtherThanSource),
+            R::HasCreatureType(CreatureType::Skeleton)
+                .or(R::HasCreatureType(CreatureType::Zombie).and(R::OtherThanSource))
+                .and(R::ControlledByYou),
         )
     };
     CardDefinition {
@@ -37647,6 +37648,7 @@ pub fn goblin_ringleader() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(4),
             filter: SelectionRequirement::HasCreatureType(CreatureType::Goblin),
@@ -56879,6 +56881,8 @@ pub fn gifts_ungiven() -> CardDefinition {
             chosen_to: ZoneDest::Graveyard,
             rest_to: ZoneDest::Hand(PlayerRef::You),
             filter: None,
+            exact: false,
+            any_names: false,
         },
         ..Default::default()
     }

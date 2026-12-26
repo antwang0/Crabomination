@@ -742,6 +742,7 @@ pub fn truga_jungle() -> CardDefinition {
         "Truga Jungle",
         vec![grant_tap_for_any_color(R::Land)],
         vec![chaos(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(3),
             filter: R::Land,

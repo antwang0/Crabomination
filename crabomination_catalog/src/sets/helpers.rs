@@ -686,3 +686,23 @@ pub fn shard_token() -> crate::card::TokenDefinition {
         ..Default::default()
     }
 }
+
+/// "Target player shuffles up to `max` target cards from their graveyard into their library."
+pub fn shuffle_back(max: u8) -> Effect {
+    use crate::effect::{LibraryPosition, Selector, ZoneDest};
+    Effect::Seq(vec![
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: SelectionRequirement::Player, then: Box::new(Effect::Noop) },
+            Effect::ApplyToTargets {
+                max_targets: max,
+                min_targets: 0,
+                filter: SelectionRequirement::InGraveyard.and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: LibraryPosition::Shuffled },
+                }),
+            },
+        ]),
+        Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
+    ])
+}

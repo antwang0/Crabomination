@@ -430,7 +430,7 @@ pub fn polymorphous_rush() -> CardDefinition {
     );
     // One choice for them all, made before the first of them changes.
     let copies = std::mem::replace(&mut d.effect, Effect::Noop);
-    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { filter: R::Creature }, copies]);
+    d.effect = Effect::Seq(vec![Effect::ChoosePermanentForSource { optional: false, filter: R::Creature }, copies]);
     d
 }
 

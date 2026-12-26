@@ -4497,7 +4497,12 @@ pub enum StaticEffect {
     /// put it on top of its owner's library instead." Consulted in
     /// `remove_from_battlefield_to_graveyard_raw`; the printed "may" is
     /// auto-taken. Pulmonic Sliver ("All Slivers have …").
-    DiesToLibraryTopInstead { filter: crate::card::SelectionRequirement },
+    /// `may`: its controller is asked (Pulmonic Sliver); a headless seat does.
+    DiesToLibraryTopInstead {
+        filter: crate::card::SelectionRequirement,
+        #[serde(default)]
+        may: bool,
+    },
     /// CR 614 — "If [a matching permanent] would die, return it to its owner's
     /// hand instead." Sibling of `DiesToLibraryTopInstead`, consulted at the
     /// same site. Necromancer's Magemark ("If a creature you control that's

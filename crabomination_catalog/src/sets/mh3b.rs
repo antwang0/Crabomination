@@ -552,6 +552,9 @@ pub fn strix_serenade() -> CardDefinition {
 /// As an Aura it grants +1/+1 and afterlife 1.
 pub fn indebted_spirit() -> CardDefinition {
     use crate::effect::shortcut::afterlife;
+    // Its own is heard off a bestowed Aura too.
+    let mut own = afterlife(1);
+    own.event = EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource);
     CardDefinition {
         name: "Indebted Spirit",
         cost: cost(&[w()]),
@@ -562,7 +565,7 @@ pub fn indebted_spirit() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![afterlife(1)],
+        triggered_abilities: vec![own],
         bestow: Some(cost(&[generic(2), w()])),
         equipped_bonus: Some(EquipBonus {
             power: 1,

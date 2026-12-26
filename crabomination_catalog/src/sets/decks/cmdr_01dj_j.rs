@@ -559,6 +559,8 @@ pub fn founding_of_omashu() -> CardDefinition {
 pub fn ral_and_the_implicit_maze() -> CardDefinition {
     let weird = TokenDefinition {
         name: "Spellgorger Weird".into(),
+        // A copy of the card, mana cost and all.
+        cost: cost(&[generic(2), r()]),
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],

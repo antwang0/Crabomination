@@ -720,7 +720,7 @@ mod recent153 {
         let tok = g.add_token_to_battlefield(0, &crabomination_base::tokens::treasure_token());
         g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: tok }]);
         drain_stack(&mut g);
-        assert!(g.battlefield.iter().any(|c| c.definition.name == "Vampire" && c.controller == 0),
+        assert!(g.battlefield.iter().any(|c| c.definition.name == "Vampire Rogue" && c.controller == 0),
             "a token entering minted a Vampire");
     }
 

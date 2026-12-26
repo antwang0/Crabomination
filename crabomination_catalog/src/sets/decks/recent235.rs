@@ -185,7 +185,8 @@ pub fn greenhouse_rickety_gazebo() -> CardDefinition {
                 filter: R::Permanent,
                 take: Value::Const(2),
                 otherwise: None,
-            })],
+mandatory: false,
+})],
             ..Default::default()
         },
     )

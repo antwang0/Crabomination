@@ -1716,7 +1716,7 @@ pub struct TurnRegistries {
     /// unearth {cost} until end of turn" (Ghost Ark). Read beside the
     /// `GraveyardCardsHaveUnearth` static; cleared at cleanup.
     #[serde(default)]
-    pub(crate) graveyard_unearth_eot: Vec<(usize, crate::card::SelectionRequirement, crate::mana::ManaCost)>,
+    pub(crate) graveyard_unearth_eot: Vec<(usize, Vec<CardId>, crate::mana::ManaCost)>,
     /// `(seat, any_graveyard, filter, exile_after)` — "until end of turn, you
     /// may cast [filter] spells from your / any graveyard" (Gaea's Will, The
     /// Great Work III). Re-stamped onto new arrivals at each SBA check;
@@ -2936,6 +2936,10 @@ pub struct ResolutionScratch {
     /// 2006-07-15 ruling: X in total per creature, not per recipient.
     #[serde(default)]
     pub(crate) combat_counter_shield_used: Vec<(CardId, usize, u32)>,
+    /// Creatures that shed their one counter to this step's combat damage already
+    /// (Undergrowth Champion): the rest of it is prevented for no more.
+    #[serde(default)]
+    pub(crate) combat_counter_shed: Vec<CardId>,
     /// The Mirrormind Crown whose first-batch replacement this resolution is
     /// applying (`mirrormind_copy`). Reset between resolutions.
     #[serde(default)]
@@ -11515,6 +11519,8 @@ impl GameState {
                 } = &sa.effect
                 {
                     let applies = (!opponents_only || !self.same_team(c.controller, owner))
+                        // Valgavoth, Terror Eater: "a card you didn't control".
+                        && (!stamp_source || card.controller != c.controller)
                         && (!own_only || c.controller == owner)
                         && colors.as_ref().is_none_or(|cs| {
                             self.colors_here(card).iter().any(|c| cs.contains(c))
@@ -15566,29 +15572,14 @@ impl GameState {
                 } else if scale.count_sharing_type_with_host {
                     // "+1/+1 for each other creature you control that shares a
                     // creature type with it" (Stoneforge Masterwork).
-                    let host = self.battlefield.find_by_id(target);
-                    let host_types = host
-                        .map(|c| c.definition.subtypes.creature_types.clone())
-                        .unwrap_or_default();
-                    let host_changeling = host.is_some_and(|c| {
-                        c.definition.keywords.has_kw(&crate::card::Keyword::Changeling)
-                    });
+                    let Some(host) = self.battlefield.find_by_id(target).map(|c| self.creature_types_now(c)) else { continue };
                     self.battlefield
                         .iter()
                         .filter(|c| {
                             c.id != target
-                                && (scale.count_all_controllers
-                                    || Some(c.controller) == host_controller)
+                                && (scale.count_all_controllers || c.controller == card.controller)
                                 && self.computed_is_creature(c)
-                                && (host_changeling
-                                    || c.definition
-                                        .keywords
-                                        .has_kw(&crate::card::Keyword::Changeling)
-                                    || c.definition
-                                        .subtypes
-                                        .creature_types
-                                        .iter()
-                                        .any(|t| host_types.contains(t)))
+                                && Self::types_share(&host, &self.creature_types_now(c))
                         })
                         .count() as i32
                 } else if scale.count_named_like_exiled_with_source {
@@ -24004,7 +23995,8 @@ impl GameState {
             }
             let mut applicable: Vec<DrawDig> = Vec::new();
             if self.source_exile_draw_pile_for(p).is_some_and(|src| {
-                self.exile.iter().any(|c| c.exiled_with == Some(src))
+                // An empty pile still skips the draw, for a player who asks.
+                self.poses_to_person(p) || self.exile.iter().any(|c| c.exiled_with == Some(src))
             }) {
                 applicable.push(DrawDig::ExilePile);
             }
@@ -24371,7 +24363,7 @@ impl GameState {
             DrawDig::ExilePile => {
                 let Some(src) = self.source_exile_draw_pile_for(p) else { return false };
                 let Some(pos) = self.exile.iter().position(|c| c.exiled_with == Some(src)) else {
-                    return false;
+                    return self.poses_to_person(p) && ask(self, "The exiled pile is empty: skip this draw?");
                 };
                 if !ask(self, "Draw from the exiled pile instead?") {
                     return false;
@@ -27862,10 +27854,28 @@ impl GameState {
                 let lki_self_left = ta.event.kind
                     == crate::effect::EventKind::PermanentLeavesBattlefield
                     && ta.event.scope == crate::effect::EventScope::SelfSource;
-                if !(lki_self || lki_enchanted || lki_self_left) {
+                // "Whenever you sacrifice a permanent" sees its own sacrifice
+                // (Popular Egotist), "leaves the battlefield without dying" its
+                // own exit (Aang).
+                let own_exit = !is_granted
+                    && matches!(ta.event.scope, crate::effect::EventScope::YourControl | crate::effect::EventScope::AnyPlayer)
+                    && matches!(
+                        ta.event.kind,
+                        crate::effect::EventKind::PermanentSacrificed
+                            | crate::effect::EventKind::CreatureSacrificed
+                            | crate::effect::EventKind::CreatureLeavesBattlefieldNotDying
+                    );
+                if !(lki_self || lki_enchanted || lki_self_left || own_exit) {
                     continue;
                 }
                 for ev in events {
+                    if own_exit
+                        && !matches!(ev, GameEvent::PermanentSacrificed { card_id, .. }
+                            | GameEvent::CreatureSacrificed { card_id, .. }
+                            | GameEvent::CreatureLeftWithoutDying { card_id, .. } if *card_id == snap.id)
+                    {
+                        continue;
+                    }
                     // A *granted* "leaves the battlefield" (Candlekeep Sage's
                     // commander grant) also fires off its own death: the
                     // printed copy rides `remove_to_graveyard_with_triggers`,
@@ -32433,6 +32443,13 @@ impl GameState {
                                 card.known_to = crate::card::KNOWN_ALL;
                             }
                             self.place_card_in_dest(card, player, &to, &mut events);
+                            // Into a graveyard from a library (Entomb a Narcomoeba).
+                            if from_zone == crate::card::Zone::Library
+                                && let Some(seat) = self.players.iter().position(|p| p.graveyard.iter().any(|c| c.id == *card_id))
+                            {
+                                self.players[seat].binned_from_library_this_turn.insert(*card_id);
+                                events.push(GameEvent::CardRevealedIntoGraveyard { player: seat, card_id: *card_id });
+                            }
                             // CR 400.7 — a searched card exiled from a library
                             // announces its origin (Laelia; The Madcap Jester).
                             if !matches!(from_zone, crate::card::Zone::Graveyard | crate::card::Zone::Hand)

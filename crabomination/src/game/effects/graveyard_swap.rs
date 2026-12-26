@@ -74,9 +74,20 @@ impl GameState {
             }
         };
         let mine_cands = creatures_of(self, me);
-        let mine: Option<(CardId, u32)> = match (theirs, mine_cands.len()) {
+        // No card of an opponent's to choose: an opponent is still chosen, to pick yours.
+        let picker = match theirs {
+            Some((_, _, q)) => Some(q),
+            None if mine_cands.len() > 1 => {
+                let Some(q) = self.ask_opponent(&mut cursor, me, source, "Choose the opponent who picks", effect) else {
+                    return Ok(());
+                };
+                q
+            }
+            None => None,
+        };
+        let mine: Option<(CardId, u32)> = match (picker, mine_cands.len()) {
             (_, 0) => None,
-            (Some((_, _, q)), n) if n > 1 => {
+            (Some(q), n) if n > 1 => {
                 let auto = mine_cands[0].0;
                 let Some(picked) = self.ask_seat_cards_logged(
                     &mut cursor,

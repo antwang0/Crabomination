@@ -730,6 +730,7 @@ pub fn enshrined_memories() -> CardDefinition {
         "Enshrined Memories",
         cost(&[x(), g()]),
         Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::XFromCost,
             filter: R::Creature,

@@ -2690,8 +2690,8 @@ pub fn component_collector() -> CardDefinition {
         },
         power: 1,
         toughness: 4,
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![
                     Predicate::IsDay,
                     Predicate::IsNight,
@@ -2699,6 +2699,7 @@ pub fn component_collector() -> CardDefinition {
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::MayDo {
@@ -4294,8 +4295,8 @@ pub fn firmament_sage() -> CardDefinition {
         },
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![
                     Predicate::IsDay,
                     Predicate::IsNight,
@@ -4303,6 +4304,7 @@ pub fn firmament_sage() -> CardDefinition {
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::Draw {
@@ -5051,8 +5053,8 @@ pub fn obsessive_astronomer() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::All(vec![
                     Predicate::Not(Box::new(Predicate::IsDay)),
                     Predicate::Not(Box::new(Predicate::IsNight)),
@@ -5060,6 +5062,7 @@ pub fn obsessive_astronomer() -> CardDefinition {
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::Seq(vec![

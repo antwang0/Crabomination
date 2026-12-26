@@ -26,12 +26,7 @@ use crate::sets::enters_tapped;
 
 /// "This ability triggers only once."
 fn only_once(mut t: TriggeredAbility) -> TriggeredAbility {
-    let fresh = || not(Predicate::SourceTriggeredOnce);
-    t.event.filter = Some(match t.event.filter.take() {
-        Some(f) => Predicate::All(vec![fresh(), f]),
-        None => fresh(),
-    });
-    t.effect = when(fresh(), seq(vec![Effect::MarkTriggeredOnce, t.effect]));
+    t.event = t.event.only_once();
     t
 }
 

@@ -882,6 +882,7 @@ pub fn alrund_god_of_the_cosmos() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::ChooseCardTypeForSource,
                 Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(2),
                     filter: R::IsSourceChosenCardType,

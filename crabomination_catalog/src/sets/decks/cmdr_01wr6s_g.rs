@@ -333,7 +333,13 @@ pub fn kai_winn_faithless_leader() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         as_enters_effect: Some(Effect::NameCard { what: Selector::This, restrict_to: Some(R::Not(std::sync::Arc::new(R::Land))) }),
-        triggered_abilities: vec![punish(EventKind::SpellCast), punish(EventKind::AbilityActivated)],
+        triggered_abilities: vec![
+            punish(EventKind::SpellCast),
+            punish(EventKind::AbilityActivated),
+            // Mana abilities count.
+            punish(EventKind::TappedForMana),
+            punish(EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::ManaWithoutTap)),
+        ],
         ..creature(
             "Kai Winn, Faithless Leader",
             cost(&[generic(1), crate::mana::b()]),

@@ -704,7 +704,9 @@ pub fn caretakers_talent() -> CardDefinition {
         subtypes: class_subtypes(),
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::TokenCreated, EventScope::YourControl)
+                // "Enter": a copied permanent spell's token too.
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
+                    .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsToken })
                     .once_per_turn(),
                 effect: Effect::Draw {
                     who: Selector::Player(PlayerRef::You),

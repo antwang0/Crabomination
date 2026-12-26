@@ -439,6 +439,7 @@ pub fn ebony_treefolk() -> CardDefinition {
 /// A "reveal the top four, keep the matching ones" ETB (the APC tribal cycle).
 fn reveal_four_for(filter: R) -> TriggeredAbility {
     etb(Effect::RevealTopTakeMatchingToHand {
+        may: false,
         who: PlayerRef::You,
         count: Value::Const(4),
         filter,
@@ -1498,6 +1499,7 @@ pub fn brass_herald() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(4),
             filter: R::Creature.and(R::IsSourceChosenCreatureType),

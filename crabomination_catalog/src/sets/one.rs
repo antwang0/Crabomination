@@ -1287,6 +1287,7 @@ pub fn karumonix_the_rat_king() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: true,
             who: PlayerRef::You,
             count: Value::Const(5),
             filter: SelectionRequirement::HasCreatureType(CreatureType::Rat),
@@ -5634,6 +5635,7 @@ pub fn indoctrination_attendant() -> CardDefinition {
             description: "Return another permanent you control to hand for a Mite?".into(),
             body: Box::new(Effect::Seq(vec![
                 Effect::ChoosePermanentForSource {
+                    optional: false,
                     filter: SelectionRequirement::Permanent
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),

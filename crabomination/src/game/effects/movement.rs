@@ -411,9 +411,13 @@ impl GameState {
                 // CR 800.4a — they leave now, not at the next sweep.
                 self.settle_then_sweep_mid_resolution(events);
             } else {
-                for _ in 0..amount {
-                    let Some(card) = self.players[p].graveyard.pop() else { break };
-                    let cid = card.id;
+                let yard: Vec<crate::card::CardId> = self.players[p].graveyard.iter().rev().map(|c| c.id).collect();
+                let n = (amount as usize).min(yard.len());
+                let picked = self
+                    .person_picks(p, None, format!("Exile {n} cards from your graveyard"), &yard, (n, n), crate::decision::PickValue::Cost)
+                    .unwrap_or_else(|| yard[..n].to_vec());
+                for cid in picked {
+                    let Some(card) = Self::take_card(&mut self.players[p].graveyard, cid) else { continue };
                     self.exile.push(card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                     self.note_exiled_from_graveyard(p, cid, events);
@@ -1386,7 +1390,8 @@ impl GameState {
                         single,
                         even_without,
                         deal_removed,
-                    } => (even_without || c.counter_count(kind) > 0).then_some((kind, single, deal_removed)),
+                    } => (even_without || c.counter_count(kind) > 0 || combat && self.scratch.combat_counter_shed.contains(&cid))
+                        .then_some((kind, single, deal_removed)),
                     _ => None,
                 })
             })
@@ -1396,6 +1401,13 @@ impl GameState {
                 to_player: None,
                 to_card: Some(cid),
             });
+            // Damage dealt together is one event: one counter, not one a source.
+            if single && combat {
+                if self.scratch.combat_counter_shed.contains(&cid) {
+                    return 0;
+                }
+                self.scratch.combat_counter_shed.push(cid);
+            }
             // CR 122.8-style bookkeeping: the counters removed are an event
             // (Protean Hydra's "whenever a +1/+1 counter is removed").
             if let Some(c) = self.battlefield_find_mut(cid) {

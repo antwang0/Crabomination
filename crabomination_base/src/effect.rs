@@ -4434,6 +4434,10 @@ pub struct EventSpec {
     /// snapshot back-compat. Dramatic Finale.
     #[serde(default)]
     pub once_per_turn: bool,
+    /// "This ability triggers only once" (Acrobatic Cheerleader): with `once_per_turn`, whose
+    /// spent mark the turn's end then keeps until the permanent leaves.
+    #[serde(default)]
+    pub once_ever: bool,
     /// "Whenever one or more …" (CR 603.2c): one trigger per batch of
     /// simultaneous events, however many match, with no per-turn cap
     /// (Attuned Hunter's "one or more cards leave your graveyard").
@@ -4585,6 +4589,7 @@ impl EventSpec {
             zone: TriggerZone::Printed,
             filter: None,
             once_per_turn: false,
+            once_ever: false,
             once_per_batch: false,
             per_damage_source: false,
             batch_across_players: false,
@@ -4694,6 +4699,12 @@ impl EventSpec {
         self
     }
 
+    pub fn only_once(mut self) -> Self {
+        self.once_per_turn = true;
+        self.once_ever = true;
+        self
+    }
+    /// At most one trigger a turn.
     pub fn once_per_turn(mut self) -> Self {
         self.once_per_turn = true;
         self
@@ -5739,6 +5750,9 @@ pub enum Effect {
         /// your hand this way, put a +1/+1 counter on Nashi").
         #[serde(default)]
         otherwise: Option<Box<Effect>>,
+        /// "Put all …": none may be left.
+        #[serde(default)]
+        mandatory: bool,
     },
     /// Mill one, then run `land`, `creature` or `noncreature` by its type (Old
     /// Rutstein). The branches don't reference the card.
@@ -7047,6 +7061,9 @@ pub enum Effect {
         /// each printed power is taken, greediest-first.
         #[serde(default)]
         distinct_powers: bool,
+        /// "You may … any number": a person may leave some. Else "put all".
+        #[serde(default)]
+        may: bool,
     },
     /// Reveal the top `count` of `who`'s library: `filter` matches to hand, the
     /// rest to the graveyard (Borborygmos Enraged).
@@ -7479,6 +7496,12 @@ pub enum Effect {
         /// Realms Uncharted). `None` admits any card.
         #[serde(default)]
         filter: Option<crate::card::SelectionRequirement>,
+        /// "Exactly two cards. If you do": fewer found move nowhere.
+        #[serde(default)]
+        exact: bool,
+        /// Names may repeat ("search for three cards" — Intuition).
+        #[serde(default)]
+        any_names: bool,
     },
     /// The Beacon cycle's "shuffle this card into its owner's library": moves the
     /// resolving spell from the stack to the library, before it would reach the
@@ -8202,6 +8225,9 @@ pub enum Effect {
         what: Selector,
         #[serde(default)]
         loyalty: bool,
+        /// The +1/+1 counter whatever it comes back as (Otherworldly Journey).
+        #[serde(default)]
+        any_type: bool,
     },
     /// Exile each resolved permanent, returning it under its owner's control at
     /// the controller's next upkeep (Kaya, Ghost Assassin's 0).
@@ -12135,7 +12161,12 @@ pub enum Effect {
 
     /// "As this enters, choose a [filter] permanent", stored as the source's
     /// `chosen_permanent` (Dauntless Bodyguard); none legal, `None`.
-    ChoosePermanentForSource { filter: SelectionRequirement },
+    ChoosePermanentForSource {
+        filter: SelectionRequirement,
+        /// "You may choose" (Scheming Fence).
+        #[serde(default)]
+        optional: bool,
+    },
 
     /// CR 201.3 — Academic Probation: name a nonland card; opponents can't cast
     /// it until your next turn (`opponents_cant_cast_named`).
@@ -12458,6 +12489,8 @@ pub enum Effect {
     /// `exiled_with`, held references) still matches. Harmless for friendly
     /// self-blinks; a card blinking to *break* such a link needs a fresh id.
     ExileAndReturnToOwner { what: Selector },
+    /// The same, returned tapped (Ojutai Exemplars): it never "becomes tapped".
+    ExileAndReturnToOwnerTapped { what: Selector },
     /// [`Effect::ExileAndReturnToOwner`] returning under the resolving
     /// controller's control instead ("…under your control": Conjurer's Closet).
     ExileAndReturnUnderYourControl { what: Selector },
@@ -13123,6 +13156,9 @@ pub enum Effect {
         /// How many of them are exiled (Black Cat's "exile two of them").
         #[serde(default = "one_u32")]
         take: u32,
+        /// "You may cast that card": a land stays exiled.
+        #[serde(default)]
+        cast_only: bool,
     },
     /// `who` chooses X cards from their hand; you may cast one of them free
     /// (Extract Brain). Both picks are the engine's.

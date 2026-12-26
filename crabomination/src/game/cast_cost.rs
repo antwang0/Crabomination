@@ -110,7 +110,13 @@ impl GameState {
         let covers = self.players[p].play_from_top_this_turn
             || self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
                 c.definition.static_abilities.iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|eff| {
-                    matches!(eff, StaticEffect::PlayFromLibraryTop { filter } if self.library_top_grant_covers(filter, c, &face, p))
+                    match eff {
+                        StaticEffect::PlayFromLibraryTop { filter } => self.library_top_grant_covers(filter, c, &face, p),
+                        StaticEffect::PlayFromLibraryTopOncePerTurn { filter } => {
+                            !self.players[p].cast_from_library_top_this_turn && self.library_top_grant_covers(filter, c, &face, p)
+                        }
+                        _ => false,
+                    }
                 })
             });
         covers.then_some(*card_id)

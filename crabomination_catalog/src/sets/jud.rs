@@ -798,19 +798,7 @@ pub fn krosan_reclamation() -> CardDefinition {
         ..instant(
             "Krosan Reclamation",
             cost(&[generic(1), g()]),
-            Effect::ApplyToTargets {
-                max_targets: 2,
-                min_targets: 0,
-                // "from their graveyard": both targets share one graveyard.
-                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                effect: Box::new(Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: LibraryPosition::Shuffled,
-                    },
-                }),
-            },
+            crate::sets::shuffle_back(2),
         )
     }
 }

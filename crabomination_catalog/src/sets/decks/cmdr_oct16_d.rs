@@ -2769,7 +2769,7 @@ pub fn rosheen_meanderer() -> CardDefinition {
 pub fn rosheen_roaring_prophet() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![etb(Effect::MillThenToHandN { amount: Value::Const(6), filter: R::HasXInCost, take: Value::ONE, otherwise: None })],
+        triggered_abilities: vec![etb(Effect::MillThenToHandN { amount: Value::Const(6), filter: R::HasXInCost, take: Value::ONE, otherwise: None, mandatory: false })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::RevealAnyNumberFromHand {
@@ -3100,7 +3100,7 @@ pub fn something_worth_saving() -> CardDefinition {
         cost(&[generic(1), g()]),
         true,
         Effect::Seq(vec![
-            Effect::MillThenToHandN { amount: Value::Const(4), filter: R::PermanentCard, take: Value::ONE, otherwise: None },
+            Effect::MillThenToHandN { amount: Value::Const(4), filter: R::PermanentCard, take: Value::ONE, otherwise: None, mandatory: false },
             Effect::GainLife { who: Selector::You, amount: Value::ONE },
         ]),
     )
@@ -3351,7 +3351,7 @@ pub fn ojutai_exemplars() -> CardDefinition {
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::FirstStrike, duration: Duration::EndOfTurn },
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Lifelink, duration: Duration::EndOfTurn },
             ]),
-            Effect::Seq(vec![Effect::ExileAndReturnToOwner { what: Selector::This }, Effect::Tap { what: Selector::This }]),
+            Effect::ExileAndReturnToOwnerTapped { what: Selector::This },
         ]))],
         ..creature("Ojutai Exemplars", cost(&[generic(2), w(), w()]), vec![CreatureType::Human, CreatureType::Monk], 4, 4)
     }

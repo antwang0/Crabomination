@@ -75,6 +75,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
             K::BecomesBlockedByNOrMore(0),
         ),
         E::AttackerWentUnblocked { .. } => bits!(K::AttacksAndIsntBlocked),
+        E::BecameBlocked { .. } => bits!(K::BecomesBlocked),
         E::Regenerated { .. } => bits!(K::Regenerated),
         E::DamageDealt { .. } => bits!(
             K::DealtDamage,
@@ -407,7 +408,7 @@ fn reference_event_kind_matches(
         // attacker's; both come off `BlockerDeclared` and are told apart by
         // `event_card` below.
         (EventKind::Blocks, GameEvent::BlockerDeclared { .. }) => true,
-        (EventKind::BecomesBlocked, GameEvent::BlockerDeclared { .. }) => true,
+        (EventKind::BecomesBlocked, GameEvent::BlockerDeclared { .. } | GameEvent::BecameBlocked { .. }) => true,
         (EventKind::BlocksNOrMore(_), GameEvent::BlockerDeclared { .. }) => true,
         (EventKind::BecomesBlockedByNOrMore(_), GameEvent::BlockerDeclared { .. }) => true,
         (EventKind::AttacksAndIsntBlocked, GameEvent::AttackerWentUnblocked { .. }) => true,
@@ -1090,6 +1091,7 @@ fn event_matches_spec_rest(
                     && *attacker == source.id)
             || matches!(event, GameEvent::AttackerWentUnblocked { attacker }
                 if matches!(spec.kind, EventKind::AttacksAndIsntBlocked) && *attacker == source.id)
+            || matches!(event, GameEvent::BecameBlocked { attacker } if *attacker == source.id)
         ) || matches!(
             event,
             GameEvent::CounterAdded { card_id, .. } | GameEvent::KeywordCounterAdded { card_id, .. }
@@ -1460,7 +1462,7 @@ fn event_matches_spec_rest(
             }
         }
         EventScope::OpponentAttackerUnblockedAttackingYou => match event {
-            GameEvent::AttackerWentUnblocked { attacker } => {
+            GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => {
                 state.attacking.iter().any(|a| {
                     a.attacker == *attacker
                         && a.target == crate::game::types::AttackTarget::Player(source.controller)
@@ -1526,6 +1528,7 @@ fn event_matches_spec_rest(
             // Mantle; unmatched until 2026-11-28, so it never fired).
             GameEvent::AttackerDeclared(cid)
             | GameEvent::AttackerWentUnblocked { attacker: cid }
+            | GameEvent::BecameBlocked { attacker: cid }
             | GameEvent::TurnedFaceUp { card_id: cid }
             | GameEvent::PermanentTapped { card_id: cid, .. }
             | GameEvent::AbilityActivated { source: cid, .. } => {
@@ -1875,7 +1878,9 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
                 *blocker
             },
         )),
-        GameEvent::AttackerWentUnblocked { attacker } => Some(EntityRef::Permanent(*attacker)),
+        GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => {
+            Some(EntityRef::Permanent(*attacker))
+        }
         GameEvent::LandPlayed { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
         GameEvent::PermanentTapped { card_id, .. }
         | GameEvent::TappedForMana { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
@@ -2154,7 +2159,7 @@ fn event_card(event: &GameEvent) -> Option<CardId> {
         | GameEvent::ControlChanged { card_id, .. }
         | GameEvent::AttackerDeclared(card_id) => Some(*card_id),
         GameEvent::BlockerDeclared { blocker, .. } => Some(*blocker),
-        GameEvent::AttackerWentUnblocked { attacker } => Some(*attacker),
+        GameEvent::AttackerWentUnblocked { attacker } | GameEvent::BecameBlocked { attacker } => Some(*attacker),
         // BecameTarget's card is the targeted permanent (used by
         // AnotherOfYours scope checks if any card uses it).
         GameEvent::BecameTarget { target, .. } => Some(*target),
@@ -2442,6 +2447,7 @@ mod tests {
             E::AttackerDeclared(c),
             E::BlockerDeclared { blocker: c, attacker: mine },
             E::AttackerWentUnblocked { attacker: c },
+            E::BecameBlocked { attacker: c },
             E::CombatResolved,
             E::FirstStrikeDamageResolved,
             E::TopCardRevealed { player: 0, card_name: "x", is_land: false },

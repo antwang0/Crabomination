@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use crate::sets::shuffle_back;
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector, SplitCard, SplitHalf,
@@ -203,28 +204,6 @@ fn next_upkeep_draw(n: i32) -> Effect {
     Effect::AtNextTurnsUpkeep {
         body: Box::new(draw(n)),
     }
-}
-
-/// "Target player shuffles up to `max` target cards from their graveyard into
-/// their library."
-fn shuffle_back(max: u8) -> Effect {
-    Effect::Seq(vec![
-        Effect::SlotGroups(vec![
-            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
-            up_to(
-                max,
-                R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: LibraryPosition::Shuffled,
-                    },
-                },
-            ),
-        ]),
-        Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
-    ])
 }
 
 /// Power Sink — {X}{U}. Counter target spell unless its controller pays {X}; if they don't, their lands

@@ -185,7 +185,7 @@ fn cr_611_2c_while_attached_effect_ends_on_unattach() {
 fn cr_702_165_permanent_gift_resolves_on_entry() {
     for gifted in [false, true] {
         let mut g = game();
-        let host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let _host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         let sword = g.add_card_to_hand(0, catalog::starforged_sword());
         mana(&mut g, 0);
         // The Sword's own trigger takes aim as it enters.

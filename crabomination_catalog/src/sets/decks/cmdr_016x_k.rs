@@ -52,7 +52,8 @@ pub fn beluna_grandsquall() -> CardDefinition {
                 filter: R::HasAdventure,
                 take: Value::Const(7),
                 otherwise: None,
-            },
+mandatory: false,
+},
         })),
         ..creature(
             "Beluna Grandsquall",

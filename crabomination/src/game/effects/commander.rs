@@ -1223,6 +1223,9 @@ pub(crate) fn effect_is_modal(effect: &crate::effect::Effect) -> bool {
         | E::ChooseModesCast { .. }
         | E::ChooseModesByPoints { .. }
         | E::ChooseN { .. }
+        | E::Spree { .. }
+        | E::Tiered { .. }
+        | E::Escalate { .. }
         | E::ChooseUnchosenMode { .. }
         | E::ChooseUnchosenModeThisTurn { .. } | E::ChooseModeNotLastCombat { .. } => true,
         E::Seq(steps) => steps.iter().any(effect_is_modal),

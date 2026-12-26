@@ -1055,7 +1055,8 @@ pub fn reason_believe() -> CardDefinition {
                 effect: Effect::LookPickToHand(Box::new(LookPick {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    picked_matching_to_battlefield: Some(R::Creature),
+                    may_keep_in_hand: true,
+                picked_matching_to_battlefield: Some(R::Creature),
                     ..Default::default()
                 })),
             },

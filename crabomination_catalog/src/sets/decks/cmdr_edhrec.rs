@@ -6629,6 +6629,8 @@ pub fn realms_uncharted() -> CardDefinition {
             chosen_to: ZoneDest::Graveyard,
             rest_to: ZoneDest::Hand(PlayerRef::You),
             filter: Some(R::Land),
+            exact: false,
+            any_names: false,
         },
         ..Default::default()
     }

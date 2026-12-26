@@ -104,7 +104,7 @@ fn milled_cards_up_to_n_and_the_otherwise() {
             amount: Value::Const(3),
             filter: R::Creature,
             take: Value::Const(2),
-            otherwise: Some(Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(3) })),
+            otherwise: Some(Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(3) })), mandatory: false
         };
         resolve(&mut g, effect);
         answer(&mut g, DecisionAnswer::Cards(top[1..1 + n].to_vec()));

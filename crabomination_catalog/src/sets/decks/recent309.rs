@@ -1086,7 +1086,11 @@ pub fn kambal_profiteering_mayor() -> CardDefinition {
                 // opponent loses 1 life and you gain 1 life." One life for the
                 // batch — this half carries no once-each-turn rider, unlike
                 // the copy half above, so it pins against the fan-out here.
-                event: EventSpec::new(EventKind::TokenCreated, EventScope::YourControl)
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
+                    .with_filter(crate::card::Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: crate::card::SelectionRequirement::IsToken,
+                    })
                     .once_per_batch(),
                 effect: Effect::Seq(vec![
                     Effect::LoseLife {

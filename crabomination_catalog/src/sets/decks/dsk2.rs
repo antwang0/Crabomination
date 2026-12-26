@@ -70,6 +70,7 @@ pub fn lets_play_a_game() -> CardDefinition {
 pub fn marina_vendrell() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(7),
             filter: R::Enchantment,
@@ -225,7 +226,8 @@ pub fn nashi_searcher_in_the_dark() -> CardDefinition {
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 })),
-            },
+mandatory: false,
+},
         }],
         ..legend(
             "Nashi, Searcher in the Dark",
@@ -336,6 +338,7 @@ pub fn rip_spawn_hunter() -> CardDefinition {
                 filter: R::Tapped,
             }),
             effect: Effect::RevealTopTakeMatchingToHand {
+                may: true,
                 who: PlayerRef::You,
                 count: Value::PowerOf(std::sync::Arc::new(Selector::This)),
                 filter: R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),

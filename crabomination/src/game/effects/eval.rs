@@ -2834,11 +2834,9 @@ impl GameState {
                 let p = ctx.controller;
                 let is_ooze = |c: &crate::card::CardInstance| {
                     c.owner == p
+                        && !c.face_down
                         && (c.definition.name == "Slime Against Humanity"
-                            || c.definition
-                                .subtypes
-                                .creature_types
-                                .contains(&crate::card::CreatureType::Ooze))
+                            || self.card_off_battlefield_has_creature_type(c, crate::card::CreatureType::Ooze))
                 };
                 let gy = self.players[p].graveyard.iter().filter(|c| !c.is_token && is_ooze(c)).count();
                 let ex = self.exile.iter().filter(|c| is_ooze(c)).count();
@@ -8957,7 +8955,12 @@ impl GameState {
                     R::IsHarnessed => card.harnessed,
                     R::HasKickerAbility => card.definition.has_kicker_ability(),
                     R::HasActivatedAbility => card.definition.has_activated_ability(),
-                    R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
+                    // Printed or granted (Cryptolith Rite), unless it has lost them.
+                    R::HasTapAbility => {
+                        !computed().is_some_and(|cp| cp.lost_all_abilities)
+                            && card.definition.activated_abilities.iter().any(|a| a.tap_cost)
+                            || self.granted_abilities_for(card.id).iter().any(|a| a.tap_cost)
+                    }
                     R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
                     R::HasDisturb => card.definition.has_disturb(),
                     R::FaceDownCreatureCard => card.face_down && card.face_up_def.as_ref().is_some_and(|d| d.is_creature()),
@@ -9671,8 +9674,11 @@ impl GameState {
                     R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
                         c.id != card.id && c.controller == controller && self.permanents_share_a_name(c, card)
                     }),
+                    // CR 709.5 — a Room with no door unlocked has neither name.
                     R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
-                        c.controller == controller && c.definition.name == card.definition.name
+                        c.controller == controller
+                            && c.definition.name == card.definition.name
+                            && !(c.definition.room.is_some() && c.unlocked_doors == 0)
                     }),
                     R::NameNotSharedWithYourTokens => !self.battlefield.iter().any(|c| {
                         c.is_token && c.controller == controller && c.definition.name == card.definition.name
@@ -10129,7 +10135,7 @@ impl GameState {
                                     .or_else(|| self.leaves_bf_lki.get(&sid))
                             })
                             .and_then(|src| src.attached_to)
-                            .and_then(|host| self.battlefield_find(host))
+                            .and_then(|host| self.battlefield_find(host).or_else(|| self.leaves_bf_lki.get(&host)))
                             .is_some_and(|host| {
                                 if by_color {
                                     let recolored = self.card_color_change_unscoped();
@@ -10173,6 +10179,13 @@ impl GameState {
     fn left_equipped(&self, card: &CardInstance) -> bool {
         self.auras_at_death.get(&card.id).is_some_and(|riders| {
             riders.iter().any(|(a, _)| self.find_card_anywhere(*a).is_some_and(|o| o.definition.is_equipment()))
+        })
+    }
+
+    /// The Aura half (Dreampod Druid).
+    fn left_enchanted(&self, card: &CardInstance) -> bool {
+        self.auras_at_death.get(&card.id).is_some_and(|riders| {
+            riders.iter().any(|(a, _)| self.find_card_anywhere(*a).is_some_and(|o| self.computed_has_card_type(o, crate::card::CardType::Enchantment)))
         })
     }
 
@@ -10589,7 +10602,10 @@ impl GameState {
                 let mine = self.creature_types_now(card);
                 !self.tapped_for_cost.is_empty()
                     && self.tapped_for_cost.iter().all(|id| {
-                        self.battlefield_find(*id).is_some_and(|t| Self::types_share(&mine, &self.creature_types_now(t)))
+                        // CR 608.2h: one that left since is as it last was.
+                        self.battlefield_find(*id)
+                            .or_else(|| self.leaves_bf_lki.get(id))
+                            .is_some_and(|t| Self::types_share(&mine, &self.creature_types_now(t)))
                     })
             }
             // Concretized before the walk (`choose_damage_prevention_source`)
@@ -10823,8 +10839,11 @@ impl GameState {
             R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
                 c.id != card.id && c.controller == controller && c.definition.name == card.definition.name
             }),
+            // CR 709.5 — a Room with no door unlocked has neither name.
             R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
-                c.controller == controller && c.definition.name == card.definition.name
+                c.controller == controller
+                    && c.definition.name == card.definition.name
+                    && !(c.definition.room.is_some() && c.unlocked_doors == 0)
             }),
             R::NameNotSharedWithYourTokens => !self.battlefield.iter().any(|c| {
                 c.is_token && c.controller == controller && c.definition.name == card.definition.name
@@ -11053,7 +11072,7 @@ impl GameState {
             // Answerable off live state even for a card that has left the
             // battlefield: the Aura's `attached_to` still points at it during
             // the death replacement (Necromancer's Magemark).
-            R::IsEnchanted | R::EnchantedByAnotherAura => self.permanent_is_enchanted(card.id),
+            R::IsEnchanted | R::EnchantedByAnotherAura => self.permanent_is_enchanted(card.id) || self.left_enchanted(card),
             R::EnchantedByYourAura => self.enchanted_by_aura_of(card.id, controller),
             // CR 700.9 + 603.10a — off the battlefield, a death snapshot's
             // counters and what rode it as it left (`auras_at_death`): "a

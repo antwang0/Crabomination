@@ -221,6 +221,33 @@ impl GameState {
         }
     }
 
+    /// [`move_card_to`](Self::move_card_to), an Aura onto the battlefield attached to what `chooser`
+    /// picks for it; with nothing to enchant it stays put (CR 303.4f, 303.4i).
+    pub(super) fn move_card_enchanting(
+        &mut self,
+        id: CardId,
+        to: &ZoneDest,
+        chooser: usize,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let aura = matches!(to, ZoneDest::Battlefield { .. }) && self.find_card_anywhere(id).is_some_and(|c| c.definition.is_aura());
+        if !aura {
+            self.move_card_to(id, to, ctx, events);
+            return;
+        }
+        let hosts = self.attach_hosts_for(id, None, false, chooser);
+        let ids: Vec<CardId> =
+            hosts.iter().filter_map(|t| if let Target::Permanent(h) = t { Some(*h) } else { None }).collect();
+        let picked = self
+            .person_picks(chooser, Some(id), "Choose what it enchants", &ids, (1, 1), crate::decision::PickValue::Gain)
+            .and_then(|v| v.first().map(|&h| Target::Permanent(h)));
+        if let Some(host) = picked.or_else(|| hosts.first().cloned()) {
+            self.move_card_to(id, to, ctx, events);
+            self.attach_moved_aura(id, host, events);
+        }
+    }
+
     /// Attach the Aura a `Move` just put onto the battlefield (see
     /// [`aura_hosts_for_move`](Self::aura_hosts_for_move)) to a permanent or,
     /// enchanting a player, to a seat (CR 303.4f).

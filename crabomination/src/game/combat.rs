@@ -2445,7 +2445,9 @@ impl GameState {
             // ControllerAttackedByOpponent (CR 508.1g listeners): the defender's
             // "when a creature an opponent controls attacks me" permanents
             // (Coveted Jewel). The attacker's controller binds the target slot.
-            if let Some(defender) = self.defender_for(atk.target)
+            // A battle attacked is neither you nor a planeswalker of yours.
+            if !matches!(atk.target, AttackTarget::Battle(_))
+                && let Some(defender) = self.defender_for(atk.target)
                 && defender != p
             {
                 // The planeswalker-only sibling scope fires only when the
@@ -2816,6 +2818,8 @@ impl GameState {
                 .collect()
         };
         for (source, effect, controller, filter, once, subject) in triggers {
+            // An Equipment's own trigger is no ability of the creature.
+            let of_attacker = subject.is_none_or(|s| s == source);
             let subject = subject.map(crate::game::effects::EntityRef::Permanent);
             // CR 603.2 + CR 506.5: evaluate the trigger's optional filter
             // predicate at fire-time, which for Attacks is "after the
@@ -2898,7 +2902,9 @@ impl GameState {
                         converged_value: 0,
                         mana_spent: 0,
                     });
-                    self.push_quest_copy_triggers(&questers, source, controller, true);
+                    if of_attacker {
+                        self.push_quest_copy_triggers(&questers, source, controller, true);
+                    }
                 }
                 continue;
             }
@@ -2923,7 +2929,9 @@ impl GameState {
                         .trigger_source(subject)
                         .build(),
                 );
-                self.push_quest_copy_triggers(&questers, source, controller, false);
+                if of_attacker {
+                    self.push_quest_copy_triggers(&questers, source, controller, false);
+                }
             }
         }
 
@@ -5161,6 +5169,9 @@ impl GameState {
         if !self.scratch.combat_counter_shield_used.is_empty() {
             self.scratch.combat_counter_shield_used.clear();
         }
+        if !self.scratch.combat_counter_shed.is_empty() {
+            self.scratch.combat_counter_shed.clear();
+        }
         // Weeping Angel's prevented-and-shuffled recipients, moved once every
         // assignment is dealt.
         let mut shuffled: Vec<(CardId, CardId)> = Vec::new();
@@ -6761,15 +6772,15 @@ impl GameState {
                 }
                 // CR 615 — Sokrates's Sokratic Dialogue: prevented, and the
                 // attacker's controller and the player each draw half.
-                if amount > 0
-                    && !self.prevention_off()
-                    && self.turn.combat_damage_becomes_draws.contains(&atk.id)
-                {
-                    events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+                // Unpreventable, it is dealt, and they draw all the same.
+                if amount > 0 && self.turn.combat_damage_becomes_draws.contains(&atk.id) {
                     let half = (amount / 2) as usize;
                     self.draw_n(atk.controller, half, events);
                     self.draw_n(p, half, events);
-                    return 0;
+                    if !self.prevention_off() {
+                        events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
+                        return 0;
+                    }
                 }
                 // CR 614.1 — combat damage is damage too: The Mindskinner,
                 // Crumbling Sanctuary, Delaying Shield and Nefarious Lich

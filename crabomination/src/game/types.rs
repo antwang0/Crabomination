@@ -3410,6 +3410,8 @@ pub enum GameEvent {
     BlockerDeclared { blocker: CardId, attacker: CardId },
     /// An attacker ended declare-blockers unblocked (CR 509.3g).
     AttackerWentUnblocked { attacker: CardId },
+    /// CR 509.1h — an effect made an attacker blocked, with no creature blocking it.
+    BecameBlocked { attacker: CardId },
     CombatResolved,
     FirstStrikeDamageResolved,
     TopCardRevealed { player: usize, card_name: &'static str, is_land: bool },

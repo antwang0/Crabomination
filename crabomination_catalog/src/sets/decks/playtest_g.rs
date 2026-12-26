@@ -735,7 +735,7 @@ pub fn save_point() -> CardDefinition {
     let reload = seq(vec![
         Effect::RemoveFromCombat { what: each(R::Creature) },
         untap(each(R::Creature.and(R::AttackedThisTurn))),
-        Effect::AdditionalCombatPhaseOnly { count: n(1) },
+        Effect::AdditionalCombatPhase { count: n(1) },
     ]);
     CardDefinition {
         triggered_abilities: vec![etb(draw(1))],

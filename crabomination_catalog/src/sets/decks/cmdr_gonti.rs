@@ -311,6 +311,7 @@ pub fn siphon_insight() -> CardDefinition {
                 rest_to_graveyard: false,
                 any_color: true,
                 take: 1,
+                cast_only: false,
             },
         ])),
         ..Default::default()
@@ -361,6 +362,7 @@ pub fn thief_of_sanity() -> CardDefinition {
             rest_to_graveyard: true,
             any_color: true, // "mana of any type can be spent"
             take: 1,
+            cast_only: true,
         })],
         ..creature("Thief of Sanity", cost(&[generic(1), u(), b()]), vec![CreatureType::Specter], 2, 2)
     }

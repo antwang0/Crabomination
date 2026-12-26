@@ -1528,19 +1528,7 @@ pub fn gaeas_blessing() -> CardDefinition {
             "Gaea's Blessing",
             cost(&[generic(1), g()]),
             Effect::Seq(vec![
-                Effect::ApplyToTargets {
-                    max_targets: 3,
-                    min_targets: 0,
-                    // "from their graveyard" — one graveyard.
-                    filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
-                    effect: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Library {
-                            who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                            pos: crate::effect::LibraryPosition::Shuffled,
-                        },
-                    }),
-                },
+                crate::sets::shuffle_back(3),
                 draw(1),
             ]),
         )
@@ -1727,19 +1715,10 @@ pub fn choking_vines() -> CardDefinition {
     }
 }
 
-/// Desperate Gambit — {R}. One flip: double the next hit, or waste it. The
-/// source is your pick among permanents you control (a spell source is not offered).
+/// Desperate Gambit — {R}. One flip: double the next hit of a source you control, a spell
+/// among them, or waste it.
 pub fn desperate_gambit() -> CardDefinition {
-    use crate::effect::shortcut::{choose_one_then, chosen_one};
-    instant(
-        "Desperate Gambit",
-        cost(&[r()]),
-        choose_one_then(
-            Selector::EachPermanent(R::ControlledByYou),
-            PlayerRef::You,
-            Effect::CoinFlipDoubleOrPreventNextDamage { what: chosen_one() },
-        ),
-    )
+    instant("Desperate Gambit", cost(&[r()]), Effect::CoinFlipDoubleOrPreventNextDamage { what: Selector::None })
 }
 
 /// Doomsday — {B}{B}{B}. Five cards left, half your life gone.

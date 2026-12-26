@@ -1709,6 +1709,7 @@ pub fn merfolk_wayfinder() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(3),
             filter: R::HasLandType(LandType::Island),

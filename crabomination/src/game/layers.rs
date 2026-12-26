@@ -2183,9 +2183,17 @@ fn affected_includes_gated(
             // CR "other ... you control": `OtherThanSource` is matched here
             // (where the source id is known) rather than in the source-blind
             // `requirement_matches_card`, which treats it as always-true.
-            if requirement_mentions_other_than_source(requirement) && source == card.id {
-                return false;
-            }
+            // "Skeletons and other Zombies": the source may be in by the other half.
+            let without;
+            let requirement = if source == card.id && requirement_mentions_other_than_source(requirement) {
+                if requirement_excludes_source(requirement) {
+                    return false;
+                }
+                without = requirement_of_source(requirement);
+                &without
+            } else {
+                &**requirement
+            };
             // CR 709.5 — a Room permanent has only its unlocked doors' cost
             // (mana value, uncomputed colors) and names.
             let room;
@@ -2290,6 +2298,30 @@ fn requirement_mentions_other_than_source(req: &SelectionRequirement) -> bool {
         }
         R::Not(inner) => requirement_mentions_other_than_source(inner),
         _ => false,
+    }
+}
+
+/// The source fails `req` whatever else holds: "other" binds the whole of it.
+fn requirement_excludes_source(req: &SelectionRequirement) -> bool {
+    use SelectionRequirement as R;
+    match req {
+        R::OtherThanSource => true,
+        R::And(a, b) => requirement_excludes_source(a) || requirement_excludes_source(b),
+        R::Or(a, b) => requirement_excludes_source(a) && requirement_excludes_source(b),
+        _ => false,
+    }
+}
+
+/// `req` as asked of the source itself: every "other" leaf is false.
+fn requirement_of_source(req: &SelectionRequirement) -> SelectionRequirement {
+    use SelectionRequirement as R;
+    let of = |r: &SelectionRequirement| std::sync::Arc::new(requirement_of_source(r));
+    match req {
+        R::OtherThanSource => R::Not(std::sync::Arc::new(R::Any)),
+        R::And(a, b) => R::And(of(a), of(b)),
+        R::Or(a, b) => R::Or(of(a), of(b)),
+        R::Not(a) => R::Not(of(a)),
+        r => r.clone(),
     }
 }
 

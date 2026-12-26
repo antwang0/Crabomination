@@ -1003,6 +1003,7 @@ pub fn lead_the_stampede() -> CardDefinition {
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::RevealTopTakeMatchingToHand {
+            may: true,
             who: PlayerRef::You,
             count: Value::Const(5),
             filter: SelectionRequirement::Creature,

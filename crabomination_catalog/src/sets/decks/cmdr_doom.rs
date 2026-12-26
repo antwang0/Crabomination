@@ -657,6 +657,7 @@ pub fn klaw_master_of_sound() -> CardDefinition {
                     rest_to_graveyard: false,
                     any_color: false,
                     take: 1,
+                    cast_only: false,
                 },
             },
         ],

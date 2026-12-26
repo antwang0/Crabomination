@@ -1395,7 +1395,8 @@ pub fn tazri_stalwart_survivor() -> CardDefinition {
                 filter: R::Creature.and(R::HasNonManaActivatedAbility),
                 take: Value::Const(5),
                 otherwise: None,
-            },
+mandatory: true,
+},
             ..Default::default()
         }],
         ..Default::default()

@@ -574,6 +574,7 @@ pub fn black_cat_cunning_thief() -> CardDefinition {
             rest_to_graveyard: false,
             any_color: false,
             take: 2,
+            cast_only: false,
         }))],
         ..legend(
             "Black Cat, Cunning Thief",
@@ -1718,6 +1719,7 @@ pub fn street_urchin() -> CardDefinition {
                 ability: ActivatedAbility {
                     mana_cost: cost(&[generic(1)]),
                     sac_other_filter: Some((R::Creature.and(R::OtherThanSource).or(R::Artifact), 1)),
+                    sac_other_may_be_source: true,
                     effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },
                     ..Default::default()
                 },
@@ -4373,6 +4375,7 @@ pub fn sivriss_nightmare_speaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::Creature.and(R::OtherThanSource).or(R::Artifact).and(R::ControlledByYou), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::ForEachOpponent {
                 body: Box::new(Effect::Seq(vec![
                     Effect::ClearLastMoved,
@@ -4783,6 +4786,7 @@ pub fn garruk_caller_of_beasts() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 effect: Effect::RevealTopTakeMatchingToHand {
+                    may: false,
                     who: PlayerRef::You,
                     count: Value::Const(5),
                     filter: R::Creature,

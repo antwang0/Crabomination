@@ -480,6 +480,27 @@ impl GameState {
             }
         }
         self.clear_answer_log();
+        self.take_counters(removals, events);
+    }
+
+    /// `Effect::RemoveAnyCounter`: one counter of a kind the controller picks (keyword counters
+    /// too, CR 122.1b) off each; headless, the first kind.
+    pub(super) fn remove_any_counter(&mut self, what: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        for id in self.permanents_of(what, ctx) {
+            let mut kinds = self.counter_kinds_on(id);
+            if self.stun_locked_on(id) {
+                kinds.retain(|k| *k != CounterKind::Plain(CounterType::Stun));
+            }
+            let names = || kinds.iter().map(|k| k.label()).collect();
+            let i = self.person_picks_option(ctx.controller, ctx.source, "Remove which kind of counter?", kinds.len(), names);
+            if let Some(kind) = kinds.get(i.unwrap_or(0)).cloned() {
+                self.take_counters(vec![(id, kind, 1)], events);
+            }
+        }
+    }
+
+    /// Those counters come off, each with its event.
+    fn take_counters(&mut self, removals: Vec<(CardId, CounterKind, u32)>, events: &mut Vec<GameEvent>) {
         for (id, kind, n) in removals {
             let Some(c) = self.battlefield_find_mut(id) else { continue };
             let ctrl = c.controller;

@@ -43,7 +43,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat && !c.tapped)
-            .filter(|c| crate::game::layers::requirement_matches_card(filter, c, seat))
+            .filter(|c| self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, ctx.source))
             .map(|c| (c.id, c.definition.name.to_string()))
             .collect();
         if candidates.is_empty() {

@@ -1788,34 +1788,16 @@ impl ManaPool {
     }
 
     /// "Double the amount of each type of unspent mana you have" (Doubling
-    /// Cube). Every bucket — colored, colorless, snow, and the spend-
-    /// restricted pools — doubles in place.
+    /// Cube): that much again of each colour and colorless. The new mana is the
+    /// Cube's: no spending restriction, no snow or creature behind it.
     pub fn double_all(&mut self) {
-        self.white *= 2;
-        self.blue *= 2;
-        self.black *= 2;
-        self.red *= 2;
-        self.green *= 2;
-        self.colorless *= 2;
-        self.snow *= 2;
-        for (_, n, _) in self.restricted.iter_mut() {
-            *n *= 2;
+        let mut more: Vec<(Color, u32)> = Color::ALL.iter().map(|&c| (c, self.amount(c))).collect();
+        more.extend(self.restricted.iter().map(|(c, n, _)| (*c, *n)));
+        let colorless = self.colorless + self.restricted_colorless.iter().map(|(n, _)| n).sum::<u32>();
+        for (c, n) in more {
+            self.add(c, n);
         }
-        for (n, _) in self.restricted_colorless.iter_mut() {
-            *n *= 2;
-        }
-        for n in self.creature.iter_mut() {
-            *n *= 2;
-        }
-        self.treasure *= 2;
-        for n in self.artifact.iter_mut() {
-            *n *= 2;
-        }
-        for n in self.snow_by.iter_mut() {
-            *n *= 2;
-        }
-        self.desert *= 2;
-        self.cave *= 2;
+        self.add_colorless(colorless);
     }
 
     /// Add mana that a creature produced (`None` color = colorless). Ordinary

@@ -134,7 +134,8 @@ pub fn barrowgoyf() -> CardDefinition {
                     filter: R::Creature,
                     take: Value::ONE,
                     otherwise: None,
-                }),
+mandatory: false,
+}),
             }) },
         }],
         ..goyf("Barrowgoyf", cost(&[generic(2), b()]))

@@ -1634,6 +1634,7 @@ impl GameState {
         let any_own_grant = self.any_granted_trigger_of_kind(&kind);
         let mut candidates: Vec<(CardId, Effect, usize, Option<crate::card::Predicate>)> =
             Vec::new();
+        let mut capped: Vec<(CardId, usize)> = Vec::new();
         let shared_turn = self.turn_is_shared();
         // CR 613 — grant requirements read the *computed* type line, a
         // whole-game effect gather per (permanent, grant) pair outside a
@@ -1654,7 +1655,7 @@ impl GameState {
         let visit = |c: &crate::card::CardInstance| {
             let printed: &[crate::card::TriggeredAbility] =
                 if stripped.contains(&c.id) { &[] } else { &c.definition.triggered_abilities };
-            for t in printed.iter() {
+            for (i, t) in printed.iter().enumerate() {
                 // CR 113.6b — a command-zone-only trigger (Oloro's second
                 // upkeep ability) doesn't function from the battlefield; the
                 // command-zone walk below gathers it. Last in the `&&` so
@@ -1663,6 +1664,13 @@ impl GameState {
                     && scope_matches(&t.event, c.controller)
                     && !t.event.zone.command_zone_only()
                 {
+                    // CR 603.3d — "only once (each turn)", in a step the turn has twice.
+                    if t.event.once_per_turn {
+                        if self.triggered_once_per_turn_used.contains(&(c.id, i)) {
+                            continue;
+                        }
+                        capped.push((c.id, i));
+                    }
                     candidates.push((c.id, t.effect.clone(), c.controller, t.event.filter.clone()));
                 }
             }
@@ -1851,6 +1859,15 @@ impl GameState {
                 ctx.event_player = actor.and_then(|q| u8::try_from(q).ok());
                 self.evaluate_predicate(pred, &ctx)
             });
+            for (id, i) in capped {
+                let fired = self.battlefield_find(id).is_some_and(|c| {
+                    let body = &c.definition.triggered_abilities[i].effect;
+                    triggers_with_filter.iter().any(|t| t.0 == id && t.1 == *body)
+                });
+                if fired {
+                    self.triggered_once_per_turn_used.insert((id, i));
+                }
+            }
             // CR 603.2d — "triggers an additional time" covers a beginning-of-
             // step trigger as much as an event one (Chief of the Wilds over a
             // Wolf's upkeep trigger, Katara over an Ally's). Each copy sits
@@ -6329,7 +6346,19 @@ impl GameState {
         clear_cold!(self.entered_from_hand_this_turn);
         clear_cold!(self.token_deaths_replaced);
         // CR 603.3d — "triggers only once each turn" abilities reset.
-        clear_cold!(self.triggered_once_per_turn_used);
+        if !self.triggered_once_per_turn_used.is_empty() {
+            // "Only once" is spent for good.
+            let ever = |g: &Self, (id, i): (CardId, usize)| {
+                g.battlefield_find(id)
+                    .and_then(|c| c.definition.triggered_abilities.get(i))
+                    .is_some_and(|t| t.event.once_ever)
+            };
+            let kept: Vec<_> = self.triggered_once_per_turn_used.iter().copied().filter(|&k| ever(self, k)).collect();
+            clear_cold!(self.triggered_once_per_turn_used);
+            for k in kept {
+                self.triggered_once_per_turn_used.insert(k);
+            }
+        }
         clear_cold!(self.per_subject_trigger_uses);
         // Single Combat — the creature/planeswalker cast lock ends at the end
         // of the registerer's first turn strictly after it was registered
@@ -8400,9 +8429,14 @@ impl GameState {
                         controller: thief,
                         effect: Effect::Seq(vec![
                             Effect::SacrificeSource,
-                            Effect::DealDamage {
-                                to: crate::effect::Selector::Player(crate::effect::PlayerRef::You),
-                                amount: crate::card::Value::Const(dmg as i32),
+                            // "If the player does."
+                            Effect::If {
+                                cond: crate::effect::Predicate::PlayerSacrificedThisResolution(crate::effect::PlayerRef::You),
+                                then: Box::new(Effect::DealDamage {
+                                    to: crate::effect::Selector::Player(crate::effect::PlayerRef::You),
+                                    amount: crate::card::Value::Const(dmg as i32),
+                                }),
+                                else_: Box::new(Effect::Noop),
                             },
                         ]),
                         subject: None,
@@ -8867,6 +8901,10 @@ impl GameState {
                 // skipped: the legend rule doesn't apply to them.
                 let pair_exempt = |dups: &[CardId]| -> bool {
                     dups.len() == 2
+                        // "On the battlefield": a third under another player breaks the pair.
+                        && self.battlefield.iter().filter(|c| {
+                            self.battlefield_find(dups[0]).is_some_and(|d| d.definition.name == c.definition.name)
+                        }).count() == 2
                         && dups.iter().all(|id| {
                             self.battlefield_find(*id)
                                 .is_some_and(|c| c.definition.legend_pair_exempt && !self.lost_all_abilities(*id))
@@ -9172,7 +9210,9 @@ impl GameState {
                         // the battlefield" on an animated noncreature (Lembas)
                         // is a death too, as on the destroy / sacrifice path.
                         .filter(|t| match t.event.kind {
-                            EventKind::CreatureDied | EventKind::PermanentDied => !dies_suppressed,
+                            EventKind::CreatureDied | EventKind::PermanentDied | EventKind::CreatureOrArtifactDied => {
+                                !dies_suppressed
+                            }
                             // Hushbringer hushes a leaving that is a dying (2019-10-04 ruling).
                             EventKind::PermanentLeavesBattlefield => !dies_suppressed || self.graveyard_exiled_for(c),
                             _ => false,
@@ -10202,13 +10242,23 @@ impl GameState {
                 .filter(|src| self.statics_live(src))
                 .map(|src| (&src.definition, src.controller))
                 .chain(self_statics)
-                .any(|(def, ctrl)| {
-                    def.static_abilities.iter().any(|sa| {
-                        matches!(&sa.effect,
-                            crate::effect::StaticEffect::DiesToLibraryTopInstead { filter }
-                            if crate::game::layers::requirement_matches_card(filter, &card, ctrl))
-                    })
-                });
+                .flat_map(|(def, ctrl)| def.static_abilities.iter().map(move |sa| (sa, ctrl)))
+                .filter_map(|(sa, ctrl)| match &sa.effect {
+                    crate::effect::StaticEffect::DiesToLibraryTopInstead { filter, may }
+                        if crate::game::layers::requirement_matches_card(filter, &card, ctrl) =>
+                    {
+                        Some(*may)
+                    }
+                    _ => None,
+                })
+                .reduce(|a, b| a && b);
+            let library_top_redirect = library_top_redirect.is_some_and(|may| {
+                !may || {
+                    let names = || vec!["On top of its owner's library".to_string(), "Into the graveyard".to_string()];
+                    let prompt = format!("{} would be put into a graveyard: where?", card.definition.name);
+                    self.person_picks_option(card.controller, Some(id), &prompt, 2, names) != Some(1)
+                }
+            });
             // Saiba Syphoner — the same, shuffled in.
             let shuffled_in = own_statics
                 .iter()
@@ -10933,6 +10983,9 @@ impl GameState {
                         // death-drain). Suppressed under a graveyard→exile
                         // replacement just like CreatureDied.
                         EventKind::PermanentDied => !(is_creature && hushed || exiled_instead),
+                        EventKind::CreatureOrArtifactDied => {
+                            (is_creature || c.definition.is_artifact()) && !(is_creature && hushed || exiled_instead)
+                        }
                         _ => false,
                     })
                     .map(|t| {

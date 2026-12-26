@@ -1220,13 +1220,15 @@ pub fn devious_cover_up() -> CardDefinition {
         name: "Devious Cover-Up",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::SlotGroups(vec![
+        effect: Effect::Seq(vec![Effect::SlotGroups(vec![
             Effect::CounterSpellToZone {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
                 zone: crate::effect::CounteredSpellZone::Exile,
             },
             crate::effect::shortcut::shuffle_up_to_targets_into_library(4, SelectionRequirement::InYourGraveyard),
         ]),
+        // With no target too.
+        Effect::ShuffleLibrary { who: PlayerRef::You }]),
         ..Default::default()
     }
 }

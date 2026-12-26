@@ -1789,19 +1789,19 @@ pub fn relentless_dead() -> CardDefinition {
                 body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
                 else_: None,
             }),
-            crate::effect::shortcut::on_dies(Effect::MayPayX {
-                description: "Pay {X} to return a Zombie with mana value X?".into(),
-                body: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Move {
-                        what: target_filtered(
-                            R::Creature
-                                .and(R::HasCreatureType(CreatureType::Zombie))
-                                .and(R::InYourGraveyard)
-                                .and(R::ManaValueExactlyXFromCost)
-                                .and(R::OtherThanSource),
-                        ),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    }),
+            // "If you do": the Zombie is targeted as this triggers.
+            crate::effect::shortcut::on_dies(Effect::MayPayValue {
+                description: "Pay {X} to return that Zombie?".into(),
+                generic: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
+                plus: cost(&[]),
+                body: Box::new(Effect::Move {
+                    what: target_filtered(
+                        R::Creature
+                            .and(R::HasCreatureType(CreatureType::Zombie))
+                            .and(R::InYourGraveyard)
+                            .and(R::OtherThanSource),
+                    ),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
             }),
         ],

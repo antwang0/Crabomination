@@ -702,7 +702,7 @@ pub fn overseer_of_vault_76() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::PowerAtMost(3)) },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsSource.or(R::Creature.and(R::PowerAtMost(3))) },
                 ),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE },
             },

@@ -171,8 +171,7 @@ ALLOW = {
     # Documented approximations, each with its note in the factory.
     ("zaffai_and_the_tempests", "StepBegins(PreCombatMain)"): "'once each of your turns' as a main-phase grant",
     # Devices for printed behaviour the engine has no event for:
-    ("intet_the_dreamer", "PermanentLeavesBattlefield"): "ends 'for as long as you control Intet' on its departure",
-    ("the_day_of_the_doctor", "PermanentLeavesBattlefield"): "ends 'for as long as this Saga remains on the battlefield'",
+    ("kai_winn_faithless_leader", "TappedForMana"): "a {T} mana ability activated (no AbilityActivated event)",
     ("share_the_spoils", "StepBegins(Upkeep)"): "grants each player's per-turn play from among the exiled cards",
     ("ian_malcolm_chaotician", "StepBegins(Upkeep)"): "grants 'during each player's turn' plays from the exiled cards",
     ("tinybones_bauble_burglar", "StepBegins(Upkeep)"): "grants 'during your turn' plays of the stashed cards",

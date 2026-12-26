@@ -1552,6 +1552,7 @@ pub fn elite_headhunter() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact.or(R::Creature.and(R::OtherThanSource)), 1)),
+            sac_other_may_be_source: true,
             ..act(
                 cost(&[
                     hybrid(Color::Black, Color::Red),
@@ -1701,6 +1702,7 @@ pub fn lair_delve() -> CardDefinition {
         cost(&[generic(2), g()]),
         CardType::Sorcery,
         Effect::RevealTopTakeMatchingToHand {
+            may: false,
             who: PlayerRef::You,
             count: Value::Const(2),
             filter: R::Creature.or(R::Land),

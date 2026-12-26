@@ -414,7 +414,7 @@ pub fn shriekwood_devourer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
             effect: Effect::Untap {
-                what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Land.and(R::Tapped) },
+                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
                 up_to: Some(Value::PowerOf(std::sync::Arc::new(Selector::GreatestPowerControlledMatching(
                     // Not one that entered attacking.
                     R::IsAttacking.and(R::AttackedThisTurn).and(R::ControlledByYou),

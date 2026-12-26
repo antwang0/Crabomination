@@ -3488,6 +3488,7 @@ impl Effect {
             Effect::ExileAllCopiesOfTargetName { what }
             | Effect::ExileTokensSharingNameWith { what, .. }
             | Effect::ExileAndReturnToOwner { what }
+            | Effect::ExileAndReturnToOwnerTapped { what }
             | Effect::ExileAndReturnUnderYourControl { what } => sel_has_target(what),
             Effect::RedirectNextDamageBackAtSource { what, to } => {
                 sel_has_target(what) || sel_has_target(to)
@@ -6728,6 +6729,7 @@ impl Effect {
                 | Effect::ExileTokensSharingNameWith { what, .. }
                 | Effect::DestroyAllSharingNameWith { what }
                 | Effect::ExileAndReturnToOwner { what }
+                | Effect::ExileAndReturnToOwnerTapped { what }
                 | Effect::ExileAndReturnUnderYourControl { what }
                 | Effect::ReselectAttackTarget { what, .. } => sel_find(what, slot),
                 Effect::RedirectNextDamageBackAtSource { what, to } => {
@@ -7904,6 +7906,13 @@ impl Effect {
                 .min_targets_in_mode(mode)
                 .is_some_and(|min| slot >= min),
         }
+    }
+
+    /// "Choose any target, then choose another target for each time this spell
+    /// was kicked" (Comet Storm): exactly one target more than its kicks.
+    pub fn targets_one_plus_kicks(&self) -> bool {
+        matches!(self, Effect::CapTargetsAt { amount: Value::Sum(v), .. }
+            if matches!(v[..], [Value::Const(1), Value::TimesKicked]))
     }
 
     /// CR 601.2c — how many leading target slots a cast of this spell must
