@@ -802,6 +802,8 @@ naming them; ~355 of the wordiest are played now (**one in seventy wrong**, all 
 - ✅ **A stale layer memo**: an Aura whose host had just died still read it from last-known information (Combat Research), which `gather_key` can't witness. Found by the precon sample's audit, one hit in
   1,024; `CRAB_MEMO_AUDIT=n` audits one in n.
 - ✅ **CR 614.12**: a permanent's own "enters with an additional counter" counts when it is about that permanent alone (Brokers' Safeguard). ✅ Halo Forager pays {0}; Ruin in Their Wake's land may go to hand.
+- ✅ **CR 704.3**: what a source's untapping ends ("for as long as this remains tapped") is settled before the upkeep's first player acts (salted pod, seed 35287); a headless seat leaves Endoskeleton tapped
+  while its own creature would die without it.
 - ✅ Oath of Ghouls compared graveyards the wrong way round. ✅ A discard of the whole hand asks a person nothing.
 - 💡 First plays from here: `comm -23` of the factories against `catalog::name(` in the tests, by oracle length (the first 725 of 8,857 read). ⚠ A scripted answer of the wrong kind is *spent* as a "no": print
   `asked(&g)`. ⚠ `Value` filters are asked with `ctx.source`: "other than this" works in a count.
