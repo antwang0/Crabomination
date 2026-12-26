@@ -323,7 +323,7 @@ impl GameState {
                     .map(|c| (c, crate::card::Zone::Exile)),
             )
             .filter(|(c, _)| Some(c.id) != ctx.source && c.definition.cost.cmc() <= cap)
-            .filter(|(c, _)| self.evaluate_requirement_on_card(filter, c, me))
+            .filter(|(c, _)| self.evaluate_requirement_on_card(filter, c, me) && !self.resolution_cast_locked(me, c))
             .map(|(c, z)| (c.id, c.definition.cost.cmc(), z))
             .collect();
         if pool.is_empty() {
