@@ -236,6 +236,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         turn_up_able: affordances.turn_up_able,
         equip_ready: affordances.equip_ready,
         crew_ready: affordances.crew_ready,
+        aims: affordances.aims,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
@@ -2528,19 +2529,7 @@ fn project_abilities_with_granted(
 /// mode order. Empty when the body isn't modal. Drives the client's mode
 /// picker and, through it, `GameAction::ActivateAbility.mode`.
 fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
-    fn modal(e: &crate::effect::Effect) -> Option<&Vec<crate::effect::Effect>> {
-        use crate::effect::Effect;
-        match e {
-            Effect::ChooseMode(modes) => Some(modes),
-            Effect::MayDo { body, .. }
-            | Effect::PayEnergy { then: body, .. }
-            | Effect::PayEnergyValue { then: body, .. }
-            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayLife { body, .. } => modal(body),
-            _ => None,
-        }
-    }
-    modal(effect)
+    crate::game::aims::ability_modes(effect)
         .map(|modes| modes.iter().map(mode_description).collect())
         .unwrap_or_default()
 }

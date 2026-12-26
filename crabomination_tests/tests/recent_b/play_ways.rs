@@ -733,3 +733,53 @@ fn plays_a_first_guess_refuses_are_offered() {
     g.priority.player_with_priority = 0;
     assert!(g.compute_hand_affordances(0).convokable.contains(&cannoneer));
 }
+
+/// CR 115.1, 702.6c — what the client rings while an ability or an Equipment is aimed is what the engine would take:
+/// shroud, hexproof and "creature" included.
+#[test]
+fn every_aim_offered_is_taken_and_every_other_refused() {
+    use crabomination::net::Aimed;
+    let mut g = person(3);
+    let ballista = g.add_card_to_battlefield(0, catalog::walking_ballista());
+    g.battlefield_find_mut(ballista).unwrap().add_counters(crabomination::card::CounterType::PlusOnePlusOne, 3);
+    let greaves = g.add_card_to_battlefield(0, catalog::lightning_greaves());
+    let jace = g.add_card_to_battlefield(0, catalog::jace_the_mind_sculptor());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let shrouded = g.add_card_to_battlefield(0, CardDefinition { keywords: vec![Keyword::Shroud], ..catalog::grizzly_bears() });
+    let theirs = g.add_card_to_battlefield(1, CardDefinition { keywords: vec![Keyword::Hexproof], ..catalog::grizzly_bears() });
+    let open = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    g.add_card_to_battlefield(2, catalog::forest());
+    for id in [ballista, bear, shrouded] {
+        g.clear_sickness(id);
+    }
+    let aims = g.compute_hand_affordances(0).aims;
+    let all: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+    for aim in &aims {
+        let act = |t: Target| Some(match aim.of {
+            Aimed::Ability { source, index, mode } => GameAction::ActivateAbility {
+                card_id: source, ability_index: index, target: Some(t), additional_targets: vec![], x_value: None, mode,
+            },
+            Aimed::Loyalty { source, index } => {
+                GameAction::ActivateLoyaltyAbility { card_id: source, ability_index: index, target: Some(t), x_value: None }
+            }
+            Aimed::Equip(equipment) => match t {
+                Target::Permanent(target) => GameAction::Equip { equipment, target },
+                Target::Player(_) => return None,
+            },
+        });
+        for &id in &all {
+            let takes = act(Target::Permanent(id)).is_some_and(|a| g.would_accept(a));
+            assert_eq!(takes, aim.permanents.contains(&id), "{aim:?} at {id:?}");
+        }
+        for p in 0..3 {
+            let takes = act(Target::Player(p)).is_some_and(|a| g.would_accept(a));
+            assert_eq!(takes, aim.players.contains(&p), "{aim:?} at player {p}");
+        }
+    }
+    let of = |of| aims.iter().find(|a| a.of == of).unwrap_or_else(|| panic!("{of:?} in {aims:?}"));
+    assert_eq!(of(Aimed::Equip(greaves)).permanents, [ballista, bear]);
+    let ping = of(Aimed::Ability { source: ballista, index: 0, mode: None });
+    assert_eq!((ping.players.len(), ping.permanents.contains(&jace), ping.permanents.contains(&theirs)), (3, true, false));
+    let bounce = of(Aimed::Loyalty { source: jace, index: 2 });
+    assert_eq!(bounce.permanents, [ballista, bear, open]);
+}

@@ -55,7 +55,14 @@ The method: list what the engine has (`GameAction`, `ClientView`) and grep the c
   the blocks back.
 - ✅ **Questions**: X, the cards that pay a cost, Phyrexian mana (mana or life), riot, devour, a wish's card, modes in words.
 - ✅ The log says what dealt each damage and previews any card it names; the end screen names the hardest hitter.
-- ⏳ None of it looked at on a screen: checked by unit tests over projected views.
+- ✅ A card's own menu was under its hover preview: while a `ui_card_hover::CardMenu` is open, no table card previews.
+- ✅ **Aiming an ability, a loyalty ability or an Equipment rings its targets** (`ClientView::aims`, `game/aims.rs`,
+  `legal_target_filter::ring_the_aimed`) and says what it does. Only spells and triggers did: the highlight began on an
+  opponent an equip can't be aimed at. A filter the client can't judge no longer hides targets under a "non-", and your
+  own shrouded creature isn't ringed.
+- ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
+- Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
+  projected views.
 
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
