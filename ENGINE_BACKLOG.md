@@ -706,10 +706,10 @@ Claimed: pod seeds 33160-33199.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 
-Tests `recent_b::judge_calls{,_b..i}`, `recent_b::{playtest_o,playtest_p,unknown_event_b}`. Pod seeds 34740-34799.
+Tests `recent_b::judge_calls{,_b..j}`, `recent_b::{playtest_o,playtest_p,unknown_event_b}`. Pod seeds 34740-34799.
 
 - 💡 **The method: the question a judge is asked, written as a test before looking at the engine** (Humility and Opalescence, a fight with one side gone,
-  Food Chain and Misthollow Griffin). 200 of them, about one in twelve wrong; each wrong one was read for its class:
+  Food Chain and Misthollow Griffin). 210 of them, about one in twelve wrong; each wrong one was read for its class:
 - ✅ **CR 106.6 / 601.2h: restricted mana.** `ManaPool::total()` leaves it out, and everything that asked "how much was spent" or "how much is unspent"
   asked `total()`: converge, adamant, "if no mana was spent to cast it", Omnath, mana burn. `floating` / `floating_of` count it.
 - ✅ **CR 106.6: what a payment is for.** Adventure and split halves, a card cast from exile (Food Chain with Misthollow Griffin), madness and a cast made
