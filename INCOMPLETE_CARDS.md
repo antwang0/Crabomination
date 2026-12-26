@@ -416,7 +416,7 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 
 - 🟡 **A choice nobody is asked for**: Raubahn (no Equipment).
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
-- 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0).
+- 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves).
 - 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Thirsting Axe (the host's
   damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks); Shifting Shadow moved in response.
 - 🟡 **The rest**: Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};

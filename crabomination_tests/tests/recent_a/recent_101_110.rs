@@ -2149,6 +2149,9 @@ mod emrakul_cnt {
     #[test]
     fn emrakul_the_promised_end_cast_trigger_takes_the_next_turn_and_grants_an_extra_one() {
         let mut g = two_player_game();
+        for seat in [0, 0, 1, 1] {
+            g.add_card_to_library(seat, catalog::forest());
+        }
         let emmy = g.add_card_to_hand(0, catalog::emrakul_the_promised_end());
         g.players[0].mana_pool.add_colorless(13);
         g.step = crabomination::TurnStep::PreCombatMain;

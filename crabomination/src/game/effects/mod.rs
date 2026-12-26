@@ -2038,7 +2038,9 @@ impl GameState {
         // Sourced: a slot filter can read the source ("power less than
         // Auron's" — `PowerLessThanSource`). An X carried in ("up to
         // that many" — Loamcrafter Faun's discard count) caps the slots.
-        let x = (ctx.x_value > 0).then_some(ctx.x_value);
+        // An X of 0 is an X to a filter that names it (Halo Forager).
+        let names_x = || body.primary_target_filter().is_some_and(|f| f.names_x_or_converge());
+        let x = (ctx.x_value > 0 || names_x()).then_some(ctx.x_value);
         let saved_seat = self.trigger_event_player_scratch;
         if seat.is_some() {
             self.trigger_event_player_scratch = seat;
@@ -9320,8 +9322,11 @@ impl GameState {
                         / times)
                         .min(cap)
                 };
+                // Paying {0} is paying: Halo Forager has an Ancestral Vision for nothing.
+                let zero_pays = matches!(effect, Effect::MayPayX { body, .. }
+                    if matches!(&**body, Effect::Reflexive { body } if matches!(**body, Effect::CastWithoutPayingImmediate { .. })));
                 if pool_max == 0 {
-                    return Ok(());
+                    return if zero_pays { self.run_effect_with_x(body, ctx, 0, events) } else { Ok(()) };
                 }
                 let decision = Decision::ChooseAmount {
                     source,
@@ -9346,7 +9351,7 @@ impl GameState {
                     _ => 0,
                 };
                 if n == 0 {
-                    return Ok(());
+                    return if zero_pays { self.run_effect_with_x(body, ctx, 0, events) } else { Ok(()) };
                 }
                 let x_cost = cost_of_x(n);
                 if !self.pay_mana_cost_with_picks(ctx.controller, &x_cost, None, events) {
