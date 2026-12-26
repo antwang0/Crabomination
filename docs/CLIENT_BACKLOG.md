@@ -40,6 +40,23 @@ kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
+## What a person could not do (2026-12-27) — shipped, with residuals
+
+The method: list what the engine has (`GameAction`, `ClientView`) and grep the client for each, then ask how each is
+*reached*; `CRAB_POD_LISTED=1` pods print the plays a bot makes that no list offers a person.
+
+- ✅ **The ability menu opens for whatever has a row in it** (`popups::has_ability_menu_entry`): it wanted an activated
+  ability, so a plain Vehicle couldn't be crewed, a Mount saddled, a morph turned up or a Room unlocked. **Equip** has a
+  row too (it was only the E key), and what can be equipped or crewed now glows. "Any player may activate" works on
+  another player's permanent.
+- ✅ **Ways to play** (`ClientView::play_ways`): foretold and plotted cards, adventurers in exile, delve, escape, mutate,
+  ninjutsu, casualty, companions and a dozen more, in the hand menu and the cast strip. Each row names its cost.
+- ✅ **Blocks**: a creature that can block several attackers may; a blocker clicked again is moved, and a right-click takes
+  the blocks back.
+- ✅ **Questions**: X, the cards that pay a cost, Phyrexian mana (mana or life), riot, devour, a wish's card, modes in words.
+- ✅ The log says what dealt each damage and previews any card it names; the end screen names the hardest hitter.
+- ⏳ None of it looked at on a screen: checked by unit tests over projected views.
+
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
 - winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event

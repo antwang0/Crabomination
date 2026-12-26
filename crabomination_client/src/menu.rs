@@ -1182,6 +1182,9 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
         load_champion_once();
     }
     let mut state = crate::layout_harness::fixture_state(seats, args.partners, args.hand);
+    if let Some(def) = args.own_menu.as_deref().and_then(crabomination::catalog::lookup_by_name) {
+        state.add_card_to_battlefield(0, def);
+    }
     if let Some(depth) = args.stack {
         crate::layout_harness::put_spells_on_stack(&mut state, depth);
     }
