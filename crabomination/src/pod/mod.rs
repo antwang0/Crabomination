@@ -39658,11 +39658,14 @@ fn check_commanders(
         }
     }
     if let Some(&(victim, id)) =
-        g.commander_damage.keys().find(|(_, id)| !g.players.iter().any(|p| p.commanders.contains(id)))
+        // One replaced since (`MakeCommander`) dealt its damage as a commander.
+        g.commander_damage
+            .keys()
+            .find(|(_, id)| !g.players.iter().any(|p| p.commanders.contains(id)) && !seen.iter().any(|s| s.0 == *id))
     {
         panic!("seed {seed}: p{victim} took commander damage from {id:?}, which is no commander (turn {})", g.turn_number);
     }
-    seen.clear();
+    seen.retain(|s| !g.players.iter().any(|p| p.commanders.contains(&s.0)));
     for p in g.players.iter() {
         seen.extend(
             p.commanders.iter().map(|&c| (c, zone_label(g, c), g.commander_cast_count.get(&c).copied().unwrap_or(0))),
@@ -40544,7 +40547,8 @@ pub(crate) fn play_pod_game_observed(
                 .iter()
                 .flat_map(|p| p.hand.iter().chain(p.library.iter()).chain(p.graveyard.iter()).chain(p.command.iter()))
                 .chain(g.exile.iter())
-                .find(|c| c.is_token);
+                // The stand-in for an emblem's own ability stays with the emblem.
+                .find(|c| c.is_token && c.definition.name != "Emblem");
             if let Some(c) = token.filter(|_| g.pending_decision.is_none()) {
                 panic!(
                     "seed {seed}: token {} {:?} survived in {} (turn {}, {:?}, after {actions} actions)",
