@@ -43,6 +43,27 @@ fn same_filter_fan_out(eff: &Effect) -> bool {
     }
 }
 
+/// How many targets a body "divided among any number of targets" may name at most, by its text
+/// (Jugan, Inferno Titan); `None` for any other effect.
+fn divided_fan_out(eff: &Effect) -> Option<usize> {
+    match eff {
+        Effect::DealDamageDivided { max_targets, .. }
+        | Effect::DistributeCounters { max_targets, .. }
+        | Effect::PreventNextDamageDivided { max_targets, .. } => Some(*max_targets as usize),
+        Effect::MayDo { body, .. } | Effect::OptionalTargets { body, .. } | Effect::BindScratch { body, .. } => {
+            divided_fan_out(body)
+        }
+        Effect::Seq(parts) => {
+            let mut targeting = parts.iter().filter(|e| e.requires_target());
+            match (targeting.next(), targeting.next()) {
+                (Some(only), None) => divided_fan_out(only),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// CR 601.2c — "for each opponent [player], … target X that player controls":
 /// one slot a seat. `Some(true)` when each seat's is mandatory (Vaevictis
 /// Asmadi: the fan-out's `min_targets` isn't 0), `None` for any other effect.
@@ -71,6 +92,15 @@ fn optional_distinct_slot(eff: &Effect, n: usize) -> bool {
 }
 
 impl GameState {
+    /// A person's trigger whose optional first slot has a filter of its own, so an
+    /// empty one says nothing of the next (Don & Leo).
+    pub(crate) fn first_slot_stands_alone(&self, pending: &PendingTriggerPush) -> bool {
+        let slot = |n| pending.effect.target_filter_for_slot(n);
+        optional_distinct_slot(&pending.effect, 0)
+            && self.poses_to_person(pending.controller)
+            && slot(1).is_some_and(|f| slot(0).is_some_and(|z| z != f))
+    }
+
     /// What naming a graveyard or exile card for `eff`'s first slot buys: a
     /// return is the picker's gain, an exile the card's loss. The duel pools
     /// keep `Cost` for both, as their nets were trained.
@@ -95,8 +125,23 @@ impl GameState {
             return self.next_modal_slot(pending, picked, seat);
         }
         let first = picked.first()?;
-        if !self.seat_prompts(seat) || !matches!(first, Target::Permanent(_)) {
+        let divided = divided_fan_out(&pending.effect).filter(|_| self.poses_to_person(seat));
+        if !self.seat_prompts(seat) || divided.is_none() && !matches!(first, Target::Permanent(_)) {
             return None;
+        }
+        // CR 601.2d — each target gets at least one of what is divided.
+        if let Some(max) = divided {
+            let body = match &pending.effect {
+                Effect::MayDo { body, .. } | Effect::OptionalTargets { body, .. } | Effect::BindScratch { body, .. } => body,
+                e => e,
+            };
+            let mut ctx = crate::game::effects::EffectContext::for_trigger(pending.source, pending.controller, None, 0);
+            (ctx.x_value, ctx.event_amount) = (pending.x_value, pending.event_amount);
+            ctx.trigger_source = pending.subject.or(ctx.trigger_source);
+            let total = body.divided_total().map_or(0, |v| self.evaluate_value(v, &ctx)).max(0) as usize;
+            if picked.len() >= max.min(total) {
+                return None;
+            }
         }
         // As `push_pending_trigger` binds it: an event-sized cap is fixed.
         let effect = match &pending.effect {
@@ -106,14 +151,14 @@ impl GameState {
             },
             other => other.clone(),
         };
-        let same = same_filter_fan_out(&effect);
+        let same = divided.is_some() || same_filter_fan_out(&effect);
         if !same && !optional_distinct_slot(&effect, picked.len()) {
             return None;
         }
         let fill = self.auto_extra_targets_for(&effect, pending.source, pending.controller, Some(first.clone()));
         let per_seat = per_seat_fan_out(&effect);
         // A person may name a seat the engine's fill leaves out.
-        let beyond_fill = per_seat.is_some() && self.poses_to_person(seat);
+        let beyond_fill = divided.is_some() || per_seat.is_some() && self.poses_to_person(seat);
         if picked.len() > fill.len() && !beyond_fill {
             return None;
         }

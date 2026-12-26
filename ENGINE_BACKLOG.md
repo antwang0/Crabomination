@@ -739,7 +739,7 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 
 ## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-first, `01WRuXc55P` routine)
 
-Seated cards against their own rulings, ranks 2500-6500 by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{e..j}`;
+Seated cards against their own rulings, ranks 2500-9885 (the end) by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{e..j}`;
 INCOMPLETE_CARDS' "third reading" rows; pod seeds 34980-35039.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-fortieth, `01WRuXc3x1` routine) — two thousand seated cards against their own rulings

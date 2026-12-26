@@ -29431,6 +29431,22 @@ impl GameState {
                 // can't concretize still gets its shot; the trigger then
                 // resolves CR-correctly (targetless = no-op) rather than
                 // blocking the game on an unanswerable picker.
+                if legal.is_empty()
+                    && self.first_slot_stands_alone(&pending)
+                    && let picked = vec![crate::game::target_hole::TARGET_HOLE]
+                    && let Some(decision) = self.next_trigger_extra_slot(&pending, &picked, chooser)
+                {
+                    self.pending_decision = Some(Box::new(PendingDecision {
+                        decision,
+                        resume: ResumeContext::TriggerTargetPick {
+                            pending,
+                            remaining: iter.collect(),
+                            chooser: Some(chooser),
+                            picked,
+                        },
+                    }));
+                    return;
+                }
                 if legal.is_empty() {
                     let auto = self.auto_target_for_trigger_xc(
                         pending.effect.targeting_view(pending.mode),
@@ -31481,9 +31497,12 @@ impl GameState {
                 // A modal trigger's declined slot is a hole: that mode goes
                 // untargeted and the later modes are still asked.
                 let modal = matches!(pending.effect, Effect::ChooseN { .. });
+                // "Up to one target artifact and up to one target creature": the first
+                // declined, the second is still asked for.
+                let skips = picked.is_empty() && self.first_slot_stands_alone(&pending);
                 match target {
                     Some(t) => picked.push(t),
-                    None if modal => picked.push(crate::game::target_hole::TARGET_HOLE),
+                    None if modal || skips => picked.push(crate::game::target_hole::TARGET_HOLE),
                     None if picked.is_empty() => {
                         self.push_pending_trigger(pending, None);
                         self.drain_trigger_queue(remaining);
@@ -31492,7 +31511,7 @@ impl GameState {
                     None => {}
                 }
                 let seat = chooser.unwrap_or(pending.controller);
-                if (!answer_was_decline || modal)
+                if (!answer_was_decline || modal || skips)
                     && let Some(decision) = self.next_trigger_extra_slot(&pending, &picked, seat)
                 {
                     self.pending_decision = Some(Box::new(PendingDecision {
@@ -31502,7 +31521,9 @@ impl GameState {
                     return Ok(vec![]);
                 }
                 let first = picked.remove(0);
-                let extra = (!picked.is_empty() || answer_was_decline).then_some(picked);
+                // A graveyard slot isn't asked for here: the engine's pick.
+                let unasked = skips && answer_was_decline && pending.effect.target_filter_for_slot(1).is_some_and(|f| f.mentions_offboard_zone());
+                let extra = (!picked.is_empty() || answer_was_decline && !unasked).then_some(picked);
                 self.push_pending_trigger_with(pending, Some(first), extra);
                 self.drain_trigger_queue(remaining);
                 vec![]
