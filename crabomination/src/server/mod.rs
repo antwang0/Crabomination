@@ -1096,20 +1096,20 @@ fn play(
                 let now = Instant::now();
                 let prev = clock_since.map(|(s, _)| s).filter(|_| !clocks_drifted);
                 bill_clock(&mut clock_left, &mut clock_since);
-                if let Some((seat, _)) = clock_since.take() {
-                    if clock_left[seat].is_some_and(|left| left.is_zero()) {
-                        report_error(seat, "chess clock expired — you concede", seat_tx);
-                        let rng = state.rng.position();
-                        let events = state.concede(seat);
-                        game_record::concede(&state, seat, rng);
-                        let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
-                        broadcast_update(&state, &wire, seat_tx, spectator_tx);
-                        if state.is_game_over() {
-                            broadcast_match_over(&state, seat_tx, spectator_tx);
-                            return capture_outcome(&state);
-                        }
-                        continue;
+                if let Some((seat, _)) = clock_since.take()
+                    && clock_left[seat].is_some_and(|left| left.is_zero())
+                {
+                    report_error(seat, "chess clock expired — you concede", seat_tx);
+                    let rng = state.rng.position();
+                    let events = state.concede(seat);
+                    game_record::concede(&state, seat, rng);
+                    let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
+                    broadcast_update(&state, &wire, seat_tx, spectator_tx);
+                    if state.is_game_over() {
+                        broadcast_match_over(&state, seat_tx, spectator_tx);
+                        return capture_outcome(&state);
                     }
+                    continue;
                 }
                 let actor = awaited_seat(&state);
                 if actor < n && clock_left[actor].is_some() {
