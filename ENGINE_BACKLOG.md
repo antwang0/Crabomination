@@ -777,7 +777,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents
 
-Unseated cards against their own rulings, ranks 660-1285 (**one in fifty wrong; start at 1286**), eight open INCOMPLETE rows, then questions in words about permanents that changed
+Unseated cards against their own rulings, ranks 660-1355 (**one in fifty wrong, none of the last seventy; start at 1356**), eight open INCOMPLETE rows, then questions in words about permanents that changed
 hands, zones or faces (**one in ten wrong at first, one in twenty at the end; phasing, state triggers and this-turn logs paid best, stolen spells nothing**).
 Tests `recent_b::{unseated_rulings_a,judge_calls_{zf..zr}}`; pod seeds 35160-35219.
 

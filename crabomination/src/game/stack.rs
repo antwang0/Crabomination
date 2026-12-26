@@ -5513,7 +5513,9 @@ impl GameState {
         // value: each is a `DerefMut` on a CoW `CardData`, i.e. a deep copy
         // of the permanent, and on a quiet board none of these flags is set.
         self.note_combat_history();
-        for card in self.battlefield.iter_mut() {
+        // The phased-out too: their time runs as well (CR 702.26f).
+        let away = if self.phased_out.is_empty() { None } else { Some(self.phased_out.iter_mut()) };
+        for card in self.battlefield.iter_mut().chain(away.into_iter().flatten()) {
             if card.cold_any(|k| k.goaded_by.iter().any(|&g| ends(g))) {
                 card.goaded_by.retain(|&g| !ends(g));
             }
@@ -8635,11 +8637,7 @@ impl GameState {
                 .partition(|(_, s, _)| self.battlefield_find(*s).is_none());
             self.grants_while_source = kept;
             for (perm, _, ability) in ended {
-                if let Some(c) = self.battlefield_find_mut(perm)
-                    && let Some(i) = c.granted_activated_abilities.iter().position(|a| *a == ability)
-                {
-                    c.granted_activated_abilities.remove(i);
-                }
+                self.drop_activated_grant(perm, &ability);
             }
         }
 

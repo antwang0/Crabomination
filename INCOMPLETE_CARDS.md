@@ -396,7 +396,7 @@ rounded off; no row here.
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
   Glamerdye on spells; Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
 
-### Unseated cards, fifth reading (ranks 660-1285 by rulings length; 2026-12-26)
+### Unseated cards, fifth reading (ranks 660-1355 by rulings length; 2026-12-26)
 
 - 🟡 **"You may pay any time you could cast an instant"** (a window a player keeps): Glass Asp, Nafs Asp, Sabertooth Cobra, Quenchable Fire, Guardian Angel.
 - 🟡 **Moved in response**: Infinite Authority, Aggression. **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.

@@ -172,3 +172,40 @@ fn an_attacker_gone_from_under_its_blocker() {
     assert_eq!(life(&g, 1), 20);
 }
 
+
+/// CR 702.26f — a goad runs out while the goaded one is away: phased out on its own turn, it is free on its next.
+#[test]
+fn a_goad_runs_out_of_sight() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    cast(&mut g, catalog::disrupt_decorum(), &[]);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    let mut stayed = g.clone();
+    away(&mut g, bear);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    until(&mut g, 1, TurnStep::DeclareAttackers);
+    assert!(attack(&mut g, bear, 0), "anyone at all");
+    until(&mut stayed, 1, TurnStep::DeclareAttackers);
+    assert!(!attack(&mut stayed, bear, 0));
+}
+
+/// CR 702.26f — an ability lent until its lender's next turn isn't kept by phasing past it.
+#[test]
+fn a_loan_runs_out_of_sight() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let ping = catalog::prodigal_sorcerer().activated_abilities[0].clone();
+    let lend = Effect::GrantActivatedAbilityToMatching {
+        filter: crabomination::card::SelectionRequirement::IsObject(bear),
+        ability: Box::new(ping),
+        duration: Duration::UntilNextTurn,
+    };
+    resolve(&mut g, &lend, bear, 0);
+    assert!(activate_by(&mut g.clone(), 1, bear, 0, &[Target::Player(2)]));
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    away(&mut g, bear);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    assert!(on_board(&g, bear));
+    assert!(!activate_by(&mut g, 1, bear, 0, &[Target::Player(2)]));
+}
