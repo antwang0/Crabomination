@@ -88,6 +88,15 @@ impl GameState {
     /// (a Sower, a Tidebinder) end: they can no longer see it.
     pub(crate) fn end_effects_tracking(&mut self, id: CardId) {
         self.remove_effects_from_source(id);
+        // "Doesn't untap for as long as you control Dungeon Geists"; a hand shown while it remains.
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].untap_locked_while_present == Some(id) {
+                self.battlefield[i].release_untap_lock();
+            }
+        }
+        if self.hands_shown_while.iter().any(|(s, _)| *s == id) {
+            self.hands_shown_while.retain(|(s, _)| *s != id);
+        }
         let tracks = |tc: &crate::game::TempControl| tc.source == Some(id) && !tc.by_static;
         if self.temporary_control.iter().any(tracks) {
             let all = std::mem::take(&mut self.temporary_control);

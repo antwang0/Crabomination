@@ -4,8 +4,10 @@
 //! - CR 611.2 — a static under a duration wrapper still grants its ability.
 //! - CR 601.2b — "discard X cards" as an additional cast cost.
 
+use crabomination::card::{CardDefinition, SelectionRequirement};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+use crabomination::effect::{Effect, shortcut::target_filtered};
 use crabomination::game::types::{GameAction, Target};
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -25,8 +27,9 @@ fn mana(g: &mut GameState, seat: usize) {
     g.players[seat].mana_pool.add_colorless(20);
 }
 
-/// CR 115.7c — Reroute changes *every* target of the ability, not just the
-/// first: Drooling Groodion's pump and shrink both move.
+/// CR 115.7c — a "change the target" that may take it changes *every* target of the
+/// ability, not just the first: Drooling Groodion's pump and shrink both move. The
+/// printed Reroute wants an ability "with a single target", and can't.
 #[test]
 fn cr_115_7c_reroute_repoints_every_slot() {
     let mut g = main_phase();
@@ -51,21 +54,25 @@ fn cr_115_7c_reroute_repoints_every_slot() {
     })
     .expect("activate");
     let _ = fodder;
-    let reroute = g.add_card_to_hand(1, catalog::reroute());
+    let printed = g.add_card_to_hand(1, catalog::reroute());
+    let any = Effect::ChangeTargetOfAbility { what: target_filtered(SelectionRequirement::HasAbilityOnStack) };
+    let reroute = g.add_card_to_hand(1, CardDefinition { effect: any, ..catalog::reroute() });
     mana(&mut g, 1);
     g.priority.player_with_priority = 1;
     g.decider = Box::new(ScriptedDecider::new([
         DecisionAnswer::Target(Target::Permanent(alt_a)),
         DecisionAnswer::Target(Target::Permanent(alt_b)),
     ]));
-    g.perform_action(GameAction::CastSpell {
-        card_id: reroute,
-        target: Some(Target::Permanent(g.top_ability_of(groodion).expect("an ability on the stack"))),
+    let ability = g.top_ability_of(groodion).expect("an ability on the stack");
+    let cast = |card_id| GameAction::CastSpell {
+        card_id,
+        target: Some(Target::Permanent(ability)),
         additional_targets: vec![],
         mode: None,
         x_value: None,
-    })
-    .expect("cast reroute");
+    };
+    assert!(g.clone().perform_action(cast(printed)).is_err());
+    g.perform_action(cast(reroute)).expect("cast reroute");
     drain_stack(&mut g);
     assert_eq!(g.computed_permanent(pumped).unwrap().power, 6, "the original slot 0 was spared");
     assert_eq!(g.computed_permanent(alt_a).unwrap().power, 3, "slot 0 moved");

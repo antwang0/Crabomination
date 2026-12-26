@@ -20682,7 +20682,9 @@ impl GameState {
         }
         let mut kept: Vec<TempCopy> = Vec::new();
         for mut tc in std::mem::take(&mut self.temporary_copies).into_iter().rev() {
-            if self.battlefield.find_by_id(tc.card).is_none() {
+            // CR 702.26f — a copy effect ends on a phased-out permanent too.
+            let away = self.phased_out.iter().position(|c| c.id == tc.card);
+            if away.is_none() && self.battlefield.find_by_id(tc.card).is_none() {
                 continue; // card left play — nothing to revert
             }
             if ends(&tc) {
@@ -20692,7 +20694,10 @@ impl GameState {
                     above.original = tc.original.take();
                     above.original_name = std::mem::take(&mut tc.original_name);
                 } else if let Some(def) = tc.original_def()
-                    && let Some(c) = self.battlefield.find_by_id_mut(tc.card)
+                    && let Some(c) = match away {
+                        Some(i) => Some(&mut self.phased_out[i]),
+                        None => self.battlefield.find_by_id_mut(tc.card),
+                    }
                 {
                     if tc.in_pile {
                         if let Some(part) = c.mutate_stack.iter_mut().find(|p| p.id == tc.card) {
