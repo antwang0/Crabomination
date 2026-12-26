@@ -24778,6 +24778,8 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ExchangeGreatest { with, filter } => self.exchange_greatest(with, filter, ctx, effect),
+
             Effect::ExchangeControl { a, b } => {
                 // CR 701.12 — swap the controllers of the two resolved
                 // permanents simultaneously. No-op unless both still exist.
@@ -49696,6 +49698,16 @@ impl GameState {
                     _ => None,
                 })
                 .collect(),
+            Selector::RandomOfARandomGraveyard(filter) => {
+                use rand::seq::{IndexedRandom, IteratorRandom};
+                let of = |p: usize| {
+                    let mine = self.players[p].graveyard.iter();
+                    mine.filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller)).map(|c| c.id)
+                };
+                let pick = (0..self.players.len()).filter(|&p| of(p).next().is_some()).choose(&mut self.rng.draw());
+                let ids: Vec<CardId> = pick.into_iter().flat_map(of).collect();
+                ids.choose(&mut self.rng.draw()).map(|id| EntityRef::Card(*id)).into_iter().collect()
+            }
             Selector::RandomOf(inner) => {
                 use rand::seq::IteratorRandom;
                 self.resolve_selector_inner(inner, ctx)

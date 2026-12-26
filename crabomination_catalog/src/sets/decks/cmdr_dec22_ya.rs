@@ -467,7 +467,7 @@ pub fn expedition_diviner() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![filtered(
             on_dies(draw(1)),
-            control(kind(CreatureType::Wizard).and(R::OtherThanSource)),
+            Predicate::ControlledAsItLeft { filter: kind(CreatureType::Wizard) },
         )],
         ..creature(
             "Expedition Diviner",

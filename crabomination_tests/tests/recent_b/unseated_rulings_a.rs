@@ -1,11 +1,11 @@
 //! Unseated cards against their own rulings, ranks 660 on, and the rows INCOMPLETE_CARDS kept open.
 
-use crabomination::card::Keyword;
+use crabomination::card::{CounterType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, Selector};
-use crabomination::game::drain_stack;
-use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::game::{GameState, drain_stack};
+use crabomination::game::types::{GameAction, Target, TurnStep};
 
 use super::judge_kit::*;
 
@@ -152,3 +152,172 @@ fn a_stolen_zodiac_dragon_stays_dead() {
     assert!(in_graveyard(&g, 0, id));
 }
 
+
+/// Damnation: everything here dies in one event.
+fn wrath(g: &mut GameState) {
+    cast(g, catalog::damnation(), &[]);
+}
+
+/// CR 603.10a — "as long as you control another Wizard, this has 'When this dies'": two dying together both draw.
+#[test]
+fn two_diviners_die_together() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::expedition_diviner());
+    ready(&mut g, 0, catalog::expedition_diviner());
+    let had = cards(&g, 0);
+    wrath(&mut g);
+    assert_eq!(cards(&g, 0), had + 2);
+    // Alone, it has no such ability.
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::expedition_diviner());
+    let had = cards(&g, 0);
+    wrath(&mut g);
+    assert_eq!(cards(&g, 0), had);
+}
+
+/// Relic Vial: the Cleric died beside the Bear, so both deaths drain.
+#[test]
+fn a_relic_vials_last_cleric_dies_in_company() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::relic_vial());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::ancestors_chosen());
+    let had = life(&g, 1);
+    wrath(&mut g);
+    assert_eq!(life(&g, 1), had - 2);
+}
+
+/// Decaying Soil: a wrath that fills the graveyard to seven didn't find threshold.
+#[test]
+fn decaying_soil_reads_threshold_before_the_wrath() {
+    for (buried, offers) in [(5, 0), (7, 2)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::decaying_soil());
+        for _ in 0..buried {
+            bury(&mut g, 0, catalog::forest());
+        }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let id = hand(&mut g, 1, catalog::damnation());
+        flood(&mut g, 1);
+        g.active_player_idx = 1;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        g.perform_action(GameAction::PassPriority).unwrap();
+        g.perform_action(GameAction::PassPriority).unwrap();
+        assert_eq!(g.stack.len(), offers, "{buried} cards before it");
+    }
+}
+
+/// Kjeldoran Home Guard: gone with its trigger on the stack, the Deserter still comes; dead before it, no trigger.
+#[test]
+fn the_home_guards_deserter() {
+    for (gone_first, deserters) in [(true, 0), (false, 1)] {
+        let mut g = pod(2);
+        let guard = ready(&mut g, 0, catalog::kjeldoran_home_guard());
+        assert!(attack(&mut g, guard, 1));
+        if gone_first {
+            destroy(&mut g, guard);
+        }
+        g.step = TurnStep::EndCombat;
+        g.fire_step_triggers(TurnStep::EndCombat);
+        if !gone_first {
+            let ev = g.remove_to_graveyard_with_triggers(guard);
+            g.dispatch_triggers_for_events(&ev);
+        }
+        drain_stack(&mut g);
+        assert_eq!(tokens(&g, 0).len(), deserters);
+    }
+}
+
+/// Daredevil Dragster wrecked with two counters on it, its trigger on the stack: two cards all the same.
+#[test]
+fn the_dragster_pays_out_from_the_grave() {
+    let mut g = pod(2);
+    let car = ready(&mut g, 0, catalog::daredevil_dragster());
+    let man = ready(&mut g, 0, catalog::grizzly_bears());
+    put(&mut g, car, CounterType::Velocity, 2);
+    g.perform_action(GameAction::Crew { vehicle: car, crew_creatures: vec![man] }).unwrap();
+    drain_stack(&mut g);
+    assert!(attack(&mut g, car, 1));
+    g.step = TurnStep::EndCombat;
+    g.fire_step_triggers(TurnStep::EndCombat);
+    assert_eq!(g.stack.len(), 1);
+    let ev = g.remove_to_graveyard_with_triggers(car);
+    g.dispatch_triggers_for_events(&ev);
+    let had = cards(&g, 0);
+    drain_stack(&mut g);
+    assert_eq!(cards(&g, 0), had + 2);
+}
+
+/// Unidentified Hovership with two of one player's cards under it: that player manifests once.
+#[test]
+fn one_manifest_a_player_for_the_hovership() {
+    let mut g = pod(3);
+    let ship = ready(&mut g, 0, catalog::unidentified_hovership());
+    for seat in [1, 1, 2] {
+        let id = g.add_card_to_exile(seat, catalog::grizzly_bears());
+        g.exile.iter_mut().find(|c| c.id == id).unwrap().exiled_with = Some(ship);
+    }
+    destroy(&mut g, ship);
+    let made = |g: &GameState, seat| g.battlefield.iter().filter(|c| c.controller == seat && c.face_down).count();
+    assert_eq!([0, 1, 2].map(|s| made(&g, s)), [0, 1, 1]);
+}
+
+/// Goliath Hatchery: the creature is your choice; nobody asked, it is the most toxic.
+#[test]
+fn the_hatchery_chooses_a_creature() {
+    for scripted in [true, false] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::goliath_hatchery());
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::bilious_skulldweller());
+        g.players[1].poison_counters = 3;
+        if scripted {
+            script(&mut g, [DecisionAnswer::Cards(vec![bear])]);
+        }
+        let had = cards(&g, 0);
+        upkeep(&mut g, 0);
+        drain_stack(&mut g);
+        assert_eq!(cards(&g, 0) - had, usize::from(!scripted));
+    }
+}
+
+/// Juxtapose: a player with two permanents tied for greatest chooses which goes.
+#[test]
+fn juxtapose_ties_are_their_controllers_pick() {
+    let mut g = pod(2);
+    let mine = ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 1, catalog::hill_giant());
+    let other = ready(&mut g, 1, catalog::gray_ogre());
+    // Two of their three-drops tie; seat 1 gives up the second.
+    let tied = ready(&mut g, 1, catalog::gray_ogre());
+    destroy(&mut g, other);
+    let ogre = ready(&mut g, 1, catalog::hill_giant());
+    let giants: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Hill Giant").map(|c| c.id).collect();
+    script(&mut g, [DecisionAnswer::Cards(vec![ogre])]);
+    cast(&mut g, catalog::juxtapose(), &[Target::Player(1)]);
+    let seat = |g: &GameState, id| g.battlefield_find(id).unwrap().controller;
+    assert_eq!(seat(&g, mine), 1);
+    assert_eq!(seat(&g, ogre), 0);
+    assert_eq!(seat(&g, giants[0]), 1);
+    assert_eq!(seat(&g, tied), 1);
+}
+
+/// Call from the Grave picks the graveyard before the card: one creature against nine is even odds.
+#[test]
+fn a_random_graveyard_before_a_random_card() {
+    let mut from_the_small_one = 0;
+    for seed in 0..40 {
+        let mut g = pod(2);
+        g.rng.reseed(seed);
+        let lone = bury(&mut g, 0, catalog::hill_giant());
+        for _ in 0..9 {
+            bury(&mut g, 1, catalog::grizzly_bears());
+        }
+        cast(&mut g, catalog::call_from_the_grave(), &[]);
+        from_the_small_one += usize::from(on_board(&g, lone));
+    }
+    assert!((10..=30).contains(&from_the_small_one), "{from_the_small_one} of 40");
+}

@@ -4472,6 +4472,17 @@ impl GameState {
                 let Some(me) = ctx.source.and_then(|s| self.battlefield_find(s)).map(height) else { return 0 };
                 self.battlefield.iter().filter(|c| self.computed_is_creature(c) && height(c) < me).count() as i32
             }
+            Value::GraveyardSizeBeforeDeaths(p) => {
+                let Some(p) = self.resolve_player(p, ctx) else { return 0 };
+                let landed = |c: &&CardInstance| {
+                    c.owner == p && !c.is_token && self.players[p].graveyard.iter().any(|g| g.id == c.id)
+                };
+                self.players[p].graveyard_card_count() as i32
+                    - self.died_card_snapshots.values().filter(landed).count() as i32
+            }
+            Value::TotalToxicOf(what) => {
+                self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()).map_or(0, |id| self.total_toxic(id))
+            }
             Value::GreatestToxicAmongControlled(p) => {
                 let Some(p) = self.resolve_player(p, ctx) else { return 0 };
                 self.compute_battlefield()
@@ -6955,6 +6966,19 @@ impl GameState {
                         .iter()
                         .any(|id| Some(*id) != ctx.source)
                 }),
+            Predicate::ControlledAsItLeft { filter } => {
+                let me = ctx.controller;
+                self.battlefield.iter().any(|c| {
+                    c.controller == me
+                        && Some(c.id) != ctx.source
+                        && self.evaluate_requirement_static_on(filter, c, me, ctx.source)
+                }) || self.died_card_snapshots.values().any(|c| {
+                    c.controller == me && Some(c.id) != ctx.source && self.evaluate_requirement_on_card(filter, c, me)
+                })
+            }
+            Predicate::SourceFoughtThisCombat => ctx.source.is_some_and(|s| {
+                self.is_or_was_attacking(s) || self.combat_blocks().iter().any(|(b, _)| *b == s)
+            }),
             Predicate::TriggerSourceNameUniqueAmongYourCreatures => {
                 let Some(id) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return false };
                 let Some(name) = self.find_card_anywhere(id).map(|c| c.definition.name) else { return false };

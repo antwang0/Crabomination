@@ -1625,7 +1625,7 @@ pub fn mutagen_connoisseur() -> CardDefinition {
 pub fn oculus_whelp() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![filtered(on_dies(draw(1)), control(R::IsTransformed))],
+        triggered_abilities: vec![filtered(on_dies(draw(1)), Predicate::ControlledAsItLeft { filter: R::IsTransformed })],
         ..creature(
             "Oculus Whelp",
             cost(&[generic(3), u()]),

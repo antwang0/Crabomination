@@ -2152,7 +2152,7 @@ pub fn goblin_ski_patrol() -> CardDefinition {
 /// -0/-1 counter on this creature and create a 0/1 white Deserter creature token.
 pub fn kjeldoran_home_guard() -> CardDefinition {
     let desert = || {
-        end_of_combat(when(Predicate::SourceOnBattlefield, seq(vec![
+        seq(vec![
             put(Selector::This, CounterType::MinusZeroMinusOne, 1),
             mint(
                 n(1),
@@ -2164,10 +2164,10 @@ pub fn kjeldoran_home_guard() -> CardDefinition {
                     vec![CreatureType::Deserter],
                 ),
             ),
-        ])))
+        ])
     };
     CardDefinition {
-        triggered_abilities: vec![on_attack(desert()), on_self(EventKind::Blocks, desert())],
+        triggered_abilities: vec![super::cmdr_kit::fought_this_combat(desert())],
         ..creature(
             "Kjeldoran Home Guard",
             cost(&[generic(3), w()]),

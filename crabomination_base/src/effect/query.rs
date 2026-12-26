@@ -250,6 +250,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::GreatestPowerControlledMatching(_)
         | S::GreatestToughnessYouControl
         | S::AttachmentGranting
+        | S::RandomOfARandomGraveyard(_)
         | S::ChosenCardInHand(_)
         | S::RandomAmong(_)
         | S::DiscardedThisResolution { .. }
@@ -486,6 +487,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CommanderCastsOf(s0)
         | V::ManaValueOf(s0)
         | V::WordsInNameOf(s0)
+        | V::TotalToxicOf(s0)
         | V::MostWordsInNameAmong(s0)
         | V::UniqueVowelsInNameOf(s0)
         | V::PickedLettersInNameOf(s0)
@@ -612,6 +614,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PlayersWithPoisonAtLeast { who: w0, .. }
         | V::MulticoloredSpellsCastThisTurn(w0)
         | V::GreatestToxicAmongControlled(w0)
+        | V::GraveyardSizeBeforeDeaths(w0)
         | V::PermanentCountControlledBy(w0)
         | V::PermanentCountControlledByMatching(w0, _)
         | V::PlayersIn(w0)
@@ -2680,7 +2683,7 @@ impl Effect {
             }
             Effect::GameOfChaosRound { opponent, .. } => player_has_target(opponent),
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
-            Effect::ShuffleLibrary { who } => player_has_target(who),
+            Effect::ShuffleLibrary { who } | Effect::ExchangeGreatest { with: who, .. } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
             Effect::ResetCommanderTax | Effect::EndMonarchy => false,
             Effect::BecomeCopyOfRandomCard { what, .. }
@@ -4033,6 +4036,7 @@ impl Effect {
             | Effect::RevealHand { who }
             | Effect::RevealTopOfLibrary { who }
             | Effect::ShuffleLibrary { who }
+            | Effect::ExchangeGreatest { with: who, .. }
             | Effect::SkipNextCombatPhase { who, .. }
             | Effect::SkipCombatPhasesOfNextTurn { who }
             | Effect::PayLifeRevealExileFromHand { opp: who }
@@ -5629,6 +5633,7 @@ impl Effect {
             }
             Effect::ExchangeControl { .. }
             | Effect::ExchangeControlChoosing { .. }
+            | Effect::ExchangeGreatest { .. }
             | Effect::ExchangeCreaturesBetween { .. } => {
                 "exchange control".into()
             }
@@ -6502,6 +6507,7 @@ impl Effect {
                 | Effect::RevealHand { who }
                 | Effect::RevealTopOfLibrary { who }
                 | Effect::ShuffleLibrary { who }
+                | Effect::ExchangeGreatest { with: who, .. }
                 | Effect::SkipNextCombatPhase { who, .. }
                 | Effect::SkipCombatPhasesOfNextTurn { who }
                 | Effect::PayLifeRevealExileFromHand { opp: who }

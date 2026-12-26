@@ -184,15 +184,14 @@ pub fn whimsy() -> CardDefinition {
     )
 }
 
-/// Call from the Grave — {2}{B} Sorcery. A random creature card of the graveyards, under your control; it costs you
+/// Call from the Grave — {2}{B} Sorcery. A random creature card of a random graveyard, under your control; it costs you
 /// its mana value in damage.
 pub fn call_from_the_grave() -> CardDefinition {
-    let summons = Selector::CardsInZone { who: PlayerRef::EachPlayer, zone: Zone::Graveyard, filter: R::Creature };
     sorcery(
         "Call from the Grave",
         cost(&[generic(2), b()]),
         Effect::ForEach {
-            selector: Selector::RandomOf(Arc::new(summons)),
+            selector: Selector::RandomOfARandomGraveyard(R::Creature),
             body: Box::new(seq(vec![
                 Effect::Move { what: Selector::TriggerSource, to: onto_yours(false) },
                 dmg(Selector::You, Value::ManaValueOf(Arc::new(Selector::TriggerSource))),

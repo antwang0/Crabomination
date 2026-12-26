@@ -287,6 +287,8 @@ pub enum Selector {
     TargetsFrom(u8),
     /// "…a card at random from among them" — resolve the inner selector and
     /// keep one entity chosen uniformly at random (Volatile Chimera).
+    /// A random matching card of a random graveyard that has one (Call from the Grave).
+    RandomOfARandomGraveyard(crate::card::SelectionRequirement),
     RandomOf(std::sync::Arc<Selector>),
     /// The object that caused this trigger (attacker, dying creature, etc).
     TriggerSource,
@@ -1088,6 +1090,11 @@ pub enum Value {
     /// Number of cards in `who`'s library. Used by Body of Research's
     /// "for each card in your library" Fractal-token scaling.
     LibrarySizeOf(PlayerRef),
+    /// Cards in the graveyard, less those the creatures dying in this event put
+    /// there (CR 603.10a: threshold before a wrath, Decaying Soil).
+    GraveyardSizeBeforeDeaths(PlayerRef),
+    /// CR 702.164b — the sum of a creature's toxic values (Goliath Hatchery).
+    TotalToxicOf(std::sync::Arc<Selector>),
     /// The X value paid in the spell's cost.
     XFromCost,
     /// 1 while `pred` holds, else 0 — a predicate as a number ("if this
@@ -3026,6 +3033,13 @@ pub enum Predicate {
     /// Another creature entered under `who`'s control this turn — the
     /// self-excluding sibling of `CreatureEnteredThisTurn` (Bellowing Elk).
     AnotherCreatureEnteredThisTurn { who: PlayerRef },
+    /// CR 603.10a — a permanent of yours other than the source matches now, or
+    /// matched as it died beside this event ("as long as you control a Cleric,
+    /// this has 'Whenever …'": Relic Vial). Only for an `EventSpec.filter`.
+    ControlledAsItLeft { filter: crate::card::SelectionRequirement },
+    /// "If this creature attacked or blocked this combat", at end of combat
+    /// (Kjeldoran Home Guard).
+    SourceFoughtThisCombat,
     /// Guardian Project: no other creature you control and no creature card in
     /// your graveyard shares the trigger subject's name.
     TriggerSourceNameUniqueAmongYourCreatures,
@@ -5351,6 +5365,9 @@ pub enum Effect {
     /// lands and SBAs waiting for both (CR 120.3, 704.3). Not a fight (CR
     /// 701.14): Grim Contest uses toughness. No-op if either is missing.
     DealDamageToEachOther { first: Selector, second: Selector, first_amount: Value, second_amount: Value },
+    /// You and `with` exchange control of the `filter` permanent each controls
+    /// with the greatest mana value; ties are their controller's pick (Juxtapose).
+    ExchangeGreatest { with: PlayerRef, filter: crate::card::SelectionRequirement },
     /// CR 701.12 — exchange control of the two permanents at once (Switcheroo);
     /// no-op if either is missing.
     ExchangeControl { a: Selector, b: Selector },

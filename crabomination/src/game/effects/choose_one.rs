@@ -237,6 +237,10 @@ impl GameState {
             };
             default.sort_by_key(|id| std::cmp::Reverse(size(id)));
         }
+        // Goliath Hatchery draws for the most toxic.
+        if let Effect::Draw { amount: crate::effect::Value::TotalToxicOf(_), .. } = chosen {
+            default.sort_by_key(|id| std::cmp::Reverse(self.total_toxic(*id)));
+        }
         // A survivor pick never spares an opponent's permanent by default.
         if keeps {
             default.retain(|id| self.battlefield_find(*id).is_none_or(|c| c.controller == seat));
@@ -283,6 +287,67 @@ impl GameState {
         }
         self.separated_piles = (picked, rest);
         self.run_piles_then_clear(chosen, other, ctx, events)
+    }
+
+    /// CR 702.164b — a creature's total toxic value.
+    pub(super) fn total_toxic(&self, id: CardId) -> i32 {
+        self.computed_permanent(id).map_or(0, |c| {
+            c.keywords().iter().map(|k| if let crate::card::Keyword::Toxic(n) = k { *n as i32 } else { 0 }).sum()
+        })
+    }
+
+    /// `Effect::ExchangeGreatest` — each of the two players' greatest-mana-value
+    /// `filter` permanent; its controller picks among ties (Juxtapose).
+    pub(super) fn exchange_greatest(
+        &mut self,
+        with: &PlayerRef,
+        filter: &crate::card::SelectionRequirement,
+        ctx: &EffectContext,
+        effect: &Effect,
+    ) -> Result<(), GameError> {
+        let me = ctx.controller;
+        let Some(them) = self.resolve_player(with, ctx).filter(|&q| q != me) else { return Ok(()) };
+        let mut cursor = 0;
+        let mut pair = [CardId(0); 2];
+        for (slot, seat) in [me, them].into_iter().enumerate() {
+            let mine: Vec<(CardId, u32)> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == seat && self.evaluate_requirement_static_on(filter, c, me, ctx.source))
+                .map(|c| (c.id, c.definition.cost.cmc()))
+                .collect();
+            let Some(top) = mine.iter().map(|m| m.1).max() else { return Ok(()) };
+            let tied: Vec<CardId> = mine.iter().filter(|m| m.1 == top).map(|m| m.0).collect();
+            // The least of them is the one to give away.
+            let default = self.rank_picks(&tied, seat, false, seat);
+            pair[slot] = if let [only] = tied[..] {
+                only
+            } else {
+                let candidates = tied
+                    .iter()
+                    .filter_map(|id| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
+                    .collect();
+                let Some(pick) = self.ask_seat_cards_logged(
+                    &mut cursor,
+                    seat,
+                    "Choose which of your greatest to exchange".into(),
+                    ctx.source.unwrap_or(CardId(0)),
+                    candidates,
+                    1,
+                    1,
+                    PickValue::Cost,
+                    effect,
+                    default.first().copied().into_iter().collect(),
+                ) else {
+                    return Ok(());
+                };
+                pick.first().copied().unwrap_or(tied[0])
+            };
+        }
+        self.clear_answer_log();
+        self.layer_control(pair[0], them, None);
+        self.layer_control(pair[1], me, None);
+        Ok(())
     }
 
     /// `Effect::ChoosePerDistinctPower` — the controller picks, power by power
