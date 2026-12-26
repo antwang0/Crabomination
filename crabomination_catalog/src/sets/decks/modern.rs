@@ -1657,8 +1657,8 @@ pub fn tarmogoyf() -> CardDefinition {
             creature_types: vec![CreatureType::Lhurgoyf],
             ..Default::default()
         },
-        power: 1,
-        toughness: 2,
+        power: 0,
+        toughness: 1,
         ..Default::default()
     }
 }
@@ -52340,8 +52340,8 @@ pub fn pack_rat() -> CardDefinition {
             creature_types: vec![CreatureType::Rat],
             ..Default::default()
         },
-        power: 1,
-        toughness: 1,
+        power: 0,
+        toughness: 0,
         dynamic_pt: Some(DynamicPt::CreaturesOfTypeControlled {
             creature_type: CreatureType::Rat,
         }),

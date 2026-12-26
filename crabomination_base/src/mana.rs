@@ -1227,7 +1227,7 @@ impl SpendRestriction {
             SpendRestriction::KickedSpellsOnly => kind.kicked,
             SpendRestriction::PowerUpOnly => kind.power_up,
             SpendRestriction::NotSpellsFromHand => !kind.from_hand,
-            SpendRestriction::SpellsNotFromHand => !kind.from_hand && !kind.activating_ability,
+            SpendRestriction::SpellsNotFromHand => !kind.from_hand && kind.is_a_cast(),
             SpendRestriction::ArtifactOrCreatureSpells => {
                 !kind.activating_ability && (kind.artifact || kind.creature)
             }
@@ -1295,16 +1295,14 @@ impl SpendRestriction {
             SpendRestriction::CreatureOnly | SpendRestriction::CreatureOnlyFromCreature => kind.creature,
             SpendRestriction::CreatureSpellOfColor(c) => kind.creature && kind.colors.contains(c),
             SpendRestriction::NotFromStartingDeck => kind.not_from_starting_deck,
-            SpendRestriction::NoncreatureSpellsOnly => {
-                !kind.creature && !kind.activating_ability
-            }
+            SpendRestriction::NoncreatureSpellsOnly => !kind.creature && kind.is_a_cast(),
             SpendRestriction::CreatureSpellsOrAbilities => {
                 kind.creature || kind.creature_ability
             }
             SpendRestriction::CreatureOrEnchantment => kind.creature || kind.enchantment,
             SpendRestriction::CreatureAbilitiesOnly => kind.creature_ability,
             SpendRestriction::AbilitiesOnly => kind.activating_ability,
-            SpendRestriction::SpellsOnly => !kind.activating_ability,
+            SpendRestriction::SpellsOnly => kind.is_a_cast(),
             SpendRestriction::FlashbackSpellFromGraveyard => kind.from_graveyard && kind.flashback,
             SpendRestriction::OnlyCard(id) => !kind.activating_ability && kind.card == Some(id),
             SpendRestriction::LessonSpellsOnly => kind.lesson,
@@ -1486,7 +1484,6 @@ pub struct SpellKind {
     pub creature_ability: bool,
     /// Casting a spell that isn't an artifact spell (Powerstone gate).
     pub casting_nonartifact_spell: bool,
-    /// Activating an ability of any source (Omen Hawker's abilities-only mana).
     /// The payment is a Class's level-up activation (CR 717.2a) — Sorcerer
     /// Class's mana may fund it.
     pub class_level: bool,
@@ -1497,6 +1494,7 @@ pub struct SpellKind {
     /// only (a graveyard or library hop and a prepared copy are not), so an
     /// unstamped path reads "not from hand".
     pub from_hand: bool,
+    /// Activating an ability of any source (Omen Hawker's abilities-only mana).
     pub activating_ability: bool,
     /// CR 609.4b — the source lets its abilities be paid "as though it were
     /// mana of any color" (Drana and Linvala's, Scheming Fence's and Manascape
@@ -1592,8 +1590,13 @@ pub struct SpellKind {
 
 impl SpellKind {
     /// The mana cost of a spell being cast, not an ability's or a tax's.
+    pub fn is_a_cast(&self) -> bool {
+        !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+    }
+
+    /// Paying for a spell whose card is named here.
     pub fn is_spell(&self) -> bool {
-        self.name.is_some() && !self.activating_ability && !self.not_a_cast_or_activation && !self.cumulative_upkeep
+        self.name.is_some() && self.is_a_cast()
     }
 }
 
@@ -2105,6 +2108,16 @@ impl ManaPool {
     pub fn restricted_total(&self) -> u32 {
         self.restricted.iter().map(|(_, n, _)| *n).sum::<u32>()
             + self.restricted_colorless.iter().map(|(n, _)| *n).sum::<u32>()
+    }
+
+    /// All the unspent mana here, the spend-restricted part included: what "mana spent" and "unspent mana" count.
+    pub fn floating(&self) -> u32 {
+        self.total() + self.restricted_total()
+    }
+
+    /// [`Self::floating`] of one color.
+    pub fn floating_of(&self, color: Color) -> u32 {
+        self.amount(color) + self.restricted.iter().filter(|(c, ..)| *c == color).map(|(_, n, _)| *n).sum::<u32>()
     }
 
     pub fn amount(&self, color: Color) -> u32 {

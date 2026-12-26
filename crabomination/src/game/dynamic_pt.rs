@@ -87,11 +87,11 @@ impl GameState {
                 (n, n)
             }
             crate::card::DynamicPt::BasePlusUnspentColorMana { base_p, base_t, color } => {
-                let n = self.players[card.controller].mana_pool.amount(color) as i32;
+                let n = self.players[card.controller].mana_pool.floating_of(color) as i32;
                 (base_p + n, base_t + n)
             }
             crate::card::DynamicPt::BasePlusUnspentMana { base_p, base_t } => {
-                let n = self.players[card.controller].mana_pool.total() as i32;
+                let n = self.players[card.controller].mana_pool.floating() as i32;
                 (base_p + n, base_t + n)
             }
             crate::card::DynamicPt::BasePlusCreaturesInControllerGraveyard { base } => {

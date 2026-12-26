@@ -845,18 +845,18 @@ impl GameState {
 
     /// `n` tokens named `name` minted for `seat`, after the mint replacements
     /// the multipliers don't cover: Academy Manufactor makes a Clue / Food /
-    /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
+    /// Treasure mint one of each (CR 614.1a), a second three, each Chatterfang adds that
     /// many Squirrels, and each Peregrin Took one more Food per mint, itself
     /// doubled. Over-counts a Chatterfang whose rider a copy skips.
     pub(crate) fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
-        let (mut one_of_each, mut per_token, mut per_mint, mut per_mint_cft) = (false, 0i64, 0i64, 0i64);
+        let (mut per_token, mut per_mint, mut per_mint_cft) = (0i64, 0i64, 0i64);
+        let of_each = 3i64.pow(self.one_of_each_makers(seat));
         let cft = |name: &str| matches!(name, "Clue" | "Food" | "Treasure");
         for c in self.battlefield.iter().filter(|c| c.controller == seat) {
             for sa in self.live_statics(c).iter() {
                 match &sa.effect {
-                    StaticEffect::ClueFoodTreasureMintsOneOfEach => one_of_each = true,
                     StaticEffect::TokenCreationAddsTokenPerToken { .. } => per_token += 1,
                     StaticEffect::TokenCreationAddsToken { definition } => {
                         per_mint += 1;
@@ -866,11 +866,11 @@ impl GameState {
                 }
             }
         }
-        let n = if one_of_each && cft(name) { n * 3 } else { n };
+        let n = if cft(name) { n * of_each } else { n };
         // The rider is minted like any token (`mint_tokens_scaled`): Academy
         // Manufactor makes Peregrin Took's Food one of each too — 12 a
         // Nuka-Cola Treasure under Doubling Season, not 8 (5 seats 32040 game 586).
-        let per_mint = if one_of_each { per_mint + 2 * per_mint_cft } else { per_mint };
+        let per_mint = per_mint + (of_each - 1) * per_mint_cft;
         let extra = if per_mint > 0 && n > 0 { per_mint * i64::from(self.scaled_token_count(seat, 1, false)) } else { 0 };
         n + n * per_token + extra
     }
@@ -2414,7 +2414,7 @@ impl GameState {
             Value::UnspentManaOf(p) => self
                 .resolve_players(p, ctx)
                 .iter()
-                .map(|&p| self.players[p].mana_pool.total() as i32)
+                .map(|&p| self.players[p].mana_pool.floating() as i32)
                 .max()
                 .unwrap_or(0),
             Value::OpponentsWithHandSizeAtLeast(n) => self
@@ -4459,6 +4459,11 @@ impl GameState {
                 .resolve_player(p, ctx)
                 .map(|p| self.players[p].multicolored_spells_cast_this_turn as i32)
                 .unwrap_or(0),
+            Value::CreaturesShorterThanSource => {
+                let height = |c: &crate::card::CardInstance| self.effective_toughness(c).saturating_add(c.definition.cost.cmc() as i32);
+                let Some(me) = ctx.source.and_then(|s| self.battlefield_find(s)).map(height) else { return 0 };
+                self.battlefield.iter().filter(|c| self.computed_is_creature(c) && height(c) < me).count() as i32
+            }
             Value::GreatestToxicAmongControlled(p) => {
                 let Some(p) = self.resolve_player(p, ctx) else { return 0 };
                 self.compute_battlefield()
@@ -6977,6 +6982,11 @@ impl GameState {
                     .filter(|c| c.controller == p && self.computed_is_creature(c))
                     .any(|c| self.computed_permanent(c.id).is_some_and(|cp| cp.power >= 4))
             }
+            Predicate::StackIsEmpty => self.stack.is_empty(),
+            Predicate::ThereIsAMonarch => self.monarch.is_some(),
+            Predicate::MaxHandSizeIsOdd { who } => {
+                self.resolve_player(who, ctx).and_then(|p| self.effective_max_hand_size(p)).is_some_and(|n| n != 7)
+            }
             Predicate::HellbentActive { who } => self
                 .resolve_player(who, ctx)
                 .is_some_and(|p| self.players[p].hand.is_empty()),
@@ -8042,7 +8052,8 @@ impl GameState {
         }
         // CR 608.2h — a token sacrificed as a cost has ceased to exist by the
         // time the ability resolves (Falkenrath Aristocrat's "if it was a Human").
-        self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid).or_else(|| self.leaves_bf_lki.get(&cid))
+        let left = self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid).or_else(|| self.leaves_bf_lki.get(&cid));
+        left.or_else(|| self.command_card(cid))
     }
 
     /// The controller the controller leaves (`ControlledByYou` / `…Opponent` /
@@ -8895,6 +8906,8 @@ impl GameState {
                         None => card.definition.has_no_abilities(),
                     },
                     R::HasCyclingAbility => card.definition.has_cycling_ability(),
+                    R::HasAffinity => card.definition.has_affinity(),
+                    R::IsHarnessed => card.harnessed,
                     R::HasKickerAbility => card.definition.has_kicker_ability(),
                     R::HasActivatedAbility => card.definition.has_activated_ability(),
                     R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
@@ -10315,6 +10328,8 @@ impl GameState {
             R::HasFreerunning => card.definition.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             R::HasNoAbilities => card.definition.has_no_abilities(),
             R::HasCyclingAbility => card.definition.has_cycling_ability(),
+            R::HasAffinity => card.definition.has_affinity(),
+            R::IsHarnessed => card.harnessed,
             R::HasKickerAbility => card.definition.has_kicker_ability(),
             R::HasActivatedAbility => card.definition.has_activated_ability(),
             R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
@@ -10593,7 +10608,7 @@ impl GameState {
             // Glissa Sunseeker — "if its mana value is equal to the amount of
             // unspent mana you have".
             R::ManaValueEqualsYourUnspentMana => {
-                card.definition.cost.cmc() == self.players[controller].mana_pool.total()
+                card.definition.cost.cmc() == self.players[controller].mana_pool.floating()
             }
             // CR — "with the lowest mana value" among nonland permanents; a tie
             // leaves every tied permanent legal (Culling Scales).

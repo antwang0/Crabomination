@@ -560,10 +560,11 @@ impl GameState {
         // first. `false` there is authoritative for every seat.
         self.tapped_block_static_in_scope()
             && self.battlefield.iter().any(|c| {
-                c.controller == controller
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::TappedCreaturesCanBlock))
+                self.live_statics(c).iter().any(|sa| match sa.effect {
+                    StaticEffect::TappedCreaturesCanBlock => c.controller == controller,
+                    StaticEffect::EveryTappedCreatureCanBlock => true,
+                    _ => false,
+                })
             })
     }
 
@@ -1287,6 +1288,12 @@ impl GameState {
         self.declare_attackers_as_active(attacks, bands, exert.as_deref())
     }
 
+    /// "You can't attack with an odd number of creatures" (Rule with an Even Hand, a conspiracy).
+    pub(crate) fn attacks_in_even_numbers(&self, seat: usize) -> bool {
+        let even = |sa: &crate::effect::StaticAbility| matches!(sa.effect, crate::effect::StaticEffect::ControllerAttacksInEvenNumbers);
+        self.players[seat].command.iter().any(|c| self.live_statics(c).iter().any(even))
+    }
+
     /// The gates on *when* and by whom an attack is declared.
     fn may_declare_attacks_now(&mut self, first: Option<CardId>) -> Result<(), GameError> {
         if self.step != TurnStep::DeclareAttackers {
@@ -1329,6 +1336,10 @@ impl GameState {
             self.may_declare_attacks_now(attacks.first().map(|a| a.attacker))?;
         }
         let p = self.active_player_idx;
+        // CR 508.1d — "you can't attack with an odd number of creatures" (Rule with an Even Hand).
+        if attacks.len() % 2 == 1 && self.attacks_in_even_numbers(p) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // CR 603.3b — the declaration's triggers land above this.
         let stack_base = self.stack.len();
         // One battlefield walk for the four static prohibitions; see
@@ -9046,6 +9057,8 @@ impl GameState {
 pub(crate) fn combat_damage_value(cp: &ComputedPermanent) -> i32 {
     if assigns_by_toughness(cp) {
         cp.toughness
+    } else if cp.keywords().has_kw(&Keyword::AssignsCombatDamageByManaValue) {
+        cp.def.cost.cmc() as i32
     } else if cp.power < 0 && cp.keywords().has_kw(&Keyword::AssignsCombatDamageAsThoughPowerPositive) {
         -cp.power
     } else {

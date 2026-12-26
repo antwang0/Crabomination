@@ -2954,7 +2954,8 @@ impl GameState {
                 {
                     // Animate Dead's target is a graveyard card; its filter asks where it is.
                     let gone = !card.definition.enchants_a_graveyard_card()
-                        && matches!(t, Target::Permanent(tid) if self.battlefield_find(*tid).is_none());
+                        && matches!(t, Target::Permanent(tid)
+                            if self.battlefield_find(*tid).is_none() && !self.follows_its_commander(&card, *tid));
                     let filter_fail = card
                         .definition
                         .effect
@@ -2984,6 +2985,18 @@ impl GameState {
                     let owner = card.owner;
                     self.players[owner].library.push(card);
                     self.shuffle_library(owner, &mut events);
+                    return Ok(events);
+                }
+                // CR 702.88a — a permanent spell with rebound, cast from hand, is exiled as it resolves (Jeskai Baller).
+                if card.definition.is_permanent() && card.cast_from_hand && card.definition.keywords.contains(&Keyword::Rebound) {
+                    self.schedule_rebound(&card, caster);
+                    self.exile.push(card);
+                    return Ok(events);
+                }
+                // CR 702.27a — a bought-back permanent spell goes to hand as it resolves (Innocuous Insect).
+                if card.bought_back && card.definition.is_permanent() {
+                    let owner = card.owner;
+                    self.put_in_hand(owner, card, crate::card::Zone::Stack);
                     return Ok(events);
                 }
                 // CR 614.12 — "if no mana was spent to cast it, exile it
@@ -3513,7 +3526,8 @@ impl GameState {
                         .iter()
                         .any(|c| c.id == card_id && (c.definition.is_aura() || c.bestowed))
                         && let Some(crate::game::types::Target::Permanent(tid)) = target
-                        && self.battlefield.find_by_id(tid).is_some()
+                        && (self.battlefield.find_by_id(tid).is_some()
+                            || self.battlefield.find_by_id(card_id).is_some_and(|c| self.follows_its_commander(c, tid)))
                         && let Some(aura) =
                             self.battlefield.find_by_id_mut(card_id)
                     {
@@ -7953,7 +7967,7 @@ impl GameState {
         let computed_toughness = cp.map(|cp| cp.toughness).unwrap_or(c.toughness());
         // Toughness ≤ 0 kills even indestructible creatures.
         if computed_toughness <= 0 {
-            return true;
+            return !cp.is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::SurvivesZeroToughness));
         }
         // CR 704.5g: lethal damage = damage >= toughness.
         // CR 704.5h: any damage from a deathtouch source is lethal.
@@ -9407,15 +9421,15 @@ impl GameState {
             .filter(|c| c.definition.is_aura() && c.attached_to_player.is_none())
             // CR 704.5m — an unattached Aura whose own enters trigger will
             // attach it (Animate Dead, Necromancy) isn't orphaned while that
-            // trigger is on the stack; a fizzled one is swept next check. An
+            // trigger is on the stack or bound for it; a fizzled one is swept next check. An
             // Aura whose host left is orphaned regardless (Fool's Demise's
             // dies trigger used to keep it, and the returned host re-took it).
             .filter(|c| {
                 c.attached_to.is_some()
-                    || !self.stack.iter().any(|item| {
-                    matches!(item, crate::game::types::StackItem::Trigger { source, .. }
-                        if *source == c.id)
-                })
+                    || !(self.scratch.arrival_triggers.iter().any(|t| t.source == c.id)
+                        || self.stack.iter().any(|item| {
+                            matches!(item, crate::game::types::StackItem::Trigger { source, .. } if *source == c.id)
+                        }))
             })
             .filter(|c| {
                 match c.attached_to {
@@ -9432,7 +9446,8 @@ impl GameState {
                     None => c.definition.attaches_itself() || c.is_token,
                     // CR 303.4d — an Aura that is also a creature enchants nothing.
                     Some(attached_id) => {
-                        self.battlefield.find_by_id(attached_id).is_none() || self.computed_is_creature(c)
+                        (self.battlefield.find_by_id(attached_id).is_none() && !self.follows_its_commander(c, attached_id))
+                            || self.computed_is_creature(c)
                     }
                 }
             })
@@ -9799,6 +9814,9 @@ impl GameState {
                 // fuzzed 2-seat pod left a seat at 25 commander damage).
                 if let Some(throne) = self.apply_loss_exile_self(i) {
                     events.push(GameEvent::PermanentExiled { card_id: throne });
+                    continue;
+                }
+                if self.apply_loss_emblem(i, events) {
                     continue;
                 }
                 if self.apply_loss_transform_self(i, events) {

@@ -137,9 +137,16 @@ impl GameState {
         let rules: Vec<(&str, &crate::card::TokenDefinition)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == ctrl)
             .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
             .filter_map(|(c, sa)| {
+                if c.controller != ctrl {
+                    return match &sa.effect {
+                        StaticEffect::OpponentsTokenNamedBecomes { name, into } if !self.same_team(c.controller, ctrl) => {
+                            Some((name.as_str(), into))
+                        }
+                        _ => None,
+                    };
+                }
                 let eff = match &sa.effect {
                     StaticEffect::WhileClassLevelAtLeast { n, inner } if c.level() >= *n => inner.as_ref(),
                     other => other,
@@ -212,5 +219,41 @@ impl GameState {
             crate::decision::DecisionAnswer::Amount(n) => (n == 0) == take,
             _ => take,
         }
+    }
+
+    /// `ctrl`'s would-be Treasure is something else instead (The No Mana Bard, Dockbreacher): no token.
+    pub(crate) fn treasure_replaced(&mut self, ctrl: usize, events: &mut Vec<crate::game::GameEvent>) -> bool {
+        use crate::effect::StaticEffect;
+        let more = self.players[ctrl].treasures_created_this_turn > 0;
+        let found = self.battlefield.iter().find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                StaticEffect::TreasuresBecomeLifeLoss { life } => Some((c.controller, c.id, Some(life))),
+                StaticEffect::OpponentsExtraTreasuresBecomeDraws if more && !self.same_team(c.controller, ctrl) => {
+                    Some((c.controller, c.id, None))
+                }
+                _ => None,
+            })
+        });
+        let Some((seat, source, life)) = found else { return false };
+        match life {
+            Some(life) => {
+                let foes = self.player_ballot(seat, true);
+                if let Some(victim) = self.name_seat(seat, source, &foes, "Which opponent loses life?") {
+                    self.adjust_life_emit(victim, -life, events);
+                }
+            }
+            None => {
+                self.draw_n(seat, 1, events);
+            }
+        }
+        true
+    }
+
+    /// `seat`'s poison counters stay (Quest Compleated Beast).
+    pub(crate) fn keeps_poison(&self, seat: usize) -> bool {
+        self.battlefield.iter().any(|c| {
+            !self.same_team(c.controller, seat)
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsKeepPoison))
+        })
     }
 }

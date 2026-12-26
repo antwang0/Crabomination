@@ -367,6 +367,7 @@ fn counter_token(kind: CounterType) -> &'static str {
         CounterType::Art => "Art",
         CounterType::Day => "Day",
         CounterType::Gravy => "Gravy",
+        CounterType::Milk => "Milk",
         CounterType::Rebuilding => "Rebuilding",
         CounterType::Wreck => "Wreck",
         CounterType::Pupa => "Pupa",

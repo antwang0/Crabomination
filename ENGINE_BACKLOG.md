@@ -709,10 +709,29 @@ Claimed: pod seeds 33160-33199.
 Claimed: `unsets_{a,b,c}.rs` (what is left of `ugl`, `unh`, `ust`, `unf`, `und` and the holiday / convention promos that a rule carries), eight new
 `meta_sweep` relations (`lent`, `rephased`, `oneless`, `ordered`, `echoed`, `annulled`, `refused`, `huge`) and pod seeds 34800-34859.
 
-## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 
-Claimed: `unknown_event_{f,g,h,i}.rs` and `playtest_{o..r}.rs`; what is left of Scryfall's `unk`, `mb2`, `cmb2` that a rule carries, the commander
-enchantments ("Taught by ...") and pod seeds 34740-34799.
+Tests `recent_b::judge_calls{,_b..i}`, `recent_b::{playtest_o,playtest_p,unknown_event_b}`. Pod seeds 34740-34799.
+
+- 💡 **The method: the question a judge is asked, written as a test before looking at the engine** (Humility and Opalescence, a fight with one side gone,
+  Food Chain and Misthollow Griffin). 200 of them, about one in twelve wrong; each wrong one was read for its class:
+- ✅ **CR 106.6 / 601.2h: restricted mana.** `ManaPool::total()` leaves it out, and everything that asked "how much was spent" or "how much is unspent"
+  asked `total()`: converge, adamant, "if no mana was spent to cast it", Omnath, mana burn. `floating` / `floating_of` count it.
+- ✅ **CR 106.6: what a payment is for.** Adventure and split halves, a card cast from exile (Food Chain with Misthollow Griffin), madness and a cast made
+  as something resolves paid as nothing in particular, so creature-only mana refused them; equip, reconfigure, cycling, reinforce and ninjutsu weren't
+  abilities, so abilities-only mana refused them and spells-only mana paid. A special action and "you may pay" are neither (`not_a_cast_or_activation`).
+- ✅ **The colors spent** were kept by the ordinary cast alone: ten more cast paths stamp them (`stamp_spent_colors`, `cast_mana_spent_by_color`), and
+  `finalize_cast` reads converge off them. **A madness cast counted as paid with nothing** (Lavinia countered it).
+- ✅ CR 118.9d: under Omniscience a kicker, buyback or entwine costs only itself. CR 616.1f: a second Academy Manufactor replaces the first's three (nine).
+- ✅ CR 613.4a / 208.2a: a stripped `*/*` is 0/0 or its printed other half; Station's size is 7b. CR 606.4 / 614: a loyalty ability's plus meets "if you
+  would put" (Vorinclex, Pir), and Doubling Season doubles no counter put as a cost.
+- ✅ CR 704.5m: Animate Dead with nothing to bring back is swept. CR 702.18a: equip and reconfigure ask whether their target can be targeted.
+- ✅ CR 103.5a / 902.5: opening hands and mulligans take the Vanguard's hand modifier (and Sovereign's Realm's). CR 702.88a: a permanent spell rebounds.
+- ✅ A name-scoped static ("creatures with a chosen name get") reached no layer; the legend rule keeps the Dark Depths with fewer counters; a target in the
+  command zone was no card to a filter (`requirement_card_off_battlefield`).
+- **73 playtest and Unknown Event cards** (CARD_BACKLOG). New rules of their own: commander enchantments (`follows_its_commander`), lands that cost mana,
+  life staked in secret, counters that work backwards, an emblem that saves once, "you can't attack with an odd number".
+- **Right already, asked anyway:** the other 180-odd, which stay as tests.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-sixth, `01WRuXc3bL` routine)
 

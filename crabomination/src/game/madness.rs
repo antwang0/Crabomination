@@ -121,20 +121,24 @@ impl GameState {
         let Some(card) = self.find_card_anywhere(card_id) else { return false };
         let at = (aim.target.as_ref(), &aim.more[..]);
         let cost = &self.immediate_cast_bill(card, p, crate::card::Zone::Exile, cost, 0, at, x_value.unwrap_or(0));
+        let kind = self.spell_kind_for(p, card);
         // Pre-flight: try paying. On failure (unaffordable), decline.
         // Snapshot first — a failed cast must refund the madness payment,
         // the lands it tapped included (CR 601.2h atomicity).
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
-        let mut tap_events = match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+        let paid;
+        let mut tap_events = match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
             Ok(receipt) => {
+                self.stamp_spent_colors(p, card_id, &receipt);
+                paid = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
                 self.pay_life_cost(p, receipt.side_effects.life_lost);
                 receipt.auto_events
             }
             Err(_) => return false,
         };
         self.pay_life(p, life, events);
-        match self.cast_card_aimed_billed(p, card_id, crate::card::Zone::Exile, aim, x_value, false, true) {
+        match self.cast_card_aimed_billed(p, card_id, crate::card::Zone::Exile, aim, x_value, false, Some(paid)) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
                 events.append(&mut tap_events);

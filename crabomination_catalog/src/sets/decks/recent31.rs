@@ -397,7 +397,7 @@ fn goyf_body(
 /// Lhurgoyf — {2}{G}{G} */1+*. Power = creature cards in all graveyards;
 /// toughness = that number plus 1.
 pub fn lhurgoyf() -> CardDefinition {
-    goyf_body(
+    let mut d = goyf_body(
         "Lhurgoyf",
         cost(&[generic(2), g(), g()]),
         vec![CreatureType::Lhurgoyf],
@@ -405,7 +405,9 @@ pub fn lhurgoyf() -> CardDefinition {
             base_p: 0,
             base_t: 1,
         },
-    )
+    );
+    d.toughness = 1;
+    d
 }
 
 /// Mortivore — {2}{B}{B} */*. P/T = creature cards in all graveyards.

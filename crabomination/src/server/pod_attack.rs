@@ -518,6 +518,11 @@ pub(crate) fn drop_unpartnered(state: &GameState, attacks: &mut Vec<Attack>) {
     }) {
         attacks.remove(i);
     }
+    if attacks.len() % 2 == 1 && state.attacks_in_even_numbers(state.active_player_idx) {
+        let power = |a: &Attack| state.computed_permanent(a.attacker).map_or(0, |cp| cp.power);
+        let weakest = (0..attacks.len()).min_by_key(|&i| power(&attacks[i])).unwrap_or(0);
+        attacks.remove(weakest);
+    }
 }
 
 /// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger

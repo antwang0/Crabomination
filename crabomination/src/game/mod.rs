@@ -5448,6 +5448,12 @@ impl GameState {
         if self.monarch == Some(player) || self.turn.cant_become_monarch_this_turn.contains(&player) {
             return;
         }
+        let democracy = |c: &CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NobodyBecomesMonarch))
+        };
+        if self.battlefield.iter().any(democracy) {
+            return;
+        }
         self.monarch = Some(player);
         events.push(GameEvent::MonarchChanged { player });
         self.return_monarch_guarded_exiles(Some(player), events);
@@ -7617,6 +7623,20 @@ impl GameState {
         if delta == 0 || self.players.get(seat).is_some_and(|p| !p.is_alive()) {
             return self.effective_life(seat);
         }
+        // "Your maximum life total is 10" (You Compleat Me's emblem).
+        let cap = |p: &crate::player::Player| {
+            p.emblems.iter().flat_map(|e| e.statics.iter()).find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::ControllerLifeCap(n) => Some(n),
+                _ => None,
+            })
+        };
+        let delta = match self.players.get(seat).filter(|_| delta > 0).and_then(cap) {
+            Some(n) => delta.min((n - self.effective_life(seat)).max(0)),
+            None => delta,
+        };
+        if delta == 0 {
+            return self.effective_life(seat);
+        }
         // Each helper below walks the battlefield's statics for one life-arithmetic
         // `StaticEffect` on every life change, finding nothing on almost every
         // board, so each reads the `LANE_LIFE_STATIC` lane first (PERF `(-262)`).
@@ -7840,6 +7860,15 @@ impl GameState {
         self.colors_among_your_permanents_where(p, false)
     }
 
+    /// The colors among every player's permanents (Reflective Gate).
+    pub(crate) fn colors_among_all_permanents(&self) -> Vec<crate::mana::Color> {
+        let mut set = crate::mana::ColorSet::empty();
+        for p in self.living_seats() {
+            set.extend(self.colors_among_your_permanents(p));
+        }
+        set.iter().collect()
+    }
+
     /// [`Self::colors_among_your_permanents`], over only the monocolored ones
     /// when `mono` (Tarnation Vista).
     pub(crate) fn colors_among_your_permanents_where(&self, p: usize, mono: bool) -> Vec<crate::mana::Color> {
@@ -8018,6 +8047,18 @@ impl GameState {
             ids.push(id);
         }
         self.seat_commander_texts(seat);
+        let eminent: (i32, i32) = self.players[seat]
+            .command
+            .iter()
+            .filter(|c| ids.contains(&c.id) && self.mono_eminence(seat, &c.definition))
+            .fold((0, 0), |(l, h), c| (l + c.definition.life_modifier, h + c.definition.hand_modifier));
+        if eminent != (0, 0) {
+            self.players[seat].starting_life += eminent.0;
+            self.players[seat].life += eminent.0;
+            if let Some(max) = self.players[seat].max_hand_size.as_mut() {
+                *max = max.saturating_add_signed(eminent.1 as isize);
+            }
+        }
         self.choose_commander_colors(seat, &ids);
         self.circle_deck_colors(seat);
         ids
@@ -8225,6 +8266,12 @@ impl GameState {
         self.players[seat].starting_life += life;
         self.players[seat].life += life;
         id
+    }
+
+    /// "Mono Eminence — as the game begins, if [this] is your commander and your deck's color identity is mono-[its
+    /// color], …" (Theopholos, Lorthos): the card's life and hand modifiers count.
+    fn mono_eminence(&self, seat: usize, def: &crate::card::CardDefinition) -> bool {
+        def.is_creature() && (def.life_modifier, def.hand_modifier) != (0, 0) && self.players[seat].commander_identity.len() == 1
     }
 
     /// A static ability's source object: a permanent, or a card functioning
@@ -8809,6 +8856,9 @@ impl GameState {
     /// `Effect::AddCounter` scales by `2^n` (CR 614.16). Doubling Season →
     /// 2×; plus Hardened Scales → 4× (multiplicative, as printed).
     pub fn counter_doublers_for(&self, seat: usize) -> u32 {
+        if COUNTERS_ARE_A_COST.with(|c| c.get()) {
+            return 0;
+        }
         self.battlefield
             .iter()
             .filter(|c| c.controller == seat)
@@ -12029,6 +12079,9 @@ impl GameState {
         if def.is_land() && self.lands_cant_enter_the_battlefield() {
             return id;
         }
+        if def.name == "Treasure" && self.treasure_replaced(controller, events) {
+            return id;
+        }
         let mut inst = crate::card::CardInstance::new_token(id, def, controller);
         // Hallowed Moonlight — a token is never cast, so a creature token
         // is exiled instead and ceases to exist (CR 111.7).
@@ -12216,7 +12269,8 @@ impl GameState {
         self.scratch.last_created_tokens.push(id);
         self.fire_self_etb_triggers(id, ctrl);
         // CR 614 — Academy Manufactor: a Clue/Food/Treasure mint becomes one
-        // of each. The extra mints aren't re-replaced (CR 614.5).
+        // of each, and a second one replaces each of those (CR 616.1f: three
+        // of each, then nine). The extra mints aren't re-replaced (CR 614.5).
         let minted_name = self
             .battlefield
             .find_by_id(id)
@@ -12224,23 +12278,20 @@ impl GameState {
             .unwrap_or_default();
         if !self.in_token_replacement
             && matches!(minted_name, "Clue" | "Food" | "Treasure")
-            && self.battlefield.iter().any(|c| {
-                c.controller == ctrl
-                    && self.live_statics(c).iter().any(|sa| {
-                        matches!(
-                            sa.effect,
-                            crate::effect::StaticEffect::ClueFoodTreasureMintsOneOfEach
-                        )
-                    })
-            })
+            && let makers = self.one_of_each_makers(ctrl)
+            && makers > 0
         {
+            let of_each = 3usize.pow(makers - 1);
             self.in_token_replacement = true;
             for other in [
                 crabomination_base::tokens::clue_token(),
                 crabomination_base::tokens::food_token(),
                 crabomination_base::tokens::treasure_token(),
             ] {
-                if other.name != minted_name {
+                for _ in usize::from(other.name == minted_name)..of_each {
+                    if self.battlefield.len() >= crate::recommend::MAX_BATTLEFIELD {
+                        break;
+                    }
                     self.mint_token_onto_battlefield(
                         crabomination_base::tokens::token_card_arc(&other),
                         ctrl,
@@ -12264,6 +12315,13 @@ impl GameState {
             }
         }
         id
+    }
+
+    /// How many Academy Manufactors `seat` has, as far as a mint counts them (five make 243 of one).
+    pub(crate) fn one_of_each_makers(&self, seat: usize) -> u32 {
+        let makes = |sa: &crate::effect::StaticAbility| matches!(sa.effect, crate::effect::StaticEffect::ClueFoodTreasureMintsOneOfEach);
+        let mine = self.battlefield.iter().filter(|c| c.controller == seat);
+        mine.map(|c| self.live_statics(c).iter().filter(|sa| makes(sa)).count() as u32).sum::<u32>().min(5)
     }
 
     /// The absolute turn number of `p`'s next turn — the current one when
@@ -14004,7 +14062,8 @@ impl GameState {
         self.presence_gate(PresenceGate::TappedBlock, || {
             self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::TappedCreaturesCanBlock)
+                    use crate::effect::StaticEffect as SE;
+                    matches!(sa.effect, SE::TappedCreaturesCanBlock | SE::EveryTappedCreatureCanBlock)
                 })
             })
         })
@@ -17014,6 +17073,25 @@ impl GameState {
                     continue;
                 }
                 for sa in &card.definition.static_abilities {
+                    // Uh, Squen & Cragg Made a Card: what the counters do, undone and done the other way.
+                    if matches!(sa.effect, crate::effect::StaticEffect::CountersWorkBackwards) {
+                        use crate::card::CounterType::{MinusOneMinusOne, PlusOnePlusOne};
+                        for other in &self.battlefield {
+                            let n = 2 * (other.counter_count(MinusOneMinusOne) as i32 - other.counter_count(PlusOnePlusOne) as i32);
+                            if n != 0 {
+                                all_effects.push(ContinuousEffect {
+                                    timestamp: card.object_timestamp(),
+                                    source: card.id,
+                                    affected: AffectedPermanents::just(other.id),
+                                    layer: Layer::L7PowerTough,
+                                    sublayer: Some(PtSublayer::Modify),
+                                    duration: EffectDuration::WhileSourceOnBattlefield,
+                                    modification: Modification::ModifyPowerToughness(n, n),
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     let crate::effect::StaticEffect::PumpPerBushido { filter } = &sa.effect else {
                         continue;
                     };
@@ -17899,7 +17977,7 @@ impl GameState {
         // CR 722.2 — Station symbols. Every band whose `{N+}` threshold is met
         // by the permanent's charge-counter count grants its abilities (layer
         // 6); a band with a `[P/T]` box also makes it a creature with that base
-        // P/T (CR 722.2b — layers 4 + 7a).
+        // P/T (CR 722.2b — layers 4 + 7b).
         for card in if any_station { &self.battlefield[..] } else { &[] } {
             if card.definition.station.is_empty() {
                 continue;
@@ -17932,7 +18010,7 @@ impl GameState {
                         source: card.id,
                         affected: AffectedPermanents::Source,
                         layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::CharDefining),
+                        sublayer: Some(PtSublayer::SetValue),
                         duration: EffectDuration::WhileSourceOnBattlefield,
                         modification: Modification::SetPowerToughness(power, toughness),
                     });
@@ -19277,7 +19355,7 @@ impl GameState {
                 .then_some((c.id, c.controller))
         });
         let before: Vec<u32> =
-            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.total()).collect() } else { Vec::new() };
+            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
         for (i, player) in self.players.iter_mut().enumerate() {
             // Read-only fast path. `Player` is a CoW handle, so the first
             // `&mut` field write below deep-copies the whole seat — and this
@@ -23019,13 +23097,29 @@ impl GameState {
     /// the floated pool alone, none was reachable for a seat that doesn't
     /// pre-float (no bot ever cycled Decree of Pain). Returns the auto-tap's
     /// events.
-    fn pay_action_mana(&mut self, seat: usize, cost: &crate::mana::ManaCost) -> Result<Vec<GameEvent>, GameError> {
+    /// `source` is the permanent or card whose ability it is; CR 106.6 — an ability all the same, so abilities-only
+    /// mana pays and spells-only mana doesn't (a card off the battlefield is no "creature" or "artifact").
+    fn pay_action_mana(&mut self, seat: usize, source: CardId, cost: &crate::mana::ManaCost) -> Result<Vec<GameEvent>, GameError> {
+        let kind = match self.battlefield_find(source) {
+            Some(c) => c.definition.ability_spend_kind(),
+            None => crate::mana::SpellKind { activating_ability: true, ..Default::default() },
+        };
+        self.pay_action_mana_for(seat, cost, &kind)
+    }
+
+    /// [`Self::pay_action_mana`], for whatever `kind` says it is.
+    pub(crate) fn pay_action_mana_for(
+        &mut self,
+        seat: usize,
+        cost: &crate::mana::ManaCost,
+        kind: &crate::mana::SpellKind,
+    ) -> Result<Vec<GameEvent>, GameError> {
         let forced_only = self.players[seat].manual_mana;
         // K'rrik — "for each {B} in a cost" reaches cycling and the other
         // action costs too.
         let mut cost = cost.clone();
         self.phyrexianize_for_payer(seat, &mut cost);
-        let receipt = self.try_pay_with_auto_tap_mode(seat, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(seat, &cost, forced_only, kind)?;
         self.pay_life_cost(seat, receipt.side_effects.life_lost);
         Ok(receipt.auto_events)
     }
@@ -23090,7 +23184,7 @@ impl GameState {
                 mc.reduce_generic(discount);
             }
             let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
-            self.pay_action_mana(seat, &mc)?
+            self.pay_action_mana(seat, card_id, &mc)?
         } else {
             // CR 602.2b / 118.8 — a life, sacrifice or {0} cycling cost still
             // pays the activation tax.
@@ -23174,7 +23268,7 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
-        let mut events = self.pay_action_mana(seat, &cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cost)?;
         // CR 702.77a / 602.2a — "put N +1/+1 counters on target creature" is
         // the ability, on the stack; the discard is its cost.
         let ability = Effect::AddCounter {
@@ -23208,7 +23302,7 @@ impl GameState {
             })
             .ok_or(GameError::CardNotInHand(card_id))?;
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
-        let mut events = self.pay_action_mana(seat, &cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cost)?;
         self.push_keyword_ability(seat, card_id, effect, None, (false, 0), &mut events);
         self.discard_card_not_effect(seat, card_id, &mut events);
         Ok(events)
@@ -23293,7 +23387,7 @@ impl GameState {
         // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
         // as it resolves.
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
-        let mut events = self.pay_action_mana(seat, &cycling_cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cycling_cost)?;
         let you = crate::effect::PlayerRef::You;
         let search = Effect::Search { who: you.clone(), filter, to: crate::effect::ZoneDest::Hand(you) };
         self.push_keyword_ability(seat, card_id, search, None, (false, 0), &mut events);
@@ -25057,6 +25151,8 @@ impl GameState {
         if !target_ok {
             return Err(GameError::InvalidTarget);
         }
+        // CR 702.18a — equip targets: Lightning Greaves' shroud keeps the next Equipment off.
+        self.check_target_legality(&Target::Permanent(target), p)?;
         // CR 301.5c / 702.16d — "can't be equipped", "can be attached only
         // to", protection.
         if let Some(e) = self.keyword_attach_barred(equipment, target, fortify.is_some()) {
@@ -25142,7 +25238,7 @@ impl GameState {
         // equipped it (FRA census, 2026-11-22).
         let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
         let equip_cost = self.with_nonmana_activation_tax(p, equipment, &equip_cost);
-        let mut events = match self.pay_action_mana(p, &equip_cost) {
+        let mut events = match self.pay_action_mana(p, equipment, &equip_cost) {
             Ok(evs) => evs,
             // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
             // is atomic on failure, so the card pays instead (cheapest first).
@@ -25232,11 +25328,12 @@ impl GameState {
                 if !target_ok {
                     return Err(GameError::InvalidTarget);
                 }
+                self.check_target_legality(&Target::Permanent(t), p)?;
                 if self.is_protected_from(equipment, t) {
                     return Err(GameError::TargetHasProtection(t));
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
-                let mut events = self.pay_action_mana(p, &cost)?;
+                let mut events = self.pay_action_mana(p, equipment, &cost)?;
                 // CR 602.2a — attaches as the ability resolves.
                 use crate::card::SelectionRequirement as R;
                 let to = crate::effect::Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou) };
@@ -25250,7 +25347,7 @@ impl GameState {
                     return Err(GameError::InvalidTarget);
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
-                let mut events = self.pay_action_mana(p, &cost)?;
+                let mut events = self.pay_action_mana(p, equipment, &cost)?;
                 let effect = crate::effect::Effect::Unattach { what: crate::effect::Selector::This };
                 self.push_keyword_ability(p, equipment, effect, None, (false, 0), &mut events);
                 Ok(events)
@@ -25660,7 +25757,14 @@ impl GameState {
                     .command
                     .iter()
                     .find(|c| c.id == ninja)
-                    .and_then(|c| ninjutsu_cost(c, true))
+                    .and_then(|c| {
+                        let mut mc = ninjutsu_cost(c, true)?;
+                        if c.definition.keywords.contains(&Keyword::CommanderNinjutsuTaxed) {
+                            let casts = self.commander_cast_count.get(&c.id).copied().unwrap_or(0);
+                            mc.symbols.push(crate::mana::ManaSymbol::Generic(2 * casts));
+                        }
+                        Some(mc)
+                    })
             })
             .ok_or(GameError::CardNotInHand(ninja))?;
         // Silver-Fur Master — "Ninjutsu abilities you activate cost {1} less."
@@ -25687,7 +25791,9 @@ impl GameState {
         // Altar ate it and the "return" fetched it from the graveyard, two
         // ninjas paying for each other forever (release pod 31920, 5 seats).
         let reserved = self.reserve_for_cost([returning]);
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only);
+        // Ninjutsu is an activated ability of a card in hand (CR 702.49a).
+        let kind = crate::mana::SpellKind { activating_ability: true, ..Default::default() };
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind);
         self.release_cost_reserve(reserved);
         let receipt = receipt?;
         if self.attack_for(returning).is_none() {
@@ -30489,6 +30595,13 @@ impl GameState {
                     _ => None,
                 })
                 .sum::<i32>();
+        // CR 606.4 — "if you would put" (Vorinclex, Pir) scales what the cost puts on.
+        let loyalty_change = if loyalty_change > 0 {
+            let _cost = CounterCostGuard::paid_by(p);
+            self.scaled_counter_count_on(card_id, crate::card::CounterType::Loyalty, loyalty_change as u32) as i32
+        } else {
+            loyalty_change
+        };
         let new_loyalty = current_loyalty + loyalty_change;
         if new_loyalty < 0 {
             return Err(GameError::NotEnoughLoyalty(card_id));
@@ -30623,10 +30736,11 @@ impl GameState {
             // the best of them. The engine keeps the first hand it likes: the
             // one with the most lands, then the most cards it could cast.
             let extra = self.extra_opening_hands_for(i);
-            self.deal_to_hand(i, 7);
+            let size = self.starting_hand_size(i) as usize;
+            self.deal_to_hand(i, size);
             for _ in 0..extra {
                 let kept = std::mem::take(&mut *self.players[i].hand);
-                self.deal_to_hand(i, 7);
+                self.deal_to_hand(i, size);
                 let fresh = std::mem::replace(&mut *self.players[i].hand, kept);
                 if Self::opening_hand_score(&fresh) > Self::opening_hand_score(&self.players[i].hand) {
                     let discarded = std::mem::replace(&mut *self.players[i].hand, fresh);
@@ -30640,8 +30754,9 @@ impl GameState {
         self.set_mulligan_decision(0, 0, if n > 1 { Some(1) } else { None });
     }
 
-    /// CR 103.4 — seven, less any command-zone reduction (Sovereign's Realm's
-    /// "your starting hand size is five").
+    /// CR 103.4 / 103.5a — seven, less any command-zone reduction (Sovereign's
+    /// Realm's "your starting hand size is five"), as a vanguard card's hand
+    /// modifier or a mono eminence changes it.
     pub fn starting_hand_size(&self, seat: usize) -> u32 {
         use crate::effect::StaticEffect;
         let cut: u32 = self.players[seat]
@@ -30653,7 +30768,13 @@ impl GameState {
                 _ => None,
             })
             .sum();
-        7u32.saturating_sub(cut)
+        let modifier: i32 = self.players[seat]
+            .command
+            .iter()
+            .filter(|c| c.definition.is_vanguard() || self.mono_eminence(seat, &c.definition))
+            .map(|c| c.definition.hand_modifier)
+            .sum();
+        7u32.saturating_sub(cut).saturating_add_signed(modifier)
     }
 
     /// CR 103.4 — extra opening hands granted by cards outside the game
@@ -31049,7 +31170,10 @@ impl GameState {
                 match answer {
                     DecisionAnswer::TakeMulligan => {
                         self.shuffle_hand_to_library(player);
-                        self.deal_to_hand(player, 7);
+                        {
+                            let size = self.starting_hand_size(player) as usize;
+                            self.deal_to_hand(player, size);
+                        }
                         self.set_mulligan_decision(player, mulligans_taken + 1, next_player);
                         return Ok(vec![]);
                     }
@@ -31132,7 +31256,10 @@ impl GameState {
                         for card in exiled {
                             self.exile.push(card);
                         }
-                        self.deal_to_hand(player, 7);
+                        {
+                            let size = self.starting_hand_size(player) as usize;
+                            self.deal_to_hand(player, size);
+                        }
                         self.set_mulligan_decision(player, mulligans_taken, next_player);
                         return Ok(vec![]);
                     }
@@ -31798,6 +31925,15 @@ impl GameState {
                             // and "enters with N counters" still fire if the
                             // card uses that idiom in addition to `extra`.
                             self.fire_self_etb_triggers(cid, p);
+                        }
+                    }
+                    crate::effect::OpeningHandEffect::ExileThen(body) => {
+                        if let Some(card) = Self::take_card(&mut self.players[p].hand, cid) {
+                            self.exile.push(card);
+                            let ctx = crate::game::effects::EffectContext::for_ability(cid, p, None);
+                            if let Ok(events) = self.resolve_effect_driven(&body, &ctx) {
+                                self.scratch.pending_cost_events.extend(events);
+                            }
                         }
                     }
                     crate::effect::OpeningHandEffect::RevealForDelayedTrigger { kind, body } => {
@@ -35739,6 +35875,7 @@ fn static_effect_reduces_toughness(effect: &crate::effect::StaticEffect) -> bool
         | SE::SetBasePowerForMatching { .. }
         | SE::MatchingLandsAreCreatures { .. }
         | SE::LoyalPlaneswalkersAreCreatures
+        | SE::CountersWorkBackwards
         | SE::PumpPTByValue { .. }
         | SE::PumpSelfByExiledWithStats => true,
         // CR 613.4c — a toughness bonus whose filter reads tap state is lost
@@ -37024,6 +37161,18 @@ fn static_effect_to_effects(
             | StaticEffect::DoubleCounters
             | StaticEffect::CountersByPlacerDoubledOpponentsHalved
             | StaticEffect::OpponentsTokensAndCountersHalved
+            | StaticEffect::OpponentsKeepPoison
+            | StaticEffect::ControllerLifeCap(_)
+            | StaticEffect::EmblemSavesOnce
+            | StaticEffect::ControllerAttacksInEvenNumbers
+            | StaticEffect::CommanderEnchantment
+            | StaticEffect::NobodyBecomesMonarch
+            | StaticEffect::GraveyardCreaturesHaveFossilize { .. }
+            | StaticEffect::EveryTappedCreatureCanBlock
+            | StaticEffect::TreasuresBecomeLifeLoss { .. }
+            | StaticEffect::OpponentsExtraTreasuresBecomeDraws
+            | StaticEffect::OpponentsTokenNamedBecomes { .. }
+            | StaticEffect::HasActivatedAbilitiesOfOtherPermanents
             | StaticEffect::IgnoreActivateOnlyAsSorcery
             | StaticEffect::CountersByPlacerDoubled
             | StaticEffect::DoubleCountersMatching { .. }
@@ -37713,6 +37862,7 @@ fn static_effect_to_effects(
             | StaticEffect::AnthemForFilterIf { .. }
             | StaticEffect::AnthemForColorSharedWithLibraryTop { .. }
             | StaticEffect::PumpPerBushido { .. }
+            | StaticEffect::CountersWorkBackwards
             | StaticEffect::SelfBasePtFromValue { .. }
             | StaticEffect::SetBasePtForFilterFromValue { .. }
             | StaticEffect::SelfHasKeywordIf { .. }
@@ -38323,6 +38473,8 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::IsSourceChosenCreatureType
         | R::HasChosenLandTypeOfSource
         | R::HasChosenPlaneswalkerTypeOfSource
+        | R::NameChosenForSource
+        | R::IsHarnessed
         // CR 205.4 — snow is a supertype the decomposition below has no arm
         // for; unrouted, Narfi's "other snow and Zombie creatures" pump was
         // dropped whole.
@@ -39467,6 +39619,27 @@ impl CounterPlacerGuard {
 impl Drop for CounterPlacerGuard {
     fn drop(&mut self) {
         COUNTER_PLACER.with(|c| c.set(self.0));
+    }
+}
+
+thread_local! {
+    /// Counters are being put on as a cost: "if an effect would put" (Doubling Season) isn't asked (CR 614.1, 118).
+    static COUNTERS_ARE_A_COST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Set while `seat` pays a cost with counters.
+pub(crate) struct CounterCostGuard(#[allow(dead_code)] CounterPlacerGuard);
+
+impl CounterCostGuard {
+    pub(crate) fn paid_by(seat: usize) -> Self {
+        COUNTERS_ARE_A_COST.with(|c| c.set(true));
+        Self(CounterPlacerGuard::set(seat))
+    }
+}
+
+impl Drop for CounterCostGuard {
+    fn drop(&mut self) {
+        COUNTERS_ARE_A_COST.with(|c| c.set(false));
     }
 }
 

@@ -229,7 +229,7 @@ impl GameState {
         if cost.symbols.is_empty() {
             return Ok(Vec::new());
         }
-        self.pay_action_mana(p, &cost)
+        self.pay_action_mana(p, source, &cost)
     }
 
     /// Kopala, Warden of Waves — "abilities your opponents activate that

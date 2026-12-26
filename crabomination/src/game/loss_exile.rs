@@ -37,6 +37,20 @@ impl GameState {
         Some(id)
     }
 
+    /// Puresteel Angel's emblem — spent for a life total of 20, no poison and a graveyard shuffled away; false with none.
+    pub(crate) fn apply_loss_emblem(&mut self, p: usize, events: &mut Vec<crate::game::GameEvent>) -> bool {
+        let saves = |e: &crate::player::Emblem| e.statics.iter().any(|sa| matches!(sa.effect, StaticEffect::EmblemSavesOnce));
+        let Some(i) = self.players[p].emblems.iter().position(saves) else { return false };
+        self.players[p].emblems.remove(i);
+        self.players[p].pending_deck_loss = false;
+        self.players[p].poison_counters = 0;
+        let delta = 20 - self.effective_life(p);
+        self.adjust_life_emit(p, delta, events);
+        let ctx = crate::game::effects::EffectContext::for_ability(crate::card::CardId(0), p, None);
+        let shuffle = crate::effect::Effect::ShuffleGraveyardIntoLibrary { who: crate::effect::PlayerRef::You };
+        self.run_effect(&shuffle, &ctx, events).is_ok()
+    }
+
     /// Liliana's Other Contract — `p`'s loss turns one over instead; false with none.
     pub(crate) fn apply_loss_transform_self(&mut self, p: usize, events: &mut Vec<crate::game::GameEvent>) -> bool {
         let turns = |c: &crate::card::CardInstance| {

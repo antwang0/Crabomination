@@ -22,7 +22,7 @@ impl GameState {
     /// Schedule the rebound upkeep trigger for `card` (already bound for
     /// exile) under `caster`.
     pub(crate) fn schedule_rebound(&mut self, card: &crate::card::CardInstance, caster: usize) {
-        let effect = if self.commander_game() {
+        let effect = if self.commander_game() || card.definition.is_permanent() {
             Effect::CastReboundSourceFree
         } else {
             card.definition.effect.clone()

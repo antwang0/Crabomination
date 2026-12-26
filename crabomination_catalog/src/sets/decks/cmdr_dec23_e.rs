@@ -1472,6 +1472,6 @@ pub fn shapeshifter() -> CardDefinition {
                 toughness: Value::Diff(arc(n(7)), arc(Value::ChosenNumberOfSource)),
             },
         )],
-        ..artifact_creature("Shapeshifter", cost(&[generic(6)]), CreatureType::Shapeshifter, 0, 0)
+        ..artifact_creature("Shapeshifter", cost(&[generic(6)]), CreatureType::Shapeshifter, 0, 7)
     }
 }

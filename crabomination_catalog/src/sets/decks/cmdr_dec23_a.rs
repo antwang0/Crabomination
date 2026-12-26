@@ -903,8 +903,8 @@ pub fn lost_order_of_jarkeld() -> CardDefinition {
             "Lost Order of Jarkeld",
             cost(&[generic(2), w(), w()]),
             vec![CreatureType::Human, CreatureType::Knight],
-            0,
-            0,
+            1,
+            1,
         )
     }
 }

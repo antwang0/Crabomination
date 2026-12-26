@@ -48,6 +48,7 @@ impl GameState {
                 .min_by_key(|&(_, power, toughness)| (toughness <= n as i32, power))
                 .map(|(id, _, _)| id)?,
         };
+        let _cost = super::CounterCostGuard::paid_by(p);
         let put = self.scaled_counter_count_on(pick, CounterType::MinusOneMinusOne, n);
         if put > 0
             && let Some(c) = self.battlefield_find_mut(pick)

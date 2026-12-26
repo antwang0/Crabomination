@@ -241,6 +241,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::OpponentsCombatDamagedByOwnName
         | S::CastSpellTarget(_)
         | S::AllCastSpellTargets
+        | S::NewestCopyYouCast
         | S::EachMatching { .. }
         | S::EachPermanent(_)
         | S::EachPermanentExceptTargets(_)
@@ -329,6 +330,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DevotionTo(_)
         | V::LargestCreatureTypeCount
         | V::CreatureTypesInPlay
+        | V::CreaturesShorterThanSource
         | V::DistinctCreatureTypesAmongYourCreatures
         | V::DistinctCreatureTypesAmongYourNonBorgCreatures
         | V::DistinctCreatureTypesAmongYourOtherNonBorgCreatures
@@ -937,6 +939,7 @@ impl Effect {
             Effect::SecretCouncilPermanentVote { per_vote, .. } => f(per_vote),
             Effect::EnlistThen { then } => f(then),
             Effect::WhenWinsFight { body, .. } => f(body),
+            Effect::StakeLife { won, .. } => f(won),
             Effect::BlightThen { then, .. } => f(then),
             Effect::IfCountersPut { body, then, .. } => {
                 f(body);
@@ -2672,8 +2675,12 @@ impl Effect {
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
             Effect::ShuffleLibrary { who } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
-            Effect::ResetCommanderTax => false,
-            Effect::ForgetCommanderDamage { what } => sel_has_target(what),
+            Effect::ResetCommanderTax | Effect::EndMonarchy => false,
+            Effect::BecomeCopyOfRandomCard { what, .. }
+            | Effect::SpellBecomesCopyOf { what, .. }
+            | Effect::CopyChapterOf { what, .. } => sel_has_target(what),
+            Effect::StakeLife { against, won } => player_has_target(against) || won.requires_target(),
+            Effect::ForgetCommanderDamage { what } | Effect::MakeCommander { what } => sel_has_target(what),
             Effect::SearchSplitOpponentChooses { opponent, .. } => sel_has_target(opponent),
             Effect::RedirectSpellTargetToSelf { what } => sel_has_target(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_has_target(who),
@@ -2714,6 +2721,7 @@ impl Effect {
                     | ManaPayload::NotedForLastExiled
                     | ManaPayload::AnyColorAmongExiledWithSource
                     | ManaPayload::AnyColorAmongYourPermanents
+                    | ManaPayload::AnyColorAmongPermanents
                     | ManaPayload::OneOfEachColorAmongYourPermanents
                     | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
                     | ManaPayload::OneOfEachColorAmongExiledWithSource => false,
@@ -3697,6 +3705,8 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::ForgetCommanderDamage { what }
+            | Effect::MakeCommander { what }
+            | Effect::SpellBecomesCopyOf { what, .. }
             | Effect::Regenerate { what }
             | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
@@ -6379,6 +6389,7 @@ impl Effect {
             // "Counter target spell" with a bare slot names a spell (CR 701.5a).
             const SPELL: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
             match e {
+                Effect::StakeLife { against, won } => pref_find(against, slot).or_else(|| eff_find(won, slot, mode, kicked)),
                 Effect::CounterSpell { what: Selector::Target(s) }
                 | Effect::CounterSpellToZone { what: Selector::Target(s), .. }
                 | Effect::CounterSpellExileMayPlayFree { what: Selector::Target(s) }
@@ -6980,6 +6991,8 @@ impl Effect {
                 | Effect::DestroyAndRemember { what }
                 | Effect::DestroyNoRegen { what }
                 | Effect::ForgetCommanderDamage { what }
+                | Effect::MakeCommander { what }
+                | Effect::SpellBecomesCopyOf { what, .. }
                 // `requires_target` reads these two too; the walks must agree.
                 | Effect::SacrificeSelected { what }
                 | Effect::SacrificePermanent { what }

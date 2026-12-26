@@ -17,7 +17,7 @@ impl GameState {
             .iter()
             .enumerate()
             .filter_map(|(p, &b)| {
-                let now = self.players.get(p)?.mana_pool.total();
+                let now = self.players.get(p)?.mana_pool.floating();
                 (b > now && self.players[p].is_alive()).then_some((p, b - now))
             })
             .collect();

@@ -17,6 +17,20 @@ use crate::card::{CardId, Zone};
 use crate::decision::{Decision, DecisionAnswer, DeciderKind};
 
 impl GameState {
+    /// "Commander enchantment": `aura` stays attached to its commander while that card sits in a face-up zone, on the
+    /// battlefield or not (Taught by Vito).
+    pub(crate) fn follows_its_commander(&self, aura: &crate::card::CardInstance, host: CardId) -> bool {
+        use crate::effect::StaticEffect;
+        self.live_statics(aura).iter().any(|sa| matches!(sa.effect, StaticEffect::CommanderEnchantment))
+            && self.players.iter().any(|p| p.commanders.contains(&host))
+            && match self.find_card_zone(host) {
+                Some(Zone::Library | Zone::Hand) | None => {
+                    self.stack.iter().any(|i| matches!(i, super::types::StackItem::Spell { card, .. } if card.id == host))
+                }
+                Some(_) => true,
+            }
+    }
+
     /// The SBA sweep's CR 903.9a pass. A prompting owner's commanders are left
     /// for [`pose_commander_return`](Self::pose_commander_return).
     pub(super) fn commander_zone_return_sba(&mut self) {

@@ -179,6 +179,7 @@ RIDERS = [
 # **rules** supply it. Each row is `(fn, needle): reason`; a row whose site is
 # gone fails, the way `audit_invented_trigger.py`'s ALLOW does.
 ALLOW = {
+    ("gold_mine", "enters_with_counters: Some("): "legacy (cmb2): its five unmarked nodes are counters",
     ("sigil_of_distinction", "sorcery_speed: true"):
         "CR 702.6a — its 'Equip—Remove a charge counter' is an equip ability",
     ("gavel_of_the_righteous", "sorcery_speed: true"):

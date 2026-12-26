@@ -1469,6 +1469,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::HasActivatedAbilitiesOfOtherNamedControlledCreatures
             | SE::HasActivatedAbilitiesOfControlledLegendaryCreatures
             | SE::HasActivatedAbilitiesOfOpponentCreatures
+            | SE::HasActivatedAbilitiesOfOtherPermanents
             | SE::HasActivatedAbilitiesOfCounteredCreatures
             | SE::HasActivatedAbilitiesOfGraveyardLands
             | SE::HasActivatedAbilitiesOfBattlefieldLands
@@ -1711,7 +1712,7 @@ fn converge_count(before: &crate::mana::ManaPool, after: &crate::mana::ManaPool)
     use crate::mana::Color;
     let mut count = 0u32;
     for color in Color::ALL {
-        if before.amount(color) > after.amount(color) {
+        if before.floating_of(color) > after.floating_of(color) {
             count += 1;
         }
     }
@@ -1734,7 +1735,7 @@ fn spent_by_color(
     Color::ALL
         .iter()
         .filter_map(|&c| {
-            let spent = before.amount(c).saturating_sub(after.amount(c));
+            let spent = before.floating_of(c).saturating_sub(after.floating_of(c));
             (spent > 0).then_some((c, spent))
         })
         .collect()
@@ -1751,7 +1752,7 @@ struct CastSpend {
 impl CastSpend {
     fn of(receipt: &PaymentReceipt, after: &crate::mana::ManaPool) -> Self {
         Self {
-            mana: receipt.pool_before.total().saturating_sub(after.total()),
+            mana: receipt.pool_before.floating().saturating_sub(after.floating()),
             by_color: spent_by_color(&receipt.pool_before, after),
         }
     }
@@ -3627,6 +3628,7 @@ fn payload_yields_multiple(pool: &crate::effect::ManaPayload) -> bool {
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         // Vivid adds up to five pips and asks nobody; "multiple" here is
         // about the count, not about the choice.
         | ManaPayload::OneOfEachColorAmongYourPermanents
@@ -4330,6 +4332,18 @@ impl crate::game::GameState {
         {
             out.push(crate::effect::shortcut::unearth(cost));
         }
+        let fossil = |less: u32| {
+            let mut cost = card.definition.cost.clone();
+            cost.reduce_generic(less);
+            crate::effect::shortcut::fossilize(cost)
+        };
+        if self.computed_is_creature(card) {
+            let grants = self.battlefield.iter().filter(|c| c.controller == owner).flat_map(|c| self.live_statics(c).iter());
+            out.extend(grants.filter_map(|sa| match sa.effect {
+                StaticEffect::GraveyardCreaturesHaveFossilize { less } => Some(fossil(less)),
+                _ => None,
+            }));
+        }
         out
     }
 
@@ -4363,6 +4377,17 @@ impl crate::game::GameState {
                     .find(is_scavenge)
                     .map(|ab| ab.mana_cost)
             })
+    }
+
+    /// The colors `receipt` spent, stamped on the card wherever it waits to be cast from (converge, "if {B} was
+    /// spent to cast this spell").
+    pub(crate) fn stamp_spent_colors(&mut self, p: usize, card_id: CardId, receipt: &PaymentReceipt) {
+        let spent = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
+        if !spent.is_empty()
+            && let Some(c) = self.find_card_anywhere_mut(card_id)
+        {
+            c.cast_mana_spent_by_color = spent;
+        }
     }
 
     /// Note restricted-mana riders from a cast's payment: spending
@@ -5439,6 +5464,7 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         | ManaPayload::OneOfEachColorAmongYourPermanents
         | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
         | ManaPayload::OneOfEachColorAmongExiledWithSource
@@ -5705,6 +5731,18 @@ impl GameState {
         } else if !card.definition.is_land() {
             restore(self, card);
             return Err(GameError::NotALand(card_id));
+        }
+        // "You have to pay {2}{G} to play this land" (Glade of the Pump Spells, The Bird Pool): a land with a mana cost.
+        if !card.definition.cost.symbols.is_empty() {
+            let toll = card.definition.cost.clone();
+            let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
+            match self.pay_action_mana_for(p, &toll, &kind) {
+                Ok(evs) => self.scratch.pending_cost_events.extend(evs),
+                Err(e) => {
+                    restore(self, card);
+                    return Err(e);
+                }
+            }
         }
         // The Lost and the Damned reads "enters from anywhere other than your
         // hand"; a land drop from hand is the common case.
@@ -9571,8 +9609,8 @@ impl GameState {
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         if commander_hop {
             self.pay_life_cost(p, tax_life);
             *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
@@ -9878,11 +9916,12 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = self.take_from_exile(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.face_down = false;
         // CR 702.143a — a foretold card is cast from exile (Faldorn).
         card.cast_from_exile = true;
@@ -10000,23 +10039,27 @@ impl GameState {
             }
         }
         // CR 601.2f / 716.3 — the Adventure spell's taxes and discounts.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &adv.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         if commander_hop {
             self.pay_life_cost(p, tax_life);
             *self.commander_cast_count.entry(card_id).or_insert(0) += 1;
@@ -10084,31 +10127,28 @@ impl GameState {
         } else {
             omen.cost.clone()
         };
+        // The half's own line; Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &omen.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = crate::mana::SpellKind { omen: true, ..self.spell_kind_for(p, &probe) };
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        // The Omen half is a noncreature instant/sorcery cast; flag it so
-        // Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
-        let kind = crate::mana::SpellKind {
-            instant_or_sorcery: true,
-            casting_nonartifact_spell: true,
-            omen: true,
-            ..Default::default()
-        };
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
         card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
@@ -10182,18 +10222,21 @@ impl GameState {
             cost = crate::mana::ManaCost::default();
         }
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let kind = self.spell_kind_for(p, &self.exile[pos]);
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         if waive {
             self.players[p].free_exile_cast_used_this_turn = true;
         }
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = self.take_from_exile(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.on_adventure = false;
         card.adventuring = false;
         card.cast_from_hand = false;
@@ -10284,6 +10327,7 @@ impl GameState {
         }
         // CR 601.2f / 709.3 — the half (or, fused, both halves: CR 702.102c)
         // is what the cost filters read.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let mut types = split.right.card_types.clone();
             if fused {
@@ -10296,17 +10340,20 @@ impl GameState {
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         let mut card = self.players[p].remove_from_hand(card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
         card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
@@ -10401,11 +10448,12 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: payment ran after `pos` was captured.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInGraveyard(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_hand = false;
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
@@ -10612,7 +10660,7 @@ impl GameState {
             let kind = self.spell_kind_for(p, &plotted);
             let receipt = self.try_pay_with_auto_tap_kind(p, &cost, self.players[p].manual_mana, &kind)?;
             self.pay_life_cost(p, receipt.side_effects.life_lost);
-            mana_spent = receipt.pool_before.total().saturating_sub(self.players[p].mana_pool.total());
+            mana_spent = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
             events = receipt.auto_events;
         }
         // Re-locate by id at removal time (target checks ran in between).
@@ -10756,6 +10804,7 @@ impl GameState {
             .map(|c| (self.computed_permanent(c.id).map_or(0, |cp| cp.power), c.id))
             .collect();
         helpers.sort();
+        let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
         for k in 1..=helpers.len().min(cost.cmc() as usize) {
             let snapshot = self.snapshot_payment_state(p);
             for &(_, cid) in &helpers[..k] {
@@ -10772,7 +10821,7 @@ impl GameState {
                     None => self.players[p].mana_pool.add_colorless(1),
                 }
             }
-            match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+            match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
                 Ok(mut receipt) => {
                     // The convoke and waterbend taps are taps (CR 702.51,
                     // 701.67): "becomes tapped" triggers see them.
@@ -12125,6 +12174,15 @@ impl GameState {
         } else {
             base_cost
         };
+        // CR 118.9d — an additional cost beside "without paying its mana cost": under Omniscience only the kicker,
+        // buyback or entwine is owed (with X the player's, the mana cost was meant).
+        if (kicked || buyback || entwine)
+            && self.casting_hop.is_none()
+            && x_value.unwrap_or(0) == 0
+            && self.player_casts_hand_spells_free(p, &card)
+        {
+            cost.symbols.clear();
+        }
         // CR 702.33b — fold the optional kicker cost into the total cost.
         if kicked && let Some(kick) = card.definition.has_kicker() {
             // CR 107.3a — "Kicker {X}": the X announced is the X paid.
@@ -12457,12 +12515,12 @@ impl GameState {
         // pool by paying the cost. Convoke pips contribute generic only,
         // so they don't raise this count.
         let converged_value = converge_count(&receipt.pool_before, &self.players[p].mana_pool);
-        // Total mana spent — `pool_before.total() - pool_after.total()`.
+        // Total mana spent — `pool_before.floating() - pool_after.floating()`.
         // Read by `Value::CastSpellManaSpent` for Increment / Opus payoffs.
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         card.cast_mana_spent_by_color =
             spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
 
@@ -13828,6 +13886,11 @@ impl GameState {
         from_hand: bool,
     ) {
         let mut card = card;
+        // Colors a cast of long ago was paid in aren't this one's; converge reads the ones that are.
+        if mana_spent == 0 && !card.cast_mana_spent_by_color.is_empty() {
+            card.cast_mana_spent_by_color = Default::default();
+        }
+        let converged_value = converged_value.max(card.cast_mana_spent_by_color.len() as u32);
         // "until this card is cast FROM EXILE": a cast from anywhere else is a
         // new object (CR 400.7) that never made the grant, which stays.
         if !self.grants_until_cast.is_empty() && card.cast_from_exile {
@@ -14741,12 +14804,13 @@ impl GameState {
         self.note_cast_payment_riders(&receipt, &spell_kind);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Re-locate by id: `graveyard_pos` was captured before payment ran,
         // and payment side effects may have reshuffled the graveyard.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
         card.cast_from_hand = false;
@@ -15683,8 +15747,8 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Discard the land as the additional cost (routes through the
         // central discard path so discard-matters triggers fire).
         let mut events = Vec::new();
@@ -15697,6 +15761,7 @@ impl GameState {
         // initial scan and can reshuffle the graveyard.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         card.cast_from_graveyard = true;
         // A card cast from hand earlier this game still carries that flag.
         card.cast_from_hand = false;
@@ -15811,8 +15876,8 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // Pay the additional cost: exile the chosen graveyard cards.
         let mut events = Vec::new();
         if let Some(id) = escape_permanent {
@@ -15832,6 +15897,7 @@ impl GameState {
         // graveyard on resolution and can be escaped again.
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
+        card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // Stamp the escape-cast flag so the "sacrifice unless it escaped"
         // ETB rider on Kroxa/Uro sees this entered via Escape.
         card.cast_from_escape = true;
@@ -15978,11 +16044,11 @@ impl GameState {
         x_value: Option<u32>,
         exile_after: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
-        self.cast_card_aimed_billed(p, card_id, source_zone, aim, x_value, exile_after, false)
+        self.cast_card_aimed_billed(p, card_id, source_zone, aim, x_value, exile_after, None)
     }
 
-    /// [`cast_card_aimed`](Self::cast_card_aimed); `billed`: the caller has paid
-    /// a cost with the taxes in it (madness).
+    /// [`cast_card_aimed`](Self::cast_card_aimed); `billed`: the mana the caller
+    /// has paid, for a cost with the taxes in it (madness).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn cast_card_aimed_billed(
         &mut self,
@@ -15992,7 +16058,7 @@ impl GameState {
         aim: CastAim,
         x_value: Option<u32>,
         exile_after: bool,
-        billed: bool,
+        billed: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
         let CastAim { mode, picks, target, more: additional_targets } = aim;
         // ⚠ A cast lock makes this cast impossible, not erroneous. Grafdigger's
@@ -16048,14 +16114,16 @@ impl GameState {
             .map(|c| {
                 let modes = crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks);
                 let at = (target.as_ref(), &additional_targets[..]);
-                if billed { modes } else { self.immediate_cast_bill(c, p, source_zone, &modes, 0, at, x_value.unwrap_or(0)) }
+                if billed.is_some() { modes } else { self.immediate_cast_bill(c, p, source_zone, &modes, 0, at, x_value.unwrap_or(0)) }
             })
             .unwrap_or_default();
         let before = (!owed.symbols.is_empty()).then(|| self.snapshot_payment_state(p));
         let mut events = Vec::new();
         if before.is_some() {
-            match self.try_pay_with_auto_tap_mode(p, &owed, false) {
+            let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
+            match self.try_pay_with_auto_tap_kind(p, &owed, false, &kind) {
                 Ok(receipt) => {
+                    self.stamp_spent_colors(p, card_id, &receipt);
                     self.pay_life_cost(p, receipt.side_effects.life_lost);
                     events = receipt.auto_events;
                 }
@@ -16064,7 +16132,7 @@ impl GameState {
         }
         self.stamp_cast_modes(card_id, &picks);
         let cast = self.cast_card_from_zone_spending(
-            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, owed.cmc(),
+            p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, owed.cmc() + billed.unwrap_or(0),
         );
         match (cast, before) {
             (Ok(mut cast), _) => {
@@ -16551,8 +16619,9 @@ impl GameState {
             self.queue_payment_events(std::mem::take(&mut receipt.auto_events));
             mana_spent = receipt
                 .pool_before
-                .total()
-                .saturating_sub(self.players[p].mana_pool.total());
+                .floating()
+                .saturating_sub(self.players[p].mana_pool.floating());
+            self.stamp_spent_colors(p, card_id, &receipt);
             self.pay_life_cost(p, receipt.side_effects.life_lost);
         }
         let mut events = match evidence_toll {
@@ -16710,8 +16779,8 @@ impl GameState {
         let converged_value = converge_count(&receipt.pool_before, &self.players[p].mana_pool);
         let mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
 
         // Bump the cast counter on success. Opal Palace's rider reads it
         // *after* this line: the 2020-11-10 ruling counts the cast in progress.
@@ -17331,8 +17400,8 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost + tax_life);
         let alt_mana_spent = receipt
             .pool_before
-            .total()
-            .saturating_sub(self.players[p].mana_pool.total());
+            .floating()
+            .saturating_sub(self.players[p].mana_pool.floating());
         // CR 601.2h — the colors paid, as the normal cast path stamps them:
         // an evoked Vibrance's "if {R}{R} was spent to cast it" reads these,
         // and converge (CR 702.144) counts them.
@@ -18061,8 +18130,8 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| {
                 matches!(
-                    &sa.effect,
-                    StaticEffect::PlayersCantPlayMatching { filter }
+                    self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPlayMatching { .. })),
+                    Some(StaticEffect::PlayersCantPlayMatching { filter })
                         if self.evaluate_requirement_on_card(filter, card, player)
                 ) || (matches!(sa.effect, StaticEffect::ChosenNamesCantBePlayed)
                     && [c.named_card.as_deref(), c.named_card_2.as_deref()]
@@ -19493,14 +19562,16 @@ impl GameState {
     /// `try_pay_with_auto_tap`, but `forced_only` gates manual tapping.
     /// When `forced_only` is true (human-initiated casts/activations), the
     /// engine auto-taps *only* when the payment is forced — see
-    /// `try_pay_after_snapshot_mode`.
+    /// `try_pay_after_snapshot_mode`. For a cost that casts nothing and activates nothing (a special action, "you
+    /// may pay"): spells-only and abilities-only mana stay out of it (CR 106.6).
     pub(crate) fn try_pay_with_auto_tap_mode(
         &mut self,
         payer: usize,
         cost: &crate::mana::ManaCost,
         forced_only: bool,
     ) -> Result<PaymentReceipt, GameError> {
-        self.try_pay_with_auto_tap_kind(payer, cost, forced_only, &crate::mana::SpellKind::default())
+        let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
+        self.try_pay_with_auto_tap_kind(payer, cost, forced_only, &kind)
     }
 
     /// `try_pay_with_auto_tap_mode` with an explicit `SpellKind`, so a cast
@@ -22760,7 +22831,7 @@ impl GameState {
         // one pass per block below.
         let (mut welder, mut ooze, mut marvin, mut kraj, mut safehouse, mut snoop) =
             (false, false, false, false, false, false);
-        let (mut drana, mut refractor, mut trazyn, mut robaran) = (false, false, false, false);
+        let (mut drana, mut refractor, mut trazyn, mut robaran, mut vazal) = (false, false, false, false, false);
         let mut fence = false;
         let mut sharkey = false;
         let mut gy_filters: Vec<&crate::card::SelectionRequirement> = Vec::new();
@@ -22788,6 +22859,7 @@ impl GameState {
                 StaticEffect::HasActivatedAbilitiesOfControlledLegendaryCreatures => robaran = true,
                 StaticEffect::HasActivatedAbilitiesOfCounteredCreatures => kraj = true,
                 StaticEffect::HasActivatedAbilitiesOfOpponentCreatures => drana = true,
+                StaticEffect::HasActivatedAbilitiesOfOtherPermanents => vazal = true,
                 StaticEffect::HasActivatedAbilitiesOfGraveyardLands => safehouse = true,
                 StaticEffect::HasActivatedAbilitiesOfBattlefieldLands => refractor = true,
                 StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands => sharkey = true,
@@ -22833,6 +22905,12 @@ impl GameState {
         // (its loyalty abilities live apart and are never borrowed).
         if fence && let Some(lent) = me.chosen_permanent.and_then(|id| self.battlefield_find(id)) {
             out.extend(lent.definition.activated_abilities.iter());
+        }
+        // Vazal, the Compleat.
+        if vazal {
+            for c in self.battlefield.iter().filter(|c| c.id != card_id) {
+                out.extend(c.definition.activated_abilities.iter());
+            }
         }
         // CR 804.2 — the deploy creatures option gives every creature
         // "{T}: Target teammate gains control of this creature. Activate
@@ -26812,7 +26890,7 @@ impl GameState {
             };
             activation_mana_colors =
                 spent_by_color(&receipt.pool_before, &self.players[p].mana_pool).to_vec();
-            activation_mana_total = receipt.pool_before.total().saturating_sub(self.players[p].mana_pool.total());
+            activation_mana_total = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
             activation_treasure_mana =
                 receipt.pool_before.treasure_amount().saturating_sub(self.players[p].mana_pool.treasure_amount());
             activation_copy_pips =
@@ -27468,6 +27546,7 @@ impl GameState {
         // (otherwise Vizier of Remedies spared Devoted Druid's effect counter
         // but not its cost counter, and the combo killed the Druid).
         if let Some((kind, count)) = ability.add_counter_cost {
+            let _cost = super::CounterCostGuard::paid_by(p);
             let scaled = if self.battlefield.find_by_id(card_id).is_some() {
                 self.scaled_counter_count_on(card_id, kind, count)
             } else {

@@ -486,6 +486,8 @@ pub enum CreatureType {
     Killbot,
     // Unglued (Clambassadors).
     Clamfolk,
+    // Maître Tree.
+    Tree,
     // Unstable (its Riggers and Knights).
     Cyborg,
     // Unfinity and Unsanctioned tokens; Gorilla Tactics.
@@ -696,7 +698,7 @@ planeswalker_subtypes! {
     // Grand Master of Flowers (Rashida Scalebane's deck).
     Bahamut,
     // Minsc & Boo, Timeless Heroes.
-    Minsc,
+    Minsc, Duck,
 }
 
 /// All subtype categories collected into one struct for CardDefinition.
@@ -779,6 +781,7 @@ impl CounterType {
             CounterType::Day => "Day",
             CounterType::Gravy => "Gravy",
             CounterType::Rebuilding => "Rebuilding",
+            CounterType::Milk => "Milk",
             CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
@@ -1564,6 +1567,8 @@ pub enum CounterType {
     Gravy,
     /// Slobad, Actually Just Fine.
     Rebuilding,
+    /// Dairy Cow.
+    Milk,
 }
 
 /// Every zone a card can occupy.
@@ -2715,6 +2720,12 @@ pub enum Keyword {
     /// dealt by a single source is marked on it" (Ogre Enforcer). Read against
     /// `CardInstance::max_damage_from_single_source` in the lethal-damage SBA.
     SurvivesSplitLethalDamage,
+    /// "Can't be anything other than 1/1" (Just a Li'l Guy).
+    StaysOneOne,
+    /// Commander ninjutsu that commander tax applies to (Monet, Sensei of the Sewers).
+    CommanderNinjutsuTaxed,
+    /// "Doesn't go to the graveyard for having 0 toughness" (Everlasting Lich).
+    SurvivesZeroToughness,
     /// "If damage would be dealt to this creature, put that many -1/-1
     /// counters on it instead" (Lichenthrope). The receiver-side twin of
     /// Wither — checked on the *victim* in the damage funnel.
@@ -3125,6 +3136,8 @@ pub enum Keyword {
     /// The comparison is made on the computed body as damage is assigned: a
     /// layer-6 grant can't see layer 7.
     AssignsCombatDamageByGreaterToughness,
+    /// "Assigns combat damage equal to its mana value rather than its power" (Narod, the Beige Flower).
+    AssignsCombatDamageByManaValue,
     /// CR 510.1a — "If this creature's power is negative, it assigns combat
     /// damage as though its power were positive" (Loot, the Anomaly): read off
     /// the computed keyword set in `combat.rs`, the bearer assigns |power|.
@@ -3841,6 +3854,10 @@ pub enum SelectionRequirement {
     /// The card has any cycling ability (Cycling / CyclingLife /
     /// Landcycling — CR 702.29). Zenith Flare's graveyard count.
     HasCyclingAbility,
+    /// Has affinity for anything (Sojourner's Enforcermite).
+    HasAffinity,
+    /// Has shared its feelings (The Sad Creaturez): the harnessed mark.
+    IsHarnessed,
     /// CR 702.33 — the card has a kicker ability (any kicker, a "kicker and/or"
     /// pair, or a non-mana kicker cost). Murasa Sproutling's return.
     HasKickerAbility,
@@ -9976,14 +9993,16 @@ impl CardDefinition {
     /// (Pacifism) or a triggered ability (Animate Dead). Read by the CR 704.5m
     /// orphan-Aura sweep: an Aura the engine can't attach is an approximation
     /// (Ossification's "enchant basic land you control"), and binning it on
-    /// entry is worse than leaving it in play. Walks one level into `Seq`;
-    /// deeper nesting reads `false`, the safe answer (it spares the Aura).
+    /// entry is worse than leaving it in play. Walks `Seq` and an "if it's on
+    /// the battlefield" (Animate Dead); other nesting reads `false`, the safe
+    /// answer (it spares the Aura).
     pub fn attaches_itself(&self) -> bool {
         fn is_self_attach(e: &crate::effect::Effect) -> bool {
             use crate::effect::{Effect, Selector};
             match e {
                 Effect::Attach { what: Selector::This, .. } => true,
                 Effect::Seq(inner) => inner.iter().any(is_self_attach),
+                Effect::If { then, .. } => is_self_attach(then),
                 _ => false,
             }
         }
@@ -10085,6 +10104,19 @@ impl CardDefinition {
     pub fn has_kicker_ability(&self) -> bool {
         !self.keywords.has_kw(&Keyword::PaidNotKicked)
             && (self.has_kicker().is_some() || !self.kicker_options.is_empty() || self.kicker_action_cost.is_some())
+    }
+
+    /// "Affinity for [quality]", whichever way the card spells it.
+    pub fn has_affinity(&self) -> bool {
+        self.affinity_filter.is_some()
+            || self.affinity_graveyard_filter.is_some()
+            || self.static_abilities.iter().any(|sa| {
+                matches!(
+                    sa.effect,
+                    crate::effect::StaticEffect::SelfCostReducedPerPermanentMatching { .. }
+                        | crate::effect::StaticEffect::GrantAffinityToSpells { .. }
+                )
+            })
     }
 
     pub fn has_cycling_ability(&self) -> bool {
@@ -11220,7 +11252,7 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         SE::GrantPumpSelfIf { .. } => g::GRANT_PUMP_SELF_IF,
         SE::PumpPTByValue { .. } => g::PUMP_PT_BY_VALUE,
         SE::PumpTeamIf { .. } => g::PUMP_TEAM_IF,
-        SE::PumpPerBushido { .. } => g::PUMP_PER_BUSHIDO,
+        SE::PumpPerBushido { .. } | SE::CountersWorkBackwards => g::PUMP_PER_BUSHIDO,
         SE::AnthemForChosenType { .. } => g::ANTHEM_FOR_CHOSEN_TYPE,
         SE::AnthemForChosenColor { .. } => g::ANTHEM_FOR_CHOSEN_COLOR,
         SE::GrantKeywordToChosenType { .. } => g::GRANT_KEYWORD_TO_CHOSEN_TYPE,
