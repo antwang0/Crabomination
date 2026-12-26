@@ -601,3 +601,26 @@ fn a_person_picks_a_sector() {
     g.submit_decision(DecisionAnswer::Amount(2)).unwrap();
     assert_eq!(g.battlefield_find(bear).unwrap().sector, Some(crabomination::card::Sector::ALL[2]));
 }
+
+/// CR 614.12a — a land that asks twice as it enters (a type, then 2 life or tapped) gets both answers.
+#[test]
+fn a_played_land_asks_both_its_questions() {
+    for (way, lost) in [(0, 2), (1, 0)] {
+        let mut g = person(2);
+        let passage = g.add_card_to_hand(0, catalog::multiversal_passage());
+        let before = life(&g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::PlayLand(passage)).unwrap();
+        let first = match &g.pending_decision.as_ref().expect("the type").decision {
+            Decision::ChooseOption { .. } => DecisionAnswer::Amount(0),
+            Decision::ChooseColor { .. } => DecisionAnswer::Color(crabomination::mana::Color::Green),
+            d => panic!("{d:?}"),
+        };
+        g.submit_decision(first).unwrap();
+        let Decision::ChooseMode { mode_texts, .. } = &g.pending_decision.as_ref().unwrap().decision else { panic!() };
+        assert!(mode_texts.len() == 2 && mode_texts.iter().all(|t| !t.is_empty() && !t.contains("target")), "{mode_texts:?}");
+        g.submit_decision(DecisionAnswer::Mode(way)).expect("then the life");
+        assert!(g.pending_decision.is_none());
+        assert_eq!((before - life(&g, 0), tapped(&g, passage)), (lost, lost == 0));
+    }
+}

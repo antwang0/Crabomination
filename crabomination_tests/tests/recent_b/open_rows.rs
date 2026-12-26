@@ -25,3 +25,63 @@ fn sleep_waits_for_that_player() {
 fn green_suns_twilight_may_keep_them_in_hand() {
     assert!(format!("{:?}", catalog::green_suns_twilight().effect).contains("may_keep_in_hand: true"));
 }
+
+/// A census (`--ignored --nocapture`): the modes a person is offered that have no words of their own.
+#[test]
+#[ignore]
+fn wordless_modes() {
+    use crabomination::effect::Effect;
+    use serde_json::Value as J;
+    fn walk(j: &J, out: &mut Vec<J>) {
+        match j {
+            J::Object(m) => m.iter().for_each(|(k, v)| {
+                if matches!(k.as_str(), "ChooseMode" | "ChooseN" | "ChooseUpToN" | "Escalate" | "Spree" | "Tiered" | "AsEntersChooseMode" | "ChooseUnchosenMode" | "ChooseModesByPoints") {
+                    out.push(v.clone());
+                }
+                walk(v, out);
+            }),
+            J::Array(v) => v.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    fn effects(j: &J, out: &mut Vec<Effect>) {
+        if let Ok(e) = serde_json::from_value::<Effect>(j.clone()) {
+            out.push(e);
+        } else if let J::Array(v) = j {
+            v.iter().for_each(|v| effects(v, out));
+        } else if let J::Object(m) = j {
+            m.values().for_each(|v| effects(v, out));
+        }
+    }
+    let mut kinds: std::collections::BTreeMap<String, (usize, String)> = Default::default();
+    let (mut modes, mut cards) = (0, 0);
+    for f in catalog::all_known_factories() {
+        let def = f();
+        let Ok(j) = serde_json::to_value(&def) else { continue };
+        let mut found = Vec::new();
+        walk(&j, &mut found);
+        let mut any = false;
+        for list in &found {
+            let mut all = Vec::new();
+            effects(list, &mut all);
+            for e in all {
+                modes += 1;
+                let said = crabomination::server::view::mode_description(&e);
+                if e.effect_short_text().trim().is_empty() && !matches!(e, Effect::Noop) {
+                    any = true;
+                    let kind = format!("{e:?}");
+                    let kind = kind.split([' ', '(', '{']).next().unwrap_or_default().to_string();
+                    let row = kinds.entry(kind).or_insert((0, format!("{} — {said}", def.name)));
+                    row.0 += 1;
+                }
+            }
+        }
+        cards += usize::from(any);
+    }
+    let mut rows: Vec<_> = kinds.into_iter().collect();
+    rows.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
+    eprintln!("{modes} modes, {cards} cards with a wordless one");
+    for (k, (n, card)) in rows {
+        eprintln!("{n}\t{k}\t{card}");
+    }
+}

@@ -8876,7 +8876,7 @@ impl GameState {
                 // Recorded before the mode runs, so a mode that parks can't be
                 // re-picked on resume.
                 let texts = if crate::game::prompt_text() {
-                    available.iter().map(|(i, _)| modes[*i].prompt_text()).collect()
+                    available.iter().map(|(i, _)| crate::server::view::mode_description(&modes[*i])).collect()
                 } else {
                     vec![String::new(); available.len()]
                 };
@@ -28346,7 +28346,7 @@ impl GameState {
                         picks.push(affordable.first().copied());
                         continue;
                     }
-                    let mut labels: Vec<String> = affordable.iter().map(|&k| options[k].prompt_text()).collect();
+                    let mut labels: Vec<String> = affordable.iter().map(|&k| crate::server::view::mode_description(&options[k])).collect();
                     labels.push("Don't".into());
                     let Some(i) = self.ask_seat_option(&mut cursor, p, "Choose".into(), source, labels, effect) else {
                         return Ok(());
@@ -40207,7 +40207,7 @@ impl GameState {
                             let Some(t) = self.ask_seat_amount(
                                 &mut cursor,
                                 me,
-                                format!("Remove how many {k:?} counters from {name}?"),
+                                format!("Remove how many {} counters from {name}?", k.label()),
                                 source,
                                 n,
                                 AmountKind::Upside,

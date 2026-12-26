@@ -595,14 +595,14 @@ fn deck_chip_kind(library_size: usize) -> StatChipKind {
     }
 }
 
-/// "🎡 7", "⚙ 12 · crank 2": what is left of an Attraction or a Contraption deck.
+/// "Attractions 7", "Contraptions 12 · crank 2": what is left of an Attraction or a Contraption deck.
 fn side_decks_label(p: &crabomination::net::PlayerView) -> Option<String> {
     let mut parts = Vec::new();
     if p.attraction_deck_size > 0 {
-        parts.push(format!("🎡 {}", p.attraction_deck_size));
+        parts.push(format!("Attractions {}", p.attraction_deck_size));
     }
     if p.contraption_deck_size > 0 || p.crank_sprocket > 0 {
-        parts.push(format!("⚙ {}", p.contraption_deck_size));
+        parts.push(format!("Contraptions {}", p.contraption_deck_size));
     }
     if p.crank_sprocket > 0 {
         parts.push(format!("crank {}", p.crank_sprocket));

@@ -125,7 +125,7 @@ impl GameState {
             _ => return,
         };
         let mode_texts = if crate::game::prompt_text() {
-            menu.iter().map(|(i, _)| modes[*i].prompt_text()).collect()
+            menu.iter().map(|(i, _)| crate::server::view::mode_description(&modes[*i])).collect()
         } else {
             vec![String::new(); menu.len()]
         };

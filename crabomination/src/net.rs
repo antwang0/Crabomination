@@ -1488,6 +1488,19 @@ impl ClientView {
         play_lists!(any) || self.play_ways.iter().any(|w| !w.is_cycling())
     }
 
+    /// Is `id` in one of the lists the client offers plays from? `castable_hand` only counts for a
+    /// `plain` cast: a card listed there may have another way to be played that no list has.
+    pub fn offers(&self, id: CardId, plain: bool) -> bool {
+        let is = format!("{id:?}");
+        macro_rules! any {
+            ($($field:ident),* $(,)?) => {
+                false $(|| ((plain || stringify!($field) != "castable_hand") && format!("{:?}", self.$field).contains(&is)))*
+            };
+        }
+        play_lists!(any)
+            || any!(morphable_hand, foretellable_hand, pitchable_hand, play_ways, legal_attackers, legal_blockers)
+    }
+
     /// The same position with nothing in it for the viewer to do: no prompt,
     /// and nothing to cast, activate, attack or block with.
     pub fn to_look_back_at(mut self) -> Self {

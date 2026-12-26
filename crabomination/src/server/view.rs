@@ -698,6 +698,18 @@ struct SeatFacts {
     in_viewer_range: bool,
 }
 
+/// `player`'s look, their commander's art standing in for a portrait they haven't picked.
+fn look_of(state: &GameState, player: &crate::player::Player) -> crate::look::Look {
+    let mut look = player.look.clone();
+    if look.portrait.is_empty()
+        && let Some(commander) = player.commanders.first().and_then(|id| state.find_card_anywhere(*id))
+        && !commander.face_down
+    {
+        look.portrait = commander.definition.name.to_string();
+    }
+    look
+}
+
 fn project_player(
     state: &GameState,
     player: &Player,
@@ -812,7 +824,7 @@ fn project_player(
     PlayerView {
         seat: player_seat,
         name: player.name.clone(),
-        look: player.look.clone(),
+        look: look_of(state, player),
         // CR 810.4/810.5 — under a shared team pool both members read the
         // team's totals, not their untouched per-player fields.
         life: state.effective_life(player_seat),
@@ -1410,7 +1422,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             crate::effect::Effect::Spree { modes } | crate::effect::Effect::Tiered { modes } => {
                 modes
                     .iter()
-                    .map(|m| format!("{} — {}", m.cost.summary(), m.effect.effect_short_text()))
+                    .map(|m| format!("{} — {}", m.cost.summary(), mode_description(&m.effect)))
                     .collect()
             }
             _ => Vec::new(),
@@ -2338,9 +2350,30 @@ fn trigger_event_label(event: &crate::card::EventSpec) -> &'static str {
 /// returns "" for shapes it doesn't phrase, which the client renders as
 /// "Mode 1", "Mode 2"; fall back to the ability label, which is never
 /// contentless.
-pub(crate) fn mode_description(effect: &Effect) -> String {
+#[doc(hidden)]
+pub fn mode_description(effect: &Effect) -> String {
+    // Each step in its own words: `effect_short_text` leaves out one it has none for.
+    if let Effect::Seq(steps) = effect {
+        let mut parts: Vec<String> = Vec::new();
+        for step in steps.iter().filter(|s| !does_nothing(s)) {
+            let said = mode_description(step);
+            if !said.is_empty() && !parts.contains(&said) {
+                parts.push(said);
+            }
+        }
+        return parts.join(", then ");
+    }
     let short = effect.effect_short_text();
-    if short.is_empty() { ability_effect_text(effect) } else { short }
+    if short.trim().is_empty() { ability_effect_text(effect) } else { short }
+}
+
+/// A step that only holds a target slot ("choose target creature").
+fn does_nothing(step: &Effect) -> bool {
+    use crate::effect::Value;
+    matches!(
+        step,
+        Effect::Noop | Effect::AddCounter { amount: Value::Const(0), .. } | Effect::GainLife { amount: Value::Const(0), .. }
+    )
 }
 
 /// The "Choose one —" modes of a spell, if it has any. The mode block is
@@ -2495,7 +2528,7 @@ fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
         }
     }
     modal(effect)
-        .map(|modes| modes.iter().map(|m| m.effect_short_text()).collect())
+        .map(|modes| modes.iter().map(mode_description).collect())
         .unwrap_or_default()
 }
 
@@ -3568,6 +3601,17 @@ mod tests {
 
     /// An ability is named after its source once that has left the table, but
     /// not after one only its owner can see.
+    /// A bot, or a person who picked no portrait, shows their commander's.
+    #[test]
+    fn a_commander_is_the_portrait_nobody_picked() {
+        let mut state = crate::demo::build_demo_state();
+        assert!(super::project(&state, 0).players[1].look.is_plain());
+        state.seat_commanders(1, vec![crate::catalog::isamaru_hound_of_konda()]);
+        assert_eq!(super::project(&state, 0).players[1].look.portrait, "Isamaru, Hound of Konda");
+        state.players[1].look.portrait = "Forest".into();
+        assert_eq!(super::project(&state, 0).players[1].look.portrait, "Forest");
+    }
+
     #[test]
     fn an_ability_keeps_the_name_of_a_source_that_is_gone() {
         let mut g = two_player_game();

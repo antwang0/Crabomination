@@ -3779,6 +3779,9 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
 - 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Giant Oyster: untapped in the draw step.
 
+- 🟡 The last ones (ranks 1356-3183, two-hundred-forty-fifth): Luxior, Ignited (loyalty
+  counters only), Recross the Paths (the rest go under at random), Foul-Tongue Invocation (a Dragon in hand is always revealed).
+
 ## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh and -eighth)
 
 All 9,884 seated cards that have rulings of their own are read.

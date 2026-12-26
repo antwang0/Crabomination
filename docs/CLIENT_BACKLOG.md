@@ -593,7 +593,8 @@ Left:
 
 - ⏳ A chosen printing of a card (**Art** in the deck builder) shows in your look for
   you only; others see the picture they have of it.
-- ⏳ Bots have no looks.
+- ⏳ Bots have no mat or back; in a Commander game their portrait is their commander, as is that of
+  anyone who picked none (`view::look_of`).
 - ⏳ The reason speaks of casting a card the ordinary way. A card whose other half or
   other cost could still be paid for says nothing.
 - ⏳ A browser keeps no unfinished games: the journal is a file.
