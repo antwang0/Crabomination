@@ -357,7 +357,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CardTypesAmongCostSacrificed
         | V::CommandersSacrificedThisResolution
         | V::TappedForCostPower
-        | V::ChosenForCostPower
+        | V::ChosenForCostPower | V::ChosenForCostPowerOr(_)
         | V::TreasureManaSpentToActivate
         | V::TimesPaidThisEffect
         | V::SacrificedToughness
@@ -1059,6 +1059,7 @@ impl Effect {
             | Effect::CreaturesYouControlDyingThisTurn { body, .. }
             | Effect::WheneverCreatureDiesThisTurn { body, .. }
             | Effect::WheneverCreatureDamagedByDiesThisTurn { body, .. }
+            | Effect::WheneverDealtDamageThisTurn { body, .. }
             | Effect::WheneverCreatureEntersThisTurn { body, .. }
             | Effect::WheneverCreatureEntersUntilYourNextTurn { body, .. }
             | Effect::CreaturesYouControlDealingCombatDamageThisTurn { body, .. }
@@ -3196,6 +3197,7 @@ impl Effect {
             Effect::CreaturesYouControlDyingThisTurn { .. } => false,
             // The watched creature is a target a sibling declares (Touch of Moonglove's pump).
             Effect::WheneverCreatureDamagedByDiesThisTurn { .. } => false,
+            Effect::WheneverDealtDamageThisTurn { what, .. } => sel_has_target(what),
             Effect::WheneverCreatureDiesThisTurn { .. }
             | Effect::WheneverCreatureEntersThisTurn { .. }
             | Effect::WheneverCreatureEntersUntilYourNextTurn { .. }

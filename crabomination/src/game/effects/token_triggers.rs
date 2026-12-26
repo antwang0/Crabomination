@@ -27,6 +27,13 @@ impl GameState {
             .filter_map(|e| e.as_permanent_id())
             .collect();
         for id in ids {
+            // The exception is copiable (CR 707.9a): what copies this token enters with it.
+            if let Some(c) = self.battlefield_find_mut(id) {
+                c.definition_make_mut().triggered_abilities.push(crate::card::TriggeredAbility {
+                    event: crate::card::EventSpec::new(crate::card::EventKind::EntersBattlefield, crate::card::EventScope::SelfSource),
+                    effect: body.clone(),
+                });
+            }
             let Some(controller) = self.battlefield_find(id).map(|c| c.controller) else { continue };
             // An enters trigger: doubled and stopped as any is (CR 603.2d).
             let fires = match crate::game::actions::etb_trigger_multiplier(self, controller, Some(id)) {

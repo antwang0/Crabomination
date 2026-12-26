@@ -150,6 +150,8 @@ pub fn archelos_lagoon_mystic() -> CardDefinition {
 /// Fallaji Wayfarer — all colors; your multicolored spells have convoke.
 pub fn fallaji_wayfarer() -> CardDefinition {
     CardDefinition {
+        // In every zone (CR 604.3).
+        color_override: Some(Color::ALL.to_vec()),
         static_abilities: vec![
             StaticAbility {
                 description: "Fallaji Wayfarer is all colors. This ability doesn't affect its color identity.",

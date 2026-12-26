@@ -206,7 +206,7 @@ pub fn harsh_mentor() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             // "an ability of an artifact, creature, or land on the battlefield": one
             // sacrificed to pay for it (a fetch land, a Clue) was there.
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).with_filter(
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).of_a_permanent().with_filter(
                 crate::effect::Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: crate::card::SelectionRequirement::Artifact

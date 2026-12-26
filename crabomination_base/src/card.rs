@@ -4562,10 +4562,12 @@ pub enum SelectionRequirement {
     /// (Storrev, Devkarin Lich's "that wasn't put there this combat").
     /// Backed by `Player.graveyard_ids_at_combat`.
     PutIntoGraveyardThisCombat,
-    /// The card was milled this turn — put into a graveyard from a library
-    /// (Captain N'ghathrod's "put there from their library this turn").
-    /// Backed by `Player.milled_ids_this_turn`; surveil isn't counted.
+    /// The card was put into a graveyard from a library this turn, milled or
+    /// not (Captain N'ghathrod). Backed by `Player.binned_from_library_this_turn`.
     PutIntoGraveyardFromLibraryThisTurn,
+    /// The card was milled this turn (Raul, Trouble Shooter): a surveil or a
+    /// look's leftovers aren't (CR 701.13).
+    MilledThisTurn,
     /// True when the candidate permanent has an Equipment attached
     /// (CR 301.5 "equipped"). Battlefield-only. Kor Duelist.
     IsEquipped,
@@ -10159,11 +10161,15 @@ impl CardDefinition {
     pub fn has_activated_ability(&self) -> bool {
         !self.activated_abilities.is_empty()
             || !self.loyalty_abilities.is_empty()
-            || self.has_cycling_ability()
-            || self
-                .keywords
-                .iter()
-                .any(|k| matches!(k, Keyword::Equip(_) | Keyword::Crew(_) | Keyword::Reconfigure(_)))
+            || self.has_keyword_activated_ability()
+    }
+
+    /// CR 702 — a keyword that is an activated ability (cycling, equip, crew, saddle …).
+    pub fn has_keyword_activated_ability(&self) -> bool {
+        self.has_cycling_ability()
+            || self.keywords.iter().any(|k| {
+                matches!(k, Keyword::Equip(_) | Keyword::Crew(_) | Keyword::Reconfigure(_) | Keyword::Saddle(_) | Keyword::Ninjutsu(_))
+            })
     }
 
     /// CR 702.128 / 702.129 — does this card print embalm or eternalize?

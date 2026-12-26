@@ -95,10 +95,7 @@ impl GameState {
             }
             if is_land == Some(false) && self.explorer_bins_top(cid, controller) {
                 let card = self.players[controller].library.remove(0);
-                let id = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    events.push(GameEvent::CardRevealedIntoGraveyard { player: controller, card_id: id });
-                }
+                self.bin_off_library(controller, card, events);
             }
         }
         if !self.players[controller].explored_this_turn {

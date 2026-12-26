@@ -275,6 +275,8 @@ pub fn slaughterhouse_bouncer() -> CardDefinition {
 /// Transguild Courier — {4} 3/3 Golem artifact creature that is all colors.
 pub fn transguild_courier() -> CardDefinition {
     CardDefinition {
+        // In every zone (CR 604.3).
+        color_override: Some(Color::ALL.to_vec()),
         name: "Transguild Courier",
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact, CardType::Creature],

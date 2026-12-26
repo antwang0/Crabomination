@@ -183,7 +183,7 @@ pub fn gaze_of_the_gorgon() -> CardDefinition {
             Effect::DelayUntil {
                 kind: DelayedTriggerKind::EndOfCombat,
                 body: Box::new(Effect::Destroy {
-                    what: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::Target(0))),
+                    what: Selector::BlockPartnersThisTurn(std::sync::Arc::new(Selector::Target(0))),
                 }),
             },
         ]),

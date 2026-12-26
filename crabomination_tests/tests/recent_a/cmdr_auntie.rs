@@ -451,7 +451,7 @@ fn flourishing_defenses_token_per_counter() {
     let mut g = pod(2);
     g.add_card_to_battlefield(0, catalog::flourishing_defenses());
     let a = g.add_card_to_battlefield(1, catalog::craw_wurm());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([true; 3].map(DecisionAnswer::Bool)));
     put_minus(&mut g, a, 3);
     assert_eq!(named(&g, 0, "Elf Warrior").len(), 3);
 }

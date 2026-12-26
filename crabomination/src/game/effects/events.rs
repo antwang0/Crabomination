@@ -960,6 +960,13 @@ fn event_matches_spec_rest(
         return false;
     }
 
+    // An unearth or a Skeleton's return is no permanent's ability.
+    if spec.exclude_graveyard_abilities
+        && matches!(event, GameEvent::AbilityActivated { from_graveyard: true, .. })
+    {
+        return false;
+    }
+
     // "…becomes tapped, if it isn't being declared as an attacker" (Verity
     // Circle) — exclude the CR 508.1f attacker tap.
     if spec.exclude_attacker_taps

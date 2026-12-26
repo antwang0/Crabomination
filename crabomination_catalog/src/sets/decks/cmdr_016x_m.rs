@@ -137,10 +137,7 @@ pub fn heavy_fog() -> CardDefinition {
             "Heavy Fog",
             cost(&[generic(1), g()]),
             CardType::Instant,
-            Effect::PreventAllDamageBetweenThisTurn {
-                from: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
-                to: Selector::You,
-            },
+            Effect::PreventAllDamageByCreaturesThisTurn { to: vec![Selector::You], gain_life: false, attacking: true },
         )
     }
 }

@@ -2740,7 +2740,7 @@ pub fn kurkesh_onakke_ancient() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     // A permanent (CR 109.2), one sacrificed as the cost included; not a card cycled.

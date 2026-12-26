@@ -507,7 +507,7 @@ pub fn dragons_fire() -> CardDefinition {
         additional_cast_cost: vec![crate::card::AdditionalCastCost::BeholdPower { filter: dragon(), at_least: 4 }],
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.or(R::Planeswalker)),
-            amount: Value::Max(std::sync::Arc::new(Value::Const(3)), std::sync::Arc::new(Value::ChosenForCostPower)),
+            amount: Value::ChosenForCostPowerOr(3),
         },
         ..Default::default()
     }

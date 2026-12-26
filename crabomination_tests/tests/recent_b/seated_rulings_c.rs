@@ -398,3 +398,47 @@ fn ian_malcolm_offers_one_spell() {
     assert!(grant(&g, bolts[0]).and_then(|m| m.one_cast_group).is_some());
     assert_eq!(grant(&g, bolts[0]).map(|m| m.one_cast_group), grant(&g, bolts[1]).map(|m| m.one_cast_group));
 }
+
+/// A Pirate token that connected and died still counts; a Zombie token that entered and died does too.
+#[test]
+fn tokens_gone_this_turn_are_remembered() {
+    let mut g = pod(2);
+    let brass = ready(&mut g, 0, catalog::admiral_beckett_brass());
+    let ring = ready(&mut g, 1, catalog::sol_ring());
+    let pirates: Vec<_> = (0..3).map(|_| ready(&mut g, 0, catalog::rigging_runner())).collect();
+    g.battlefield_find_mut(pirates[0]).unwrap().is_token = true;
+    g.players[1].creatures_that_combat_damaged_me_this_turn.extend(pirates.iter().copied());
+    destroy(&mut g, pirates[0]);
+    let filter = catalog::admiral_beckett_brass().triggered_abilities[0].effect.target_filter_for_slot(0).unwrap().clone();
+    assert!(g.evaluate_requirement_static(&filter, &perm(ring), 0, Some(brass)));
+}
+
+/// CR 707.9a — a copy of a Mythos of Illuna token has the "when this enters" the token was given.
+#[test]
+fn a_given_enters_ability_is_copiable() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let given = Effect::EachPushesTrigger {
+        what: Selector::ExactObjects(vec![bear]),
+        body: Box::new(Effect::GainLife { who: Selector::You, amount: Value::ONE }),
+    };
+    resolve(&mut g, &given, CardId(0), 0);
+    assert_eq!(life(&g, 0), 21);
+    cast_copy(&mut g, catalog::clone_card(), bear);
+    assert_eq!(life(&g, 0), 22);
+}
+
+/// Heavy Fog asks what is attacking as the damage would be dealt, a latecomer too.
+#[test]
+fn heavy_fog_reads_attackers_late() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let fog = catalog::heavy_fog().effect;
+    resolve(&mut g, &fog, CardId(0), 1);
+    let ping = Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(1)), amount: Value::ONE };
+    resolve(&mut g, &ping, bear, 0);
+    assert_eq!(life(&g, 1), 19, "attacking nobody");
+    assert!(attack(&mut g, bear, 1));
+    combat(&mut g);
+    assert_eq!(life(&g, 1), 19);
+}

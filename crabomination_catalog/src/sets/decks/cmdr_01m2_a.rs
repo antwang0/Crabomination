@@ -61,7 +61,7 @@ pub fn isu_the_abominable() -> CardDefinition {
         body: Box::new(counter()),
         else_: None,
     };
-    let trigger = Effect::ChooseMode(vec![pay(g()), pay(w()), pay(u())]);
+    let trigger = crate::effect::shortcut::your_choice_of([("Pay {G}", pay(g())), ("Pay {W}", pay(w())), ("Pay {U}", pay(u()))]);
     CardDefinition {
         supertypes: vec![Supertype::Legendary, Supertype::Snow],
         static_abilities: vec![
@@ -964,8 +964,7 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
             loyalty(
                 -9,
                 Effect::Seq(vec![
-                    // "Any number": every match, the most a seat can take.
-                    Effect::Move {
+                    Effect::ChooseSomeAmong {
                         what: Selector::Both(
                             std::sync::Arc::new(Selector::CardsInZone {
                                 who: PlayerRef::You,
@@ -978,7 +977,14 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
                                 filter: red_instant_or_sorcery(),
                             }),
                         ),
-                        to: crate::effect::ZoneDest::Exile,
+                        chooser: PlayerRef::You,
+                        count: Value::Const(999),
+                        up_to: true,
+                        chosen: Box::new(Effect::Move {
+                            what: Selector::SeparatedPile { chosen: true },
+                            to: crate::effect::ZoneDest::Exile,
+                        }),
+                        other: Box::new(Effect::Noop),
                     },
                     Effect::GrantMayPlay {
                         what: Selector::LastMoved,

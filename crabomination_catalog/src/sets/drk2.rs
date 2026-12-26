@@ -995,7 +995,7 @@ pub fn season_of_the_witch() -> CardDefinition {
                             .and(R::ControlledByActivePlayer)
                             .and(R::Not(std::sync::Arc::new(R::Tapped)))
                             .and(R::Not(std::sync::Arc::new(R::AttackedThisTurn)))
-                            .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Defender))))
+                            .and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Defender).or(R::HasKeyword(Keyword::CantAttack)))))
                             .and(R::ControlledSinceYourTurnBegan.or(R::HasKeyword(Keyword::Haste))),
                     ),
                 },

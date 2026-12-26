@@ -4287,7 +4287,7 @@ fn atris_splits_top_three_into_hand_and_graveyard() {
     g.add_card_to_library(0, catalog::island());        // MV 0
     let atris = g.add_card_to_battlefield(0, catalog::atris_oracle_of_half_truths());
     let eff = catalog::atris_oracle_of_half_truths().triggered_abilities[0].effect.clone();
-    let ctx = crabomination::game::effects::EffectContext::for_trigger(atris, 0, None, 0);
+    let ctx = crabomination::game::effects::EffectContext::for_trigger(atris, 0, Some(Target::Player(1)), 0);
     let hand_before = g.players[0].hand.len();
     let gy_before = g.players[0].graveyard.len();
     g.resolve_effect(&eff, &ctx).unwrap();

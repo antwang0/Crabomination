@@ -89,7 +89,7 @@ impl GameState {
         let _ = self.run_effect(&effect, &c, events);
     }
 
-    fn permanents_of(&self, sel: &Selector, ctx: &EffectContext) -> Vec<CardId> {
+    pub(super) fn permanents_of(&self, sel: &Selector, ctx: &EffectContext) -> Vec<CardId> {
         self.resolve_selector(sel, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect()
     }
 

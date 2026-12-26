@@ -393,11 +393,27 @@ rounded off; no row here.
   Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider); Crafty Cutpurse and doublers;
   World at War cast in a third main phase; Feather, the Redeemed and flashback.
 - 🟡 **Copies**: Infinite Reflection (the Aura moved first); Muddle (myriad once a copy);
-  Mythos of Illuna (the token's fight is copiable); Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
+  Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
 - 🟡 **The rest**: Takklemaggot with no host; Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
   trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
   Glamerdye on spells; Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
+
+### Seated cards, third reading (ranks 450-2500 by rulings length, 2026-12-26)
+
+About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d}`). Open, each needing more than a swap:
+
+- 🟡 **A choice nobody is asked for**: Eye of the Storm (the order of the copies); Raubahn (no Equipment); Dragon's Fire (whether to behold); Desperate Gambit (a spell as the source);
+  Omen Machine (a person may decline the cast); Angel of Serenity ("may", as it resolves).
+- 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Basri Ket (one trigger for the
+  attack); Grip of Chaos (uses the stack); Acrobatic Cheerleader (countered, it has still triggered); Aegis of the Legion (any mentor ability); Gilanra and Forger's Foundry (the mana's own trigger).
+- 🟡 **Exactly how many**: Comet Storm and Strength of the Tajuru (one target per kick); V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0);
+  Gaea's Blessing and Krosan Reclamation (a target player, who shuffles whatever is chosen); Reservoir Kraken (each opponent asked).
+- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Decaying Soil (threshold before a wrath); Relic Vial (its last Cleric beside other creatures); Thirsting Axe (the host's
+  damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Shifting Shadow moved in response.
+- 🟡 **The rest**: Death Baron made a Skeleton; Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
+  Ral Zarek's uncalled flips; Abstruse Appropriation ({C} only); Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
+  Night Shift of the Living Dead ×2.
 
 ## Pod-deck cards read against their oracle (2026-09-26) — what the fixes left
 

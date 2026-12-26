@@ -466,11 +466,11 @@ pub fn glissa_sunseeker() -> CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Destroy {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: R::Artifact.and(R::ManaValueEqualsYourUnspentMana),
-                },
+            // The "if" is asked as it resolves (ruling), not of the target.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::ManaValueEqualsYourUnspentMana },
+                then: Box::new(Effect::Destroy { what: Selector::TargetFiltered { slot: 0, filter: R::Artifact } }),
+                else_: Box::new(Effect::Noop),
             },
             ..Default::default()
         }],

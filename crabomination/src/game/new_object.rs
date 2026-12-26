@@ -87,6 +87,10 @@ impl GameState {
         // What named the old object — a choice (Coffin Queen, Tyrannical Pitlord), a
         // "doesn't untap" of its own (Dungeon Geists) — says nothing of this one.
         let id = card.id;
+        // It is no longer the card that was discarded (Shadow of the Grave).
+        if self.players[card.owner].discarded_this_turn.contains(&id) {
+            self.players[card.owner].discarded_this_turn.retain(|d| *d != id);
+        }
         for i in 0..self.battlefield.len() {
             let c = &self.battlefield[i];
             let locks = c.untap_locked_while_present == Some(id) || c.untap_locked_by == Some(id);

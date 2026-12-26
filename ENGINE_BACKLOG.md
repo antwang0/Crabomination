@@ -737,10 +737,29 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 - TODO's 5η, moved verbatim: **Gates (two-hundred-thirty-third, `01WRuXc3fY`):** `crabomination_tests` 32,762 / 2 strict (precon long pole excluded), the two a new test and the three-seat pod digest, moved by the headless aims (re-blessed); both fixed and the 867 rules, golden and audit tests re-run / 0. The other crates (client excluded) 2,121 / 0: the first run found `GameState` eight bytes over its cap (`combat_blocks_from`, in the cold group now). release-fast typecheck clean. Merged with the two-hundred-thirty-fourth: the whole suite on the merge before its last commit 32,882 / 7, all seven that session's audit rows and new tests, fixed by it; on the final tree core_rules and the un-set tests 4,719 / 0, release-fast typecheck clean. Not run: pods, `--bench`, clippy, the client. `meta_sweep aimed` / `sworn` / `arted` run again after the fixes: a regression ("you and that player" on a damage trigger, Xyris) and three printed readers (a live base size, Slag Fiend, Curse of Conformity), fixed. **Next seed: claim past 34619** (34500-34559 unused).
 - TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-fortieth, `01WRuXc3x1` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-fortieth, `01WRuXc3x1` routine) — two thousand seated cards against their own rulings
 
-Seated cards against their own rulings, ranks 450-1500 by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{b..h}`;
-INCOMPLETE_CARDS' "Seated cards, second reading" rows; pod seeds 34920-34979.
+Ranks 450-2500 by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{b..d}`, pod seeds 34920-34979. About one in twenty
+was wrong; ~210 put right, the rest are INCOMPLETE_CARDS' "third reading".
+
+- 💡 **The classes that kept paying:** a choice made as the trigger goes on the stack that the card leaves to resolution (`shortcut::your_choice_of`); "if you do" with nothing asking
+  whether it was done; a read of a permanent that has left (`source_or_last_known`, `departed_snapshot`, `resolve_with_blocked_lki`, `auras_at_death`); "any number" taken as all.
+- ✅ **CR 701.13: "milled" and "put there from a library" are two questions.** `bin_off_library` is the one door for a look's or reveal's leftovers
+  (`CardRevealedIntoGraveyard`, never `CardMilled`); `note_milled` for a mill. `R::MilledThisTurn` is the narrow one, `R::PutIntoGraveyardFromLibraryThisTurn` the wide one.
+- ✅ **CR 606.3: `loyalty_uses_allowed`** is the one count of loyalty activations; the bot and the view had their own (no Chain Veil, no Oath of Teferi).
+- ✅ **CR 400.7: `part_from_old_object`** clears what named the old object: a chosen permanent, an untap lock, "discarded this turn".
+- ✅ **CR 613.4b: levels are layer 7b.** ✅ **CR 508.1d: "attack a player other than you" is a requirement, not goad** (`attacks_elsewhere`; Kardur, Maximum Carnage).
+- ✅ **CR 608.2b: every later target slot's filter is asked again on resolution** (`hole_departed_slots`).
+- ✅ **Loses hexproof takes "hexproof from" too** (`Keyword::is_a`). ✅ **A keyword that is an activated ability** (cycling, equip, crew, saddle, ninjutsu) is one:
+  `has_keyword_activated_ability` (Tazri, Tsabo's Web).
+- ✅ **Tokens gone this turn are remembered** (`turn.gone_tokens`, `this_turns_card`): Admiral Beckett Brass, Geralf. ✅ **Heavy Fog and Deep Wood** ask what attacks as damage is dealt.
+- ✅ **CR 610.3: every way off the battlefield into exile says where from** (`push_exiled_off_field`, beside each `remove_from_battlefield_to_exile`): Ketramose and Soulherder
+  missed an Oblivion Ring and a flicker. ✅ **CR 701.38: a vote on cards is a vote** (extra votes, `Voted`, `VotingFinished`: Council's Judgment, Custodi Squire).
+- ✅ **CR 603.7: "whenever that creature is dealt damage this turn"** is `Effect::WheneverDealtDamageThisTurn` (Arcbond), a delayed trigger and no granted ability.
+  ✅ **CR 603.7b: an "at end of combat" that never comes lapses with the turn.** ✅ **CR 601.2c: a `CapTargetsAt` ability counts its X as it is activated.**
+- ✅ **`EventSpec::of_a_permanent`**: "an ability of a creature" isn't one a card in a graveyard has (Harsh Mentor and four more).
+- ⚠ **A headless `ask_seat_amount` answers 0 under `AutoDecider`**, the bot its kind's best: a test over "any number" scripts an `Amount`.
+- ✅ **A champion, a champion's victim, Mossbridge Troll's tappers, Liar's Pendulum's name** and three dozen more picks are a person's now.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine) — three hundred more judge questions, and cards with more than one face
 

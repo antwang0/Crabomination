@@ -123,6 +123,7 @@ pub(crate) fn deferred(e: &Effect) -> bool {
             | Effect::CreaturesYouControlDyingThisTurn { .. }
             | Effect::WheneverCreatureDiesThisTurn { .. }
             | Effect::WheneverCreatureDamagedByDiesThisTurn { .. }
+            | Effect::WheneverDealtDamageThisTurn { .. }
             | Effect::WheneverCreatureEntersThisTurn { .. }
             | Effect::WheneverCreatureEntersUntilYourNextTurn { .. }
             | Effect::CreaturesYouControlDealingCombatDamageThisTurn { .. }

@@ -91,9 +91,9 @@ fn dissection_tools_arms_the_creature_it_manifests() {
     assert_eq!(view.power, 4, "a 2/2 manifest with +2/+2");
 }
 
-/// Unidentified Hovership exiles a small creature until it leaves.
+/// Unidentified Hovership exiles a small creature; leaving, it has the card's owner manifest dread.
 #[test]
-fn hovership_exiles_until_it_leaves() {
+fn hovership_exiles_for_good() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let ship = g.add_card_to_hand(0, catalog::unidentified_hovership());
@@ -103,7 +103,8 @@ fn hovership_exiles_until_it_leaves() {
     g.destroy_permanent(ship, false, &mut events);
     g.dispatch_triggers_for_events(&events);
     drain_stack(&mut g);
-    assert!(g.battlefield_find(bear).is_some(), "back when the ship leaves");
+    assert!(g.battlefield_find(bear).is_none(), "for good");
+    assert!(g.battlefield.iter().any(|c| c.controller == 1 && c.face_down), "its owner manifests dread");
 }
 
 /// Unidentified Hovership: only the exiled card's owner manifests dread, not

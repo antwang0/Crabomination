@@ -848,8 +848,8 @@ pub fn c_a_m_p() -> CardDefinition {
 
 /// Endurance Bobblehead — {3} Artifact — Bobblehead. {T}: Add one mana of any
 /// color. {3}, {T}: Up to X target creatures you control get +1/+0 and gain
-/// indestructible until end of turn, X the Bobbleheads you control (counted as
-/// the ability resolves). Sorcery speed.
+/// indestructible until end of turn, X the Bobbleheads you control as you
+/// activate it. Sorcery speed.
 pub fn endurance_bobblehead() -> CardDefinition {
     bobblehead(
         "Endurance Bobblehead",

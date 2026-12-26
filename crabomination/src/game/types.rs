@@ -1382,6 +1382,8 @@ pub enum DelayedKind {
     /// (CR 603.4) — any damage to anything, amount via
     /// `Value::TriggerEventAmount`. Swept at cleanup (Paladin of Prahv).
     SourceDealsDamageThisTurn(crate::card::CardId),
+    /// The card is dealt damage this turn, one combat step's as one event (Arcbond).
+    WhenCardDealtDamageThisTurn(crate::card::CardId),
     /// "Until end of turn, whenever [the watched creature] deals combat damage
     /// to a player, [body]" (CR 603.4 — Captain Howler's pumped creature). The
     /// combat-and-player-scoped sibling of `SourceDealsDamageThisTurn`.
@@ -2857,6 +2859,9 @@ pub struct PreventionShield {
     /// The shield only soaks damage dealt by creatures (Chameleon Blur).
     #[serde(default)]
     pub from_creatures: bool,
+    /// The shield only soaks what is attacking as the damage would be dealt (Heavy Fog).
+    #[serde(default)]
+    pub from_attackers: bool,
     /// The shield only soaks damage dealt by instant and sorcery spells (Aegis of Honor).
     #[serde(default)]
     pub from_spells: bool,

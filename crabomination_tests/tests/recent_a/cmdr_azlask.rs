@@ -255,7 +255,7 @@ fn twins_of_discord_stops_blockers() {
     let twins = g.add_card_to_battlefield(0, catalog::twins_of_discord());
     let even = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.clear_sickness(twins);
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Mode(1)]));
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Amount(1)]));
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: twins, target: AttackTarget::Player(1) }]))
         .expect("attack");

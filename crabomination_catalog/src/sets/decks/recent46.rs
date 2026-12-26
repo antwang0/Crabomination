@@ -50,11 +50,19 @@ pub fn greenwarden_of_murasa() -> CardDefinition {
                     "Exile this; if you do, return target card from your graveyard to your hand."
                         .into(),
                 body: Box::new(Effect::Seq(vec![
+                    Effect::ClearLastMoved,
                     Effect::Move {
-                        what: Selector::This,
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::InYourGraveyard,
+                        },
                         to: ZoneDest::Exile,
                     },
-                    return_gy_card(),
+                    Effect::If {
+                        cond: crate::effect::Predicate::SelectorExists(Selector::LastMoved),
+                        then: Box::new(return_gy_card()),
+                        else_: Box::new(Effect::Noop),
+                    },
                 ])),
             }),
         ],

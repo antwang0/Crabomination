@@ -2888,7 +2888,14 @@ pub fn tinybones_bauble_burglar() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl),
                 effect: Effect::Seq(vec![
-                    Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
+                    Effect::ClearLastMoved,
+                    Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: std::sync::Arc::new(Selector::TriggerSource),
+                            filter: R::InGraveyard,
+                        },
+                        to: ZoneDest::Exile,
+                    },
                     Effect::AddCounter { what: Selector::LastMoved, kind: CounterType::Stash, amount: Value::ONE },
                     grant(Selector::LastMoved),
                 ]),

@@ -1595,6 +1595,8 @@ impl GameState {
                 .is_some_and(|d| d.is_instant() || d.is_sorcery());
         let src_grounded = self.turn.prevention_shields.iter().any(|s| s.from_ground_attackers)
             && source.is_some_and(|s| self.is_or_was_attacking(s) && !self.permanent_has_keyword(s, &crate::card::Keyword::Flying));
+        let src_attacking = self.turn.prevention_shields.iter().any(|s| s.from_attackers)
+            && source.is_some_and(|id| self.is_or_was_attacking(id));
         let src_flying = self.turn.prevention_shields.iter().any(|s| s.from_flying)
             && source.is_some_and(|id| self.source_is_flying_creature(id));
         // Judgment of Alexander asks whether the soaked damage came from a creature still here to be answered.
@@ -1638,6 +1640,7 @@ impl GameState {
                     || s.target == PreventionTarget::Anything)
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
+                    && (!s.from_attackers || src_attacking)
                     && (!s.from_spells || src_spell)
                     && (!s.from_flying || src_flying)
                     && (!s.from_ground_attackers || src_grounded)
@@ -3167,7 +3170,7 @@ impl GameState {
             .map_or(owner, |c| c.controller);
         if self.battlefield_find(anchor_id).is_some() {
             self.remove_from_battlefield_to_exile(anchor_id);
-            events.push(GameEvent::PermanentExiled { card_id: anchor_id });
+            self.push_exiled_off_field(anchor_id, events);
         }
         Some((owner, name))
     }

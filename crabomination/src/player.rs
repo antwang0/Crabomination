@@ -600,15 +600,13 @@ pub struct PlayerData {
     pub graveyard_ids_this_turn: crate::game::types::IdSet<CardId>,
     /// Ids of the cards milled into this graveyard this turn, recorded by
     /// `GameState::note_milled` beside every `GameEvent::CardMilled` push.
-    /// Backs `PutIntoGraveyardFromLibraryThisTurn`.
+    /// Backs `MilledThisTurn`.
     #[serde(default)]
     pub milled_ids_this_turn: crate::game::types::IdSet<CardId>,
-    /// Cards surveiled into this graveyard this turn (CR 701.42a). With
-    /// `milled_ids_this_turn` it backs
-    /// `Value::CardsPutIntoGraveyardFromLibraryThisTurn` (Cruel Calculations,
-    /// which drew nothing on FRA before 2026-11-16 counted surveil).
+    /// Ids of the cards that reached this graveyard from this library this
+    /// turn, however they did: milled, surveiled, or a look's leftovers.
     #[serde(default)]
-    pub surveiled_this_turn: u32,
+    pub binned_from_library_this_turn: crate::game::types::IdSet<CardId>,
     /// One-shot "next instant/sorcery you cast this turn costs {N} less"
     /// discounts (Thundertrap Trainer) as `(amount, granted_at)`, live only
     /// while `instants_or_sorceries_cast_this_turn` still equals `granted_at`.
@@ -2170,7 +2168,7 @@ impl Player {
             kicked_spells_cast_this_turn: 0,
             graveyard_ids_this_turn: Default::default(),
             milled_ids_this_turn: Default::default(),
-            surveiled_this_turn: 0,
+            binned_from_library_this_turn: Default::default(),
             instants_or_sorceries_cast_this_turn: 0,
             greatest_is_mana_value_this_turn: 0,
             spells_cast_from_hand_this_turn: 0,

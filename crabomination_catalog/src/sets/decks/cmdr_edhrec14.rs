@@ -1659,16 +1659,15 @@ pub fn arcbond() -> CardDefinition {
         "Arcbond",
         cost(&[generic(2), r()]),
         CardType::Instant,
-        Effect::GrantTriggeredAbility {
+        Effect::WheneverDealtDamageThisTurn {
             what: target_filtered(R::Creature),
-            trigger: Box::new(enrage(Effect::Seq(vec![
+            body: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: Selector::EachPermanent(R::Creature.and(R::OtherThanSource)),
                     amount: Value::TriggerEventAmount,
                 },
                 Effect::DealDamage { to: Selector::Player(PlayerRef::EachPlayer), amount: Value::TriggerEventAmount },
-            ]))),
-            duration: Duration::EndOfTurn,
+            ])),
         },
     )
 }

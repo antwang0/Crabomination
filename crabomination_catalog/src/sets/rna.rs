@@ -4402,7 +4402,7 @@ pub fn mesmerizing_benthid() -> CardDefinition {
 pub fn immolation_shaman() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     // Not a card cycled or unearthed (ruling); one sacrificed as the cost counts.

@@ -58,14 +58,15 @@ fn gollum_runs_exactly_one_branch() {
     assert_eq!(has(&g, gollum, Keyword::Unblockable), drew);
 }
 
-/// "Your opponent's guess will not be right no matter what": over an empty library Gollum attacks on.
+/// "Your opponent's guess will not be right no matter what": over an empty library
+/// its controller draws, and loses for it (CR 704.5b).
 #[test]
-fn gollum_with_an_empty_library_stays_in_combat() {
+fn gollum_with_an_empty_library_is_never_guessed_right() {
     let mut g = pod(2);
     let gollum = ready(&mut g, 0, catalog::gollum_scheming_guide());
     g.players[0].library.clear();
     declare(&mut g, vec![(gollum, 1)]);
-    assert!(g.attacking.iter().any(|a| a.attacker == gollum));
+    assert!(!g.players[0].is_alive());
 }
 
 /// Poison-Blade Mentor gives another attacking Assassin deathtouch.

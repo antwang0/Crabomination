@@ -134,7 +134,7 @@ pub fn chant_of_vitu_ghazi() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Convoke],
         // Noncombat damage by creatures (fights, pingers) is prevented too.
-        effect: Effect::PreventAllDamageByCreaturesThisTurn { to: vec![], gain_life: true },
+        effect: Effect::PreventAllDamageByCreaturesThisTurn { to: vec![], gain_life: true, attacking: false },
         ..Default::default()
     }
 }

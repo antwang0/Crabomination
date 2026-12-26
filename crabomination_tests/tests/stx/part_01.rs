@@ -1563,7 +1563,7 @@ fn multiple_choice_x2_bounces_for_one_chosen_player() {
     let b = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     let mc = g.add_card_to_hand(0, catalog::multiple_choice());
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Amount(1),
     ]));
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -5685,7 +5685,7 @@ fn devastating_mastery_alt_cost_lets_opponent_save_two() {
 fn multiple_choice_x2_opponent_returns_their_own_creature() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
     let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
     let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let id = g.add_card_to_hand(0, catalog::multiple_choice());

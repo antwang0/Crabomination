@@ -204,9 +204,7 @@ pub fn halfdane() -> CardDefinition {
                     what: Selector::This,
                     power: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
-                    // "Until the end of your next upkeep": ends as it begins (the
-                    // next trigger re-sets it), so no target then means a 3/3.
-                    duration: Duration::UntilYourNextUpkeep,
+                    duration: Duration::UntilEndOfYourNextUpkeep,
                 }),
             },
         }],

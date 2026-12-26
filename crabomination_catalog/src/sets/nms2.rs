@@ -131,7 +131,7 @@ pub fn laccolith_rig() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::BecomesBlocked, EventScope::EnchantedBySource),
             effect: Effect::MayDealPowerThenNoCombatDamage {
-                dealer: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                dealer: Selector::TriggerSource,
                 to: target_filtered(R::Creature),
             },
         }],

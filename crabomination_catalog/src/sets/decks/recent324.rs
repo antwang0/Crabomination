@@ -1009,7 +1009,10 @@ pub fn scythe_of_the_wretched() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::DamagedThisTurnByMatching(std::sync::Arc::new(R::IsHostOfSource)),
+            }),
             effect: Effect::ReturnVictimAndAttachSelf,
         }],
         ..artifact("Scythe of the Wretched", cost(&[generic(2)]))

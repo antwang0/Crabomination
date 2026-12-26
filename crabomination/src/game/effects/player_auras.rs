@@ -139,6 +139,10 @@ impl GameState {
         let Some(seat) = self.resolve_player(from, ctx) else { return Ok(()) };
         let mut auras = self.auras_attached_to_player(seat, filter, me);
         if !all {
+            // "A Curse": which is a person's pick, else the first.
+            if let Some(picked) = self.person_picks(me, ctx.source, "Move which Curse?", &auras, (1, 1), crate::decision::PickValue::Gain) {
+                auras = picked;
+            }
             auras.truncate(1);
         }
         let mut moved = false;

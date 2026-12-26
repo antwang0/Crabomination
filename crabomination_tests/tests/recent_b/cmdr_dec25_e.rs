@@ -1055,6 +1055,7 @@ mod part_4 {
         for id in [lizrog, bears] {
             g.battlefield_find_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
         }
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([9; 2].map(crabomination::decision::DecisionAnswer::Amount)));
         resolve(&mut g, &Effect::DoubleP1P1CountersFromYourCreatures, lizrog, 0);
         assert_eq!((count(&g, lizrog, CounterType::PlusOnePlusOne), count(&g, bears, CounterType::PlusOnePlusOne)), (4, 0));
     }

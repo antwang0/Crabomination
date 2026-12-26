@@ -18171,8 +18171,7 @@ pub(super) fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeigh
         if !card.definition.is_planeswalker() {
             continue;
         }
-        let allowed = if card.definition.loyalty_twice_each_turn { 2 } else { 1 };
-        if card.loyalty_uses_this_turn >= allowed {
+        if u32::from(card.loyalty_uses_this_turn) >= state.loyalty_uses_allowed(card) {
             continue;
         }
         // Gather every affordable ability and pick by OUTCOME, not by

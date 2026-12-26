@@ -462,6 +462,7 @@ fn aetherborn_marauder_etb_gathers_your_plus_one_counters() {
     let m = g.add_card_to_hand(0, catalog::aetherborn_marauder());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(3);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([9; 2].map(crabomination::decision::DecisionAnswer::Amount)));
     cast_creature(&mut g, m);
     drain_stack(&mut g);
     let count = |g: &GameState, id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);

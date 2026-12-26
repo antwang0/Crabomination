@@ -192,9 +192,13 @@ pub fn havengul_lich() -> CardDefinition {
 pub fn laboratory_drudge() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
-                .with_filter(Predicate::UsedGraveyardThisTurn { who: PlayerRef::You }),
-            effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
+            // No intervening "if": it always triggers, and looks as it resolves (ruling).
+            effect: Effect::If {
+                cond: Predicate::UsedGraveyardThisTurn { who: PlayerRef::You },
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..creature(
             "Laboratory Drudge",

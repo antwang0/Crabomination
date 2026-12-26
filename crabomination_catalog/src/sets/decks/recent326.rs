@@ -779,7 +779,11 @@ pub fn ketramose_the_new_dawn() -> CardDefinition {
                 EventKind::CardExiledFrom(crate::effect::exile_from::BATTLEFIELD | crate::effect::exile_from::GRAVEYARD),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::IsTurnOf(PlayerRef::You))
+            .with_filter(Predicate::All(vec![
+                Predicate::IsTurnOf(PlayerRef::You),
+                // A token is no card (CR 111.1).
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
+            ]))
             // CR 603.2c — "one or more cards are put into exile".
             .once_per_batch(),
             effect: Effect::Seq(vec![

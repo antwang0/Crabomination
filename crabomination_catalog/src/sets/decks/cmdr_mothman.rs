@@ -123,7 +123,7 @@ fn nonland_milled() -> EventSpec {
 }
 
 fn milled_this_turn(filter: R) -> R {
-    filter.and(R::InGraveyard).and(R::PutIntoGraveyardFromLibraryThisTurn)
+    filter.and(R::InGraveyard).and(R::MilledThisTurn)
 }
 
 // ── Commander ───────────────────────────────────────────────────────────────
@@ -572,7 +572,7 @@ pub fn raul_trouble_shooter() -> CardDefinition {
             description: "Once during each of your turns, you may cast a spell from among cards in your graveyard milled this turn.",
             effect: StaticEffect::GraveyardCastOncePerTurn {
                 mv_at_most_counters: None,
-                filter: R::Nonland.and(R::PutIntoGraveyardFromLibraryThisTurn),
+                filter: R::Nonland.and(R::MilledThisTurn),
                 exile_after: false,
                 enters_tapped: false, finality: false,
             },

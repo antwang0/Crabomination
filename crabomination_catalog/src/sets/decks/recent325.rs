@@ -204,37 +204,28 @@ pub fn dissection_tools() -> CardDefinition {
     }
 }
 
-/// Unidentified Hovership — exiles a small creature until the ship leaves.
+/// Unidentified Hovership — exiles a small creature; the ship leaving, its owner manifests dread.
 pub fn unidentified_hovership() -> CardDefinition {
     CardDefinition {
-        static_abilities: vec![crate::card::StaticAbility {
-            description: "The exiled card returns by this permanent's own leave trigger.",
-            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
-        }],
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying, Keyword::Crew(1)],
         triggered_abilities: vec![
             etb(Effect::OptionalTargets {
                 min: 0,
-                body: Box::new(Effect::Seq(vec![
-                    Effect::RememberPlayerOnSource {
-                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0))),
-                    },
-                    Effect::ExileUntilSourceLeaves {
-                        what: Selector::TargetFiltered {
-                            slot: 0,
-                            filter: R::Creature.and(R::ToughnessAtMost(5)),
-                        },
-                        return_to: ExileReturnZone::Battlefield,
-                    },
-                ])),
+                body: Box::new(Effect::ExileWithSource {
+                    what: Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ToughnessAtMost(5)) },
+                }),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-                // "The exiled card's owner manifests dread" — one player,
-                // remembered as it was exiled (the card is back by now).
-                effect: Effect::ManifestDread { who: PlayerRef::ChosenPlayerOfSource },
+                // For good; a token leaves no exiled card, so nobody manifests.
+                effect: Effect::ForEach {
+                    selector: Selector::CardExiledWithSource,
+                    body: Box::new(Effect::ManifestDread {
+                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    }),
+                },
             },
         ],
         ..artifact("Unidentified Hovership", cost(&[generic(1), w(), w()]), ArtifactSubtype::Vehicle)

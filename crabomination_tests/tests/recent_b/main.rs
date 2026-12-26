@@ -324,3 +324,4 @@ mod judge_kit;
 mod seated_rulings;
 mod seated_rulings_b;
 mod seated_rulings_c;
+mod seated_rulings_d;

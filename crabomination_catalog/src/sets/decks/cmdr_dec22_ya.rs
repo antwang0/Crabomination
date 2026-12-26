@@ -413,7 +413,7 @@ pub fn skyclave_aerialist() -> CardDefinition {
                 Effect::RevealTopLandToBattlefieldElseHand {
                     who: PlayerRef::You,
                     tapped: false,
-                    nonland_stays: false,
+                    nonland_stays: false, look: false,
                     may: true,
                 },
             )],

@@ -253,7 +253,7 @@ pub fn crackdown_construct() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).of_a_permanent().with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     // Not a card cycled or unearthed (ruling); one sacrificed as the cost counts.

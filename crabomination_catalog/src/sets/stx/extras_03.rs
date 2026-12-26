@@ -1507,7 +1507,7 @@ pub fn coiling_oracle() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::RevealTopLandToBattlefieldElseHand {
             who: PlayerRef::You,
             tapped: false,
-            nonland_stays: false,
+            nonland_stays: false, look: false,
             may: false,
         })],
         ..Default::default()

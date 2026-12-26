@@ -3045,7 +3045,7 @@ impl GameState {
                 .trigger_source
                 .and_then(|e| e.as_card_id())
                 .or(ctx.source)
-                .and_then(|id| self.battlefield_find(id))
+                .and_then(|id| self.source_or_last_known(id))
                 .map(|c| c.mutate_stack.len().saturating_sub(1) as i32)
                 .unwrap_or(0),
             Value::DevotionTo(colors) => self.devotion_to(ctx.controller, colors),
@@ -3384,6 +3384,16 @@ impl GameState {
                     .count() as i32
             }
             Value::TappedForCostPower => self.tapped_for_cost_power.unwrap_or(0),
+            Value::ChosenForCostPowerOr(n) => {
+                let chosen = ctx.source.and_then(|s| {
+                    self.find_card_anywhere(s)
+                        .map(|c| c.cost_tapped)
+                        .or_else(|| self.resolving_spell(s).map(|r| r.cost_tapped))
+                        .flatten()
+                });
+                let beheld = (ctx.x_value > 0).then_some(ctx.x_value as i32);
+                chosen.and_then(|id| self.power_for_tap_cost(id, false)).or(beheld).unwrap_or(*n)
+            }
             Value::ChosenForCostPower => ctx
                 .source
                 .and_then(|s| {
@@ -3786,14 +3796,14 @@ impl GameState {
                 .into_iter()
                 .map(|p| {
                     let pl = &self.players[p];
-                    (pl.milled_ids_this_turn.len() + pl.discarded_this_turn.len()) as i32
+                    (pl.binned_from_library_this_turn.len() + pl.cards_discarded_this_turn as usize) as i32
                 })
                 .max()
                 .unwrap_or(0),
             Value::CardsPutIntoGraveyardFromLibraryThisTurn(who) => self
                 .resolve_players(who, ctx)
                 .into_iter()
-                .map(|p| (self.players[p].milled_ids_this_turn.len() + self.players[p].surveiled_this_turn as usize) as i32)
+                .map(|p| self.players[p].binned_from_library_this_turn.len() as i32)
                 .max()
                 .unwrap_or(0),
             Value::DistinctManaCostsInGraveyard(who) => self
@@ -4345,7 +4355,7 @@ impl GameState {
                         if self.battlefield.find_by_id(**id).is_some() {
                             return self.permanent_has_creature_type(**id, *ct);
                         }
-                        self.find_card_anywhere(**id).is_some_and(|c| self.card_off_battlefield_has_creature_type(c, *ct))
+                        self.this_turns_card(**id).is_some_and(|c| self.card_off_battlefield_has_creature_type(c, *ct))
                     })
                     .count() as i32
             }
@@ -5117,7 +5127,7 @@ impl GameState {
             }
             Predicate::DiscardedThisTurn { who } => self
                 .resolve_player(who, ctx)
-                .is_some_and(|p| !self.players[p].discarded_this_turn.is_empty()),
+                .is_some_and(|p| self.players[p].cards_discarded_this_turn > 0),
             Predicate::HasCityBlessing { who } => self
                 .resolve_players(who, ctx)
                 .into_iter()
@@ -5705,12 +5715,12 @@ impl GameState {
             Predicate::CreatureEnteredThisTurnMatching { who, filter } => {
                 self.resolve_players(who, ctx).into_iter().any(|p| {
                     self.players[p].creatures_entered_this_turn.iter().any(|&cid| {
-                        self.evaluate_requirement_static(
-                            filter,
-                            &crate::game::types::Target::Permanent(cid),
-                            p,
-                            ctx.source,
-                        )
+                        let there = crate::game::types::Target::Permanent(cid);
+                        self.evaluate_requirement_static(filter, &there, p, ctx.source)
+                            // A token gone since is judged as it was (Cleaving Reaper).
+                            || self.turn.gone_tokens.iter().any(|t| {
+                                t.id == cid && self.evaluate_requirement_on_card(filter, t, p)
+                            })
                     })
                 })
             }
@@ -6810,15 +6820,21 @@ impl GameState {
             }),
             Predicate::PlayerAttackedByMatching { player, filter } => {
                 let Some(q) = self.resolve_player(player, ctx) else { return false };
-                self.attacking.iter().any(|a| {
-                    a.target == crate::game::types::AttackTarget::Player(q)
-                        && self.battlefield_find(a.attacker).is_some_and(|c| c.controller == ctx.controller)
+                let at_q = |a: &&crate::game::types::Attack| a.target == crate::game::types::AttackTarget::Player(q);
+                self.attacking.iter().filter(at_q).any(|a| {
+                    self.battlefield_find(a.attacker).is_some_and(|c| c.controller == ctx.controller)
                         && self.evaluate_requirement_static(
                             filter,
                             &Target::Permanent(a.attacker),
                             ctx.controller,
                             ctx.source,
                         )
+                })
+                // CR 608.2h — or did, as it left combat (Zurzoth's Devil).
+                || self.left_while_attacking.iter().filter(at_q).any(|a| {
+                    self.departed_snapshot(a.attacker).is_some_and(|c| {
+                        c.controller == ctx.controller && self.evaluate_requirement_on_card(filter, c, ctx.controller)
+                    })
                 })
             }
             Predicate::CommittedCrimeThisTurn { who } => self
@@ -8844,7 +8860,13 @@ impl GameState {
                     R::DamagedThisTurnByMatching(inner) => card
                         .damaged_by_this_turn
                         .iter()
-                        .any(|s| self.evaluate_requirement_static(inner, &Target::Permanent(*s), controller, source)),
+                        .any(|s| match (&**inner, source) {
+                            // One that has left: what rode it as it did (Scythe of the Wretched).
+                            (R::IsHostOfSource, Some(src)) if self.battlefield_find(*s).is_none() => {
+                                self.auras_at_death.get(s).is_some_and(|on| on.iter().any(|&(id, _)| id == src))
+                            }
+                            _ => self.evaluate_requirement_static(inner, &Target::Permanent(*s), controller, source),
+                        }),
                     // Sentinel — "blocking or blocked by this creature",
                     // read off `block_map` in both directions.
                     R::BlockingOrBlockedBySource => source.is_some_and(|s| {
@@ -9181,8 +9203,9 @@ impl GameState {
                     }
                     R::PutIntoGraveyardThisCombat => self.put_into_graveyard_this_combat(*cid),
                     R::PutIntoGraveyardFromLibraryThisTurn => {
-                        self.players.iter().any(|p| p.milled_ids_this_turn.contains(cid))
+                        self.players.iter().any(|p| p.binned_from_library_this_turn.contains(cid))
                     }
+                    R::MilledThisTurn => self.players.iter().any(|p| p.milled_ids_this_turn.contains(cid)),
                     // CR 603.4 — entered this turn (stamped on every ETB).
                     R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
                     R::EnteredSinceYourLastTurn => {
@@ -9640,11 +9663,7 @@ impl GameState {
                         let mv = card.definition.cost.cmc();
                         self.mana_value_matches_one_among(f, controller, source, |o| mv < o)
                     }
-                    R::HasNonManaActivatedAbility => card
-                        .definition
-                        .activated_abilities
-                        .iter()
-                        .any(|a| !crate::game::actions::is_mana_ability_public(&a.effect)),
+                    R::HasNonManaActivatedAbility => has_nonmana_activated(&card.definition),
                     R::SharesNameWithAnotherPermanent => self
                         .battlefield
                         .iter()
@@ -10289,8 +10308,9 @@ impl GameState {
             }
             R::PutIntoGraveyardThisCombat => self.put_into_graveyard_this_combat(card.id),
             R::PutIntoGraveyardFromLibraryThisTurn => {
-                self.players.iter().any(|p| p.milled_ids_this_turn.contains(&card.id))
+                self.players.iter().any(|p| p.binned_from_library_this_turn.contains(&card.id))
             }
+            R::MilledThisTurn => self.players.iter().any(|p| p.milled_ids_this_turn.contains(&card.id)),
             R::ProtectedByTriggerPlayer => {
                 card.protected_by.is_some() && card.protected_by == self.trigger_event_player_scratch
             }
@@ -10402,7 +10422,7 @@ impl GameState {
                     .creatures_that_combat_damaged_me_this_turn
                     .iter()
                     .filter(|id| {
-                        self.find_card_anywhere(**id)
+                        self.this_turns_card(**id)
                             .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, controller))
                     })
                     .count() as u32
@@ -10795,11 +10815,7 @@ impl GameState {
                 let mv = card.definition.cost.cmc();
                 self.mana_value_matches_one_among(f, controller, None, |o| mv < o)
             }
-            R::HasNonManaActivatedAbility => card
-                .definition
-                .activated_abilities
-                .iter()
-                .any(|a| !crate::game::actions::is_mana_ability_public(&a.effect)),
+            R::HasNonManaActivatedAbility => has_nonmana_activated(&card.definition),
             R::SharesNameWithAnotherPermanent => self
                 .battlefield
                 .iter()
@@ -12099,4 +12115,11 @@ mod tests {
         // Two Insects for the Nest's controller (no doubler), the Treasure doubled.
         assert_eq!(g.spell_token_estimate_cast(fight, 0, &on, 0), 4);
     }
+}
+
+/// CR 602.1 / 605.1a — an activated ability that isn't a mana ability, a keyword's (cycling) included.
+fn has_nonmana_activated(d: &crate::card::CardDefinition) -> bool {
+    d.has_keyword_activated_ability()
+        || !d.loyalty_abilities.is_empty()
+        || d.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability_public(&a.effect))
 }

@@ -199,7 +199,7 @@ pub fn acquired_mutation() -> CardDefinition {
 
 /// Agility Bobblehead — mana of any color; {3}, {T}: up to X target creatures
 /// you control gain haste and can't be blocked except by haste creatures, X
-/// the Bobbleheads you control (counted as the ability resolves).
+/// the Bobbleheads you control as you activate it.
 pub fn agility_bobblehead() -> CardDefinition {
     bobblehead(
         "Agility Bobblehead",

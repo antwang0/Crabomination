@@ -1028,7 +1028,20 @@ pub fn intellect_devourer() -> CardDefinition {
                     return_to: crate::card::ExileReturnZone::Hand,
                 }),
             },
-            may_play_any_color(Selector::CardExiledWithSource),
+            // A static ability of the Devourer's: whoever controls it, while it is here.
+            Effect::GrantMayPlay {
+                what: Selector::CardExiledWithSource,
+                duration: MayPlayDuration::WhileSourceOnBattlefield {
+                    source: crate::card::CardId(0),
+                    one_spell_a_turn: false,
+                    follows_control: true,
+                    counts_lands: false,
+                },
+                to_owner: false,
+                exile_after: false,
+                pay_own_cost: true,
+                any_color: true,
+            },
         ]))],
         ..creature(
             "Intellect Devourer",

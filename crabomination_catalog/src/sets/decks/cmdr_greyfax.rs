@@ -777,7 +777,12 @@ pub fn thunderwolf_cavalry() -> CardDefinition {
 pub fn triumph_of_saint_katherine() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![on_dies(Effect::ShuffleIntoTopPile { what: Selector::This, depth: Value::Const(6) })],
+        triggered_abilities: vec![{
+            // "Into your graveyard": a thief's doesn't trigger.
+            let mut t = on_dies(Effect::ShuffleIntoTopPile { what: Selector::This, depth: Value::Const(6) });
+            t.event = t.event.with_filter(crate::effect::Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou });
+            t
+        }],
         miracle: Some(cost(&[generic(1), w()])),
         ..creature("Triumph of Saint Katherine", cost(&[generic(4), w()]), vec![CreatureType::Human, CreatureType::Warrior], 5, 5)
     }

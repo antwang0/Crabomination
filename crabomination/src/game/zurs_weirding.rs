@@ -47,9 +47,7 @@ impl GameState {
             }
             self.pay_life_cost(q, life);
             let card = self.players[p].library.remove(0);
-            if !self.route_to_graveyard(card, events) {
-                events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id: id });
-            }
+            self.bin_off_library(p, card, events);
             return true;
         }
         false

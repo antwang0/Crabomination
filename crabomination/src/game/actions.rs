@@ -14641,8 +14641,8 @@ impl GameState {
                 Some(card.id),
                 target.is_some() && additional_targets.is_empty(),
             ),
-            StackItem::Trigger { source, controller, effect, target, .. } => {
-                ((**effect).clone(), *controller, Some(*source), target.is_some())
+            StackItem::Trigger { source, controller, effect, target, additional_targets, .. } => {
+                ((**effect).clone(), *controller, Some(*source), target.is_some() && additional_targets.is_empty())
             }
         };
         if !single {
@@ -25857,6 +25857,7 @@ impl GameState {
                 candidates.retain(|id| *id != card_id);
                 let power = |id: &CardId| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32);
                 candidates.sort_by_key(|id| (std::cmp::Reverse(power(id)), *id));
+                let all = candidates.clone();
                 let mut sum = 0;
                 let mut picks = Vec::new();
                 for id in candidates {
@@ -25869,7 +25870,11 @@ impl GameState {
                 if sum < need {
                     return Err(GameError::SelectionRequirementViolated);
                 }
-                picks
+                // Which they are is a person's, so long as they add up.
+                let prompt = format!("Tap creatures with total power {need} or more");
+                self.person_picks(p, Some(card_id), prompt, &all, (1, all.len()), crate::decision::PickValue::Cost)
+                    .filter(|v| v.iter().map(|id| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32)).sum::<u32>() >= need)
+                    .unwrap_or(picks)
             } else {
                 if ability.tap_n_share_creature_type {
                     candidates = self.creatures_sharing_a_type(&candidates, count);
@@ -28178,7 +28183,16 @@ impl GameState {
                     // is about to put the body on the stack.
                     body: Box::new(ability.effect.clone()),
                 },
-                None => ability.effect.clone(),
+                None => match &ability.effect {
+                    // CR 601.2c — "up to X target …": X is counted as it is activated.
+                    Effect::CapTargetsAt { amount, body } => {
+                        let mut ctx = EffectContext::for_ability(card_id, p, None);
+                        ctx.x_value = x_value.unwrap_or(0);
+                        let cap = crate::effect::Value::Const(self.evaluate_value(amount, &ctx));
+                        Effect::CapTargetsAt { amount: cap, body: body.clone() }
+                    }
+                    e => e.clone(),
+                },
             };
             // Carry the Station-tapped creature's power into resolution
             // (CR 702.184a) so `Value::TappedForCostPower` reads it.

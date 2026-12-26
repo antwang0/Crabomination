@@ -50,6 +50,8 @@ pub enum EffectDuration {
     /// player's next turn still sees the effect; it expires as that upkeep
     /// begins (Xenic Poltergeist).
     UntilYourNextUpkeep { player: usize, installed_turn: u32 },
+    /// "Until the end of your next upkeep" (Halfdane): expires as the draw step after it begins.
+    UntilEndOfYourNextUpkeep { player: usize, installed_turn: u32 },
     /// CR 611.2b — "until the end of your next turn": expires in the cleanup
     /// step of the recorded player's first turn after `installed_turn`.
     UntilEndOfYourNextTurn { player: usize, installed_turn: u32 },

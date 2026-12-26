@@ -15,7 +15,7 @@ use crate::game::types::GameError;
 
 /// A largest set of `fits` rows (one per card, in preference order) that
 /// takes distinct type slots: the chosen row indices.
-fn largest_distinct(fits: &[Vec<bool>]) -> Vec<usize> {
+pub(super) fn largest_distinct(fits: &[Vec<bool>]) -> Vec<usize> {
     fn augment(i: usize, fits: &[Vec<bool>], seen: &mut [bool], slot_of: &mut [Option<usize>]) -> bool {
         for s in 0..seen.len() {
             if fits[i][s] && !seen[s] {

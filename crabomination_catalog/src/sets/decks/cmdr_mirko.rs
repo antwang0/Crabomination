@@ -418,20 +418,12 @@ pub fn foreboding_steamboat() -> CardDefinition {
             }),
             on_attack(Effect::If {
                 cond: Predicate::SelectorExists(exiled()),
-                // An opponent's card first: it is theirs that stays gone.
                 then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::take(
-                            Selector::Both(
-                                std::sync::Arc::new(Selector::MatchingAmong {
-                                    inner: std::sync::Arc::new(exiled()),
-                                    filter: R::Not(std::sync::Arc::new(R::OwnedByYou)),
-                                }),
-                                std::sync::Arc::new(exiled()),
-                            ),
-                            Value::ONE,
-                        ),
-                        to: ZoneDest::Graveyard,
+                    Effect::ChooseOneAmong {
+                        what: exiled(),
+                        chooser: PlayerRef::You,
+                        chosen: Box::new(Effect::Move { what: Selector::SeparatedPile { chosen: true }, to: ZoneDest::Graveyard }),
+                        other: Box::new(Effect::Noop),
                     },
                     investigate(1),
                 ])),

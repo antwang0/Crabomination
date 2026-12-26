@@ -36319,7 +36319,7 @@ pub fn risen_reef() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: true,
-                nonland_stays: false,
+                nonland_stays: false, look: false,
                 may: true,
             },
         }],
@@ -55332,7 +55332,7 @@ pub fn nadu_winged_wisdom() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: false,
-                nonland_stays: false,
+                nonland_stays: false, look: false,
                 may: false,
             },
         }],
@@ -57022,7 +57022,9 @@ pub fn guan_yu_sainted_warrior() -> CardDefinition {
         power: 3,
         toughness: 5,
         keywords: vec![Keyword::Horsemanship],
-        triggered_abilities: vec![on_dies(Effect::MayDo {
+        triggered_abilities: vec![{
+            // "Into your graveyard": a thief's doesn't trigger.
+            let mut t = on_dies(Effect::MayDo {
             description: "Shuffle Guan Yu into your library?".into(),
             body: Box::new(Effect::Move {
                 what: Selector::This,
@@ -57031,7 +57033,10 @@ pub fn guan_yu_sainted_warrior() -> CardDefinition {
                     pos: crate::effect::LibraryPosition::Shuffled,
                 },
             }),
-        })],
+        });
+            t.event = t.event.with_filter(crate::effect::Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::OwnedByYou });
+            t
+        }],
         ..Default::default()
     }
 }
@@ -63212,7 +63217,7 @@ pub fn parcelbeast() -> CardDefinition {
             effect: Effect::RevealTopLandToBattlefieldElseHand {
                 who: PlayerRef::You,
                 tapped: false,
-                nonland_stays: false,
+                nonland_stays: false, look: false,
                 may: true,
             },
             ..Default::default()
@@ -63277,8 +63282,7 @@ pub fn kogla_the_titan_ape() -> CardDefinition {
 /// Mythos of Illuna — {2}{U}{U} Sorcery. Create a token that's a copy of
 /// target permanent. If {R}{G} was spent to cast it, the token instead has
 /// "when this token enters, if it's a creature, it fights up to one target
-/// creature you don't control", its target chosen as that triggers. (Gap: a
-/// later copy of the token lacks the ability.)
+/// creature you don't control", its target chosen as that triggers.
 pub fn mythos_of_illuna() -> CardDefinition {
     CardDefinition {
         name: "Mythos of Illuna",

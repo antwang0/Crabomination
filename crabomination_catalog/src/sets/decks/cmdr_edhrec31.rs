@@ -226,7 +226,10 @@ pub fn eager_construct() -> CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::ONE }),
+            body: Box::new(Effect::MayDo {
+                description: "Scry 1?".into(),
+                body: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::ONE }),
+            }),
         })],
         ..creature("Eager Construct", cost(&[generic(2)]), vec![CreatureType::Construct], 2, 2)
     }

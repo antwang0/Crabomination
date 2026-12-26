@@ -37,6 +37,51 @@ impl GameState {
         out
     }
 
+    /// The card with that id, or the token of that id that left this turn, as it was.
+    pub(crate) fn this_turns_card(&self, id: CardId) -> Option<&CardInstance> {
+        self.find_card_anywhere(id).or_else(|| self.turn.gone_tokens.iter().rev().find(|c| c.id == id))
+    }
+
+    /// CR 603.7 / 510.2 — `DelayedKind::WhenCardDealtDamageThisTurn`, lethal damage included: one
+    /// trigger for a combat step's damage, one for each other damage event.
+    pub(crate) fn fire_dealt_damage_watches(&mut self, events: &[super::GameEvent]) {
+        use super::types::DelayedKind as K;
+        if !self.delayed_triggers.iter().any(|dt| matches!(dt.kind, K::WhenCardDealtDamageThisTurn(_))) {
+            return;
+        }
+        for dt in self.delayed_triggers.clone() {
+            let K::WhenCardDealtDamageThisTurn(id) = dt.kind else { continue };
+            let (mut at_once, mut hits) = (0, Vec::new());
+            for e in events {
+                match e {
+                    super::GameEvent::DamageDealt { to_card: Some(c), amount, combat, .. } if *c == id && *amount > 0 => {
+                        if *combat { at_once += amount } else { hits.push(*amount) }
+                    }
+                    _ => {}
+                }
+            }
+            hits.extend((at_once > 0).then_some(at_once));
+            for amount in hits {
+                self.push_stack(
+                    super::TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
+                        .event_amount(amount)
+                        .trigger_source(Some(EntityRef::Permanent(id)))
+                        .build(),
+                );
+            }
+        }
+    }
+
+    /// `id` was just exiled off the battlefield: the event, and its "from the battlefield"
+    /// twin (Ketramose, Soulherder).
+    pub(crate) fn push_exiled_off_field(&self, id: CardId, events: &mut Vec<super::GameEvent>) {
+        events.push(super::GameEvent::PermanentExiled { card_id: id });
+        let was = self.departed_snapshot(id).map(|c| c.controller).or_else(|| self.find_card_anywhere(id).map(|c| c.owner));
+        if let Some(player) = was {
+            events.push(super::GameEvent::CardExiledFrom { card_id: id, player, from: crate::effect::exile_from::BATTLEFIELD });
+        }
+    }
+
     /// `sel`, where a `BlockedAttacker` that has left still counts: its size is its last-known one (CR 608.2h).
     pub(crate) fn resolve_with_blocked_lki(&self, sel: &Selector, ctx: &EffectContext) -> Vec<EntityRef> {
         let found = self.resolve_selector(sel, ctx);
@@ -156,7 +201,7 @@ impl GameState {
         })
     }
 
-    fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {
+    pub(crate) fn departed_snapshot(&self, id: CardId) -> Option<&CardInstance> {
         self.leaves_bf_lki.get(&id).or_else(|| self.died_card_snapshots.get(&id))
     }
 }

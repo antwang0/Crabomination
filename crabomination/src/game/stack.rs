@@ -1017,6 +1017,10 @@ impl GameState {
                         player,
                         installed_turn,
                     }
+                    | crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep {
+                        player,
+                        installed_turn,
+                    }
                     // "Until a specific point in that turn" — a departed
                     // controller's next combat (Sizzling Soloist's must-attack
                     // on a stolen creature 800.4a handed back) never comes.
@@ -1066,6 +1070,12 @@ impl GameState {
                 return Ok(events);
             }
             TurnStep::Draw => {
+                // "Until the end of your next upkeep" (Halfdane) has run out.
+                let (team, turn) = (self.turn_team(), self.turn_number);
+                self.continuous_effects.retain(|e| {
+                    !matches!(e.duration, crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep { player, installed_turn }
+                        if team.has(player) && turn > installed_turn)
+                });
                 // CR 103.8a — only the *starting player's first* draw step is
                 // skipped. Consuming the flag unconditionally handed the skip
                 // to whoever reached a draw step first, so a game advanced
@@ -5713,8 +5723,8 @@ impl GameState {
             if !pl.milled_ids_this_turn.is_empty() {
                 pl.milled_ids_this_turn.clear();
             }
-            if pl.surveiled_this_turn != 0 {
-                pl.surveiled_this_turn = 0;
+            if !pl.binned_from_library_this_turn.is_empty() {
+                pl.binned_from_library_this_turn.clear();
             }
             pl.descended_this_turn = false;
             pl.descend_count_this_turn = 0;
@@ -6426,6 +6436,8 @@ impl GameState {
         // (Wilt in the Heat).
         clear_turn!(self.dies_to_exile_eot);
         clear_turn!(self.dying_creatures_exiled);
+        clear_turn!(self.gone_tokens);
+        clear_turn!(self.more_loyalty_uses);
         if self.replacement_effects.iter().any(|r| r.until_eot) {
             self.replacement_effects.retain(|r| !r.until_eot);
         }
@@ -6495,6 +6507,7 @@ impl GameState {
                         | crate::game::types::DelayedKind::WhenCardAttacksUnblockedThisTurn(_)
                         | crate::game::types::DelayedKind::MatchingCreatureBlocksThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsDamageThisTurn(_)
+                        | crate::game::types::DelayedKind::WhenCardDealtDamageThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsCombatDamageToPlayerThisTurn(_)
                         | crate::game::types::DelayedKind::YouGainLifeThisTurn
                         | crate::game::types::DelayedKind::CombatDamageToYouPreventedThisTurn
@@ -10679,6 +10692,9 @@ impl GameState {
         // death path skipped all three, so a recast Golgari Thug re-entered
         // with its old damage and died every turn (ENGINE_BACKLOG 2026-09-08).
         if zone != Zone::Battlefield {
+            if card.is_token && card.definition.is_creature() {
+                self.turn.gone_tokens.push(card.clone());
+            }
             card.tapped = false;
             if let Some(host) = card.attached_to {
                 self.note_unattached(card.id, &card.definition, card.controller, host);

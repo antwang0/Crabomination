@@ -475,7 +475,7 @@ pub fn wayward_servant() -> CardDefinition {
 pub fn wizened_mentor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl).of_a_permanent()
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn) })
                 .once_per_turn(),
             effect: Effect::CreateToken {

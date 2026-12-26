@@ -1249,6 +1249,8 @@ pub enum Value {
     /// permanent chosen as the spell's additional cost as it is now (or was as
     /// it left), else the power the cost put into X (Close Encounter).
     ChosenForCostPower,
+    /// `ChosenForCostPower`, or this with nothing chosen (Dragon's Fire).
+    ChosenForCostPowerOr(i32),
     /// Mana from Treasures spent to activate this ability ("an additional
     /// six-sided die for each mana from Treasures spent to activate this
     /// ability", Mr. House). Carried by `Effect::WithTreasureManaSpent`.
@@ -3087,6 +3089,8 @@ pub enum Duration {
     /// `UntilYourNextUntap`, so the affected permanent is still animated as
     /// its controller untaps (Xenic Poltergeist).
     UntilYourNextUpkeep,
+    /// "Until the end of your next upkeep" (Halfdane).
+    UntilEndOfYourNextUpkeep,
     /// "Until your next turn" (CR 611.2b), mapped beside `UntilYourNextUntap`.
     /// Before 2026-09-07 it ended at any player's next turn (Liliana's -2/-1
     /// expired before the opponent's combat).
@@ -4482,6 +4486,9 @@ pub struct EventSpec {
     /// `AbilityActivated` only; tap-cost activations go to the `Tapped` trigger.
     #[serde(default)]
     pub exclude_tap_cost_abilities: bool,
+    /// "…an ability of a permanent": not one activated from a graveyard (Harsh Mentor).
+    #[serde(default)]
+    pub exclude_graveyard_abilities: bool,
     /// Restricts a damage event by its dealer (Cabal Slaver's Goblin), which
     /// `filter` can't reach since `TriggerSource` is the damaged player. Damage
     /// kinds only.
@@ -4590,6 +4597,7 @@ impl EventSpec {
             actor_is_opponent: false,
             exclude_attacker_taps: false,
             exclude_tap_cost_abilities: false,
+            exclude_graveyard_abilities: false,
             dealer_filter: None,
             causer_filter: None,
             or_copy: false,
@@ -4631,6 +4639,12 @@ impl EventSpec {
         self.exclude_attacker_taps = true;
         self
     }
+    /// "…of a permanent": an ability activated from a graveyard doesn't count.
+    pub fn of_a_permanent(mut self) -> Self {
+        self.exclude_graveyard_abilities = true;
+        self
+    }
+
     /// "…activates an ability without {T} in its activation cost" (Haunting Wind).
     pub fn without_tap_cost(mut self) -> Self {
         self.exclude_tap_cost_abilities = true;
@@ -10929,6 +10943,9 @@ pub enum Effect {
         nonland_stays: bool,
         #[serde(default)]
         may: bool,
+        /// "Look at", not reveal (Fecund Greenshell): nobody else is shown it.
+        #[serde(default)]
+        look: bool,
     },
 
     /// Look at the top card of `who`'s library; they may put a land into their
@@ -11745,6 +11762,10 @@ pub enum Effect {
     /// turn whether or not `by` is still around (Touch of Moonglove). Dead one
     /// = `TriggerSource`.
     WheneverCreatureDamagedByDiesThisTurn { by: Selector, body: Box<Effect> },
+    /// CR 603.7 — "choose target creature. Whenever that creature is dealt damage this turn, it
+    /// …": a delayed trigger whose source is that creature (Arcbond), so it outlasts the
+    /// creature's abilities and is the caster's.
+    WheneverDealtDamageThisTurn { what: Selector, body: Box<Effect> },
     /// CR 603.4 — until end of turn, `body` per dying creature (anyone's) whose
     /// LKI matches `filter`; dead one = `TriggerSource`. Massacre Girl.
     WheneverCreatureDiesThisTurn {
@@ -12765,6 +12786,9 @@ pub enum Effect {
         to: Vec<Selector>,
         #[serde(default)]
         gain_life: bool,
+        /// Only by those attacking as the damage would be dealt (Heavy Fog).
+        #[serde(default)]
+        attacking: bool,
     },
     /// Mark that the source did something this turn, for
     /// `Predicate::SourceMarkedThisTurn` until cleanup (Thirsting Axe).

@@ -10,8 +10,9 @@ use crate::game::types::{GameError, GameEvent};
 impl GameState {
     /// A revealed card that went from `p`'s library into a graveyard joins
     /// the "put into a graveyard from a library" family (Polluted Cistern).
-    pub(super) fn note_revealed_into_graveyard(&self, p: usize, cid: CardId, events: &mut Vec<GameEvent>) {
+    pub(super) fn note_revealed_into_graveyard(&mut self, p: usize, cid: CardId, events: &mut Vec<GameEvent>) {
         if self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.id == cid)) {
+            self.players[p].binned_from_library_this_turn.insert(cid);
             events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id: cid });
         }
     }

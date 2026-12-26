@@ -1738,6 +1738,14 @@ pub struct TurnRegistries {
     /// instead", for whatever matches as it dies. Cleared at cleanup.
     #[serde(default)]
     pub(crate) dying_creatures_exiled: Vec<(usize, crate::card::SelectionRequirement)>,
+    /// Creature tokens that left the battlefield this turn, as they were: "each creature that dealt you combat
+    /// damage" and "for each Zombie that entered" count one that no longer exists (Admiral Beckett Brass, Geralf).
+    /// Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) gone_tokens: Vec<CardInstance>,
+    /// Loyalty activations past the usual one, per planeswalker (Comet, Stellar Pup).
+    #[serde(default)]
+    pub(crate) more_loyalty_uses: Vec<(CardId, u8)>,
     /// `(dying, source)`: those of them exiled "with" a source.
     #[serde(default)]
     pub(crate) dies_exiled_with: Vec<(CardId, CardId)>,
@@ -10162,12 +10170,13 @@ impl GameState {
         self.acted_on_own_turn_mask & seat_bit(p) != 0
     }
 
-    /// Record a milled card for `PutIntoGraveyardFromLibraryThisTurn` — every
+    /// Record a milled card for `MilledThisTurn` — every
     /// `GameEvent::CardMilled` emission site calls this beside its push, so a
     /// same-resolution read (The Weaver King's mill-then-steal) sees it.
     pub(crate) fn note_milled(&mut self, seat: usize, card: CardId) {
         if let Some(pl) = self.players.get_mut(seat) {
             pl.milled_ids_this_turn.insert(card);
+            pl.binned_from_library_this_turn.insert(card);
         }
     }
 
@@ -20369,6 +20378,10 @@ impl GameState {
                 player: controller,
                 installed_turn: self.turn_number,
             },
+            crate::effect::Duration::UntilEndOfYourNextUpkeep => EffectDuration::UntilEndOfYourNextUpkeep {
+                player: controller,
+                installed_turn: self.turn_number,
+            },
             crate::effect::Duration::UntilEndOfYourNextTurn => EffectDuration::UntilEndOfYourNextTurn {
                 player: controller,
                 installed_turn: self.turn_number,
@@ -24422,11 +24435,8 @@ impl GameState {
                 if !self.computed_is_creature(top) {
                     return false;
                 }
-                let id = top.id;
                 let card = self.players[p].library.remove(0);
-                if !self.route_to_graveyard(card, events) {
-                    events.push(GameEvent::CardRevealedIntoGraveyard { player: p, card_id: id });
-                }
+                self.bin_off_library(p, card, events);
                 true
             }
             // Forbidden Crypt — "return a card from your graveyard to your
@@ -26464,6 +26474,7 @@ impl GameState {
                 }
             }
         }
+        self.fire_dealt_damage_watches(events);
         // Turn-scoped "whenever a creature you control dies this turn" delayed
         // triggers (CR 603.4 — Waltz of Rage). Fire once per creature that
         // died under the trigger's controller (read from the death LKI
@@ -30422,19 +30433,7 @@ impl GameState {
         if self.battlefield[pos].detained_by.is_some() {
             return Err(GameError::InvalidTarget);
         }
-        // CR 606.3 — once per turn, or twice with Urza, Planeswalker's
-        // printed override.
-        let allowed = if self.battlefield[pos].definition.loyalty_twice_each_turn
-            || self.battlefield[pos].loyalty_twice_this_turn
-            || self.loyalty_twice_each_turn_for(p)
-        {
-            2
-        } else {
-            1
-        };
-        // The Chain Veil's extra uses are each planeswalker's, on top of the CR 606.3 cap.
-        let extra = self.players[p].extra_loyalty_activations;
-        if u32::from(self.battlefield[pos].loyalty_uses_this_turn) >= allowed + extra {
+        if u32::from(self.battlefield[pos].loyalty_uses_this_turn) >= self.loyalty_uses_allowed(&self.battlefield[pos]) {
             return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
@@ -32283,7 +32282,6 @@ impl GameState {
                 });
                 for c in graveyard_cards {
                     let cid = c.id;
-                    self.players[player].surveiled_this_turn += 1;
                     // CR 614.6 — Rest in Peace exiles it instead.
                     if self.route_to_graveyard(c, &mut out) {
                         continue;
@@ -32291,6 +32289,7 @@ impl GameState {
                     // CR 701.42a — put into the graveyard from the library:
                     // "from your library" watchers read this; it is not a
                     // mill (CR 701.13).
+                    self.players[player].binned_from_library_this_turn.insert(cid);
                     out.push(GameEvent::CardSurveiledIntoGraveyard { player, card_id: cid });
                     if eye && let Some(card) = self.players[player].graveyard.iter_mut().find(|c| c.id == cid) {
                         card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
@@ -33217,7 +33216,7 @@ impl GameState {
                     if matches {
                         self.put_in_hand(player, card, crate::card::Zone::Library);
                     } else {
-                        self.route_to_graveyard(card, &mut events);
+                        self.bin_off_library(player, card, &mut events);
                     }
                 }
                 Ok(events)

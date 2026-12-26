@@ -230,8 +230,7 @@ pub fn faceless_haven() -> CardDefinition {
 
 /// Crawling Barrens — `{T}: Add {C}.` `{4}: Put two +1/+1 counters on this
 /// land, then you may have it become a 0/0 Elemental until end of turn (still a
-/// land).` The "may" is taken (an AutoDecider `MayDo` declines, and a bot pays {4}
-/// to attack with it).
+/// land).` The "may" lists animating first, a headless seat's pick.
 pub fn crawling_barrens() -> CardDefinition {
     CardDefinition {
         name: "Crawling Barrens",
@@ -246,14 +245,17 @@ pub fn crawling_barrens() -> CardDefinition {
                         kind: CounterType::PlusOnePlusOne,
                         amount: Value::Const(2),
                     },
-                    Effect::BecomeCreature {
+                    crate::effect::shortcut::your_choice_of([
+                        ("Become a 0/0 Elemental", Effect::BecomeCreature {
                         what: Selector::This,
                         power: Value::Const(0),
                         toughness: Value::Const(0),
                         creature_types: vec![CreatureType::Elemental],
                         keywords: vec![],
                         duration: Duration::EndOfTurn,
-                    },
+                    }),
+                        ("Stay a land", Effect::Noop),
+                    ]),
                 ]),
                 ..Default::default()
             },

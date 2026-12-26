@@ -31,7 +31,7 @@ impl GameState {
     fn kagha_reaches(&self, p: usize, card_id: CardId) -> bool {
         !self.players[p].milled_once_used_this_turn
             && self.milled_static(p, |e| matches!(e, StaticEffect::MayPlayOwnMilledPermanentOncePerTurn))
-            && self.players[p].milled_ids_this_turn.contains(&card_id)
+            && self.players[p].binned_from_library_this_turn.contains(&card_id)
             && self.players[p].graveyard.iter().any(|c| c.id == card_id && c.definition.is_permanent())
     }
 
@@ -40,7 +40,7 @@ impl GameState {
     pub(crate) fn milled_play_owner(&self, p: usize, card_id: CardId) -> Option<usize> {
         if self.coram_live(p)
             && let Some(o) = (0..self.players.len()).find(|&o| {
-                self.players[o].milled_ids_this_turn.contains(&card_id)
+                self.players[o].binned_from_library_this_turn.contains(&card_id)
                     && self.players[o].graveyard.iter().any(|c| c.id == card_id)
             })
         {

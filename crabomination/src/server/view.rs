@@ -1739,15 +1739,7 @@ fn project_permanent(
         ),
         loyalty_abilities: project_loyalty_abilities(state, card),
         loyalty_uses_remaining: card.definition.is_planeswalker().then(|| {
-            let allowed: u8 = if card.definition.loyalty_twice_each_turn
-                || card.loyalty_twice_this_turn
-                || state.loyalty_twice_each_turn_for(card.controller)
-            {
-                2
-            } else {
-                1
-            };
-            allowed.saturating_sub(card.loyalty_uses_this_turn)
+            state.loyalty_uses_allowed(card).saturating_sub(u32::from(card.loyalty_uses_this_turn)).min(255) as u8
         }),
         triggered_ability_labels: project_triggered_ability_labels(card),
         static_ability_labels: project_static_ability_labels(card),

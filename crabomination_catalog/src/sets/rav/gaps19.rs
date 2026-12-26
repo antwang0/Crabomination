@@ -147,26 +147,23 @@ pub fn plague_boiler() -> CardDefinition {
         name: "Plague Boiler",
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
-        activated_abilities: vec![
-            ActivatedAbility {
-                mana_cost: cost(&[generic(1), b(), g()]),
-                effect: Effect::AddCounter {
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(1), b(), g()]),
+            // Put or remove: chosen as it resolves (ruling).
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Put a plague counter", Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::Plague,
                     amount: Value::ONE,
-                },
-                ..Default::default()
-            },
-            ActivatedAbility {
-                mana_cost: cost(&[generic(1), b(), g()]),
-                effect: Effect::RemoveCounter {
+                }),
+                ("Remove a plague counter", Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::Plague,
                     amount: Value::ONE,
-                },
-                ..Default::default()
-            },
-        ],
+                }),
+            ]),
+            ..Default::default()
+        }],
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(

@@ -2224,7 +2224,7 @@ pub fn neerdiv_devious_diver() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(trigger_is(R::WasCastFromGraveyard)),
+                    .with_filter(trigger_is(R::WasCastFromGraveyard.and(R::OwnedByYou))),
                 effect: payoff(),
             },
             TriggeredAbility {

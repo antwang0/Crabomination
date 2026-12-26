@@ -83,7 +83,9 @@ pub(crate) fn delayed_kind_from_effect(
 pub(crate) fn delayed_expiry(k: DelayedTriggerKind, turn: u32) -> Option<u32> {
     matches!(
         k,
-        DelayedTriggerKind::NextMainPhaseThisTurn
+        // "At [this turn's next] end of combat" (Gaze of the Gorgon).
+        DelayedTriggerKind::EndOfCombat
+            | DelayedTriggerKind::NextMainPhaseThisTurn
             | DelayedTriggerKind::NextCombatThisTurn
             | DelayedTriggerKind::WhenYouCastTargetThisTurn
     )

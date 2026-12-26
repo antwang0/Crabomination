@@ -627,14 +627,18 @@ pub fn share_the_spoils() -> CardDefinition {
     // each upkeep and as it enters mid-turn, shut as this leaves (ruling).
     let open = || Effect::AsPlayer {
         who: PlayerRef::ActivePlayer,
-        body: Box::new(Effect::GrantMayPlay {
-            what: Selector::CardExiledWithSource,
-            duration: MayPlayDuration::HolderTurnsWhileSource { holder: 0, source: CardId(0), flash: false },
-            to_owner: false,
-            exile_after: false,
-            pay_own_cost: true,
-            any_color: true,
-        }),
+        body: Box::new(Effect::Seq(vec![
+            Effect::GrantMayPlay {
+                what: Selector::CardExiledWithSource,
+                duration: MayPlayDuration::HolderTurnsWhileSource { holder: 0, source: CardId(0), flash: false },
+                to_owner: false,
+                exile_after: false,
+                pay_own_cost: true,
+                any_color: true,
+            },
+            // One a turn from the moment it is played, not from the refill's resolution.
+            Effect::OneCastPerTurnAmongGranted { what: Selector::CardExiledWithSource },
+        ])),
     };
     CardDefinition {
         name: "Share the Spoils",

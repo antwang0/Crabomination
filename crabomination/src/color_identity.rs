@@ -123,8 +123,16 @@ fn walk(v: &Value, out: &mut ColorSet) {
             // ("It's a {3}{W}{W} … Baneslayer Angel" leaves Balefang mono-red).
             // `colors` + `card_types` is a `TokenDefinition`'s shape.
             let token = m.contains_key("colors") && m.contains_key("card_types");
+            let exempt = m.get("static_abilities").and_then(Value::as_array).is_some_and(|sas| {
+                let text = |sa: &Value| sa.get("description").and_then(Value::as_str).map(str::to_string);
+                sas.iter().filter_map(text).any(|d| d.contains("doesn't affect its color identity"))
+            });
             for (tag, p) in m {
                 if token && tag == "cost" {
+                    continue;
+                }
+                // Fallaji Wayfarer's all five, which "doesn't affect its color identity".
+                if tag == "color_override" && exempt {
                     continue;
                 }
                 // Emblazoned Golem prints "Kicker {X}. Spend only colored mana

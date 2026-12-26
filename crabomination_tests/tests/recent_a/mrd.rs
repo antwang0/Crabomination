@@ -1727,27 +1727,21 @@ fn golem_skin_gauntlets_scale_with_attachments() {
 /// Glissa Sunseeker only cracks an artifact matching the mana she has open.
 #[test]
 fn glissa_sunseeker_matches_unspent_mana() {
-    let mut g = main_phase();
-    let glissa = g.add_card_to_battlefield(0, catalog::glissa_sunseeker());
-    let rock = g.add_card_to_battlefield(1, catalog::tanglebloom());
-    g.clear_sickness(glissa);
-    g.players[0].mana_pool.add_colorless(2);
-    assert!(
+    for (mana, gone) in [(2, false), (1, true)] {
+        let mut g = main_phase();
+        let glissa = g.add_card_to_battlefield(0, catalog::glissa_sunseeker());
+        let rock = g.add_card_to_battlefield(1, catalog::tanglebloom());
+        g.clear_sickness(glissa);
+        // Any artifact is a target; the mana is counted as the ability resolves.
         g.perform_action(GameAction::ActivateAbility {
             card_id: glissa, ability_index: 0, target: Some(Target::Permanent(rock)),
             additional_targets: vec![], x_value: None, mode: None,
         })
-        .is_err(),
-        "two open mana doesn't match a {{1}} artifact"
-    );
-    g.players[0].mana_pool.spend_generic(1);
-    g.perform_action(GameAction::ActivateAbility {
-        card_id: glissa, ability_index: 0, target: Some(Target::Permanent(rock)),
-        additional_targets: vec![], x_value: None, mode: None,
-    })
-    .expect("one open mana matches");
-    drain_stack(&mut g);
-    assert!(g.battlefield_find(rock).is_none());
+        .expect("legal with nothing floating");
+        g.players[0].mana_pool.add_colorless(mana);
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(rock).is_none(), gone);
+    }
 }
 
 /// Blinkmoth Urn hands the active player mana per artifact they control.
