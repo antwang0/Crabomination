@@ -7974,7 +7974,7 @@ impl GameState {
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == cid)),
             ),
-            R::InExile => Some(!on_bf && (self.exile.iter().any(|c| c.id == cid) || self.casting_hop == Some((cid, crate::game::HopFrom::Exile)))),
+            R::InExile => Some(!on_bf && (self.exiled_card_or_pile(cid) || self.casting_hop == Some((cid, crate::game::HopFrom::Exile)))),
             R::InCommandZone => Some(!on_bf && (self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid)) || self.casting_hop == Some((cid, crate::game::HopFrom::CommandZone)))),
             R::OnTopOfLibrary => Some(!on_bf && self.is_library_top(cid)),
             R::OnBattlefield => Some(on_bf),
@@ -8037,7 +8037,8 @@ impl GameState {
         {
             return Some(c);
         }
-        if let Some(c) = self.exile.iter().find(|c| c.id == cid) {
+        // A melded permanent gone to exile is the cards it was.
+        if let Some(c) = self.exile.iter().find(|c| c.id == cid || c.pile_left == Some(cid)) {
             return Some(c);
         }
         if let Some(c) = self.stack.iter().find_map(|si| match si {
@@ -9735,7 +9736,7 @@ impl GameState {
                         .iter()
                         .enumerate()
                         .any(|(i, p)| !self.same_team(i, controller) && p.graveyard.iter().any(|c| c.id == *cid)),
-                    R::InExile => self.exile.iter().any(|c| c.id == *cid) || self.casting_hop == Some((*cid, crate::game::HopFrom::Exile)),
+                    R::InExile => self.exiled_card_or_pile(*cid) || self.casting_hop == Some((*cid, crate::game::HopFrom::Exile)),
                     R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)) || self.casting_hop == Some((*cid, crate::game::HopFrom::CommandZone)),
                     R::OnTopOfLibrary => self.is_library_top(*cid),
                     R::OnBattlefield => self.battlefield_find(*cid).is_some(),

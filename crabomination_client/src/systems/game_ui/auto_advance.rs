@@ -324,7 +324,8 @@ pub fn auto_advance_p0(
         // CR 702.34 — an instant with flashback (or another graveyard cast)
         // castable right now. Without it the window closed on a Think Twice
         // in the graveyard.
-        || !cv.castable_graveyard.is_empty();
+        || !cv.castable_graveyard.is_empty()
+        || !cv.zone_plays.is_empty();
 
     // Auto-pass a window only when the viewer has nothing to do there —
     // unless they've explicitly asked to fast-forward. End Turn (E) skips

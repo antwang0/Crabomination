@@ -47,7 +47,6 @@ REVIEWED = {
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
-    ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
     ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Karplusan Minotaur", "triggered"): "C: the lost-flip ping's target is an opponent's (`OpponentChoosesTargetForDamage`)",

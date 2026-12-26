@@ -76,7 +76,7 @@ impl GameState {
             def.subtypes.creature_types = vec![t];
         }
         h.set_definition(std::sync::Arc::new(def));
-        self.temporary_copies.push(TempCopy {
+        self.temporary_copies.push(TempCopy { in_pile: false,
             card: host,
             original_name: original.name.to_string(),
             original: Some(original),

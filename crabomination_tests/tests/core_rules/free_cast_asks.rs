@@ -567,3 +567,51 @@ fn cr_107_3a_the_targets_named_are_the_x_of_x_target_creatures() {
         assert!(g.computed_permanent(b).unwrap().keywords().contains(&crabomination::card::Keyword::Unblockable));
     }
 }
+
+/// CR 608.2d — the cards an opponent left are still there when the pick among them
+/// is answered (Plargg and Nassari cast nothing for a seat that was asked).
+#[test]
+fn plargg_and_nassari_casts_what_a_player_picks() {
+    let mut g = table();
+    g.add_card_to_battlefield(0, catalog::plargg_and_nassari());
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_library(1, catalog::hill_giant());
+    let elf = g.add_card_to_library(2, catalog::llanowar_elves());
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    while g.pending_decision.is_some() || !g.stack.is_empty() {
+        let Some(ask) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+            g.perform_action(GameAction::PassPriority).unwrap();
+            continue;
+        };
+        let a = match &ask {
+            crabomination::decision::Decision::ChooseCards { candidates, .. } => pick(candidates.last().unwrap().0),
+            other => crabomination::decision::Decider::decide(&mut crabomination::decision::AutoDecider, other),
+        };
+        g.submit_decision(a).unwrap();
+    }
+    let on = |id| g.battlefield_find(id).is_some_and(|c| c.controller == 0);
+    assert_eq!([on(bear), on(giant), on(elf)], [true, false, true]);
+}
+
+/// CR 608.2h — the number chosen is still the number once "have that player lose
+/// that much life?" is answered (it had gone back to 0).
+#[test]
+fn choice_of_damnations_remembers_the_number() {
+    for drains in [true, false] {
+        let mut g = table();
+        for _ in 0..6 {
+            g.add_card_to_battlefield(1, catalog::swamp());
+        }
+        g.players[0].mana_pool.add(Color::Black, 6);
+        let card_id = g.add_card_to_hand(0, catalog::choice_of_damnations());
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([DecisionAnswer::Amount(4)]));
+        let cast = GameAction::CastSpell { card_id, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).unwrap();
+        drain_stack(&mut g);
+        answer(&mut g, &[DecisionAnswer::Bool(drains)]);
+        drain_stack(&mut g);
+        let theirs = g.battlefield.iter().filter(|c| c.controller == 1).count();
+        assert_eq!((g.players[1].life, theirs), if drains { (16, 6) } else { (20, 4) });
+    }
+}

@@ -8,26 +8,7 @@ use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
 
 use super::cmdr_kit::*;
-
-fn now(def: CardDefinition) -> CardDefinition {
-    catalog::commander_text(&def).unwrap_or(def)
-}
-
-fn announce(g: &mut GameState, seat: usize, def: CardDefinition, targets: &[Target]) -> CardId {
-    let name = def.name;
-    flood(g, seat);
-    let id = hand(g, seat, now(def));
-    g.priority.player_with_priority = seat;
-    g.perform_action(GameAction::CastSpell {
-        card_id: id,
-        target: targets.first().cloned(),
-        additional_targets: targets.iter().skip(1).cloned().collect(),
-        mode: None,
-        x_value: None,
-    })
-    .unwrap_or_else(|e| panic!("{name}: {e:?}"));
-    id
-}
+use super::judge_kit::{announce, now};
 
 fn counters(g: &mut GameState, id: CardId, kind: CounterType, n: u32) {
     g.battlefield_find_mut(id).unwrap().add_counters(kind, n);

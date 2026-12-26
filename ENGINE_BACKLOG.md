@@ -737,9 +737,47 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 - TODO's 5η, moved verbatim: **Gates (two-hundred-thirty-third, `01WRuXc3fY`):** `crabomination_tests` 32,762 / 2 strict (precon long pole excluded), the two a new test and the three-seat pod digest, moved by the headless aims (re-blessed); both fixed and the 867 rules, golden and audit tests re-run / 0. The other crates (client excluded) 2,121 / 0: the first run found `GameState` eight bytes over its cap (`combat_blocks_from`, in the cold group now). release-fast typecheck clean. Merged with the two-hundred-thirty-fourth: the whole suite on the merge before its last commit 32,882 / 7, all seven that session's audit rows and new tests, fixed by it; on the final tree core_rules and the un-set tests 4,719 / 0, release-fast typecheck clean. Not run: pods, `--bench`, clippy, the client. `meta_sweep aimed` / `sworn` / `arted` run again after the fixes: a regression ("you and that player" on a damage trigger, Xyris) and three printed readers (a live base size, Slag Fiend, Curse of Conformity), fixed. **Next seed: claim past 34619** (34500-34559 unused).
 - TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
-## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine)
+## CLAIMED 2026-12-26 (`modern_decks` two-hundred-fortieth, `01WRuXc3x1` routine)
 
-Claimed: a second two hundred judge questions, `recent_b::judge_calls_{k..z}`, the class behind each wrong one, and pod seeds 34860-34919.
+Seated cards against their own rulings, ranks 450-1500 by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{b..h}`;
+INCOMPLETE_CARDS' "Seated cards, second reading" rows; pod seeds 34920-34979.
+
+## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine) — three hundred more judge questions, and cards with more than one face
+
+Tests `recent_b::judge_calls_{k..z,za..ze}`, `core_rules::free_cast_asks` over `recent_b::judge_kit` (every card as Commander prints it, state-based actions after each step). Pod seeds
+34860-34919.
+
+- 💡 **Same method, thirty classes of question, about one in forty wrong now** (it was one in twelve), and nearly all of the wrong ones were one subject:
+  **a card that is more than one card, or has more than one face.** Layers, combat, copies, damage and the stack were right.
+- ✅ **CR 712.8a: a modal card played as its back face stayed that face for the rest of the game**: a Bala Ged Sanctuary bounced was a land card in hand, a
+  dead Tibalt was no Valki. One door: `CardInstance::play_back_face` (the front kept in `front_face`), undone by `revert_transform` in every other zone.
+  A blinked Malakir Mire stays in exile (CR 400.4a), and a saved game reloads the face (`CardSnapshot::played_as_back`).
+- ✅ **CR 712.11 (2020-09-25): "you may play lands from your graveyard" takes the land on the back**, and so does the top of the library (Crucible of Worlds,
+  Oracle of Mul Daya); a permission to play a card from exile covers its other face at that face's cost, and a commander is cast by its back out of the
+  command zone (Esika as The Prismatic Bridge). ✅ The bot never played the land on a modal card's back: `pick_land_back_to_play`.
+- ✅ **CR 712.21 / 730.3c: a melded or mutated permanent came back as one card, or none**, from Cloudshift, Flickerwisp, Banisher Priest and Oblivion Ring:
+  its cards remember the pile they left (`CardCold::pile_left`), "return that card" moves them all (`move_card_to`), and a link is written on each
+  (`stamp_exiled`).
+- ✅ **CR 715.3d: an Adventurer card waits in exile for whoever cast the Adventure**, not its owner (Thief of Sanity's Stomp): `CardInstance::adventure_of`.
+  ✅ An Adventure, an Omen or a right half may be cast off the top of the library (`library_top_face_cast`) and, out of exile, costs what the permission says
+  (`face_cost_from_exile`); a flashback given to a split card covers its right half (`cast_buried_half`).
+- ✅ **CR 608.2h: "when you cast this spell" forgot the mana spent once the spell was countered** (Prossh made no Kobolds).
+- ✅ CR 715.2a: "choose a card name" refused an Adventure's name, and read a back face by its front (`card_registry::lookup_face`).
+- ✅ Skyclave Apparition and Severance Priest gone first still exile (their token is a second trigger), and one player gets one token for all they own.
+- ✅ CR 613.8: Sliver Legion counted printed Slivers: an animated Mutavault wasn't one, a frogged Sliver still was.
+- ✅ Settle the Wreckage targets its player (Leyline of Sanctity stops it).
+- ✅ **The client: a person had no way to play a land out of a graveyard or anything off the top of a library** (Crucible, Muldrotha, Lurrus, Future Sight, Courser):
+  `ClientView::zone_plays` (`game/zone_plays.rs`), on the graveyard's cast strip and in its browser.
+- ✅ **CR 730: mutated onto a melded pair, the mutating card left the game** when the pile did (pod seed 34861 game 39), and a pile whose first card was
+  transformed, flipped, face down, prototyped or a copy came apart as what it had been showing. The first card keeps what lies under it (`apply_mutate`),
+  a copy knows whether it is the pile's or a card's (`TempCopy::in_pile`), and "every card of this permanent" is `component_cards()`. A saved game keeps the pile.
+- ✅ **Scratch reset while its body was waiting for an answer**: a player asked mid-effect came back to an emptied pile (Plargg and Nassari cast nothing; its
+  "unclaimed stash" line in a pod log was the lead) or a chosen number of 0 (Choice of Damnations drained nobody, or took every permanent). The census: a
+  `self.x = …` straight after `run_effect(body)` resets only when `suspend_signal` is none, or the body goes in a `BindScratch`.
+- ✅ The client's "game you left" could offer an older one: two names given in one second sorted 9 after 10 (`game_record::new_name`).
+- **⚠** A test that puts a permanent straight into a Commander game (`resolve_effect`) hears its entry only at the next `check_state_based_actions`:
+  `judge_kit::enters` settles. A duel sweeps mid-resolution, so ask a rules question in `judge_kit::pod`.
+- **OPEN:** an escape given to a split or modal card (Underworld Breach) casts the front only; an Adventure off a Bolas's Citadel (life for mana) is refused.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 

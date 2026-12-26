@@ -148,7 +148,7 @@ impl GameState {
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
         let original = h.copiable_definition();
         h.set_definition(model);
-        self.temporary_copies.push(TempCopy {
+        self.temporary_copies.push(TempCopy { in_pile: false,
             card: host,
             original_name: original.name.to_string(),
             original: Some(original),

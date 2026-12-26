@@ -54,7 +54,7 @@ impl GameState {
         }
         let mut aura = (*orig).clone();
         aura.subtypes.enchantment_subtypes.push(EnchantmentSubtype::Aura);
-        self.temporary_copies.push(crate::game::TempCopy {
+        self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
             until_turn_of: None,
             card: src,
             original: Some(orig.clone()),

@@ -7919,6 +7919,36 @@ pub(super) fn casts_plain_permanent(state: &GameState, seat: usize, a: &GameActi
     })
 }
 
+/// `c` cast as the spell on its back, aimed; `None` for a land back or no legal target.
+fn back_cast(state: &GameState, seat: usize, c: &crate::card::CardInstance) -> Option<GameAction> {
+    let back = c.definition.back_face.as_deref().filter(|b| !b.is_land())?;
+    let (target, additional_targets) = if back.effect.requires_target() {
+        let (t, extras) = state.auto_targets_for_effect_all_slots(&back.effect, seat, None);
+        t.as_ref()?;
+        (t, extras)
+    } else {
+        (None, vec![])
+    };
+    Some(GameAction::CastSpellBack { card_id: c.id, target, additional_targets, mode: None, x_value: None })
+}
+
+/// A modal card to play as the land on its back (CR 712.11), for a seat short of lands
+/// with no other to play: the one whose front it is furthest from casting. Commander
+/// games only — the duel pools' nets were trained without it.
+fn pick_land_back_to_play(state: &GameState, seat: usize) -> Option<CardId> {
+    const ENOUGH: usize = 6;
+    if !state.commander_game() {
+        return None;
+    }
+    let land_back = |c: &&crate::card::CardInstance| !c.definition.is_land() && c.definition.has_modal_land_back();
+    let me = &state.players[seat];
+    let buried = state.player_may_play_lands_from_graveyard(seat).then_some(me.graveyard.iter()).into_iter().flatten();
+    let pick = me.hand.iter().filter(land_back).max_by_key(|c| (c.definition.cost.cmc(), c.id));
+    let pick = buried.filter(land_back).max_by_key(|c| c.id).or(pick)?;
+    let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
+    (lands < ENOUGH).then_some(pick.id)
+}
+
 /// Choose which land to play this turn. Among the lands the engine would
 /// accept, prefer the one that covers the most colors the bot's hand wants
 /// but can't yet produce from the lands it already controls — basic
@@ -14686,42 +14716,25 @@ fn cast_candidates_all<'a>(
             .iter()
             .filter(|c| c.may_cast_back_from_graveyard),
     );
-    for c in back_sources {
-        let Some(back) = c.definition.back_face.as_deref() else { continue };
-        if back.is_land() {
-            continue;
-        }
-        let (target, additional_targets) = if back.effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(&back.effect, seat, None);
-            if t.is_none() {
-                continue;
-            }
-            (t, extras)
-        } else {
-            (None, vec![])
-        };
-        let action = GameAction::CastSpellBack {
-            card_id: c.id,
-            target,
-            additional_targets,
-            mode: None,
-            x_value: None,
-        };
-        castable.push((action, false));
-    }
+    castable.extend(back_sources.filter_map(|c| back_cast(state, seat, c)).map(|a| (a, false)));
     });
+    // CR 712.11 — "you may play that card" covers its other face.
+    if state.commander_game() {
+        let mine = |c: &&crate::card::CardInstance| c.cold_any(|k| k.may_play_until.is_some_and(|m| m.player == seat));
+        castable.extend(state.exile.iter().filter(mine).filter_map(|c| back_cast(state, seat, c)).map(|a| (a, false)));
+    }
 
     // Adventure creature (CR 716) and plotted cards (CR 702.170d): cast the
     // creature half / a plotted card from exile. `would_accept` enforces the
     // later-turn + sorcery-speed timing, so this is only offered when legal.
-    for c in state.exile.iter().filter(|c| c.owner == seat) {
-        let action = if c.on_adventure && c.definition.is_land() {
+    for c in state.exile.iter().filter(|c| c.owner == seat || c.adventure_of(seat)) {
+        let action = if c.adventure_of(seat) && c.definition.is_land() {
             // CR 716.3d — a land half is played, not cast (FIN's Town cycle).
             if !land_drop_fits_board(state, seat) {
                 continue;
             }
             GameAction::PlayLand(c.id)
-        } else if c.on_adventure || c.self_exile_castable() {
+        } else if c.adventure_of(seat) || c.owner == seat && c.self_exile_castable() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
                 state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
             } else {
@@ -15607,6 +15620,15 @@ fn main_phase_action_with(
         && let Some(land_id) = pick_land_to_play(state, seat, w)
     {
         let action = GameAction::PlayLand(land_id);
+        if let Some(g) = GameState::accept_on(state, action.clone()) {
+            return BotStep { action, settled: Some(Box::new(g)) };
+        }
+    }
+
+    if can_play_land
+        && let Some(land) = pick_land_back_to_play(state, seat)
+    {
+        let action = GameAction::PlayLandBack(land);
         if let Some(g) = GameState::accept_on(state, action.clone()) {
             return BotStep { action, settled: Some(Box::new(g)) };
         }

@@ -1392,7 +1392,7 @@ fn settle_the_wreckage_exiles_attackers() {
     g.players[0].mana_pool.add(Color::White, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: settle, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: settle, target: Some(crabomination::game::types::Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Settle the Wreckage");
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == atk), "attacking creature exiled");
@@ -1431,7 +1431,7 @@ fn settle_the_wreckage_pays_the_victim_in_basics() {
         DecisionAnswer::Search(Some(l2)),
     ]));
     g.perform_action(GameAction::CastSpell {
-        card_id: settle, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: settle, target: Some(crabomination::game::types::Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Settle the Wreckage");
     drain_stack(&mut g);
     assert_eq!(g.exile.iter().filter(|c| c.id == a1 || c.id == a2).count(), 2, "both exiled");

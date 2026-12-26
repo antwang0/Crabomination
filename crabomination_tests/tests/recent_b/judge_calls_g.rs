@@ -9,27 +9,7 @@ use crabomination::game::{GameState, drain_stack};
 use crabomination::mana::{Color, SpendRestriction};
 
 use super::cmdr_kit::*;
-
-fn now(def: CardDefinition) -> CardDefinition {
-    catalog::commander_text(&def).unwrap_or(def)
-}
-
-/// Seat `seat`'s cast, left on the stack.
-fn announce(g: &mut GameState, seat: usize, def: CardDefinition, targets: &[Target]) -> CardId {
-    let name = def.name;
-    flood(g, seat);
-    let id = hand(g, seat, now(def));
-    g.priority.player_with_priority = seat;
-    let cast = GameAction::CastSpell {
-        card_id: id,
-        target: targets.first().cloned(),
-        additional_targets: targets.iter().skip(1).cloned().collect(),
-        mode: None,
-        x_value: None,
-    };
-    g.perform_action(cast).unwrap_or_else(|e| panic!("{name}: {e:?}"));
-    id
-}
+use super::judge_kit::{announce, now};
 
 fn is(g: &GameState, id: CardId, t: CardType) -> bool {
     g.computed_permanent(id).unwrap().card_types().contains(&t)

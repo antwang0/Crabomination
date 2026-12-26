@@ -8,10 +8,7 @@ use crabomination::game::{GameState, drain_stack};
 use crabomination::mana::{Color, SpendRestriction};
 
 use super::cmdr_kit::*;
-
-fn now(def: CardDefinition) -> CardDefinition {
-    catalog::commander_text(&def).unwrap_or(def)
-}
+use super::judge_kit::{now};
 
 /// A card cast where a permission found it.
 fn again(g: &mut GameState, card: CardId, target: Option<Target>) -> bool {

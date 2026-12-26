@@ -115,6 +115,9 @@ pub enum GraveyardRecast {
     /// is a land often enough that the browser's cast-only path left it
     /// permanently unclickable under a "May play (you)" badge.
     MayPlayLand,
+    /// A [`ZonePlay`](crabomination::net::ZonePlay): a permission that isn't the card's own
+    /// (Crucible of Worlds, Muldrotha, Future Sight).
+    Zone { how: crabomination::net::ZonePlayHow, from_library: bool },
 }
 
 /// Marker for the live name tooltip rendered above the graveyard

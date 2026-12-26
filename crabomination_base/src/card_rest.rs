@@ -83,6 +83,7 @@ macro_rules! rest {
 }
 
 rest! {
+    pile_left: Option<CardId>,
     damaged_by_this_turn: CopyVec<[CardId; 4]>,
     damage_by_source_this_turn: CopyVec<[(CardId, u32); 2]>,
     cast_converted: bool,

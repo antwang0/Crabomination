@@ -1868,7 +1868,7 @@ impl GameState {
     fn adventure_exile_playable_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
         self.exile
             .iter()
-            .filter(|c| c.owner == caster && (c.on_adventure || c.self_exile_castable()))
+            .filter(|c| c.adventure_of(caster) || c.owner == caster && c.self_exile_castable())
             .filter_map(|c| {
                 let id = c.id;
                 if c.definition.is_land() {
@@ -2056,6 +2056,7 @@ impl GameState {
             spliceable: self.spliceable_hand_cards_on(&template, seat),
             castable_command: self.castable_command_on(&template, seat),
             castable_graveyard: self.castable_graveyard_on(&template, seat),
+            zone_plays: self.zone_plays_on(&template, seat),
         }
     }
 

@@ -368,6 +368,10 @@ fn other_moves(g: &GameState, seat: usize, w: &EvalWeights) -> Vec<GameAction> {
     for c in p.graveyard.iter().filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLandFromGraveyard(c.id));
     }
+    let land_back = |c: &&crate::card::CardInstance| c.definition.has_modal_land_back();
+    for c in p.graveyard.iter().chain(p.library.first()).chain(g.exile.iter()).filter(land_back) {
+        cands.push(GameAction::PlayLandBack(c.id));
+    }
     for c in p.library.first().into_iter().chain(g.exile.iter()).filter(|c| c.definition.is_land()) {
         cands.push(GameAction::PlayLand(c.id));
     }

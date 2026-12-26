@@ -2192,6 +2192,9 @@ impl GameAction {
             | A::CastSpellDelve { card_id, .. }
             | A::CastSpellConvokeDelve { card_id, .. }
             | A::CastFaceDown { card_id }
+            | A::CastSpellBack { card_id, .. }
+            | A::CastOmen { card_id, .. }
+            | A::CastSplitRight { card_id, .. }
             | A::CastAdventure { card_id, .. } => Some(*card_id),
             _ => None,
         }

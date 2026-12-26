@@ -6,10 +6,7 @@ use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnS
 use crabomination::game::{GameState, drain_stack};
 
 use super::cmdr_kit::*;
-
-fn now(def: CardDefinition) -> CardDefinition {
-    catalog::commander_text(&def).unwrap_or(def)
-}
+use super::judge_kit::{loyalty, now, swing_at};
 
 /// Seat 0's planeswalker with `n` loyalty.
 fn walker(g: &mut GameState, def: CardDefinition, n: u32) -> CardId {
@@ -19,19 +16,6 @@ fn walker(g: &mut GameState, def: CardDefinition, n: u32) -> CardId {
     c.remove_counters(CounterType::Loyalty, had);
     c.add_counters(CounterType::Loyalty, n);
     id
-}
-
-fn loyalty(g: &mut GameState, id: CardId, index: usize, target: Option<Target>) -> bool {
-    g.priority.player_with_priority = 0;
-    let ok = g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: id, ability_index: index, target, x_value: None }).is_ok();
-    drain_stack(g);
-    ok
-}
-
-fn swing_at(g: &mut GameState, attacker: CardId, target: AttackTarget) -> bool {
-    g.step = TurnStep::DeclareAttackers;
-    g.priority.player_with_priority = g.active_player_idx;
-    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target }])).is_ok()
 }
 
 #[test]

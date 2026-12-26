@@ -1359,6 +1359,32 @@ pub struct ClientView {
     /// castable glow. Empty off-priority.
     #[serde(default)]
     pub castable_graveyard: Vec<CardId>,
+    /// What a permission lets the viewer play right now from their graveyard or off the top
+    /// of their library (Crucible of Worlds, Muldrotha, Oracle of Mul Daya).
+    #[serde(default)]
+    pub zone_plays: Vec<ZonePlay>,
+}
+
+/// One of [`ClientView::zone_plays`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZonePlay {
+    pub card: CardId,
+    pub name: String,
+    /// The top card of the library; else a card in the graveyard.
+    pub from_library: bool,
+    pub how: ZonePlayHow,
+    pub needs_target: bool,
+}
+
+/// The action a [`ZonePlay`] is taken with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZonePlayHow {
+    /// `CastSpell`.
+    Cast,
+    /// `PlayLandFromGraveyard`, or `PlayLand` off a library.
+    Land,
+    /// `PlayLandBack`: a modal card as the land on its back.
+    LandBack,
 }
 
 impl ClientView {
@@ -1378,7 +1404,7 @@ impl ClientView {
             prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
             activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, morphable_hand,
             turn_up_able, reinforceable_hand, discard_activatable_hand, legal_attackers, legal_blockers,
-            legal_block_targets, castable_command, castable_graveyard,
+            legal_block_targets, castable_command, castable_graveyard, zone_plays,
         );
         self.read_only = true;
         self

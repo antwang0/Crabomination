@@ -2904,6 +2904,9 @@ impl GameState {
                             .find_by_id_mut(host_id)
                             .expect("legal_host verified");
                         host.apply_mutate(incoming, on_top);
+                        for tc in self.temporary_copies.iter_mut().filter(|tc| tc.card == host_id) {
+                            tc.in_pile = true;
+                        }
                         events.push(GameEvent::Mutated { card_id: host_id });
                         // CR 702.140f — "Whenever this creature mutates" from
                         // every card in the merged pile (now unioned into the
@@ -3016,7 +3019,7 @@ impl GameState {
                 // CR 702.88a — a permanent spell with rebound, cast from hand, is exiled as it resolves (Jeskai Baller).
                 if card.definition.is_permanent() && card.cast_from_hand && card.definition.keywords.contains(&Keyword::Rebound) {
                     self.schedule_rebound(&card, caster);
-                    self.exile.push(card);
+                    self.exile_off_stack(card);
                     return Ok(events);
                 }
                 // CR 702.27a — a bought-back permanent spell goes to hand as it resolves (Innocuous Insect).
@@ -7446,7 +7449,7 @@ impl GameState {
         for mut card in orphaned {
             card.controller = card.owner;
             events.push(GameEvent::PermanentExiled { card_id: card.id });
-            self.exile.push(card);
+            self.exile_off_stack(card);
         }
         // CR 800.4d — a delayed triggered ability the departed player controls
         // can never be put onto the stack (`push_pending_trigger` refuses it),
@@ -7488,7 +7491,7 @@ impl GameState {
                 card.controller = card.owner;
                 if caster == p || card.exiled_off_the_stack() {
                     events.push(GameEvent::PermanentExiled { card_id: card.id });
-                    self.exile.push(card);
+                    self.exile_off_stack(card);
                 } else if let Some(card) = self.bottom_instead_of_graveyard(card) {
                     self.route_to_graveyard(card, events);
                 }
@@ -7704,7 +7707,7 @@ impl GameState {
                 .iter()
                 .any(|tc| tc.card == id && tc.shapeshifter)
             {
-                self.temporary_copies.push(crate::game::TempCopy {
+                self.temporary_copies.push(crate::game::TempCopy { in_pile: false,
                     until_turn_of: None,
                     card: id,
                     original: Some(printed.clone()),
@@ -10572,14 +10575,21 @@ impl GameState {
         // its two component cards.
         let mut card = card;
         if !card.meld_parts.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.meld_parts) {
+            for mut part in std::mem::take(&mut card.meld_parts) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
         // CR 702.140e — a merged (mutated) permanent leaves as its components.
         if !card.mutate_stack.is_empty() && zone != Zone::Battlefield {
-            for part in std::mem::take(&mut card.mutate_stack) {
+            self.drop_pile_copies(card.id);
+            for mut part in std::mem::take(&mut card.mutate_stack) {
+                if zone == Zone::Exile {
+                    part.pile_left = Some(card.id);
+                }
                 self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
