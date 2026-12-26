@@ -316,7 +316,7 @@ pub fn the_wise_sable() -> CardDefinition {
 pub fn the_marvelous_scientist() -> CardDefinition {
     let mv = || Value::ManaValueOf(arc(Selector::TriggerSource));
     let dress_up = Effect::SetBasePT { what: Selector::This, power: mv(), toughness: mv(), duration: Duration::EndOfTurn };
-    let mode = |label: &'static str, t| EnterMode { label: label.into(), triggered_abilities: vec![t], ..Default::default() };
+    let mode = |label: &'static str, t| EnterMode { label, triggered_abilities: vec![t], ..Default::default() };
     legend(CardDefinition {
         enter_modes: Some(vec![
             mode("Cosplay", you_cast(R::Creature.or(R::Planeswalker), dress_up)),
