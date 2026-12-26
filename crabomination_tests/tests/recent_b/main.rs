@@ -20,6 +20,8 @@ mod cmdr_ob_nixilis;
 mod cmdr_strefan;
 mod cmdr_meren;
 mod cmdr_quandrix;
+mod judge_calls;
+mod judge_calls_b;
 mod layer_stateful_filters;
 mod cmdr_daxos;
 mod cmdr_ghave;

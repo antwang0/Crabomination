@@ -27468,6 +27468,7 @@ impl GameState {
         // (otherwise Vizier of Remedies spared Devoted Druid's effect counter
         // but not its cost counter, and the combo killed the Druid).
         if let Some((kind, count)) = ability.add_counter_cost {
+            let _cost = super::CounterCostGuard::paid_by(p);
             let scaled = if self.battlefield.find_by_id(card_id).is_some() {
                 self.scaled_counter_count_on(card_id, kind, count)
             } else {

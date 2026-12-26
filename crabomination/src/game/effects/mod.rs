@@ -35974,6 +35974,17 @@ impl GameState {
                     _ => None,
                 });
                 for ent in self.resolve_selector(what, ctx) {
+                    // CR 704.5m — Animate Dead over a creature it can't enchant: noted as its host, so the sweep
+                    // that follows takes the Aura and "when this leaves" finds the creature.
+                    if matches!((what, to), (Selector::This, Selector::LastMoved))
+                        && let Some(cid) = ent.as_permanent_id()
+                        && self.attach_is_illegal(cid, anchor, anchor_seat)
+                        && let Some(c) = self.battlefield_find_mut(cid)
+                        && c.attached_to.is_none()
+                    {
+                        c.attached_to = anchor;
+                        continue;
+                    }
                     // CR 701.3b — one that can't legally go there doesn't move.
                     if let Some(cid) = ent.as_permanent_id()
                         && !self.attach_is_illegal(cid, anchor, anchor_seat)

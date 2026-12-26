@@ -1579,6 +1579,10 @@ fn compute_permanent_pass(
     // By reference: `SmallVec`'s by-value `IntoIter` moves the whole inline
     // buffer.
     for effect in &sorted {
+        // CR 613.4a — a size its own ability defines goes with the ability, lost a layer earlier.
+        if full_strip && effect.sublayer == Some(PtSublayer::CharDefining) && effect.source == card.id {
+            continue;
+        }
         match &effect.modification {
             // Layer 2
             Modification::ChangeController(c) => controller = *c,

@@ -548,7 +548,8 @@ fn no_card_carries_a_mechanic_keyword_it_does_not_print() {
 /// card given a pass: a name the cache does not hold; a card it spells over
 /// two faces (`card_faces`, or ` // ` in the name, cost or type line), since
 /// the body here is the front face alone; a cost the cache leaves empty (a
-/// land, where the engine writes `{0}`); and a `*` power or toughness.
+/// land, where the engine writes `{0}`). A `*` is 0 (CR 208.2a): what is left
+/// of `1+*` once "loses all abilities" takes the rest.
 #[test]
 fn every_card_has_the_cost_and_body_its_printing_has() {
     let cache_path =
@@ -633,11 +634,16 @@ fn every_card_has_the_cost_and_body_its_printing_has() {
         // and every one is correct.
         //
         // `power`/`toughness` are strings in the cache and may be `*`, `1+*`
-        // or absent; only a plain integer is comparable.
+        // or absent.
+        let star_is_zero = |k: &str| {
+            let printed = field(k);
+            let digits = printed.trim_matches(['*', '\u{b2}', '+', '-']);
+            if printed.contains('*') && digits.is_empty() { Some(0) } else if printed.contains('*') { digits.parse::<i32>().ok() } else { printed.parse().ok() }
+        };
         if def.station.is_empty()
             && let (Some(p), Some(t)) = (
-            field("power").parse::<i32>().ok(),
-            field("toughness").parse::<i32>().ok(),
+            star_is_zero("power"),
+            star_is_zero("toughness"),
         )
         {
             bodies += 1;

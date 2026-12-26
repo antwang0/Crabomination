@@ -676,6 +676,7 @@ pub fn clay_fired_bricks() -> CardDefinition {
 pub fn souls_of_the_lost() -> CardDefinition {
     CardDefinition {
         name: "Souls of the Lost",
+        toughness: 1,
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Creature],
         subtypes: Subtypes {

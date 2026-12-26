@@ -9976,14 +9976,16 @@ impl CardDefinition {
     /// (Pacifism) or a triggered ability (Animate Dead). Read by the CR 704.5m
     /// orphan-Aura sweep: an Aura the engine can't attach is an approximation
     /// (Ossification's "enchant basic land you control"), and binning it on
-    /// entry is worse than leaving it in play. Walks one level into `Seq`;
-    /// deeper nesting reads `false`, the safe answer (it spares the Aura).
+    /// entry is worse than leaving it in play. Walks `Seq` and an "if it's on
+    /// the battlefield" (Animate Dead); other nesting reads `false`, the safe
+    /// answer (it spares the Aura).
     pub fn attaches_itself(&self) -> bool {
         fn is_self_attach(e: &crate::effect::Effect) -> bool {
             use crate::effect::{Effect, Selector};
             match e {
                 Effect::Attach { what: Selector::This, .. } => true,
                 Effect::Seq(inner) => inner.iter().any(is_self_attach),
+                Effect::If { then, .. } => is_self_attach(then),
                 _ => false,
             }
         }

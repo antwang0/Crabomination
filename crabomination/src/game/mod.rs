@@ -8809,6 +8809,9 @@ impl GameState {
     /// `Effect::AddCounter` scales by `2^n` (CR 614.16). Doubling Season →
     /// 2×; plus Hardened Scales → 4× (multiplicative, as printed).
     pub fn counter_doublers_for(&self, seat: usize) -> u32 {
+        if COUNTERS_ARE_A_COST.with(|c| c.get()) {
+            return 0;
+        }
         self.battlefield
             .iter()
             .filter(|c| c.controller == seat)
@@ -17899,7 +17902,7 @@ impl GameState {
         // CR 722.2 — Station symbols. Every band whose `{N+}` threshold is met
         // by the permanent's charge-counter count grants its abilities (layer
         // 6); a band with a `[P/T]` box also makes it a creature with that base
-        // P/T (CR 722.2b — layers 4 + 7a).
+        // P/T (CR 722.2b — layers 4 + 7b).
         for card in if any_station { &self.battlefield[..] } else { &[] } {
             if card.definition.station.is_empty() {
                 continue;
@@ -17932,7 +17935,7 @@ impl GameState {
                         source: card.id,
                         affected: AffectedPermanents::Source,
                         layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::CharDefining),
+                        sublayer: Some(PtSublayer::SetValue),
                         duration: EffectDuration::WhileSourceOnBattlefield,
                         modification: Modification::SetPowerToughness(power, toughness),
                     });
@@ -30481,6 +30484,13 @@ impl GameState {
                     _ => None,
                 })
                 .sum::<i32>();
+        // CR 606.4 — "if you would put" (Vorinclex, Pir) scales what the cost puts on.
+        let loyalty_change = if loyalty_change > 0 {
+            let _cost = CounterCostGuard::paid_by(p);
+            self.scaled_counter_count_on(card_id, crate::card::CounterType::Loyalty, loyalty_change as u32) as i32
+        } else {
+            loyalty_change
+        };
         let new_loyalty = current_loyalty + loyalty_change;
         if new_loyalty < 0 {
             return Err(GameError::NotEnoughLoyalty(card_id));
@@ -39459,6 +39469,27 @@ impl CounterPlacerGuard {
 impl Drop for CounterPlacerGuard {
     fn drop(&mut self) {
         COUNTER_PLACER.with(|c| c.set(self.0));
+    }
+}
+
+thread_local! {
+    /// Counters are being put on as a cost: "if an effect would put" (Doubling Season) isn't asked (CR 614.1, 118).
+    static COUNTERS_ARE_A_COST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Set while `seat` pays a cost with counters.
+pub(crate) struct CounterCostGuard(#[allow(dead_code)] CounterPlacerGuard);
+
+impl CounterCostGuard {
+    pub(crate) fn paid_by(seat: usize) -> Self {
+        COUNTERS_ARE_A_COST.with(|c| c.set(true));
+        Self(CounterPlacerGuard::set(seat))
+    }
+}
+
+impl Drop for CounterCostGuard {
+    fn drop(&mut self) {
+        COUNTERS_ARE_A_COST.with(|c| c.set(false));
     }
 }
 
