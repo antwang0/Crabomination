@@ -847,7 +847,7 @@ pub fn urge_to_feed() -> crate::card::CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::TapAnyNumberThenCounters {
-                filter: R::HasCreatureType(CreatureType::Vampire),
+                filter: R::Creature.and(R::HasCreatureType(CreatureType::Vampire)),
                 counter: CounterType::PlusOnePlusOne,
             },
         ]),

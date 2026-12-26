@@ -2664,6 +2664,8 @@ pub enum StaticEffect {
     /// of Transformation). Pairs with `MatchingAreChosenTypeToo` for the
     /// battlefield half, which layers handle.
     OwnedCardsOffBattlefieldAreChosenTypeToo { filter: SelectionRequirement },
+    /// Conspiracy: the same, instead of the creature types they have.
+    OwnedCardsOffBattlefieldAreChosenType { filter: SelectionRequirement },
     /// The fixed-type sibling: matching creature spells you control and cards
     /// you own off the battlefield are `creature_type` too (Roshan, Hidden
     /// Magister's Assassins; the battlefield half is `AddCreatureTypeToMatching`).

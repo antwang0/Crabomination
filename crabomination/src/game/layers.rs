@@ -1669,9 +1669,9 @@ fn compute_permanent_pass(
                     keywords.push(kw.clone());
                 }
             }
-            Modification::RemoveKeyword(kw) => keywords.retain(|k| k != kw),
+            Modification::RemoveKeyword(kw) => keywords.retain(|k| !k.is_a(kw)),
             Modification::CantHaveKeyword(kw) => {
-                keywords.retain(|k| k != kw);
+                keywords.retain(|k| !k.is_a(kw));
                 cant_have_keywords.push(kw.clone());
             }
             Modification::RemoveAllAbilities => {
@@ -1795,7 +1795,7 @@ fn compute_permanent_pass(
     // CR 113.11 — "can't have or gain" beats any grant, whatever its
     // timestamp (Archetype of Courage vs. a later first-strike anthem).
     if !cant_have_keywords.is_empty() {
-        keywords.retain(|k| !cant_have_keywords.contains(k));
+        keywords.retain(|k| !cant_have_keywords.iter().any(|kw| k.is_a(kw)));
     }
     // CR 613.1d / 613.3 — a layer-4 "every creature type", or a printed
     // changeling's CDA (applied first in layer 4), survives a layer-6 strip;
@@ -2256,7 +2256,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         | R::HasMutate | R::AuraWithEnchantCreature => true,
         // Keyword presence is live instance state too; see
         // `requirement_matches_card`'s doc.
-        R::HasKeyword(_) | R::HasToxic | R::HasCumulativeUpkeep | R::HasModular | R::HasProtection | R::HasPartner
+        R::HasKeyword(_) | R::HasToxic | R::HasCumulativeUpkeep | R::HasModular | R::HasProtection | R::HasHexproof | R::HasPartner
         | R::HasNoAbilities => true,
         // OtherThanSource is matched in `affects()` (which knows the source id),
         // so it's safe to route a filter containing it through CardMatch.
@@ -2335,7 +2335,7 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         R::HasLandType(_) => leaf::LAND_TYPE,
         R::HasSupertype(_) | R::IsBasicLand | R::IsNonbasicLand => leaf::SUPERTYPE,
         R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
-        R::HasKeyword(_) | R::HasProtection | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
+        R::HasKeyword(_) | R::HasProtection | R::HasHexproof | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
         R::Not(inner) => requirement_leaf_bits(inner),
         _ => 0,
@@ -2450,6 +2450,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::HasToxic => card.has_toxic(),
         R::HasCumulativeUpkeep => card.has_cumulative_upkeep(),
         R::HasModular => card.has_modular(),
+        R::HasHexproof => keywords.map_or_else(|| card.definition.keywords.iter().any(Keyword::is_hexproof), |(kws, _)| kws.iter().any(Keyword::is_hexproof)),
         R::HasProtection => keywords.map_or_else(|| card.has_protection(), |(kws, _)| kws.iter().any(Keyword::is_protection)),
         R::HasPartner => keywords.map_or_else(|| card.has_partner(), |(kws, _)| kws.iter().any(Keyword::is_partner)),
         R::HasMutate => def.mutate.is_some(),

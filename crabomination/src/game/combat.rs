@@ -1804,7 +1804,7 @@ impl GameState {
                 let must = must_attack
                     || must_either
                     || (must_if_another && attacks.iter().any(|a| a.attacker != c.id))
-                    || self.is_goaded(c)
+                    || !self.attacks_elsewhere(c).is_empty()
                     || self.must_attack_a_player_this_combat(p, c.id);
                 if !must {
                     continue;

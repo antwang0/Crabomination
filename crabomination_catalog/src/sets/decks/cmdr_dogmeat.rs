@@ -909,9 +909,12 @@ pub fn three_dog_galaxy_news_dj() -> CardDefinition {
                 mana_cost: cost(&[generic(2)]),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: on_me() },
-                    Effect::CreateTokenCopyOfAttachedToEach {
-                        source: Selector::SacrificedThisResolution { filter: aura_card() },
-                        hosts: yours(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
+                    // "When you sacrifice an Aura this way" is a trigger of its own.
+                    Effect::ReflexiveTrigger {
+                        body: Box::new(Effect::CreateTokenCopyOfAttachedToEach {
+                            source: Selector::SacrificedCard,
+                            hosts: yours(R::Creature.and(R::IsAttacking).and(R::OtherThanSource)),
+                        }),
                     },
                 ])),
                 else_: None,

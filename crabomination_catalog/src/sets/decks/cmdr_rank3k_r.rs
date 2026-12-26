@@ -273,9 +273,11 @@ pub fn stangg_echo_warrior() -> CardDefinition {
                 ),
                 body: Box::new(Effect::CreateTokenCopyOfAttachedToEach {
                     source: Selector::TriggerSource,
-                    hosts: Selector::EachPermanent(
-                        R::HasName("Stangg Twin".into()).and(R::IsToken).and(R::ControlledByYou),
-                    ),
+                    // This trigger's Twin, not one still here from an earlier combat.
+                    hosts: Selector::MatchingAmong {
+                        inner: Arc::new(Selector::LastCreatedTokens),
+                        filter: R::HasName("Stangg Twin".into()),
+                    },
                 }),
             },
             // "Sacrifice all tokens created this way" — the Twin and the copies.

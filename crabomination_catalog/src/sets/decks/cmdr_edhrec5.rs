@@ -260,7 +260,7 @@ pub fn saurons_ransom() -> CardDefinition {
         "Sauron's Ransom",
         cost(&[generic(1), u(), b()]),
         CardType::Instant,
-        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false }, tempt()]),
+        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false, face_down: true }, tempt()]),
     )
 }
 
@@ -686,7 +686,7 @@ pub fn oscorp_industries() -> CardDefinition {
         keywords: vec![Keyword::Mayhem(ManaCost::default())],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
-                Predicate::EntityMatches { what: Selector::This, filter: R::EnteredFromGraveyardThisTurn },
+                Predicate::TriggerSourceEnteredStraightFromGraveyard,
             ),
             effect: Effect::LoseLife { who: Selector::You, amount: Value::Const(2) },
         }],

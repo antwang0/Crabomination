@@ -5645,7 +5645,7 @@ pub fn barroom_brawl() -> CardDefinition {
                 },
             },
             Effect::MayCopyThisSpell {
-                who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(1))),
+                who: PlayerRef::OpponentToYourLeft,
                 cost: crate::effect::ChainCopyCost::Free,
             },
         ]),
@@ -5690,7 +5690,7 @@ pub fn nahiris_warcrafting() -> CardDefinition {
             Effect::LookTopExileOneMayPlay {
                 count: Value::ExcessDamageDealtThisResolution,
                 who: PlayerRef::You,
-                grant: crate::effect::LookExileGrant::PlayThisTurn,
+                grant: crate::effect::LookExileGrant::MayPlayThisTurn,
             },
         ]),
     )
@@ -6675,7 +6675,7 @@ pub fn dredging_claw() -> CardDefinition {
             // "From your graveyard": a card you own, whoever now controls it.
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
-                Predicate::TriggerSourceEnteredFromGraveyard,
+                Predicate::TriggerSourceEnteredStraightFromGraveyard,
             ])),
             effect: Effect::MayDo {
                 description: "Attach Dredging Claw to it?".into(),

@@ -212,7 +212,8 @@ pub fn walk_in_closet_forgotten_cellar() -> CardDefinition {
             name: "Forgotten Cellar".into(),
             cost: cost(&[generic(3), g(), g()]),
             triggered_abilities: vec![on_unlock(Effect::Seq(vec![
-                Effect::PlayFromGraveyardThisTurn,
+                // "Cast spells", not "play cards": no land.
+                Effect::CastFromGraveyardsThisTurn { any_graveyard: false, filter: R::Nonland, exile_after: false },
                 Effect::ExileYourGraveyardBoundThisTurn,
             ]))],
             ..Default::default()

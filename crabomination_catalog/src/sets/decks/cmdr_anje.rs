@@ -382,7 +382,7 @@ pub fn flayer_of_the_hatebound() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(
                 vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
-                    Predicate::TriggerSourceEnteredFromGraveyard,
+                    Predicate::TriggerSourceEnteredStraightFromGraveyard,
                 ],
             )),
             effect: Effect::DealDamageEqualToPower { source: Selector::TriggerSource, target: target_any() },

@@ -180,7 +180,8 @@ fn innocent_traveler_turns_when_nobody_pays() {
         let mut g = pod(3);
         ready(&mut g, 2, catalog::white_knight());
         let id = ready(&mut g, 0, catalog::innocent_traveler());
-        script(&mut g, [DecisionAnswer::Bool(false), DecisionAnswer::Bool(pays)]);
+        // Seat 1 has no creature to sacrifice and isn't asked.
+        script(&mut g, [DecisionAnswer::Bool(pays)]);
         g.step = TurnStep::Untap;
         while g.step != TurnStep::Draw {
             g.perform_action(GameAction::PassPriority).unwrap();

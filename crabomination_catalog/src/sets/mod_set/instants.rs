@@ -1813,7 +1813,7 @@ pub fn fact_or_fiction() -> CardDefinition {
         effect: Effect::FactOrFiction {
             count: Value::Const(5),
             to_bottom: false,
-            you_split: false,
+            you_split: false, face_down: false,
         },
         ..Default::default()
     }

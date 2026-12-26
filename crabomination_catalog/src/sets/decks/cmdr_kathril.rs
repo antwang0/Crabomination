@@ -343,7 +343,7 @@ pub fn nesting_grounds() -> CardDefinition {
                 mana_cost: cost(&[generic(1)]),
                 sorcery_speed: true,
                 effect: Effect::MoveOneCounter {
-                    from: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::WithAnyCounter)),
+                    from: target_filtered(R::Permanent.and(R::ControlledByYou)),
                     to: Selector::TargetFiltered { slot: 1, filter: R::Permanent.and(R::OtherThanTargetSlot(0)) },
                 },
                 ..Default::default()

@@ -6251,7 +6251,7 @@ pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
         let must = kws.has_kw(&Keyword::MustAttack)
             || kws.has_kw(&Keyword::MustAttackOrBlock)
             || chosen
-            || state.is_goaded(c)
+            || !state.attacks_elsewhere(c).is_empty()
             || state.must_attack_a_player_this_combat(active, c.id);
         if !must && !kws.has_kw(&Keyword::MustAttackIfAnotherAttacks) {
             continue;
@@ -19687,7 +19687,7 @@ fn must_attack(
         || kws.has_kw(&Keyword::MustAttackOrBlock)
         || (kws.has_kw(&Keyword::MustAttackIfAnotherAttacks) && others_attacking)
         || (kws.has_kw(&Keyword::MustAttackChosenPlayer) && c.chosen_player.is_some())
-        || state.is_goaded(c)
+        || !state.attacks_elsewhere(c).is_empty()
         || state.must_attack_a_player_this_combat(c.controller, c.id)
 }
 

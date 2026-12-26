@@ -6189,10 +6189,13 @@ pub fn xu_ifit_osteoharmonist() -> CardDefinition {
             tap_cost: true,
             sorcery_speed: true,
             effect: Effect::Seq(vec![
+                // Stripped before it enters: no "enters" trigger, no "enters with" (the ruling).
+                Effect::LoseAllAbilities {
+                    what: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::InYourGraveyard)),
+                    duration: Duration::Permanent,
+                },
                 Effect::Move {
-                    what: target_filtered(
-                        SelectionRequirement::Creature.and(SelectionRequirement::InYourGraveyard),
-                    ),
+                    what: Selector::Target(0),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
@@ -6203,7 +6206,6 @@ pub fn xu_ifit_osteoharmonist() -> CardDefinition {
                     creature_types: vec![CreatureType::Skeleton],
                     duration: Duration::Permanent,
                 },
-                Effect::LoseAllAbilities { what: Selector::LastMoved, duration: Duration::Permanent },
             ]),
             ..Default::default()
         }],

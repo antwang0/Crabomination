@@ -569,13 +569,18 @@ pub fn prophetic_titan() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::DeliriumActive {
-                who: PlayerRef::You,
-            },
-            then: Box::new(Effect::Seq(vec![bolt.clone(), dig.clone()])),
-            else_: Box::new(Effect::ChooseMode(vec![bolt, dig])),
-        })],
+        // Delirium is asked as the ability goes on the stack, not as it resolves.
+        triggered_abilities: {
+            let enters = |delirium: Predicate, effect: Effect| TriggeredAbility {
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(delirium),
+                effect,
+            };
+            let delirium = Predicate::DeliriumActive { who: PlayerRef::You };
+            vec![
+                enters(delirium.clone(), Effect::Seq(vec![bolt.clone(), dig.clone()])),
+                enters(Predicate::Not(Box::new(delirium)), Effect::ChooseMode(vec![bolt, dig])),
+            ]
+        },
         ..Default::default()
     }
 }

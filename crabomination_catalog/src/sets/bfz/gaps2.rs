@@ -311,12 +311,13 @@ pub fn hagra_sharpshooter() -> CardDefinition {
 /// card from your graveyard; your land creatures have flying.
 pub fn halimar_tidecaller() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: Selector::TargetFiltered {
-                slot: 0,
-                filter: R::InYourGraveyard.and(R::HasAwaken),
-            },
-            to: ZoneDest::Hand(PlayerRef::You),
+        // "You may return target card": none chosen, none returned.
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Move {
+                what: Selector::TargetFiltered { slot: 0, filter: R::InYourGraveyard.and(R::HasAwaken) },
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
         })],
         static_abilities: vec![StaticAbility {
             description: "Land creatures you control have flying.",

@@ -178,7 +178,12 @@ impl GameState {
                     new_def.subtypes.creature_types.push(*t);
                 }
             }
-            let own = printed.unwrap_or_else(|| c.definition.arc());
+            // A Clone that entered as one has the ability from what it copied, not from its own card.
+            let own = printed
+                .filter(|p| {
+                    !(keep_own_triggered && p.triggered_abilities.is_empty() || keep_own_activated && p.activated_abilities.is_empty())
+                })
+                .unwrap_or_else(|| c.definition.arc());
             if keep_own_triggered {
                 for t in &own.triggered_abilities {
                     if !new_def.triggered_abilities.contains(t) {

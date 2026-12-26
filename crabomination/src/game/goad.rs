@@ -86,6 +86,26 @@ impl GameState {
         !self.goaders(c).is_empty()
     }
 
+    /// The players `c` must attack anyone but, if able: its goaders, and whoever says so of every creature.
+    pub(crate) fn attacks_elsewhere(&self, c: &CardInstance) -> SmallVec<[usize; 4]> {
+        let mut out = self.goaders(c);
+        for (p, opponents_only, _) in self.live_attack_elsewhere() {
+            let p = usize::from(p);
+            if !out.contains(&p) && !(opponents_only && self.same_team(p, c.controller)) && self.computed_is_creature(c) {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    fn live_attack_elsewhere(&self) -> impl Iterator<Item = (u8, bool, u32)> + '_ {
+        self.cold
+            .attack_elsewhere
+            .iter()
+            .copied()
+            .filter(|&(p, _, end)| self.players.get(usize::from(p)).is_some_and(|pl| pl.is_alive() && pl.turns_begun < end))
+    }
+
     /// Is `c` goaded by player `p`?
     pub fn goaded_by_player(&self, c: &CardInstance, p: usize) -> bool {
         self.goaders(c).contains(&p)
@@ -94,7 +114,8 @@ impl GameState {
     /// Could any creature on the battlefield be goaded? The cheap board gate
     /// the attack-requirement passes open on.
     pub fn any_goad_present(&self) -> bool {
-        self.battlefield.iter().any(|c| {
+        self.live_attack_elsewhere().next().is_some()
+            || self.battlefield.iter().any(|c| {
             c.cold_any(|k| !k.goaded_by.is_empty() || !k.goad_holds.is_empty())
                 || (c.attached_to.is_some() && self.attaches_goad(c))
                 || self.board_goad_present(c)

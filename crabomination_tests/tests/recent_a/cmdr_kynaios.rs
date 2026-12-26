@@ -176,6 +176,8 @@ fn hoofprints_of_the_stag_counts_draws_into_an_elemental() {
     for _ in 0..4 {
         g.add_card_to_library(0, catalog::plains());
     }
+    let taken = [(); 5].map(|_| crabomination::decision::DecisionAnswer::Bool(true));
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new(taken));
     let d = g.add_card_to_hand(0, catalog::harmonize());
     g.add_card_to_library(0, catalog::plains());
     cast(&mut g, d, &[]);

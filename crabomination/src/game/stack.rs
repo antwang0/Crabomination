@@ -5134,7 +5134,13 @@ impl GameState {
             }
             let mut set = crate::fxhash::HashSet::default();
             for (id, seat, name) in asking {
-                if let crate::decision::DecisionAnswer::Bool(true) =
+                // A headless seat keeps down what still locks something.
+                if lock_sources.contains(&id) {
+                    let ask = format!("Leave {name} tapped?");
+                    if self.person_says(seat, Some(id), ask, OptionalKind::Neutral).unwrap_or(true) {
+                        set.insert(id);
+                    }
+                } else if let crate::decision::DecisionAnswer::Bool(true) =
                     self.decide_for(seat, &crate::decision::Decision::OptionalTrigger {
                         source: id,
                         description: format!("Leave {name} tapped?"),
@@ -5248,14 +5254,6 @@ impl GameState {
                         card.skip_next_untap = false;
                     }
                     card.clear_summoning_sickness();
-                    continue;
-                }
-                // Entrancing Lyre — a lock source keeps itself tapped while it
-                // still locks a creature.
-                if card.tapped && lock_sources.contains(&card.id) {
-                    if active {
-                        card.clear_summoning_sickness();
-                    }
                     continue;
                 }
                 // Goblin Rock Sled / Tangle Kelp — "doesn't untap … if it
@@ -9982,7 +9980,9 @@ impl GameState {
     /// Attacking now, or (CR 603.10) an attacker that left the battlefield
     /// during this combat — "whenever an attacking creature dies" (Kardur).
     pub(crate) fn is_or_was_attacking(&self, id: CardId) -> bool {
-        self.attacking.iter().any(|a| a.attacker == id) || self.left_while_attacking.iter().any(|a| a.attacker == id)
+        self.attacking.iter().any(|a| a.attacker == id)
+            // One taken out of combat and still here attacks no longer (CR 506.4).
+            || self.left_while_attacking.iter().any(|a| a.attacker == id) && self.battlefield_find(id).is_none()
     }
 
     /// CR 506.4 — `self.attacking`/`self.block_map` are pruned when a
@@ -9991,6 +9991,9 @@ impl GameState {
         if let Some(a) = self.attack_for(id).copied() {
             self.left_while_attacking.push(a);
             self.attacking.retain(|a| a.attacker != id);
+        } else if self.battlefield_find(id).is_none() && self.left_while_attacking.iter().any(|a| a.attacker == id) {
+            // It had left combat before it left the battlefield: no attacker died.
+            self.left_while_attacking.retain(|a| a.attacker != id);
         }
         // CR 702.22f — a creature removed from combat leaves its band.
         // Cold-group guard (see `clear_cold!`): `iter_mut` on an empty list is
@@ -10049,6 +10052,12 @@ impl GameState {
                         .any(|(p, f)| self.evaluate_requirement_static_on(f, c, *p, None))
             });
         let own_flags_live = !self.lost_all_abilities(id);
+        // "That creature's power" as it last was: anthems, Auras and formulas too (Ravenous Slime).
+        let slime_power = if self.board_redirects_deaths() {
+            self.battlefield_find(id).map_or(0, |c| self.effective_power(c).max(0) as u32)
+        } else {
+            0
+        };
         self.note_target_lki(id);
         self.note_departing_doubler(id);
         self.forget_host_if_stripped(id);
@@ -10161,7 +10170,6 @@ impl GameState {
             } else {
                 None
             };
-            let slime_power = card.power().max(0) as u32;
             // Darigaaz Reincarnated replaces its own death.
             let own_statics: &[crate::effect::StaticAbility] =
                 if own_statics_live { &card.definition.static_abilities } else { &[] };
@@ -10259,7 +10267,30 @@ impl GameState {
             if let Some(src) = exile_instead_by
                 && resolved == crate::card::Zone::Exile
             {
-                self.exiled_instead_by.push((src, id));
+                if matches!(self.step, TurnStep::End | TurnStep::Cleanup) {
+                    // This end step's return has gone off: this one waits for the next (Cosmic Intervention).
+                    self.delayed_triggers.push(crate::game::types::DelayedTrigger {
+                        controller: card.controller,
+                        source: src,
+                        kind: crate::game::types::DelayedKind::NextEndStep,
+                        effect: crate::effect::Effect::Move {
+                            what: crate::effect::Selector::ExactObjects(vec![id]),
+                            to: crate::effect::ZoneDest::Battlefield {
+                                controller: crate::effect::PlayerRef::OwnerOf(std::sync::Arc::new(
+                                    crate::effect::Selector::ExactObjects(vec![id]),
+                                )),
+                                tapped: false,
+                            },
+                        },
+                        target: None,
+                        bound_token: None,
+                        bound_subject: None,
+                        fires_once: true,
+                        expires_after_turn: None,
+                    });
+                } else {
+                    self.exiled_instead_by.push((src, id));
+                }
             }
             // CR 614.6 — Ugin's Nexus: its own replacement exiles it and the
             // same replacement grants the extra turn (no trigger, no stack).
@@ -10618,7 +10649,7 @@ impl GameState {
         // `graveyard_exile_redirects(..).0`, and both walked every static
         // ability on the battlefield.
         let (redirects, void_counter_on_exile, exile_stamped_by) =
-            self.graveyard_exile_redirects(&card);
+            self.graveyard_exile_redirects(&card, own_live);
         let exile_on_graveyard = redirects || card.disturb_back_exiles();
         let bottom_on_graveyard = redirects && self.graveyard_bottomed_for(&card);
         // CR 707 — a temporary copy reverts as it leaves, BEFORE the face

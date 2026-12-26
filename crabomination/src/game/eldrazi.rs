@@ -174,6 +174,20 @@ impl GameState {
             },
             ctx,
             events,
+        )?;
+        // "An Eldrazi creature": instead of its other types and subtypes (Benthic Anomaly's ruling).
+        self.run_effect(
+            &Effect::AmendCopiableValues {
+                what: Selector::LastCreatedToken,
+                name: None,
+                set_creature_types: Some(vec![crate::card::CreatureType::Eldrazi]),
+                add_creature_types: vec![],
+                legendary: false,
+                add_colors: vec![],
+                set_card_types: Some(vec![crate::card::CardType::Creature]),
+            },
+            ctx,
+            events,
         )
     }
 }

@@ -1112,7 +1112,7 @@ pub fn treacherous_pit_dweller() -> CardDefinition {
             duration: Duration::Permanent,
         }),
     });
-    turncoat.event = turncoat.event.with_filter(Predicate::TriggerSourceEnteredFromGraveyard);
+    turncoat.event = turncoat.event.with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard);
     CardDefinition {
         keywords: vec![Keyword::Undying],
         triggered_abilities: vec![turncoat],

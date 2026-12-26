@@ -82,11 +82,11 @@ pub fn atris_oracle_of_half_truths() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::FactOrFiction {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::FactOrFiction {
             count: Value::Const(3),
             to_bottom: false,
-            you_split: false,
-        })],
+            you_split: false, face_down: true,
+        }))],
         ..Default::default()
     }
 }

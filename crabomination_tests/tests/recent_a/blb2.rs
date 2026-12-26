@@ -40,7 +40,7 @@ fn starforged_sword_attaches_when_gifted() {
     flood(&mut g, 0);
     g.perform_action(GameAction::CastGift {
         card_id: sword,
-        target: Some(Target::Permanent(bird)),
+        target: None,
         additional_targets: vec![],
         mode: None,
         x_value: None,

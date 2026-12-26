@@ -83,9 +83,11 @@ pub fn breeches_the_blastmaker() -> CardDefinition {
             count: Value::ONE,
             then: Box::new(Effect::FlipCoin {
                 count: Value::ONE,
-                on_heads: Box::new(Effect::CopySpellMayChooseTargets {
-                    what: Selector::TriggerSource,
-                    count: Value::ONE,
+                on_heads: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::CopySpellMayChooseTargets {
+                        what: Selector::TriggerSource,
+                        count: Value::ONE,
+                    }),
                 }),
                 // "When you lose the flip": aimed after the flip (ruling).
                 on_tails: Box::new(Effect::WithX {

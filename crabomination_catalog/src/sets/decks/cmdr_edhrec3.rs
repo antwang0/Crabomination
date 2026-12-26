@@ -2399,13 +2399,7 @@ pub fn maximum_carnage() -> CardDefinition {
         saga_chapters: vec![
             (
                 1,
-                Effect::Seq(vec![
-                    Effect::Goad { what: Selector::EachPermanent(R::Creature) },
-                    Effect::WheneverCreatureEntersUntilYourNextTurn {
-                        filter: R::Creature,
-                        body: Box::new(Effect::Goad { what: Selector::TriggerSource }),
-                    },
-                ]),
+                Effect::AttackElsewhereUntilYourNextTurn { opponents_only: false },
             ),
             (
                 2,

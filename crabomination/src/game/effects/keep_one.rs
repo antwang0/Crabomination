@@ -219,7 +219,9 @@ impl GameState {
             ) else {
                 return Ok(());
             };
-            let kept = fit(&mut picked.into_iter());
+            // The whole pick's total, whatever the order: a negative power makes room (Destined Confrontation).
+            let sum: i64 = mine.iter().filter(|m| picked.contains(&m.2)).map(|m| i64::from(m.1)).sum();
+            let kept = if sum <= i64::from(max_power) { picked } else { fit(&mut picked.into_iter()) };
             doomed.extend(mine.iter().map(|m| m.2).filter(|id| !kept.contains(id)).map(|id| (p, id)));
         }
         self.clear_answer_log();

@@ -9707,15 +9707,7 @@ impl GameState {
         if self.face_up_barred_by_attachment(card_id) {
             return None;
         }
-        // Karlov Watchdog — not on an opponent's turn with one in play.
-        if !self.same_team(self.active_player_idx, seat)
-            && self.battlefield.iter().any(|w| {
-                w.controller == self.active_player_idx
-                    && self.live_statics(w).iter().any(|sa| {
-                        matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn)
-                    })
-            })
-        {
+        if self.watchdog_keeps_face_down(seat) {
             return None;
         }
         // Morph / Megamorph / Disguise takes precedence; otherwise a
@@ -9768,6 +9760,23 @@ impl GameState {
             c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
         };
         self.battlefield.iter().find(|c| c.attached_to == Some(host) && lends(c)).map(|c| c.id)
+    }
+
+    /// Karlov Watchdog — nothing of `seat`'s turns up on an opponent's turn with one in play.
+    fn watchdog_keeps_face_down(&self, seat: usize) -> bool {
+        !self.same_team(self.active_player_idx, seat)
+            && self.battlefield.iter().any(|w| {
+                w.controller == self.active_player_idx
+                    && self.live_statics(w).iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantTurnFaceUpOnYourTurn)
+                    })
+            })
+    }
+
+    /// Something forbids turning `id` face up, by an effect or not.
+    pub(crate) fn cant_be_turned_face_up(&self, id: CardId) -> bool {
+        self.face_up_barred_by_attachment(id)
+            || self.battlefield_find(id).is_some_and(|c| self.watchdog_keeps_face_down(c.controller))
     }
 
     /// An attached Aura's "it can't be turned face up" (Unable to Scream).
@@ -18703,9 +18712,7 @@ impl GameState {
             affinity_for_artifacts: false,
             enters_tapped: false,
         });
-        card.granted_alt_cast_cost_eot = Some(crate::mana::ManaCost::new(vec![
-            crate::mana::generic(card.definition.cost.cmc()),
-        ]));
+        card.granted_alt_cast_cost_eot = Some(card.definition.cost.payable_with_any_type());
         let cid = card.id;
         self.exile.push(card);
         events.push(GameEvent::PermanentExiled { card_id: cid });
@@ -18850,8 +18857,16 @@ impl GameState {
                 // (Vivien, Monsters' Advocate — "a creature card with lesser
                 // mana value" via `ManaValueLessThanEventAmount`).
                 let cast_mv = self
-                    .find_card_anywhere(cast_card)
-                    .map(|c| c.definition.cost.cmc())
+                    .stack
+                    .iter()
+                    .find_map(|si| match si {
+                        // CR 202.3e — {X} is what was chosen for it.
+                        StackItem::Spell { card, x_value, .. } if card.id == cast_card => {
+                            Some(Self::spell_mana_value(card, *x_value))
+                        }
+                        _ => None,
+                    })
+                    .or_else(|| self.find_card_anywhere(cast_card).map(|c| c.definition.cost.cmc()))
                     .unwrap_or(0);
                 for dt in next_cast {
                     // CR 603.3d — a prompting controller names the targets.
@@ -26766,6 +26781,8 @@ impl GameState {
                 self.live_statics(c).iter().any(|sa| match sa.effect {
                     crate::effect::StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                     crate::effect::StaticEffect::YouMaySpendManaAsAnyColor => c.controller == p,
+                    // "Mana of any type can be spent to activate Sharkey's abilities."
+                    crate::effect::StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands => c.id == card_id,
                     crate::effect::StaticEffect::MaySpendManaAsAnyColorForYourCreatureAbilities => {
                         c.controller == p
                             && self

@@ -1820,14 +1820,20 @@ fn spider_punk_stops_spell_and_ability_counters() {
     assert_eq!(g.players[0].hand.len(), hand + 1, "the trigger resolved and drew");
 }
 
-/// Maximum Carnage (Kratos's list): I goads every creature (CR 701.15b), II
+/// Maximum Carnage (Kratos's list): I sends every creature at someone else (CR 508.1d), II
 /// adds {R}{R}{R}, III deals 5 to each opponent.
 #[test]
 fn maximum_carnage_runs_its_chapters() {
     let mut g = pod(3);
     let bear = ready(&mut g, 1, catalog::grizzly_bears());
     let carnage = saga(&mut g, catalog::maximum_carnage());
-    assert!(g.goaded_by_player(g.battlefield_find(bear).unwrap(), 0));
+    // Bound to attack someone else, and not goaded (the ruling).
+    assert!(!g.is_goaded(g.battlefield_find(bear).unwrap()));
+    {
+        let mut g = g.clone();
+        g.active_player_idx = 1;
+        assert!(!super::cmdr_kit::attack(&mut g, bear, 0) && super::cmdr_kit::attack(&mut g, bear, 2));
+    }
     g.players[0].mana_pool = Default::default();
     g.saga_advance(carnage);
     drain_stack(&mut g);

@@ -450,7 +450,11 @@ fn raving_dead_attacks_a_random_opponent_and_halves_their_life() {
     g.step = TurnStep::BeginCombat;
     g.fire_step_triggers(TurnStep::BeginCombat);
     drain_stack(&mut g);
-    let q = g.battlefield_find(dead).unwrap().chosen_player.expect("an opponent was chosen");
+    let sent = |g: &GameState, q| {
+        let mut g = g.clone();
+        declare(&mut g, vec![(dead, q)]).is_ok()
+    };
+    let q = (1..3).find(|&q| sent(&g, q)).expect("an opponent was chosen");
     assert!(q == 1 || q == 2, "a live opponent, never a departed seat");
     let other = 3 - q;
     let snapshot = g.clone();

@@ -218,7 +218,10 @@ pub fn hoofprints_of_the_stag() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Elemental], ..Default::default() },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl),
-            effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Hoofprint, amount: Value::Const(1) },
+            effect: Effect::MayDo {
+                description: "Put a hoofprint counter on it?".into(),
+                body: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::Hoofprint, amount: Value::ONE }),
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),

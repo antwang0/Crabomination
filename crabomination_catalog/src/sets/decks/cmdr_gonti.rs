@@ -406,9 +406,15 @@ pub fn thieving_amalgam() -> CardDefinition {
 /// be 0). Kicked, it takes an artifact with mana value X or less, attaching
 /// it if it's an Equipment.
 pub fn thieving_skydiver() -> CardDefinition {
+    // "If it was kicked" is asked as it enters too: unkicked, nothing triggers.
+    let kicked_etb = |effect| {
+        let mut t = etb(effect);
+        t.event = t.event.with_filter(Predicate::SpellWasKicked);
+        t
+    };
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[x()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![kicked_etb(Effect::If {
             cond: Predicate::All(vec![
                 Predicate::SpellWasKicked,
                 Predicate::ValueAtLeast(Value::XFromCost, Value::ONE),

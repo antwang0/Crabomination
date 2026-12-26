@@ -15,11 +15,11 @@ use crate::effect::{Duration, PlayerRef, Predicate, ZoneDest};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
 /// Add one quest counter to this enchantment.
+/// "… you may put a quest counter on this enchantment."
 fn add_quest() -> Effect {
-    Effect::AddCounter {
-        what: Selector::This,
-        kind: CounterType::Quest,
-        amount: Value::Const(1),
+    Effect::MayDo {
+        description: "Put a quest counter on it?".into(),
+        body: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::ONE }),
     }
 }
 

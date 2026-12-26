@@ -1155,6 +1155,7 @@ pub fn mordor_on_the_march() -> CardDefinition {
             Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature },
             PlayerRef::You,
             Effect::Seq(vec![
+                Effect::Exile { what: chosen_one() },
                 Effect::CreateTokenCopyOf {
                     extra_keywords: vec![],
                     who: PlayerRef::You,
@@ -1172,7 +1173,6 @@ pub fn mordor_on_the_march() -> CardDefinition {
                     remove_keywords: vec![],
                 },
                 Effect::GrantKeyword { what: Selector::LastCreatedToken, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-                Effect::Exile { what: chosen_one() },
                 Effect::DelayUntil {
                     kind: crate::effect::DelayedTriggerKind::NextEndStep,
                     body: Box::new(Effect::Exile { what: Selector::LastCreatedToken }),

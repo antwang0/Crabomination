@@ -103,7 +103,10 @@ pub fn restore_balance() -> CardDefinition {
         no_mana_cost: true,
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Suspend(6, cost(&[w()]))],
-        effect: Effect::Balance,
+        effect: Effect::BalanceMatching {
+            filters: vec![SelectionRequirement::Land, SelectionRequirement::Creature],
+            hands: true,
+        },
         ..Default::default()
     }
 }

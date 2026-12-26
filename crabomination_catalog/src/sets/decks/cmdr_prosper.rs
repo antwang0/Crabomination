@@ -206,12 +206,11 @@ pub fn danse_macabre() -> CardDefinition {
         cost(&[generic(3), b(), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::SacrificeAndRemember { who: PlayerRef::You, filter: fodder() },
-            // Your creature's toughness, read before the opponents' go.
+            // All at once, each choice made first.
+            Effect::Sacrifice { who: Selector::Player(PlayerRef::EachPlayer), count: Value::ONE, filter: fodder() },
             Effect::WithX {
-                x: Value::SacrificedToughness,
+                x: Value::ToughnessOf(Arc::new(Selector::SacrificedThisResolution { filter: R::Creature.and(R::ControlledByYou) })),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Sacrifice { who: Selector::Player(PlayerRef::EachOpponent), count: Value::ONE, filter: fodder() },
                     Effect::RollDie {
                         sides: 20,
                         count: Value::ONE,

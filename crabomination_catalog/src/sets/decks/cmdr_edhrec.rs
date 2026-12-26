@@ -5946,7 +5946,7 @@ pub fn hope_of_ghirapur() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::CantCastNoncreatureUntilYourNextTurn {
-                who: target_filtered(R::Player.and(R::PlayerDamagedBySourceThisTurn)),
+                who: target_filtered(R::Player.and(R::PlayerCombatDamagedBySourceThisTurn)),
             },
             ..Default::default()
         }],
@@ -7151,7 +7151,7 @@ pub fn phyrexian_dragon_engine() -> CardDefinition {
         keywords: vec![Keyword::DoubleStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::TriggerSourceEnteredFromGraveyard),
+                .with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard),
             effect: Effect::MayDo {
                 description: "Discard your hand and draw three?".into(),
                 body: Box::new(Effect::Seq(vec![

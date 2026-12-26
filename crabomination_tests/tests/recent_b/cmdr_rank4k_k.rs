@@ -58,14 +58,14 @@ fn gollum_runs_exactly_one_branch() {
     assert_eq!(has(&g, gollum, Keyword::Unblockable), drew);
 }
 
-/// An empty library is a right guess: Gollum leaves combat.
+/// "Your opponent's guess will not be right no matter what": over an empty library Gollum attacks on.
 #[test]
-fn gollum_with_an_empty_library_leaves_combat() {
+fn gollum_with_an_empty_library_stays_in_combat() {
     let mut g = pod(2);
     let gollum = ready(&mut g, 0, catalog::gollum_scheming_guide());
     g.players[0].library.clear();
     declare(&mut g, vec![(gollum, 1)]);
-    assert!(!g.attacking.iter().any(|a| a.attacker == gollum));
+    assert!(g.attacking.iter().any(|a| a.attacker == gollum));
 }
 
 /// Poison-Blade Mentor gives another attacking Assassin deathtouch.

@@ -50,11 +50,11 @@ pub(crate) fn half_spell_probe(
 /// What a permission to cast exiled `card` bills for a face (or half) of it that prints `cost`:
 /// nothing for a free one, that much of any mana where the grant said so (CR 609.4b).
 pub(crate) fn face_cost_from_exile(card: &CardInstance, cost: &ManaCost) -> ManaCost {
-    let generic = |c: &ManaCost| c.symbols.iter().all(|s| matches!(s, crate::mana::ManaSymbol::Generic(_)));
+    let generic = |c: &ManaCost| c.symbols.iter().all(|s| matches!(s, crate::mana::ManaSymbol::Generic(_) | crate::mana::ManaSymbol::X));
     match card.granted_alt_cast_cost_eot.as_ref() {
         None => ManaCost::default(),
         Some(g) if *g != card.definition.cost && generic(g) && !generic(&card.definition.cost) => {
-            ManaCost::new(vec![crate::mana::generic(cost.cmc())])
+            cost.payable_with_any_type()
         }
         Some(_) => cost.clone(),
     }

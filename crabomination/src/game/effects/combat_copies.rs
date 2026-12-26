@@ -2,7 +2,8 @@
 //! (Gyrus, Waker of Corpses).
 
 use super::EffectContext;
-use crate::effect::{AttackingTokenCleanup, Selector};
+use crate::card::CardId;
+use crate::effect::{AttackingTokenCleanup, Effect, Selector};
 use crate::game::GameState;
 use crate::game::types::{AttackTarget, GameError, GameEvent};
 
@@ -86,26 +87,20 @@ impl GameState {
         else {
             return Ok(());
         };
-        let target = ctx
-            .source
-            .and_then(|src| self.attack_or_last_known(src))
-            .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
-        let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
         let minted = self.mint_tokens_scaled(def, me, 1, true, events);
         self.record_token_twins(&minted);
-        for token in minted {
-            self.last_created_token = Some(token);
-            if self.put_into_combat_attacking(token, target) {
-                let cleanup = if sacrifice {
-                    AttackingTokenCleanup::SacrificeAtEndOfCombat
-                } else {
-                    AttackingTokenCleanup::ExileAtEndOfCombat
-                };
-                self.attacking_token_cleanup.push((token, cleanup));
-            }
-        }
-        Ok(())
+        let cleanup = if sacrifice {
+            AttackingTokenCleanup::SacrificeAtEndOfCombat
+        } else {
+            AttackingTokenCleanup::ExileAtEndOfCombat
+        };
+        self.last_created_token = minted.last().copied();
+        // One that is no creature attacks nothing and still goes at end of combat (Phantom Steed's ruling).
+        let (attackers, bystanders): (Vec<CardId>, Vec<CardId>) =
+            minted.into_iter().partition(|&t| self.battlefield_find(t).is_some_and(|c| self.computed_is_creature(c)));
+        self.attacking_token_cleanup.extend(bystanders.into_iter().map(|t| (t, cleanup)));
+        self.join_combat_attacking_chosen(&Selector::ExactObjects(attackers), cleanup, true, ctx, &Effect::Noop)
     }
 
     /// `Effect::TokenCopyTappedAttacking` — the token stays after combat and

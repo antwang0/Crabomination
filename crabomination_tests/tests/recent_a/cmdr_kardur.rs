@@ -140,16 +140,24 @@ fn explosion_of_riches_burns_per_card_drawn() {
 /// one that enters later (its ruling), until your next turn; an attacking
 /// creature dying drains each opponent 1 for 1.
 #[test]
-fn kardur_goads_the_table_until_your_next_turn() {
+fn kardur_sends_the_table_elsewhere_until_your_next_turn() {
     let mut g = pod(3);
     let early = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let kardur = g.add_card_to_hand(0, catalog::kardur_doomscourge());
     cast_by(&mut g, 0, kardur, &[]);
-    assert!(g.battlefield_find(early).unwrap().goaded_by.contains(&0));
+    let bound = |g: &GameState, seat: usize| {
+        let mut g = g.clone();
+        g.active_player_idx = seat;
+        g.priority.player_with_priority = seat;
+        g.step = TurnStep::DeclareAttackers;
+        g.battlefield.iter_mut().for_each(|c| c.clear_summoning_sickness());
+        g.perform_action(GameAction::DeclareAttackers(vec![])).is_err()
+    };
+    assert!(bound(&g, 1) && !g.is_goaded(g.battlefield_find(early).unwrap()));
     let late = g.add_card_to_hand(2, catalog::hill_giant());
     g.active_player_idx = 2;
     cast_by(&mut g, 2, late, &[]);
-    assert!(g.battlefield_find(late).unwrap().goaded_by.contains(&0), "entered later, goaded too");
+    assert!(bound(&g, 2), "entered later, bound too");
     let mine = g.add_card_to_hand(0, catalog::grizzly_bears());
     g.active_player_idx = 0;
     cast_by(&mut g, 0, mine, &[]);

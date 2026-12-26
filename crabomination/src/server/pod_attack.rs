@@ -45,7 +45,7 @@ pub(crate) fn spread_face_attacks(
         })
     };
     let (pinned, mut free): (Vec<CardId>, Vec<CardId>) = attackers.into_iter().partition(|&id| {
-        state.battlefield.find_by_id(id).is_some_and(|c| state.is_goaded(c))
+        state.battlefield.find_by_id(id).is_some_and(|c| !state.attacks_elsewhere(c).is_empty())
     });
     free.sort_by_key(|&id| (std::cmp::Reverse(power(id)), id));
     let mut others: Vec<usize> =

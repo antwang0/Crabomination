@@ -81,7 +81,7 @@ fn vehicle_req() -> R {
 fn enters_from_graveyard(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-            .with_filter(Predicate::TriggerSourceEnteredFromGraveyard),
+            .with_filter(Predicate::TriggerSourceEnteredStraightFromGraveyard),
         effect,
     }
 }

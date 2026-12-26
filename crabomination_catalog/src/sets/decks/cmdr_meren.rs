@@ -303,7 +303,13 @@ pub fn sever_the_bloodline() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(5), b(), b()]))],
         effect: Effect::Exile {
-            what: Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered { slot: 0, filter: R::Creature })),
+            what: Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::SharingNameWith(std::sync::Arc::new(Selector::TargetFiltered {
+                    slot: 0,
+                    filter: R::Creature,
+                }))),
+                filter: R::Creature,
+            },
         },
         ..Default::default()
     }

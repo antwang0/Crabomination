@@ -40,6 +40,10 @@ impl GameState {
             }) {
                 bucket.push((AttackTarget::Planeswalker(pw.id), pw.definition.name.to_string()));
             }
+            // "Which player or permanent": a battle it protects too.
+            for b in self.battlefield.iter().filter(|c| !players_only && c.definition.is_battle() && c.protected_by == Some(s)) {
+                bucket.push((AttackTarget::Battle(b.id), b.definition.name.to_string()));
+            }
         }
         theirs.retain(|(t, _)| *t != current);
         mine.retain(|(t, _)| *t != current);

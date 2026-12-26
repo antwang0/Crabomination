@@ -5713,7 +5713,10 @@ pub fn hauntwoods_shrieker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             effect: Effect::TurnFaceUpFree {
-                what: target_filtered(SelectionRequirement::FaceDown),
+                what: crate::effect::Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(target_filtered(SelectionRequirement::FaceDown)),
+                    filter: SelectionRequirement::FaceDownCreatureCard,
+                },
                 if_cant: None,
             },
             ..Default::default()

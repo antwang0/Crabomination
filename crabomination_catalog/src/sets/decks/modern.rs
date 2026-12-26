@@ -1290,16 +1290,12 @@ pub fn torch_the_tower() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Bargain],
         effect: Effect::Seq(vec![
-            Effect::ExileIfWouldDieThisTurn {
-                what: target_filtered(
-                    SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                ),
-            },
+            crate::effect::shortcut::damage_exiles_if_it_kills(),
             Effect::If {
                 cond: Predicate::SpellWasBargained,
                 then: Box::new(Effect::Seq(vec![
                     Effect::DealDamage {
-                        to: Selector::Target(0),
+                        to: target_filtered(SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker)),
                         amount: Value::Const(3),
                     },
                     Effect::Scry {
@@ -1308,7 +1304,7 @@ pub fn torch_the_tower() -> CardDefinition {
                     },
                 ])),
                 else_: Box::new(Effect::DealDamage {
-                    to: Selector::Target(0),
+                    to: target_filtered(SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker)),
                     amount: Value::Const(2),
                 }),
             },
@@ -56837,6 +56833,9 @@ pub fn fractured_identity() -> CardDefinition {
         cost: cost(&[generic(3), w(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(SelectionRequirement::Permanent.and(SelectionRequirement::Nonland)),
+            },
             // `EachPlayerDoes` re-seats "you" per player: the mint arm resolves
             // its own `who` singularly, so a bare fan-out ref there would give
             // exactly one player a copy — exact at two seats, one copy short
@@ -56847,9 +56846,7 @@ pub fn fractured_identity() -> CardDefinition {
                 extra_keywords: vec![],
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                source: target_filtered(
-                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
-                ),
+                source: Selector::Target(0),
                 extra_creature_types: vec![],
                 extra_card_types: vec![],
                 override_pt: None,
@@ -56861,9 +56858,6 @@ pub fn fractured_identity() -> CardDefinition {
                 enters_with_counters: None,
                 remove_keywords: vec![],
                 }),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ]),
         ..Default::default()
@@ -63854,7 +63848,8 @@ pub fn cunning_nightbonder() -> CardDefinition {
             StaticAbility {
                 description: "Flash spells you cast can't be countered.",
                 effect: StaticEffect::SpellsUncounterable {
-                    filter: SelectionRequirement::HasKeyword(Keyword::Flash),
+                    // "You cast": a copy can be countered.
+                    filter: SelectionRequirement::HasKeyword(Keyword::Flash).and(SelectionRequirement::NotToken),
                 },
             },
         ],

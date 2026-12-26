@@ -458,7 +458,7 @@ fn cr_700_3_a_person_splits_or_takes_a_pile() {
                 g.players[1].manual_mana = true;
             }
             let ids: Vec<CardId> = (0..4).map(|_| g.add_card_to_library(0, catalog::island())).collect();
-            resolve(&mut g, Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split });
+            resolve(&mut g, Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split, face_down: false });
             // Two opponents: the caster says which one takes part.
             assert_eq!(answer(&mut g, DecisionAnswer::Amount(0)), 0);
             let (splitter, taker) = if you_split { (0, 1) } else { (1, 0) };

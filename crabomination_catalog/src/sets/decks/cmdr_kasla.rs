@@ -91,7 +91,7 @@ pub fn angel_of_salvation() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Convoke, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::PreventNextDamageDivided {
             total: Value::Const(5),
-            filter: R::Any,
+            filter: R::any_target(),
             max_targets: 5,
         })],
         ..creature("Angel of Salvation", cost(&[generic(6), w(), w()]), vec![CreatureType::Angel], 5, 5)

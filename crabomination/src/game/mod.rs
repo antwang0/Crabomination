@@ -1938,6 +1938,11 @@ pub struct ColdState {
     /// effect writes it, and an untap step drops a row only when one expired.
     #[serde(default)]
     pub(crate) phase_in_locks: Vec<(CardId, usize, u32)>,
+    /// CR 508.1d — "until your next turn, creatures attack each combat if able and attack a player other than
+    /// you if able", as (you, your opponents' alone, your `turns_begun` that ends it): a requirement, not a goad
+    /// (Kardur, Doomscourge; Maximum Carnage). Cold: only `Effect::AttackElsewhereUntilYourNextTurn` writes it.
+    #[serde(default)]
+    pub(crate) attack_elsewhere: Vec<(u8, bool, u32)>,
     /// CR 702.26 — sources whose phase-out hold ends when their controller
     /// loses control of them, as (source, that controller): The Phasing of
     /// Zhalfir's "for as long as you control this Saga". Cold: only
@@ -8828,7 +8833,8 @@ impl GameState {
     /// or `None` when the replacement is spent, absent, or unattached.
     pub fn first_token_copy_host_for(&self, seat: usize) -> Option<CardId> {
         use crate::effect::StaticEffect;
-        if self.players[seat].token_copy_replacement_used_this_turn {
+        // Tokens made earlier this turn, before the Aura came or by a copy, were the first.
+        if self.players[seat].token_copy_replacement_used_this_turn || self.players[seat].tokens_created_this_turn > 0 {
             return None;
         }
         self.battlefield
@@ -8848,7 +8854,10 @@ impl GameState {
     /// apply.
     pub fn esix_copy_candidates(&self, seat: usize) -> Option<Vec<CardId>> {
         use crate::effect::StaticEffect;
-        if self.players[seat].token_copy_replacement_used_this_turn || !self.on_active_team(seat) {
+        if self.players[seat].token_copy_replacement_used_this_turn
+            || self.players[seat].tokens_created_this_turn > 0
+            || !self.on_active_team(seat)
+        {
             return None;
         }
         let esix = self.battlefield.iter().find(|c| {
@@ -11447,7 +11456,7 @@ impl GameState {
     /// an opponent's cards; Sanctifier en-Vec only black/red cards).
     /// Consulted by `route_to_graveyard` at every graveyard-placement site.
     pub fn graveyard_exiled_for(&self, card: &crate::card::CardInstance) -> bool {
-        self.graveyard_exile_redirects(card).0
+        self.graveyard_exile_redirects(card, true).0
     }
 
     /// CR 614.6 — does Wheel of Sun and Moon send `card` to the bottom of its
@@ -11470,6 +11479,7 @@ impl GameState {
     pub(crate) fn graveyard_exile_redirects(
         &self,
         card: &crate::card::CardInstance,
+        abilities_live: bool,
     ) -> (bool, bool, Option<CardId>) {
         use crate::effect::StaticEffect;
         let owner = card.owner;
@@ -11477,7 +11487,9 @@ impl GameState {
         let mut redirects = self
             .players
             .get(owner)
-            .is_some_and(|pl| pl.graveyard_bound_exiled_this_turn);
+            .is_some_and(|pl| pl.graveyard_bound_exiled_this_turn)
+            // "If a card would be put": not a token.
+            && !card.is_token;
         let mut void = false;
         let mut stamped_by = None;
         // Behind the death-redirect lane: asked at every graveyard placement
@@ -11518,7 +11530,9 @@ impl GameState {
                 // this move is the cycle's own discard.
                 if matches!(sa.effect, StaticEffect::ExileOwnCyclingCardsUnlessCycled)
                     && c.controller == owner
+                    && !card.is_token
                     && card.definition.has_cycling_ability()
+                    && abilities_live
                     && self.players.get(owner).is_none_or(|pl| pl.cycling_card != Some(card.id))
                 {
                     redirects = true;
@@ -12765,7 +12779,7 @@ impl GameState {
                 self.players[owner].library.push(card);
                 return true;
             }
-            let (_, void, stamped_by) = self.graveyard_exile_redirects(&card);
+            let (_, void, stamped_by) = self.graveyard_exile_redirects(&card, true);
             if void {
                 card.add_counters(crate::card::CounterType::Void, 1);
             }
@@ -17981,7 +17995,7 @@ impl GameState {
                 source: card.id,
                 affected: AffectedPermanents::Source,
                 layer: Layer::L7PowerTough,
-                sublayer: Some(PtSublayer::CharDefining),
+                sublayer: Some(PtSublayer::SetValue),
                 duration: EffectDuration::WhileSourceOnBattlefield,
                 modification: Modification::SetPowerToughness(band.power, band.toughness),
             });
@@ -23871,12 +23885,22 @@ impl GameState {
             if self.players[victim].library.is_empty() {
                 return DrawOutcome::Skipped;
             }
+            let is_fate = |c: &&CardInstance| {
+                self.live_statics(c).iter().any(|sa| sa.effect == crate::effect::StaticEffect::SharedFate)
+            };
+            let Some(fate) = self.battlefield.iter().find(is_fate).map(|c| c.id) else { return DrawOutcome::Skipped };
             let mut card = self.players[victim].library.remove(0);
             card.face_down = true;
             card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                 player: p,
                 granted_turn: self.turn_number,
-                duration: crate::card::MayPlayDuration::WhileExiled,
+                // "Cards they exiled with Shared Fate": this one's, while it lasts.
+                duration: crate::card::MayPlayDuration::WhileSourceOnBattlefield {
+                    source: fate,
+                    one_spell_a_turn: false,
+                    follows_control: false,
+                    counts_lands: false,
+                },
                 exile_after: false,
                 miracle: false,
                 pay_life: false,
@@ -27074,6 +27098,16 @@ impl GameState {
         // A vowed creature is free to attack once its last vow counter is gone.
         if events.iter().any(|e| matches!(e, GameEvent::CounterRemoved { counter_type: crate::card::CounterType::Vow, .. })) {
             self.release_spent_vows(events);
+        }
+        // "For as long as this remains tapped": untapped once, it lets go.
+        for e in events {
+            if let GameEvent::PermanentUntapped { card_id, .. } = e
+                && self.battlefield.iter().any(|c| c.untap_locked_by == Some(*card_id))
+            {
+                for c in self.battlefield.iter_mut().filter(|c| c.untap_locked_by == Some(*card_id)) {
+                    c.untap_locked_by = None;
+                }
+            }
         }
         if events.iter().any(|e| matches!(e, GameEvent::CounterRemoved { counter_type: crate::card::CounterType::Duty, .. })) {
             self.release_spent_obligations(events);
@@ -34377,7 +34411,16 @@ impl GameState {
         // the ability is removed only if EVERY target is illegal.
         let rest_legal = !resuming
             && !additional_targets.is_empty()
-            && crate::game::target_hole::hole_departed_slots(self, &effect, mode, bf_slots, &mut additional_targets);
+            && {
+                for slot in 1..=additional_targets.len().min(31) as u8 {
+                    self.stamp_trigger_subject(effect.target_filter_for_slot_in_mode(slot, Some(mode)), trigger_source_ent);
+                }
+                crate::game::target_hole::hole_departed_slots(self, &effect, mode, bf_slots, &mut additional_targets, |f, t| {
+                    let f = f.without_cast_only().resolve_x(x_value).resolve_converge(converged_value);
+                    !self.evaluate_requirement_static(&f, t, controller, Some(source))
+                        || self.ability_target_newly_untargetable(t, controller, source)
+                })
+            };
         // CR 608.2b / 800.4a — slot 0 left its zone (a permanent off the
         // battlefield, a player out of the game).
         // A departed player is re-checked on a resume too, as it always was.
@@ -34825,7 +34868,18 @@ impl GameState {
         }
         c.summoning_sick = true;
         c.echo_paid = false;
+        // "Your last combat" is the new controller's (Territorial Hellkite).
+        if c.combat_defenders.is_some() {
+            c.combat_defenders = None;
+        }
         self.scratch.pending_control_changes.push((id, prev, new_ctrl));
+        // "For as long as you control this": over for good (Dungeon Geists' ruling).
+        for i in 0..self.battlefield.len() {
+            let c = &self.battlefield[i];
+            if c.untap_locked_while_present == Some(id) && c.untap_lock_controller.is_some() {
+                self.battlefield[i].release_untap_lock();
+            }
+        }
         // CR 506.4 — a permanent is removed from combat when its controller
         // changes, so a mid-combat steal stops it attacking or blocking.
         self.remove_from_combat(id);
@@ -37874,6 +37928,7 @@ fn static_effect_to_effects(
             // card evaluator (`off_battlefield_type_grants`); no layer effect.
             | StaticEffect::YourGraveyardCreaturesHaveChosenType
             | StaticEffect::OwnedCardsOffBattlefieldAreChosenTypeToo { .. }
+            | StaticEffect::OwnedCardsOffBattlefieldAreChosenType { .. }
             | StaticEffect::OwnedCardsOffBattlefieldAreTypeToo { .. }
             | StaticEffect::OwnedCardsOffBattlefieldAreEveryCreatureType { .. }
             | StaticEffect::OwnedLandCardsOffBattlefieldHaveLandType(_)
@@ -39474,6 +39529,7 @@ fn blocker_matches_block_filter(
         R::HasToxic => computed.keywords().iter().any(|k| matches!(k, Keyword::Toxic(_))),
         R::HasCumulativeUpkeep => computed.keywords().iter().any(|k| matches!(k, Keyword::CumulativeUpkeep(_))),
         R::HasModular => computed.keywords().iter().any(|k| matches!(k, Keyword::Modular(_))),
+        R::HasHexproof => computed.keywords().iter().any(Keyword::is_hexproof),
         R::HasProtection => computed.keywords().iter().any(Keyword::is_protection),
         R::HasPartner => computed.keywords().iter().any(Keyword::is_partner),
         R::HasMutate => blocker.definition.mutate.is_some(),

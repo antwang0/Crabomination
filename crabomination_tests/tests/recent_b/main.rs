@@ -322,3 +322,5 @@ mod judge_calls_zd;
 mod judge_calls_ze;
 mod judge_kit;
 mod seated_rulings;
+mod seated_rulings_b;
+mod seated_rulings_c;

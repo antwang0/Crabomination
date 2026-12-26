@@ -84,6 +84,19 @@ impl GameState {
         if self.temporary_control.iter().any(|tc| tc.card == card.id) {
             self.temporary_control.retain(|tc| tc.card != card.id);
         }
+        // What named the old object — a choice (Coffin Queen, Tyrannical Pitlord), a
+        // "doesn't untap" of its own (Dungeon Geists) — says nothing of this one.
+        let id = card.id;
+        for i in 0..self.battlefield.len() {
+            let c = &self.battlefield[i];
+            let locks = c.untap_locked_while_present == Some(id) || c.untap_locked_by == Some(id);
+            if c.chosen_permanent == Some(id) {
+                self.battlefield[i].chosen_permanent = None;
+            }
+            if locks {
+                self.battlefield[i].release_untap_lock();
+            }
+        }
         if !self.stack.is_empty() {
             self.part_from_old_object_slow(card);
         }

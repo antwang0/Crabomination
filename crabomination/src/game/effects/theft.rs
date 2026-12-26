@@ -69,7 +69,7 @@ impl GameState {
                 enters_tapped: false,
             });
             card.granted_alt_cast_cost_eot =
-                Some(crate::mana::ManaCost::new(vec![crate::mana::generic(card.definition.cost.cmc())]));
+                Some(card.definition.cost.payable_with_any_type());
         }
     }
 

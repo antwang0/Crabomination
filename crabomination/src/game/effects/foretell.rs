@@ -140,6 +140,8 @@ impl GameState {
         cost.reduce_generic(reduce);
         card.face_down = true;
         card.known_to |= crate::card::seat_bit(seat);
+        // An effect's doing, not the player's own foretelling (`foretold_by_its_owner`).
+        card.exiled_with = ctx.source;
         self.exile.push(card);
         self.foretold_this_turn.insert(id);
         self.granted_foretell_costs.retain(|(c, _)| *c != id);
@@ -147,6 +149,13 @@ impl GameState {
         self.note_exiled_from_hand_or_by(seat);
         events.push(GameEvent::PermanentExiled { card_id: id });
         Ok(())
+    }
+
+    /// Foretold this turn by the special action: what an effect foretold, nobody did (Ethereal Valkyrie's ruling).
+    pub(crate) fn foretold_by_its_owner(&self, card: &CardInstance) -> bool {
+        card.face_down
+            && self.foretold_this_turn.contains(&card.id)
+            && card.exiled_with.is_none()
     }
 
     /// `Effect::ExileSelfForetold` — the source permanent goes to exile face

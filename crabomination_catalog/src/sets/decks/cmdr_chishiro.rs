@@ -123,34 +123,12 @@ pub fn ascendant_acolyte() -> CardDefinition {
 /// Collision of Realms — each player shuffles the creatures they own into
 /// their library; each who shuffled in a nontoken one reveals to a creature
 /// card and puts it onto the battlefield, the rest on the bottom at random.
-///
-/// Per player in APNAP order: a player's shuffle touches only creatures they
-/// own, so running each player's shuffle-then-reveal in turn is the
-/// simultaneous result (the new creatures enter together before any
-/// trigger is put on the stack).
 pub fn collision_of_realms() -> CardDefinition {
-    let owned = |filter: R| Selector::EachPermanent(R::Creature.and(R::OwnedByYou).and(filter));
     spell(
         "Collision of Realms",
         cost(&[generic(6), r()]),
         CardType::Sorcery,
-        Effect::EachPlayerDoes {
-            who: PlayerRef::EachPlayer,
-            body: Box::new(Effect::If {
-                cond: Predicate::SelectorCountAtLeast { sel: owned(R::NotToken), n: Value::ONE },
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: owned(R::Any),
-                        to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
-                    },
-                    Effect::RevealUntilOneToBattlefieldRestBottom { filter: R::Creature, damage_controller: false, may: false },
-                ])),
-                else_: Box::new(Effect::Move {
-                    what: owned(R::Any),
-                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
-                }),
-            }),
-        },
+        Effect::CollisionOfRealms,
     )
 }
 

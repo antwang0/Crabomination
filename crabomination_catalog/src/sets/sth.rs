@@ -1738,6 +1738,10 @@ pub fn portcullis() -> CardDefinition {
                 return_to: crate::card::ExileReturnZone::Battlefield,
             },
         })],
+        static_abilities: vec![crate::effect::StaticAbility {
+            description: "The return waits for Portcullis to leave.",
+            effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
+        }],
         ..Default::default()
     }
 }

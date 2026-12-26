@@ -27,6 +27,7 @@ fn cr_508_1d_a_goad_and_a_chosen_player_tie_and_either_is_legal() {
     {
         let c = g.battlefield_find_mut(dead).unwrap();
         c.chosen_player = Some(1);
+        c.granted_keywords_eot.push(crabomination::card::Keyword::MustAttackChosenPlayer);
         c.goaded_by.push(1);
     }
     for q in [1, 2] {

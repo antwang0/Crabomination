@@ -192,7 +192,7 @@ pub fn fortunes_favor() -> CardDefinition {
         crate::effect::shortcut::on_target_opponent(Effect::FactOrFiction {
             count: Value::Const(4),
             to_bottom: false,
-            you_split: false,
+            you_split: false, face_down: true,
         }),
     )
 }

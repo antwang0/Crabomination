@@ -697,7 +697,10 @@ pub fn faadiyah_seer() -> CardDefinition {
                 Effect::Seq(vec![
                     draw(1),
                     when(
-                        Predicate::EntityMatches { what: Selector::LastCardYouDrew, filter: R::Nonland },
+                        Predicate::All(vec![
+                            Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                            Predicate::EntityMatches { what: Selector::LastCardYouDrew, filter: R::Nonland },
+                        ]),
                         Effect::DiscardOneOfDrawn { count: Value::ONE },
                     ),
                 ]),

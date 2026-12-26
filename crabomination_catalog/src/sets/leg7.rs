@@ -107,10 +107,14 @@ pub fn equinox() -> CardDefinition {
                 applies_to: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
                 ability: ActivatedAbility {
                     tap_cost: true,
-                    effect: Effect::CounterSpell {
-                        what: target_filtered(
-                            R::IsSpellOnStack.and(R::SpellWouldDestroyALandYouControl),
-                        ),
+                    // Any spell is a legal target; what it would do is asked on resolution.
+                    effect: Effect::If {
+                        cond: Predicate::EntityMatches {
+                            what: Selector::Target(0),
+                            filter: R::SpellWouldDestroyALandYouControl,
+                        },
+                        then: Box::new(Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) }),
+                        else_: Box::new(Effect::Noop),
                     },
                     ..Default::default()
                 },

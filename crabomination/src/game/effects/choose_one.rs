@@ -16,6 +16,11 @@ use crate::game::{GameError, GameState};
 /// hand or battlefield.
 fn pick_is_gain(e: &Effect) -> bool {
     match e {
+        // "One of them", then who gets it (Gilgamesh).
+        Effect::WithTargets { body, .. } => match &**body {
+            Effect::ChooseOneAmong { chosen, .. } => pick_is_gain(chosen),
+            b => pick_is_gain(b),
+        },
         Effect::TurnFaceUpFree { .. }
         | Effect::GrantMayPlay { .. }
         | Effect::BecomeCopyOf { .. }

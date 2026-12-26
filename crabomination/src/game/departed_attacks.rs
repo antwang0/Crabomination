@@ -4,7 +4,9 @@
 
 use super::GameState;
 use super::types::{AttackTarget, TurnStep};
+use super::effects::{EffectContext, EntityRef};
 use crate::card::{CardId, CardInstance};
+use crate::effect::Selector;
 use smallvec::SmallVec;
 
 impl GameState {
@@ -33,6 +35,22 @@ impl GameState {
             }));
         }
         out
+    }
+
+    /// `sel`, where a `BlockedAttacker` that has left still counts: its size is its last-known one (CR 608.2h).
+    pub(crate) fn resolve_with_blocked_lki(&self, sel: &Selector, ctx: &EffectContext) -> Vec<EntityRef> {
+        let found = self.resolve_selector(sel, ctx);
+        let named = match sel {
+            Selector::Take { inner, .. } => &**inner,
+            s => s,
+        };
+        match ctx.source {
+            Some(src) if found.is_empty() && matches!(named, Selector::BlockedAttacker) => {
+                // Its blocker is one still, of nothing: what was declared says whom.
+                self.combat_blocks().iter().filter(|b| b.0 == src).take(1).map(|b| EntityRef::Permanent(b.1)).collect()
+            }
+            _ => found,
+        }
     }
 
     /// `attacker` left combat: nothing blocks it any more. CR 509.1g — what did

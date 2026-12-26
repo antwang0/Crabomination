@@ -134,20 +134,14 @@ pub fn kaervek_the_merciless() -> CardDefinition {
     }
 }
 
-/// Kardur, Doomscourge — ETB goads every opposing creature until your next
-/// turn, those entering later too; an attacking creature dying drains each
+/// Kardur, Doomscourge — until your next turn, your opponents' creatures attack each combat, someone else if able
+/// (none of them goaded); an attacking creature dying drains each
 /// opponent 1.
 pub fn kardur_doomscourge() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
-                Effect::Goad { what: Selector::EachPermanent(opposing_creatures()) },
-                Effect::WheneverCreatureEntersUntilYourNextTurn {
-                    filter: opposing_creatures(),
-                    body: Box::new(Effect::Goad { what: Selector::TriggerSource }),
-                },
-            ])),
+            etb(Effect::AttackElsewhereUntilYourNextTurn { opponents_only: true }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttacking }),

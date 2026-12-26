@@ -497,35 +497,31 @@ pub fn alchors_tomb() -> CardDefinition {
 
 /// Divine Intervention — two upkeeps, then nobody wins.
 pub fn divine_intervention() -> CardDefinition {
+    let held = |n| {
+        let on = Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Intervention };
+        Predicate::ValueAtLeast(on, Value::Const(n))
+    };
     CardDefinition {
         name: "Divine Intervention",
         cost: cost(&[generic(6), w(), w()]),
         card_types: vec![CardType::Enchantment],
         enters_with_counters: Some((CounterType::Intervention, Value::Const(2))),
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: upkeep(EventScope::YourControl),
-                effect: Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Intervention,
-                    amount: Value::ONE,
-                },
-            },
-            TriggeredAbility {
-                event: EventSpec::new(
-                    EventKind::CounterRemoved(CounterType::Intervention),
-                    EventScope::SelfSource,
-                )
-                .with_filter(Predicate::ValueAtMost(
-                    Value::CountersOn {
-                        what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Intervention,
+        // "When you remove the last": its own upkeep's doing, nobody else's.
+        triggered_abilities: vec![TriggeredAbility {
+            event: upkeep(EventScope::YourControl),
+            effect: Effect::If {
+                cond: held(1),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::RemoveCounter { what: Selector::This, kind: CounterType::Intervention, amount: Value::ONE },
+                    Effect::If {
+                        cond: held(1),
+                        then: Box::new(Effect::Noop),
+                        else_: Box::new(Effect::ReflexiveTrigger { body: Box::new(Effect::GameIsADraw) }),
                     },
-                    Value::ZERO,
-                )),
-                effect: Effect::GameIsADraw,
+                ])),
+                else_: Box::new(Effect::Noop),
             },
-        ],
+        }],
         ..Default::default()
     }
 }

@@ -120,7 +120,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let first = |g: &Self, s: &Selector| g.resolve_selector(s, ctx).into_iter().find_map(|e| e.as_card_id());
-        let (Some(spell), Some(creature)) = (first(self, a), first(self, b)) else {
+        let (Some(spell), creature) = (first(self, a), first(self, b)) else {
             return Ok(());
         };
         let Some(spell_ctrl) = self.stack.iter().find_map(|si| match si {
@@ -129,12 +129,15 @@ impl GameState {
         }) else {
             return Ok(());
         };
-        let Some(creature_ctrl) = self.battlefield_find(creature).map(|c| c.controller) else {
-            return Ok(());
+        // No exchange, but the spell's controller may choose its new targets all the same (the ruling).
+        let creature_ctrl = match creature.and_then(|id| self.battlefield_find(id)).map(|c| c.controller) {
+            Some(seat) if seat != spell_ctrl => seat,
+            _ => {
+                let c = EffectContext { targets: vec![Target::Permanent(spell)], controller: spell_ctrl, ..ctx.clone() };
+                return self.run_effect(&Effect::ChooseNewTargetsForSpell { what: Selector::Target(0) }, &c, events);
+            }
         };
-        if spell_ctrl == creature_ctrl {
-            return Ok(());
-        }
+        let Some(creature) = creature else { return Ok(()) };
         for si in self.stack.iter_mut() {
             if let StackItem::Spell { card, caster, .. } = si
                 && card.id == spell

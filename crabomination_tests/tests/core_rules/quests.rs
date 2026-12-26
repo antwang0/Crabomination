@@ -6,6 +6,11 @@ use crabomination::catalog;
 use crabomination::game::types::{Target, TurnStep};
 use crabomination::game::*;
 
+/// Seat 0's next "you may" is taken.
+fn say_yes(g: &mut GameState) {
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+}
+
 /// Quest for Pure Flame accrues on your damage to an opponent, and its sac
 /// doubles your sources' damage for the turn.
 #[test]
@@ -14,6 +19,7 @@ fn quest_for_pure_flame_accrues_and_doubles() {
     let quest = g.add_card_to_battlefield(0, catalog::quest_for_pure_flame());
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
+    say_yes(&mut g);
     // Bolt the opponent: 3 damage → one quest counter.
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
@@ -68,6 +74,7 @@ fn quest_for_ulas_temple_accrues_and_deploys() {
     let quest = g.add_card_to_battlefield(0, catalog::quest_for_ulas_temple());
     g.add_card_to_library(0, catalog::grizzly_bears());
     g.active_player_idx = 0;
+    say_yes(&mut g);
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(quest).unwrap().counter_count(CounterType::Quest), 1,
@@ -89,6 +96,7 @@ fn quest_for_the_nihil_stone_drains_empty_handed_opponent() {
     let mut g = two_player_game();
     let quest = g.add_card_to_battlefield(0, catalog::quest_for_the_nihil_stone());
     let junk = g.add_card_to_hand(1, catalog::island());
+    say_yes(&mut g);
     let mut evs = Vec::new();
     g.discard_card(1, junk, &mut evs);
     g.dispatch_triggers_for_events(&evs);

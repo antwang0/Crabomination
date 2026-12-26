@@ -39,7 +39,6 @@ REVIEWED = {
     ("Confusion in the Ranks", "triggered"): "C: the entering permanent's controller picks the swap",
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
     ("Oath of Lieges", "triggered"): "C: OathCatchUp checks 'an opponent with more'",
-    ("Witch Hunt", "triggered"): "target opponent chosen at random: RandomOpponent",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").

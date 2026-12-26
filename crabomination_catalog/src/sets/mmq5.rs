@@ -1033,7 +1033,7 @@ pub fn conspiracy() -> CardDefinition {
             },
             StaticAbility {
                 description: "The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
-                effect: StaticEffect::OwnedCardsOffBattlefieldAreChosenTypeToo { filter: R::Creature },
+                effect: StaticEffect::OwnedCardsOffBattlefieldAreChosenType { filter: R::Creature },
             },
         ],
         ..enchantment("Conspiracy", cost(&[generic(3), b(), b()]))

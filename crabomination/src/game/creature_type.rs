@@ -14,6 +14,8 @@ pub(crate) struct OffBattlefieldTypes {
     pub every: bool,
     /// Chosen types added (Ashes of the Fallen, Leyline of Transformation).
     pub chosen: smallvec::SmallVec<[CreatureType; 2]>,
+    /// Those alone, whatever is printed (Conspiracy).
+    pub replaced: bool,
 }
 
 impl GameState {
@@ -71,6 +73,9 @@ impl GameState {
         }
         let mut every = c.has_keyword(&Keyword::Changeling);
         if let Some(g) = self.off_battlefield_type_grants(c) {
+            if g.replaced {
+                return (g.every, g.chosen.into_iter().collect());
+            }
             every |= g.every;
             types.extend(g.chosen.into_iter().filter(|t| !c.definition.subtypes.creature_types.contains(t)));
         }
@@ -174,9 +179,11 @@ impl GameState {
     /// Printed line or changeling, plus the grants layers can't reach
     /// ([`Self::off_battlefield_type_grants`]).
     pub(crate) fn card_off_battlefield_has_creature_type(&self, card: &CardInstance, ct: CreatureType) -> bool {
-        card.definition.subtypes.creature_types.contains(&ct)
-            || card.has_keyword(&Keyword::Changeling)
-            || self.off_battlefield_type_grants(card).is_some_and(|g| g.every || g.chosen.contains(&ct))
+        let printed = card.definition.subtypes.creature_types.contains(&ct) || card.has_keyword(&Keyword::Changeling);
+        match self.off_battlefield_type_grants(card) {
+            Some(g) => g.every || g.chosen.contains(&ct) || printed && !g.replaced,
+            None => printed,
+        }
     }
 
     /// CR 205.3 — does the land card `card`, off the battlefield, gain land
@@ -257,7 +264,10 @@ impl GameState {
     /// CR 702.73a / 205.3 — is `card`, off the battlefield, every creature
     /// type (changeling, or Maskwood Nexus's "cards you own")?
     pub(crate) fn card_off_battlefield_is_every_creature_type(&self, card: &CardInstance) -> bool {
-        card.has_keyword(&Keyword::Changeling) || self.off_battlefield_type_grants(card).is_some_and(|g| g.every)
+        match self.off_battlefield_type_grants(card) {
+            Some(g) => g.every || card.has_keyword(&Keyword::Changeling) && !g.replaced,
+            None => card.has_keyword(&Keyword::Changeling),
+        }
     }
 
     /// The creature types an off-battlefield `card` gains from its owner's
@@ -291,6 +301,14 @@ impl GameState {
                     SE::OwnedCardsOffBattlefieldAreChosenTypeToo { filter }
                         if self.evaluate_requirement_on_card(filter, card, who) =>
                     {
+                        out.chosen.extend(c.chosen_creature_type);
+                    }
+                    SE::OwnedCardsOffBattlefieldAreChosenType { filter }
+                        if c.chosen_creature_type.is_some() && self.evaluate_requirement_on_card(filter, card, who) =>
+                    {
+                        out.chosen.clear();
+                        out.every = false;
+                        out.replaced = true;
                         out.chosen.extend(c.chosen_creature_type);
                     }
                     SE::OwnedCardsOffBattlefieldAreTypeToo { filter, creature_type }

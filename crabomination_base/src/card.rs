@@ -3547,6 +3547,24 @@ impl Keyword {
         )
     }
 
+    /// "Loses hexproof", "can't have hexproof": does it take `self` too? "Hexproof from [quality]" is hexproof (CR 702.11d).
+    pub fn is_a(&self, named: &Keyword) -> bool {
+        self == named
+            || matches!(named, Keyword::Hexproof)
+                && matches!(
+                    self,
+                    Keyword::HexproofFromColor(_)
+                        | Keyword::HexproofFromMonocolored
+                        | Keyword::HexproofFromMulticolored
+                        | Keyword::HexproofFromItsColors
+                        | Keyword::HexproofExceptColors(_)
+                        | Keyword::HexproofFromCardTypes(_)
+                        | Keyword::HexproofFromAbilities
+                        | Keyword::HexproofFromInstants
+                        | Keyword::HexproofUnlessAttackingOrBlocking
+                )
+    }
+
     /// "As long as [a card] has [keyword], this has [keyword]": does `self`
     /// on a donor card answer a listed `wanted`? The same variant, or any
     /// member of the protection (CR 702.16), landwalk (CR 702.14a) or
@@ -3855,6 +3873,8 @@ pub enum SelectionRequirement {
     /// The *player* target was dealt damage by the evaluating source this turn
     /// (Wicked Akuba's "target player dealt damage by this creature this turn").
     PlayerDamagedBySourceThisTurn,
+    /// The same, by combat damage alone (Hope of Ghirapur).
+    PlayerCombatDamagedBySourceThisTurn,
     /// The *player* target was dealt damage by the evaluating source at any
     /// time this game (Diseased Vermin's "previously dealt damage by it").
     PlayerDamagedBySourceThisGame,
@@ -3877,6 +3897,8 @@ pub enum SelectionRequirement {
     /// Has protection of any kind (CR 702.16) — Akroma, Vision of Ixidor's
     /// "+1/+1 if it has … protection".
     HasProtection,
+    /// Hexproof, "from [quality]" included (CR 702.11d).
+    HasHexproof,
     /// Has partner or "partner with" (CR 702.124) — the same card's "and
     /// partner".
     HasPartner,
@@ -4685,6 +4707,8 @@ pub enum SelectionRequirement {
     /// controls — either a mass destroy whose filter can catch one, or a
     /// targeted destroy pointed at one (Equinox).
     SpellWouldDestroyALandYouControl,
+    /// A face-down permanent whose card is a creature card (Hauntwoods Shrieker).
+    FaceDownCreatureCard,
     /// A *player* who cast one or more sorcery spells this turn (Backdraft).
     CastSorceryThisTurn,
     /// A spell *or ability* on the stack with a permanent the evaluating
@@ -6088,6 +6112,8 @@ impl SelectionRequirement {
                 | Self::SpellTargetsCreature
                 | Self::SpellTargetsMatching(_)
                 | Self::SpellWouldDestroyALandYouControl
+            | Self::FaceDownCreatureCard
+                | Self::FaceDownCreatureCard
                 | Self::SpellTargetsOnlySource
                 | Self::SpellWithSingleTarget
                 | Self::SpellTargetsSinglePermanentOrPlayer
@@ -14546,6 +14572,15 @@ impl CardInstance {
             || self.split_cast == Some(1) && self.definition.split.as_ref().is_some_and(|s| s.aftermath)
     }
 
+    /// "Doesn't untap for as long as …" is over.
+    pub fn release_untap_lock(&mut self) {
+        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
+            self.untap_locked_by = None;
+            self.untap_locked_while_present = None;
+            self.untap_lock_controller = None;
+        }
+    }
+
     /// CR 400.7 — the leave-side half: what an object's next zone must not
     /// inherit and no later entry can tell apart from a change made to the
     /// spell it becomes (CR 400.7d): the permanent-duration pump, both
@@ -14644,11 +14679,7 @@ impl CardInstance {
             self.untap_skip_seat = None;
             self.untap_skips_after_next = 0;
         }
-        if self.untap_locked_by.is_some() || self.untap_locked_while_present.is_some() || self.untap_lock_controller.is_some() {
-            self.untap_locked_by = None;
-            self.untap_locked_while_present = None;
-            self.untap_lock_controller = None;
-        }
+        self.release_untap_lock();
         if self.must_block.is_some() {
             self.must_block = None;
         }

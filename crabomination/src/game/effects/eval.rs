@@ -2308,7 +2308,7 @@ impl GameState {
                 .filter_map(|e| e.as_permanent_id())
                 .map(|id| self.attackers_blocked_by(id).len() as i32)
                 .sum(),
-            Value::PowerOf(s) => self.resolve_selector(s, ctx).iter()
+            Value::PowerOf(s) => self.resolve_with_blocked_lki(s, ctx).iter()
                 .filter_map(|e| {
                     // `as_card_id` (not `as_permanent_id`): a dies-trigger
                     // subject arrives as `EntityRef::Card` once the creature
@@ -2349,7 +2349,7 @@ impl GameState {
                 .iter()
                 .filter_map(|e| e.as_card_id().and_then(|cid| self.find_card_anywhere(cid)).map(|c| self.base_pt_of(c).1))
                 .fold(0, i32::saturating_add),
-            Value::ToughnessOf(s) => self.resolve_selector(s, ctx).iter()
+            Value::ToughnessOf(s) => self.resolve_with_blocked_lki(s, ctx).iter()
                 .filter_map(|e| {
                     // `as_card_id` (mirrors `PowerOf`): a dies-trigger subject
                     // arrives as `EntityRef::Card` once it's in the graveyard,
@@ -5908,9 +5908,10 @@ impl GameState {
                 }) else {
                     return false;
                 };
-                match (target, extra.is_empty()) {
+                // Several targets, all of them it, are "only" it.
+                match (&target, extra.iter().all(|x| Some(x) == target.as_ref())) {
                     (Some(t), true) => {
-                        self.evaluate_requirement_static(filter, &t, ctx.controller, ctx.source)
+                        self.evaluate_requirement_static(filter, t, ctx.controller, ctx.source)
                     }
                     _ => false,
                 }
@@ -6432,6 +6433,11 @@ impl GameState {
             Predicate::LastDiscardedWasColor(c) => {
                 self.discarded_this_resolution() && self.turn.last_discarded_colors.contains(c)
             }
+            Predicate::TriggerSourceEnteredStraightFromGraveyard => {
+                let Some(cid) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return false };
+                self.entered_from_graveyard_this_turn.contains(&cid)
+                    && !self.battlefield_find(cid).is_some_and(|c| c.entered_by_cast)
+            }
             Predicate::TriggerSourceEnteredFromGraveyard => {
                 let cid = match ctx.trigger_source {
                     Some(EntityRef::Card(c)) | Some(EntityRef::Permanent(c)) => c,
@@ -6938,9 +6944,15 @@ impl GameState {
             Predicate::TriggerSourceNameUniqueAmongYourCreatures => {
                 let Some(id) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return false };
                 let Some(name) = self.find_card_anywhere(id).map(|c| c.definition.name) else { return false };
+                // A nameless creature shares a name with nothing (CR 201.2b).
+                if name.is_empty() {
+                    return true;
+                }
                 let me = ctx.controller;
+                // One that left and came back is another creature, of that name (CR 400.7).
+                let again = ctx.trigger_source_gone == Some(id);
                 !self.battlefield.iter().any(|c| {
-                    c.id != id && c.controller == me && self.computed_is_creature(c) && c.definition.name == name
+                    (c.id != id || again) && c.controller == me && self.computed_is_creature(c) && c.definition.name == name
                 }) && !self.players[me]
                     .graveyard
                     .iter()
@@ -8471,6 +8483,12 @@ impl GameState {
                     .is_some_and(|c| c.damaged_players_this_game.contains(p)),
                 Target::Permanent(_) => false,
             },
+            R::PlayerCombatDamagedBySourceThisTurn => match target {
+                Target::Player(p) => source.is_some_and(|s| {
+                    self.players[*p].creatures_that_combat_damaged_me_this_turn.contains(&s)
+                }),
+                Target::Permanent(_) => false,
+            },
             R::PlayerDamagedBySourceThisTurn => match target {
                 Target::Player(p) => source.is_some_and(|s| {
                     self.players[*p].creatures_that_damaged_me_this_turn.contains(&s)
@@ -8889,6 +8907,10 @@ impl GameState {
                         crate::card::CumulativeUpkeepCost::FlipCoin,
                     )),
                     R::HasModular => has_kw_tag(&crate::card::Keyword::Modular(0)),
+                    R::HasHexproof => match computed() {
+                        Some(cp) => cp.keywords().iter().any(crate::card::Keyword::is_hexproof),
+                        None => card.definition.keywords.iter().any(crate::card::Keyword::is_hexproof),
+                    },
                     R::HasProtection => match computed() {
                         Some(cp) => cp.keywords().iter().any(crate::card::Keyword::is_protection),
                         None => card.has_protection(),
@@ -8916,6 +8938,7 @@ impl GameState {
                     R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
                     R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
                     R::HasDisturb => card.definition.has_disturb(),
+                    R::FaceDownCreatureCard => card.face_down && card.face_up_def.as_ref().is_some_and(|d| d.is_creature()),
                     R::HasUnearth => card.definition.has_unearth(),
                     R::HasMarkedDamage => card.damage > 0,
             R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
@@ -9031,7 +9054,7 @@ impl GameState {
                     R::WithAnyCounter => card.has_any_counter(),
                     R::HasNoCounters => !card.has_any_counter(),
                     R::HasForetell => card.definition.foretell_cost.is_some(),
-                    R::ForetoldThisTurn => card.face_down && self.foretold_this_turn.contains(&card.id),
+                    R::ForetoldThisTurn => self.foretold_by_its_owner(card),
                     R::BasePowerOrToughnessIs(n) => {
                         let (p, t) = self.base_pt_of(card);
                         self.computed_is_creature(card) && (p == *n || t == *n)
@@ -10324,6 +10347,7 @@ impl GameState {
             R::HasBlitz => card.definition.alternative_cost.as_ref().is_some_and(|a| a.blitz),
             R::HasCumulativeUpkeep => card.has_cumulative_upkeep(),
             R::HasModular => card.has_modular(),
+            R::HasHexproof => card.definition.keywords.iter().any(crate::card::Keyword::is_hexproof),
             R::HasProtection => card.has_protection(),
             R::HasPartner => card.has_partner(),
             R::IsSuspended => card.is_suspended() && self.exile.iter().any(|c| c.id == card.id),
@@ -10340,6 +10364,7 @@ impl GameState {
             R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
             R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
             R::HasDisturb => card.definition.has_disturb(),
+            R::FaceDownCreatureCard => card.face_down && card.face_up_def.as_ref().is_some_and(|d| d.is_creature()),
             R::HasUnearth => card.definition.has_unearth(),
             R::HasMarkedDamage => card.damage > 0,
             R::HasHybridManaInCost => card.definition.cost.has_hybrid(),
@@ -10925,7 +10950,7 @@ impl GameState {
             R::HasPrepareSpell => card.definition.prepare_spell.is_some(),
             R::HasNoCounters => !card.has_any_counter(),
             R::HasForetell => card.definition.foretell_cost.is_some(),
-            R::ForetoldThisTurn => card.face_down && self.foretold_this_turn.contains(&card.id),
+            R::ForetoldThisTurn => self.foretold_by_its_owner(card),
             R::BasePowerOrToughnessIs(n) => {
                 let (p, t) = self.base_pt_of(card);
                 self.computed_is_creature(card) && (p == *n || t == *n)
@@ -11086,7 +11111,9 @@ impl GameState {
             | R::BlockedBySourceNowOrAsItLeft
             | R::BlockedSourceThisCombat
             | R::PlayerDamagedBySourceThisGame | R::SecondSpellCastThisTurn
-            | R::PlayerDamagedBySourceThisTurn | R::ControllerCombatDamagedBySourceThisTurn
+            | R::PlayerDamagedBySourceThisTurn
+            | R::PlayerCombatDamagedBySourceThisTurn
+            | R::ControllerCombatDamagedBySourceThisTurn
             | R::SaddledSourceThisTurn
             | R::CrewedSourceThisTurn => false,
         }

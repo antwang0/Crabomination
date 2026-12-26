@@ -147,6 +147,8 @@ pub enum PlayerRef {
     /// drawn from the game's RNG. A fresh draw each time it is resolved, so
     /// it belongs in a one-shot slot such as `Effect::RememberPlayerOnSource`.
     RandomOpponent,
+    /// The nearest opponent to the controller's left (Barroom Brawl).
+    OpponentToYourLeft,
     /// "Attach this Aura to **another** one of your opponents chosen at
     /// random" (Maddening Hex): `RandomOpponent` drawn from the opponents other
     /// than the player the source is currently attached to. With no other
@@ -2814,6 +2816,8 @@ pub enum Predicate {
     /// The entering permanent arrived from a graveyard this turn or was cast from
     /// one (`!cast_from_hand`; exile casts over-trigger). Breathless Knight.
     TriggerSourceEnteredFromGraveyard,
+    /// "Whenever [it] enters from a graveyard": a spell cast from there enters from the stack.
+    TriggerSourceEnteredStraightFromGraveyard,
     /// The entering permanent bound to `ctx.trigger_source` entered because its
     /// spell was cast (reads `CardInstance.entered_by_cast`). Gates "whenever a
     /// creature you control enters, if you cast it, …" (The Sibsig Ceremony).
@@ -3971,6 +3975,8 @@ pub enum KeywordAct {
 /// `CreateTokenCopyOf::override_pt` for "half that creature's power / toughness.
 /// Round up each time" (Saw in Half).
 pub const HALF_OF_SOURCE_PT: (i32, i32) = (i32::MIN, i32::MIN);
+/// `CreateTokenCopyOf::override_pt` as `(STARTING_LOYALTY, n)`: the copy's starting loyalty is `n` (CR 707.9b — Jace, Mirror Mage).
+pub const STARTING_LOYALTY: i32 = i32::MIN + 1;
 
 /// What an `Effect::OnAttackedUntilYourNextTurn` hears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -9136,6 +9142,12 @@ pub enum Effect {
     /// Glimpse of Tomorrow: shuffle your permanents in, reveal that many;
     /// non-Auras enter, then Auras (auto-attached), the rest bottom at random.
     GlimpseOfTomorrow,
+    /// "Until your next turn, creatures [your opponents control] attack each combat if able and attack a
+    /// player other than you if able": whatever is a creature then, and none of them goaded.
+    AttackElsewhereUntilYourNextTurn { opponents_only: bool },
+    /// Collision of Realms: every player shuffles in the creatures they own; then each who
+    /// shuffled in a nontoken one reveals to a creature card and puts it onto the battlefield.
+    CollisionOfRealms,
     /// Garth One-Eye: pick an unchosen name from `names`
     /// (`CardInstance.name_choices_used`) and create a copy you may cast as
     /// this resolves (CR 707.12); uncast, it ceases to exist.
@@ -9403,7 +9415,13 @@ pub enum Effect {
     /// `JoinCombatAttacking` against a named player — "attacking that
     /// opponent" under `ForEachOpponent` (Mardu Siegebreaker). A seat that has
     /// left the game (CR 800.4a) is skipped.
-    JoinCombatAttackingPlayer { what: Selector, defender: PlayerRef },
+    /// `or_walker`: "that player or a planeswalker they control" (Zara), its controller's pick.
+    JoinCombatAttackingPlayer {
+        what: Selector,
+        defender: PlayerRef,
+        #[serde(default)]
+        or_walker: bool,
+    },
     /// CR 508.4 — `JoinCombatAttacking` with no named defender: each one's
     /// controller picks a player or planeswalker (headless: the source's
     /// defender). Flamerush Rider. `cleanup` applies to every mover, doubler
@@ -11876,6 +11894,9 @@ pub enum Effect {
         /// mana value and the opponent hands you the lighter pile.
         #[serde(default)]
         you_split: bool,
+        /// "A face-down pile and a face-up pile" (Atris): what the first holds isn't told.
+        #[serde(default)]
+        face_down: bool,
     },
     /// Storm Herald — return all Aura cards from your graveyard to the
     /// battlefield, each attached to a legal creature (auras with no legal
@@ -13768,6 +13789,8 @@ pub enum LookExileGrant {
     CreatureWhileExiled,
     /// Florian, Case of the Burning Masks: face up; play it this turn.
     PlayThisTurn,
+    /// Nahiri's Warcrafting: you MAY exile one, face up; play it this turn.
+    MayPlayThisTurn,
     /// The Key to the Vault: a nonland card, cast now without paying its cost.
     CastFreeNonland,
     /// Durnan of the Yawning Portal: you MAY exile a creature card, face up;
@@ -14032,6 +14055,7 @@ pub fn static_effect_changes_creature_types(effect: &StaticEffect) -> bool {
         // the hidden-zone evaluator to look (`off_battlefield_type_grants`).
         | SE::YourGraveyardCreaturesHaveChosenType
         | SE::OwnedCardsOffBattlefieldAreChosenTypeToo { .. }
+        | SE::OwnedCardsOffBattlefieldAreChosenType { .. }
         | SE::OwnedCardsOffBattlefieldAreTypeToo { .. }
         | SE::OwnedCardsOffBattlefieldAreEveryCreatureType { .. } => true,
         SE::WhileClassLevelAtLeast { inner, .. }

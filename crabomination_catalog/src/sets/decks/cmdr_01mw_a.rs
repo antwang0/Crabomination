@@ -70,15 +70,8 @@ pub fn origin_of_iron_man() -> CardDefinition {
 /// appear among creatures you control (each counted once).
 pub fn odric_blood_cursed() -> CardDefinition {
     use crate::game::effects::blood_token;
-    // "Hexproof from [quality]" is hexproof (CR 702.11d).
-    let any_hexproof = crate::mana::Color::ALL.into_iter().map(Keyword::HexproofFromColor).fold(
-        R::HasKeyword(Keyword::Hexproof)
-            .or(R::HasKeyword(Keyword::HexproofFromMonocolored))
-            .or(R::HasKeyword(Keyword::HexproofFromMulticolored)),
-        |f, k| f.or(R::HasKeyword(k)),
-    );
     let has = |kw: Keyword| {
-        let having = if kw == Keyword::Hexproof { any_hexproof.clone() } else { R::HasKeyword(kw) };
+        let having = if kw == Keyword::Hexproof { R::HasHexproof } else { R::HasKeyword(kw) };
         Value::Min(
             std::sync::Arc::new(Value::count(Selector::EachPermanent(
                 R::Creature.and(R::ControlledByYou).and(having),

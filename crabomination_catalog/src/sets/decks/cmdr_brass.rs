@@ -799,7 +799,11 @@ pub fn zara_renegade_recruiter() -> CardDefinition {
                         what: chosen_one(),
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                     },
-                    Effect::JoinCombatAttacking { what: Selector::LastMoved },
+                    Effect::JoinCombatAttackingPlayer {
+                        what: Selector::LastMoved,
+                        defender: PlayerRef::DefendingPlayer,
+                        or_walker: true,
+                    },
                     Effect::ReturnToOwnersHandAtNextEndStep { what: Selector::LastMoved },
                 ]),
             )),

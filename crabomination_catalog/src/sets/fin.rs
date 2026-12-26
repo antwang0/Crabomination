@@ -9708,10 +9708,17 @@ pub fn gilgamesh_master_at_arms() -> CardDefinition {
             PlayerRef::You,
             Value::ONE,
             true,
-            Effect::Attach {
+            // Which one gets it is chosen too.
+            Effect::WithTargets {
                 what: crate::effect::shortcut::chosen_one(),
-                to: Selector::GreatestPowerControlledMatching(SelectionRequirement::HasCreatureType(
-                    CreatureType::Samurai,
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::HasCreatureType(CreatureType::Samurai))
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    PlayerRef::You,
+                    Effect::Attach { what: Selector::Target(0), to: crate::effect::shortcut::chosen_one() },
                 )),
             },
         ))),

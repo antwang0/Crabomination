@@ -578,7 +578,9 @@ impl GameState {
             (*p == protected
                 && Some(*to) != aimed_at
                 && !(*creatures_only && aimed_noncreature)
-                && self.battlefield_find(*to).is_some())
+                && self.battlefield_find(*to).is_some_and(|c| {
+                    self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+                }))
             .then_some(*to)
         })
     }
@@ -3531,6 +3533,10 @@ impl GameState {
             // distinguish them from cast / reanimate-from-graveyard entries.
             if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                 self.entered_from_exile_this_turn.insert(cid);
+                // A blinked one entered from exile, wherever it came from before.
+                if self.entered_from_graveyard_this_turn.contains(&cid) {
+                    self.entered_from_graveyard_this_turn.remove(&cid);
+                }
             }
             self.place_card_in_dest(card, owner, &resolved_dest, events);
             return;

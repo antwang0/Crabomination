@@ -527,25 +527,22 @@ pub fn reckless_cohort() -> CardDefinition {
 
 /// Veteran Warleader — {1}{G}{W} */* Human Soldier Ally, its P/T the number of
 /// creatures you control. Tap another untapped Ally: gain first strike,
-/// vigilance or trample (one ability per choice).
+/// vigilance or trample.
 pub fn veteran_warleader() -> CardDefinition {
     use crate::card::DynamicPt;
-    let grant = |keyword| ActivatedAbility {
-        tap_other_filter: Some(R::HasCreatureType(CreatureType::Ally).and(R::OtherThanSource)),
-        effect: Effect::GrantKeyword {
-            what: Selector::This,
-            keyword,
-            duration: Duration::EndOfTurn,
-        },
-        ..Default::default()
-    };
+    let grant = |keyword| Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::EndOfTurn };
     CardDefinition {
         dynamic_pt: Some(DynamicPt::CreaturesControlled { base: 0 }),
-        activated_abilities: vec![
-            grant(Keyword::FirstStrike),
-            grant(Keyword::Vigilance),
-            grant(Keyword::Trample),
-        ],
+        // Which one is said as it resolves.
+        activated_abilities: vec![ActivatedAbility {
+            tap_other_filter: Some(R::HasCreatureType(CreatureType::Ally).and(R::OtherThanSource)),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("First strike", grant(Keyword::FirstStrike)),
+                ("Vigilance", grant(Keyword::Vigilance)),
+                ("Trample", grant(Keyword::Trample)),
+            ]),
+            ..Default::default()
+        }],
         ..ally(
             "Veteran Warleader",
             cost(&[generic(1), g(), w()]),

@@ -70,17 +70,18 @@ pub fn starforged_sword() -> CardDefinition {
         }),
         gift: Some(Box::new(Gift {
             label: "a tapped Fish",
-            gifted_effect: Effect::Seq(vec![
-                Effect::CreateToken {
-                    who: PlayerRef::ChosenPlayerOfSource,
-                    count: Value::ONE,
-                    definition: std::sync::Arc::new(tapped_fish()),
-                },
-                Effect::AttachSourceTo {
-                    host: target_filtered(R::Creature.and(R::ControlledByYou)),
-                },
-            ]),
+            gifted_effect: Effect::CreateToken {
+                who: PlayerRef::ChosenPlayerOfSource,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(tapped_fish()),
+            },
         })),
+        // "When this Equipment enters, if the gift was promised": aimed then, not as it was cast.
+        triggered_abilities: vec![crate::card::TriggeredAbility {
+            event: crate::card::EventSpec::new(crate::card::EventKind::EntersBattlefield, crate::card::EventScope::SelfSource)
+                .with_filter(crate::effect::Predicate::SourceGiftPromised),
+            effect: Effect::AttachSourceTo { host: target_filtered(R::Creature.and(R::ControlledByYou)) },
+        }],
         ..Default::default()
     }
 }

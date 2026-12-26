@@ -694,6 +694,7 @@ fn player_ref_selector(p: &PlayerRef) -> Option<&Selector> {
         | PlayerRef::EachPlayerSourceAttackedThisTurn
         | PlayerRef::EachPlayerYouAreAttacking
         | PlayerRef::RandomOpponent
+        | PlayerRef::OpponentToYourLeft
         | PlayerRef::RandomOtherOpponentThanEnchanted
         | PlayerRef::RandomPlayer
         | PlayerRef::PlayerToYourRight
@@ -2295,6 +2296,8 @@ impl Effect {
             | Effect::CastFromGraveyardsThisTurn { .. }
             | Effect::ExileYourGraveyardBoundThisTurn
             | Effect::GlimpseOfTomorrow
+            | Effect::AttackElsewhereUntilYourNextTurn { .. }
+            | Effect::CollisionOfRealms
             | Effect::GarthOneEye { .. }
             | Effect::GristPlusOne => false,
             // Targets a spell on the stack.

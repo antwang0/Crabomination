@@ -589,6 +589,17 @@ impl ManaCost {
         }
     }
 
+    /// CR 609.4b — "mana of any type can be spent": as [`Self::colored_as_generic`], and {C} too. {X} stays to be chosen.
+    pub fn payable_with_any_type(&self) -> ManaCost {
+        let mut out = self.colored_as_generic();
+        for s in &mut out.symbols {
+            if let ManaSymbol::Colorless(n) = *s {
+                *s = ManaSymbol::Generic(n);
+            }
+        }
+        out
+    }
+
     /// CR 609.4b — any mana may be spent as though it were mana of any color:
     /// every pip a color would pay takes one mana of any kind. {C}, {S} and
     /// {X} keep their own demands (a color is not colorless or snow).

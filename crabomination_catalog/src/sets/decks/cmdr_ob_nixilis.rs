@@ -355,11 +355,11 @@ pub fn profane_command() -> CardDefinition {
 /// chosen at random if able; its combat damage halves that player's life.
 pub fn raving_dead() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Deathtouch, Keyword::MustAttackChosenPlayer],
+        keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-                effect: Effect::RememberPlayerOnSource { who: PlayerRef::RandomOpponent },
+                effect: Effect::MustAttackPlayerThisCombat { who: PlayerRef::RandomOpponent },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
