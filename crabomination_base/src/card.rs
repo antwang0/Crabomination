@@ -9119,6 +9119,8 @@ pub(crate) mod debug_flag {
     pub const OWN_COMBAT_DAMAGE: u16 = 1 << 7;
     /// The card asks how much mana of a color was spent on it (`asked_colors`).
     pub const ASKS_COLORS: u16 = 1 << 8;
+    /// The card counts the snow mana spent on it.
+    pub const ASKS_SNOW: u16 = 1 << 9;
 }
 
 /// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
@@ -9909,6 +9911,9 @@ impl CardDefinition {
                 if dbg.contains("ManaSpentOfColorAtLeast {") || dbg.contains("SourceCastWithColorSpent {") {
                     v |= debug_flag::ASKS_COLORS;
                 }
+                if dbg.contains("SnowManaSpentToCastSource") {
+                    v |= debug_flag::ASKS_SNOW;
+                }
                 if dbg.contains("CastOwnNameThisGameAtLeast") {
                     v |= debug_flag::OWN_NAME_CASTS;
                 }
@@ -9981,6 +9986,7 @@ impl CardDefinition {
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
             asked_colors: self.asked_colors(),
+            wants_snow: self.debug_flags() & debug_flag::ASKS_SNOW != 0,
             instant_or_sorcery: self.is_instant() || self.is_sorcery(),
             artifact,
             creature_types: if creature || kindred {

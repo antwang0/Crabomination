@@ -279,6 +279,19 @@ pub struct ManaCost {
 }
 
 impl ManaCost {
+    /// This cost with `n` of its generic mana demanded as snow.
+    pub fn with_snow_spent(&self, n: u32) -> Option<ManaCost> {
+        let mut symbols = self.symbols.clone();
+        let generic = symbols.iter_mut().find_map(|s| match s {
+            ManaSymbol::Generic(g) if *g >= n => Some(g),
+            _ => None,
+        })?;
+        *generic -= n;
+        symbols.extend(std::iter::repeat_n(ManaSymbol::Snow, n as usize));
+        symbols.retain(|s| *s != ManaSymbol::Generic(0));
+        Some(ManaCost { symbols })
+    }
+
     /// This cost with `asked` mana of each color among what pays it: hybrid pips
     /// first, then generic. `None` when it already is, or can't be.
     pub fn with_colors_spent(&self, asked: [u8; 5]) -> Option<ManaCost> {
@@ -1497,6 +1510,8 @@ pub struct SpellKind {
     pub wants_converge: bool,
     /// [`CardDefinition::asked_colors`](crate::card::CardDefinition::asked_colors).
     pub asked_colors: [u8; 5],
+    /// The spell counts the snow mana spent on it (CR 107.4h): its generic mana is paid with snow when it can be.
+    pub wants_snow: bool,
     /// Casting an instant or sorcery spell.
     pub instant_or_sorcery: bool,
     /// Casting an artifact spell, or activating an ability of an artifact.

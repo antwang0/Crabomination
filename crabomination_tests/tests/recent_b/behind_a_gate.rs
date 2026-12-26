@@ -149,3 +149,11 @@ fn colors_out_of_reach_leave_the_cost_alone() {
     let (g, _) = off_lands(&lands, catalog::slaying_fire(), Some(crabomination::game::types::Target::Player(1)));
     assert_eq!(life(&g, 1), 17);
 }
+
+/// CR 107.4h: "for each {S} spent to cast this spell" is paid with the snow there is.
+#[test]
+fn cr_107_4h_a_card_that_counts_snow_is_paid_with_it() {
+    let lands = [catalog::plains, catalog::plains, catalog::plains, catalog::snow_covered_plains, catalog::snow_covered_plains];
+    let (g, _) = off_lands(&lands, catalog::search_for_glory(), None);
+    assert_eq!(life(&g, 0), 22);
+}

@@ -19909,7 +19909,7 @@ impl GameState {
 
     /// CR 601.2g — which mana pays is the payer's choice, and a card that asks after a
     /// color ("if at least three red mana was spent") is paid with it when it can be: every
-    /// color asked for, or else one. `None` leaves the cost as it is.
+    /// color asked for, or else one; as much snow as there is. `None` leaves the cost as it is.
     fn cost_in_asked_colors(
         &self,
         payer: usize,
@@ -19920,17 +19920,24 @@ impl GameState {
         spend_float: Option<bool>,
     ) -> Option<crate::mana::ManaCost> {
         let asked = kind.asked_colors;
-        if asked == [0; 5] {
+        if asked == [0; 5] && !kind.wants_snow {
             return None;
         }
-        let one = |i: usize| std::array::from_fn(|j| if i == j { asked[i] } else { 0 });
-        std::iter::once(asked).chain((0..5).filter(|&i| asked[i] > 0).map(one)).find_map(|want| {
-            let richer = cost.with_colors_spent(want)?;
+        let payable = |richer: &crate::mana::ManaCost| {
             self.clone()
-                .try_pay_after_snapshot_mode_typed(payer, &richer, snapshot.clone(), forced_only, kind, spend_float)
+                .try_pay_after_snapshot_mode_typed(payer, richer, snapshot.clone(), forced_only, kind, spend_float)
                 .is_ok()
-                .then_some(richer)
-        })
+        };
+        let one = |i: usize| std::array::from_fn(|j| if i == j { asked[i] } else { 0 });
+        let colored = std::iter::once(asked)
+            .chain((0..5).filter(|&i| asked[i] > 0).map(one))
+            .find_map(|want| cost.with_colors_spent(want).filter(payable));
+        if !kind.wants_snow {
+            return colored;
+        }
+        let base = colored.as_ref().unwrap_or(cost);
+        let generic = base.symbols.iter().map(|s| if let crate::mana::ManaSymbol::Generic(n) = s { *n } else { 0 }).max().unwrap_or(0);
+        (1..=generic).rev().find_map(|n| base.with_snow_spent(n).filter(payable)).or(colored)
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] past North Star's "one spell".
