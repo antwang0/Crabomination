@@ -25060,6 +25060,8 @@ impl GameState {
         if !target_ok {
             return Err(GameError::InvalidTarget);
         }
+        // CR 702.18a — equip targets: Lightning Greaves' shroud keeps the next Equipment off.
+        self.check_target_legality(&Target::Permanent(target), p)?;
         // CR 301.5c / 702.16d — "can't be equipped", "can be attached only
         // to", protection.
         if let Some(e) = self.keyword_attach_barred(equipment, target, fortify.is_some()) {
@@ -25235,6 +25237,7 @@ impl GameState {
                 if !target_ok {
                     return Err(GameError::InvalidTarget);
                 }
+                self.check_target_legality(&Target::Permanent(t), p)?;
                 if self.is_protected_from(equipment, t) {
                     return Err(GameError::TargetHasProtection(t));
                 }

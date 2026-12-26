@@ -17903,11 +17903,18 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
     let cpow = |c: &crate::card::CardInstance| {
         state.computed_permanent(c.id).map(|cp| cp.power).unwrap_or_else(|| c.power())
     };
+    let targetable = |id| state.check_target_legality(&Target::Permanent(id), seat).is_ok();
     let target = mine()
         .filter(|c| can_attack(c))
         .max_by_key(|c| cpow(c))
         .or_else(|| mine().max_by_key(|c| cpow(c)))
         .map(|c| c.id)?;
+    // CR 702.18a — equip targets: a host with shroud (Lightning Greaves) is passed over for the next best.
+    let target = if targetable(target) {
+        target
+    } else {
+        mine().filter(|c| can_attack(c) && targetable(c.id)).max_by_key(|c| cpow(c)).map(|c| c.id)?
+    };
     let side_power = |g: &GameState| -> i64 {
         g.battlefield
             .iter()

@@ -22,6 +22,8 @@ mod cmdr_meren;
 mod cmdr_quandrix;
 mod judge_calls;
 mod judge_calls_b;
+mod judge_calls_c;
+mod judge_calls_d;
 mod layer_stateful_filters;
 mod cmdr_daxos;
 mod cmdr_ghave;
