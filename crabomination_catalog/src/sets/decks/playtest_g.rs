@@ -700,10 +700,10 @@ pub fn item_crate() -> CardDefinition {
 
 /// Bone Rattler — {3}{B}{B} 4/4. Into your graveyard from anywhere: exile it, and four Reassembling Skeletons take its place.
 pub fn bone_rattler() -> CardDefinition {
-    let rattle = seq(vec![
+    let rattle = when(Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard }, seq(vec![
         Effect::Exile { what: Selector::This },
         Effect::ReflexiveTrigger { body: Box::new(super::alchemy_kit::conjure_n("Reassembling Skeleton", 4, ZoneDest::Graveyard)) },
-    ]);
+    ]));
     CardDefinition {
         triggered_abilities: vec![on_self(EventKind::PutIntoGraveyard, rattle)],
         ..creature("Bone Rattler", cost(&[generic(3), b(), b()]), vec![C::Skeleton], 4, 4)

@@ -358,6 +358,14 @@ pub fn corruption_of_towashi() -> CardDefinition {
                 "Draw a card?",
                 Effect::Draw { who: Selector::You, amount: Value::ONE },
             ),
+            may_once_each_turn(
+                EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::IsTransformed,
+                }),
+                "Draw a card?",
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            ),
         ],
         ..card("Corruption of Towashi", cost(&[generic(4), u()]), CardType::Enchantment, Effect::Noop)
     }

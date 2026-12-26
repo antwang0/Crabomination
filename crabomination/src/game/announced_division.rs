@@ -22,6 +22,11 @@ fn divided(effect: &Effect, mode: usize) -> Option<(&Value, &'static str)> {
         Effect::OptionalTargets { body, .. } => divided(body, mode),
         Effect::Seq(steps) => steps.iter().find_map(|e| divided(e, mode)),
         Effect::ChooseMode(modes) => modes.get(mode).and_then(|e| divided(e, 0)),
+        // Sundering Stroke divides either way; two different totals wait for resolution.
+        Effect::If { then, else_, .. } => match (divided(then, mode), divided(else_, mode)) {
+            (Some(a), Some(b)) => (a == b).then_some(a),
+            (a, b) => a.or(b),
+        },
         _ => None,
     }
 }

@@ -257,7 +257,7 @@ fn bucket_list_done() {
     for def in [catalog::ornithopter(), catalog::grizzly_bears(), catalog::fog(), catalog::rest_in_peace()] {
         cast(&mut g, def, &[]);
     }
-    assert_eq!(cards(&g, 0) - held, 4, "the Ornithopter's other type was still open");
+    assert_eq!(cards(&g, 0) - held, 3, "the Ornithopter checked off both of its types");
     assert!(on_board(&g, list));
     let held = cards(&g, 0);
     cast(&mut g, catalog::flame_rift(), &[]);

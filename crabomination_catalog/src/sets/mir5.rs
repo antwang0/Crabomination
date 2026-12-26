@@ -926,6 +926,7 @@ pub fn shadowbane() -> CardDefinition {
         "Shadowbane",
         cost(&[generic(1), w()]),
         Effect::PreventNextFromChosenSourceToTeam {
+            deals: false,
             amount: Value::Const(0),
             to: Selector::None,
             one_event: true,

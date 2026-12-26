@@ -324,11 +324,11 @@ pub fn bucket_list() -> CardDefinition {
     let open = |t: &CardType, k: CounterType| {
         both(subject(R::HasCardType(t.clone())), not(Predicate::SourceHasCountersAtLeast { counter: k, n: 1 }))
     };
-    let check = boxes.iter().rev().fold(Effect::Noop, |rest, (t, k)| Effect::If {
-        cond: open(t, *k),
-        then: Box::new(seq(vec![put(Selector::This, *k, 1), draw(1)])),
-        else_: Box::new(rest),
-    });
+    // Every open type the spell has is checked off, for one card (ruling).
+    let check = when(
+        Predicate::Any(boxes.iter().map(|(t, k)| open(t, *k)).collect()),
+        seq(boxes.iter().map(|(t, k)| when(open(t, *k), put(Selector::This, *k, 1))).chain([draw(1)]).collect()),
+    );
     let done = Predicate::All(boxes.iter().map(|&(_, counter)| Predicate::SourceHasCountersAtLeast { counter, n: 1 }).collect());
     let any_open = Predicate::Any(boxes.iter().map(|(t, k)| open(t, *k)).collect());
     CardDefinition {

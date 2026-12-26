@@ -1739,7 +1739,7 @@ fn every_wrapper_the_census_recurses_into_surfaces_its_slot_filter() {
         ("AtNextEndStep", Effect::AtNextEndStep { body: b(aimed()) }),
         ("AtYourNextUpkeep", Effect::AtYourNextUpkeep { body: b(aimed()) }),
         ("ChooseSector", Effect::ChooseSector { body: b(aimed()) }),
-        ("RevealUntilNonlandThen", Effect::RevealUntilNonlandThen { then: b(aimed()) }),
+        ("RevealUntilNonlandThen", Effect::RevealUntilNonlandThen { then: b(aimed()), any_order: true }),
         ("ChooseCreatureTypeThen", Effect::ChooseCreatureTypeThen {
             who: me(), then: b(aimed()),
         }),

@@ -1312,6 +1312,7 @@ fn panoptic_mirror_recasts_the_imprinted_spell_for_free() {
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     g.add_card_to_hand(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.perform_action(GameAction::ActivateAbility {
         card_id: mirror, ability_index: 0, target: None, additional_targets: vec![],
         x_value: Some(1), mode: None,

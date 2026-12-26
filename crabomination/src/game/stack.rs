@@ -112,7 +112,6 @@ enum DeathSweep {
 struct SbaBoardScan {
     flip_keyword: bool,
     flip_predicate: bool,
-    sacrifice_when: bool,
     state_trigger: bool,
     steal_penalty: bool,
     no_other: bool,
@@ -7909,7 +7908,6 @@ impl GameState {
         s.pm_both = packed & (1 << SBA_PM_BOTH) != 0;
         s.flip_keyword = m & b::FLIP_KEYWORD != 0;
         s.flip_predicate = m & b::FLIP_PREDICATE != 0;
-        s.sacrifice_when = m & b::SACRIFICE_WHEN != 0;
         s.state_trigger = m & b::STATE_TRIGGER != 0;
         s.steal_penalty = m & b::STEAL_PENALTY != 0;
         s.no_other = m & b::NO_OTHER != 0;
@@ -8309,29 +8307,6 @@ impl GameState {
         // re-read from the post-flip board.
         if flipped {
             scan = self.sba_board_scan();
-        }
-
-        // CR 603.8 — "when [condition], sacrifice this" state trigger
-        // (Phylactery Lich). Evaluated from each carrier's own controller.
-        if scan.sacrifice_when {
-            let sacrifice_when: Vec<(CardId, usize)> = self
-                .battlefield
-                .iter()
-                // CR 113.10b — a state trigger is an ability: none on a stripped permanent.
-                .filter(|c| c.definition.sacrifice_when.is_some() && !self.lost_all_abilities(c.id))
-                .map(|c| (c.id, c.controller))
-                .collect();
-            for (id, ctrl) in sacrifice_when {
-                let Some(pred) =
-                    self.battlefield_find(id).and_then(|c| c.definition.sacrifice_when.clone())
-                else {
-                    continue;
-                };
-                let ctx = crate::game::effects::EffectContext::for_ability(id, ctrl, None);
-                if self.evaluate_predicate(&pred, &ctx) {
-                    self.sacrifice_one(id, ctrl, events);
-                }
-            }
         }
 
         // CR 603.8 — the general state trigger: "When [condition], [effect]."

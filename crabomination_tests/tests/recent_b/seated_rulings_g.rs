@@ -1,0 +1,147 @@
+//! Cards outside the pod decks read against their own rulings.
+
+use crabomination::card::{CardType, CounterType};
+use crabomination::catalog;
+use crabomination::decision::DecisionAnswer;
+use crabomination::effect::{Effect, Selector};
+use crabomination::game::drain_stack;
+use crabomination::game::types::TurnStep;
+
+use super::judge_kit::*;
+
+/// CR 603.8 — "when you control no Islands, sacrifice this" is a state trigger: it waits on the stack.
+#[test]
+fn a_state_trigger_can_be_answered() {
+    let mut g = pod(2);
+    let island = ready(&mut g, 0, catalog::island());
+    let fish = ready(&mut g, 0, catalog::dandan());
+    let ev = g.remove_to_graveyard_with_triggers(island);
+    g.dispatch_triggers_for_events(&ev);
+    g.check_state_based_actions();
+    assert!(on_board(&g, fish), "it triggers; nothing has resolved");
+    assert_eq!(g.stack.len(), 1);
+    drain_stack(&mut g);
+    assert!(!on_board(&g, fish));
+}
+
+/// CR 305.7 — a land given a basic type keeps its card types and its colors.
+#[test]
+fn a_creature_land_made_a_swamp_is_a_creature() {
+    let mut g = pod(2);
+    let arbor = ready(&mut g, 0, catalog::dryad_arbor());
+    cast(&mut g, catalog::nightcreep(), &[]);
+    let cp = g.computed_permanent(arbor).unwrap();
+    assert!(cp.card_types().contains(&CardType::Creature) && cp.card_types().contains(&CardType::Land));
+    assert!(cp.colors.contains(&crabomination::mana::Color::Black));
+}
+
+/// Underworld Cerberus is exiled as every creature card goes home.
+#[test]
+fn underworld_cerberus_goes_to_exile() {
+    let mut g = pod(2);
+    let dog = ready(&mut g, 0, catalog::underworld_cerberus());
+    let bear = bury(&mut g, 1, catalog::grizzly_bears());
+    destroy(&mut g, dog);
+    assert!(exiled(&g, dog));
+    assert!(in_hand(&g, 1, bear));
+}
+
+/// The Fallen burns opponents only: one that changed sides spares its new controller.
+#[test]
+fn the_fallen_spares_its_controller() {
+    let mut g = pod(2);
+    let fallen = ready(&mut g, 0, catalog::the_fallen());
+    fight_out(&mut g, &[(fallen, 1)], &[]);
+    let life = [g.players[0].life, g.players[1].life];
+    g.battlefield_find_mut(fallen).unwrap().controller = 1;
+    begin(&mut g, 1, TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert_eq!([g.players[0].life, g.players[1].life], life);
+}
+
+/// Grenzo's Rebuttal: an artifact creature may be both choices.
+#[test]
+fn grenzos_rebuttal_takes_one_for_two() {
+    let mut g = pod(2);
+    let myr = ready(&mut g, 1, catalog::ornithopter());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let pick = || DecisionAnswer::Target(perm(myr));
+    script(&mut g, [pick(), pick()]);
+    cast(&mut g, catalog::grenzos_rebuttal(), &[]);
+    assert!(!on_board(&g, myr) && on_board(&g, bear));
+}
+
+/// CR 702.37b — a megamorph creature turned up for free gets no counter.
+#[test]
+fn a_free_turn_up_pays_no_megamorph() {
+    let mut g = pod(2);
+    let id = hand(&mut g, 0, catalog::hidden_dragonslayer());
+    flood(&mut g, 0);
+    g.perform_action(crabomination::game::types::GameAction::CastFaceDown { card_id: id }).expect("face down");
+    drain_stack(&mut g);
+    resolve(&mut g, &Effect::TurnFaceUpFree { what: Selector::This, if_cant: None }, id, 0);
+    let c = g.battlefield_find(id).unwrap();
+    assert!(!c.face_down);
+    assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
+/// Worms of the Earth: two lands or none; a player with one can't buy it off.
+#[test]
+fn worms_of_the_earth_want_both_lands() {
+    let mut g = pod(2);
+    let worms = ready(&mut g, 0, catalog::worms_of_the_earth());
+    let land = ready(&mut g, 1, catalog::forest());
+    script(&mut g, [DecisionAnswer::Bool(false), DecisionAnswer::Bool(false)]);
+    begin(&mut g, 1, TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(on_board(&g, worms) && on_board(&g, land));
+}
+
+/// Essence of the Wild has the last word over a Clone's own copying.
+#[test]
+fn a_clone_beside_an_essence_of_the_wild() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::essence_of_the_wild());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let clone = cast_copy(&mut g, catalog::clone_card(), bear);
+    assert_eq!(name(&g, clone), "Essence of the Wild");
+}
+
+/// Processing is the controller's pick of the exiled cards.
+#[test]
+fn a_processor_picks_its_card() {
+    let mut g = pod(2);
+    g.add_card_to_exile(1, catalog::forest());
+    let second = g.add_card_to_exile(1, catalog::grizzly_bears());
+    script(&mut g, [DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![second])]);
+    cast(&mut g, catalog::ruin_processor(), &[]);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == second));
+}
+
+/// Unexpected Results: the land may stay on top, and then the spell isn't returned.
+#[test]
+fn unexpected_results_land_may_stay() {
+    for yes in [true, false] {
+        let mut g = pod(2);
+        script(&mut g, [DecisionAnswer::Bool(yes)]);
+        let id = cast(&mut g, catalog::unexpected_results(), &[]);
+        assert_eq!(in_hand(&g, 0, id), yes);
+        assert_eq!(g.players[0].library.len(), 10 - usize::from(yes));
+    }
+}
+
+/// Development asks each opponent: the second may let you draw when the first won't.
+#[test]
+fn development_asks_the_whole_table() {
+    let mut g = pod(3);
+    let ask = |b| DecisionAnswer::Bool(b);
+    script(&mut g, [ask(false), ask(true), ask(false), ask(false), ask(true)]);
+    let cards = g.players[0].hand.len();
+    let e = Effect::TokenUnlessOpponentLetsYouDraw {
+        token: std::sync::Arc::new(crabomination::card::TokenDefinition { name: "Elemental".into(), power: 3, toughness: 1, ..Default::default() }),
+        times: 3,
+    };
+    resolve(&mut g, &e, crabomination::card::CardId(0), 0);
+    assert_eq!(g.players[0].hand.len() - cards, 2);
+    assert_eq!(tokens(&g, 0).len(), 1);
+}

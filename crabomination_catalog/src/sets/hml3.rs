@@ -228,7 +228,7 @@ pub fn giant_oyster() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesUntapped, EventScope::SelfSource),
-                effect: release(),
+                effect: Effect::Seq(vec![release(), Effect::RememberPermanentOnSource { what: Selector::None }]),
             },
             TriggeredAbility {
                 event: EventSpec::new(

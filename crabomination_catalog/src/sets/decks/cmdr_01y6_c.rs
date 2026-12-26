@@ -117,9 +117,9 @@ pub fn ronom_serpent() -> CardDefinition {
         toughness: 6,
         keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(std::sync::Arc::new(snow_land()))],
         // CR 603.8 — a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             snow_land().and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }

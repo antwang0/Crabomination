@@ -305,9 +305,9 @@ pub fn kukemssa_serpent() -> CardDefinition {
             ..Default::default()
         }],
         // CR 603.8 — "when you control no Islands, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         ..creature("Kukemssa Serpent", cost(&[generic(3), u()]), vec![CreatureType::Serpent], 4, 3)
     }
 }

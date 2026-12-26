@@ -26,8 +26,8 @@ pub fn calamitys_wake() -> CardDefinition {
             Effect::CantCastNoncreatureThisTurn {
                 who: Selector::Player(PlayerRef::EachPlayer),
             },
-            Effect::ExileSource,
         ]),
+        exile_on_resolve: true,
         ..Default::default()
     }
 }

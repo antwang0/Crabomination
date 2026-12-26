@@ -1003,6 +1003,7 @@ pub fn goblin_machinist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             effect: Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(Effect::PumpPT {
                     what: Selector::This,
                     power: Value::LastRevealedManaValue,
@@ -1026,6 +1027,7 @@ pub fn kaboom() -> CardDefinition {
             min_targets: 0,
             filter: R::Player.or(R::Planeswalker),
             effect: Box::new(Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(Effect::DealDamage {
                     to: Selector::Target(0),
                     amount: Value::LastRevealedManaValue,

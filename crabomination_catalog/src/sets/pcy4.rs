@@ -977,9 +977,9 @@ pub fn shield_dancer() -> CardDefinition {
 /// Task Mage Assembly — {2}{R}. A ping anyone can fire, gone once the board empties.
 pub fn task_mage_assembly() -> CardDefinition {
     CardDefinition {
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(R::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             any_player: true,

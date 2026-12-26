@@ -139,6 +139,7 @@ pub fn calibrated_blast() -> CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[generic(3), r(), r()]))],
         // CR 603.12 — the target is picked once the card is known.
         effect: Effect::RevealUntilNonlandThen {
+            any_order: false,
             then: Box::new(Effect::WithX {
                 x: Value::LastRevealedManaValue,
                 body: Box::new(Effect::Reflexive {

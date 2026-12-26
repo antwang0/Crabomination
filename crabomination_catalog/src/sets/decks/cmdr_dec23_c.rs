@@ -1239,6 +1239,7 @@ pub fn erratic_mutation() -> CardDefinition {
             1,
             R::Creature,
             Effect::RevealUntilNonlandThen {
+                any_order: true,
                 then: Box::new(pump_by(
                     Selector::Target(0),
                     Value::LastRevealedManaValue,

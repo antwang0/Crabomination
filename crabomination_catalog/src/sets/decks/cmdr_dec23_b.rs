@@ -1731,6 +1731,7 @@ pub fn harms_way() -> CardDefinition {
         cost(&[w()]),
         CardType::Instant,
         Effect::PreventNextFromChosenSourceToTeam {
+            deals: false,
             amount: n(2),
             to: target_any(),
             one_event: false,

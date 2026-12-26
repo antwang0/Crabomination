@@ -5471,12 +5471,12 @@ impl GameState {
             }
             Predicate::SourceIsMonstrous => ctx
                 .source
-                .and_then(|cid| self.battlefield.find_by_id(cid))
+                .and_then(|cid| self.source_or_last_known(cid))
                 .map(|c| c.monstrous)
                 .unwrap_or(false),
             Predicate::SourceIsRenowned => ctx
                 .source
-                .and_then(|cid| self.battlefield.find_by_id(cid))
+                .and_then(|cid| self.source_or_last_known(cid))
                 .map(|c| c.renowned)
                 .unwrap_or(false),
             Predicate::SourceIsHarnessed => ctx

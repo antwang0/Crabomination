@@ -4985,7 +4985,9 @@ impl GameState {
     /// Does this attacker's damage go where its controller likes among the defenders: Butcher
     /// Orgg's always, Cunning Giant's while unblocked (CR 509.1h).
     fn divides_freely(&self, attacker: CardId, kws: &[Keyword]) -> bool {
-        kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+        // Blocked, with its blockers gone, it deals none at all (CR 510.1c).
+        (kws.has_kw(&Keyword::DividesCombatDamageAmongDefenders)
+            && !(self.blocked_attackers.contains(&attacker) && self.blockers_of(attacker).is_empty()))
             || (kws.has_kw(&Keyword::AssignsUnblockedDamageToOneDefender)
                 && !self.blocked_attackers.contains(&attacker)
                 && self.blockers_of(attacker).is_empty())

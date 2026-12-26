@@ -420,7 +420,7 @@ fn seance_borrows_a_spirit_for_the_turn() {
     let mut g = pod(2);
     ready(&mut g, 0, catalog::seance());
     let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    script(&mut g, vec![DecisionAnswer::Target(perm(bear))]);
+    script(&mut g, vec![DecisionAnswer::Bool(true)]);
     upkeep(&mut g, 1);
     assert!(g.exile.iter().any(|c| c.id == bear));
     let token = g.battlefield.iter().find(|c| c.is_token).expect("copy").id;

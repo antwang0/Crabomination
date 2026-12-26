@@ -1044,7 +1044,7 @@ pub fn anduril_flame_of_the_west() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::EntityMatches {
-                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        what: Selector::TriggerSource,
                         filter: SelectionRequirement::HasSupertype(Supertype::Legendary),
                     },
                     then: Box::new(Effect::CreateTokenAttacking {

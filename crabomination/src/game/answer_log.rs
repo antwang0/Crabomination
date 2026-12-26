@@ -87,6 +87,7 @@ mod tests {
             count: Value::Const(2),
             filter: SelectionRequirement::Creature,
             all_tapped: false,
+            all: false,
         };
         let ctx = crate::game::effects::EffectContext::for_spell(0, None, 0, 0);
         g.resolve_effect(&Effect::Seq(vec![reveal.clone(), reveal]), &ctx).expect("resolves");

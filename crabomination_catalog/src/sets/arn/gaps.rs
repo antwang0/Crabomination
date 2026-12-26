@@ -831,9 +831,9 @@ pub fn oubliette() -> CardDefinition {
 pub fn merchant_ship() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         triggered_abilities: vec![
             TriggeredAbility {
@@ -849,9 +849,9 @@ pub fn merchant_ship() -> CardDefinition {
 pub fn island_fish_jasconius() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::HasLandType(LandType::Island).and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::CantAttackUnlessDefenderControlsLandType(LandType::Island)],
         static_abilities: vec![crate::card::StaticAbility {
             description: "This creature doesn't untap during your untap step.",
@@ -879,9 +879,9 @@ pub fn island_fish_jasconius() -> CardDefinition {
 pub fn serendib_djinn() -> CardDefinition {
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             R::Land.and(R::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             upkeep(Effect::Seq(vec![
@@ -1103,9 +1103,9 @@ pub fn drop_of_honey() -> CardDefinition {
             )),
         ],
         // A state trigger (CR 603.8), not an upkeep check.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(R::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }

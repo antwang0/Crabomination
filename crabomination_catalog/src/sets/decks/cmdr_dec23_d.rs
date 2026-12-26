@@ -1251,7 +1251,12 @@ pub fn ogre_geargrabber() -> CardDefinition {
                 what: Selector::Target(0),
                 to: Selector::This,
             },
-            crate::effect::shortcut::unattach_as_control_is_lost(0),
+            // Off whatever creature it's on by then (ruling).
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::WhenYouLoseControlOfTarget,
+                capture: Selector::Target(0),
+                body: Box::new(Effect::Unattach { what: Selector::Target(0) }),
+            },
         ]))],
         ..creature(
             "Ogre Geargrabber",
@@ -2011,18 +2016,18 @@ pub fn crackling_emergence() -> CardDefinition {
 /// this turn died, put that card onto the battlefield under your control. Sacrifice it when you lose control of
 /// this creature.
 pub fn krovikan_vampire() -> CardDefinition {
+    let bitten = || Selector::EachMatching {
+        zone: ZoneRef::Graveyard(PlayerRef::EachPlayer),
+        filter: R::DamagedBySourceThisTurn.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
+    };
+    let mut rise = on(
+        EventKind::StepBegins(TurnStep::End),
+        EventScope::AnyPlayer,
+        Effect::ForEach { selector: bitten(), body: Box::new(borrow(Selector::TriggerSource)) },
+    );
+    rise.event = rise.event.with_filter(Predicate::SelectorExists(bitten()));
     CardDefinition {
-        triggered_abilities: vec![on(
-            EventKind::StepBegins(TurnStep::End),
-            EventScope::AnyPlayer,
-            Effect::ForEach {
-                selector: Selector::EachMatching {
-                    zone: ZoneRef::Graveyard(PlayerRef::EachPlayer),
-                    filter: R::DamagedBySourceThisTurn.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
-                },
-                body: Box::new(borrow(Selector::TriggerSource)),
-            },
-        )],
+        triggered_abilities: vec![rise],
         ..creature(
             "Krovikan Vampire",
             cost(&[generic(3), b(), b()]),

@@ -83,7 +83,7 @@ impl GameState {
                     .any(|e| {
                         // "The exiled card" of an "until this leaves" exile carries the link instead (Ixalan's Binding).
                         (e.exiled_with == Some(c.id) || e.exiled_by.as_ref().is_some_and(|l| l.source == c.id))
-                            && e.definition.name == name
+                            && e.definition.has_name(name)
                     })
         }) {
             return true;

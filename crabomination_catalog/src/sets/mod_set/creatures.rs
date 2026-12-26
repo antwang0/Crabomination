@@ -3996,9 +3996,9 @@ pub fn dandan() -> CardDefinition {
     use crate::effect::Predicate;
     CardDefinition {
         // CR 603.8 — "when you control no …, sacrifice" is a state trigger.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::EachPermanent(
             SelectionRequirement::HasLandType(LandType::Island).and(SelectionRequirement::ControlledByYou),
-        ))))),
+        )))), effect: Effect::SacrificeSource }),
         name: "Dandân",
         cost: cost(&[u(), u()]),
         card_types: vec![CardType::Creature],

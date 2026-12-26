@@ -876,14 +876,21 @@ pub fn worms_of_the_earth() -> CardDefinition {
             effect: Effect::AnyPlayerMayAccept {
                 who: PlayerRef::EachPlayer,
                 prompt: "Sacrifice two lands to destroy Worms of the Earth?".into(),
-                accepted: Box::new(Effect::Seq(vec![
-                    Effect::Sacrifice {
-                        who: Selector::Player(PlayerRef::AcceptingPlayer),
-                        count: Value::Const(2),
-                        filter: R::Land,
+                accepted: Box::new(Effect::If {
+                    cond: Predicate::SelectorCountAtLeast {
+                        sel: Selector::ControlledBy { who: PlayerRef::AcceptingPlayer, filter: R::Land },
+                        n: Value::Const(2),
                     },
-                    Effect::Destroy { what: Selector::This },
-                ])),
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Sacrifice {
+                            who: Selector::Player(PlayerRef::AcceptingPlayer),
+                            count: Value::Const(2),
+                            filter: R::Land,
+                        },
+                        Effect::Destroy { what: Selector::This },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
                 otherwise: Box::new(Effect::AnyPlayerMayAccept {
                     who: PlayerRef::EachPlayer,
                     prompt: "Take 5 damage to destroy Worms of the Earth?".into(),

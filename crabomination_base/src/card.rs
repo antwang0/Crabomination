@@ -6693,12 +6693,6 @@ pub struct CardDefinition {
     /// effect (Sephiroth, One-Winged Angel's Super Nova emblem).
     #[serde(default)]
     pub as_transforms_effect: Option<crate::effect::Effect>,
-    /// CR 603.8 state trigger — "When [condition], sacrifice this permanent."
-    /// Checked once per state-based-action pass against the permanent's
-    /// controller; the sacrifice happens immediately (no stack), which matches
-    /// the observable outcome for the cards that use it (Phylactery Lich).
-    #[serde(default)]
-    pub sacrifice_when: Option<crate::effect::Predicate>,
     /// CR 603.8 state trigger — "When [condition], [effect]." Checked once per
     /// state-based-action pass; the ability goes on the stack and doesn't
     /// trigger again until the condition has been false (`CardInstance
@@ -9391,9 +9385,6 @@ impl CardDefinition {
         if self.flip_when_predicate.is_some() {
             m |= b::FLIP_PREDICATE;
         }
-        if self.sacrifice_when.is_some() {
-            m |= b::SACRIFICE_WHEN;
-        }
         if self.state_trigger.is_some() {
             m |= b::STATE_TRIGGER;
         }
@@ -11128,7 +11119,6 @@ pub fn static_grant_seen() -> bool {
 pub mod sba_bits {
     pub const FLIP_KEYWORD: u64 = 1 << 8;
     pub const FLIP_PREDICATE: u64 = 1 << 9;
-    pub const SACRIFICE_WHEN: u64 = 1 << 10;
     pub const STATE_TRIGGER: u64 = 1 << 11;
     pub const STEAL_PENALTY: u64 = 1 << 12;
     pub const NO_OTHER: u64 = 1 << 13;
@@ -11150,8 +11140,7 @@ pub mod sba_bits {
     pub const LETHAL_BY_POWER: u64 = 1 << 29;
 
     /// Set by the definition alone.
-    pub const UNCONDITIONAL: u64 = SACRIFICE_WHEN
-        | STATE_TRIGGER
+    pub const UNCONDITIONAL: u64 = STATE_TRIGGER
         | NO_OTHER
         | MAX_COUNTERS
         | SAGA

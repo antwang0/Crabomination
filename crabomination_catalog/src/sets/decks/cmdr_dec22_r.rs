@@ -340,11 +340,10 @@ pub fn seance() -> CardDefinition {
         triggered_abilities: vec![step(
             TurnStep::Upkeep,
             EventScope::AnyPlayer,
-            up_to(
-                1,
-                R::Creature.from_your_graveyard(),
-                Effect::Seq(vec![
-                    Effect::Exile { what: Selector::Target(0) },
+            Effect::MayDo {
+                description: "Exile the creature card for a Spirit copy of it?".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Exile { what: crate::effect::shortcut::target_filtered(R::Creature.from_your_graveyard()) },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -362,8 +361,8 @@ pub fn seance() -> CardDefinition {
                         remove_keywords: vec![],
                     },
                     Effect::ExileLastCreatedTokensAtNextEndStep,
-                ]),
-            ),
+                ])),
+            },
         )],
         ..permanent("Séance", cost(&[generic(2), w(), w()]), CardType::Enchantment)
     }
@@ -547,16 +546,15 @@ pub fn unruly_krasis() -> CardDefinition {
     let power = || Value::PowerOf(Arc::new(Selector::This));
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![on_attack(up_to(
-            1,
-            yours(R::Creature.and(R::OtherThanSource)),
-            Effect::SetBasePT {
-                what: Selector::Target(0),
+        triggered_abilities: vec![on_attack(Effect::MayDo {
+            description: "Give the creature base power and toughness equal to this one's power?".into(),
+            body: Box::new(Effect::SetBasePT {
+                what: crate::effect::shortcut::target_filtered(yours(R::Creature.and(R::OtherThanSource))),
                 power: power(),
                 toughness: power(),
                 duration: Duration::EndOfTurn,
-            },
-        ))],
+            }),
+        })],
         activated_abilities: vec![act(cost(&[generic(3), g(), u()]), adapt(3))],
         ..creature(
             "Unruly Krasis",

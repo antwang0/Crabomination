@@ -223,7 +223,6 @@ pub fn def_has_any_ability(def: &CardDefinition) -> bool {
         // Predators wake into creatures without a `TriggeredAbility`.
         || def.state_trigger.is_some()
         // Self-sacrifice / countdown clocks.
-        || def.sacrifice_when.is_some()
         || def.exile_countdown.is_some()
         || def.sacrifice_when_you_control_no_other.is_some()
         || def.sacrifice_and_burn_when_stolen.is_some()

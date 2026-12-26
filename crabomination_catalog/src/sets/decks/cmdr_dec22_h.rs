@@ -781,7 +781,7 @@ pub fn intercessors_arrest() -> CardDefinition {
         cost(&[generic(2), w()]),
         R::Permanent,
         EquipBonus {
-            keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantActivateNonManaAbilities],
+            keywords: vec![Keyword::CantAttack, Keyword::CantBlock, Keyword::CantCrew, Keyword::CantActivateNonManaAbilities],
             ..Default::default()
         },
     )

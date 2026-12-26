@@ -174,6 +174,7 @@ pub fn gobland() -> CardDefinition {
         activated_abilities: vec![tap_add(Color::Red)],
         power: 2,
         toughness: 1,
+        color_indicator: vec![Color::Red],
         ..land("Gobland")
     }
 }
@@ -286,6 +287,7 @@ pub fn wrenn_and_one() -> CardDefinition {
                 Effect::CreateEmblem { who: PlayerRef::You, name: "Wrenn and One".into(), triggered: vec![bloom], statics: vec![] },
             ),
         ],
+        color_indicator: vec![Color::Green],
         ..land("Wrenn and One")
     }
 }

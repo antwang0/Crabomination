@@ -168,9 +168,9 @@ pub fn eowyn_lady_of_rohan() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![at_your(
             TurnStep::BeginCombat,
-            Effect::ChooseMode(vec![
-                mode(Keyword::FirstStrike, Keyword::Vigilance),
-                mode(Keyword::Vigilance, Keyword::FirstStrike),
+            crate::effect::shortcut::your_choice_of([
+                ("First strike", mode(Keyword::FirstStrike, Keyword::Vigilance)),
+                ("Vigilance", mode(Keyword::Vigilance, Keyword::FirstStrike)),
             ]),
         )],
         static_abilities: vec![static_ab(

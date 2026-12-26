@@ -318,11 +318,11 @@ pub fn phylactery_lich() -> CardDefinition {
             }),
             other: Box::new(Effect::Noop),
         }),
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(
                 R::WithCounter(CounterType::Phylactery).and(R::ControlledByYou),
             ),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..creature("Phylactery Lich", cost(&[b(), b(), b()]), vec![CreatureType::Zombie], 5, 5)
     }
 }

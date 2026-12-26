@@ -2438,6 +2438,7 @@ fn gtc16_unexpected_results_land_returns_spell() {
     g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
     g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     g.cast_spell(spell, None, vec![], None, None).expect("cast Unexpected Results");
     drain_stack(&mut g);
     assert!(g.battlefield_find(land).is_some(), "the revealed land entered the battlefield");

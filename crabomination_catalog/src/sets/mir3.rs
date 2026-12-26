@@ -424,10 +424,10 @@ pub fn floodgate() -> CardDefinition {
         keywords: vec![Keyword::Defender],
         // "When Floodgate has flying, sacrifice it" — shipped missing (the
         // `cnt` audit column, 2026-09-10).
-        sacrifice_when: Some(Predicate::EntityMatches {
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::EntityMatches {
             what: Selector::This,
             filter: R::HasKeyword(Keyword::Flying),
-        }),
+        }, effect: Effect::SacrificeSource }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
             effect: Effect::DealDamage {

@@ -1844,9 +1844,11 @@ pub fn etched_slith() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                Effect::ReflexiveTrigger {
+            effect: Effect::IfCountersPut {
+                body: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
+                kind: CounterType::PlusOnePlusOne,
+                at_least: 1,
+                then: Box::new(Effect::ReflexiveTrigger {
                     body: Box::new(Effect::MayDo {
                         description: "Remove a counter from another target permanent or opponent?".into(),
                         body: Box::new(Effect::RemoveCountersUpTo {
@@ -1855,8 +1857,8 @@ pub fn etched_slith() -> CardDefinition {
                             only_helpful: true,
                         }),
                     }),
-                },
-            ]),
+                }),
+            },
         }],
         ..Default::default()
     }

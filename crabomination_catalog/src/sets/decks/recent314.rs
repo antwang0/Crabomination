@@ -135,7 +135,7 @@ pub fn panoptic_mirror() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[crate::mana::x()]),
             tap_cost: true,
-            effect: Effect::ExileChosenFromHand {
+            effect: Effect::MayDo { description: "Exile an instant or sorcery card from your hand?".into(), body: Box::new(Effect::ExileChosenFromHand {
                 from: Selector::You,
                 count: Value::ONE,
                 filter: R::HasCardType(CardType::Instant)
@@ -143,7 +143,7 @@ pub fn panoptic_mirror() -> CardDefinition {
                     .and(R::ManaValueExactlyXFromCost),
                 link_to_source: true,
                 face_down: false,
-            },
+            }) },
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -166,12 +166,15 @@ pub fn spellbinder() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Equip(cost(&[generic(4)]))],
-        triggered_abilities: vec![etb(Effect::ExileChosenFromHand {
-            from: Selector::You,
-            count: Value::ONE,
-            filter: R::HasCardType(CardType::Instant),
-            link_to_source: true,
-            face_down: false,
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Exile an instant card from your hand?".into(),
+            body: Box::new(Effect::ExileChosenFromHand {
+                from: Selector::You,
+                count: Value::ONE,
+                filter: R::HasCardType(CardType::Instant),
+                link_to_source: true,
+                face_down: false,
+            }),
         })],
         equipped_bonus: Some(EquipBonus {
             triggered_abilities: vec![TriggeredAbility {

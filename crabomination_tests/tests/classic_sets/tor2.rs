@@ -263,6 +263,7 @@ fn barbarian_outcast_needs_a_swamp() {
     assert!(g.battlefield_find(outcast).is_some(), "the Swamp keeps it alive");
     let _ = g.remove_to_graveyard_with_triggers(swamp);
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(outcast).is_none(), "sacrificed with no Swamp");
 }
 
@@ -412,6 +413,7 @@ fn last_laugh_pings_on_every_death() {
     assert_eq!(g.battlefield_find(survivor).map(|c| c.damage), Some(1));
     let _ = g.remove_to_graveyard_with_triggers(survivor);
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(laugh).is_none(), "no creatures left, so it goes");
 }
 

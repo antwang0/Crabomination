@@ -24,7 +24,7 @@ pub fn ashioks_erasure() -> CardDefinition {
         keywords: vec![Keyword::Flash],
         static_abilities: vec![StaticAbility {
             description: "Your opponents can't cast spells with the same name as the exiled card.",
-            effect: StaticEffect::OpponentsCantCastNamed,
+            effect: StaticEffect::OpponentsCantCastNamesExiledWithSource,
         }],
         triggered_abilities: vec![etb(Effect::CounterSpellExileNameLock {
             what: target_filtered(SelectionRequirement::IsSpellOnStack),

@@ -1968,10 +1968,13 @@ pub fn chainers_torment() -> CardDefinition {
                                 )
                             },
                         ),
-                        Effect::DealDamageFrom {
-                            source: Selector::LastCreatedToken,
-                            to: Selector::You,
-                            amount: Value::XFromCost,
+                        Effect::ForEach {
+                            selector: Selector::LastCreatedToken,
+                            body: Box::new(Effect::DealDamageFrom {
+                                source: Selector::TriggerSource,
+                                to: Selector::You,
+                                amount: Value::XFromCost,
+                            }),
                         },
                     ])),
                 },

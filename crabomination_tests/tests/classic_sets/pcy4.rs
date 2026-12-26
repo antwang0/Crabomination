@@ -826,6 +826,7 @@ fn task_mage_assembly_sacrifices_itself_on_an_empty_board() {
     let mut g = main_phase();
     let assembly = g.add_card_to_battlefield(0, catalog::task_mage_assembly());
     g.check_state_based_actions();
+    drain_stack(&mut g);
     assert!(g.battlefield_find(assembly).is_none());
 }
 

@@ -1502,7 +1502,7 @@ impl Effect {
             | Effect::EachPlayerDiscardsElseLosesLife { .. }
             | Effect::EachPlayerRevealsCreaturesForTokens { .. }
             | Effect::AnyLifeGainPunishedThisTurn { .. } => false,
-            Effect::RevealUntilNonlandThen { then }
+            Effect::RevealUntilNonlandThen { then, .. }
             | Effect::BlightThen { then, .. }
             | Effect::ChooseCreatureTypeThen { then, .. }
             | Effect::EachPlayerChoosesCreatureTypeThen { then, .. }
@@ -4094,6 +4094,7 @@ impl Effect {
             // caster is not a legal choice.
             Effect::LiarsPendulum
             | Effect::ReversalOfFortune
+            | Effect::GuildFeud
             | Effect::FertileImagination { .. }
             | Effect::OpponentRevealsPickToBattlefield { .. } => Some(&IMPLICIT_OPPONENT_TARGET),
             Effect::Search { who, .. } | Effect::RevealTopThenShuffle { who, .. } => {
@@ -7591,7 +7592,7 @@ impl Effect {
                 | Effect::AtYourNextUpkeep { body }
                 | Effect::ChooseSector { body } => eff_find(body, slot, mode, kicked),
                 Effect::PayPerCounterOrSacrifice { then, .. }
-                | Effect::RevealUntilNonlandThen { then }
+                | Effect::RevealUntilNonlandThen { then, .. }
                 | Effect::ChooseCreatureTypeThen { then, .. }
                 | Effect::EachPlayerChoosesCreatureTypeThen { then, .. }
                 | Effect::ChooseOpponentThen { then }
@@ -7653,6 +7654,7 @@ impl Effect {
                 }
                 Effect::LiarsPendulum
                 | Effect::ReversalOfFortune
+                | Effect::GuildFeud
                 | Effect::FertileImagination { .. }
                 | Effect::OpponentRevealsPickToBattlefield { .. }
                     if slot == 0 =>

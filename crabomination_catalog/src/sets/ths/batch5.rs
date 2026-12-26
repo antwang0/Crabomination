@@ -403,8 +403,8 @@ pub fn rescue_from_the_underworld() -> CardDefinition {
                 capture: Selector::SacrificedCard,
                 body: Box::new(reanimate_slot0()),
             },
-            Effect::ExileSource,
         ]),
+        exile_on_resolve: true,
         ..Default::default()
     }
 }
@@ -545,7 +545,7 @@ pub fn underworld_cerberus() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                Effect::ExileSource,
+                Effect::Exile { what: Selector::This },
                 Effect::Move {
                     what: Selector::CardsInZone {
                         who: PlayerRef::EachPlayer,

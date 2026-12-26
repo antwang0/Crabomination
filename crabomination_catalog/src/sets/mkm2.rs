@@ -615,10 +615,7 @@ pub fn blood_spatter_analysis() -> CardDefinition {
                         amount: Value::ONE,
                     },
                     Effect::If {
-                        cond: Predicate::SourceHasCountersAtLeast {
-                            counter: CounterType::Bloodstain,
-                            n: 5,
-                        },
+                        cond: crate::effect::shortcut::this_can_lose(CounterType::Bloodstain, 5),
                         then: Box::new(Effect::Seq(vec![
                             Effect::SacrificeSource,
                             Effect::ReflexiveTrigger {

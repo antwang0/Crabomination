@@ -57105,9 +57105,9 @@ pub fn porphyry_nodes() -> CardDefinition {
             ),
         }],
         // A state trigger (CR 603.8), not an upkeep check.
-        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+        state_trigger: Some(crate::card::StateTriggeredAbility { condition: Predicate::Not(Box::new(Predicate::SelectorExists(
             Selector::EachPermanent(SelectionRequirement::Creature),
-        )))),
+        ))), effect: Effect::SacrificeSource }),
         ..Default::default()
     }
 }

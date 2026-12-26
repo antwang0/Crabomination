@@ -26,11 +26,6 @@ REVIEWED = {
         "process_attacking_token_cleanup",
         "for (id, kind) in std::mem::take(&mut self.attacking_token_cleanup) {",
     ): "one delayed trigger per maker; mobilize's Warriors govern nothing",
-    (
-        "stack.rs",
-        "check_state_based_actions_pass",
-        "for (id, ctrl) in sacrifice_when {",
-    ): "CR 603.8 state triggers, one per permanent",
 }
 
 

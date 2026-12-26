@@ -327,3 +327,4 @@ mod seated_rulings_c;
 mod seated_rulings_d;
 mod seated_rulings_e;
 mod seated_rulings_f;
+mod seated_rulings_g;

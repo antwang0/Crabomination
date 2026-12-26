@@ -10740,7 +10740,8 @@ pub enum Effect {
     /// General [`Effect::RevealUntilNonlandDamage`]: reveal until a nonland card,
     /// bottom them at random, then `then` with its mana value as
     /// [`Value::LastRevealedManaValue`]. Kaboom!.
-    RevealUntilNonlandThen { then: Box<Effect> },
+    /// `any_order`: the revealed cards are bottomed in the order you like, not at random.
+    RevealUntilNonlandThen { then: Box<Effect>, any_order: bool },
 
     /// "Choose a creature type, then [`then`]" — the resolution-time
     /// [`Effect::NameCreatureType`], stamping the source's
@@ -12374,7 +12375,9 @@ pub enum Effect {
     },
     /// CR 615.7 — Refraction Trap: prevent the next `amount` from a chosen source
     /// to you and your permanents (one shared pool), dealing that much to `to`.
+    /// `deals`: prevented, and dealt by this spell instead of redirected (Refraction Trap).
     PreventNextFromChosenSourceToTeam {
+        deals: bool,
         amount: Value,
         to: Selector,
         /// "The next time [it] would deal damage" — soak one whole damage
