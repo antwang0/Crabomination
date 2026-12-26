@@ -1796,6 +1796,8 @@ pub enum MayPlayDuration {
     /// "...for as long as it remains exiled" — never sweeps; the
     /// permission dies with the card's zone change (Hostage Taker, Gonti).
     WhileExiled,
+    /// CR 702.185a — "then you may cast it from exile on a later turn" (warp).
+    WhileExiledFromALaterTurn,
     /// CR 702.94 — the Miracle window: cast it now or lose the chance.
     /// Cleared at the next step/phase transition (`advance_step`), so the
     /// reveal-on-draw offer can't be banked for a later phase with more
@@ -12609,7 +12611,23 @@ impl CardData {
     /// and without what [`Self::bake_grant`] wrote into it: a granted ability
     /// is an effect, not a copiable value (CR 707.2).
     pub fn copiable_definition(&self) -> Arc<CardDefinition> {
+        // CR 710.3 — flipped is a status: what is copied is the top half.
+        match self.unflipped_def.as_ref().filter(|_| self.flipped) {
+            Some(top) => top.copiable(),
+            None => self.own_definition(),
+        }
+    }
+
+    /// [`Self::copiable_definition`] with the face it shows, for what gives it back later.
+    pub fn own_definition(&self) -> Arc<CardDefinition> {
         self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
+    }
+
+    /// CR 707.8a — a token copying a transformed permanent has both faces, and
+    /// `front` is the one it isn't showing.
+    pub fn copy_shows_back(&mut self, front: Arc<CardDefinition>) {
+        self.front_face = Some(front);
+        self.transformed = true;
     }
 
     /// [`Self::definition_make_mut`] for a grant that lasts as long as this
@@ -14161,7 +14179,7 @@ impl CardInstance {
         if !self.has_stickers() {
             return;
         }
-        let base = self.copiable_definition();
+        let base = self.own_definition();
         self.stickers.clear();
         self.borrowed_stickers.clear();
         self.set_definition(base);

@@ -10737,9 +10737,9 @@ pub enum Effect {
     /// temporary tokens exiled at the next end step (Manaform Hellkite's
     /// Dragon Illusion, Kari Zev's Ragavan-style temps).
     ExileSource,
-    /// CR 701.21 — sacrifice the specific permanents `what` names (each by its
-    /// controller), unlike `Effect::Sacrifice`'s player choice: a delayed
-    /// end-step sacrifice (Footsteps of the Goryo).
+    /// CR 701.21a — you sacrifice the permanents `what` names, those of them you
+    /// control: "sacrifice it at the beginning of the next end step". For "its
+    /// controller sacrifices it", [`SacrificeSelected`](Self::SacrificeSelected).
     SacrificePermanent { what: Selector },
     /// "Sacrifice this unless you sacrifice [count] [filter]" (The Gitrog
     /// Monster): with too few, or a UI decline, the source goes. AutoDecider

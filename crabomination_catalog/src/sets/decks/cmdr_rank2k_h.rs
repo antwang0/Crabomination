@@ -261,7 +261,7 @@ pub fn tyrant_of_discord() -> CardDefinition {
                         Value::SacrificedThisResolutionBy { who: PlayerRef::Target(0), filter: R::Land },
                         Value::ONE,
                     ))),
-                    then: Box::new(Effect::SacrificePermanent { what: Selector::RandomOf(std::sync::Arc::new(theirs())) }),
+                    then: Box::new(Effect::SacrificeSelected { what: Selector::RandomOf(std::sync::Arc::new(theirs())) }),
                     else_: Box::new(Effect::Noop),
                 }),
             },

@@ -712,7 +712,7 @@ pub fn basalt_golem() -> CardDefinition {
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::ForEach {
                     selector: Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::This)),
-                    body: Box::new(Effect::Seq(vec![Effect::SacrificePermanent { what: Selector::TriggerSource },
+                    body: Box::new(Effect::Seq(vec![Effect::SacrificeSelected { what: Selector::TriggerSource },
                     Effect::CreateToken {
                         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
                         count: Value::ONE,

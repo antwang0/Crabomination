@@ -5863,7 +5863,7 @@ pub fn shape_anew() -> CardDefinition {
         cost(&[generic(3), u()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::SacrificePermanent { what: target_filtered(R::Artifact) },
+            Effect::SacrificeSelected { what: target_filtered(R::Artifact) },
             Effect::RevealUntilFind {
                 who: controller(),
                 find: R::Artifact,

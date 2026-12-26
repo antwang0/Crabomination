@@ -483,7 +483,7 @@ pub fn form_of_the_stax_player() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             upkeep(copy_of_one(&pieces)),
-            on_self(EventKind::PermanentLeavesBattlefield, Effect::SacrificeSelected { what: Selector::TokensCreatedBySource }),
+            on_self(EventKind::PermanentLeavesBattlefield, Effect::SacrificePermanent { what: Selector::TokensCreatedBySource }),
         ],
         ..enchantment("Form of the Stax Player", cost(&[generic(5), w()]))
     }

@@ -1737,7 +1737,7 @@ pub fn junkyo_bell() -> CardDefinition {
                         duration: Duration::EndOfTurn,
                     },
                     Effect::AtNextEndStep {
-                        body: Box::new(Effect::SacrificeSelected {
+                        body: Box::new(Effect::SacrificePermanent {
                             what: Selector::Target(0),
                         }),
                     },

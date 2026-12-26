@@ -2730,7 +2730,7 @@ pub fn reality_acid() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: Selector::TargetFiltered { slot: 0, filter: R::Permanent } },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
-            effect: Effect::SacrificePermanent { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
+            effect: Effect::SacrificeSelected { what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)) },
         }],
         ..Default::default()
     }

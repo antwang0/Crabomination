@@ -289,6 +289,19 @@ impl GameState {
         self.run_piles_then_clear(chosen, other, ctx, events)
     }
 
+    /// The front of a transformed permanent (CR 707.8a), as it is or last was.
+    pub(super) fn other_face_of(&self, id: CardId) -> Option<std::sync::Arc<crate::card::CardDefinition>> {
+        self.source_or_last_known(id).filter(|c| c.transformed).and_then(|c| c.front_face.clone())
+    }
+
+    pub(super) fn give_other_face(&mut self, token: CardId, front: Option<&std::sync::Arc<crate::card::CardDefinition>>) {
+        if let Some(front) = front
+            && let Some(c) = self.battlefield_find_mut(token)
+        {
+            c.copy_shows_back(front.clone());
+        }
+    }
+
     /// CR 702.164b — a creature's total toxic value.
     pub(super) fn total_toxic(&self, id: CardId) -> i32 {
         self.computed_permanent(id).map_or(0, |c| {

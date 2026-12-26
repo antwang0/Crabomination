@@ -3665,31 +3665,17 @@ impl GameState {
                         });
                     }
 
-                    // Blitz (CR 702.152): the blitzed creature gains haste and
-                    // "When this creature dies, draw a card," and is sacrificed
-                    // at the beginning of the next end step. Grant haste on the
-                    // entering instance and arm the two delayed triggers.
-                    if self.battlefield.find_by_id(card_id).is_some_and(|c| c.blitzed)
-                        && let Some(dies) = self.dies_this_turn_watch(card_id)
-                    {
-                        self.grant_keyword_eot(card_id, Keyword::Haste);
-                        // CR 400.7 — the object's, not the card's: a blinked
-                        // blitzed creature has no "when this dies" (and the watch
-                        // lasts while the object does, CR 702.152a).
-                        self.delayed_triggers.push(crate::game::types::DelayedTrigger {
-                            controller: caster,
-                            source: card_id,
-                            kind: dies,
-                            effect: Effect::Draw {
-                                who: crate::effect::Selector::You,
-                                amount: crate::effect::Value::Const(1),
-                            },
-                            target: None,
-                            bound_token: None,
-                            bound_subject: None,
-                            fires_once: true,
-                            expires_after_turn: None,
-                        });
+                    // Blitz (CR 702.152a): for as long as it is this object it has
+                    // haste and "When this creature dies, draw a card" — its own
+                    // abilities, whoever controls it — and its caster sacrifices it
+                    // at the beginning of the next end step.
+                    if let Some(c) = self.battlefield.find_by_id_mut(card_id).filter(|c| c.blitzed) {
+                        let def = c.bake_grant();
+                        def.keywords.push(Keyword::Haste);
+                        def.triggered_abilities.push(crate::effect::shortcut::on_dies(Effect::Draw {
+                            who: crate::effect::Selector::You,
+                            amount: crate::effect::Value::Const(1),
+                        }));
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
@@ -3723,7 +3709,7 @@ impl GameState {
                                 },
                                 Effect::GrantMayPlay {
                                     what: crate::effect::Selector::LastMoved,
-                                    duration: crate::card::MayPlayDuration::WhileExiled,
+                                    duration: crate::card::MayPlayDuration::WhileExiledFromALaterTurn,
                                     to_owner: true,
                                     exile_after: false,
                                     pay_own_cost: true,
@@ -6921,6 +6907,7 @@ impl GameState {
                     }
                     crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => next_team.has(seat),
                     crate::card::MayPlayDuration::WhileExiled
+                    | crate::card::MayPlayDuration::WhileExiledFromALaterTurn
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControls { .. }
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControlsPlaneswalker { .. }
                     | crate::card::MayPlayDuration::WhileExiledAfterAnotherSpell

@@ -2123,7 +2123,7 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                         ),
                     ]),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSelected { what: Selector::This },
+                        Effect::SacrificePermanent { what: Selector::This },
                         Effect::SearchZones {
                             who: PlayerRef::You,
                             zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],

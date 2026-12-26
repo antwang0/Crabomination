@@ -763,7 +763,7 @@ pub fn spinal_embrace() -> CardDefinition {
                                 who: Selector::You,
                                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                             },
-                            Effect::SacrificeSelected { what: Selector::Target(0) },
+                            Effect::SacrificePermanent { what: Selector::Target(0) },
                         ])),
                         else_: Box::new(Effect::Noop),
                     }),

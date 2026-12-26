@@ -5560,6 +5560,15 @@ impl GameState {
         });
     }
 
+    /// CR 701.54a — another player's, or another object, it is no one's Ring-bearer.
+    pub(crate) fn forget_ring_bearer(&mut self, id: CardId) {
+        for seat in 0..self.players.len() {
+            if self.players[seat].ring_bearer == Some(id) {
+                self.players[seat].ring_bearer = None;
+            }
+        }
+    }
+
     /// CR 701.54a/b — `player`'s current Ring-bearer, validated: the stored
     /// designation only counts while that creature is on the battlefield and
     /// still controlled by `player` (a control change clears the designation).
@@ -34978,6 +34987,7 @@ impl GameState {
             c.combat_defenders = None;
         }
         self.scratch.pending_control_changes.push((id, prev, new_ctrl));
+        self.forget_ring_bearer(id);
         // "For as long as you control this": over for good (Dungeon Geists' ruling).
         for i in 0..self.battlefield.len() {
             let c = &self.battlefield[i];

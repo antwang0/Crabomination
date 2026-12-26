@@ -40,7 +40,7 @@ fn sacrifice_or_take(what: Selector, damage: Value, it_deals: bool) -> Effect {
     Effect::PlayersMayAccept {
         who: controller(),
         description: "Sacrifice it rather than take the damage?".into(),
-        on_accept: Box::new(Effect::SacrificePermanent { what: what.clone() }),
+        on_accept: Box::new(Effect::SacrificeSelected { what: what.clone() }),
         if_any: Box::new(Effect::Noop),
         otherwise: Box::new(burn),
     }

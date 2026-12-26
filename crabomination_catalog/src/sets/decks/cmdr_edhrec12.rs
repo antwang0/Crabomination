@@ -103,7 +103,7 @@ fn hasty_copy_until_end_step(source: Selector) -> Effect {
         Effect::GrantKeyword { what: Selector::LastCreatedToken, keyword: Keyword::Haste, duration: Duration::Permanent },
         Effect::DelayUntil {
             kind: DelayedTriggerKind::NextEndStep,
-            body: Box::new(Effect::SacrificeSelected { what: Selector::LastCreatedToken }),
+            body: Box::new(Effect::SacrificePermanent { what: Selector::LastCreatedToken }),
         },
     ])
 }

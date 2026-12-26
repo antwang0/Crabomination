@@ -541,7 +541,7 @@ pub fn ashling_the_extinguisher() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::SacrificePermanent { what: target_filtered(R::Creature.and(R::ControlledByTriggerPlayer)) },
+            effect: Effect::SacrificeSelected { what: target_filtered(R::Creature.and(R::ControlledByTriggerPlayer)) },
         }],
         ..legend(
             "Ashling, the Extinguisher",

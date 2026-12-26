@@ -80,6 +80,6 @@ impl GameState {
     /// its owner may cast it for as long as it stays there.
     fn is_warped_card(&self, c: &crate::card::CardInstance) -> bool {
         c.definition.alternative_cost.as_ref().is_some_and(|a| a.warp)
-            && c.may_play_until.as_ref().is_some_and(|m| m.duration == MayPlayDuration::WhileExiled && m.player == c.owner)
+            && c.may_play_until.as_ref().is_some_and(|m| m.duration == MayPlayDuration::WhileExiledFromALaterTurn && m.player == c.owner)
     }
 }

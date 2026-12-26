@@ -400,7 +400,7 @@ pub fn hellish_rebuke() -> CardDefinition {
                     who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(it()))),
                     amount: Value::Const(2),
                 },
-                Effect::SacrificePermanent { what: it() },
+                Effect::SacrificeSelected { what: it() },
             ])),
         },
     )

@@ -5644,6 +5644,7 @@ impl GameState {
                             .is_some_and(|cp| cp.subtypes().planeswalker_subtypes.contains(&subtype))
                 })
             }
+            crate::card::MayPlayDuration::WhileExiledFromALaterTurn => self.turn_number > perm.granted_turn,
             // A land is never cast, so it is never played this way.
             crate::card::MayPlayDuration::WhileExiledAfterAnotherSpell => {
                 self.players.get(perm.player).is_some_and(|p| p.spells_cast_this_game_turn > 0)
@@ -9812,7 +9813,13 @@ impl GameState {
             // A face-down Forest (Yedora), an Ixidron'd creature or a Missy
             // Cyberman is not a manifested card: only a morph-family cost
             // turns it up.
-            None if real.is_creature() && !c.definition.is_land() && !c.turn_up_by_morph_only => {
+            // No mana cost can't be paid (CR 118.6: a manifested Dryad Arbor).
+            None if real.is_creature()
+                && !real.is_land()
+                && !real.no_mana_cost
+                && !c.definition.is_land()
+                && !c.turn_up_by_morph_only =>
+            {
                 let mut cost = real.cost.clone();
                 cost.reduce_generic(u32::from(c.turn_up_discount));
                 Some(cost)

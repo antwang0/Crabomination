@@ -68,7 +68,7 @@ fn borrow(what: Selector) -> Effect {
         Effect::DelayUntilWithCapture {
             kind: DelayedTriggerKind::WhenYouLoseSource,
             capture: Selector::LastMoved,
-            body: Box::new(Effect::SacrificeSelected {
+            body: Box::new(Effect::SacrificePermanent {
                 what: Selector::Target(0),
             }),
         },

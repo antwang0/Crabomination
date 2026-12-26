@@ -253,7 +253,7 @@ pub fn magmasaur() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Seq(vec![
-                    Effect::SacrificeSelected { what: Selector::This },
+                    Effect::SacrificePermanent { what: Selector::This },
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
                             R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),

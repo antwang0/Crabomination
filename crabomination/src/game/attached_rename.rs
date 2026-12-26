@@ -67,7 +67,7 @@ impl GameState {
         // A re-attach to the same host replaces the earlier rename.
         self.revert_temporary_copies_where(|tc| tc.card == host && tc.source == Some(equipment));
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
-        let original = h.copiable_definition();
+        let original = h.own_definition();
         let mut def = (*original).clone();
         if let Some(n) = name {
             def.name = crate::static_str_serde::intern(n);

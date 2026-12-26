@@ -4019,7 +4019,7 @@ pub fn wings_of_hubris() -> CardDefinition {
                 Effect::DelayUntilWithCapture {
                     kind: crate::effect::DelayedTriggerKind::NextEndStep,
                     capture: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    body: Box::new(Effect::SacrificeSelected { what: Selector::Target(0) }),
+                    body: Box::new(Effect::SacrificePermanent { what: Selector::Target(0) }),
                 },
             ]),
             ..Default::default()

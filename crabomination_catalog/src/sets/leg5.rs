@@ -371,7 +371,7 @@ pub fn stangg() -> CardDefinition {
                 },
                 // "Sacrifice Stangg when that token leaves the battlefield."
                 Effect::WhenLastCreatedTokenLeaves {
-                    body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+                    body: Box::new(Effect::SacrificePermanent { what: Selector::This }),
                 }]),
             },
             TriggeredAbility {

@@ -21587,7 +21587,13 @@ impl GameState {
                 if amt == 0 { return Ok(()); }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let prompt = format!("Endure {amt}: create a {amt}/{amt} Spirit instead of {amt} +1/+1 counters?");
-                let make_token = if self.poses_choices(ctx.controller) {
+                // No permanent to put them on: the Spirit is all there is (ruling).
+                let gone = !self.resolve_selector(target, ctx).iter().any(|e| {
+                    e.as_permanent_id().is_some_and(|id| self.battlefield_find(id).is_some() && !self.counters_locked_on(id))
+                });
+                let make_token = if gone {
+                    true
+                } else if self.poses_choices(ctx.controller) {
                     let Some(b) = self.pose_bool(ctx.controller, prompt, source, OptionalKind::Neutral, effect) else {
                         return Ok(());
                     };
@@ -25569,7 +25575,7 @@ impl GameState {
                 for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()) {
                     let Some(def) = self.random_card(filter, ctx.controller) else { return Ok(()) };
                     let Some(c) = self.battlefield_find_mut(id) else { continue };
-                    let own = c.copiable_definition();
+                    let own = c.own_definition();
                     let mut def = CardDefinition::clone(&def);
                     def.triggered_abilities.extend(own.triggered_abilities.iter().filter(|t| {
                         t.effect.any_nested(&|e| matches!(e, Effect::BecomeCopyOfRandomCard { .. }))
@@ -26094,6 +26100,7 @@ impl GameState {
                 if self.battlefield.len() >= crate::recommend::BOARD_GATE {
                     return Ok(());
                 }
+                let front = self.other_face_of(src_id);
                 // Source def: battlefield first, then graveyard / exile so an
                 // Embalm/Eternalize copy (CR 702.88/702.91) can be minted off
                 // the card after it's been exiled as the activation cost.
@@ -26198,6 +26205,7 @@ impl GameState {
                 for _ in 0..n {
                     let counters = enters_with_counters.as_ref().map(|(kind, v)| (*kind, v, ctx));
                     let id = self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
+                    self.give_other_face(id, front.as_ref());
                     if base == 1 && n > 1 {
                         twins.push(id);
                     }
@@ -26292,9 +26300,11 @@ impl GameState {
                 // reads them: no baked grant, no sticker.
                 let Some(def) = self.source_or_last_known(src_id).map(|c| c.copiable_definition())
                 else { return Ok(()); };
+                let front = self.other_face_of(src_id);
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 for _ in 0..n {
                     let tid = self.mint_token_onto_battlefield(def.clone(), p, false, events);
+                    self.give_other_face(tid, front.as_ref());
                     self.grant_keyword_eot(tid, Keyword::Haste);
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: p,
@@ -28010,7 +28020,9 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
-                let doomed = ids.into_iter().filter_map(|id| self.battlefield_find(id).map(|c| (id, c.controller))).collect();
+                // CR 701.21a — only what you control: a creature that changed hands stays.
+                let mine = |id: &CardId| self.battlefield_find(*id).is_some_and(|c| c.controller == ctx.controller);
+                let doomed = ids.into_iter().filter(mine).map(|id| (id, ctx.controller)).collect();
                 self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
@@ -41324,7 +41336,7 @@ impl GameState {
                     let Some(c) = self.battlefield.find_by_id_mut(cid) else {
                         continue;
                     };
-                    let original = c.copiable_definition();
+                    let original = c.own_definition();
                     // CR 708.10 — a face-down permanent stays the 2/2 it is.
                     if c.face_down {
                         continue;
