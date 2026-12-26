@@ -39671,7 +39671,7 @@ fn check_commanders(
         seen.extend(
             p.commanders
                 .iter()
-                .filter(|&&c| !g.battlefield_find(c).is_some_and(|b| b.is_token))
+                .filter(|&&c| g.find_card_anywhere(c).is_some_and(|b| !b.is_token))
                 .map(|&c| (c, zone_label(g, c), g.commander_cast_count.get(&c).copied().unwrap_or(0))),
         );
     }

@@ -729,6 +729,8 @@ Tests `recent_b::judge_calls{,_b..j}`, `recent_b::{playtest_o,playtest_p,unknown
 - ✅ CR 103.5a / 902.5: opening hands and mulligans take the Vanguard's hand modifier (and Sovereign's Realm's). CR 702.88a: a permanent spell rebounds.
 - ✅ A name-scoped static ("creatures with a chosen name get") reached no layer; the legend rule keeps the Dark Depths with fewer counters; a target in the
   command zone was no card to a filter (`requirement_card_off_battlefield`).
+- ✅ **From the pods:** CR 601.3: a free cast went round "cast this spell only if" and lost the spell that offered it (Invoke Calamity). CR 205.1a: what
+  stopped being a land kept its land types for the printed fast paths (`land_types_may_change`, the twin of `creature_types_may_change`).
 - **73 playtest and Unknown Event cards** (CARD_BACKLOG). New rules of their own: commander enchantments (`follows_its_commander`), lands that cost mana,
   life staked in secret, counters that work backwards, an emblem that saves once, "you can't attack with an odd number".
 - **Right already, asked anyway:** the other 180-odd, which stay as tests.
