@@ -479,7 +479,7 @@ pub enum CreatureType {
     // Marvel (Rise from the Nether's tokens).
     MindlessOne,
     // Unknown Event playtest cards.
-    Koala, Judge, Hawk, Chef, Artist,
+    Koala, Judge, Hawk, Chef, Artist, Critter,
     // Unstable (the four Killbots).
     Killbot,
     // Unglued (Clambassadors).
