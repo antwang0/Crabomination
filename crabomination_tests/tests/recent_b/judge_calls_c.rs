@@ -7,11 +7,7 @@ use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
 
 use super::cmdr_kit::*;
-
-/// The text a Commander game plays, for a card a duel still plays by an older one.
-fn now(def: CardDefinition) -> CardDefinition {
-    catalog::commander_text(&def).unwrap_or(def)
-}
+use super::judge_kit::{now};
 
 /// `seat` casts `def`, the stack left as it is.
 fn announce(g: &mut GameState, seat: usize, def: CardDefinition, targets: &[Target], x: Option<u32>) -> CardId {
