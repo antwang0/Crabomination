@@ -2807,6 +2807,9 @@ pub enum Keyword {
     /// because the rule is the label equality and nothing else. Deck
     /// construction only, like the rest of the family.
     PartnerLabel(String),
+    /// "If this is your commander, a [filter] card can also be your commander" (the Pride secret lair's pairs): it leads
+    /// beside this and needs no permission of its own.
+    AlsoCommander(std::sync::Arc<SelectionRequirement>),
     /// CR 702.124k — "Choose a Background". This commander may be paired
     /// with a legendary Background enchantment as its second commander.
     ChooseABackground,
@@ -3583,6 +3586,7 @@ impl Keyword {
             Keyword::Partner
                 | Keyword::PartnerWith(_)
                 | Keyword::PartnerLabel(_)
+                | Keyword::AlsoCommander(_)
                 | Keyword::ChooseABackground
                 | Keyword::DoctorsCompanion
         )
@@ -5116,6 +5120,8 @@ pub enum SelectionRequirement {
     NameLettersAtLeast(u8),
     /// "A playtest card" (Rinta, Magic Designer).
     IsPlaytest,
+    /// "A card that creates a token" (The Brewing Chef), of this name if one is given.
+    CreatesToken(Option<String>),
     /// True when the candidate's printed name was originally printed in the
     /// named expansion (CR 201.3 — Golgothian Sylex's "a name originally
     /// printed in the Antiquities expansion"). Matched against a static name

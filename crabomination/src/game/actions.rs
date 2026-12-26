@@ -865,7 +865,13 @@ impl GameState {
         let from_library_top = self.casting_hop == Some((card.id, crate::game::HopFrom::LibraryTop));
         if matches!(zone, AltCastZone::Hand)
             && !self.players[p].zero_alt_cast_used_this_turn
-            && self.battlefield.iter().any(|c| {
+            // An emblem's (Chandra, Pride of Avishkar).
+            && (self.on_active_team(p)
+                && self.players[p].emblems.iter().flat_map(|e| &e.statics).any(|sa| {
+                    matches!(&sa.effect, crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter }
+                        if self.evaluate_requirement_on_card(filter, card, p))
+                })
+                || self.battlefield.iter().any(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerTurn { filter } => {
@@ -876,7 +882,7 @@ impl GameState {
                         }
                         _ => false,
                     })
-            })
+            }))
         {
             return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
@@ -5947,6 +5953,7 @@ impl GameState {
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         self.part_from_old_object(&card);
         card.battlefield_timestamp = self.next_timestamp();
+        self.scale_entering_line(&mut card, p);
         self.battlefield.push(card);
         // CR 707.2 — "enter as a copy of any land" (Vesuva) is chosen as it
         // enters, before the as-enters replacements below, which then read
@@ -18621,6 +18628,12 @@ impl GameState {
         })
     }
 
+    /// Is it an opponent's resolving spell or ability that would have `player` discard, forced or offered, under Tamiyo?
+    /// Her controller's own rummaging is their own.
+    pub(crate) fn shielded_from_discard(&self, player: usize) -> bool {
+        self.resolution_causer.is_some_and(|by| !self.same_team(by, player)) && self.player_cant_be_made_to_discard(player)
+    }
+
     /// The discard sibling of the above (Tamiyo, Collector of Tales).
     /// Consulted by the `Effect::Discard` resolver.
     pub(crate) fn player_cant_be_made_to_discard(&self, player: usize) -> bool {
@@ -22211,8 +22224,10 @@ impl GameState {
                     || (card.kicked
                         && card.definition.keywords.has_kw(&crate::card::Keyword::SplitSecondIfKicked))
                     || (card.cast_artifact_mana > 0 && self.grants_artifact_mana_split_second(card.controller))
-                    || ((card.definition.is_instant() || card.definition.is_sorcery())
-                        && self.grants_is_split_second(card.controller))
+                    || self.grants_split_second(
+                        card.controller,
+                        card.definition.is_instant() || card.definition.is_sorcery(),
+                    )
             }
             _ => false,
         })
@@ -22230,12 +22245,16 @@ impl GameState {
     }
 
     /// Samut, Tyrant of Naktamun — `seat` controls a
-    /// `YourISSpellsHaveSplitSecond` static.
-    fn grants_is_split_second(&self, seat: usize) -> bool {
+    /// `YourISSpellsHaveSplitSecond` static, or The Misty Stepper's for any spell.
+    fn grants_split_second(&self, seat: usize, is: bool) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == seat
                 && self.live_statics(c).iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::YourISSpellsHaveSplitSecond)
+                    match sa.effect {
+                        crate::effect::StaticEffect::YourISSpellsHaveSplitSecond => is,
+                        crate::effect::StaticEffect::YourSpellsHaveSplitSecond => true,
+                        _ => false,
+                    }
                 })
         })
     }

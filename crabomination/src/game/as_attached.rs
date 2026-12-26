@@ -36,6 +36,21 @@ impl GameState {
         })
     }
 
+    /// An `AuraAttached` for each Aura an `AttachmentMoved` put on a permanent.
+    pub(crate) fn moved_aura_events(&self, events: &[GameEvent]) -> Vec<GameEvent> {
+        events
+            .iter()
+            .filter_map(|e| match *e {
+                GameEvent::AttachmentMoved { attachment, attached_to: Some(host) }
+                    if self.battlefield_find(attachment).is_some_and(|c| c.definition.is_aura()) =>
+                {
+                    Some(GameEvent::AuraAttached { aura: attachment, attached_to: host })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn apply_as_attached_choices(&mut self, events: &[GameEvent]) {
         for ev in events {
             // A cast Aura reports `AuraAttached` instead (the resolution's own

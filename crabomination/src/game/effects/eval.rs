@@ -2700,6 +2700,23 @@ impl GameState {
                 .map(|&p| self.players[p].greatest_is_mana_value_this_turn as i32)
                 .max()
                 .unwrap_or(0),
+            Value::LifeGainEventsThisTurn => self.players.iter().map(|p| p.life_gain_events_this_turn as i32).sum(),
+            Value::DistinctManaValuesPlayedThisTurn => {
+                let you = &self.players[ctx.controller];
+                let mut seen: Vec<u32> = you
+                    .spell_ids_cast_this_turn
+                    .iter()
+                    .take_while(|&&id| Some(id) != ctx.source)
+                    .filter_map(|&id| self.find_card_anywhere(id))
+                    .map(|c| self.zone_mana_value(c))
+                    .collect();
+                if you.lands_played_this_turn > 0 {
+                    seen.push(0);
+                }
+                seen.sort_unstable();
+                seen.dedup();
+                seen.len() as i32
+            }
             Value::TotalManaValueOfOtherSpellsCastThisTurn(p) => self
                 .resolve_players(p, ctx)
                 .iter()
@@ -9123,10 +9140,10 @@ impl GameState {
                     R::IsEnchanted => self.permanent_is_enchanted(*cid),
                     R::EnchantedByAnotherAura => self.enchanted_by_aura_other_than(*cid, source),
                     R::EnchantedByYourAura => self.enchanted_by_aura_of(*cid, controller),
-                    R::IsCommander => match hint {
+                    R::IsCommander => (match hint {
                         Some(c) if c.id == *cid => self.is_commander_instance(c),
                         _ => self.is_commander(*cid),
-                    },
+                    }) || self.scratch.unseated_commanders.contains(cid),
                     R::PutIntoGraveyardFromBattlefieldThisTurn => {
                         self.deaths.graveyard_from_battlefield_this_turn.contains(cid)
                     }
@@ -9802,6 +9819,7 @@ impl GameState {
                     R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
                     R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
                     R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+                    R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
                     R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
                     R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
                     R::ManaValueAtMostControllerHand => {
@@ -10781,6 +10799,7 @@ impl GameState {
             R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
             R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
             R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
+            R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
             R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
             R::OriginallyPrintedIn(set) => set.contains(card.definition.name),
             // Resolved to a concrete `HasName` by callers that have the
@@ -10930,7 +10949,9 @@ impl GameState {
             R::IsModified => {
                 card.has_any_counter() || self.left_modified_by_attachments(card)
             }
-            R::IsCommander => self.is_commander_instance(card),
+            R::IsCommander => {
+                self.is_commander_instance(card) || self.scratch.unseated_commanders.contains(&card.id)
+            }
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
             // tap-an-equipped-creature cost).
             R::IsEquipped => self.attached_equipment_count(card.id) > 0 || self.left_equipped(card),

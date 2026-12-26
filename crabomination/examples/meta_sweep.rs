@@ -86,6 +86,21 @@
 //!                       (CR 613.1)
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
+//!   meta_sweep nogain, nolife, nocounter, nodraw, onedraw, nograve, caged, uncast,
+//!     alltapped, nosearch, onespell, myturn, nodamage, nosac, lasting, nodiscard,
+//!     notheft, nountap, noland, fromhand, attime, hushed,
+//!     endless, taxed, humbled, angels, factory  a rule of the
+//!                       table no card gets round (Leyline of Punishment, Platinum
+//!                       Emperion, Solemnity, ...: CR 101.2); `scripts/lock_rows.py`
+//!                       leaves out the rows the card's text explains
+//!   meta_sweep twotokens, twocounters, twodamage, twolife  ... and one that doubles
+//!                       what happens doubles all of it (CR 614.1)
+//!   meta_sweep whole    with permanents under other players' control, every card is in
+//!                       one place, a zone of its owner's (CR 400.3)
+//!   meta_sweep settled  ... and the state-based actions find nothing more to do
+//!   meta_sweep leak     no seat's view names a card hidden from it
+//!   meta_sweep ally     two against two, a card that speaks of opponents alone does
+//!                       nothing to its controller's teammate (CR 102.3)
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -115,6 +130,10 @@ mod aim;
 mod printed;
 #[path = "meta_sweep_parts/price.rs"]
 mod price;
+#[path = "meta_sweep_parts/locks.rs"]
+mod locks;
+#[path = "meta_sweep_parts/whole.rs"]
+mod whole;
 
 #[derive(Clone)]
 struct Yes;
@@ -1280,7 +1299,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed") && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1320,6 +1339,11 @@ fn main() {
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
                     "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" => printed::given(&def, ev, &mode),
+                    "whole" => whole::whole(&def, ev),
+                    "settled" => whole::settled(&def, ev),
+                    "leak" => whole::leak(&def, ev),
+                    "ally" => whole::ally(&def, ev),
+                    m if locks::MODES.contains(&m) => locks::locked(&def, ev, m),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },

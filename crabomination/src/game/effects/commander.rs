@@ -30,6 +30,13 @@ impl GameState {
         let Some(id) = self.choose_commander_in_command_zone(seat, source, "Cast which commander?") else {
             return;
         };
+        // CR 101.2 — a lock on the zone or the moment beats the offer.
+        let locked = self.players[seat].command.iter().find(|c| c.id == id).is_some_and(|c| {
+            self.cast_from_zone_blocked(seat, &c.definition, crate::card::Zone::Command) || self.resolution_cast_locked(seat, c)
+        });
+        if locked {
+            return;
+        }
         if let Ok(mut evs) = self.cast_from_command_zone_as(seat, id, None, vec![]) {
             events.append(&mut evs);
         }

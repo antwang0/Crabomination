@@ -1747,6 +1747,12 @@ mod unknown_event_c;
 pub use unknown_event_c::*;
 #[path = "../../../src/sets/decks/unknown_event_d.rs"]
 mod unknown_event_d;
+#[path = "../../../src/sets/decks/playtest_h.rs"]
+mod playtest_h;
+pub use playtest_h::*;
+#[path = "../../../src/sets/decks/playtest_i.rs"]
+mod playtest_i;
+pub use playtest_i::*;
 #[path = "../../../src/sets/decks/unknown_event_e.rs"]
 mod unknown_event_e;
 pub use unknown_event_d::*;

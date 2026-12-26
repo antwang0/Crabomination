@@ -53146,8 +53146,8 @@ pub fn platinum_emperion() -> CardDefinition {
 }
 
 /// Madcap Experiment — {3}{R} Sorcery. Reveal until an artifact, put it onto
-/// the battlefield, rest to the bottom; damage = cards revealed (modeled as
-/// life loss via the reveal rider).
+/// the battlefield, rest to the bottom; damage = cards revealed (a duel's
+/// frozen text loses life; `commander_texts.rs` has the damage).
 pub fn madcap_experiment() -> CardDefinition {
     CardDefinition {
         name: "Madcap Experiment",

@@ -1372,6 +1372,7 @@ fn a_card_that_prints_losing_all_abilities_strips_them() {
 /// ability wants a primitive the engine does not have. **An entry is a filed
 /// card job, not a pass** — the card is missing an ability until it is done.
 const PRINTED_TAP_ALLOWED: &[(&str, &str)] = &[
+    ("Mijo, the Bull", "the {1}, {T} ability is the Rock token's to give"),
     ("Sarpadian Empires, Vol. VII", "the {3}, {T} ability is on each entry mode's own static, one per token"),
     ("Biomancer's Familiar", "\"the next time target creature adapts this turn, it \
       adapts as though it had no +1/+1 counters\" — adapt is an `Effect::If` on a \
@@ -3865,6 +3866,7 @@ fn cr_903_4_computed_color_identity_matches_scryfall() {
 /// card that starts computing correctly must be removed, and a card that
 /// starts computing wrongly fails the test. Mirrored in `INCOMPLETE_CARDS.md`.
 const KNOWN_IDENTITY_GAPS: &[(&str, &str)] = &[
+    ("The Waffle Restaurant", "Scryfall writes its deck rule as five colors; here it is `RulebreakerCards::CreatingToken`"),
     // "One mana of each of the chosen colors": every pair is a mode, no symbol is printed.
     ("Guild Pact", "colors chosen as it resolves"),
     // A symbol in the text that no cost carries.

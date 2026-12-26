@@ -2924,6 +2924,8 @@ pub enum StaticEffect {
     /// `of`" (Infinite Reflection: nontoken creatures, the enchanted creature;
     /// Essence of the Wild: creatures, this). Applied where `enters_as_copy` is.
     CreaturesEnterAsCopyOf { filter: SelectionRequirement, of: crate::effect::Selector },
+    /// The same of a card by name (The Inspector Inspector).
+    CreaturesEnterAsCopyOfNamed { filter: SelectionRequirement, name: String },
     /// CR 606.3 override — "You may activate loyalty abilities of planeswalkers
     /// you control on any player's turn any time you could cast an instant."
     /// (Teferi, Temporal Archmage's emblem.) Printed on a planeswalker it
@@ -3222,6 +3224,17 @@ pub enum StaticEffect {
     /// [+N] to activate" (Carth the Lion). Shifts every loyalty ability's
     /// cost by +N for the controller.
     LoyaltyAbilitiesCostExtra(i32),
+    /// The same of [filter] planeswalkers' (Tomik, Devoted to Chaos).
+    MatchingLoyaltyAbilitiesCostExtra { filter: SelectionRequirement, amount: i32 },
+    /// "If an opponent would be dealt commander damage, they receive triple that amount of commander damage instead": the
+    /// tally alone (Triple Threat).
+    CommanderDamageToOpponentsTripled,
+    /// "Your speed can increase beyond 4" (Gomif, Fast Racer).
+    SpeedUncapped,
+    /// "Any number of Role enchantments can be attached to this" (Maeve, Wearer of Many Hats): CR 704.5z passes it by.
+    KeepsEveryRole,
+    /// "If a source you control would deal exactly N damage, it deals M instead" (Mijo, the Bull).
+    YourDamageOfExactlyBecomes { exactly: u32, instead: u32 },
     /// CR 614 — "If a modular triggered ability would put one or more +1/+1
     /// counters on a creature you control, that many plus N are put instead"
     /// (Zabaz, the Glimmerwasp).
@@ -4942,6 +4955,8 @@ pub enum StaticEffect {
     /// off the spell's controller, like
     /// `YourSpellsHaveSplitSecondIfArtifactManaSpent`.
     YourISSpellsHaveSplitSecond,
+    /// "Spells you cast have split second" (The Misty Stepper).
+    YourSpellsHaveSplitSecond,
     /// "Creatures your opponents control can't have +1/+1 counters put on
     /// them" (Blightbeetle). Read by `scaled_counter_count`, which zeroes any
     /// +1/+1 placement onto a creature an opponent of this static's
@@ -5803,6 +5818,8 @@ pub enum RulebreakerCards {
     Lands,
     /// Every card (The Paradise Bird).
     Any,
+    /// Cards that can create a token of this name (The Waffle Restaurant's Food).
+    CreatingToken(String),
 }
 
 /// Where [`Effect::SettleUncast`](super::Effect::SettleUncast) puts a card

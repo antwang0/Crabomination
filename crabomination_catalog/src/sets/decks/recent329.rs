@@ -213,7 +213,7 @@ pub fn portent_of_calamity() -> CardDefinition {
 }
 
 /// An enchantment token that cashes itself in for a scry-and-draw.
-fn shard_token() -> TokenDefinition {
+pub(super) fn shard_token() -> TokenDefinition {
     TokenDefinition {
         name: "Shard".into(),
         card_types: vec![CardType::Enchantment],

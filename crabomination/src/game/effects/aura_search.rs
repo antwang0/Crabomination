@@ -96,9 +96,8 @@ impl GameState {
                 ctx,
                 events,
             )
-            && let Some(c) = self.battlefield_find_mut(aura)
         {
-            c.attached_to = Some(host);
+            self.enter_attached(aura, host, events);
         }
         if library {
             self.note_library_searched(p, ctx, events);

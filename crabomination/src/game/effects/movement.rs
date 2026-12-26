@@ -3278,9 +3278,11 @@ impl GameState {
                     .chain(pl.library.iter().map(|c| (c, Zone::Library)))
                     .any(|(c, zone)| {
                         // CR 701.40f — a card about to be manifested is still
-                        // the card it was in this zone.
+                        // the card it was in this zone; but no card at all is
+                        // manifested past the Cage (ruling 2019-07-12).
                         c.id == cid
-                            && self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone)
+                            && (c.face_down && self.graveyard_library_locked()
+                                || self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone))
                     })
             });
             if blocked {
@@ -3613,6 +3615,31 @@ impl GameState {
                 else_: Box::new(self.resolve_zonedest_player(else_, ctx)),
             },
         }
+    }
+
+    /// [`Self::place_card_in_dest`] for a card just taken out of `default_player`'s library: one that can't enter the
+    /// battlefield from there (Grafdigger's Cage, Worms of the Earth; CR 101.2) goes back, to the bottom. Every arm that
+    /// lifts cards off a library before it places them comes through here; `move_card_to` asks for itself.
+    pub(crate) fn place_from_library(
+        &mut self,
+        card: CardInstance,
+        default_player: usize,
+        dest: &ZoneDest,
+        events: &mut Vec<GameEvent>,
+    ) {
+        if let ZoneDest::IfCard { filter, then, else_ } = dest {
+            let next = if self.evaluate_requirement_on_card(filter, &card, default_player) { then } else { else_ };
+            let next = (**next).clone();
+            return self.place_from_library(card, default_player, &next, events);
+        }
+        if matches!(dest, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. })
+            && self.battlefield_entry_from_zone_blocked(&card.definition, crate::card::Zone::Library)
+        {
+            let owner = card.owner;
+            self.players[owner].library.push(card);
+            return;
+        }
+        self.place_card_in_dest(card, default_player, dest, events)
     }
 
     pub(crate) fn place_card_in_dest(
@@ -3989,8 +4016,9 @@ impl GameState {
                 // its printed defense, and (CR 310.9a / 310.12a) its
                 // controller chooses one of their opponents to protect it.
                 if card.definition.is_battle() {
-                    let defense = card.definition.defense;
-                    if defense > 0 {
+                    if card.definition.defense > 0 {
+                        // Doubled as loyalty is (Doubling Season ruling 2024-11-08).
+                        let defense = self.scaled_counter_count(p, CounterType::Defense, card.definition.defense, false);
                         card.counters.insert(CounterType::Defense, defense);
                     }
                     if card.protected_by.is_none() {

@@ -1325,19 +1325,11 @@ pub fn runecarved_obelisk() -> CardDefinition {
 
 /// Assemble the Team — {B}{G} Sorcery. Search the top third of your library, rounded up, for a card.
 pub fn assemble_the_team() -> CardDefinition {
-    let third = Value::DivDown(arc(Value::Sum(vec![Value::LibrarySizeOf(PlayerRef::You), n(2)])), 3);
     card(
         "Assemble the Team",
         cost(&[b(), g()]),
         CardType::Sorcery,
-        seq(vec![
-            crate::effect::shortcut::choose_one_then(
-                Selector::TopOfLibrary { who: PlayerRef::You, count: third },
-                PlayerRef::You,
-                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: to_your_hand() },
-            ),
-            Effect::ShuffleLibrary { who: PlayerRef::You },
-        ]),
+        Effect::SearchTopThird,
     )
 }
 

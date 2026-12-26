@@ -296,7 +296,7 @@ impl GameState {
             if matches!(to, ZoneDest::ExileWithSourceStamp) {
                 card.exiled_with = ctx.source;
             }
-            self.place_card_in_dest(card, p, to, events);
+            self.place_from_library(card, p, to, events);
             self.scratch.last_moved_cards.push(pick);
             events.push(GameEvent::Acted { act: crate::effect::KeywordAct::SoughtCard, player: p, card_id: pick });
             sought += 1;
