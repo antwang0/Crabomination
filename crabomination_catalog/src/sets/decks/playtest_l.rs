@@ -45,7 +45,7 @@ fn augmenting(name: &'static str, hue: Option<Color>, types: Vec<C>, pt: (i32, i
 
 /// The augment's condition, before the host's effect.
 fn whenever(mut t: TriggeredAbility, mut d: CardDefinition) -> CardDefinition {
-    t.effect = Effect::HostsEffect;
+    t.effect = Effect::HostsAbility;
     d.triggered_abilities.push(t);
     d
 }
@@ -53,7 +53,7 @@ fn whenever(mut t: TriggeredAbility, mut d: CardDefinition) -> CardDefinition {
 fn each_end_step() -> TriggeredAbility {
     TriggeredAbility {
         event: crate::card::EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::End), EventScope::AnyPlayer),
-        effect: Effect::HostsEffect,
+        effect: Effect::HostsAbility,
     }
 }
 
@@ -248,7 +248,7 @@ pub fn zombified() -> CardDefinition {
     d.activated_abilities.push(rise);
     d.activated_abilities.push(ActivatedAbility {
         exile_other_filter: Some((R::Creature, 1)),
-        ..act(cost(&[generic(2), b()]), Effect::HostsEffect)
+        ..act(cost(&[generic(2), b()]), Effect::HostsAbility)
     });
     d
 }
@@ -299,6 +299,6 @@ pub fn robo() -> CardDefinition {
 /// Steam-Powered — +0/+4. {5}. Augment {4}.
 pub fn steam_powered() -> CardDefinition {
     let mut d = augmenting("Steam-Powered", None, vec![C::Construct], (0, 4), cost(&[generic(4)]));
-    d.activated_abilities.push(act(cost(&[generic(5)]), Effect::HostsEffect));
+    d.activated_abilities.push(act(cost(&[generic(5)]), Effect::HostsAbility));
     also(CardType::Artifact, d)
 }

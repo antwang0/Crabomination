@@ -37,9 +37,7 @@ impl GameState {
             card.keyword_counters.clear();
         }
         card.controller = card.owner;
-        if !card.is_token {
-            self.players[card.owner].scrapyard.push(card);
-        }
+        self.players[card.owner].scrapyard.push(card);
     }
 
     /// The sprocket after `seat`'s CRANK! counter.

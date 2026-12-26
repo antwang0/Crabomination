@@ -313,6 +313,8 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         // "Target player adds one mana of any color", beside a targeted exile.
         "Color Pie",
         "Deathrite Shaman",
+        // No target, but "Activate only as an instant": its coin waits on the stack.
+        "Everythingamajig",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
         "Jetfire, Ingenious Scientist",
         // A die roll's worth for a target player.

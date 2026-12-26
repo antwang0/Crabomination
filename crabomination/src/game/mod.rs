@@ -2212,6 +2212,9 @@ pub struct ColdState {
     /// step began: they deal no more in the regular one, short of double strike.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) first_strikers_this_combat: Vec<CardId>,
+    /// This combat damage step is the extra one last strike makes (Unstable).
+    #[serde(default)]
+    pub(crate) last_strike_step: bool,
     /// CR 500.7 — whose extra turn each banked one is, oldest first: the newest
     /// is taken next, whoever it belongs to (`Player::extra_turns` counts them).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -3513,9 +3516,6 @@ pub struct GameState {
     pub(crate) combat_damage_plan_step: Option<TurnStep>,
     /// Set to true once `declare_blockers` has been called during the current DeclareBlockers step.
     pub(crate) blockers_declared: bool,
-    /// This combat damage step is the extra one last strike makes (Unstable).
-    #[serde(default)]
-    pub(crate) last_strike_step: bool,
     /// The declarations this step still waits for (`game/declare_first.rs`).
     #[serde(default)]
     pub(crate) declaring: declare_first::Declaring,
@@ -5052,7 +5052,6 @@ impl Clone for GameState {
             next_id: self.next_id,
             combat_damage_plan_step: self.combat_damage_plan_step,
             blockers_declared: self.blockers_declared,
-            last_strike_step: self.last_strike_step,
             declaring: self.declaring,
             skip_first_draw: self.skip_first_draw,
             priority_to_actor: self.priority_to_actor,
@@ -5281,7 +5280,6 @@ impl GameState {
             combat_damage_assignment: Default::default(),
             combat_damage_plan_step: None,
             blockers_declared: false,
-            last_strike_step: false,
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
@@ -12635,13 +12633,14 @@ impl GameState {
         let owner = card.owner;
         // CR 718.6 — an Astrotorium-backed Attraction card never reaches a
         // graveyard; it goes to its owner's face-up junkyard pile instead.
-        if !card.definition.attraction_lights.is_empty() {
+        // A token of one ceases to exist like any other (CR 111.7).
+        if !card.definition.attraction_lights.is_empty() && !card.is_token {
             let mut card = card;
             card.controller = owner;
             self.players[owner].attraction_junkyard.push(card);
             return false;
         }
-        if card.definition.is_contraption_card() {
+        if card.definition.is_contraption_card() && !card.is_token {
             self.scrap(card);
             return false;
         }
@@ -37053,6 +37052,7 @@ fn static_effect_to_effects(
             // Read as a die is rolled (`effects/names.rs` beside the letters).
             | StaticEffect::YourDieResultsRaised(_)
             | StaticEffect::YourDiceRolledTwice
+            | StaticEffect::YouMayRerollThrees
             | StaticEffect::PayLifeToShiftDieOnceEachTurn
             | StaticEffect::RemoveCounterToShiftDie(_)
             | StaticEffect::CantTransform { .. }

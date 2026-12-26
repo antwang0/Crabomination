@@ -104,6 +104,7 @@
 //!                       nothing to its controller's teammate (CR 102.3)
 //!   meta_sweep reloaded  a game saved and loaded, with the ability on the stack and
 //!                       again after it, plays on as it would have
+//!   meta_sweep interrupted  ... and with everyone asked, before each answer
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -189,6 +190,8 @@ fn board_of(n: usize, def: &CardDefinition, rot: usize, on_bf: bool) -> Board {
 }
 
 thread_local! {
+    /// `interrupted`: the game is saved and loaded before each answer.
+    static RELOAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The targets the headless run of `asked` chose, taken as they are asked for.
     static AIMS: std::cell::RefCell<Vec<Target>> = const { std::cell::RefCell::new(Vec::new()) };
     /// Is `OFFERED` kept? (Printing every question is slow.)
@@ -202,6 +205,7 @@ thread_local! {
 /// Answers every open question as the headless seat would.
 fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
+        if g.pending_decision.is_some() && RELOAD.get() { reload::put_away(g)?; }
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
         // Whatever shape the question takes, its objects print as `CardId(n)`.
@@ -1304,7 +1308,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1350,6 +1354,7 @@ fn main() {
                     "leak" => whole::leak(&def, ev),
                     "ally" => whole::ally(&def, ev),
                     "reloaded" => reload::reloaded(&def, ev),
+                    "interrupted" => reload::interrupted(&def, ev),
                     m if locks::MODES.contains(&m) => locks::locked(&def, ev, m),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },

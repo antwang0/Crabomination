@@ -911,6 +911,8 @@ fn every_card_has_the_subtypes_its_printing_has() {
                 // "Is also a Cleric, Rogue, Warrior, and Wizard", in every zone (CR 604.3).
                 | "Stonework Packbeast"
                 | "Veteran Adventurer"
+                // Rangeling: "this card is every land type", in every zone too.
+                | "Nearby Planet"
                 // The types are the animation: "during your turn, Gideon
                 // Blackblade is a 4/4 Human Soldier that's still a
                 // planeswalker", wired as `StaticEffect::SelfIsCreatureIf`.
@@ -2856,8 +2858,9 @@ fn every_card_carries_its_printed_type_line() {
         .filter(|(_, v)| v.is_object())
         .map(|(k, v)| (k.to_lowercase(), v))
         .collect();
-    // Swarm of Locus prints a land type on a creature, which the family check reads as invented.
-    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief", "Swarm of Locus"];
+    // Swarm of Locus prints a land type on a creature, which the family check reads as invented;
+    // Nearby Planet is every land type by its own keyword.
+    const HOMONYMS: &[&str] = &["Maraxus of Keld", "Resurgent Belief", "Swarm of Locus", "Nearby Planet"];
     let normalize = |w: &str| match w.replace(['-', '\'', '\u{2019}'], "").as_str() {
         // `{:?}` spellings the printed words do not match letter for letter.
         "Urzas" => "Urza".to_string(),

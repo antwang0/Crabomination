@@ -30640,6 +30640,17 @@ static PLAYTEST: &[Factory] = &[
     super::decks::graveyard_dig,
     super::decks::very_cryptic_command,
     super::decks::the_knight_of_land_drops,
+    super::decks::disemvowel,
+    super::decks::busted,
+    super::decks::angelic_harold,
+    super::decks::alpha_guard,
+    super::decks::earl_of_squirrel,
+    super::decks::denied,
+    super::decks::bloodletter,
+    super::decks::urzas_science_fair_project,
+    super::decks::frenemy_of_the_guildpact,
+    super::decks::clam_i_am,
+    super::decks::everythingamajig,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,

@@ -1902,6 +1902,8 @@ pub enum StaticEffect {
     /// "If you would roll a die, instead roll two of those dice and ignore one
     /// of those results" (Krark's Other Thumb).
     YourDiceRolledTwice,
+    /// "If you roll a 3 on a six-sided die, you may reroll that die" (Clam-I-Am).
+    YouMayRerollThrees,
     /// CR 706.2 — "After you roll a die, you may pay 1 life. If you do,
     /// increase or decrease the result by 1. Do this only once each turn"
     /// (Night Shift of the Living Dead). Read by the `RollDie` resolver.

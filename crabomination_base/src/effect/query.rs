@@ -484,6 +484,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CommanderCastsOf(s0)
         | V::ManaValueOf(s0)
         | V::WordsInNameOf(s0)
+        | V::MostWordsInNameAmong(s0)
+        | V::UniqueVowelsInNameOf(s0)
         | V::PickedLettersInNameOf(s0)
         | V::ManaSymbolsIn { what: s0, .. }
         | V::HighestManaValueAmong(s0)
@@ -1641,7 +1643,7 @@ impl Effect {
             | Effect::EachOpponentExilesHandCardOrPermanent
             | Effect::OpenAnAttraction
             | Effect::CrankNextSprocket
-            | Effect::HostsEffect
+            | Effect::HostsAbility
             | Effect::NextSixSidedRollIsTwo
             | Effect::BlockUnblockedAttackersOfYou
             | Effect::AssembleContraptions { .. }
@@ -4382,11 +4384,45 @@ impl Effect {
         if children.iter().any(|e| matches!(e, Effect::GainControl { what: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, to: None, .. })) {
             return false;
         }
-        let mut targeting = children.iter().filter(|e| e.requires_target());
-        match targeting.next() {
+        if let Some(friendly) = Self::sequence_side(children) {
+            return friendly;
+        }
+        let targeting = || children.iter().filter(|e| e.requires_target());
+        match targeting().find(|e| !e.says_nothing_of_sides()).or_else(|| targeting().next()) {
             Some(first) => first.prefers_friendly_target(),
             None => children.iter().any(|e| e.prefers_friendly_target()),
         }
+    }
+
+    /// Whose slot 0 a sequence wants, where no one step says: held out of
+    /// phase, an opponent's (The Pandorica put its own best away); a card out
+    /// of a graveyard whose owner gets a token for it, yours (Pharika, God of
+    /// Affliction and Funeral Pyre armed an opponent).
+    fn sequence_side(children: &[Effect]) -> Option<bool> {
+        let held = |e: &Effect| matches!(e, Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: true });
+        if children.iter().any(held) {
+            return Some(false);
+        }
+        let paid_for = |e: &Effect| {
+            matches!(e, Effect::CreateToken { who: PlayerRef::OwnerOf(s), .. } if matches!(**s, Selector::Target(0)))
+        };
+        let unearths = |e: &Effect| {
+            matches!(e, Effect::Exile { what: Selector::TargetFiltered { filter, .. } }
+                | Effect::Move { what: Selector::TargetFiltered { filter, .. }, to: ZoneDest::Exile } if filter.mentions_offboard_zone())
+        };
+        (children.iter().any(paid_for) && children.iter().any(unearths)).then_some(true)
+    }
+
+    /// A step that only names the target (+0/+0) or recolors it: the one after
+    /// it says whose it should be (Arachnus Spinner webbed its own creature,
+    /// Cerulean Wisps untapped an opponent's).
+    fn says_nothing_of_sides(&self) -> bool {
+        matches!(
+            self,
+            Effect::PumpPT { power: Value::Const(0), toughness: Value::Const(0), .. }
+                | Effect::BecomeColor { .. }
+                | Effect::AddCounter { amount: Value::Const(0), .. }
+        )
     }
 
     /// Whose side slot `slot` wants — the per-slot answer to
@@ -4413,10 +4449,16 @@ impl Effect {
         if steals(self) || matches!((self, mode), (Effect::ChooseMode(ms), Some(m)) if ms.get(m).is_some_and(steals)) {
             return false;
         }
+        if let (0, Effect::Seq(v)) = (slot, self)
+            && let Some(friendly) = Self::sequence_side(v)
+        {
+            return friendly;
+        }
         self.slot_owner(slot, mode)
             .map(|e| match e {
                 // Your worst for their best (Cultural Exchange).
                 Effect::ExchangeCreaturesBetween { .. } => slot == 0,
+                e if slot == 0 && e.says_nothing_of_sides() && matches!(self, Effect::Seq(_)) => self.prefers_friendly_target(),
                 e => e.prefers_friendly_target(),
             })
             .unwrap_or_else(|| self.prefers_friendly_target())
@@ -4610,6 +4652,8 @@ impl Effect {
                 | Effect::DrainPower { .. }
                 | Effect::AddPoison { .. }
                 | Effect::DestroyEachMatchingWithManaValue { .. } => true,
+                // "Each player other than target player creates …" (Death by Dragons).
+                Effect::CreateToken { who: PlayerRef::EachPlayerExceptControllerOf(_), .. } => true,
                 Effect::LoseAllAbilities { what, .. }
                 | Effect::Tap { what }
                 | Effect::Destroy { what }
@@ -4729,6 +4773,23 @@ impl Effect {
                 _ => false,
             }
         }
+        // "Target player draws two cards, then discards four" (Wistful Thinking).
+        if let Effect::Seq(v) = self {
+            let cards = |wanted: fn(&Effect) -> Option<&Value>| -> i32 {
+                v.iter().filter_map(wanted).map(|n| if let Value::Const(k) = n { *k } else { 0 }).sum()
+            };
+            let drawn = cards(|e| match e {
+                Effect::Draw { who: Selector::Target(_) | Selector::TargetFiltered { .. }, amount } => Some(amount),
+                _ => None,
+            });
+            let lost = cards(|e| match e {
+                Effect::Discard { who: Selector::Target(_) | Selector::TargetFiltered { .. }, amount, .. } => Some(amount),
+                _ => None,
+            });
+            if drawn > 0 && lost > drawn {
+                return true;
+            }
+        }
         !self.slot_draws_for_its_price(slot) && self.slot_owner(slot, mode).is_some_and(|e| {
             // "Target player reveals their hand, then discards …": the reveal
             // declares the slot, the rest says what it is for.
@@ -4832,7 +4893,10 @@ impl Effect {
             // an opp creature unless the toughness bump is the bigger
             // tell.
             // A base of 4/4 and up is a gift (Octavia, Genemorph Imago).
-            Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. } => *p >= 4 && *t >= 4,
+            Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. }
+            | Effect::SetBasePtLive { power: Value::Const(p), toughness: Value::Const(t), .. } => *p >= 4 && *t >= 4,
+            // Three more of the creature you name (Pack Hunt).
+            Effect::SearchUpToN { filter: SelectionRequirement::SameNameAsTarget, to: ZoneDest::Hand(PlayerRef::You), .. } => true,
             Effect::SetBasePT { .. } | Effect::SetBasePtLive { .. } => false,
             // Animating your own land into a creature is a friendly self-buff.
             Effect::BecomeCreature { .. } | Effect::BecomeCreatureLosingTypes { .. } => true,
@@ -4879,7 +4943,33 @@ impl Effect {
             Effect::GrantKeywords { keywords, .. } => {
                 keywords.iter().any(Self::keyword_is_friendly)
             }
-            Effect::AddCounter { kind, .. } => matches!(kind, CounterType::PlusOnePlusOne),
+            // A shield counter is a creature's to keep, a charge counter an
+            // artifact's to spend (Boon of Safety, Coretapper).
+            Effect::AddCounter { kind, .. } => {
+                matches!(kind, CounterType::PlusOnePlusOne | CounterType::Shield | CounterType::Charge | CounterType::Loyalty)
+            }
+            // Saving a creature is for your own (Death Ward, Samite Pilgrim,
+            // Indestructible Aura): each went to an opponent's.
+            Effect::Regenerate { .. }
+            | Effect::PreventNextDamage { .. }
+            | Effect::PreventNextDamageWithCounters { .. }
+            | Effect::PreventAllDamageThisTurn { .. }
+            | Effect::PreventAllDamageThisTurnWithCounters { .. }
+            | Effect::PreventAllDamageFromChosenColorThisTurn { .. }
+            | Effect::PreventTargetingDamageThisTurn { .. }
+            | Effect::RedirectNextDamageTo { to: Selector::This | Selector::You, .. }
+            | Effect::RedirectNextDamage { to: Selector::This | Selector::You, .. }
+            | Effect::GrantProtectionFromChosenColor { .. }
+            | Effect::GrantProtectionFromChosenColorOrColorless { .. } => true,
+            // So is a fog that spares one creature, and doubling its damage.
+            Effect::PreventCombatDamageExceptByTarget { .. } | Effect::DoubleDamageFromSourceThisTurn { .. } => true,
+            Effect::ClashWithOpponent { on_win: body, .. }
+            | Effect::ChooseOpponentWithMostLifeThen { then: body } => body.prefers_friendly_target(),
+            // "When target creature dies this turn, return it" (Undying Malice,
+            // Feign Death, Graceful Reprieve).
+            Effect::WhenTargetDiesThisTurn { body, .. } => {
+                body.any_nested(&|e| matches!(e, Effect::Move { to: ZoneDest::Battlefield { .. } | ZoneDest::Hand(_), .. }))
+            }
             // "Support N" only ever wants the caster's own creatures, and
             // a distributed +1/+1 spread (Jugan) likewise. Without these
             // the slot walk ranks the caster's own side last and an
@@ -6158,6 +6248,19 @@ impl Effect {
                 | Keyword::CantAttackAlone
                 | Keyword::CantAttackOrBlockAlone
                 | Keyword::DealsNoDamage
+                | Keyword::DealsNoCombatDamage
+                // "Attacks this turn if able" (Incite, Boiling Blood, Heckling
+                // Fiends) sent a headless seat's own creature to its death.
+                | Keyword::MustAttack
+                | Keyword::MustAttackOrBlock
+                | Keyword::MustAttackChosenPlayer
+                | Keyword::CantActivateAbilities
+                | Keyword::CantActivateNonManaAbilities
+                | Keyword::CantActivateTapAbilities
+                | Keyword::CantBlockMatching(_)
+                | Keyword::CantAttackOwner
+                | Keyword::CumulativeUpkeep(_)
+                | Keyword::Fading(_)
         )
     }
 
