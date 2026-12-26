@@ -302,7 +302,7 @@ impl GameState {
         kinds.retain(|(k, n)| *n > 0 && !k.is_designation() && !(keep_stun && *k == CounterType::Stun));
         let mut left = budget;
         for (kind, has) in kinds {
-            let prompt = format!("Remove how many {kind:?} counters?");
+            let prompt = format!("Remove how many {} counters?", kind.label().to_lowercase());
             let n = self
                 .person_picks_amount(ctx.controller, ctx.source, prompt, has.min(left), AmountKind::Upside)
                 .unwrap_or(0);

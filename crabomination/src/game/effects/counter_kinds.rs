@@ -27,8 +27,8 @@ impl CounterKind {
         match self {
             CounterKind::Plain(CounterType::PlusOnePlusOne) => "+1/+1".into(),
             CounterKind::Plain(CounterType::MinusOneMinusOne) => "-1/-1".into(),
-            CounterKind::Plain(k) => format!("{k:?}").to_lowercase(),
-            CounterKind::Keyword(k) => format!("{k:?}").to_lowercase(),
+            CounterKind::Plain(k) => k.label().to_lowercase(),
+            CounterKind::Keyword(k) => k.words(),
         }
     }
 

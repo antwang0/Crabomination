@@ -9133,7 +9133,8 @@ impl GameState {
                         // is a death too, as on the destroy / sacrifice path.
                         .filter(|t| match t.event.kind {
                             EventKind::CreatureDied | EventKind::PermanentDied => !dies_suppressed,
-                            EventKind::PermanentLeavesBattlefield => true,
+                            // Hushbringer hushes a leaving that is a dying (2019-10-04 ruling).
+                            EventKind::PermanentLeavesBattlefield => !dies_suppressed || self.graveyard_exiled_for(c),
                             _ => false,
                         })
                         .filter(|t| matches!(
@@ -10781,7 +10782,7 @@ impl GameState {
         // battlefield": Chromatic Star etc.) self-source triggers.
         // Hushbringer (CR 614): creature-death triggers are suppressed while
         // a `SuppressCreatureEtbTriggers { also_dies }` static is in play.
-        let dies_suppressed = crate::game::actions::creature_dies_triggers_suppressed(self);
+        let hushed = crate::game::actions::creature_dies_triggers_suppressed(self);
         // CR 700.4 — "dies" means put into a graveyard from the battlefield.
         // Under a graveyard→exile replacement (Rest in Peace, Leyline of the
         // Void, void counters) the card never dies, so its own dies triggers,
@@ -10792,7 +10793,7 @@ impl GameState {
             .battlefield
             .find_by_id(id)
             .is_some_and(|c| self.graveyard_exiled_for(c) || c.disturb_back_exiles());
-        let dies_suppressed = dies_suppressed || exiled_instead;
+        let dies_suppressed = hushed || exiled_instead;
         // CR 603.10 — record the Auras riding this permanent before it
         // leaves, so `EventScope::EnchantedBySource` triggers fire off a
         // destroy/sacrifice death too, not only the SBA lethal-damage path
@@ -10841,13 +10842,14 @@ impl GameState {
                             | EventScope::ActivePlayer,
                     ))
                     .filter(|t| match t.event.kind {
-                        EventKind::PermanentLeavesBattlefield => true,
+                        // Hushbringer hushes a creature's leaving that is a dying.
+                        EventKind::PermanentLeavesBattlefield => !(is_creature && hushed) || exiled_instead,
                         EventKind::CreatureDied => is_creature && !dies_suppressed,
                         // CR 700.4 — "when this is put into a graveyard from the
                         // battlefield" for a non-creature (Wicked Role token's
                         // death-drain). Suppressed under a graveyard→exile
                         // replacement just like CreatureDied.
-                        EventKind::PermanentDied => !dies_suppressed,
+                        EventKind::PermanentDied => !(is_creature && hushed || exiled_instead),
                         _ => false,
                     })
                     .map(|t| {

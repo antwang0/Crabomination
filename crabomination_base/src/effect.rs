@@ -13331,6 +13331,16 @@ pub enum Effect {
     /// fire, matching `ExchangeHandAndGraveyard`.
     ExchangeGraveyardAndLibrary { who: PlayerRef },
 
+    /// Flash: "sacrifice it unless you pay its mana cost reduced by {`less`}", of each permanent `what` names.
+    SacrificeUnlessItsCostPaid { what: Selector, less: u32 },
+
+    /// Codie: exile from the top until a `filter` card of mana value less than `below`; until end of turn you may cast it
+    /// without paying its mana cost, and the others go to the bottom in a random order.
+    ExileUntilLesserMayCastFree { filter: SelectionRequirement, below: Value },
+
+    /// Gerrymandering: exile all lands, then each player gets back as many of those cards, at random, as they had.
+    RedealLandsAtRandom,
+
     /// CR 407.4 — `who` antes their top card. `optional` asks first; `then` runs
     /// per player who anted, as controller (Rebirth), `else_` per decliner
     /// (Amulet of Quoz).
@@ -13595,6 +13605,9 @@ pub enum OpeningHandEffect {
         tapped: bool,
         extra: Effect,
     },
+    /// "… and you're not the starting player, you may begin the game with it on the battlefield. If you do, `extra`"
+    /// (Gemstone Caverns).
+    StartInPlayOnTheDraw { extra: Effect },
     /// "You may reveal [card] from your opening hand. If you do, [body]."
     /// The card stays in hand; we register a `DelayedTrigger` of `kind`
     /// whose effect is `body`. Used by the Chancellors.

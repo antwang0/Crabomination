@@ -191,7 +191,7 @@ impl GameState {
         let decision = Decision::ChooseTarget {
             source,
             legal: legal.clone(),
-            source_name: String::new(),
+            source_name: self.find_card_anywhere(source).map_or(String::new(), |c| c.definition.name.to_string()),
             description: prompt.into(),
             optional: false,
             extra_cast_slot: false,

@@ -366,6 +366,20 @@ rider pips on one cast are two scry triggers and two counters-per-cast, which
 is what the 2020-11-10 Mana Reflection rulings on both cards say. Nothing is
 rounded off; no row here.
 
+## Duel-pool cards read against their own rulings (2026-12-26, two-hundred-thirty-eighth) — what the fixes left
+
+916 frozen cards that had rulings of their own; ~70 wrong, 66 put right (`commander_texts.rs`, tests `core_rules::frozen_rulings`). Open:
+
+- 🟡 **Reality Smasher**: ward that hears abilities too. Wants a trigger whose effect can name the spell that targeted it.
+- 🟡 **Tribute** (Oracle of Bones and the rest): asked as an enters trigger, not as the creature enters (CR 702.104a), so it can be shot at without
+  its counters first.
+- 🟡 **Adeline, Resplendent Cathar**: the token attacks the opponent, never a planeswalker of theirs.
+- 🟡 **Etali, Primal Storm** (`cast_exiled_free`): the cards are offered in a fixed order; the order is the caster's.
+- 🟡 **Fractal Tender** (`SourceGainedCounterThisTurn`): counts a counter anybody put there.
+- 🟡 **Sylvan Library**: "drawn this turn" is the last cards of the hand, not the cards drawn.
+- 🟡 **Sleep**: the creature skips its controller's next untap step, whoever that is by then.
+- 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
+
 ## Pod-deck cards read against their oracle (2026-09-26) — what the fixes left
 
 `audit_incomplete` intersected with `pod/decks.rs`, each flagged body read

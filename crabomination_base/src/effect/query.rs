@@ -1740,7 +1740,8 @@ impl Effect {
                 matches!(who, PlayerRef::Target(_))
             }
             Effect::AnyPlayerMayExileFromGraveyard { then, .. } => then.requires_target(),
-            Effect::DamageBecomesThisTurn { .. } => false,
+            Effect::DamageBecomesThisTurn { .. } | Effect::RedealLandsAtRandom | Effect::ExileUntilLesserMayCastFree { .. } => false,
+            Effect::SacrificeUnlessItsCostPaid { what, .. } => sel_has_target(what),
             Effect::DamageTargetPlayerMayRedirect { .. } => true,
             Effect::CopySpellForEachOtherTarget { what } => sel_has_target(what),
             Effect::ExchangeGraveyardAndLibrary { who } => matches!(who, PlayerRef::Target(_)),
@@ -5366,7 +5367,7 @@ impl Effect {
     /// noun (complex `Or`/`Not`/stat gates) or there is no slot-0 target.
     /// Lets `effect_short_text` surface a target's restriction so a modal like
     /// Abrade reads "destroy target artifact" rather than "destroy target".
-    fn target_phrase(&self) -> String {
+    pub fn target_phrase(&self) -> String {
         match self.target_filter_for_slot(0) {
             Some(crate::card::SelectionRequirement::Any) => "any target".to_string(),
             Some(req) => match req.target_noun() {
@@ -5431,6 +5432,13 @@ impl Effect {
             }
         }
         None
+    }
+
+    /// [`effect_short_text`](Self::effect_short_text), or for a shape it has no words for the choice itself ("choose target
+    /// creature"): what a person is asked is never a blank line.
+    pub fn prompt_text(&self) -> String {
+        let said = self.effect_short_text();
+        if said.trim().is_empty() { format!("choose {}", self.target_phrase()) } else { said }
     }
 
     /// Short human-readable summary of this effect's target shape, used
@@ -5538,17 +5546,26 @@ impl Effect {
                 _ => "deal damage divided evenly among targets".into(),
             },
             Effect::DistributeCounters { total, counter, .. } => match total {
-                Value::Const(n) => format!("distribute {n} {counter:?} counters among targets"),
+                Value::Const(n) => format!("distribute {} among targets", counter.counted(*n as u32)),
                 _ => "distribute counters among targets".into(),
             },
-            Effect::ApplyToTargets { effect, .. } => {
-                format!("{} (each of up to N targets)", effect.effect_short_text())
+            Effect::ApplyToTargets { effect, max_targets, min_targets, filter } => {
+                let done = effect.effect_short_text();
+                let what = filter.target_noun().map_or_else(|| "target".into(), |noun| format!("target {noun}"));
+                let many = match (min_targets, max_targets) {
+                    (1, 1) => String::new(),
+                    (lo, hi) if lo == hi => format!(" ({hi} targets)"),
+                    (0, 1) => " (up to one)".into(),
+                    (_, hi) if *hi >= 20 => " (any number)".into(),
+                    (_, hi) => format!(" (up to {hi})"),
+                };
+                if done.is_empty() { format!("choose {what}{many}") } else { format!("{done}{many}") }
             }
             Effect::AddCounter { kind, amount, .. } => {
                 let t = self.target_phrase();
                 match amount {
-                    Value::Const(n) => format!("put {n} {kind:?} counter(s) on {t}"),
-                    _ => format!("put {kind:?} counter(s) on {t}"),
+                    Value::Const(n) => format!("put {} on {t}", kind.counted((*n).max(0) as u32)),
+                    _ => format!("put {} counters on {t}", kind.label().to_lowercase()),
                 }
             }
             Effect::PumpPT {
@@ -5618,7 +5635,7 @@ impl Effect {
                     let words: Vec<String> = definition
                         .keywords
                         .iter()
-                        .map(|k| format!("{k:?}").to_lowercase())
+                        .map(crate::card::Keyword::words)
                         .collect();
                     format!(" with {}", words.join(", "))
                 };
@@ -5631,12 +5648,12 @@ impl Effect {
             }
             Effect::GrantKeyword { keyword, .. }
             | Effect::GrantKeywordThroughControllersNextCombat { keyword, .. } => {
-                format!("grant {}", format!("{keyword:?}").to_lowercase())
+                format!("grant {}", keyword.words())
             }
             Effect::GrantKeywords { keywords, .. } => {
                 let names: Vec<String> = keywords
                     .iter()
-                    .map(|k| format!("{k:?}").to_lowercase())
+                    .map(crate::card::Keyword::words)
                     .collect();
                 format!("grant {}", names.join(", "))
             }

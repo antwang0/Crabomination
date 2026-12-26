@@ -4071,6 +4071,14 @@ impl crate::game::GameState {
     /// (Veil of Summer in response; Destiny Spinner leaving unlocks the spell).
     pub(crate) fn spell_uncounterable_now(&self, caster: usize, card: &crate::card::CardInstance) -> bool {
         let Some(pl) = self.players.get(caster) else { return false };
+        // Spell mastery (Exquisite Firecraft): "if there are …", as something would counter it.
+        if card.definition.keywords.has_kw(&Keyword::CantBeCounteredWhileCastCondition)
+            && card.definition.as_cast_condition.as_ref().is_some_and(|cond| {
+                self.evaluate_predicate(cond, &crate::game::effects::EffectContext::for_trigger(card.id, caster, None, 0))
+            })
+        {
+            return true;
+        }
         // Turn-scoped grant — Veil of Summer's "spells your opponents
         // control can't counter spells you control this turn."
         if pl.spells_uncounterable_this_turn {
@@ -9534,6 +9542,18 @@ impl GameState {
                     crate::effect::StaticEffect::FirstInstantSorceryHasCasualty(n) => Some(n),
                     _ => None,
                 })
+        })
+        .or_else(|| {
+            // Silverquill, the Disputant: every one of them.
+            let theirs = || self.battlefield.iter().filter(|c| c.controller == seat).flat_map(|c| self.live_statics(c));
+            (def.is_instant() || def.is_sorcery())
+                .then(|| {
+                    theirs().find_map(|sa| match sa.effect {
+                        crate::effect::StaticEffect::InstantsAndSorceriesHaveCasualty(n) => Some(n),
+                        _ => None,
+                    })
+                })
+                .flatten()
         })
     }
 

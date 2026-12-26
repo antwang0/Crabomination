@@ -338,7 +338,8 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let seats = self.resolve_players(&c.who, ctx);
-        let n = self.evaluate_value(&c.count, ctx).max(0) as usize;
+        // A runaway power's worth of cards is more than memory holds.
+        let n = self.evaluate_value(&c.count, ctx).clamp(0, 1_000) as usize;
         if n == 0 || seats.is_empty() {
             return Ok(());
         }

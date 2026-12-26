@@ -608,6 +608,13 @@ impl GameState {
             .iter()
             .enumerate()
             .filter(|(_, sh)| sh.source == src && sh.to_player.is_none_or(|p| ent == EntityRef::Player(p)))
+            // CR 609.7b — "a red source": one that is no longer red isn't shielded against.
+            .filter(|(_, sh)| {
+                sh.while_it_is.as_ref().is_none_or(|f| {
+                    self.battlefield_find(src).is_none()
+                        || self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), 0, None)
+                })
+            })
             .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance, *i))
             .map(|(i, _)| i)
     }
@@ -2439,7 +2446,7 @@ impl GameState {
         });
         if let Some((src, caster)) = sorcery_caster {
             match self.turn.sorcery_damage_this_turn.iter_mut().find(|(s, _, _)| *s == src) {
-                Some(entry) => entry.2 += amount,
+                Some(entry) => entry.2 = entry.2.saturating_add(amount),
                 None => self.turn.sorcery_damage_this_turn.push((src, caster, amount)),
             }
         }
@@ -2617,7 +2624,7 @@ impl GameState {
                         // resolves off noncombat damage too.
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -2717,7 +2724,7 @@ impl GameState {
                     if is_creature {
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -4416,8 +4423,20 @@ impl GameState {
             };
             if let Some((name, creature_type, color)) = token {
                 let owner = self.exile[pos].owner;
-                let mv = self.zone_mana_value(&self.exile[pos]) as i32;
-                self.exile[pos].exiled_by = None;
+                // One token an owner, of all that owner's cards together (2020-09-25 ruling).
+                let theirs: Vec<usize> = (0..self.exile.len())
+                    .filter(|&i| {
+                        let c = &self.exile[i];
+                        c.owner == owner && c.exiled_by.map(|l| l.source) == Some(source) && !except.contains(&c.id)
+                    })
+                    .collect();
+                if self.exile[pos].exiled_by.is_none() {
+                    continue;
+                }
+                let mv: i32 = theirs.iter().map(|&i| self.zone_mana_value(&self.exile[i]) as i32).sum();
+                for i in theirs {
+                    self.exile[i].exiled_by = None;
+                }
                 let def = crate::card::CardDefinition {
                     name,
                     cost: crate::mana::ManaCost::default(),

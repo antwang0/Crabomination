@@ -56,6 +56,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::DoubleStrike => "Double strike",
         Keyword::LastStrike => "Last strike",
         Keyword::TripleStrike => "Triple strike",
+        Keyword::AlphaStrike => "Alpha strike",
         Keyword::Trample => "Trample",
         Keyword::TrampleOverPlaneswalkers => "Trample over planeswalkers",
         Keyword::Lifelink => "Lifelink",
@@ -324,6 +325,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CanBlockOnlyFlying
         | Keyword::CantBeCounteredIfXAtLeast(_)
         | Keyword::CantBeCounteredIfCastCondition
+        | Keyword::CantBeCounteredWhileCastCondition
         | Keyword::ProtectionFromCreatures | Keyword::UmbraArmor | Keyword::UmbraArmorWhileHostIsYours => return None,
         Keyword::Unleash => "Unleash",
         Keyword::Riot => "Riot",

@@ -15,7 +15,7 @@
 //!   player's library under your control (CR 701.34).
 
 use crate::card::{CardId, MayPlayDuration, MayPlayPermission, Zone};
-use crate::effect::{Effect, PlayerRef, Selector};
+use crate::effect::{Effect, PlayerRef, Selector, ZoneDest};
 use crate::game::effects::EffectContext;
 use crate::game::types::{GameEvent, StackItem, Target};
 use crate::game::{GameError, GameState};
@@ -336,5 +336,66 @@ impl GameState {
         // bound, a replacement) is face up again (audit pod seed 2814860).
         self.manifest_card(id, ctx.controller, ctx, events);
         Ok(())
+    }
+
+    /// `Effect::RedealLandsAtRandom` (Gerrymandering): a token land is no card, and goes for good.
+    pub(super) fn redeal_lands_at_random(&mut self, ctx: &EffectContext, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
+        use rand::seq::SliceRandom;
+        let lands: Vec<(CardId, usize, bool)> = self
+            .battlefield
+            .iter()
+            .filter(|c| self.is_land_now(c))
+            .map(|c| (c.id, c.controller, c.is_token))
+            .collect();
+        let all = lands.iter().map(|l| l.0).collect();
+        self.run_effect(&Effect::Exile { what: Selector::ExactObjects(all) }, ctx, events)?;
+        let mut cards: Vec<CardId> = lands.iter().filter(|l| !l.2).map(|l| l.0).collect();
+        cards.retain(|id| self.exile.iter().any(|c| c.id == *id));
+        cards.shuffle(&mut self.rng.draw());
+        for seat in self.apnap_sort((0..self.players.len()).collect()) {
+            let share = lands.iter().filter(|l| l.1 == seat && !l.2).count().min(cards.len());
+            let dealt = cards.drain(..share).collect();
+            let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(seat), tapped: false };
+            self.run_effect(&Effect::Move { what: Selector::ExactObjects(dealt), to: dest }, ctx, events)?;
+        }
+        Ok(())
+    }
+
+    /// `Effect::ExileUntilLesserMayCastFree` (Codie, Vociferous Codex).
+    pub(super) fn exile_until_lesser_may_cast_free(
+        &mut self,
+        filter: &crate::card::SelectionRequirement,
+        below: &crate::effect::Value,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        use rand::seq::SliceRandom;
+        let me = ctx.controller;
+        let below = self.evaluate_value(below, ctx);
+        let (mut found, mut rest) = (None, Vec::new());
+        while found.is_none() {
+            let Some(top) = self.players[me].library.first().map(|c| c.id) else { break };
+            self.run_effect(&Effect::Exile { what: Selector::ExactObjects(vec![top]) }, ctx, events)?;
+            let Some(card) = self.exile.iter().find(|c| c.id == top) else { break };
+            if self.zone_mana_value(card) as i32 >= below || !self.evaluate_requirement_on_card(filter, card, me) {
+                rest.push(top);
+            } else {
+                found = Some(top);
+            }
+        }
+        if let Some(id) = found {
+            let may = Effect::GrantMayPlay {
+                what: Selector::ExactObjects(vec![id]),
+                duration: MayPlayDuration::EndOfThisTurn,
+                to_owner: false,
+                exile_after: false,
+                pay_own_cost: false,
+                any_color: false,
+            };
+            self.run_effect(&may, ctx, events)?;
+        }
+        rest.shuffle(&mut self.rng.draw());
+        let under = ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Bottom };
+        self.run_effect(&Effect::Move { what: Selector::ExactObjects(rest), to: under }, ctx, events)
     }
 }

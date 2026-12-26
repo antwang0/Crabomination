@@ -13,6 +13,14 @@ type AbilityProbe = (bool, Option<Effect>);
 /// A loyalty ability to probe: its effect when it targets, and whether it costs −X.
 type LoyaltyProbe = (Option<Effect>, bool);
 
+/// The largest X a probe tries where an ability's or spell's targets name it.
+const PROBED_X: u32 = 8;
+
+/// Does the first target `eff` asks for depend on X ("mana value X or less")?
+fn targets_name_x(eff: &Effect) -> bool {
+    eff.target_filter_for_slot(0).is_some_and(|f| f.names_x_or_converge())
+}
+
 /// PERF `(-138)`: how many affordance probes write the resolution-scratch
 /// fields of `GameState` — the census behind the `CowBox<ResolutionScratch>`
 /// group (a probe that never writes the group clones it as one `Arc` bump).
@@ -263,8 +271,22 @@ impl GameState {
         mode: Option<usize>,
         kicked: bool,
     ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
+        self.probe_targets(eff, seat, mode, kicked, None, None)
+    }
+
+    /// [`Self::cast_probe_targets`] of an ability of `source` ("another target creature", "power less than this
+    /// creature's"), or with X known ("mana value X").
+    fn probe_targets(
+        &self,
+        eff: &crate::effect::Effect,
+        seat: usize,
+        mode: Option<usize>,
+        kicked: bool,
+        source: Option<CardId>,
+        x: Option<u32>,
+    ) -> (Option<crate::game::Target>, Vec<crate::game::Target>) {
         use crate::effect::Effect;
-        let (mut target, extras) = self.auto_targets_for_effect_all_slots_kicked(eff, seat, mode, kicked, None);
+        let (mut target, extras) = self.auto_targets_for_effect_all_slots_x(eff, seat, mode, kicked, source, x);
         if target.is_none()
             && !self.stack.is_empty()
             && eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked).is_some_and(|f| f.mentions_stack_object())
@@ -496,17 +518,17 @@ impl GameState {
                 modes.into_iter().find_map(|mode| {
                     // Auto-pick targets as the bot does; with no legal target
                     // `target: None` is correctly rejected (CR 601.2c).
-                    let (target, additional_targets) = match targeted_effect {
-                        Some(eff) => self.cast_probe_targets(eff, caster, mode, false),
-                        None => (None, Vec::new()),
+                    let shape = |x: Option<u32>| {
+                        let (target, additional_targets) = targeted_effect
+                            .as_ref()
+                            .map_or_else(Default::default, |eff| self.probe_targets(eff, caster, mode, false, None, x));
+                        let cast = GameAction::CastSpell { card_id: *id, target, additional_targets, mode, x_value: x };
+                        Self::accept_on(template, cast)
                     };
-                    let after = Self::accept_on(template, GameAction::CastSpell {
-                        card_id: *id,
-                        target,
-                        additional_targets,
-                        mode,
-                        x_value: None,
-                    })?;
+                    // X from 1 up where the targets name it ("target creature card with mana value X").
+                    let names_x = targeted_effect.as_ref().is_some_and(targets_name_x);
+                    let after = shape(None)
+                        .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
             };
@@ -605,21 +627,32 @@ impl GameState {
                 if *is_mana {
                     return false;
                 }
-                let target = match targeted {
-                    Some(eff) => self.cast_probe_targets(eff, seat, None, false).0,
-                    None => None,
-                };
-                Self::would_accept_on(template, GameAction::ActivateAbility {
-                    card_id: *id,
-                    ability_index: *idx,
-                    target,
-                    additional_targets: Vec::new(),
-                    x_value: None, mode: None,
-                })
+                self.ability_probe_accepts(template, seat, *id, *idx, targeted.as_ref())
             });
             out.extend(live.map(|(idx, _)| (*id, idx)).take(if every { usize::MAX } else { 1 }));
         }
         out
+    }
+
+    /// Would the engine take ability `i` of `id` from `seat` in some shape: at the targets picked for it, and where that is
+    /// refused, at those an X from 1 up names ("target creature card with mana value X").
+    fn ability_probe_accepts(
+        &self,
+        template: &GameState,
+        seat: usize,
+        id: CardId,
+        i: usize,
+        targeted: Option<&crate::effect::Effect>,
+    ) -> bool {
+        let takes = |x: Option<u32>| {
+            let (target, additional_targets) =
+                targeted.map_or_else(Default::default, |eff| self.probe_targets(eff, seat, None, false, Some(id), x));
+            Self::would_accept_on(
+                template,
+                GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode: None },
+            )
+        };
+        takes(None) || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
     }
 
     /// `(graveyard card, ability index)` for each `from_graveyard` activated
@@ -649,15 +682,7 @@ impl GameState {
         probes
             .into_iter()
             .filter(|(id, i, targeted)| {
-                let target = targeted.as_ref().and_then(|eff| self.cast_probe_targets(eff, seat, None, false).0);
-                Self::would_accept_on(template, GameAction::ActivateAbility {
-                    card_id: *id,
-                    ability_index: *i,
-                    target,
-                    additional_targets: Vec::new(),
-                    x_value: None,
-                    mode: None,
-                })
+                self.ability_probe_accepts(template, seat, *id, *i, targeted.as_ref())
             })
             .map(|(id, i, _)| (id, i))
             .collect()

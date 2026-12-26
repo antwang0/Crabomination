@@ -224,7 +224,7 @@ impl GameState {
                 extra_cast_slot: false,
                 source: id,
                 legal: legal.clone(),
-                source_name: String::new(),
+                source_name: self.find_card_anywhere(id).map_or(String::new(), |c| c.definition.name.to_string()),
                 description: "Choose what it's attacking".into(),
             });
             match answer {

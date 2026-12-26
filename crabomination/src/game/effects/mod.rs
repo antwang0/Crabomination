@@ -1301,7 +1301,7 @@ impl GameState {
             extra_cast_slot: false,
             source,
             legal: legal.clone(),
-            source_name: String::new(),
+            source_name: self.find_card_anywhere(source).map_or(String::new(), |c| c.definition.name.to_string()),
             description,
         };
         if self.seat_suspends(seat) && !self.asks_inline() {
@@ -3391,7 +3391,8 @@ impl GameState {
             Effect::LoseLife { who, amount } => {
                 let cost = self.evaluate_value(amount, ctx).max(0);
                 self.resolve_selector(who, ctx).into_iter().all(|e| match e {
-                    EntityRef::Player(p) => (self.players[p].life as i64) > cost as i64,
+                    // CR 119.4 — a person may pay their last life; a headless seat won't.
+                    EntityRef::Player(p) => i64::from(self.players[p].life) >= i64::from(cost) + i64::from(!self.seat_prompts(p)),
                     _ => true,
                 })
             }
@@ -6269,7 +6270,7 @@ impl GameState {
                 let Some(n) = self.ask_seat_amount(
                     &mut cursor,
                     ctx.controller,
-                    format!("Remove how many {kind:?} counters?"),
+                    format!("Remove how many {} counters?", kind.label().to_lowercase()),
                     source,
                     have,
                     AmountKind::Upside,
@@ -6411,7 +6412,7 @@ impl GameState {
                                 .filter(|c| self.colors_here(c).contains(&color))
                                 .map(|c| c.id)
                                 .collect();
-                            let prompt = format!("Keep which {color:?} card?");
+                            let prompt = format!("Keep which {} card?", format!("{color:?}").to_lowercase());
                             let pick = self.person_picks(p, ctx.source, prompt, &of, (1, 1), PickValue::Gain).unwrap_or(of);
                             kept.extend(pick.first());
                         }
@@ -8011,11 +8012,7 @@ impl GameState {
                 for _ in 0..1000 {
                     let my_flip = self.flip_one_coin(me);
                     let opp_flip = self.flip_one_coin(opp);
-                    // CR 705.1 — each player who won this round's flip.
-                    if my_flip { events.push(GameEvent::CoinFlipWon { player: me }); }
-                    else { events.push(GameEvent::CoinFlipLost { player: me }); }
-                    if opp_flip { events.push(GameEvent::CoinFlipWon { player: opp }); }
-                    else { events.push(GameEvent::CoinFlipLost { player: opp }); }
+                    // Nobody wins or loses these flips (2004-10-04 ruling): no event.
                     if !my_flip {
                         self.deal_damage_to_from(EntityRef::Player(me), 1, src, events);
                     }
@@ -8750,7 +8747,7 @@ impl GameState {
                 // Recorded before the mode runs, so a mode that parks can't be
                 // re-picked on resume.
                 let texts = if crate::game::prompt_text() {
-                    available.iter().map(|(i, _)| modes[*i].effect_short_text()).collect()
+                    available.iter().map(|(i, _)| modes[*i].prompt_text()).collect()
                 } else {
                     vec![String::new(); available.len()]
                 };
@@ -11293,17 +11290,12 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::Balance => self.run_effect(
-                &Effect::BalanceMatching {
-                    filters: vec![
-                        crate::card::SelectionRequirement::Land,
-                        crate::card::SelectionRequirement::Creature,
-                    ],
-                    hands: true,
-                },
-                ctx,
-                events,
-            ),
+            // Lands, then cards in hand, then creatures: each is counted once the one before it is done.
+            Effect::Balance => {
+                use crate::card::SelectionRequirement as R;
+                let step = |filter, hands| Effect::BalanceMatching { filters: vec![filter], hands };
+                self.run_effect(&Effect::Seq(vec![step(R::Land, true), step(R::Creature, false)]), ctx, events)
+            }
 
             Effect::BalanceMatching { filters, hands } => {
                 // Every player sacrifices down to the fewest matching
@@ -12571,6 +12563,15 @@ impl GameState {
                     if !c.face_down {
                         continue;
                     }
+                    // "If it's a creature card, you may turn it face up" (Hauntwoods Shrieker): another's is no gift.
+                    let (creature, whose) = (c.face_up_def.as_ref().is_some_and(|d| d.is_creature()), c.controller);
+                    if creature
+                        && whose != ctx.controller
+                        && self.person_says(ctx.controller, Some(cid), "Turn it face up?", OptionalKind::Neutral) == Some(false)
+                    {
+                        continue;
+                    }
+                    let Some(c) = self.battlefield_find_mut(cid) else { continue };
                     // CR 701.36c — a face-down permanent can only be turned up
                     // to a creature card; a cloaked land takes `if_cant`.
                     if !c.face_up_def.as_ref().is_some_and(|d| d.is_creature()) {
@@ -16995,6 +16996,8 @@ impl GameState {
                             continue;
                         }
                         let cid = card.id;
+                        let mut card = card;
+                        card.exiled_with = ctx.source;
                         self.exile.push(card);
                         // Record for `Selector::ExiledThisResolution` and
                         // Haunting Echoes' "for each card exiled this way".
@@ -17011,6 +17014,8 @@ impl GameState {
                     let cards: Vec<CardInstance> = std::mem::take(&mut *self.players[p].hand);
                     for card in cards {
                         let cid = card.id;
+                        let mut card = card;
+                        card.exiled_with = ctx.source;
                         self.exile.push(card);
                         // `Selector::ExiledThisResolution` — Invasion of
                         // Kaldheim's "draw that many … cards exiled this way".
@@ -18925,7 +18930,7 @@ impl GameState {
                 let chosen: Vec<CardId> = if self.seat_prompts(p) {
                     let Some(ids) = self.ask_seat_cards(
                         p,
-                        format!("Return up to {n} cards to your hand"),
+                        format!("Return up to {n} card{} to your hand", if n == 1 { "" } else { "s" }),
                         ctx.source.unwrap_or(CardId(0)),
                         candidates.clone(),
                         0,
@@ -21572,7 +21577,7 @@ impl GameState {
                     let Some(n) = self.ask_seat_amount(
                         &mut 0,
                         ctx.controller,
-                        format!("Put up to {cap} {kind:?} counters"),
+                        format!("Put up to {}", kind.counted(cap as u32)),
                         source,
                         cap,
                         AmountKind::Upside,
@@ -21850,7 +21855,7 @@ impl GameState {
                     let Some(picked) = self.ask_seat_cards_logged(
                         &mut cursor,
                         me,
-                        format!("Put a {kind:?} counter on which {color:?} permanent?"),
+                        format!("Put {} on which {} permanent?", kind.counted(1), format!("{color:?}").to_lowercase()),
                         src,
                         candidates,
                         1,
@@ -21941,7 +21946,7 @@ impl GameState {
                             .map(|(k, _)| *k)
                             .collect()
                     });
-                    let names = || kinds.iter().map(|k| format!("{k:?}")).collect();
+                    let names = || kinds.iter().map(|k| k.label().to_string()).collect();
                     let i = self.person_picks_option(ctx.controller, ctx.source, "Remove which kind of counter?", kinds.len(), names);
                     let first = kinds.get(i.unwrap_or(0)).copied();
                     if let Some(cid) = ent.as_permanent_id()
@@ -22154,7 +22159,7 @@ impl GameState {
                         break;
                     }
                     let (name, has) = self.battlefield_find(cid).map_or(("it", 0), |c| (c.definition.name, c.counter_count(*kind)));
-                    let prompt = format!("Remove how many {kind:?} counters from {name}?");
+                    let prompt = format!("Remove how many {} counters from {name}?", kind.label().to_lowercase());
                     let asked =
                         self.person_picks_amount(ctx.controller, ctx.source, prompt, left.min(has), AmountKind::Upside);
                     if let Some(c) = self.battlefield_find_mut(cid) {
@@ -22197,7 +22202,7 @@ impl GameState {
                         c.keyword_counters.clear();
                         for (kind, count) in kinds {
                             // "For each counter removed this way" (Thief of Blood).
-                            self.counters_removed_this_effect += count;
+                            self.counters_removed_this_effect = self.counters_removed_this_effect.saturating_add(count);
                             events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count });
                         }
                     }
@@ -22375,12 +22380,16 @@ impl GameState {
                 // Colony's "put its counters on this creature") — so read the
                 // id through `as_card_id` and let the LKI branch below find it.
                 let src = self.resolve_selector(from, ctx).into_iter().find_map(|e| e.as_card_id());
-                let dst = self.resolve_selector(to, ctx).into_iter().find_map(|e| e.as_permanent_id());
-                if let (Some(src), Some(dst)) = (src, dst)
-                    && src != dst
+                let onto: Vec<CardId> =
+                    self.resolve_selector(to, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect();
+                // One that has left "puts its counters" on each of them (Ambitious Augmenter under a token doubler).
+                let onto = if src.is_some_and(|s| self.battlefield_find(s).is_none()) { &onto[..] } else { &onto[..onto.len().min(1)] };
+                for &dst in onto {
+                    let Some(src) = src else { break };
                     // CR 122.5 — what can't be put there isn't removed here.
-                    && !self.counters_locked_on(dst)
-                {
+                    if src == dst || self.counters_locked_on(dst) {
+                        continue;
+                    }
                     // CR 603.10 — for a dies trigger the source has already
                     // left the battlefield; read its counters off the death
                     // LKI snapshot so "when this dies, move its counters …"
@@ -24690,16 +24699,14 @@ impl GameState {
             }
 
             Effect::SacrificeSelected { what } => {
-                for cid in self
+                // Several go at once, and see each other go (CR 603.10a).
+                let doomed = self
                     .resolve_selector(what, ctx)
                     .into_iter()
                     .filter_map(|e| e.as_permanent_id())
-                    .collect::<Vec<_>>()
-                {
-                    if let Some(owner) = self.battlefield_find(cid).map(|c| c.controller) {
-                        self.sacrifice_by(ctx, cid, owner, events);
-                    }
-                }
+                    .filter_map(|cid| self.battlefield_find(cid).map(|c| (cid, c.controller)))
+                    .collect();
+                self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
 
@@ -26159,11 +26166,13 @@ impl GameState {
                     let Some(cid) = t.as_card_id() else { continue };
                     // "That spell's mana value" reads the target even when it
                     // can't be countered (Spell Swindle / Access Denied rulings).
-                    if let Some(StackItem::Spell { card, x_value, caster, uncounterable, .. }) =
+                    if let Some(StackItem::Spell { card, x_value, caster, uncounterable, mana_spent, .. }) =
                         self.stack.iter().find(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid))
                         && self.counter_proof(card, *caster, *uncounterable, *x_value, ctx)
                     {
-                        self.countered_spell_mana_value = Self::spell_mana_value(card, *x_value);
+                        let (mv, spent) = (Self::spell_mana_value(card, *x_value), *mana_spent);
+                        self.countered_spell_mana_value = mv;
+                        self.countered_spell_mana_spent = spent;
                     }
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
@@ -27520,7 +27529,7 @@ impl GameState {
                         ids.iter().copied().take(cap).collect();
                     let Some(v) = self.choose_up_to_cards(
                         ctx.controller,
-                        format!("Choose up to {cap} cards to move"),
+                        format!("Choose up to {cap} card{} to move", if cap == 1 { "" } else { "s" }),
                         ctx.source.unwrap_or(CardId(0)),
                         candidates.clone(),
                         cap as u32,
@@ -27542,7 +27551,7 @@ impl GameState {
                     {
                         let Some(v) = self.ask_seat_cards(
                             ctx.controller,
-                            format!("Choose {cap} cards to move"),
+                            format!("Choose {cap} card{} to move", if cap == 1 { "" } else { "s" }),
                             ctx.source.unwrap_or(CardId(0)),
                             candidates.clone(),
                             cap as u32,
@@ -27622,7 +27631,7 @@ impl GameState {
                         let Some(ids) = self.ask_seat_cards_logged(
                             &mut cursor,
                             p,
-                            format!("Return up to {n} permanents to hand"),
+                            format!("Return up to {n} permanent{} to hand", if n == 1 { "" } else { "s" }),
                             ctx.source.unwrap_or(CardId(0)),
                             cand_named,
                             min,
@@ -27961,7 +27970,7 @@ impl GameState {
                         picks.push(affordable.first().copied());
                         continue;
                     }
-                    let mut labels: Vec<String> = affordable.iter().map(|&k| options[k].effect_short_text()).collect();
+                    let mut labels: Vec<String> = affordable.iter().map(|&k| options[k].prompt_text()).collect();
                     labels.push("Don't".into());
                     let Some(i) = self.ask_seat_option(&mut cursor, p, "Choose".into(), source, labels, effect) else {
                         return Ok(());
@@ -31857,7 +31866,8 @@ impl GameState {
                     source: ctx.source.unwrap_or(crate::card::CardId(0)),
                     source_name,
                     suggestions,
-                    restriction: None,
+                    // CR 201.4a — "choose a nonland card name".
+                    restriction: Some("nonland".into()),
                 };
                 let pending = PendingEffectState::NameRevealTopPending { player: p, count: n };
                 if self.seat_prompts(p) {
@@ -31874,16 +31884,20 @@ impl GameState {
                 // Ashiok −X: a creature card with MV X exiled with the source
                 // enters under your control as a Nightmare.
                 let x = self.evaluate_value(mv, ctx).max(0) as u32;
-                let pick = self
+                let fit: Vec<CardId> = self
                     .exile
                     .iter()
-                    .find(|c| {
+                    .filter(|c| {
                         ctx.source.is_some()
                             && c.exiled_with == ctx.source
                             && self.computed_is_creature(c)
                             && c.definition.cost.cmc() == x
                     })
-                    .map(|c| c.id);
+                    .map(|c| c.id)
+                    .collect();
+                let pick = self
+                    .person_picks(ctx.controller, ctx.source, "Put which card onto the battlefield?", &fit, (1, 1), PickValue::Gain)
+                    .map_or(fit.first().copied(), |v| v.first().copied());
                 if let Some(id) = pick {
                     let dest = ZoneDest::Battlefield {
                         controller: crate::effect::PlayerRef::Seat(ctx.controller),
@@ -35137,6 +35151,32 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SacrificeUnlessItsCostPaid { what, less } => {
+                let Some(id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else { return Ok(()) };
+                let Some(def) = self.battlefield_find(id).map(|c| c.definition.arc()) else { return Ok(()) };
+                let gone = Effect::SacrificeSelected { what: Selector::ExactObjects(vec![id]) };
+                // CR 118.6 — no mana cost, no paying it. An {X} is 0.
+                if def.no_mana_cost {
+                    return self.run_effect(&gone, ctx, events);
+                }
+                let mut mana_cost = def.cost.clone();
+                mana_cost.symbols.retain(|s| *s != crate::mana::ManaSymbol::X);
+                mana_cost.reduce_generic(*less);
+                let toll = Effect::MayPay {
+                    description: format!("Pay {}'s mana cost, less {{{less}}}, to keep it?", def.name),
+                    mana_cost,
+                    body: Box::new(Effect::Noop),
+                    else_: Some(Box::new(gone)),
+                };
+                self.run_effect(&toll, ctx, events)
+            }
+
+            Effect::ExileUntilLesserMayCastFree { filter, below } => {
+                self.exile_until_lesser_may_cast_free(filter, below, ctx, events)
+            }
+
+            Effect::RedealLandsAtRandom => self.redeal_lands_at_random(ctx, events),
+
             Effect::ExchangeGraveyardAndLibrary { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
                 let mut gy: Vec<_> = std::mem::take(&mut *self.players[p].graveyard);
@@ -36195,7 +36235,7 @@ impl GameState {
                         let n = c.counter_count(*kind);
                         if n > 0 {
                             c.remove_counters(*kind, n);
-                            moved += n;
+                            moved = moved.saturating_add(n);
                             events.push(GameEvent::CounterRemoved { card_id: id, counter_type: *kind, count: n });
                         }
                     }
@@ -37122,6 +37162,8 @@ impl GameState {
                 }) {
                     return r;
                 }
+                // As many events as a table can hear: one a Clue would be billions off a runaway power.
+                let n = n.min(1_000);
                 for p in seats {
                     for _ in 0..n {
                         let first = !self.players[p].investigated_this_turn;
@@ -40577,8 +40619,10 @@ impl GameState {
                     self.shuffle_library(p, events);
                 }
                 self.cards_revealed_this_resolution += revealed as u32;
-                // Lose 1 life per revealed card (Spoils of the Vault rider).
-                let life = (revealed as u32).saturating_mul(*life_per_revealed);
+                // Lose 1 life per revealed card, or per exiled one (Spoils of the Vault rider).
+                let billed = revealed as u32
+                    - u32::from(found_idx.is_some() && matches!(miss_dest, crate::effect::RevealMissDest::Exile));
+                let life = billed.saturating_mul(*life_per_revealed);
                 if life > 0 {
                     self.adjust_life_emit(p, -crate::game::life_amount(life), events);
                 }
@@ -42402,8 +42446,10 @@ impl GameState {
                     .resolve_selector(what, ctx)
                     .into_iter()
                     .find_map(|e| match e {
+                        // CR 608.2h — by the name it had on the battlefield: a copy's, or none face down.
                         EntityRef::Permanent(c) | EntityRef::Card(c) => self
-                            .find_card_anywhere(c)
+                            .target_lki(c)
+                            .or_else(|| self.find_card_anywhere(c))
                             .map(|ci| (ci.owner, ci.definition.name.to_string())),
                         _ => None,
                     });
@@ -43148,6 +43194,10 @@ impl GameState {
                 self.push_prevented_source(crate::game::types::PreventedSource {
                     gain_life_to: (!gain_life_from_colors.is_empty()).then_some(ctx.controller),
                     gain_life_colors: gain_life_from_colors.clone(),
+                    // A filter that reads the shield's own source can't be asked again without it.
+                    while_it_is: self
+                        .evaluate_requirement_static(filter, &Target::Permanent(chosen), 0, None)
+                        .then(|| filter.clone()),
                     ..crate::game::types::PreventedSource::new(chosen)
                 });
                 Ok(())
@@ -46693,7 +46743,7 @@ impl GameState {
                             ctx.controller,
                             "Choose a kind of counter to add another of".into(),
                             source,
-                            kinds.iter().map(|(k, _)| format!("{k:?}")).collect(),
+                            kinds.iter().map(|(k, _)| k.label().to_string()).collect(),
                             effect,
                         ) else {
                             return Ok(());

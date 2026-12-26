@@ -492,6 +492,8 @@ pub enum CreatureType {
     Cyborg,
     // Unfinity and Unsanctioned tokens; Gorilla Tactics.
     Teddy, Gorilla,
+    // Curse of the Fire Penguin.
+    Penguin,
 }
 
 impl CreatureType {
@@ -826,6 +828,7 @@ impl CounterType {
             CounterType::Blood => "Blood",
             CounterType::Plague => "Plague",
             CounterType::Fuse => "Fuse",
+            CounterType::Funk => "Funk",
             CounterType::Omen => "Omen",
             CounterType::Age => "Age",
             CounterType::Level => "Level",
@@ -1057,6 +1060,8 @@ pub enum CounterType {
     /// Fuse counter — Goblin Bomb's upkeep coin-flip tally; remove five to
     /// deal 20. Distinct from `Charge` so the two don't share a pool.
     Fuse,
+    /// Funk counter — Temp of the Damned.
+    Funk,
     /// Wind counter — Cyclone's escalating upkeep tally.
     Wind,
     /// Cube counter — Delif's Cube banks one per unblocked attack; spend one to regenerate.
@@ -2351,6 +2356,9 @@ pub enum Keyword {
     LastStrike,
     /// Unstable's triple strike: first-strike, regular and last-strike damage.
     TripleStrike,
+    /// Unfinity's alpha strike: first strike while blocking or blocked by a
+    /// creature that comes after it alphabetically.
+    AlphaStrike,
     Trample,
     /// CR 702.19c — "trample over planeswalkers" (Thrasta): excess combat
     /// damage past an attacked planeswalker's loyalty hits its controller.
@@ -2517,6 +2525,9 @@ pub enum Keyword {
     /// countered" (Dragonlord's Prerogative: a Dragon revealed or controlled
     /// as it was cast). Read off `CardInstance.cast_condition_held`.
     CantBeCounteredIfCastCondition,
+    /// "If [the as-cast condition], this spell can't be countered", asked as something would counter it (spell mastery:
+    /// Exquisite Firecraft; CR 611.3a).
+    CantBeCounteredWhileCastCondition,
     /// CR 702.16 — "has protection from its colors" (Earnest Fellowship).
     /// Resolved against the bearer's own computed colours at check time, so a
     /// colour change tracks.
@@ -3483,6 +3494,30 @@ pub enum Keyword {
 }
 
 impl Keyword {
+    /// The keyword as a sentence names it: "first strike", "protection from black", "ward".
+    pub fn words(&self) -> String {
+        if let Self::Protection(c) = self {
+            return format!("protection from {}", format!("{c:?}").to_lowercase());
+        }
+        if let Self::Landwalk(l) = self {
+            return format!("{l:?}walk").to_lowercase();
+        }
+        let debug = format!("{self:?}");
+        let (name, rest) = debug.split_at(debug.find(['(', ' ', '{']).unwrap_or(debug.len()));
+        let mut out = String::new();
+        for ch in name.chars() {
+            if ch.is_uppercase() && !out.is_empty() {
+                out.push(' ');
+            }
+            out.extend(ch.to_lowercase());
+        }
+        // A plain number is part of the name ("toxic 2"); a cost or a filter isn't.
+        if let Some(n) = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|n| n.parse::<i32>().is_ok()) {
+            out = format!("{out} {n}");
+        }
+        out
+    }
+
     /// Two instances do more than one: each triggers or applies on its own
     /// (CR 113.2c; 702.180b toxic, 702.21c ward, 702.108b prowess, 702.25c
     /// flanking, 702.45b bushido, 702.23c rampage, 702.86b annihilator,

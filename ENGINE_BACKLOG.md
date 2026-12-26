@@ -704,10 +704,29 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-eighth, `01WRuXc6iP` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-eighth, `01WRuXc6iP` routine) — the duel pools' cards against their rulings, and questions in words
 
-Claimed: `unsets_{a,b,c}.rs` (what is left of `ugl`, `unh`, `ust`, `unf`, `und` and the holiday / convention promos that a rule carries), eight new
-`meta_sweep` relations (`lent`, `rephased`, `oneless`, `ordered`, `echoed`, `annulled`, `refused`, `huge`) and pod seeds 34800-34859.
+Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800-34859.
+
+- 💡 **916 frozen cards had rulings nobody had read them against**: three read-only readers over `oracle_beside_def.py --rulings` (the `*` rows), four
+  minutes, **about 70 wrong (8 %)**, twice the rate of any earlier read. 43 are `commander_texts.rs` rows, the rest engine. What is left:
+  INCOMPLETE_CARDS' first list.
+- ✅ **Engine, by rule:** Hushbringer hushes a leaving that is a dying, and nothing about an artifact's; "that creature's controller" is whoever has it as
+  it dies (`WhenTargetDiesThisTurn`, some 35 cards); CR 616.1f two Gather Specimens cancel; CR 609.7b "a red source" asks again as the damage comes; CR 603.10a
+  a sacrificed pile goes at once; CR 608.2h Reflector Mage names what it was, Earthshaker Khenra reads its last known power; CR 604.3 Duplicant of a `*/*`;
+  Balance: lands, hands, creatures; counters of the departed go on each of a doubler's tokens; one Illusion an owner; Mana Clash's flips have no winner;
+  Atraxa's picks are matched to types; Ashiok's -X finds the -10's cards and asks which; a person is asked about each opening-hand card (CR 103.6).
+- ✅ **CR 613.8b: a second March of the Machines (or Titania's Song) left every artifact 0/0**: each read the other's creatures as already there.
+- 💡 **`meta_sweep_parts/undo.rs`**, ten relations over the whole catalog, seconds to two minutes each. **Clean:** `lent`, `rephased`, `echoed`, `annulled`,
+  `refused` (a twelfth of the catalog, to the last serialized field), `ordered`. **`oneless`**: Titania's Song. **`huge`** (billions of life and power):
+  a dozen sums overflowed, and Investigate, Conjure and Piper Wright's kin pushed an event a point of damage until memory ran out. **`lit`**: "another target
+  creature", "power less than this creature's" and "mana value X" abilities weren't outlined for a person who could use them. **`worded`**: see below.
+- ✅ **Questions in words** (`Effect::prompt_text`, `Keyword::words`, `CounterType::counted`): 420 cards asked for a target with a blank line, 340 left out whose
+  ability it was; "put 1 PlusOnePlusOne counter(s)", "grant firststrike", "each of up to N targets", "Choose 1 cards" are gone; one target takes a whole
+  division unasked.
+- 14 Unglued to Unfinity cards (`decks/unsets_a.rs`), alpha strike (`Keyword::AlphaStrike`).
+- New primitives: `Effect::{SacrificeUnlessItsCostPaid, ExileUntilLesserMayCastFree, RedealLandsAtRandom}`, `StaticEffect::{InstantsAndSorceriesHaveCasualty,
+  NobodyLosesToEmptyLibrary}`, `Keyword::CantBeCounteredWhileCastCondition`, `OpeningHandEffect::StartInPlayOnTheDraw`.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 

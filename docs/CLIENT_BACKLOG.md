@@ -42,7 +42,6 @@ residual; bodies are otherwise verbatim.
 
 ## Open, seen while fixing batch 25's client items (2026-12-23)
 
-- `auto_advance_p0` sends a pass every frame while the view still gives you priority, so a slow link can send extras.
 - winit 0.30.13 panics now and then when the mouse is unplugged on Wayland ("failed to get pointer data", a pointer event
   after the release; once in ~100 unplugs in a nested KWin, 2026-12-24, with and without `deck_drop::wayland`).
 - A pod's Medium and Hard are the same bot. In a duel Medium beats Easy 87 % (FRA) and 72 % (SOS) of the time, and Hard beats

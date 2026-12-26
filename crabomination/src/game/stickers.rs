@@ -300,7 +300,7 @@ impl GameState {
                 return -10;
             }
             let (cp, ct) = bf.map_or((card.power(), card.toughness()), |c| (self.effective_power(c), self.effective_toughness(c)));
-            return 10 * (p + t - cp - ct);
+            return (p + t).saturating_sub(cp.saturating_add(ct)).saturating_mul(10);
         }
         // An ability sticker: what it costs, on the creature that carries it best.
         if creature { 10 * ticket_cost(sticker) as i32 + card.power().clamp(0, 9) } else { ticket_cost(sticker) as i32 }

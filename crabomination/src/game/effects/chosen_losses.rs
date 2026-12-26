@@ -148,7 +148,7 @@ impl GameState {
             let Some(mut picks) = self.ask_seat_cards_logged(
                 &mut cursor,
                 seat,
-                format!("Exile {owed} permanents you control and/or cards from your hand"),
+                format!("Exile {owed} from among permanents you control and cards in your hand"),
                 ctx.source.unwrap_or(CardId(0)),
                 cards.into_iter().map(|(id, _, name)| (id, name)).collect(),
                 owed as u32,

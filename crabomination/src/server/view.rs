@@ -2887,6 +2887,7 @@ fn counter_kind_label(kind: &crate::card::CounterType) -> &'static str {
         C::Time => "time",
         C::Fade => "fade",
         C::Fuse => "fuse",
+        C::Funk => "funk",
         C::Cube => "cube",
         C::Stun => "stun",
         C::Elixir => "elixir",

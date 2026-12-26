@@ -544,7 +544,7 @@ pub fn flash() -> CardDefinition {
             haste: false,
             sacrifice_eot: false,
             return_eot: false,
-            then: None,
+            then: Some(Box::new(Effect::SacrificeUnlessItsCostPaid { what: Selector::LastMoved, less: 2 })),
         },
     )
 }
