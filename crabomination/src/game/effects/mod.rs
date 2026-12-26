@@ -33,6 +33,7 @@ mod played_this_way;
 mod artifact_subtypes;
 mod energy_sweep;
 mod among;
+mod exchange_ties;
 mod may_cost;
 mod may_pick;
 mod sacrifice_record;
@@ -190,6 +191,15 @@ use crate::effect::{
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::game::layers::EffectDuration;
 use crate::mana::Color;
+
+/// CR 205.3i — every land type there is, for "choose a land type".
+const LAND_TYPES: [crate::card::LandType; 18] = {
+    use crate::card::LandType as L;
+    [
+        L::Plains, L::Island, L::Swamp, L::Mountain, L::Forest, L::Cave, L::Desert, L::Gate, L::Lair,
+        L::Locus, L::Mine, L::Omenpath, L::Planet, L::PowerPlant, L::Sphere, L::Tower, L::Town, L::Urza,
+    ]
+};
 
 /// What `bind_scratch` displaced, for `restore_scratch` to put back. Not a
 /// `ScratchBinding`: `current_voter` is an `Option` outside a ballot, which the
@@ -20391,13 +20401,19 @@ impl GameState {
             Effect::SkipNextUntap { what } => {
                 // Of itself a card says "your next untap step", of another
                 // "its controller's".
-                let mine = *what == Selector::This;
+                let whose = match what {
+                    Selector::This => Some(ctx.controller),
+                    // "Those creatures don't untap during that player's next untap step" (Sleep):
+                    // that player's, whoever controls them by then.
+                    Selector::ControlledBy { who: who @ PlayerRef::Target(_), .. } => self.resolve_player(who, ctx),
+                    _ => None,
+                };
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                     {
-                        if mine {
-                            c.sleep_through_untap_of(ctx.controller);
+                        if let Some(seat) = whose {
+                            c.sleep_through_untap_of(seat);
                         } else {
                             c.skip_next_untap = true;
                         }
@@ -24280,6 +24296,7 @@ impl GameState {
                     .filter(|c| c.exiled_with == Some(src))
                     .map(|c| c.id)
                     .collect();
+                let pile = self.person_orders(caster, Some(src), "Cast which copy next?", pile);
                 let ctx = EffectContext { controller: caster, ..ctx.clone() };
                 let free_cast = Effect::CastWithoutPayingImmediate {
                     reduce_generic: 0,
@@ -24781,8 +24798,12 @@ impl GameState {
             Effect::ExchangeControl { a, b } => {
                 // CR 701.12 — swap the controllers of the two resolved
                 // permanents simultaneously. No-op unless both still exist.
-                let ca = self.resolve_selector(a, ctx).into_iter().find_map(|e| e.as_permanent_id());
-                let cb = self.resolve_selector(b, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                let mut cursor = 0;
+                let Some(ca) = self.ask_exchanged(&mut cursor, a, ctx, effect) else { return Ok(()) };
+                let Some(cb) = self.ask_exchanged(&mut cursor, b, ctx, effect) else { return Ok(()) };
+                if cursor > 0 {
+                    self.clear_answer_log();
+                }
                 if let (Some(ca), Some(cb)) = (ca, cb)
                     && ca != cb
                 {
@@ -24845,7 +24866,22 @@ impl GameState {
                     if ids.is_empty() {
                         continue;
                     }
+                    // The piles are their owner's to make: a person names all but the last.
+                    let mut piles: Vec<Vec<CardId>> = Vec::new();
+                    while piles.len() + 1 < n {
+                        let prompt = format!("Pile {} of {n}: any number of your permanents", piles.len() + 1);
+                        let most = ids.len();
+                        let Some(pile) = self.person_picks(p, ctx.source, prompt, &ids, (0, most), PickValue::Cost) else { break };
+                        ids.retain(|id| !pile.contains(id));
+                        piles.push(pile);
+                    }
                     let mut rng = self.rng.draw();
+                    if !piles.is_empty() {
+                        piles.push(ids);
+                        let doomed = rng.random_range(0..n);
+                        all_doomed.extend(piles.get(doomed).into_iter().flatten().map(|&id| (id, p)));
+                        continue;
+                    }
                     ids.shuffle(&mut rng);
                     let doomed = rng.random_range(0..n);
                     all_doomed.extend(ids.iter().skip(doomed).step_by(n).map(|&id| (id, p)));
@@ -41462,7 +41498,15 @@ impl GameState {
                 // which lands change. Headless: whichever basic type the
                 // candidates carry most of, so the charm moves the most lands
                 // it can rather than always reading Forest.
-                let from = from_chosen_basic.then(|| {
+                // "Choose a land type and a basic land type": a person's first can be any there is.
+                let named = from_chosen_basic
+                    .then(|| {
+                        let names = || LAND_TYPES.iter().map(|t| format!("{t:?}")).collect();
+                        self.person_picks_option(ctx.controller, Some(source), "Lands of which type change?", LAND_TYPES.len(), names)
+                    })
+                    .flatten()
+                    .and_then(|i| LAND_TYPES.get(i).copied());
+                let from = from_chosen_basic.then(|| named.unwrap_or_else(|| {
                     let mut best = (0usize, Color::Green);
                     for c in Color::ALL {
                         let lt = basic_land_type_for(c);
@@ -41483,7 +41527,7 @@ impl GameState {
                         &Color::ALL,
                         best.1,
                     ))
-                });
+                }));
                 if let Some(from) = from {
                     lands.retain(|id| {
                         self.computed_permanent(*id)
@@ -41523,11 +41567,7 @@ impl GameState {
             // "Choose a land type" — any of them (ruling), for a person to name;
             // the engine's own pick is a basic one.
             Effect::ChooseLandTypeForSource if self.poses_to_person(ctx.controller) => {
-                use crate::card::LandType as L;
-                const TYPES: [L; 18] = [
-                    L::Plains, L::Island, L::Swamp, L::Mountain, L::Forest, L::Cave, L::Desert, L::Gate, L::Lair,
-                    L::Locus, L::Mine, L::Omenpath, L::Planet, L::PowerPlant, L::Sphere, L::Tower, L::Town, L::Urza,
-                ];
+                const TYPES: [crate::card::LandType; 18] = LAND_TYPES;
                 let Some(source) = ctx.source else { return Ok(()) };
                 let names = TYPES.iter().map(|t| format!("{t:?}")).collect();
                 let mut cursor = 0;
@@ -49698,11 +49738,19 @@ impl GameState {
                 .collect(),
             Selector::RandomOf(inner) => {
                 use rand::seq::IteratorRandom;
-                self.resolve_selector_inner(inner, ctx)
-                    .into_iter()
-                    .choose(&mut self.rng.draw())
-                    .into_iter()
-                    .collect()
+                let mut among = self.resolve_selector_inner(inner, ctx);
+                // "A random creature from a random graveyard" (Call from the Grave):
+                // the graveyard first, however full each is.
+                if matches!(**inner, Selector::CardsInZone { who: PlayerRef::EachPlayer, zone: Zone::Graveyard, .. }) {
+                    let owner = |e: &EntityRef| e.as_card_id().and_then(|id| self.find_card_anywhere(id)).map(|c| c.owner);
+                    let mut seats: Vec<Option<usize>> = among.iter().map(owner).collect();
+                    seats.sort_unstable();
+                    seats.dedup();
+                    if let Some(seat) = seats.into_iter().choose(&mut self.rng.draw()) {
+                        among.retain(|e| owner(e) == seat);
+                    }
+                }
+                among.into_iter().choose(&mut self.rng.draw()).into_iter().collect()
             }
             Selector::TriggerSource => ctx.trigger_source.into_iter().collect(),
             Selector::CostTappedPermanentOfSource => ctx

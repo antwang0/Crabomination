@@ -279,6 +279,8 @@ pub struct TargetingState {
     /// the hand play-option menu; the eventual submit routes through the
     /// matching `GameAction`.
     pub pending_cast_variant: Option<HandCastVariant>,
+    /// The `ClientView::play_ways` row this session aims.
+    pub pending_way: Option<crabomination::net::PlayWay>,
     /// When `true`, the picked creature receives CR 702.77 Reinforce from
     /// the pending hand card (`GameAction::Reinforce`), which discards it
     /// rather than casting it.

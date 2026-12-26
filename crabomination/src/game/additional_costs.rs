@@ -118,7 +118,8 @@ impl GameState {
                 }
                 // CR 601.2b — the caster picks one option now (Dusk Mangler).
                 crate::card::AdditionalCastCost::OneOf(options) => {
-                    if let Some(pick) = self.pick_one_of_cost(p, options) {
+                    let options = std::mem::take(options);
+                    if let Some(pick) = self.choose_one_of_cost(p, &options) {
                         *c = pick;
                     }
                 }
@@ -134,6 +135,14 @@ impl GameState {
             return true;
         }
         let mut costs = c.definition.additional_cast_cost.clone();
+        // Nobody is asked: one payable option is enough here.
+        for c in costs.iter_mut() {
+            if let AdditionalCastCost::OneOf(options) = c
+                && let Some(pick) = self.pick_one_of_cost(p, options)
+            {
+                *c = pick;
+            }
+        }
         self.settle_additional_costs(p, &mut costs, x_value, named);
         self.additional_costs_payable(p, &costs)
     }

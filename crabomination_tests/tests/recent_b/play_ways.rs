@@ -1,0 +1,548 @@
+//! What a person can do from the client (`ClientView::play_ways`, `game/play_ways.rs`): every action the client
+//! sends is one the server listed, and the cards that pay for it are theirs to name.
+
+use crabomination::card::{CardDefinition, CardId, Keyword};
+use crabomination::catalog;
+use crabomination::decision::{Decision, DecisionAnswer};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
+use crabomination::game::{GameState, drain_stack};
+use crabomination::net::{PlayWay, WayZone};
+
+use super::judge_kit::*;
+
+/// Seat 0 is a person, with mana for anything: every choice made on the way is put to it.
+fn person(n: usize) -> GameState {
+    let mut g = pod(n);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    flood(&mut g, 0);
+    g
+}
+
+fn ways(g: &GameState, id: CardId) -> Vec<PlayWay> {
+    g.compute_hand_affordances(0).play_ways.into_iter().filter(|w| w.card == id).collect()
+}
+
+/// Takes the one way to play `id` whose label holds `says`.
+fn take(g: &mut GameState, id: CardId, says: &str, at: Option<Target>) {
+    let found = ways(g, id);
+    let way = found.iter().find(|w| w.label.contains(says)).unwrap_or_else(|| panic!("no {says:?} in {found:?}"));
+    assert_eq!(way.needs_target, at.is_some(), "{way:?}");
+    g.perform_action(way.aimed(at)).expect("offered, so taken");
+}
+
+fn pick(g: &mut GameState, ids: &[CardId]) {
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(ids.to_vec()))).expect("answered");
+}
+
+/// The candidates of the cards question now open, and how many it wants.
+fn asked(g: &GameState) -> (Vec<CardId>, u32, u32) {
+    match &g.pending_decision.as_ref().expect("a question").decision {
+        Decision::ChooseCards { candidates, min, max, .. } => (candidates.iter().map(|(id, _)| *id).collect(), *min, *max),
+        d => panic!("{d:?}"),
+    }
+}
+
+/// CR 702.66 — delve exiles the cards the caster names.
+#[test]
+fn a_person_delves_with_the_cards_they_name() {
+    let mut g = pod(2);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let cut = hand(&mut g, 0, catalog::murderous_cut());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let buried: Vec<CardId> = (0..4).map(|_| bury(&mut g, 0, catalog::forest())).collect();
+    for _ in 0..2 {
+        ready(&mut g, 0, catalog::swamp());
+    }
+    take(&mut g, cut, "delve", Some(perm(bear)));
+    let (from, min, max) = asked(&g);
+    assert_eq!((from.len(), min, max), (4, 3, 4), "two Swamps leave three of the five");
+    pick(&mut g, &buried[1..]);
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 1, bear));
+    assert!(in_graveyard(&g, 0, buried[0]) && exiled(&g, buried[3]));
+}
+
+/// CR 702.143c — a foretold card is cast from exile, on a later turn.
+#[test]
+fn a_person_casts_what_they_foretold() {
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::behold_the_multiverse());
+    g.perform_action(GameAction::Foretell { card_id: id }).expect("foretold");
+    assert!(ways(&g, id).is_empty(), "not this turn");
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    flood(&mut g, 0);
+    let way = &ways(&g, id)[0];
+    assert_eq!(way.zone, WayZone::Exile);
+    take(&mut g, id, "foretold", None);
+    assert!(g.stack.iter().any(|s| matches!(s, crabomination::game::types::StackItem::Spell { card, .. } if card.id == id)));
+}
+
+/// CR 702.170d, 716.3d — a plotted card, and a creature whose adventure is over.
+#[test]
+fn a_person_casts_from_exile_what_waits_there() {
+    let mut g = person(2);
+    let plotted = hand(&mut g, 0, catalog::railway_brawler());
+    g.perform_action(GameAction::Plot { card_id: plotted }).expect("plotted");
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    flood(&mut g, 0);
+    take(&mut g, plotted, "plotted", None);
+    drain_stack(&mut g);
+    assert!(on_board(&g, plotted));
+
+    let mut g = person(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let giant = hand(&mut g, 0, catalog::bonecrusher_giant());
+    let stomp = GameAction::CastAdventure {
+        card_id: giant,
+        target: Some(perm(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(stomp).expect("Stomp");
+    drain_stack(&mut g);
+    assert!(exiled(&g, giant));
+    flood(&mut g, 0);
+    take(&mut g, giant, "Cast it", None);
+    drain_stack(&mut g);
+    assert!(on_board(&g, giant));
+}
+
+/// CR 702.127 — an aftermath half, from the graveyard.
+#[test]
+fn a_person_casts_an_aftermath_half() {
+    let mut g = person(2);
+    let id = bury(&mut g, 0, catalog::dusk_dawn());
+    let bear = bury(&mut g, 0, catalog::grizzly_bears());
+    assert_eq!(ways(&g, id)[0].zone, WayZone::Graveyard);
+    take(&mut g, id, "Aftermath", None);
+    drain_stack(&mut g);
+    assert!(in_hand(&g, 0, bear) && exiled(&g, id));
+}
+
+/// CR 702.41 — entwine is offered beside the plain cast.
+#[test]
+fn a_person_entwines() {
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::tooth_and_nail());
+    take(&mut g, id, "entwine", None);
+    assert!(g.stack.iter().any(|s| matches!(s, crabomination::game::types::StackItem::Spell { card, .. } if card.id == id)));
+}
+
+/// CR 702.49 — ninjutsu, one way for each unblocked attacker.
+#[test]
+fn a_person_uses_ninjutsu() {
+    let mut g = person(2);
+    let ninja = hand(&mut g, 0, catalog::fallen_shinobi());
+    let one = ready(&mut g, 0, catalog::ornithopter());
+    let two = ready(&mut g, 0, catalog::grizzly_bears());
+    let swing = [one, two].map(|attacker| Attack { attacker, target: AttackTarget::Player(1) });
+    begin(&mut g, 0, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(swing.to_vec())).expect("attacks");
+    drain_stack(&mut g);
+    assert!(ways(&g, ninja).is_empty(), "nothing is unblocked yet");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no blocks");
+    flood(&mut g, 0);
+    assert_eq!(ways(&g, ninja).len(), 2);
+    take(&mut g, ninja, "Ornithopter", None);
+    drain_stack(&mut g);
+    assert!(in_hand(&g, 0, one) && on_board(&g, ninja));
+}
+
+/// CR 702.140a — mutate, over or under each host.
+#[test]
+fn a_person_mutates() {
+    let mut g = person(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::elite_vanguard());
+    let id = hand(&mut g, 0, catalog::everquill_phoenix());
+    let found = ways(&g, id);
+    assert_eq!(found.len(), 2, "a Human is no host: {found:?}");
+    take(&mut g, id, "under", None);
+    drain_stack(&mut g);
+    assert_eq!(name(&g, bear), "Grizzly Bears");
+    assert!(has(&g, bear, Keyword::Flying));
+}
+
+/// CR 702.153 — casualty, one way for each creature worth telling apart.
+#[test]
+fn a_person_pays_casualty() {
+    let mut g = person(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::ornithopter());
+    let id = hand(&mut g, 0, catalog::a_little_chat());
+    assert_eq!(ways(&g, id).len(), 1);
+    take(&mut g, id, "Grizzly Bears", None);
+    assert!(in_graveyard(&g, 0, bear));
+}
+
+/// CR 702.138 — an escape's cards are the caster's pick.
+#[test]
+fn a_person_names_what_escapes_exile() {
+    let mut g = person(2);
+    let id = bury(&mut g, 0, catalog::woe_strider());
+    let buried: Vec<CardId> = (0..6).map(|_| bury(&mut g, 0, catalog::forest())).collect();
+    let cast = GameAction::CastEscape {
+        card_id: id,
+        exile_cards: vec![],
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(cast).expect("asks");
+    let (from, min, max) = asked(&g);
+    assert_eq!((from.len(), min, max), (6, 4, 4));
+    pick(&mut g, &buried[2..]);
+    assert!(in_graveyard(&g, 0, buried[0]) && in_graveyard(&g, 0, buried[1]));
+    drain_stack(&mut g);
+    assert!(on_board(&g, id));
+}
+
+/// Nethergoyf escapes on four card types, however many cards that takes.
+#[test]
+fn nethergoyf_escapes_on_card_types() {
+    let mut g = person(2);
+    let id = bury(&mut g, 0, catalog::nethergoyf());
+    let lands: Vec<CardId> = (0..4).map(|_| bury(&mut g, 0, catalog::forest())).collect();
+    let cast = |exile_cards: Vec<CardId>| GameAction::CastEscape {
+        card_id: id,
+        exile_cards,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert!(!g.would_accept(cast(lands.clone())), "four lands are one card type");
+    let arbor = bury(&mut g, 0, catalog::ornithopter());
+    let bolt = bury(&mut g, 0, catalog::lightning_bolt());
+    assert!(g.would_accept(cast(vec![lands[0], arbor, bolt])), "land, artifact creature, instant");
+    assert!(g.compute_hand_affordances(0).castable_graveyard.contains(&id));
+}
+
+/// CR 702.176 — "Cast with Bargain" asks what to sacrifice (it went out unbargained).
+#[test]
+fn a_person_names_the_bargain() {
+    let mut g = person(2);
+    let trinket = ready(&mut g, 0, catalog::ornithopter());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let id = hand(&mut g, 0, catalog::beseech_the_mirror());
+    let cast = GameAction::CastSpellBargain {
+        card_id: id,
+        sacrifice: None,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    g.perform_action(cast).expect("asks");
+    assert_eq!(asked(&g).0, vec![trinket]);
+    pick(&mut g, &[trinket]);
+    assert!(in_graveyard(&g, 0, trinket));
+}
+
+fn declare(g: &mut GameState, defs: Vec<CardDefinition>) -> Vec<CardId> {
+    let ids: Vec<CardId> = defs.into_iter().map(|d| ready(g, 0, d)).collect();
+    begin(g, 0, TurnStep::DeclareAttackers);
+    let swing = ids.iter().map(|&attacker| Attack { attacker, target: AttackTarget::Player(1) }).collect();
+    g.perform_action(GameAction::DeclareAttackers(swing)).expect("attacks");
+    ids
+}
+
+/// CR 508.1g — exerting is the attacking player's choice, attacker by attacker.
+#[test]
+fn a_person_says_who_exerts() {
+    for exerting in [true, false] {
+        let mut g = person(2);
+        let ids = declare(&mut g, vec![catalog::glory_bound_initiate(), catalog::grizzly_bears()]);
+        assert_eq!(asked(&g).0, vec![ids[0]]);
+        pick(&mut g, if exerting { &ids[..1] } else { &[] });
+        drain_stack(&mut g);
+        assert_eq!(pt(&g, ids[0]).0 > 3, exerting);
+    }
+}
+
+/// CR 702.22c — attackers band when the attacking player says so.
+#[test]
+fn a_person_forms_a_band() {
+    let mut g = person(2);
+    let ids = declare(&mut g, vec![catalog::benalish_hero(), catalog::grizzly_bears()]);
+    pick(&mut g, &ids);
+    assert!(g.pending_decision.is_none());
+    assert_eq!(g.attack_bands_view().len(), 1);
+}
+
+/// CR 702.180 — harmonize may tap a creature, and it is the caster who says which.
+#[test]
+fn a_person_harmonizes_with_a_creature() {
+    let mut g = person(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let id = bury(&mut g, 0, catalog::roamers_routine());
+    let cast = GameAction::CastHarmonize {
+        card_id: id,
+        tap_creature: None,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    for tap in [true, false] {
+        let mut g = g.clone();
+        g.perform_action(cast.clone()).expect("asks");
+        pick(&mut g, if tap { std::slice::from_ref(&bear) } else { &[] });
+        assert!(g.pending_decision.is_none(), "asked once");
+        assert_eq!(tapped(&g, bear), tap);
+    }
+}
+
+/// CR 702.62a — suspend X: an X for each amount the mana reaches.
+#[test]
+fn a_person_suspends_for_x() {
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::aeon_chronicler());
+    assert!(ways(&g, id).len() > 2);
+    take(&mut g, id, "X = 2", None);
+    assert!(exiled(&g, id));
+}
+
+/// CR 702.139a — a companion comes from outside the game for {3}.
+#[test]
+fn a_person_calls_their_companion() {
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::lurrus_of_the_dream_den());
+    let at = g.players[0].hand.iter().position(|c| c.id == id).unwrap();
+    let card = g.players[0].hand.remove(at);
+    g.players[0].sideboard.push(card);
+    take(&mut g, id, "Companion", None);
+    assert!(in_hand(&g, 0, id));
+}
+
+fn say(g: &mut GameState, answer: DecisionAnswer) {
+    g.perform_action(GameAction::SubmitDecision(answer)).expect("answered");
+}
+
+fn spell(card_id: CardId, target: Option<Target>) -> GameAction {
+    GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None }
+}
+
+/// CR 601.2b — "sacrifice a creature or pay {3}{B}" is the caster's choice while they can do both.
+#[test]
+fn a_person_may_pay_rather_than_sacrifice() {
+    for pays in [true, false] {
+        let mut g = person(2);
+        let mine = ready(&mut g, 0, catalog::grizzly_bears());
+        let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+        let id = hand(&mut g, 0, catalog::eaten_alive());
+        let mana = g.players[0].mana_pool.total();
+        g.perform_action(spell(id, Some(perm(theirs)))).expect("asks");
+        say(&mut g, DecisionAnswer::Bool(pays));
+        assert!(g.pending_decision.is_none(), "{:?}", g.pending_decision);
+        assert_eq!(on_board(&g, mine), pays);
+        assert_eq!(mana - g.players[0].mana_pool.total(), if pays { 5 } else { 1 });
+    }
+}
+
+/// CR 601.2b — "sacrifice a creature or discard a card": either, whatever the engine would rather.
+#[test]
+fn a_person_says_which_of_two_costs() {
+    for (i, discards) in [(0, false), (1, true)] {
+        let mut g = person(2);
+        let mine = ready(&mut g, 0, catalog::grizzly_bears());
+        let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+        let spare = hand(&mut g, 0, catalog::forest());
+        let id = hand(&mut g, 0, catalog::bone_shards());
+        g.perform_action(spell(id, Some(perm(theirs)))).expect("asks");
+        say(&mut g, DecisionAnswer::Amount(i));
+        assert_eq!((in_graveyard(&g, 0, mine), in_graveyard(&g, 0, spare)), (!discards, discards));
+    }
+}
+
+/// CR 701.59 — "you may collect evidence" can be declined.
+#[test]
+fn a_person_may_keep_their_evidence() {
+    for declines in [true, false] {
+        let mut g = person(2);
+        let bodies: Vec<CardId> = (0..4).map(|_| bury(&mut g, 0, catalog::grizzly_bears())).collect();
+        let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let id = hand(&mut g, 0, catalog::behind_the_mask());
+        g.perform_action(spell(id, Some(perm(theirs)))).expect("asks");
+        say(&mut g, DecisionAnswer::Bool(declines));
+        if !declines {
+            pick(&mut g, &bodies[..3]);
+        }
+        assert_eq!(exiled(&g, bodies[0]), !declines);
+        assert!(!exiled(&g, bodies[3]));
+    }
+}
+
+/// Corpse Lunge: the card it exiles, for its power, is the caster's.
+#[test]
+fn a_person_names_the_corpse() {
+    let mut g = person(2);
+    let small = bury(&mut g, 0, catalog::grizzly_bears());
+    let big = bury(&mut g, 0, catalog::craw_wurm());
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let id = hand(&mut g, 0, catalog::corpse_lunge());
+    g.perform_action(spell(id, Some(perm(theirs)))).expect("asks");
+    pick(&mut g, &[small]);
+    assert!(exiled(&g, small) && in_graveyard(&g, 0, big));
+}
+
+/// CR 702.139 — a companion is one only if the starting deck meets its condition, and a player has one.
+#[test]
+fn a_companion_needs_its_deck() {
+    use crabomination::series::seat_sideboard;
+    use std::sync::Arc;
+    let side = [Arc::new(catalog::lurrus_of_the_dream_den()), Arc::new(catalog::jegantha_the_wellspring())];
+    let called = |deck: CardDefinition| {
+        let mut g = person(2);
+        g.players[0].library.clear();
+        for _ in 0..60 {
+            g.add_card_to_library(0, deck.clone());
+        }
+        seat_sideboard(&mut g, 0, &side, true);
+        g
+    };
+    let companions = |g: &GameState| g.compute_hand_affordances(0).play_ways.iter().filter(|w| w.zone == WayZone::Outside).count();
+    let mut small = called(catalog::grizzly_bears());
+    assert_eq!(companions(&small), 2);
+    let lurrus = small.players[0].sideboard[0].id;
+    take(&mut small, lurrus, "Companion", None);
+    flood(&mut small, 0);
+    assert_eq!(companions(&small), 0, "one companion a player");
+    assert_eq!(companions(&called(catalog::craw_wurm())), 0, "six mana, two green: neither's deck");
+}
+
+/// CR 107.3a — X is announced however the spell is cast: foretold, aftermath, off the board for its cost.
+#[test]
+fn a_person_names_x_on_every_road() {
+    let amount = |g: &GameState| match &g.pending_decision.as_ref().expect("a question").decision {
+        Decision::ChooseAmount { max, .. } => *max,
+        d => panic!("{d:?}"),
+    };
+    // Starnheim Unleashed, foretold for {X}{X}{W}: X Angels.
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::starnheim_unleashed());
+    g.perform_action(GameAction::Foretell { card_id: id }).expect("foretold");
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    flood(&mut g, 0);
+    take(&mut g, id, "foretold", None);
+    assert!(amount(&g) >= 2);
+    say(&mut g, DecisionAnswer::Amount(2));
+    drain_stack(&mut g);
+    assert_eq!(tokens(&g, 0).len(), 2);
+    // Ribbons, {X}{B}{B}: each opponent loses X life.
+    let mut g = person(2);
+    let id = bury(&mut g, 0, catalog::cut_ribbons());
+    let before = life(&g, 1);
+    take(&mut g, id, "Aftermath", None);
+    say(&mut g, DecisionAnswer::Amount(3));
+    drain_stack(&mut g);
+    assert_eq!(before - life(&g, 1), 3);
+    // Shark Typhoon, cycled for {X}{1}{U}: an X/X Shark.
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::shark_typhoon());
+    g.perform_action(GameAction::Cycle { card_id: id, x_value: None }).expect("asks");
+    say(&mut g, DecisionAnswer::Amount(4));
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, tokens(&g, 0)[0]), (4, 4));
+}
+
+/// CR 903.8 — a commander's other face, adventure, kicker and morph are cast from the command zone too.
+#[test]
+fn a_person_casts_a_commander_every_way_it_goes() {
+    let labels = |def: CardDefinition| {
+        let mut g = person(2);
+        ready(&mut g, 0, catalog::grizzly_bears());
+        g.seat_commanders(0, vec![def]);
+        flood(&mut g, 0);
+        let out = g.compute_hand_affordances(0).play_ways;
+        out.into_iter().filter(|w| w.zone == WayZone::Command).map(|w| w.label).collect::<Vec<_>>()
+    };
+    assert!(labels(catalog::esika_god_of_the_tree()).iter().any(|l| l.contains("The Prismatic Bridge")));
+    assert!(labels(catalog::kellan_the_fae_blooded()).iter().any(|l| l.contains("Birthright Boon")));
+    assert!(labels(catalog::josu_vess_lich_knight()).iter().any(|l| l.contains("kicked")));
+}
+
+/// An impulse-drawn spell that needs a target is aimed like any other (its tile cast it at nothing, and was refused).
+#[test]
+fn a_person_aims_what_they_may_play_from_exile() {
+    let mut g = person(2);
+    let bolt = on_top(&mut g, 0, catalog::lightning_bolt());
+    cast(&mut g, catalog::reckless_impulse(), &[]);
+    assert!(exiled(&g, bolt));
+    flood(&mut g, 0);
+    take(&mut g, bolt, "Cast it", Some(Target::Player(1)));
+    let before = life(&g, 1);
+    drain_stack(&mut g);
+    assert_eq!(before - life(&g, 1), 3);
+}
+
+/// CR 601.2b — a modal flashback has a row for each of its modes.
+#[test]
+fn a_person_names_the_mode_of_a_graveyard_cast() {
+    let mut g = person(2);
+    let relic = ready(&mut g, 1, catalog::ornithopter());
+    let id = bury(&mut g, 0, catalog::wreck_and_rebuild());
+    let found = ways(&g, id);
+    assert_eq!(found.len(), 2, "{found:?}");
+    let wreck = found.iter().find(|w| w.needs_target).expect("destroy");
+    g.perform_action(wreck.aimed(Some(perm(relic)))).expect("offered, so taken");
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 1, relic) && exiled(&g, id));
+}
+
+/// The client passes priority where `has_a_play` is false: it must see an instant adventure, a pitch cost, a split
+/// card's right half and a morph to turn up.
+#[test]
+fn the_view_knows_there_is_something_to_play() {
+    let sees = |setup: &dyn Fn(&mut GameState)| {
+        let mut g = pod(2);
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        setup(&mut g);
+        begin(&mut g, 1, TurnStep::End);
+        g.priority.player_with_priority = 0;
+        crabomination::server::view::project(&g, 0).has_a_play()
+    };
+    assert!(!sees(&|g| {
+        hand(g, 0, catalog::grizzly_bears());
+        flood(g, 0);
+    }));
+    assert!(sees(&|g| {
+        ready(g, 1, catalog::grizzly_bears());
+        hand(g, 0, catalog::bonecrusher_giant());
+        flood(g, 0);
+    }));
+    assert!(sees(&|g| {
+        ready(g, 1, catalog::ornithopter());
+        hand(g, 0, catalog::force_of_vigor());
+        hand(g, 0, catalog::craw_wurm());
+    }));
+}
+
+/// Hogaak, which no mana can pay for, has a row that taps and exiles for it.
+#[test]
+fn a_person_casts_hogaak() {
+    let mut g = person(2);
+    let id = hand(&mut g, 0, catalog::hogaak_arisen_necropolis());
+    for _ in 0..2 {
+        ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::gravecrawler());
+    }
+    for _ in 0..7 {
+        bury(&mut g, 0, catalog::forest());
+    }
+    take(&mut g, id, "Cast it", None);
+    drain_stack(&mut g);
+    assert!(on_board(&g, id));
+}

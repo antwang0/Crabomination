@@ -162,7 +162,7 @@ mod loyalty_crew;
 mod untap_ramp;
 mod alt_answer;
 mod graveyard_cast;
-mod helper_cast;
+pub(crate) mod helper_cast;
 mod hideaway;
 mod renewal_guard;
 mod copy_pick;

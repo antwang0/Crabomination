@@ -1366,6 +1366,75 @@ pub struct ClientView {
     /// of their library (Crucible of Worlds, Muldrotha, Oracle of Mul Daya).
     #[serde(default)]
     pub zone_plays: Vec<ZonePlay>,
+    /// The other ways to play a card now that are actions of their own: ninjutsu, mutate, delve,
+    /// casualty, entwine, a foretold or plotted card, an adventurer in exile, aftermath, a companion.
+    #[serde(default)]
+    pub play_ways: Vec<PlayWay>,
+    /// The viewer's hand cards castable now for an alternative cost (Force of Will, Snuff Out).
+    #[serde(default)]
+    pub alt_castable_hand: Vec<CardId>,
+}
+
+/// One of [`ClientView::play_ways`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayWay {
+    pub card: CardId,
+    pub name: String,
+    pub zone: WayZone,
+    /// What the click says: "Ninjutsu {1}{U}: return Ornithopter".
+    pub label: String,
+    /// The player aims it: `action` goes out with their target ([`PlayWay::aimed`]).
+    pub needs_target: bool,
+    pub action: GameAction,
+}
+
+/// Where the card of a [`PlayWay`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WayZone {
+    Hand,
+    Command,
+    Graveyard,
+    /// Another player's graveyard.
+    TheirGraveyard,
+    Exile,
+    Battlefield,
+    /// The sideboard.
+    Outside,
+}
+
+impl PlayWay {
+    /// Cycling is there in every window: no reason to stop for one.
+    pub fn is_cycling(&self) -> bool {
+        matches!(self.action, GameAction::Cycle { .. } | GameAction::Landcycle { .. })
+    }
+
+    /// The action, at `target`.
+    pub fn aimed(&self, at: Option<Target>) -> GameAction {
+        use GameAction as A;
+        let mut action = self.action.clone();
+        if let A::CastSpellEntwine { target, .. }
+        | A::CastSpellDelve { target, .. }
+        | A::CastSpellCasualty { target, .. }
+        | A::CastSpellSacrificeReduce { target, .. }
+        | A::CastAftermath { target, .. }
+        | A::CastFlashback { target, .. }
+        | A::CastFlashbackTap { target, .. }
+        | A::CastForetold { target, .. }
+        | A::CastPlotted { target, .. }
+        | A::CastSpellBack { target, .. }
+        | A::CastFromZoneWithoutPaying { target, .. }
+        | A::CastAdventure { target, .. }
+        | A::CastOmen { target, .. }
+        | A::CastSpellKicked { target, .. }
+        | A::CastSpellKickers { target, .. }
+        | A::CastSpellMultikicked { target, .. }
+        | A::CastSpellConvoke { target, .. }
+        | A::CastAdventureCreature { target, .. } = &mut action
+        {
+            *target = at;
+        }
+        action
+    }
 }
 
 /// One of [`ClientView::zone_plays`].
@@ -1390,7 +1459,35 @@ pub enum ZonePlayHow {
     LandBack,
 }
 
+/// Hands `$do` every list of [`ClientView`] that offers the viewer something to play. A new list goes
+/// here: [`ClientView::to_look_back_at`] empties them, and [`ClientView::has_a_play`] is why the
+/// client doesn't pass priority over them.
+macro_rules! play_lists {
+    ($do:ident) => {
+        $do!(
+            castable_hand, back_castable_hand, prepare_castable, spliceable_hand, kickable_hand,
+            kicker_option_sets, buyback_hand, bestowable_hand, miracle_hand, free_castable_hand, may_play_castable,
+            may_play_lands, bargainable_hand, squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand,
+            multikickable_hand, convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand,
+            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
+            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
+            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, turn_up_able,
+            reinforceable_hand, discard_activatable_hand, castable_command, castable_graveyard, zone_plays,
+            alt_castable_hand,
+        )
+    };
+}
+
 impl ClientView {
+    /// Is there anything to play in this window? What is there in every one of them and can wait for
+    /// the main phase doesn't count: cycling, foretelling, a Spirit Guide's mana.
+    pub fn has_a_play(&self) -> bool {
+        macro_rules! any {
+            ($($field:ident),* $(,)?) => { false $(|| !self.$field.is_empty())* };
+        }
+        play_lists!(any) || self.play_ways.iter().any(|w| !w.is_cycling())
+    }
+
     /// The same position with nothing in it for the viewer to do: no prompt,
     /// and nothing to cast, activate, attack or block with.
     pub fn to_look_back_at(mut self) -> Self {
@@ -1398,17 +1495,11 @@ impl ClientView {
             ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
         }
         clear!(
-            pending_decision, attackable_players, castable_hand, hand_refusals, auto_tap_preview, back_castable_hand,
-            prepare_castable, spliceable_hand, pitchable_hand, kickable_hand, kicker_option_sets, buyback_hand,
-            bestowable_hand, miracle_hand, free_castable_hand, may_play_castable, may_play_lands, bargainable_hand,
-            squadable_hand, spreeable_hand, replicatable_hand, conspirable_hand, multikickable_hand,
-            convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand, foretellable_hand,
-            plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
-            prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
-            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, morphable_hand,
-            turn_up_able, reinforceable_hand, discard_activatable_hand, legal_attackers, legal_blockers,
-            legal_block_targets, castable_command, castable_graveyard, zone_plays,
+            pending_decision, attackable_players, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
+            pitchable_hand, legal_attackers,
+            legal_blockers, legal_block_targets, play_ways,
         );
+        play_lists!(clear);
         self.read_only = true;
         self
     }
@@ -2294,6 +2385,9 @@ pub struct AbilityView {
     pub cost_label: String,
     pub effect_label: String,
     pub needs_target: bool,
+    /// "Up to one target": it may be activated aimed at nothing.
+    #[serde(default)]
+    pub target_optional: bool,
     pub is_mana: bool,
     /// True if this ability is flagged "Activate only once each turn" and has
     /// already been used on the current turn — the client can grey out the
@@ -2354,6 +2448,9 @@ pub struct LoyaltyAbilityView {
     /// Pre-rendered effect label ("Draw cards", "Destroy permanent", …).
     pub effect_label: String,
     pub needs_target: bool,
+    /// "Up to one target": it may be activated aimed at nothing.
+    #[serde(default)]
+    pub target_optional: bool,
 }
 
 /// A library as visible to a specific seat. `size` is always the full count;

@@ -53,6 +53,9 @@ impl GameState {
         let mut before = self.clone();
         self.scratch.rehearsal = Some(Box::new(Rehearsal { answers: answers.clone(), ..Default::default() }));
         let out = self.perform_action_now(action.clone());
+        if self.scratch.or_pay.is_some() {
+            self.scratch.or_pay = None;
+        }
         let open = self.scratch.rehearsal.take().and_then(|r| r.open);
         let Some((player, decision)) = open else {
             if out.is_ok() {
@@ -223,6 +226,19 @@ impl GameState {
             }
         }
         Some(picked)
+    }
+
+    /// `ids` in the order a person says, one at a time; as they came for any other seat.
+    pub(crate) fn person_orders(&mut self, seat: usize, source: Option<CardId>, prompt: &str, mut ids: Vec<CardId>) -> Vec<CardId> {
+        let mut ordered = Vec::with_capacity(ids.len());
+        while ids.len() > 1 {
+            let next = self.person_picks(seat, source, prompt, &ids, (1, 1), PickValue::Gain).and_then(|p| p.first().copied());
+            let Some(next) = next else { break };
+            ids.retain(|id| *id != next);
+            ordered.push(next);
+        }
+        ordered.extend(ids);
+        ordered
     }
 
     /// A person's yes or no; `None` for any other seat.

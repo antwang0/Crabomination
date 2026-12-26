@@ -301,3 +301,21 @@ pub fn jalum_grifter() -> CardDefinition {
         ..legend(creature("Jalum Grifter", cost(&[generic(3), r(), r()]), vec![C::Devil], 3, 5))
     }
 }
+
+/// Take the High Ground — {G}. Your creature fights one you don't control; the spell is exiled. (The team's point is the event's to count.)
+pub fn take_the_high_ground() -> CardDefinition {
+    let fight = Effect::Fight {
+        attacker: tgt(yours(R::Creature)),
+        defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::Not(arc(R::ControlledByYou))) },
+    };
+    CardDefinition { exile_on_resolve: true, ..card("Take the High Ground", cost(&[g()]), CardType::Sorcery, fight) }
+}
+
+/// Point to the Scoreboard — {U}. A tapped creature of an opponent's goes home; scry 1; the spell is exiled.
+pub fn point_to_the_scoreboard() -> CardDefinition {
+    let effect = seq(vec![
+        to_hand(tgt(theirs(R::Creature).and(R::Tapped))),
+        Effect::Scry { who: PlayerRef::You, amount: n(1) },
+    ]);
+    CardDefinition { exile_on_resolve: true, ..card("Point to the Scoreboard", cost(&[u()]), CardType::Instant, effect) }
+}

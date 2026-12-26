@@ -156,6 +156,14 @@ impl GameState {
         }
     }
 
+    /// The question just answered was about the whole action, not the cast inside it: its own replay
+    /// carries the answer, and the one kept here from before it was asked would undo it.
+    pub(super) fn replay_is_whole(&mut self) {
+        if let Some(r) = self.scratch.replay.as_mut() {
+            r.whole = None;
+        }
+    }
+
     /// Run the action a question replays, on every answer so far. A refused one
     /// leaves none behind.
     pub(super) fn replay_action(&mut self, action: GameAction) -> Result<Vec<GameEvent>, GameError> {

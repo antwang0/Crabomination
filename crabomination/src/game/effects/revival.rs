@@ -7,7 +7,7 @@ use rand::RngExt;
 use super::EffectContext;
 use super::cast_aim::CastAim;
 use crate::card::{CardId, SelectionRequirement, Zone};
-use crate::decision::{Decision, DecisionAnswer, OptionalKind};
+use crate::decision::{Decision, DecisionAnswer, OptionalKind, PickValue};
 use crate::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
 use crate::game::types::{GameError, GameEvent, StackItem, Target};
 use crate::game::GameState;
@@ -130,14 +130,23 @@ impl GameState {
     ) -> Result<(), GameError> {
         let me = ctx.controller;
         let ids: Vec<CardId> = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).collect();
-        for cid in ids {
+        let mut left: Vec<CardId> =
+            ids.into_iter().filter(|id| self.exile.iter().any(|c| c.id == *id && !c.definition.is_land())).collect();
+        while !left.is_empty() {
+            // "Any number of spells from among those cards", in the order their caster likes (CR 608.2g).
+            let named = self.person_picks(me, ctx.source, "Cast which next, without paying its mana cost?", &left, (0, 1), PickValue::Gain);
+            let cid = match &named {
+                Some(picked) => match picked.first() {
+                    Some(id) => *id,
+                    None => break,
+                },
+                None => left[0],
+            };
+            left.retain(|id| *id != cid);
             let Some(card) = self.exile.iter().find(|c| c.id == cid) else { continue };
-            if card.definition.is_land() {
-                continue;
-            }
             let (owner, mv) = (card.owner, self.zone_mana_value(card));
             let prompt = format!("Cast {} without paying its mana cost?", card.definition.name);
-            if !self.takes_free_cast(me, cid, ctx.source.unwrap_or(CardId(0)), prompt) {
+            if named.is_none() && !self.takes_free_cast(me, cid, ctx.source.unwrap_or(CardId(0)), prompt) {
                 continue;
             }
             // `Ok` with the card still exiled: a lock or the target gate forbade it.

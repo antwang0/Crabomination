@@ -4472,22 +4472,12 @@ impl GameState {
                 let Some(me) = ctx.source.and_then(|s| self.battlefield_find(s)).map(height) else { return 0 };
                 self.battlefield.iter().filter(|c| self.computed_is_creature(c) && height(c) < me).count() as i32
             }
-            Value::GreatestToxicAmongControlled(p) => {
-                let Some(p) = self.resolve_player(p, ctx) else { return 0 };
-                self.compute_battlefield()
-                    .iter()
-                    .filter(|c| c.controller == p)
-                    .map(|c| {
-                        c.keywords()
-                            .iter()
-                            .map(|k| match k {
-                                crate::card::Keyword::Toxic(n) => *n as i32,
-                                _ => 0,
-                            })
-                            .sum::<i32>()
-                    })
-                    .max()
-                    .unwrap_or(0)
+            Value::ToxicOf(sel) => {
+                let ids: Vec<CardId> = self.resolve_selector(sel, ctx).iter().filter_map(|e| e.as_permanent_id()).collect();
+                ids.iter()
+                    .filter_map(|id| self.computed_permanent(*id))
+                    .flat_map(|c| c.keywords().iter().map(|k| if let crate::card::Keyword::Toxic(n) = k { *n as i32 } else { 0 }).collect::<Vec<_>>())
+                    .sum()
             }
             Value::CreaturesDiedThisTurn(p) => self
                 .resolve_player(p, ctx)

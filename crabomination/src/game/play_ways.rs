@@ -1,0 +1,749 @@
+//! Every way to play a card that is an action of its own (CR 118.8 / 118.9 / 602 / 702) and that
+//! no other list of `HandAffordances` names: delve, entwine, casualty, mutate, ninjutsu, suspend X,
+//! a card cast later from exile (foretold, plotted, on an adventure), aftermath, a companion.
+//!
+//! A cost paid with cards the action leaves open is asked of a person here
+//! ([`GameState::pose_cost_cards`]): which cards escape or delve exiles, who taps, who exerts.
+
+use super::GameState;
+use super::types::{Attack, GameAction, GameError, GameEvent, PendingDecision, ResumeContext, Target};
+use crate::card::{CardId, CardInstance, CreatureType, Keyword, KeywordSlice};
+use crate::decision::{Decision, DecisionAnswer, PickValue};
+use crate::effect::{Effect, StaticEffect};
+use crate::net::{PlayWay, WayZone};
+
+type Aimed = (Option<Target>, Vec<Target>);
+
+impl GameState {
+    /// What `seat` may do right now, each dry-run on `template` with the engine's own picks.
+    pub(crate) fn play_ways_on(&self, template: &GameState, seat: usize) -> Vec<PlayWay> {
+        let mut out = Vec::new();
+        let me = &self.players[seat];
+        for c in me.hand.iter() {
+            self.hand_ways(template, seat, c, &mut out);
+        }
+        // CR 702.33b — each of "kicker {A} and/or {B}" on its own as well as together.
+        for (id, sets) in self.kicker_option_sets_on(template, seat) {
+            let Some(c) = me.hand.iter().find(|c| c.id == id).filter(|_| sets.len() > 1) else { continue };
+            for kickers in sets {
+                let paid = kickers.iter().map(|&i| match i {
+                    crate::card::GRANTED_OFFSPRING_OPTION => "offspring".to_string(),
+                    crate::card::GRANTED_STICKER_KICKER_OPTION => "sticker kicker".to_string(),
+                    i => c.definition.kicker_options.get(i as usize).map(|m| m.summary()).unwrap_or_default(),
+                });
+                out.push(PlayWay {
+                    card: id,
+                    name: c.definition.name.to_string(),
+                    zone: WayZone::Hand,
+                    label: format!("Cast kicked: {}", paid.collect::<Vec<_>>().join(" and ")),
+                    needs_target: c.definition.effect.requires_target(),
+                    action: GameAction::CastSpellKickers {
+                        card_id: id,
+                        kickers,
+                        target: None,
+                        additional_targets: Vec::new(),
+                        mode: None,
+                        x_value: None,
+                    },
+                });
+            }
+        }
+        for c in me.command.iter() {
+            self.ninjutsu_ways(template, seat, c, WayZone::Command, &mut out);
+            self.mutate_ways(template, seat, c, WayZone::Command, &mut out);
+            if me.commanders.contains(&c.id) {
+                self.command_ways(template, seat, c, &mut out);
+            }
+        }
+        for c in me.graveyard.iter() {
+            self.graveyard_ways(template, seat, c, &mut out);
+            self.lent_way(template, seat, c, WayZone::Graveyard, "Cast it", &mut out);
+        }
+        for (_, other) in self.players.iter().enumerate().filter(|(i, _)| *i != seat) {
+            for c in other.graveyard.iter() {
+                self.lent_way(template, seat, c, WayZone::TheirGraveyard, "Cast it", &mut out);
+            }
+        }
+        for c in self.exile.iter() {
+            self.exile_ways(template, seat, c, &mut out);
+        }
+        for c in me.sideboard.iter().filter(|c| c.definition.keywords.has_kw(&Keyword::Companion)) {
+            let act = GameAction::CompanionToHand(c.id);
+            self.offer(template, c, WayZone::Outside, "Companion: {3}, put it into your hand".into(), false, act.clone(), act, &mut out);
+        }
+        self.morph_x_ways(template, seat, &mut out);
+        // Hogaak: no mana may pay for it, so the engine names the creatures and the cards that do.
+        let places = [(&me.hand[..], WayZone::Hand), (&me.command[..], WayZone::Command), (&me.graveyard[..], WayZone::Graveyard)];
+        for (c, zone) in places.iter().flat_map(|(cards, zone)| cards.iter().map(move |c| (c, *zone))) {
+            if !c.definition.no_mana_spend || c.definition.effect.requires_target() {
+                continue;
+            }
+            let tax = if zone == WayZone::Command { self.commander_tax_for(c).0 } else { 0 };
+            let Some((convoke_creatures, delve_cards)) = crate::server::helper_cast::payment(self, seat, c, tax) else { continue };
+            let label = format!("Cast it: tap {}, exile {}", convoke_creatures.len(), delve_cards.len());
+            let act = GameAction::CastSpellConvokeDelve {
+                card_id: c.id,
+                target: None,
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+                convoke_creatures,
+                delve_cards,
+            };
+            self.offer(template, c, zone, label, false, act.clone(), act, &mut out);
+        }
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn offer(
+        &self,
+        template: &GameState,
+        c: &CardInstance,
+        zone: WayZone,
+        label: String,
+        needs_target: bool,
+        action: GameAction,
+        probe: GameAction,
+        out: &mut Vec<PlayWay>,
+    ) {
+        if Self::would_accept_on(template, probe) {
+            out.push(PlayWay { card: c.id, name: c.definition.name.to_string(), zone, label, needs_target, action });
+        }
+    }
+
+    /// `make` offered with the aim left to the player, and dry-run with the engine's.
+    #[allow(clippy::too_many_arguments)]
+    fn offer_cast(
+        &self,
+        template: &GameState,
+        seat: usize,
+        c: &CardInstance,
+        zone: WayZone,
+        label: String,
+        effect: &Effect,
+        make: impl Fn(Aimed, bool) -> GameAction,
+        out: &mut Vec<PlayWay>,
+    ) {
+        // CR 601.2b — a mode is named as the spell is cast: a row for each. Entwine takes them all.
+        let modes = crate::server::view::modal_modes_of(effect).filter(|_| !matches!(make((None, Vec::new()), false), GameAction::CastSpellEntwine { .. }));
+        if let Some(modes) = modes {
+            for (i, mode) in modes.iter().enumerate() {
+                let moded = |aim: Aimed, probe: bool| {
+                    let mut action = make(aim, probe);
+                    if let Some(slot) = action.mode_slot() {
+                        *slot = Some(i);
+                    }
+                    action
+                };
+                let needs = mode.requires_target();
+                let aim = if needs { self.cast_probe_targets(effect, seat, Some(i), false) } else { (None, Vec::new()) };
+                if !needs || aim.0.is_some() {
+                    let label = format!("{label} — {}", crate::server::view::mode_description(mode));
+                    self.offer(template, c, zone, label, needs, moded((None, Vec::new()), false), moded(aim, true), out);
+                }
+            }
+            return;
+        }
+        let needs = effect.requires_target();
+        let aim = if needs { self.cast_probe_targets(effect, seat, None, false) } else { (None, Vec::new()) };
+        if needs && aim.0.is_none() {
+            return;
+        }
+        self.offer(template, c, zone, label, needs, make((None, Vec::new()), false), make(aim, true), out);
+    }
+
+    fn hand_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let (card_id, def) = (c.id, &c.definition);
+        self.ninjutsu_ways(template, seat, c, WayZone::Hand, out);
+        self.mutate_ways(template, seat, c, WayZone::Hand, out);
+        if let Some(cost) = def.has_entwine() {
+            let label = format!("Cast with entwine {}", cost.summary());
+            self.offer_cast(template, seat, c, WayZone::Hand, label, &def.effect, |(target, additional_targets), _| {
+                GameAction::CastSpellEntwine { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        self.delve_way(template, seat, c, WayZone::Hand, out);
+        if let Some(n) = self.casualty_for(seat, def) {
+            let mut named: Vec<(&str, i32)> = Vec::new();
+            for b in self.battlefield.iter().filter(|b| b.controller == seat && self.computed_is_creature(b)) {
+                let power = self.computed_permanent(b.id).map_or(0, |cp| cp.power);
+                if power < n as i32 || named.contains(&(b.definition.name, power)) {
+                    continue;
+                }
+                named.push((b.definition.name, power));
+                let label = format!("Casualty {n}: sacrifice {} ({power} power)", b.definition.name);
+                self.offer_cast(template, seat, c, WayZone::Hand, label, &def.effect, |(target, additional_targets), _| {
+                    GameAction::CastSpellCasualty { card_id, sacrifice: b.id, target, additional_targets, mode: None, x_value: None }
+                }, out);
+            }
+        }
+        let fodder = self.reduction_fodder(seat, c);
+        if let Some(first) = fodder.first() {
+            let from_hand = self.players[seat].has_in_hand(*first);
+            let label = if from_hand { "Cast, exiling cards from your hand to pay" } else { "Cast, sacrificing creatures to pay" };
+            self.offer_cast(template, seat, c, WayZone::Hand, label.into(), &def.effect, |(target, additional_targets), probe| {
+                let sacrifices = if probe { fodder.clone() } else { Vec::new() };
+                GameAction::CastSpellSacrificeReduce { card_id, sacrifices, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        // CR 702.29 — printed or granted. The probe says whether the mana is there.
+        let cycles = def.keywords.iter().find_map(|k| match k {
+            Keyword::Cycling(m) => Some(m.summary()),
+            Keyword::CyclingLife(n) => Some(format!("pay {n} life")),
+            _ => None,
+        });
+        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| m.summary())) {
+            let act = GameAction::Cycle { card_id, x_value: None };
+            self.offer(template, c, WayZone::Hand, format!("Cycle: {cost}"), false, act.clone(), act, out);
+        }
+        let types = def.keywords.iter().find_map(|k| match k {
+            Keyword::Landcycling(m, _) => Some(m.summary()),
+            Keyword::Typecycling(spec) => Some(spec.0.summary()),
+            _ => None,
+        });
+        if let Some(cost) = types.or_else(|| self.granted_typecycling_for(c).map(|(m, _)| m.summary())) {
+            let act = GameAction::Landcycle { card_id };
+            self.offer(template, c, WayZone::Hand, format!("Cycle for a card of its type: {cost}"), false, act.clone(), act, out);
+        }
+        // CR 702.62a — suspend X: what it costs is what it waits.
+        if def.keywords.iter().any(|k| matches!(k, Keyword::Suspend(0, cost) if cost.has_x())) {
+            for x_value in 1..=12 {
+                let act = GameAction::SuspendX { card_id, x_value };
+                let had = out.len();
+                self.offer(template, c, WayZone::Hand, format!("Suspend, X = {x_value}"), false, act.clone(), act, out);
+                if out.len() == had {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// CR 903.8 — the ways to cast a commander that aren't its plain cost: another face, an adventure
+    /// or omen half, kicked, bestowed, face down, with convoke or delve. (An alternative cost is
+    /// `CastFromCommandZone`'s own.)
+    fn command_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let (card_id, def, zone) = (c.id, &c.definition, WayZone::Command);
+        if let Some(back) = def.back_face.as_ref().filter(|b| b.cost.cmc() > 0) {
+            let label = format!("Cast {} {}", back.name, back.cost.summary());
+            self.offer_cast(template, seat, c, zone, label, &back.effect, |(target, additional_targets), _| {
+                GameAction::CastSpellBack { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        if let Some(half) = def.has_adventure() {
+            let label = format!("Cast {} {}", half.name, half.cost.summary());
+            self.offer_cast(template, seat, c, zone, label, &half.effect, |(target, additional_targets), _| {
+                GameAction::CastAdventure { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        if let Some(half) = def.has_omen() {
+            let label = format!("Cast {} {}", half.name, half.cost.summary());
+            self.offer_cast(template, seat, c, zone, label, &half.effect, |(target, additional_targets), _| {
+                GameAction::CastOmen { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        if let Some(cost) = def.has_kicker() {
+            let label = format!("Cast kicked {}", cost.summary());
+            self.offer_cast(template, seat, c, zone, label, &def.effect, |(target, additional_targets), _| {
+                GameAction::CastSpellKicked { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        if let Some(cost) = def.has_multikicker() {
+            for times in 1..=10 {
+                let had = out.len();
+                let label = format!("Cast kicked {times} × {}", cost.summary());
+                self.offer_cast(template, seat, c, zone, label, &def.effect, |(target, additional_targets), _| {
+                    GameAction::CastSpellMultikicked { card_id, times, target, additional_targets, mode: None, x_value: None }
+                }, out);
+                if out.len() == had {
+                    break;
+                }
+            }
+        }
+        if let Some(cost) = def.has_bestow() {
+            for b in self.battlefield.iter().filter(|b| self.computed_is_creature(b)) {
+                let label = format!("Bestow {}: {}", cost.summary(), b.definition.name);
+                let act = GameAction::CastBestow {
+                    card_id,
+                    target: Some(Target::Permanent(b.id)),
+                    additional_targets: Vec::new(),
+                    mode: None,
+                    x_value: None,
+                };
+                self.offer(template, c, zone, label, false, act.clone(), act, out);
+            }
+        }
+        if def.has_morph_ability() {
+            let act = GameAction::CastFaceDown { card_id };
+            self.offer(template, c, zone, "Cast it face down {3}".into(), false, act.clone(), act, out);
+        }
+        self.delve_way(template, seat, c, zone, out);
+        let helpers = self.convoke_helpers(seat, c);
+        if !helpers.is_empty() {
+            let most = helpers.len().min(def.cost.cmc() as usize + self.commander_tax_for(c).0 as usize);
+            self.offer_cast(template, seat, c, zone, "Cast with convoke".into(), &def.effect, |(target, additional_targets), probe| {
+                let convoke_creatures = if probe { helpers[..most].to_vec() } else { Vec::new() };
+                GameAction::CastSpellConvoke { card_id, target, additional_targets, mode: None, x_value: None, convoke_creatures }
+            }, out);
+        }
+    }
+
+    fn delve_way(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let Some((fodder, max)) = self.delve_fodder(seat, c).filter(|(f, _)| !f.is_empty()) else { return };
+        let (card_id, def) = (c.id, &c.definition);
+        let pays = fodder[..max.min(fodder.len())].to_vec();
+        let label = if def.graveyard_exile_cost.is_some() { "Cast, exiling cards from your graveyard" } else { "Cast with delve" };
+        self.offer_cast(template, seat, c, zone, label.into(), &def.effect, |(target, additional_targets), probe| {
+            let delve_cards = if probe { pays.clone() } else { Vec::new() };
+            GameAction::CastSpellDelve { card_id, target, additional_targets, mode: None, x_value: None, delve_cards }
+        }, out);
+    }
+
+    /// The untapped creatures (CR 702.51), or artifacts for improvise (702.126), that can help pay for `card`.
+    fn convoke_helpers(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
+        let kw = &card.definition.keywords;
+        let (convoke, improvise) = (kw.has_kw(&Keyword::Convoke), kw.has_kw(&Keyword::Improvise));
+        self.battlefield
+            .iter()
+            .filter(|b| (convoke || improvise) && b.controller == seat && !b.tapped)
+            .filter(|b| {
+                convoke && self.computed_is_creature(b)
+                    || improvise && self.computed_has_card_type(b, crate::card::CardType::Artifact)
+            })
+            .map(|b| b.id)
+            .collect()
+    }
+
+    /// CR 702.49 — one way for each unblocked attacker it can come in for.
+    fn ninjutsu_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let commander = || {
+            c.definition.keywords.iter().find_map(|k| match k {
+                Keyword::CommanderNinjutsu(cost) => Some(cost.clone()),
+                _ => None,
+            })
+        };
+        let cost = if zone == WayZone::Command { commander() } else { self.hand_ninjutsu_cost(seat, c).or_else(commander) };
+        let Some(cost) = cost.filter(|_| !self.attacking().is_empty()) else { return };
+        for a in self.attacking() {
+            let Some(b) = self.battlefield_find(a.attacker).filter(|b| b.controller == seat) else { continue };
+            let act = GameAction::Ninjutsu { ninja: c.id, returning: b.id };
+            let label = format!("Ninjutsu {}: return {}", cost.summary(), b.definition.name);
+            self.offer(template, c, zone, label, false, act.clone(), act, out);
+        }
+    }
+
+    /// CR 702.140 — over the host or under it, each host of its own.
+    fn mutate_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let Some(cost) = c.definition.mutate.as_ref() else { return };
+        for b in self.battlefield.iter().filter(|b| {
+            b.owner == seat && self.computed_is_creature(b) && !self.permanent_has_creature_type(b.id, CreatureType::Human)
+        }) {
+            for on_top in [true, false] {
+                let act = GameAction::CastMutate { card_id: c.id, target: b.id, on_top, x_value: None };
+                let side = if on_top { "over" } else { "under" };
+                let label = format!("Mutate {} {side} {}", cost.summary(), b.definition.name);
+                self.offer(template, c, zone, label, false, act.clone(), act, out);
+            }
+        }
+    }
+
+    fn graveyard_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let (card_id, def) = (c.id, &c.definition);
+        if def.mutate_from_graveyard {
+            self.mutate_ways(template, seat, c, WayZone::Graveyard, out);
+        }
+        if let Some(split) = def.has_split().filter(|s| s.aftermath) {
+            let label = format!("Aftermath {}", split.right.cost.summary());
+            self.offer_cast(template, seat, c, WayZone::Graveyard, label, &split.right.effect, |(target, additional_targets), _| {
+                GameAction::CastAftermath { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        // A modal flashback's mode is named as it is cast; the plain ones the client casts itself.
+        let flashes = def.has_flashback().is_some() || self.effective_jump_start(c, seat) || self.graveyard_flashback_grant(seat, c).is_some();
+        if flashes && crate::server::view::modal_modes_of(&def.effect).is_some() {
+            self.offer_cast(template, seat, c, WayZone::Graveyard, "Flashback".into(), &def.effect, |(target, additional_targets), _| {
+                GameAction::CastFlashback { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+        if let Some(n) = def.has_flashback_tap() {
+            let tappers = self.flashback_tappers(seat, c);
+            if tappers.len() >= n as usize {
+                let label = format!("Flashback: tap {n}");
+                self.offer_cast(template, seat, c, WayZone::Graveyard, label, &def.effect, |(target, additional_targets), probe| {
+                    let tap_creatures = if probe { tappers[..n as usize].to_vec() } else { Vec::new() };
+                    GameAction::CastFlashbackTap { card_id, tap_creatures, target, additional_targets, mode: None, x_value: None }
+                }, out);
+            }
+        }
+    }
+
+    fn exile_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let (card_id, effect) = (c.id, &c.definition.effect);
+        self.lent_way(template, seat, c, WayZone::Exile, "Cast it", out);
+        if c.owner == seat && self.is_foretold(c) && !c.definition.is_land() {
+            let label = c.definition.foretell_cost.as_ref().map_or("Cast it foretold".into(), |m| format!("Cast it foretold {}", m.summary()));
+            self.offer_cast(template, seat, c, WayZone::Exile, label, effect, |(target, additional_targets), _| {
+                GameAction::CastForetold { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        } else if c.owner == seat && self.plotted_cards.contains(&card_id) {
+            self.offer_cast(template, seat, c, WayZone::Exile, "Cast it plotted, for free".into(), effect, |(target, additional_targets), _| {
+                GameAction::CastPlotted { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        } else if c.adventure_of(seat) || c.owner == seat && c.self_exile_castable() {
+            if c.definition.is_land() {
+                let act = GameAction::PlayLand(card_id);
+                self.offer(template, c, WayZone::Exile, "Play it".into(), false, act.clone(), act, out);
+                return;
+            }
+            let label = format!("Cast it {}", c.definition.cost.summary());
+            self.offer_cast(template, seat, c, WayZone::Exile, label, effect, |(target, additional_targets), _| {
+                GameAction::CastAdventureCreature { card_id, target, additional_targets, mode: None, x_value: None }
+            }, out);
+        }
+    }
+
+    /// A card an effect lets `seat` cast or play for a while, aimed like any other.
+    fn lent_way(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, says: &str, out: &mut Vec<PlayWay>) {
+        if !c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == seat)) {
+            return;
+        }
+        let card_id = c.id;
+        if c.definition.is_land() {
+            let act = GameAction::PlayLand(card_id);
+            self.offer(template, c, zone, says.replace("Cast", "Play"), false, act.clone(), act, out);
+            return;
+        }
+        self.offer_cast(template, seat, c, zone, says.into(), &c.definition.effect, |(target, additional_targets), _| {
+            GameAction::CastFromZoneWithoutPaying { card_id, target, additional_targets, mode: None, x_value: None }
+        }, out);
+    }
+
+    /// CR 702.37e — a face-down permanent whose morph cost holds an {X}, for each X it can pay.
+    fn morph_x_ways(&self, template: &GameState, seat: usize, out: &mut Vec<PlayWay>) {
+        for c in self.battlefield.iter().filter(|c| c.controller == seat && c.face_down) {
+            let has_x = |k: &Keyword| matches!(k, Keyword::Morph(m) | Keyword::Megamorph(m) | Keyword::Disguise(m) if m.has_x());
+            if !c.face_up_def.as_ref().is_some_and(|d| d.keywords.iter().any(has_x)) {
+                continue;
+            }
+            for x_value in 1..=12 {
+                let act = GameAction::TurnFaceUpForX { card_id: c.id, x_value };
+                let had = out.len();
+                self.offer(template, c, WayZone::Battlefield, format!("Turn face up, X = {x_value}"), false, act.clone(), act, out);
+                if out.len() == had {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// The graveyard cards that can pay for `card` (CR 702.66, or its own "exile any number of …"),
+    /// and how many of them at most.
+    fn delve_fodder(&self, seat: usize, card: &CardInstance) -> Option<(Vec<CardId>, usize)> {
+        let def = &card.definition;
+        let own = def.graveyard_exile_cost.as_ref();
+        if own.is_none() && !def.keywords.has_kw(&Keyword::Delve) && !self.controller_grants_spells_delve(seat) {
+            return None;
+        }
+        let ids = self.players[seat]
+            .graveyard
+            .iter()
+            .filter(|c| c.id != card.id && own.is_none_or(|x| self.evaluate_requirement_on_card(&x.filter, c, seat)))
+            .map(|c| c.id)
+            .collect();
+        // CR 702.66b — a card pays for {1}, so no more of them than the cost has generic mana.
+        let generic = (def.cost.generic_total() + def.cost.has_x() as u32 * 20) as usize;
+        Some((ids, own.map_or(generic, |x| x.max.map_or(usize::MAX, |m| m as usize))))
+    }
+
+    /// The creatures, or the cards in hand, that each take something off `card`'s cost.
+    fn reduction_fodder(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
+        let Some(pitch) = card.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            StaticEffect::SacrificeCostReduction { .. } => Some(None),
+            StaticEffect::ExileFromHandCostReduction { filter, .. } => Some(Some(filter)),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        match pitch {
+            Some(f) => {
+                let fits = |h: &&CardInstance| h.id != card.id && self.evaluate_requirement_on_card(f, h, seat);
+                self.players[seat].hand.iter().filter(fits).map(|h| h.id).collect()
+            }
+            None => self.battlefield.iter().filter(|b| b.controller == seat && self.computed_is_creature(b)).map(|b| b.id).collect(),
+        }
+    }
+
+    fn flashback_tappers(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
+        let filter = card.definition.flashback_tap_filter();
+        self.battlefield
+            .iter()
+            .filter(|b| b.controller == seat && !b.tapped && self.computed_is_creature(b))
+            .filter(|b| filter.is_none_or(|f| self.evaluate_requirement_static(f, &Target::Permanent(b.id), seat, Some(card.id))))
+            .map(|b| b.id)
+            .collect()
+    }
+
+    /// CR 702.138 — the other graveyard cards an escape can exile.
+    fn escape_fodder(&self, seat: usize, card: &CardInstance) -> Vec<CardId> {
+        let filter = card.definition.escape_exile_filter.as_ref();
+        self.players[seat]
+            .graveyard
+            .iter()
+            .filter(|c| c.id != card.id)
+            .filter(|c| filter.is_none_or(|f| self.requirement_on_graveyard_card(f, c, seat, Some(card.id))))
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// The engine's pick of an escape's cards: the first that fit, or the fewest that show the card
+    /// types the cost asks for (Nethergoyf). `None` when the graveyard can't pay.
+    pub(crate) fn auto_escape_cards(&self, seat: usize, card: &CardInstance, n: u32) -> Option<Vec<CardId>> {
+        let fodder = self.escape_fodder(seat, card);
+        let Some(types) = card.definition.escape_card_types() else {
+            return (fodder.len() >= n as usize).then(|| fodder[..n as usize].to_vec());
+        };
+        let mut picked = Vec::new();
+        while self.buried_types_among(seat, &picked) < types {
+            let have = self.buried_types_among(seat, &picked);
+            let next = fodder
+                .iter()
+                .filter(|id| !picked.contains(*id))
+                .max_by_key(|id| self.buried_types_among(seat, &[&picked[..], &[**id]].concat()))?;
+            picked.push(*next);
+            if self.buried_types_among(seat, &picked) == have {
+                return None;
+            }
+        }
+        Some(picked)
+    }
+
+    /// How many card types `seat`'s graveyard cards `ids` have among them.
+    pub(crate) fn buried_types_among(&self, seat: usize, ids: &[CardId]) -> usize {
+        let mut types: Vec<&crate::card::CardType> = Vec::new();
+        for c in self.players[seat].graveyard.iter().filter(|c| ids.contains(&c.id)) {
+            types.extend(c.definition.card_types.iter());
+        }
+        types.sort_unstable_by_key(|t| format!("{t:?}"));
+        types.dedup();
+        types.len()
+    }
+
+    /// Asks a person which cards pay for `action` when it leaves them open. True: it asked, and the
+    /// answer plays the action ([`Self::resume_cost_cards`]).
+    pub(crate) fn pose_cost_cards(&mut self, action: &GameAction) -> Result<bool, GameError> {
+        use GameAction as A;
+        let p = self.priority.player_with_priority;
+        if !self.poses_to_person(p) {
+            return Ok(false);
+        }
+        let me = &self.players[p];
+        let held = |id: &CardId| me.hand.iter().chain(me.command.iter()).chain(me.graveyard.iter()).find(|c| c.id == *id);
+        // (source, question, candidates, fewest, most)
+        let ask = match action {
+            A::CastEscape { card_id, exile_cards, .. } if exile_cards.is_empty() => {
+                let Some(c) = held(card_id) else { return Ok(false) };
+                let Some((_, n)) = self.effective_escape(c, p) else { return Ok(false) };
+                let fodder = self.escape_fodder(p, c);
+                match c.definition.escape_card_types() {
+                    Some(t) => (*card_id, format!("Exile cards with {t} or more card types among them"), fodder.clone(), 1, fodder.len()),
+                    None => (*card_id, format!("Exile {n} other cards from your graveyard"), fodder, n as usize, n as usize),
+                }
+            }
+            A::CastSpellDelve { card_id, delve_cards, .. } if delve_cards.is_empty() => {
+                let Some(c) = held(card_id) else { return Ok(false) };
+                let Some((fodder, max)) = self.delve_fodder(p, c) else { return Ok(false) };
+                let max = max.min(fodder.len());
+                let fewest = self.fewest_that_pay(action, &fodder[..max]);
+                (*card_id, "Exile cards from your graveyard to pay".into(), fodder, fewest, max)
+            }
+            A::CastSpellConvoke { card_id, convoke_creatures, .. } if convoke_creatures.is_empty() => {
+                let Some(c) = held(card_id) else { return Ok(false) };
+                let helpers = self.convoke_helpers(p, c);
+                let tax = if me.command.iter().any(|k| k.id == *card_id) { self.commander_tax_for(c).0 } else { 0 };
+                let most = helpers.len().min((c.definition.cost.cmc() + tax) as usize);
+                let fewest = self.fewest_that_pay(action, &helpers[..most]);
+                (*card_id, "Tap permanents to help pay".into(), helpers, fewest, most)
+            }
+            A::CastSpellSacrificeReduce { card_id, sacrifices, .. } if sacrifices.is_empty() => {
+                let Some(c) = held(card_id) else { return Ok(false) };
+                let fodder = self.reduction_fodder(p, c);
+                let fewest = self.fewest_that_pay(action, &fodder);
+                let how = if fodder.first().is_some_and(|f| me.has_in_hand(*f)) { "Exile cards from your hand" } else { "Sacrifice creatures" };
+                (*card_id, format!("{how} to pay less"), fodder.clone(), fewest, fodder.len())
+            }
+            A::CastFlashbackTap { card_id, tap_creatures, .. } if tap_creatures.is_empty() => {
+                let Some(c) = held(card_id) else { return Ok(false) };
+                let n = c.definition.has_flashback_tap().unwrap_or(0) as usize;
+                (*card_id, format!("Tap {n} to cast it"), self.flashback_tappers(p, c), n, n)
+            }
+            A::CastSpellBargain { card_id, sacrifice: None, .. } => {
+                use crate::card::CardType::{Artifact, Enchantment};
+                let spare = |b: &&CardInstance| {
+                    b.controller == p
+                        && self.sacrificeable_for_cost(b)
+                        && (b.is_token || self.computed_has_card_type(b, Artifact) || self.computed_has_card_type(b, Enchantment))
+                };
+                let spares = self.battlefield.iter().filter(spare).map(|b| b.id).collect();
+                (*card_id, "Bargain: sacrifice an artifact, enchantment or token".into(), spares, 1, 1)
+            }
+            A::CastHarmonize { card_id, tap_creature: None, .. } => {
+                let ready = |b: &&CardInstance| b.controller == p && !b.tapped && self.computed_is_creature(b);
+                let tappers = self.battlefield.iter().filter(ready).map(|b| b.id).collect();
+                (*card_id, "Harmonize: tap a creature to pay its power less?".into(), tappers, 0, 1)
+            }
+            A::ActivateAbility { card_id, ability_index, x_value, .. } => {
+                let Some(ab) = self.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index)) else {
+                    return Ok(false);
+                };
+                if !(ab.waterbend || ab.convoke) || ab.mana_cost.has_x() && x_value.is_none() {
+                    return Ok(false);
+                }
+                let cost = ab.mana_cost.with_x_value(x_value.unwrap_or(0));
+                let most = if ab.convoke { cost.cmc() } else { cost.generic_total() } as usize;
+                let artifacts_too = !ab.convoke;
+                let taps = ab.tap_cost;
+                let helpers: Vec<CardId> = self
+                    .battlefield
+                    .iter()
+                    .filter(|b| b.controller == p && !b.tapped && !(taps && b.id == *card_id))
+                    .filter(|b| {
+                        self.computed_is_creature(b)
+                            || artifacts_too && self.computed_has_card_type(b, crate::card::CardType::Artifact)
+                    })
+                    .map(|b| b.id)
+                    .collect();
+                let most = most.min(helpers.len());
+                (*card_id, "Tap permanents to help pay, {1} each".into(), helpers, 0, most)
+            }
+            A::DeclareAttackers(attacks) => return Ok(self.pose_attack_options(p, attacks)),
+            _ => return Ok(false),
+        };
+        let (source, prompt, candidates, min, max) = ask;
+        if candidates.len() < min || max == 0 {
+            // Nothing to choose: the action says itself what is wrong, or goes on without.
+            return Ok(false);
+        }
+        self.pose_cards_for(p, source, prompt, candidates, min, max, action.clone());
+        Ok(true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pose_cards_for(&mut self, p: usize, source: CardId, prompt: String, ids: Vec<CardId>, min: usize, max: usize, action: GameAction) {
+        let name = |id: CardId| self.find_card_anywhere(id).map_or(String::new(), |c| c.definition.name.to_string());
+        let candidates = ids.into_iter().map(|id| (id, name(id))).collect();
+        self.pending_decision = Some(Box::new(PendingDecision {
+            decision: Decision::ChooseCards {
+                source,
+                prompt,
+                candidates,
+                min: min as u32,
+                max: max as u32,
+                eligible: None,
+                value: PickValue::Cost,
+            },
+            resume: ResumeContext::CostCards { actor: p, action: Box::new(action) },
+        }));
+    }
+
+    /// CR 508.1g — which attackers exert, then (CR 702.22c) which of them band.
+    fn pose_attack_options(&mut self, p: usize, attacks: &[Attack]) -> bool {
+        let with = |f: fn(&Keyword) -> bool| -> Vec<CardId> {
+            attacks
+                .iter()
+                .map(|a| a.attacker)
+                .filter(|id| self.computed_permanent(*id).is_some_and(|cp| cp.keywords().iter().any(f)))
+                .collect()
+        };
+        let exerts = with(|k| matches!(k, Keyword::Exert | Keyword::ExertOncePerTurn));
+        let again = |id: &CardId| {
+            self.exerted_this_turn.contains(id)
+                && self.computed_permanent(*id).is_some_and(|cp| cp.keywords().has_kw(&Keyword::ExertOncePerTurn))
+        };
+        let exerts: Vec<CardId> = exerts.into_iter().filter(|id| !again(id)).collect();
+        if let Some(first) = exerts.first().copied() {
+            let most = exerts.len();
+            let action = GameAction::DeclareAttackersExerting { attacks: attacks.to_vec(), exert: Vec::new() };
+            self.pose_cards_for(p, first, "Exert which attackers? (They won't untap during your next untap step.)".into(), exerts, 0, most, action);
+            return true;
+        }
+        let banders = with(|k| matches!(k, Keyword::Banding));
+        let Some(lead) = banders.first().copied() else { return false };
+        let at = attacks.iter().find(|a| a.attacker == lead).map(|a| a.target);
+        let beside: Vec<CardId> = attacks.iter().filter(|a| Some(a.target) == at).map(|a| a.attacker).collect();
+        if beside.len() < 2 {
+            return false;
+        }
+        let most = beside.len();
+        let action = GameAction::DeclareAttackersBanded { attacks: attacks.to_vec(), bands: Vec::new() };
+        self.pose_cards_for(p, lead, "Attack as a band? (At most one of them without banding.)".into(), beside, 0, most, action);
+        true
+    }
+
+    /// The fewest of `fodder` that make `action` payable, 0 if none is needed or none helps.
+    fn fewest_that_pay(&self, action: &GameAction, fodder: &[CardId]) -> usize {
+        let template = self.affordance_probe_template();
+        let plain = plain_cast(action);
+        if plain.is_some_and(|a| Self::would_accept_on(&template, a)) {
+            return 0;
+        }
+        (1..=fodder.len())
+            .find(|n| {
+                let mut a = action.clone();
+                set_cost_cards(&mut a, fodder[..*n].to_vec());
+                Self::would_accept_on(&template, a)
+            })
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn resume_cost_cards(&mut self, mut action: GameAction, answer: &DecisionAnswer) -> Result<Vec<GameEvent>, GameError> {
+        let DecisionAnswer::Cards(ids) = answer else { return Err(GameError::DecisionAnswerMismatch) };
+        if ids.is_empty()
+            && let Some(plain) = plain_cast(&action)
+        {
+            action = plain;
+        } else {
+            set_cost_cards(&mut action, ids.clone());
+        }
+        self.replay_is_whole();
+        self.replay_action(action)
+    }
+}
+
+/// `action` with nothing exiled, sacrificed or tapped for it.
+fn plain_cast(action: &GameAction) -> Option<GameAction> {
+    use GameAction as A;
+    Some(match action.clone() {
+        A::CastSpellDelve { card_id, target, additional_targets, mode, x_value, .. }
+        | A::CastSpellSacrificeReduce { card_id, target, additional_targets, mode, x_value, .. } => {
+            A::CastSpell { card_id, target, additional_targets, mode, x_value }
+        }
+        _ => return None,
+    })
+}
+
+fn set_cost_cards(action: &mut GameAction, ids: Vec<CardId>) {
+    use GameAction as A;
+    match action {
+        A::CastEscape { exile_cards: slot, .. }
+        | A::CastSpellDelve { delve_cards: slot, .. }
+        | A::CastSpellSacrificeReduce { sacrifices: slot, .. }
+        | A::CastSpellConvoke { convoke_creatures: slot, .. }
+        | A::CastFlashbackTap { tap_creatures: slot, .. }
+        | A::DeclareAttackersExerting { exert: slot, .. } => *slot = ids,
+        A::DeclareAttackersBanded { bands, .. } => *bands = if ids.len() > 1 { vec![ids] } else { Vec::new() },
+        A::CastSpellBargain { sacrifice, .. } => *sacrifice = ids.first().copied(),
+        // The card itself says "none" (it isn't on the battlefield), so the question isn't asked again.
+        A::CastHarmonize { tap_creature, card_id, .. } => *tap_creature = Some(ids.first().copied().unwrap_or(*card_id)),
+        A::ActivateAbility { card_id, ability_index, target, additional_targets, x_value, .. } => {
+            *action = A::ActivateAbilityWaterbend {
+                card_id: *card_id,
+                ability_index: *ability_index,
+                target: target.take(),
+                additional_targets: std::mem::take(additional_targets),
+                x_value: *x_value,
+                helpers: ids,
+            };
+        }
+        _ => {}
+    }
+}

@@ -464,6 +464,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CountMatching { sel: s0, .. }
         | V::TotalManaValueOf(s0)
         | V::PowerOf(s0)
+        | V::ToxicOf(s0)
         | V::BasePowerOf(s0)
         | V::BlockersOf(s0)
         | V::StickersOn(s0, _)
@@ -611,7 +612,6 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::RadCountersAmong(w0)
         | V::PlayersWithPoisonAtLeast { who: w0, .. }
         | V::MulticoloredSpellsCastThisTurn(w0)
-        | V::GreatestToxicAmongControlled(w0)
         | V::PermanentCountControlledBy(w0)
         | V::PermanentCountControlledByMatching(w0, _)
         | V::PlayersIn(w0)

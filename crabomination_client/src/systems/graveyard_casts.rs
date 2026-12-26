@@ -16,7 +16,7 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use crabomination::card::CardId;
-use crabomination::net::ClientView;
+use crabomination::net::{ClientView, WayZone};
 
 use crate::MainCamera;
 use crate::card::{CARD_THICKNESS, CardHighlightAssets, DeckPile, GraveyardPile};
@@ -76,10 +76,20 @@ pub(crate) fn strip_tiles(cv: &ClientView, targeting: &TargetingState, browser_o
         StripTile { id: z.card, name: z.name.clone(), badge: format!("{badge} · library"), recast, needs_target: z.needs_target }
     });
     let buried = me.graveyard.iter().rev().filter(|c| graveyard_usable_now(cv, c.id)).filter_map(|c| {
-        let (badge, recast) = graveyard_click_of(cv, c)?;
+        // A card with ways of its own has a tile for each above.
+        let (badge, recast) = graveyard_click_of(cv, c).filter(|(_, r)| !matches!(r, GraveyardRecast::Way(_)))?;
         Some(StripTile { id: c.id, name: c.name.clone(), badge, recast, needs_target: c.needs_target })
     });
-    top.chain(buried).collect()
+    let elsewhere = cv.play_ways.iter().enumerate().filter(|(_, w)| w.zone != WayZone::Hand).map(|(i, w)| {
+        let badge = match w.zone {
+            WayZone::Exile => format!("{} · exile", w.label),
+            WayZone::TheirGraveyard => format!("{} · their graveyard", w.label),
+            WayZone::Outside => format!("{} · sideboard", w.label),
+            _ => w.label.clone(),
+        };
+        StripTile { id: w.card, name: w.name.clone(), badge, recast: GraveyardRecast::Way(i), needs_target: w.needs_target }
+    });
+    top.chain(elsewhere).chain(buried).collect()
 }
 
 fn strip_size(n: usize) -> Vec2 {

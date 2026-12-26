@@ -239,6 +239,18 @@ pub fn seat_sideboard(state: &mut GameState, seat: usize, side: &[Arc<CardDefini
     for card in side {
         state.add_card_to_sideboard(seat, (**card).clone());
     }
+    // CR 702.139a — which of them this deck may have for a companion.
+    if side.iter().any(|c| c.companion.is_some()) {
+        let p = &state.players[seat];
+        let deck: Vec<CardDefinition> =
+            p.library.iter().chain(p.hand.iter()).chain(p.command.iter()).map(|c| CardDefinition::clone(&c.definition)).collect();
+        let least = if !p.commanders.is_empty() { 100 } else if constructed { 60 } else { 40 };
+        let fits = |c: &&crate::card::CardInstance| {
+            c.definition.companion.is_some() && crate::format::companion_restriction_met(&c.definition, &deck, least).is_ok()
+        };
+        let ids = p.sideboard.iter().filter(fits).map(|c| c.id).collect();
+        state.players[seat].companions = Some(ids);
+    }
 }
 
 #[cfg(test)]

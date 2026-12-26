@@ -15,7 +15,7 @@ use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
 
 use crate::decision::{Decision, DecisionAnswer};
-use crate::game::{GameAction, GameState};
+use crate::game::{GameAction, GameState, Target};
 use crate::server::bot::{Bot, BotStep, EvalWeights};
 
 fn rate_of(var: &str) -> Option<u32> {
@@ -168,6 +168,15 @@ impl FuzzBot {
         })
     }
 
+    /// A target for an aimed way: any permanent or player, for the engine to judge.
+    fn way_target(&mut self, state: &GameState, way: &crate::net::PlayWay) -> Option<Target> {
+        let mut at: Vec<Target> = state.battlefield.iter().map(|c| Target::Permanent(c.id)).collect();
+        at.extend((0..state.players.len()).map(Target::Player));
+        at.shuffle(&mut self.rng);
+        at.truncate(12);
+        at.into_iter().find(|t| state.would_accept(way.aimed(Some(t.clone()))))
+    }
+
     fn swap(&mut self, state: &GameState, seat: usize, action: &GameAction) -> Option<GameAction> {
         match action {
             GameAction::SubmitDecision(DecisionAnswer::Bool(b)) => {
@@ -199,6 +208,11 @@ impl FuzzBot {
             _ if state.pending_decision.is_none() && state.player_with_priority() == seat => {
                 let mut c = crate::server::bot::main_phase_candidates_for_mcts(state, seat, &EvalWeights::default());
                 c.push((GameAction::PassPriority, 0));
+                // What a person's client would offer (`game/play_ways.rs`), aimed anywhere legal.
+                for way in state.compute_hand_affordances(seat).play_ways {
+                    let at = way.needs_target.then(|| self.way_target(state, &way)).flatten();
+                    c.push((way.aimed(at), 0));
+                }
                 let i = self.rng.random_range(0..c.len());
                 Some(c.swap_remove(i).0)
             }

@@ -197,6 +197,10 @@ pub struct PlayerCold {
     /// Unstable — this player's face-down Contraption deck (`game/contraptions.rs`).
     #[serde(default)]
     pub contraption_deck: CowBox<Vec<CardInstance>>,
+    /// CR 702.139 — the cards outside the game this player's starting deck makes a companion of;
+    /// `None` where no deck was judged (a game set up by hand), empty once one was called.
+    #[serde(default)]
+    pub companions: Option<Vec<CardId>>,
     /// The face-up "scrapyard": Contraptions that left the battlefield for
     /// anywhere but exile.
     #[serde(default)]
@@ -2002,6 +2006,7 @@ impl Player {
                 attraction_deck: CowBox::default(),
                 attraction_junkyard: CowBox::default(),
                 contraption_deck: CowBox::default(),
+                companions: None,
                 scrapyard: CowBox::default(),
                 name: name.into(),
                 ..Default::default()

@@ -362,6 +362,8 @@ mod tests {
             castable_command: vec![],
             castable_graveyard: vec![],
             zone_plays: vec![],
+            play_ways: vec![],
+            alt_castable_hand: vec![],
             activatable_graveyard: vec![],
         }
     }

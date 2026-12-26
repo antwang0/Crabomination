@@ -328,4 +328,6 @@ mod seated_rulings_d;
 mod seated_rulings_e;
 mod seated_rulings_f;
 mod planes;
+mod open_rows;
+mod play_ways;
 mod seated_rulings_g;

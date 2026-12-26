@@ -1992,6 +1992,9 @@ pub enum StaticEffect {
     /// CR 702.36b — "All morph costs cost {amount} more" (Exiled Doomsayer).
     /// Applies to the turn-face-up cost, not to casting a card face down.
     MorphCostsMore { amount: u32 },
+    /// CR 702.138 — this card's escape exiles any number of other cards with
+    /// this many card types among them, not a count of cards (Nethergoyf).
+    EscapeExilesCardTypes(u32),
     /// CR 615 — "If a source would deal `max` or less damage to this creature,
     /// prevent that damage" (Callous Giant). Per-event, all-or-nothing: a
     /// larger event is unaffected.

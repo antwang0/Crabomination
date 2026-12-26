@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 use crabomination::card::CardId;
 use crabomination::game::GameAction;
-use crabomination::net::{ClientView, KnownCard};
+use crabomination::net::{ClientView, KnownCard, WayZone};
 
 use crate::game::{HandCastVariant, HelperMechanic, PayTimesMechanic, TargetingState};
 use crate::net_plugin::{CurrentView, NetOutbox};
@@ -50,6 +50,9 @@ pub enum HandPlayOption {
     /// The plain cast, and the MDFC back face.
     Cast,
     CastBack,
+    /// CR 702.33 — with its kicker paid. Its right-click does the same, where nothing ahead of
+    /// it in the cascade takes the click.
+    Kicked,
     /// Casts that share the standard `{card_id, target, …}` action shape and
     /// so route through the ordinary targeting flow.
     Variant(HandCastVariant),
@@ -69,16 +72,19 @@ pub enum HandPlayOption {
     HandAbility(usize),
     /// CR 709.5 — cast a Room, choosing which door to unlock.
     RoomDoor { right: bool },
+    /// The `ClientView::play_ways` row at this index: ninjutsu, mutate, delve, casualty, entwine.
+    Way(usize),
 }
 
 /// The menu row label for an option.
-fn option_label(option: HandPlayOption, k: &KnownCard) -> String {
+fn option_label(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> String {
     match option {
         HandPlayOption::Cast => "Cast".to_string(),
         HandPlayOption::CastBack => match &k.back_face_name {
             Some(n) => format!("Cast {n} (back face)"),
             None => "Cast back face".to_string(),
         },
+        HandPlayOption::Kicked => "Cast kicked".to_string(),
         HandPlayOption::Variant(v) => v.label().to_string(),
         HandPlayOption::Foretell => "Foretell (exile face down)".to_string(),
         HandPlayOption::Plot => "Plot".to_string(),
@@ -94,13 +100,14 @@ fn option_label(option: HandPlayOption, k: &KnownCard) -> String {
         HandPlayOption::RoomDoor { right } => {
             format!("Unlock the {} door", if right { "right" } else { "left" })
         }
+        HandPlayOption::Way(i) => cv.play_ways.get(i).map(|w| w.label.clone()).unwrap_or_default(),
     }
 }
 
 /// Does this option need the player to pick a target before it submits?
 fn option_needs_target(option: HandPlayOption, k: &KnownCard) -> bool {
     match option {
-        HandPlayOption::Cast => k.needs_target,
+        HandPlayOption::Cast | HandPlayOption::Kicked => k.needs_target,
         HandPlayOption::CastBack => k.back_needs_target,
         // The engine validates; an Aura-shaped cast always wants a host, and
         // Reinforce always takes a creature.
@@ -114,6 +121,8 @@ fn option_needs_target(option: HandPlayOption, k: &KnownCard) -> bool {
         | HandPlayOption::Suspend
         | HandPlayOption::Morph
         | HandPlayOption::DiscardAbility
+        // A way arms its own cursor (`take_way`).
+        | HandPlayOption::Way(_)
         | HandPlayOption::RoomDoor { .. } => false,
     }
 }
@@ -129,6 +138,9 @@ pub fn hand_play_options(cv: &ClientView, card_id: CardId) -> Vec<HandPlayOption
     let mut out = Vec::new();
     if has(&cv.castable_hand) {
         out.push(HandPlayOption::Cast);
+    }
+    if has(&cv.kickable_hand) {
+        out.push(HandPlayOption::Kicked);
     }
     if has(&cv.back_castable_hand) {
         out.push(HandPlayOption::CastBack);
@@ -185,6 +197,8 @@ pub fn hand_play_options(cv: &ClientView, card_id: CardId) -> Vec<HandPlayOption
             out.push(HandPlayOption::RoomDoor { right: true });
         }
     }
+    let ways = cv.play_ways.iter().enumerate();
+    out.extend(ways.filter(|(_, w)| w.card == card_id && w.zone == WayZone::Hand).map(|(i, _)| HandPlayOption::Way(i)));
     out
 }
 
@@ -307,6 +321,7 @@ impl RightClick {
             },
             RightClick::Menu => match hand_play_options(cv, k.id).as_slice() {
                 [] | [HandPlayOption::Cast] => return None,
+                [HandPlayOption::Way(i)] | [HandPlayOption::Cast, HandPlayOption::Way(i)] => cv.play_ways.get(*i)?.label.clone(),
                 _ => "Ways to play".into(),
             },
         })
@@ -363,7 +378,7 @@ pub fn spawn_hand_menu(
                 ))
                 .with_children(|b| {
                     b.spawn((
-                        crate::mana_text::mana_text(option_label(option, &k), 13.0, theme::TEXT_PRIMARY),
+                        crate::mana_text::mana_text(option_label(cv, option, &k), 13.0, theme::TEXT_PRIMARY),
                         Pickable::IGNORE,
                     ));
                 });
@@ -377,6 +392,7 @@ pub fn handle_hand_menu(
     outbox: Option<Res<NetOutbox>>,
     view: Res<CurrentView>,
     mut targeting: ResMut<TargetingState>,
+    mut legal_targets: ResMut<crate::game::LegalTargets>,
     mut menu_state: ResMut<HandMenuState>,
     query: Query<(&Interaction, &HandMenuItem), Changed<Interaction>>,
 ) {
@@ -386,7 +402,11 @@ pub fn handle_hand_menu(
         }
         let Some(cv) = view.0.as_ref() else { continue };
         let Some(k) = known_card(cv, item.card_id) else { continue };
-        if let HandPlayOption::HandAbility(index) = item.option
+        if let HandPlayOption::Way(i) = item.option {
+            if let (Some(way), Some(ob)) = (cv.play_ways.get(i).filter(|w| w.card == item.card_id), &outbox) {
+                crate::systems::ui::take_way(way, Some(cv), &mut targeting, &mut legal_targets, ob);
+            }
+        } else if let HandPlayOption::HandAbility(index) = item.option
             && option_needs_target(item.option, &k)
         {
             // The ability cursor, not the cast one: the pick submits
@@ -407,6 +427,7 @@ pub fn handle_hand_menu(
                 HandPlayOption::Variant(v) => Some(v),
                 _ => None,
             };
+            targeting.pending_kicked = item.option == HandPlayOption::Kicked;
             targeting.pending_reinforce = item.option == HandPlayOption::Reinforce;
         } else if let Some(ob) = &outbox {
             ob.submit(untargeted_action(item.card_id, item.option));
@@ -439,9 +460,16 @@ fn untargeted_action(card_id: CardId, option: HandPlayOption) -> GameAction {
             mode: None,
             x_value: None,
         },
+        HandPlayOption::Kicked => GameAction::CastSpellKicked {
+            card_id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        },
         HandPlayOption::Variant(v) => v.action(card_id, None),
-        // Reinforce always takes a target, so it never reaches here.
-        HandPlayOption::Cast | HandPlayOption::Reinforce => GameAction::CastSpell {
+        // Reinforce always takes a target, and a way goes out by itself: neither reaches here.
+        HandPlayOption::Cast | HandPlayOption::Reinforce | HandPlayOption::Way(_) => GameAction::CastSpell {
             card_id,
             target: None,
             additional_targets: vec![],
@@ -514,7 +542,7 @@ mod tests {
         let opts = hand_play_options(&cv, ss);
         assert!(opts.contains(&HandPlayOption::HandAbility(0)), "{opts:?}");
         assert!(option_needs_target(HandPlayOption::HandAbility(0), &k));
-        assert!(option_label(HandPlayOption::HandAbility(0), &k).contains("Discard this"));
+        assert!(option_label(&cv, HandPlayOption::HandAbility(0), &k).contains("Discard this"));
         // A Spirit Guide keeps its one-click pitch.
         let guide = g.add_card_to_hand(0, crabomination::catalog::simian_spirit_guide());
         let cv = crabomination::server::view::project(&g, 0);

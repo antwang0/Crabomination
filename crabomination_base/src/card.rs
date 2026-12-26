@@ -10240,6 +10240,14 @@ impl CardDefinition {
             if let Keyword::Flashback(cost) = kw { Some(cost) } else { None }
         })
     }
+    /// CR 702.138 — how many card types an escape's exiled cards must show
+    /// among them, where that is the cost (Nethergoyf).
+    pub fn escape_card_types(&self) -> Option<usize> {
+        self.static_abilities.iter().find_map(|sa| match sa.effect {
+            crate::effect::StaticEffect::EscapeExilesCardTypes(n) => Some(n as usize),
+            _ => None,
+        })
+    }
     /// Returns the number of creatures that must be tapped to flashback
     /// this card if it has `Keyword::FlashbackTap`. None otherwise.
     pub fn has_flashback_tap(&self) -> Option<u32> {

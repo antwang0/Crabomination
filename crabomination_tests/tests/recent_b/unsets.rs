@@ -243,3 +243,18 @@ fn jalum_grifter_plays_the_odds() {
     let found = (0..30).filter(|&s| gone(s)).count();
     assert!((3..20).contains(&found), "{found}");
 }
+
+/// Take the High Ground and Point to the Scoreboard do what they say, and are gone for good.
+#[test]
+fn unknown_event_team_spells() {
+    let mut g = pod(2);
+    let mine = ready(&mut g, 0, catalog::craw_wurm());
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let id = cast(&mut g, catalog::take_the_high_ground(), &[perm(mine), perm(theirs)]);
+    assert!(!on_board(&g, theirs) && exiled(&g, id));
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(!legal(&g, catalog::point_to_the_scoreboard(), &[perm(bear)]), "untapped");
+    g.battlefield_find_mut(bear).unwrap().tapped = true;
+    let id = cast(&mut g, catalog::point_to_the_scoreboard(), &[perm(bear)]);
+    assert!(in_hand(&g, 1, bear) && exiled(&g, id));
+}

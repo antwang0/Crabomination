@@ -2106,6 +2106,7 @@ pub(crate) mod tests {
             cost_label: "{T}".into(),
             effect_label: "Draw a card".into(),
             needs_target: false,
+            target_optional: false,
             is_mana: false,
             once_per_turn_used: false,
             spent: false,

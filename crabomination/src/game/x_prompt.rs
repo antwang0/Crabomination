@@ -4,16 +4,93 @@
 //! answered (Mimeoplasm and Rock Slide in a person pod, 64 times running).
 
 use super::GameState;
-use super::types::GameError;
+use super::types::{GameAction, GameError, PendingDecision, ResumeContext};
+use crate::card::Keyword;
+use crate::decision::{AmountKind, Decision};
 use crate::mana::{ManaCost, ManaError, ManaSymbol};
 
 impl GameState {
+    /// CR 601.2b — asks a person for the X of a cast whose own path doesn't: a foretold or aftermath
+    /// cast, an alternative cost, another face, X cycling (Shark Typhoon). It was cast for X = 0.
+    pub(crate) fn pose_cast_x(&mut self, action: &GameAction) -> bool {
+        let p = self.priority.player_with_priority;
+        if !self.poses_to_person(p) || action.announced_x().is_some() {
+            return false;
+        }
+        let Some(cost) = self.cost_named_by(p, action).filter(|c| c.has_x()) else { return false };
+        let guess = self.max_prompt_x(p, &cost, None);
+        let most = self.payable_x(p, guess, |g, x| {
+            let mut a = action.clone();
+            if let Some(slot) = a.x_slot() {
+                *slot = Some(x);
+            }
+            g.perform_action(a)
+        });
+        // None at all: the cast says itself what is missing.
+        let Some(max) = most else { return false };
+        let source = action.cast_card_id().or(match action {
+            GameAction::Cycle { card_id, .. } => Some(*card_id),
+            _ => None,
+        });
+        let Some(source) = source else { return false };
+        let name = self.find_card_anywhere(source).map_or("", |c| c.definition.name);
+        self.pending_decision = Some(Box::new(PendingDecision {
+            decision: Decision::ChooseAmount { source, max, prompt: format!("{name}: choose X"), kind: AmountKind::Upside },
+            resume: ResumeContext::CastXPick { caster: p, action: Box::new(action.clone()) },
+        }));
+        true
+    }
+
+    /// The mana cost `action` pays where no other path asks for its X.
+    fn cost_named_by(&self, p: usize, action: &GameAction) -> Option<ManaCost> {
+        use GameAction as A;
+        let id = match action {
+            A::Cycle { card_id, .. } => *card_id,
+            _ => action.cast_card_id()?,
+        };
+        let card = self.find_card_anywhere(id)?;
+        let def = &card.definition;
+        Some(match action {
+            A::Cycle { .. } => def.keywords.iter().find_map(|k| match k {
+                Keyword::Cycling(m) => Some(m.clone()),
+                _ => None,
+            })?,
+            A::CastForetold { .. } => def.foretell_cost.clone()?,
+            A::CastAftermath { .. } | A::CastSplitRight { .. } => def.split.as_ref()?.right.cost.clone(),
+            A::CastSplitFused { .. } => {
+                let mut both = def.cost.clone();
+                both.symbols.extend(def.split.as_ref()?.right.cost.symbols.iter().cloned());
+                both
+            }
+            A::CastHarmonize { .. } => card.effective_harmonize()?.clone(),
+            A::CastMayhem { .. } => self.effective_mayhem_cost(p, card)?,
+            A::CastEscape { .. } => self.effective_escape(card, p)?.0,
+            A::CastAdventure { .. } => def.has_adventure()?.cost.clone(),
+            A::CastOmen { .. } => def.has_omen()?.cost.clone(),
+            A::CastSpellBack { .. } => def.back_face.as_ref()?.cost.clone(),
+            A::CastPrototype { .. } => def.has_prototype()?.cost.clone(),
+            A::CastBestow { .. } => def.has_bestow()?.clone(),
+            A::CastSpellAlternative { .. } | A::CastFromCommandZone { alternative: true, .. } => {
+                self.effective_alternative_cost(p, id)?.mana_cost
+            }
+            A::CastSpellBuyback { .. }
+            | A::CastSpellEntwine { .. }
+            | A::CastSpellConvoke { .. }
+            | A::CastSpellWaterbend { .. }
+            | A::CastSpellDelve { .. }
+            | A::CastSpellConvokeDelve { .. }
+            | A::CastGift { .. }
+            | A::CastRetrace { .. } => def.cost.clone(),
+            _ => return None,
+        })
+    }
+
     /// Is the open question which objects pay for a cast or an activation?
     fn asks_a_cost_pick(&self) -> bool {
         use super::types::ResumeContext as R;
         self.pending_decision
             .as_ref()
-            .is_some_and(|d| matches!(d.resume, R::ActivateAbilityChoice { .. } | R::CastAdditionalCost { .. }))
+            .is_some_and(|d| matches!(d.resume, R::ActivateAbilityChoice { .. } | R::CastAdditionalCost { .. } | R::CostCards { .. }))
     }
 
     /// The largest payable X, `guess` a first bound from the board; `None` when

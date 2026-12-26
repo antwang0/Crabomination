@@ -5377,6 +5377,9 @@ impl HeuristicBot {
                     && state.stack.is_empty()
                     && let Some(a) = super::foretell::pick_foretell(state, seat)
                         .or_else(|| super::suspend::pick_suspend_x(state, seat))
+                        .or_else(|| super::suspend::pick_companion(state, seat))
+                        .or_else(|| super::suspend::pick_turn_up_for_x(state, seat))
+                        .or_else(|| super::helper_cast::pick_waterbend_ability(state, seat))
                         .or_else(|| super::spell_response::pick_idle_retrieval(state, seat))
                         .or_else(|| super::attraction_midway::pick_exile_onto_attraction(state, seat))
                         .or_else(|| super::room::pick_room_door(state, seat))
@@ -14595,11 +14598,15 @@ fn cast_candidates_all<'a>(
                 fodder_filter.is_none_or(|f| state.requirement_on_graveyard_card(f, o, seat, Some(c.id)))
             })
             .collect();
-        if fodder.len() < n as usize {
+        let exile_cards: Vec<CardId> = if c.definition.escape_card_types().is_some() {
+            let Some(cards) = state.auto_escape_cards(seat, c, n) else { continue };
+            cards
+        } else if fodder.len() < n as usize {
             continue;
-        }
-        fodder.sort_by_key(|o| (!o.definition.is_land(), o.definition.cost.cmc(), o.id));
-        let exile_cards: Vec<CardId> = fodder.iter().take(n as usize).map(|o| o.id).collect();
+        } else {
+            fodder.sort_by_key(|o| (!o.definition.is_land(), o.definition.cost.cmc(), o.id));
+            fodder.iter().take(n as usize).map(|o| o.id).collect()
+        };
         let (target, additional_targets) = if c.definition.effect.requires_target() {
             let (t, extras) =
                 state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);

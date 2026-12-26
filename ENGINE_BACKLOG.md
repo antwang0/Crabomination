@@ -775,10 +775,33 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-fifth, `01WRuXc6o2` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fifth, `01WRuXc6o2` routine) — what a person could not do
 
-INCOMPLETE_CARDS' open rows (second, third and fourth readings, the frozen list), unseated rulings from rank 3000 to the end, the un-set cards that need one small rule;
-tests `recent_b::open_rows_*`, `recent_b::unsets_b`; pod seeds 35220-35279.
+The engine has 100-odd actions and the client sent all but sixteen of them. **A person could foretell or plot a card and never cast it, cast an adventure and
+never the creature, and had no delve, mutate, ninjutsu, casualty, entwine, aftermath, exert, band, suspend X, X morph, companion or helpers for a waterbend ability.** The
+method, for the next look: list an enum's variants and grep the *client* for each (`GameAction`, `Decision`, the fields of `ClientView` / `KnownCard`); then read every
+`x_value: None`, `mode: None`, `sacrifice: None` it sends. Tests `recent_b::{play_ways,open_rows}`.
+
+- ✅ **`ClientView::play_ways`** (`game/play_ways.rs`): every way to play a card that is an action of its own, dry-run, one row a choice worth telling apart (each unblocked
+  attacker for ninjutsu, over or under each host, each mode, each kicker subset). The hand menu and the graveyard strip list them. A new `GameAction` goes there.
+- ✅ **CR 601.2b, cards that pay:** an action that leaves its paying cards open is a question for a person (`pose_cost_cards`, `ResumeContext::CostCards`): escape (the client
+  took the first N), delve, bargain (**"Cast with Bargain" cast it unbargained**), harmonize's creature (never offered), the Marches, exert, bands, waterbend, flashback taps.
+- ✅ **CR 107.3a, X:** a cast off the ordinary road was for X = 0 (Starnheim Unleashed foretold, Ribbons, X harmonize, an alternative or back-face X, Shark Typhoon's cycling):
+  `pose_cast_x`, before any path of its own.
+- ✅ **CR 601.2b, "sacrifice a creature or pay {3}{B}"**: a person paid with the creature whenever they had one, collected optional evidence whenever they could, and
+  got the engine's pick of "sacrifice or discard" (`or_pay.rs`, ~45 cards). Corpse Lunge's card, a teamwork cast's creatures and Dragon's Fire's Dragon are theirs too.
+- ✅ **CR 903.8:** a commander's back face, adventure, omen, kicker, multikicker, bestow, morph, delve and convoke, from the command zone.
+- ✅ **CR 702.139a: a companion needs the starting deck to meet its condition, and a player has one.** Any companion card in a sideboard could be called for {3}, and several
+  in turn (`PlayerCold::companions`, judged by `series::seat_sideboard`). Bots call theirs; they also turn up an {X} morph and tap helpers for a waterbend ability.
+- ✅ **The client passed priority over twenty lists of plays** (an instant adventure, a split card's right half, a morph, a miracle, a pitch cost, a graveyard ability):
+  `ClientView::has_a_play` over the one `play_lists!`. A targeted back face was never reported castable.
+- ✅ **"Up to one target"**: Pass aims a spell, an ability or a loyalty ability at nothing; it could only be cancelled.
+- ✅ Impulse-drawn spells with targets couldn't be cast (the tile sent no target); nor cards lent from another player's graveyard.
+- ✅ INCOMPLETE rows: Sleep, Goliath Hatchery, Juxtapose, Green Sun's Twilight, Call from the Grave, Vision Charm, Nethergoyf's escape, Whims of the Fates, Etali and Eye of
+  the Storm (the caster's order), Dragon's Fire. Two un-set cards.
+- ⚠ **`seat_prompts` is true of bots** (`wants_ui`); a question only a person gets asks `poses_to_person`. ⚠ An arm that ranks for a person is one the audits
+  (`audit_silent_pick`, `audit_unposed_choice`) can't see when it is a *cost*, or when the client fills the answer in.
+- `CRAB_POD_FUZZ` takes random `play_ways`.
 
 ## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine)
 
@@ -25338,11 +25361,7 @@ so most of a backward jump just re-lays out. These would still break:
      is unreachable; if a coin or die ever does suspend for a human, its
      answer must come from the decision's roll, not the button. Test:
      `undo::a_redo_flips_the_same_coin` (16 seeds, both faces seen).
-   - ⏳ **Die rolls in a live match always come out as the middle face**
-     (`AutoDecider` answers `DieRoll` with the midpoint, for tests). Pinned,
-     so nothing to fish, but not random either: Goblin Goliath's d6 is
-     always 3. Rolling from the game's stream would move every golden trace
-     and pool number with a die in it; its own change.
+   - ✅ Die rolls in a live match are the game stream's (`Decision::DieRoll::rolled`); they came out as the middle face.
    - **Bots are pinned per decision.** `drive_bots` pins each bot's
      randomness to `undo::decision_seed` (the stream position mixed with
      turn, step, priority, zone sizes and the effect timestamp) for that

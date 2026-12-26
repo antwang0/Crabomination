@@ -95,7 +95,7 @@ pub enum GraveyardRecast {
     Harmonize,
     Disturb,
     Retrace,
-    /// Escape with this many other graveyard cards to exile (auto-picked).
+    /// Escape with this many other graveyard cards to exile (the engine asks which).
     Escape(u32),
     /// A live "you may play this" permission on a card in exile or a
     /// graveyard (Suspend Aggression's two exiled cards, Practiced
@@ -118,6 +118,9 @@ pub enum GraveyardRecast {
     /// A [`ZonePlay`](crabomination::net::ZonePlay): a permission that isn't the card's own
     /// (Crucible of Worlds, Muldrotha, Future Sight).
     Zone { how: crabomination::net::ZonePlayHow, from_library: bool },
+    /// The `ClientView::play_ways` row at this index: a foretold card, an adventurer in exile,
+    /// aftermath, a companion.
+    Way(usize),
 }
 
 /// Marker for the live name tooltip rendered above the graveyard
@@ -214,6 +217,7 @@ pub(crate) fn playable_otherwise(cv: &crabomination::net::ClientView) -> impl It
         .chain(cv.replicatable_hand.iter())
         .chain(cv.conspirable_hand.iter())
         .copied()
+        .chain(cv.play_ways.iter().filter(|w| w.zone == crabomination::net::WayZone::Hand && !w.is_cycling()).map(|w| w.card))
 }
 
 /// Spawn / despawn a "playable now" border around each viewer hand card,

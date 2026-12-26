@@ -372,9 +372,7 @@ rounded off; no row here.
 
 - 🟡 **Reality Smasher**: ward that hears abilities too. Wants a trigger whose effect can name the spell that targeted it.
 - 🟡 **Adeline, Resplendent Cathar**: the token attacks the opponent, never a planeswalker of theirs.
-- 🟡 **Etali, Primal Storm** (`cast_exiled_free`): the cards are offered in a fixed order; the order is the caster's.
 - 🟡 **Sylvan Library**: "drawn this turn" is the last cards of the hand, not the cards drawn.
-- 🟡 **Sleep**: the creature skips its controller's next untap step, whoever that is by then.
 - 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
 
 ### Seated cards, second reading (450 with the longest rulings, 2026-12-26)
@@ -399,20 +397,20 @@ rounded off; no row here.
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
 - 🟡 **Text changed on a spell** (CR 612): Spectral Shift, Sleight of Mind, Magical Hack, Crystal Spray; the color of a permanent spell after it enters: Blind Seer, Ersatz Gnomes, Vodalian Mystic.
-- 🟡 **A choice nobody is asked for**: Juxtapose (ties), Goliath Hatchery (which creature), Whims of the Fates (the piles), Green Sun's Twilight (hand or battlefield at X = 5), Vault 21, Shadrix's
-  modes, Quina-type riders per event, Call from the Grave (a random graveyard first), Vision Charm (a nonbasic land type).
-- 🟡 **Missing primitive**: Nethergoyf's escape (four card types, not four cards), Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Quenchable Fire's payment
+- 🟡 **A choice nobody is asked for**: Vault 21, Shadrix's
+  modes, Quina-type riders per event.
+- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Quenchable Fire's payment
   window, Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Decaying Soil, Relic Vial, Daredevil Dragster and Kjeldoran Home Guard gone with the trigger on the stack, Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
 - 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Unidentified Hovership ×2; Mysterious Stranger may name fewer;
-  Barret and Raubahn with no Equipment; Forgotten Ancient's partial move.
+  Barret and Raubahn with no Equipment.
 
 ### Seated cards, third reading (ranks 450-2500 by rulings length, 2026-12-26)
 
 About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d}`). Open, each needing more than a swap:
 
-- 🟡 **A choice nobody is asked for**: Eye of the Storm (the order of the copies); Raubahn (no Equipment); Dragon's Fire (whether to behold).
+- 🟡 **A choice nobody is asked for**: Raubahn (no Equipment).
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0).
 - 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Decaying Soil (threshold before a wrath); Relic Vial (its last Cleric beside other creatures); Thirsting Axe (the host's

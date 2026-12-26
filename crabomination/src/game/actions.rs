@@ -1688,7 +1688,7 @@ pub(crate) fn or_pay_cost_symbols(
                 .iter()
                 .filter(|c| state.evaluate_requirement_on_card(filter, c, caster))
                 .count() as u32;
-            if matches < *count {
+            if state.pays_mana_half(matches >= *count) {
                 out.extend(pay.symbols.iter().cloned());
             }
         }
@@ -1697,11 +1697,11 @@ pub(crate) fn or_pay_cost_symbols(
         // sacrificed.
         if let crate::card::AdditionalCastCost::SacrificeOrPay { filter, pay_pips, .. } = c
             && !pay_pips.is_empty()
-            && !state.battlefield.iter().any(|b| {
+            && state.pays_mana_half(state.battlefield.iter().any(|b| {
                 b.controller == caster
                     && state.requirement_on_permanent(filter, b, caster, None, &crate::game::effects::PrintedGates::default())
                     && state.sacrificeable_for_cost(b)
-            })
+            }))
         {
             out.extend(pay_pips.iter().map(|&c| crate::mana::ManaSymbol::Colored(c)));
         }
@@ -2086,23 +2086,23 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                         && state.requirement_on_permanent(filter, c, caster, None, &gates)
                         && state.sacrificeable_for_cost(c)
                 });
-                if !has_match {
+                if state.pays_mana_half(has_match) {
                     tax += pay;
                 }
             }
             // No forage material → the pay half joins the cost.
             crate::card::AdditionalCastCost::DiscardOrPay { pay }
-                if !state.players[caster].hand.iter().any(|c| c.id != card.id) =>
+                if state.pays_mana_half(state.players[caster].hand.iter().any(|c| c.id != card.id)) =>
             {
                 tax += pay;
             }
             crate::card::AdditionalCastCost::BlightOrPay { pay, .. }
-                if !state.battlefield.iter().any(|c| c.controller == caster && state.computed_is_creature(c)) =>
+                if state.pays_mana_half(state.battlefield.iter().any(|c| c.controller == caster && state.computed_is_creature(c))) =>
             {
                 tax += pay;
             }
             crate::card::AdditionalCastCost::ForageOrPay { pay }
-                if !state.can_forage(caster) =>
+                if state.pays_mana_half(state.can_forage(caster)) =>
             {
                 tax += pay;
             }
@@ -2112,11 +2112,11 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 tax += pay;
             }
             crate::card::AdditionalCastCost::TapOrPay { filter, pay }
-                if !state.battlefield.iter().any(|c| {
+                if state.pays_mana_half(state.battlefield.iter().any(|c| {
                     c.controller == caster
                         && !c.tapped
                         && state.evaluate_requirement_static_on(filter, c, caster, None)
-                }) =>
+                })) =>
             {
                 tax += pay;
             }
@@ -5867,6 +5867,7 @@ impl GameState {
             .sideboard
             .iter()
             .any(|c| c.id == card_id && c.definition.keywords.has_kw(&Keyword::Companion))
+            || self.players[p].companions.as_ref().is_some_and(|ids| !ids.contains(&card_id))
         {
             return Err(GameError::CardNotInHand(card_id));
         }
@@ -5883,6 +5884,7 @@ impl GameState {
         // CR 702.139a — the companion is PUT into hand, not drawn (CR 121.1):
         // no draw event, no draw trigger.
         self.players[p].hand.push(card);
+        self.players[p].companions = Some(Vec::new());
         Ok(Vec::new())
     }
 
@@ -12971,6 +12973,21 @@ impl GameState {
         (sum >= power).then_some(picks)
     }
 
+    /// [`tap_total_power_picks`](Self::tap_total_power_picks), a person naming who taps.
+    fn person_taps_for_power(&mut self, p: usize, filter: &crate::card::SelectionRequirement, power: u32) -> Option<Vec<CardId>> {
+        let own = self.tap_total_power_picks(p, filter, power)?;
+        let ids: Vec<CardId> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && self.evaluate_requirement_static_on(filter, c, p, None))
+            .map(|c| c.id)
+            .collect();
+        let prompt = format!("Tap creatures with total power {power} or more");
+        let named = self.person_picks(p, None, prompt, &ids, (0, ids.len()), PickValue::Cost);
+        let of = |id: &CardId| self.computed_permanent(*id).map_or(0, |c| c.power.max(0) as u32);
+        Some(named.filter(|ids| ids.iter().map(of).sum::<u32>() >= power).unwrap_or(own))
+    }
+
     /// CR 601.2b — can every additional cast cost be paid right now? Checked
     /// before mana so an unpayable spell reverts cleanly.
     pub(crate) fn additional_costs_payable(
@@ -13123,7 +13140,7 @@ impl GameState {
 
     /// `PayLifeOrPay`'s choice: pay the life while it leaves `p` at 10 or more.
     pub(crate) fn pays_life_half(&self, p: usize, life: u32) -> bool {
-        self.players.get(p).is_some_and(|pl| pl.life - life as i32 >= 10)
+        self.or_pay().map_or_else(|| self.players.get(p).is_some_and(|pl| pl.life - life as i32 >= 10), |mana| !mana)
             && self.cost_life_payable(p, life)
     }
 
@@ -13170,7 +13187,8 @@ impl GameState {
             .iter()
             .map(|c| self.zone_mana_value(c))
             .sum();
-        total >= amount
+        // A person who declined an optional one casts as if they couldn't.
+        total >= amount && self.or_pay() != Some(true)
     }
 
     /// CR 701.59 — pay collect evidence `amount`: exile the cheapest set of
@@ -13492,13 +13510,16 @@ impl GameState {
                     }
                 }
                 A::ExileFromGraveyardForPower { filter } => {
-                    let pick = self.players[p]
+                    let mut fits: Vec<(CardId, i32)> = self.players[p]
                         .graveyard
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                         .map(|c| (c.id, self.pt_here(c, true)))
-                        .max_by_key(|&(id, power)| (power, std::cmp::Reverse(id)))
-                        .map(|(id, power)| (id, power.max(0) as u32));
+                        .collect();
+                    fits.sort_by_key(|&(id, power)| (std::cmp::Reverse(power), id));
+                    let ids: Vec<CardId> = fits.iter().map(|&(id, _)| id).collect();
+                    let named = self.pays_with(p, "Exile which card, for its power?", ids, 1).first().copied();
+                    let pick = fits.iter().find(|(id, _)| Some(*id) == named).map(|&(id, power)| (id, power.max(0) as u32));
                     if let Some((id, power)) = pick
                         && let Some(card) = Self::take_card(&mut self.players[p].graveyard, id)
                     {
@@ -13556,7 +13577,7 @@ impl GameState {
                         .iter()
                         .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                         .count() as u32;
-                    if matches >= *count {
+                    if !self.pays_mana_half(matches >= *count) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::ExileFromGraveyard { filter: filter.clone(), count: *count }],
@@ -13579,7 +13600,7 @@ impl GameState {
                                 filter, &Target::Permanent(c.id), p, None,
                             )
                     });
-                    if has_match {
+                    if !self.pays_mana_half(has_match) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::SacrificePermanent { filter: filter.clone(), count: 1 }],
@@ -13642,7 +13663,7 @@ impl GameState {
                     }
                 }
                 A::TapTotalPower { filter, power } => {
-                    let ids = self.tap_total_power_picks(p, filter, *power).unwrap_or_default();
+                    let ids = self.person_taps_for_power(p, filter, *power).unwrap_or_default();
                     self.cost_tapped_for_cast = ids.first().copied();
                     for id in ids {
                         if let Some(c) = self.battlefield_find_mut(id) {
@@ -13737,7 +13758,7 @@ impl GameState {
                                 filter, &Target::Permanent(c.id), p, None,
                             )
                     });
-                    if has_token || !self.cost_life_payable(p, *life) {
+                    if self.or_pay().map_or(has_token, |life| !life) || !self.cost_life_payable(p, *life) {
                         let (mut ev, sp) = self.pay_additional_costs(
                             p,
                             &[A::SacrificePermanent { filter: filter.clone(), count: 1 }],
@@ -13766,7 +13787,25 @@ impl GameState {
                 A::BeholdPower { filter, at_least } => {
                     // CR 701.4a — choose a matching permanent you control or
                     // reveal a matching card from hand: the strongest, if it
-                    // clears the bar. Nothing moves.
+                    // clears the bar. Nothing moves. A person names it, or nothing.
+                    let board = self.battlefield.iter().filter(|c| c.controller == p);
+                    let shown: Vec<CardId> = board
+                        .chain(self.players[p].hand.iter())
+                        .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                        .map(|c| c.id)
+                        .collect();
+                    if let Some(named) = self.person_picks(p, None, "Behold which, for its power?", &shown, (0, 1), PickValue::Gain) {
+                        let id = named.first().copied();
+                        self.cost_tapped_for_cast = id.filter(|id| self.battlefield_find(*id).is_some());
+                        let power = id.map(|id| match self.battlefield_find(id) {
+                            Some(c) => self.effective_power_on(c).max(0) as u32,
+                            None => self.players[p].hand.iter().find(|c| c.id == id).map_or(0, |c| self.pt_here(c, true).max(0) as u32),
+                        });
+                        if sac_power.is_none() {
+                            sac_power = power;
+                        }
+                        continue;
+                    }
                     let on_bf = self
                         .battlefield
                         .iter()
@@ -13820,7 +13859,7 @@ impl GameState {
                 A::DiscardOrPay { .. } => {
                     // A card in hand pays the discard half; else the pay half
                     // was already folded into the cost.
-                    if !self.players[p].hand.is_empty() {
+                    if !self.pays_mana_half(!self.players[p].hand.is_empty()) {
                         let (mut ev, _) = self.pay_additional_costs(
                             p,
                             &[A::Discard { count: 1, filter: None }],
@@ -13833,7 +13872,7 @@ impl GameState {
                 A::BlightOrPay { n, .. } => {
                     // A creature pays the blight half; else the pay half was
                     // already folded into the cost.
-                    if self.battlefield.iter().any(|c| c.controller == p && self.computed_is_creature(c)) {
+                    if !self.pays_mana_half(self.battlefield.iter().any(|c| c.controller == p && self.computed_is_creature(c))) {
                         let (mut ev, _) = self.pay_additional_costs(p, &[A::Blight { n: *n }], None, None);
                         events.append(&mut ev);
                     }
@@ -13841,7 +13880,7 @@ impl GameState {
                 A::ForageOrPay { .. } => {
                     // With forage material, forage; else the pay half was
                     // already folded into the cost.
-                    if self.can_forage(p) {
+                    if !self.pays_mana_half(self.can_forage(p)) {
                         let picks = take_opt_scratch!(self.pending_cast_forage);
                         let mut forage = self.pay_forage_picked(p, picks);
                         events.append(&mut forage);
@@ -13850,6 +13889,9 @@ impl GameState {
                 A::TapOrPay { filter, .. } => {
                     // An untapped match pays the tap half; else the pay half
                     // was already folded into the cost.
+                    if self.or_pay() == Some(true) {
+                        continue;
+                    }
                     let (mut ev, _) = self.pay_additional_costs(
                         p,
                         &[A::TapPermanents { filter: filter.clone(), count: 1 }],
@@ -15638,6 +15680,8 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        // The card itself for "none": a person who was asked (`game/play_ways.rs`).
+        let tap_creature = tap_creature.filter(|id| *id != card_id);
         let p = self.priority.player_with_priority;
         self.zone_cast_lock(p, card_id)?;
         let graveyard_pos = self.players[p]
@@ -15950,7 +15994,11 @@ impl GameState {
             return Err(GameError::SorcerySpeedOnly);
         }
         // The exile set must be exactly N distinct *other* graveyard cards.
-        if exile_cards.len() as u32 != exile_count {
+        let enough = match card.definition.escape_card_types() {
+            Some(types) => self.buried_types_among(p, exile_cards) >= types,
+            None => exile_cards.len() as u32 == exile_count,
+        };
+        if !enough {
             return Err(GameError::SelectionRequirementViolated);
         }
         for cid in exile_cards {
@@ -20873,7 +20921,7 @@ impl GameState {
     /// Divergent Equation's `{X}{X}{U}` costs `2X + 1`). Guidance only — the
     /// payment path decides affordability. `spent` is a source the cost itself
     /// taps, which makes no mana for it (Treasure Vault's {X}{X}, {T}).
-    fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost, spent: Option<CardId>) -> u32 {
+    pub(crate) fn max_prompt_x(&self, player: usize, cost: &crate::mana::ManaCost, spent: Option<CardId>) -> u32 {
         let pool = self.players[player].mana_pool.total();
         let sources = self
             .battlefield

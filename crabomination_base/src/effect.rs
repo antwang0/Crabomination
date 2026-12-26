@@ -1625,9 +1625,9 @@ pub enum Value {
     PlayersWhoLostLifeThisTurn,
     /// Multicolored spells the player has cast this turn (Zenith Chronicler).
     MulticoloredSpellsCastThisTurn(PlayerRef),
-    /// The greatest total toxic value among creatures the player controls
-    /// (Goliath Hatchery's Corrupted draw; CR 702.180b sums instances).
-    GreatestToxicAmongControlled(PlayerRef),
+    /// The total toxic value of the selected permanents (Goliath Hatchery's
+    /// Corrupted draw; CR 702.180b sums instances).
+    ToxicOf(std::sync::Arc<Selector>),
     /// Creatures whose height, toughness plus mana value, is below the source's (The Judge of Height).
     CreaturesShorterThanSource,
     /// Two to the inner value, clamped at 30 to avoid overflow (SOS Mathemagics,
@@ -5353,6 +5353,8 @@ pub enum Effect {
     DealDamageToEachOther { first: Selector, second: Selector, first_amount: Value, second_amount: Value },
     /// CR 701.12 — exchange control of the two permanents at once (Switcheroo);
     /// no-op if either is missing.
+    /// Of a `GreatestManaValueControlledMatching` side a tie is its
+    /// controller's to break (Juxtapose).
     ExchangeControl { a: Selector, b: Selector },
     /// Perplexing Chimera: exchange control of `what` and the triggering spell.
     /// The card chains its own `ChooseNewTargetsForSpell`.
@@ -10057,8 +10059,8 @@ pub enum Effect {
         what: Selector,
         duration: Duration,
         /// The controller first picks a *source* basic type and only lands of
-        /// that type change (Vision Charm's second mode). The printed card
-        /// allows any land type for the source pick; basics are what matter.
+        /// that type change (Vision Charm's second mode). A person's pick can be
+        /// any land type; the engine's is a basic one.
         #[serde(default)]
         from_chosen_basic: bool,
     },

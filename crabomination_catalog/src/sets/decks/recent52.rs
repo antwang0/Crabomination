@@ -12,7 +12,7 @@ use crate::effect::{LookPick, Duration, ManaPayload, PlayerRef, ZoneDest};
 use crate::mana::{Color, SpendRestriction, b, cost, g, generic, r, u};
 
 /// Nethergoyf — {B} Lhurgoyf */1+*. Power = card types among cards in your
-/// graveyard, toughness = that + 1. Escape—{2}{B}, exile four other cards.
+/// graveyard, toughness = that + 1. Escape—{2}{B}, exile other cards with four card types among them.
 pub fn nethergoyf() -> CardDefinition {
     CardDefinition {
         name: "Nethergoyf",
@@ -28,7 +28,11 @@ pub fn nethergoyf() -> CardDefinition {
             base_p: 0,
             base_t: 1,
         }),
-        keywords: vec![Keyword::Escape(cost(&[generic(2), b()]), 4)],
+        keywords: vec![Keyword::Escape(cost(&[generic(2), b()]), 1)],
+        static_abilities: vec![StaticAbility {
+            description: "Escape exiles any number of other cards with four or more card types among them.",
+            effect: StaticEffect::EscapeExilesCardTypes(4),
+        }],
         ..Default::default()
     }
 }

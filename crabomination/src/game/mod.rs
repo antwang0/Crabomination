@@ -166,6 +166,8 @@ mod blight_cost;
 mod object_locks;
 mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
+mod or_pay;
+mod play_ways;
 mod zone_plays;
 mod zurs_weirding;
 // CR 106.7 — "could produce" mana.
@@ -1520,6 +1522,10 @@ pub struct HandAffordances {
     pub castable_graveyard: Vec<CardId>,
     /// Cards a permission lets the seat play from its graveyard or off its library.
     pub zone_plays: Vec<crate::net::ZonePlay>,
+    /// The ways to play a card that none of the lists above names.
+    pub play_ways: Vec<crate::net::PlayWay>,
+    /// Hand cards castable for an alternative cost now.
+    pub alt_castable: Vec<CardId>,
 }
 
 /// CR 802 / 803 — the multiplayer attack option in force.
@@ -2793,6 +2799,9 @@ pub struct ResolutionScratch {
     /// cleared by the dispatch that reads it.
     #[serde(default)]
     pub(crate) entry_passes: Vec<(CardId, u32)>,
+    /// Which half of "sacrifice a creature or pay {3}" the person casting now pays (`or_pay.rs`).
+    #[serde(skip)]
+    pub(crate) or_pay: Option<bool>,
     /// How deep the resolving search itself says it goes (`Effect::SearchTopThird`).
     #[serde(skip)]
     pub(crate) search_depth: Option<usize>,
@@ -22248,6 +22257,10 @@ impl GameState {
         if self.zone_cast_target_misfit(&action) {
             return Err(GameError::SelectionRequirementViolated);
         }
+        if self.pose_cast_x(&action) || self.pose_cost_cards(&action)? {
+            return Ok(Vec::new());
+        }
+        self.ask_or_pay(&action);
         let attack_mark = matches!(
             action,
             GameAction::DeclareAttackers(_)
@@ -31794,14 +31807,8 @@ impl GameState {
                 };
                 let _ = caster;
                 let mut action = *action;
-                match &mut action {
-                    GameAction::CastSpell { x_value, .. }
-                    | GameAction::CastSpellKicked { x_value, .. }
-                    | GameAction::CastPrepareSpell { x_value, .. }
-                    | GameAction::CastFlashback { x_value, .. }
-                    | GameAction::ActivateLoyaltyAbility { x_value, .. } => *x_value = Some(n),
-                    _ => return Err(GameError::DecisionAnswerMismatch),
-                }
+                let Some(slot) = action.x_slot() else { return Err(GameError::DecisionAnswerMismatch) };
+                *slot = Some(n);
                 let cast_card = action.cast_card_id();
                 let result = self.replay_action(action);
                 return match cast_card {
@@ -31865,6 +31872,7 @@ impl GameState {
                     None => result,
                 };
             }
+            ResumeContext::CostCards { action, .. } => return self.resume_cost_cards(*action, &answer),
             ResumeContext::ActionCounterPick { actor, action, legal } => {
                 let _ = actor;
                 let DecisionAnswer::Cards(ids) = &answer else { return Err(GameError::DecisionAnswerMismatch) };
@@ -37471,6 +37479,7 @@ fn static_effect_to_effects(
             | StaticEffect::PlayersCantCycle
             | StaticEffect::CyclingDrawBecomesSharedTypeCast
             | StaticEffect::MorphCostsMore { .. }
+            | StaticEffect::EscapeExilesCardTypes(_)
             | StaticEffect::PreventSmallDamageToThis { .. }
             | StaticEffect::CapLargeDamage { .. }
             | StaticEffect::CapSpellDamageToYou { .. }

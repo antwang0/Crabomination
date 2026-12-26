@@ -1034,7 +1034,7 @@ impl GameState {
     /// CR 702.33b — for each hand card with "Kicker {A} and/or {B}", the
     /// option subsets the caster could actually pay for right now (dry-run per
     /// subset). Lets the client offer one menu entry per payable combination.
-    fn kicker_option_sets_on(
+    pub(crate) fn kicker_option_sets_on(
         &self,
         template: &GameState,
         caster: usize,
@@ -1709,6 +1709,38 @@ impl GameState {
             .collect()
     }
 
+    /// Cards in `caster`'s hand they could cast for an alternative cost right now, a pitch cost
+    /// (Force of Will) paid with the first card that fits.
+    fn alt_castable_hand_cards_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
+        let hand = &self.players[caster].hand;
+        hand.iter()
+            .filter(|c| {
+                let Some(alt) = self.effective_alternative_cost(caster, c.id) else { return false };
+                let pitch_card = match &alt.exile_filter {
+                    None => None,
+                    Some(f) => {
+                        let fits = |h: &&crate::card::CardInstance| h.id != c.id && self.evaluate_requirement_on_card(f, h, caster);
+                        let Some(first) = hand.iter().find(fits) else { return false };
+                        Some(first.id)
+                    }
+                };
+                let effect = &c.definition.effect;
+                let (target, additional_targets) =
+                    if effect.requires_target() { self.cast_probe_targets(effect, caster, None, false) } else { (None, Vec::new()) };
+                let cast = GameAction::CastSpellAlternative {
+                    card_id: c.id,
+                    pitch_card,
+                    target,
+                    additional_targets,
+                    mode: None,
+                    x_value: None,
+                };
+                Self::would_accept_on(template, cast)
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
     /// Cards in `caster`'s hand they could cast for their Warp cost right
     /// now, against a prebuilt probe template; the caller owns the priority
     /// short-circuit.
@@ -2057,6 +2089,8 @@ impl GameState {
             castable_command: self.castable_command_on(&template, seat),
             castable_graveyard: self.castable_graveyard_on(&template, seat),
             zone_plays: self.zone_plays_on(&template, seat),
+            play_ways: self.play_ways_on(&template, seat),
+            alt_castable: self.alt_castable_hand_cards_on(&template, seat),
         }
     }
 
@@ -2099,11 +2133,7 @@ impl GameState {
             } else if def.keywords.iter().any(|k| matches!(k, Keyword::Disturb(_))) {
                 GameAction::CastDisturb { card_id: id, target, additional_targets }
             } else if let Some((_, n)) = self.effective_escape(card, seat) {
-                let exile_cards: Vec<CardId> =
-                    gy.iter().map(|c| c.id).filter(|c| *c != id).take(n as usize).collect();
-                if exile_cards.len() < n as usize {
-                    continue;
-                }
+                let Some(exile_cards) = self.auto_escape_cards(seat, card, n) else { continue };
                 GameAction::CastEscape { card_id: id, exile_cards, target, additional_targets, mode: None, x_value: None }
             } else if self.effective_retrace(card, seat) {
                 GameAction::CastRetrace { card_id: id, target, additional_targets, mode: None, x_value: None }
@@ -2286,7 +2316,7 @@ impl GameState {
             .hand
             .iter()
             .filter(|c| c.definition.back_face.as_ref().is_some_and(|b| !b.is_land()))
-            .map(|c| c.id);
+            .map(|c| (c.id, c.definition.back_face.as_ref()));
         let from_graveyard = self.players[seat]
             .graveyard
             .iter()
@@ -2294,17 +2324,21 @@ impl GameState {
                 c.may_cast_back_from_graveyard
                     && c.definition.back_face.as_ref().is_some_and(|b| !b.is_land())
             })
-            .map(|c| c.id);
+            .map(|c| (c.id, c.definition.back_face.as_ref()));
         from_hand
             .chain(from_graveyard)
-            .filter(|&id| {
+            .filter_map(|(id, back)| {
+                let effect = &back?.effect;
+                let aim = if effect.requires_target() { self.cast_probe_targets(effect, seat, None, false) } else { (None, Vec::new()) };
+                let (target, additional_targets) = aim;
                 Self::would_accept_on(template, GameAction::CastSpellBack {
                     card_id: id,
-                    target: None,
-                    additional_targets: vec![],
+                    target,
+                    additional_targets,
                     mode: None,
                     x_value: None,
                 })
+                .then_some(id)
             })
             .collect()
     }

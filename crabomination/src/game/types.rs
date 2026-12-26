@@ -1529,7 +1529,7 @@ impl PendingDecision {
             ResumeContext::CombatDamage { player, .. } => *player,
             ResumeContext::CastAdditionalCost { caster, .. } => *caster,
             ResumeContext::ActionFloatConfirm { actor, .. } => *actor,
-            ResumeContext::ActionCounterPick { actor, .. } => *actor,
+            ResumeContext::ActionCounterPick { actor, .. } | ResumeContext::CostCards { actor, .. } => *actor,
             ResumeContext::ActivateAbilityChoice { activator, .. } => *activator,
             ResumeContext::CastExtraTargetPick { caster, .. } => *caster,
             ResumeContext::CastXPick { caster, .. } => *caster,
@@ -1766,6 +1766,7 @@ impl ResumeContext {
             ResumeContext::CastAdditionalCost { .. }
                 | ResumeContext::ActionFloatConfirm { .. }
                 | ResumeContext::ActionCounterPick { .. }
+                | ResumeContext::CostCards { .. }
                 | ResumeContext::ActivateAbilityChoice { .. }
                 | ResumeContext::CastExtraTargetPick { .. }
                 | ResumeContext::CastXPick { .. }
@@ -1943,6 +1944,9 @@ pub enum ResumeContext {
         action: Box<GameAction>,
         legal: Vec<CardId>,
     },
+    /// CR 601.2b / 508.1g — a person names the cards that pay for `action`
+    /// (escape, delve, exert, …), which left them open (`game/play_ways.rs`).
+    CostCards { actor: usize, action: Box<GameAction> },
     /// CR 614.12a — a land drop's as-enters replacement asks its `wants_ui`
     /// controller (Cavern of Souls). Not a replay: the land is already in
     /// play, so the resume finishes the entry (`finish_land_entry`).
@@ -2305,6 +2309,108 @@ impl GameAction {
             | A::ActivateLoyaltyAbility { x_value, .. }
             | A::Cycle { x_value, .. } => *x_value,
             A::SuspendX { x_value, .. } | A::TurnFaceUpForX { x_value, .. } => Some(*x_value),
+            _ => None,
+        }
+    }
+
+    /// The mode a cast or an activation names, to fill in.
+    pub(crate) fn mode_slot(&mut self) -> Option<&mut Option<usize>> {
+        use GameAction as A;
+        match self {
+            A::CastSpell { mode, .. }
+            | A::CastSpellKickers { mode, .. }
+            | A::CastSpellKicked { mode, .. }
+            | A::CastBestow { mode, .. }
+            | A::CastSpellBuyback { mode, .. }
+            | A::CastSpellEntwine { mode, .. }
+            | A::CastForetold { mode, .. }
+            | A::CastAdventure { mode, .. }
+            | A::CastOmen { mode, .. }
+            | A::CastGift { mode, .. }
+            | A::CastAdventureCreature { mode, .. }
+            | A::CastPrototype { mode, .. }
+            | A::CastSplitRight { mode, .. }
+            | A::CastSplitFused { mode, .. }
+            | A::CastAftermath { mode, .. }
+            | A::CastSpellCasualty { mode, .. }
+            | A::CastSpellBargain { mode, .. }
+            | A::CastSpellSpliced { mode, .. }
+            | A::CastSpellSacrificeReduce { mode, .. }
+            | A::CastSpellSquad { mode, .. }
+            | A::CastSpellMultikicked { mode, .. }
+            | A::CastSpellReplicate { mode, .. }
+            | A::CastSpellConspire { mode, .. }
+            | A::CastPlotted { mode, .. }
+            | A::CastSpellBack { mode, .. }
+            | A::CastPrepareSpell { mode, .. }
+            | A::CastSpellConvoke { mode, .. }
+            | A::CastSpellWaterbend { mode, .. }
+            | A::CastSpellDelve { mode, .. }
+            | A::CastSpellConvokeDelve { mode, .. }
+            | A::CastSpellAlternative { mode, .. }
+            | A::CastSpellGrantedAlternative { mode, .. }
+            | A::ActivateAbility { mode, .. }
+            | A::CastFlashback { mode, .. }
+            | A::CastMayhem { mode, .. }
+            | A::CastHarmonize { mode, .. }
+            | A::CastRetrace { mode, .. }
+            | A::CastEscape { mode, .. }
+            | A::CastFlashbackTap { mode, .. }
+            | A::CastFromZoneWithoutPaying { mode, .. }
+            | A::CastFromCommandZone { mode, .. } => Some(mode),
+            _ => None,
+        }
+    }
+
+    /// The X a cast or an activation leaves to be announced, to fill in.
+    pub(crate) fn x_slot(&mut self) -> Option<&mut Option<u32>> {
+        use GameAction as A;
+        match self {
+            A::CastSpell { x_value, .. }
+            | A::CastSpellKickers { x_value, .. }
+            | A::CastSpellKicked { x_value, .. }
+            | A::CastSpellMultikicked { x_value, .. }
+            | A::CastBestow { x_value, .. }
+            | A::CastSpellBuyback { x_value, .. }
+            | A::CastSpellEntwine { x_value, .. }
+            | A::CastForetold { x_value, .. }
+            | A::CastAdventure { x_value, .. }
+            | A::CastOmen { x_value, .. }
+            | A::CastGift { x_value, .. }
+            | A::CastAdventureCreature { x_value, .. }
+            | A::CastPrototype { x_value, .. }
+            | A::CastSplitRight { x_value, .. }
+            | A::CastSplitFused { x_value, .. }
+            | A::CastAftermath { x_value, .. }
+            | A::CastSpellCasualty { x_value, .. }
+            | A::CastSpellBargain { x_value, .. }
+            | A::CastSpellSpree { x_value, .. }
+            | A::CastSpellSpliced { x_value, .. }
+            | A::CastSpellSacrificeReduce { x_value, .. }
+            | A::CastSpellSquad { x_value, .. }
+            | A::CastSpellReplicate { x_value, .. }
+            | A::CastSpellConspire { x_value, .. }
+            | A::CastPlotted { x_value, .. }
+            | A::CastSpellBack { x_value, .. }
+            | A::CastPrepareSpell { x_value, .. }
+            | A::CastSpellConvoke { x_value, .. }
+            | A::CastSpellWaterbend { x_value, .. }
+            | A::CastSpellDelve { x_value, .. }
+            | A::CastSpellConvokeDelve { x_value, .. }
+            | A::CastSpellAlternative { x_value, .. }
+            | A::CastSpellGrantedAlternative { x_value, .. }
+            | A::CastFlashback { x_value, .. }
+            | A::CastMayhem { x_value, .. }
+            | A::CastHarmonize { x_value, .. }
+            | A::CastRetrace { x_value, .. }
+            | A::CastEscape { x_value, .. }
+            | A::CastFlashbackTap { x_value, .. }
+            | A::CastFromZoneWithoutPaying { x_value, .. }
+            | A::CastFromCommandZone { x_value, .. }
+            | A::ActivateAbility { x_value, .. }
+            | A::ActivateAbilityWaterbend { x_value, .. }
+            | A::ActivateLoyaltyAbility { x_value, .. }
+            | A::Cycle { x_value, .. } => Some(x_value),
             _ => None,
         }
     }

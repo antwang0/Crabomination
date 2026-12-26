@@ -232,7 +232,6 @@ const SINGLE_PLAYER_VALUES: &[&str] = &[
     "DomainCount",
     "GreatestManaValueAmongPermanents",
     "GreatestManaValueInGraveyard",
-    "GreatestToxicAmongControlled",
     "HalfLibrarySizeRoundedUp",
     "HalfLifeRoundedUp",
     "LandsPlayedThisTurn",

@@ -30847,6 +30847,8 @@ static PLAYTEST: &[Factory] = &[
     super::decks::double_header,
     super::decks::temp_of_the_damned,
     super::decks::mine_mine_mine,
+    super::decks::take_the_high_ground,
+    super::decks::point_to_the_scoreboard,
     super::decks::free_for_all,
     super::decks::gerrymandering,
     super::decks::team_spirit,

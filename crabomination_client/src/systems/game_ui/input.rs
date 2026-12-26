@@ -381,6 +381,31 @@ pub fn handle_game_input(
                 }
                 return;
             }
+            // "Up to one target": Pass aims it at nothing.
+            if (binds.just_pressed(keyboard, crate::keybinds::Action::Pass) || btns.pass) && may_aim_at_nothing(cv, targeting) {
+                if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
+                    outbox.submit(ability_target_action(targeting, src, idx, None));
+                } else if let Some(id) = targeting.pending_card_id {
+                    outbox.submit(build_pending_cast(
+                        id,
+                        None,
+                        targeting.pending_mode,
+                        targeting.back_face_pending,
+                        targeting.pending_pay_times,
+                        targeting.pending_split,
+                        targeting.pending_gift,
+                        targeting.pending_omen,
+                        targeting.pending_kicked,
+                        targeting.pending_kicker_options.clone(),
+                        targeting.pending_spree_modes.clone(),
+                        targeting.pending_helpers.clone(),
+                        targeting.pending_cast_variant,
+                        targeting.pending_way.as_ref(),
+                    ));
+                }
+                cancel_targeting(targeting, legal_targets);
+                return;
+            }
             if activate {
                 let is_ability_target = targeting.pending_ability_source.is_some();
                 let cast_back = targeting.back_face_pending;
@@ -418,11 +443,12 @@ pub fn handle_game_input(
                             targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         ));
                     } else if let (Some(src), Some(idx)) =
                         (targeting.pending_ability_source, targeting.pending_ability_index)
                     {
-                        outbox.submit(ability_target_action(targeting, src, idx, target));
+                        outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                     } else {
                         continue;
                     }
@@ -461,7 +487,7 @@ pub fn handle_game_input(
                         return;
                     } else if is_ability_target {
                         if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
-                            outbox.submit(ability_target_action(targeting, src, idx, target));
+                            outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                             cancel_targeting(targeting, legal_targets);
                             return;
                         }
@@ -507,6 +533,7 @@ pub fn handle_game_input(
                             targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         );
                         outbox.submit(action);
                         cancel_targeting(targeting, legal_targets);
@@ -524,7 +551,7 @@ pub fn handle_game_input(
                         return;
                     } else if is_ability_target {
                         if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
-                            outbox.submit(ability_target_action(targeting, src, idx, target));
+                            outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                             cancel_targeting(targeting, legal_targets);
                             return;
                         }
@@ -561,6 +588,7 @@ pub fn handle_game_input(
                             targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                         );
                         outbox.submit(action);
                         cancel_targeting(targeting, legal_targets);
@@ -589,7 +617,7 @@ pub fn handle_game_input(
                         targeting.pending_ability_source,
                         targeting.pending_ability_index,
                     ) {
-                        outbox.submit(ability_target_action(targeting, src, idx, target));
+                        outbox.submit(ability_target_action(targeting, src, idx, Some(target)));
                         cancel_targeting(targeting, legal_targets);
                         return;
                     }
@@ -622,6 +650,7 @@ pub fn handle_game_input(
                             targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
+                            targeting.pending_way.as_ref(),
                     );
                     outbox.submit(action);
                     cancel_targeting(targeting, legal_targets);
@@ -759,7 +788,7 @@ pub fn handle_game_input(
                         }
                         RightClick::KickerOptions => {
                             // Pay the largest affordable "and/or" kicker subset
-                            // (each rider is pure upside).
+                            // (each rider is pure upside; the play menu has the others).
                             let kickers = cv.kicker_option_sets.iter()
                                 .find(|(id, _)| *id == card_id)
                                 .and_then(|(_, sets)| sets.iter().max_by_key(|s| s.len()).cloned())
@@ -1224,7 +1253,11 @@ fn build_pending_cast(
     spree_modes: Option<Vec<u8>>,
     helpers: Option<(Vec<CardId>, crate::game::HelperMechanic)>,
     variant: Option<crate::game::HandCastVariant>,
+    way: Option<&crabomination::net::PlayWay>,
 ) -> GameAction {
+    if let Some(way) = way {
+        return way.aimed(target);
+    }
     // An alternative cast shape chosen from the hand play-option menu
     // (Bestow, an Adventure half, Buyback, ...). Exclusive with the flag
     // soup below — the menu arms exactly one at a time.
@@ -1423,24 +1456,53 @@ fn submit_decision_target(
     ));
 }
 
+/// Is the spell or ability being aimed one that may go without a target (CR 601.2c, "up to one")?
+pub(crate) fn may_aim_at_nothing(cv: &crabomination::net::ClientView, targeting: &TargetingState) -> bool {
+    if targeting.pending_decision_target {
+        return false;
+    }
+    if let (Some(src), Some(idx)) = (targeting.pending_ability_source, targeting.pending_ability_index) {
+        let Some(p) = cv.battlefield.iter().find(|p| p.id == src) else { return false };
+        return if targeting.pending_ability_is_loyalty {
+            p.loyalty_abilities.iter().any(|a| a.index == idx && a.target_optional)
+        } else {
+            p.abilities.iter().any(|a| a.index == idx && a.target_optional)
+        };
+    }
+    // Another face or half aims at something of its own.
+    if targeting.back_face_pending || targeting.pending_omen || targeting.pending_split.is_some() {
+        return false;
+    }
+    let Some(id) = targeting.pending_card_id else { return false };
+    cv.players.get(cv.your_seat).is_some_and(|me| {
+        me.hand.iter().any(|h| match h {
+            crabomination::net::HandCardView::Known(k) if k.id == id => match targeting.pending_mode {
+                Some(m) => k.modal_target_optional.get(m).copied().unwrap_or(false),
+                None => k.target_optional,
+            },
+            _ => false,
+        })
+    })
+}
+
 fn ability_target_action(
     targeting: &TargetingState,
     source: CardId,
     ability_index: usize,
-    target: Target,
+    target: Option<Target>,
 ) -> GameAction {
     if targeting.pending_ability_is_loyalty {
         GameAction::ActivateLoyaltyAbility {
             card_id: source,
             ability_index,
-            target: Some(target),
+            target,
             x_value: None,
         }
     } else {
         GameAction::ActivateAbility {
             card_id: source,
             ability_index,
-            target: Some(target),
+            target,
             additional_targets: Vec::new(),
             x_value: None,
             mode: targeting.pending_ability_mode,
@@ -1470,6 +1532,7 @@ pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate
     targeting.pending_kicker_options.clear();
     targeting.pending_helpers = None;
     targeting.pending_cast_variant = None;
+    targeting.pending_way = None;
     targeting.pending_reinforce = false;
     legal.permanents.clear();
     legal.players.clear();
@@ -1576,7 +1639,7 @@ mod attack_all_tests {
     fn a_loyalty_ability_is_sent_as_one() {
         let aimed = |loyalty| {
             let targeting = TargetingState { pending_ability_is_loyalty: loyalty, ..Default::default() };
-            ability_target_action(&targeting, CardId(3), 1, Target::Player(1))
+            ability_target_action(&targeting, CardId(3), 1, Some(Target::Player(1)))
         };
         assert!(matches!(aimed(true), GameAction::ActivateLoyaltyAbility { target: Some(Target::Player(1)), .. }));
         assert!(matches!(aimed(false), GameAction::ActivateAbility { target: Some(Target::Player(1)), .. }));

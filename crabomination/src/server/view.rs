@@ -248,6 +248,8 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         castable_command: affordances.castable_command,
         castable_graveyard: affordances.castable_graveyard,
         zone_plays: affordances.zone_plays,
+        play_ways: affordances.play_ways,
+        alt_castable_hand: affordances.alt_castable,
     }
 }
 
@@ -2336,7 +2338,7 @@ fn trigger_event_label(event: &crate::card::EventSpec) -> &'static str {
 /// returns "" for shapes it doesn't phrase, which the client renders as
 /// "Mode 1", "Mode 2"; fall back to the ability label, which is never
 /// contentless.
-fn mode_description(effect: &Effect) -> String {
+pub(crate) fn mode_description(effect: &Effect) -> String {
     let short = effect.effect_short_text();
     if short.is_empty() { ability_effect_text(effect) } else { short }
 }
@@ -2346,7 +2348,7 @@ fn mode_description(effect: &Effect) -> String {
 /// `Seq([ChooseMode([tap, untap, neither]), Draw 1])`), not a bare
 /// `Effect::ChooseMode`; missing that left the client no choice to offer
 /// and the engine resolved mode 0.
-fn modal_modes_of(effect: &crate::effect::Effect) -> Option<&[crate::effect::Effect]> {
+pub(crate) fn modal_modes_of(effect: &crate::effect::Effect) -> Option<&[crate::effect::Effect]> {
     match effect {
         crate::effect::Effect::ChooseMode(modes) => Some(modes),
         crate::effect::Effect::Seq(steps) => steps.iter().find_map(|s| match s {
@@ -2379,6 +2381,7 @@ fn project_loyalty_abilities(
             x_cost: a.x_cost,
             effect_label: ability_effect_text(&a.effect),
             needs_target: cursor_needs_target(&a.effect),
+            target_optional: a.effect.target_slot_optional(0, None),
         })
         .collect()
 }
@@ -2441,6 +2444,7 @@ fn project_abilities_with_granted(
                     .effect
                     .target_filter_for_slot(0)
                     .filter(|f| f.mentions_offboard_zone())
+                && !a.effect.target_slot_optional(0, None)
                 && st.offboard_target_candidates(filter, card.controller, card.id).is_empty()
             {
                 gate_blocked = true;
@@ -2453,6 +2457,7 @@ fn project_abilities_with_granted(
                 cost_label: ability_cost_label(a),
                 effect_label: ability_effect_text(&a.effect),
                 needs_target: cursor_needs_target(&a.effect),
+                target_optional: a.effect.target_slot_optional(0, None),
                 is_mana: is_auto_handled_mana_ability(&a.effect),
                 // Birgi's twice-a-turn boast reads the live state.
                 once_per_turn_used: a.once_per_turn && {
