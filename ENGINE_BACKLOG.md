@@ -736,6 +736,11 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 
 - TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
+## CLAIMED 2026-12-26 (`modern_decks` two-hundred-fortieth, `01WRuXc3x1` routine)
+
+Seated cards against their own rulings, ranks 450-1500 by rulings length (`oracle_beside_def.py --seated --rulings`); tests `recent_b::seated_rulings_{b..h}`;
+INCOMPLETE_CARDS' "Seated cards, second reading" rows; pod seeds 34920-34979.
+
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine) — three hundred more judge questions, and cards with more than one face
 
 Tests `recent_b::judge_calls_{k..z,za..ze}`, `core_rules::free_cast_asks` over `recent_b::judge_kit` (every card as Commander prints it, state-based actions after each step). Pod seeds
