@@ -546,3 +546,58 @@ fn a_person_casts_hogaak() {
     drain_stack(&mut g);
     assert!(on_board(&g, id));
 }
+
+/// CR 107.4f — a person pays a Phyrexian symbol with life though the Island is untapped, or with the Island.
+#[test]
+fn cr_107_4f_a_person_picks_life_or_mana() {
+    for (way, lost, tapped_island) in [(0, 2, false), (1, 0, true)] {
+        let mut g = pod(2);
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let island = ready(&mut g, 0, catalog::island());
+        let probe = g.add_card_to_hand(0, catalog::gitaxian_probe());
+        let before = life(&g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: probe,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .unwrap();
+        assert!(g.pending_decision.is_some(), "asked");
+        g.submit_decision(DecisionAnswer::Amount(way)).unwrap();
+        assert_eq!((before - life(&g, 0), tapped(&g, island)), (lost, tapped_island));
+        assert_eq!(g.stack.len(), 1);
+    }
+}
+
+/// CR 601.2b — a cost of several different sacrifices is paid with the ones a person names.
+#[test]
+fn a_person_names_each_sacrifice() {
+    let mut g = person(2);
+    let forge = ready(&mut g, 0, catalog::urborg_panther());
+    let ids = [catalog::feral_shadow, catalog::feral_shadow, catalog::breathstealer].map(|d| ready(&mut g, 0, d()));
+    assert!(activate_by(&mut g, 0, forge, 1, &[]));
+    let (all, min, max) = asked(&g);
+    assert_eq!((all.len(), min, max), (3, 2, 2));
+    pick(&mut g, &[ids[1], ids[2]]);
+    assert!(on_board(&g, ids[0]) && !on_board(&g, ids[1]) && !on_board(&g, ids[2]));
+}
+
+/// CR 702.158 — "you choose a sector": a person places each of their creatures.
+#[test]
+fn a_person_picks_a_sector() {
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::space_beleren());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.submit_decision(DecisionAnswer::Amount(2)).unwrap();
+    assert_eq!(g.battlefield_find(bear).unwrap().sector, Some(crabomination::card::Sector::ALL[2]));
+}

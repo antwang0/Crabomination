@@ -56,6 +56,7 @@ fn rapid_fire_adds_no_second_rampage() {
     let other = ready(&mut g, 0, other);
     for id in [beast, other] {
         let before = has(&g, id, Keyword::Rampage(2));
+        g.step = TurnStep::BeginCombat;
         cast(&mut g, catalog::rapid_fire(), &[perm(id)]);
         assert_eq!((has(&g, id, Keyword::Rampage(2)), has(&g, id, Keyword::FirstStrike)), (before, true));
     }

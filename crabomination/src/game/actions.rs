@@ -19919,6 +19919,12 @@ impl GameState {
                 payer, cost, snapshot, forced_only, kind, spend_float,
             );
         }
+        if self.scratch.rehearsal.is_some()
+            && self.poses_to_person(payer)
+            && let Some(paid) = self.pay_phyrexian_as_asked(payer, cost, phyrexian, &snapshot, forced_only, kind, spend_float)
+        {
+            return paid;
+        }
         let original = snapshot.clone();
         let pre = self.snapshot_payment_state(payer);
         // Converting pips to mana only makes the cost harder, so a first
@@ -19972,6 +19978,66 @@ impl GameState {
         // The all-mana attempt pays no life, so it either succeeded above or
         // left its error here.
         Err(last_err.unwrap_or(GameError::InsufficientLife))
+    }
+
+    /// CR 107.4f / 601.2b — a person says how many of `cost`'s `pips` Phyrexian symbols they pay with
+    /// life. `None` with only one way to pay.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_phyrexian_as_asked(
+        &mut self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        pips: usize,
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Option<Result<PaymentReceipt, GameError>> {
+        use crate::mana::ManaSymbol as S;
+        // The first `mana` symbols as colors, the rest as life.
+        let pay = |g: &mut Self, mana: usize| {
+            let mut left = mana;
+            let symbols = cost
+                .symbols
+                .iter()
+                .filter_map(|s| match *s {
+                    S::Phyrexian(_) | S::PhyrexianHybrid(_, _) if left == 0 => None,
+                    S::Phyrexian(c) => {
+                        left -= 1;
+                        Some(S::Colored(c))
+                    }
+                    S::PhyrexianHybrid(a, b) => {
+                        left -= 1;
+                        Some(S::Hybrid(a, b))
+                    }
+                    other => Some(other),
+                })
+                .collect();
+            let life = 2 * (pips - mana) as u32;
+            let paid = crate::mana::ManaCost { symbols };
+            let mut receipt = g.try_pay_after_snapshot_mode_any_life(payer, &paid, snapshot.clone(), forced_only, kind, spend_float)?;
+            receipt.side_effects.life_lost += life;
+            Ok::<_, GameError>(receipt)
+        };
+        let ways: Vec<usize> = (0..=pips)
+            .filter(|&mana| {
+                let mut trial = self.clone();
+                match pay(&mut trial, mana) {
+                    Ok(r) => trial.payment_life_payable(payer, kind, r.side_effects.life_lost),
+                    // The person taps for it themselves, and casts again.
+                    Err(GameError::ManualTapRequired { .. }) => self.payment_life_payable(payer, kind, 2 * (pips - mana) as u32),
+                    Err(_) => false,
+                }
+            })
+            .collect();
+        let label = |mana: usize| match (mana, 2 * (pips - mana)) {
+            (_, 0) => "Pay with mana only".to_string(),
+            (0, life) => format!("Pay {life} life"),
+            (mana, life) => format!("Pay {life} life, and mana for {mana}"),
+        };
+        let prompt = "Pay for the Phyrexian mana with mana or with life?";
+        let way = self.person_picks_option(payer, None, prompt, ways.len(), || ways.iter().map(|&m| label(m)).collect())?;
+        Some(pay(self, *ways.get(way)?))
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] without the CR 119.4 life check
@@ -25705,9 +25771,10 @@ impl GameState {
         }
 
         if !ability.sac_other_each.is_empty() {
-            let picks = self
+            let auto = self
                 .sac_each_picks(p, card_id, &ability.sac_other_each)
                 .ok_or(GameError::SelectionRequirementViolated)?;
+            let picks = self.person_sacrifices_each(p, card_id, &ability.sac_other_each, auto);
             sac_other_picks.extend(picks);
         }
 
@@ -25727,7 +25794,10 @@ impl GameState {
             if candidates.len() < count as usize {
                 return Err(GameError::SelectionRequirementViolated);
             }
-            let picks = self.auto_pick_lowest_power(&candidates, count as usize);
+            let picks = match self.person_pays_with(p, "Sacrifice which to pay the cost?", &candidates, count) {
+                Some(picked) => picked,
+                None => self.auto_pick_lowest_power(&candidates, count as usize),
+            };
             sac_other_picks.extend(picks);
         }
 
@@ -28760,14 +28830,16 @@ impl GameState {
     /// `WardCost::RemoveCounterFromPermanent` — take one counter off `cid`:
     /// its most-stacked kind, loyalty only when nothing else is on it. False
     /// when `cid` is gone or bare.
-    pub(crate) fn remove_one_counter_from(&mut self, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
+    /// A person removing one of several kinds names it.
+    pub(crate) fn remove_one_counter_from(&mut self, payer: usize, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
+        let named = self.person_names_counter_on(payer, cid);
         let Some(kind) = self.battlefield_find(cid).and_then(|c| {
             let live = || c.counter_kinds().filter(|(k, _)| self.counter_removable(cid, *k));
             live()
                 .filter(|(k, _)| *k != crate::card::CounterType::Loyalty)
                 .max_by_key(|(_, n)| *n)
                 .or_else(|| live().next())
-                .map(|(k, _)| k)
+                .map(|(k, _)| named.unwrap_or(k))
         }) else {
             return false;
         };

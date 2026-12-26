@@ -7711,8 +7711,12 @@ impl GameState {
                 .map(|c| c.id)
                 .collect();
             for id in unplaced {
+                let of = self.battlefield_find(id).map_or("", |c| c.definition.name);
+                let named = self.person_picks_option(seat, Some(id), format!("Which sector for {of}?"), Sector::ALL.len(), || {
+                    Sector::ALL.iter().map(|s| format!("{s:?}")).collect()
+                });
                 if let Some(c) = self.battlefield.find_by_id_mut(id) {
-                    c.sector = Some(Sector::ALL[next % Sector::ALL.len()]);
+                    c.sector = Some(Sector::ALL[named.unwrap_or(next % Sector::ALL.len())]);
                     next += 1;
                 }
             }

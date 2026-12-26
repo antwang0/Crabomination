@@ -258,3 +258,48 @@ fn unknown_event_team_spells() {
     let id = cast(&mut g, catalog::point_to_the_scoreboard(), &[perm(bear)]);
     assert!(in_hand(&g, 1, bear) && exiled(&g, id));
 }
+
+/// Alesha, Who Makes History brings a small creature back twice, attacking the second time.
+#[test]
+fn alesha_who_makes_history_returns_them() {
+    let mut g = pod(2);
+    let bears = [bury(&mut g, 0, catalog::grizzly_bears()), bury(&mut g, 0, catalog::elvish_mystic())];
+    let alesha = cast(&mut g, catalog::alesha_who_makes_history(), &[]);
+    let back = |g: &crabomination::game::GameState| bears.iter().filter(|b| on_board(g, **b)).count();
+    assert_eq!(back(&g), 1);
+    g.clear_sickness(alesha);
+    script(&mut g, [yes()]);
+    assert!(attack(&mut g, alesha, 1));
+    assert_eq!((back(&g), g.attacking().len()), (2, 2));
+}
+
+/// Auspicious Aquarium: +2/+2, and a win with twelve different sea creatures and no Brushwagg.
+#[test]
+fn auspicious_aquarium_fills_up() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::auspicious_aquarium());
+    let merfolk = ready(&mut g, 0, catalog::merfolk_of_the_pearl_trident());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    assert_eq!((pt(&g, merfolk), pt(&g, bear)), ((3, 3), (2, 2)));
+    upkeep(&mut g, 0);
+    assert!(g.game_over.is_none());
+    for i in 0..11 {
+        let mut fish = catalog::merfolk_of_the_pearl_trident();
+        fish.name = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"][i];
+        ready(&mut g, 0, fish);
+    }
+    upkeep(&mut g, 0);
+    assert!(g.game_over.is_some());
+}
+
+/// The Archenemy's Charm: the third scheme destroys, and pays its toughness.
+#[test]
+fn the_archenemys_charm_is_three_schemes() {
+    let mut g = pod(2);
+    let giant = ready(&mut g, 1, catalog::hill_giant());
+    let charm = hand(&mut g, 0, catalog::the_archenemys_charm());
+    let before = life(&g, 0);
+    assert!(cast_x(&mut g, charm, &[perm(giant)], None, Some(2)));
+    assert!(!on_board(&g, giant));
+    assert_eq!(life(&g, 0), before + 3);
+}

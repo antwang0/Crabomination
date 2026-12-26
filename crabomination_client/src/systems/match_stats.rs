@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
+use crabomination::card::CardId;
 use crabomination::net::GameEventWire;
 
 use crate::net_plugin::LatestServerEvents;
@@ -30,6 +31,8 @@ pub struct MatchStats {
     /// Promised gifts given (CR 702.165) — a Bloomburrow-flavored situational
     /// counter surfaced only when nonzero.
     pub gifts: HashMap<usize, u32>,
+    /// Damage each card dealt to players.
+    pub hits: HashMap<CardId, u32>,
 }
 
 impl MatchStats {
@@ -71,6 +74,13 @@ impl MatchStats {
     }
 }
 
+impl MatchStats {
+    /// The card that dealt the players the most damage, and how much.
+    pub fn hardest_hitter(&self) -> Option<(CardId, u32)> {
+        self.hits.iter().map(|(id, n)| (*id, *n)).max_by_key(|(id, n)| (*n, std::cmp::Reverse(*id)))
+    }
+}
+
 /// Fold the latest event batch into the running stats. `LatestServerEvents`
 /// holds each batch for exactly one tick (cleared by `poll_net`), so a
 /// per-frame reader never double-counts.
@@ -98,8 +108,11 @@ impl MatchStats {
             GameEventWire::SpellCast { player, .. } => {
                 *stats.spells.entry(*player).or_default() += 1;
             }
-            GameEventWire::DamageDealt { amount, to_player: Some(p), .. } => {
+            GameEventWire::DamageDealt { amount, to_player: Some(p), from, .. } => {
                 *stats.damage_taken.entry(*p).or_default() += amount;
+                if let Some(from) = from {
+                    *stats.hits.entry(*from).or_default() += amount;
+                }
             }
             GameEventWire::LifeGained { player, amount } => {
                 *stats.life_gained.entry(*player).or_default() += amount;
@@ -178,5 +191,16 @@ mod tests {
         *s.gifts.entry(0).or_default() += 2;
         assert!(s.seat_line(0, "P0").contains("2 gifts given"));
         assert!(!s.seat_line(1, "P1").contains("gifts given"), "no gifts → omitted");
+    }
+
+    #[test]
+    fn the_hardest_hitter_is_summed_by_card() {
+        let mut s = MatchStats::default();
+        let hit = |from, amount, to_player| GameEventWire::DamageDealt { amount, to_player, to_card: None, from: Some(CardId(from)) };
+        for ev in [hit(1, 3, Some(0)), hit(2, 2, Some(1)), hit(2, 2, Some(0)), hit(3, 9, None)] {
+            s.fold(&ev);
+        }
+        assert_eq!(s.hardest_hitter(), Some((CardId(2), 4)));
+        assert_eq!(MatchStats::default().hardest_hitter(), None);
     }
 }

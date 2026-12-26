@@ -395,16 +395,16 @@ fn cr_608_2d_a_cast_from_the_cards_just_exiled_is_the_players() {
     let (mut g, ids) = etali();
     let library = g.players[0].library.len();
     assert!(g.exile.is_empty(), "the resolution has not started");
-    assert!(g.submit_decision(DecisionAnswer::Amount(1)).is_err(), "not an answer to a yes/no");
+    assert!(g.submit_decision(DecisionAnswer::Amount(1)).is_err(), "not an answer to a pick");
     assert!(g.pending_decision.is_some(), "so the question stands");
-    assert_eq!(answer(&mut g, DecisionAnswer::Bool(true)), 0);
+    assert_eq!(answer(&mut g, DecisionAnswer::Cards(vec![ids[0]])), 0);
     let Some(Decision::ChooseTarget { legal, .. }) = g.pending_decision.as_ref().map(|p| &p.decision) else {
         panic!("the bolt's target: {:?}", g.pending_decision)
     };
     assert!(legal.contains(&Target::Player(2)));
     answer(&mut g, DecisionAnswer::Target(Target::Player(2)));
     assert_eq!(g.players[0].library.len(), library, "still nothing exiled");
-    answer(&mut g, DecisionAnswer::Bool(false));
+    answer(&mut g, DecisionAnswer::Cards(vec![]));
     drain_stack(&mut g);
     assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), vec![ids[1]], "the bear was declined");
     assert_eq!((g.players[1].life, g.players[2].life), (20, 17));
@@ -414,12 +414,12 @@ fn cr_608_2d_a_cast_from_the_cards_just_exiled_is_the_players() {
 #[test]
 fn cr_800_4a_a_rehearsed_question_survives_a_departure() {
     let (mut g, ids) = etali();
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[0]]));
     g.concede(2);
     to_question(&mut g);
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[0]]));
     answer(&mut g, DecisionAnswer::Target(Target::Player(1)));
-    answer(&mut g, DecisionAnswer::Bool(true));
+    answer(&mut g, DecisionAnswer::Cards(vec![ids[1]]));
     drain_stack(&mut g);
     assert!(g.battlefield_find(ids[1]).is_some());
     assert_eq!(g.players[1].life, 17);

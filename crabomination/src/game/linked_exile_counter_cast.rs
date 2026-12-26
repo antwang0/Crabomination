@@ -93,10 +93,11 @@ impl GameState {
     /// Remove one counter from `cid` (-1/-1 first, then printed kinds, then
     /// keyword counters); whether one came off.
     fn remove_one_counter(&mut self, cid: crate::card::CardId, events: &mut Vec<GameEvent>) -> bool {
+        let named = self.battlefield_find(cid).map(|c| c.controller).and_then(|p| self.person_names_counter_on(p, cid));
         let Some(c) = self.battlefield.find_by_id_mut(cid) else { return false };
         let mut kinds: Vec<CounterType> = c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect();
         kinds.sort_by_key(|k| *k != CounterType::MinusOneMinusOne);
-        if let Some(&k) = kinds.first() {
+        if let Some(k) = named.or(kinds.first().copied()) {
             c.remove_counters(k, 1);
             events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: k, count: 1 });
             return true;

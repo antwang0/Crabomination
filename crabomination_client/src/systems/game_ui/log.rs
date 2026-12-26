@@ -153,26 +153,17 @@ fn event_topic(ev: &crabomination::net::GameEventWire) -> LogTopic {
     }
 }
 
-/// The event's primary card, when one is identifiable — drives the log
-/// row's hover-preview. Deliberately the high-traffic variants only.
+/// The card a log row previews on hover: the first its line names.
 pub(super) fn event_primary_card(ev: &crabomination::net::GameEventWire) -> Option<crabomination::card::CardId> {
-    use crabomination::net::GameEventWire as E;
-    match ev {
-        E::CardDrawn { card_id, .. }
-        | E::CardDiscarded { card_id, .. }
-        | E::LandPlayed { card_id, .. }
-        | E::SpellCast { card_id, .. }
-        | E::CardMilled { card_id, .. }
-        | E::CreatureDied { card_id }
-        | E::CreatureSacrificed { card_id, .. }
-        | E::PermanentSacrificed { card_id, .. } => Some(*card_id),
-        E::BecameTarget { target, .. } => Some(*target),
-        // Ability activations are high-traffic — preview the source permanent
-        // (e.g. the adapt/pump creature or the activated planeswalker).
-        E::AbilityActivated { source, .. } => Some(*source),
-        E::LoyaltyAbilityActivated { planeswalker, .. } => Some(*planeswalker),
-        _ => None,
-    }
+    let first = std::cell::Cell::new(None);
+    ev.fmt_for_log(
+        &|id| {
+            first.set(first.get().or(Some(id)));
+            String::new()
+        },
+        &|_| String::new(),
+    );
+    first.get()
 }
 
 /// A line the log gets for something that happened.
@@ -698,6 +689,15 @@ mod tests {
     /// A rejection names the card ("Card CardId(42) is …" reached the log),
     /// but only one the player may see: an opponent's hand card stays
     /// "that card".
+    #[test]
+    fn every_line_that_names_a_card_previews_it() {
+        let id = CardId(7);
+        for ev in [E::SpellCountered { card_id: id, player: 0 }, E::PermanentExiled { card_id: id }, E::TokenCreated { card_id: id }] {
+            assert_eq!(event_primary_card(&ev), Some(id), "{ev:?}");
+        }
+        assert_eq!(event_primary_card(&E::CoinFlipWon { player: 0 }), None);
+    }
+
     #[test]
     fn rejections_name_the_cards_the_player_can_see() {
         let mut g = crabomination::game::two_player_game();

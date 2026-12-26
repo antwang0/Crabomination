@@ -53429,7 +53429,7 @@ impl GameState {
                             Some(chosen) => chosen.first().copied().filter(|id| legal.contains(id)),
                             None => legal.first().copied(),
                         };
-                        pick.is_some_and(|id| self.remove_one_counter_from(id, events))
+                        pick.is_some_and(|id| self.remove_one_counter_from(payer, id, events))
                     }
                     // "{X}, where X is that creature's mana value" (Arcum's Whistle).
                     WardCost::GenericTargetManaValue => {

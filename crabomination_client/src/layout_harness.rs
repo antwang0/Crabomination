@@ -743,6 +743,7 @@ pub fn inject_damage_for_screenshot(
                 amount,
                 to_player: None,
                 to_card: Some(p.id),
+                from: None,
             });
         }
     }
@@ -1156,10 +1157,10 @@ pub fn fire_impacts_for_screenshot(
     }
     for (seat, name, amount) in [(opponent, "Walking Ballista", 5), (viewer, "Luminarch Aspirant", 2)] {
         if let Some(id) = find(cv, seat, name) {
-            events.0.push(E::DamageDealt { amount, to_player: None, to_card: Some(id) });
+            events.0.push(E::DamageDealt { amount, to_player: None, to_card: Some(id), from: None });
         }
     }
-    events.0.push(E::DamageDealt { amount: 3, to_player: Some(opponent), to_card: None });
+    events.0.push(E::DamageDealt { amount: 3, to_player: Some(opponent), to_card: None, from: None });
     if let Some(id) = find(cv, viewer, "Tarmogoyf") {
         events.0.push(E::Explored { card_id: id, controller: viewer });
     }

@@ -318,3 +318,53 @@ pub fn point_to_the_scoreboard() -> CardDefinition {
     ]);
     CardDefinition { exile_on_resolve: true, ..card("Point to the Scoreboard", cost(&[u()]), CardType::Instant, effect) }
 }
+
+/// Alesha, Who Makes History — {2}{R}{W}{B} 4/3 first strike. Enters or attacks: a power-2-or-less creature back out of
+/// your graveyard, attacking if she is.
+pub fn alesha_who_makes_history() -> CardDefinition {
+    let raise = |tapped| Effect::Move {
+        what: tgt(R::Creature.and(R::PowerAtMost(2)).from_your_graveyard()),
+        to: onto_yours(tapped),
+    };
+    let join = Effect::JoinCombatAttackingChosen { what: Selector::LastMoved, cleanup: Default::default() };
+    let charge = Effect::MayDoElse {
+        description: "Have it enter tapped and attacking?".into(),
+        body: Box::new(seq(vec![raise(true), join])),
+        else_: Box::new(raise(false)),
+    };
+    CardDefinition {
+        keywords: vec![Keyword::FirstStrike],
+        triggered_abilities: vec![etb(raise(false)), crate::effect::shortcut::on_attack(charge)],
+        ..legend(creature(
+            "Alesha, Who Makes History",
+            cost(&[generic(2), r(), w(), b()]),
+            vec![C::Human, C::Warrior],
+            4,
+            3,
+        ))
+    }
+}
+
+/// Auspicious Aquarium — {5}. +2/+2 for your sea creatures; twelve different ones and no Brushwagg win on your upkeep.
+pub fn auspicious_aquarium() -> CardDefinition {
+    let sea = || {
+        let kinds = [
+            C::Clamfolk, C::Crab, C::Crocodile, C::Fish, C::Homarid, C::Jellyfish, C::Kraken, C::Leviathan, C::Lobster,
+            C::Merfolk, C::Nautilus, C::Octopus, C::Otter, C::Oyster, C::Seal, C::Serpent, C::Shark, C::Sponge,
+            C::Squid, C::Starfish, C::Trilobite, C::Turtle, C::Walrus, C::Whale,
+        ];
+        R::Creature.and(kinds.into_iter().map(kind).reduce(R::or).unwrap())
+    };
+    let full = both(
+        Predicate::ValueAtLeast(Value::DistinctNamesControlledMatching(sea()), n(12)),
+        not(control(kind(C::Brushwagg))),
+    );
+    CardDefinition {
+        static_abilities: vec![stat(
+            "Each sea creature you control gets +2/+2.",
+            StaticEffect::PumpPT { applies_to: each(yours(sea())), power: 2, toughness: 2 },
+        )],
+        triggered_abilities: vec![filtered(upkeep(Effect::WinGame { who: PlayerRef::You }), full)],
+        ..card("Auspicious Aquarium", cost(&[generic(5)]), CardType::Artifact, Effect::Noop)
+    }
+}

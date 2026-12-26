@@ -3700,7 +3700,14 @@ pub enum GameEventWire {
     ColorlessManaAdded { player: usize, #[serde(default)] source: Option<CardId> },
     PermanentEntered { card_id: CardId },
     PermanentExiled { card_id: CardId },
-    DamageDealt { amount: u32, to_player: Option<usize>, to_card: Option<CardId> },
+    DamageDealt {
+        amount: u32,
+        to_player: Option<usize>,
+        to_card: Option<CardId>,
+        /// What dealt it, where one thing did.
+        #[serde(default)]
+        from: Option<CardId>,
+    },
     /// Wire mirror of `GameEvent::DamagePrevented` (CR 615.13).
     DamagePrevented { amount: u32, to_player: Option<usize>, to_card: Option<CardId> },
     LifeLost { player: usize, amount: u32 },
@@ -4043,7 +4050,8 @@ impl From<&GameEvent> for GameEventWire {
             | GameEvent::CardExiledFrom { card_id, .. } => {
                 GameEventWire::PermanentExiled { card_id: *card_id }
             }
-            GameEvent::DamageDealt { amount, to_player, to_card, .. } => GameEventWire::DamageDealt {
+            GameEvent::DamageDealt { amount, to_player, to_card, from_card, .. } => GameEventWire::DamageDealt {
+                from: *from_card,
                 amount: *amount,
                 to_player: *to_player,
                 to_card: *to_card,
@@ -4522,15 +4530,14 @@ impl GameEventWire {
                 format!("{} entered the battlefield", name(*card_id))
             }
             E::PermanentExiled { card_id } => format!("{} was exiled", name(*card_id)),
-            E::DamageDealt {
-                amount,
-                to_player,
-                to_card,
-            } => match (to_player, to_card) {
-                (Some(p), _) => format!("{amount} damage → {}", pn(*p)),
-                (_, Some(cid)) => format!("{amount} damage → {}", name(*cid)),
-                _ => format!("{amount} damage"),
-            },
+            E::DamageDealt { amount, to_player, to_card, from } => {
+                let by = from.map(|c| format!("{}: ", name(c))).unwrap_or_default();
+                match (to_player, to_card) {
+                    (Some(p), _) => format!("{by}{amount} damage → {}", pn(*p)),
+                    (_, Some(cid)) => format!("{by}{amount} damage → {}", name(*cid)),
+                    _ => format!("{by}{amount} damage"),
+                }
+            }
             E::DamagePrevented {
                 amount,
                 to_player,
@@ -4545,11 +4552,13 @@ impl GameEventWire {
             E::CardsExiledFromHandOrBy { player, count } => {
                 format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
-            E::EchoPaid { controller, .. } => format!("{} paid echo", pn(*controller)),
-            E::CumulativeUpkeepPaid { controller, .. } => format!("{} paid cumulative upkeep", pn(*controller)),
-            E::StickerPlaced { player, .. } => format!("{} placed a sticker", pn(*player)),
+            E::EchoPaid { controller, card_id } => format!("{} paid {}'s echo", pn(*controller), name(*card_id)),
+            E::CumulativeUpkeepPaid { controller, card_id } => {
+                format!("{} paid {}'s cumulative upkeep", pn(*controller), name(*card_id))
+            },
+            E::StickerPlaced { player, card_id } => format!("{} placed a sticker on {}", pn(*player), name(*card_id)),
             E::CardsPutIntoLibrary { count, .. } => format!("{} put into a library", cards(*count)),
-            E::TappedForTeamwork { controller, .. } => format!("{} tapped a creature for teamwork", pn(*controller)),
+            E::TappedForTeamwork { controller, card_id } => format!("{} tapped {} for teamwork", pn(*controller), name(*card_id)),
             E::SpellCausedLifeGain { player, amount, .. } => {
                 format!("a spell gained {} {amount} life", pn(*player))
             }

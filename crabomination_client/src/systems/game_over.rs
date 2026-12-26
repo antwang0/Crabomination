@@ -106,6 +106,7 @@ pub fn sync_game_over_modal(
     lesson: Res<crate::lesson::Lesson>,
     binds: Res<crate::keybinds::Keybinds>,
     puzzle: Res<crate::systems::puzzles::PuzzleRun>,
+    names: Res<crate::game::CardNames>,
     mut commands: Commands,
 ) {
     // A replay that comes to the end is at one more moment to look at, and a
@@ -270,6 +271,11 @@ pub fn sync_game_over_modal(
                             for pl in &cv.players {
                                 let label = if pl.seat == cv.your_seat { "You" } else { pl.name.as_str() };
                                 p.spawn(line(stats.seat_line(pl.seat, label)));
+                            }
+                            if let Some((id, damage)) = stats.hardest_hitter()
+                                && let Some(name) = names.by_id.get(&id)
+                            {
+                                p.spawn(line(format!("Hit hardest: {name}, {damage} damage to players")));
                             }
                         });
                     }
