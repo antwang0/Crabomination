@@ -2317,7 +2317,7 @@ impl GameState {
                 ));
                 // What the farewell reads off the plane (Mount Keralia's pressure).
                 if queue.iter().any(|t| t.source == id) && !card.counters.is_empty() {
-                    self.leaves_bf_lki.insert(id, card.clone().into());
+                    self.leaves_bf_lki.insert(id, card.clone());
                 }
                 // CR 311.6 / 312.6 — turned face down, it is a new object:
                 // Naar Isle comes back round with no flame counters.
