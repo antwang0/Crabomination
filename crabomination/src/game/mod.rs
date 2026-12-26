@@ -1482,6 +1482,10 @@ pub struct HandAffordances {
     /// (Morph/Megamorph/Disguise cost, or a manifested/cloaked creature card's
     /// mana cost) is payable right now, so the client can offer "turn face up".
     pub turn_up_able: Vec<CardId>,
+    /// Equipment and Fortifications that can be moved to something now.
+    pub equip_ready: Vec<CardId>,
+    /// Vehicles and Mounts that can be crewed or saddled now.
+    pub crew_ready: Vec<CardId>,
     /// CR 702.77 — hand cards with a Reinforce ability whose cost is payable
     /// right now (a legal creature target exists), so the client can offer the
     /// from-hand Reinforce activation.

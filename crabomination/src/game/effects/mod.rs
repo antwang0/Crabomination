@@ -3280,9 +3280,8 @@ impl GameState {
     }
 
     /// CR 701.28 — resolve the face a permanent just turned to's
-    /// `as_transforms_effect`, inside the face swap. Uses `run_effect` (not
-    /// `resolve_effect`) because the flip usually happens mid-resolution and
-    /// the outer resolution's scratch must survive. Sephiroth's Super Nova.
+    /// `as_transforms_effect`, inside the face swap, on an answer channel of its
+    /// own: the flip can happen mid-resolution or off the stack. Sephiroth's Super Nova.
     pub(crate) fn apply_as_transforms_effect(
         &mut self,
         card_id: CardId,
@@ -3295,7 +3294,10 @@ impl GameState {
             return;
         };
         let ctx = EffectContext::for_ability(card_id, controller, None);
-        let _ = self.run_effect(&effect, &ctx, events);
+        // Its ask is answered here: the flip can come off the stack (a daybound Aura as a spell is cast).
+        if let Ok(done) = self.resolve_as_enters_driven(&effect, &ctx) {
+            events.extend(done);
+        }
     }
 
     /// CR 614 — apply a permanent's `enters_as_choice` replacement as it enters:

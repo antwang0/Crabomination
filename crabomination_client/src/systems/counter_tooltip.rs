@@ -1766,6 +1766,7 @@ pub(crate) mod tests {
             cant_regenerate: false,
             is_flagbearer: false,
             equippable: false,
+            equip_label: String::new(),
             equip_token_cost: None,
             crew_value: 0,
             marked_lethal: false,

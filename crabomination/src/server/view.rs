@@ -234,6 +234,8 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         morphable_hand: affordances.morphable,
         face_down_cast_cost: state.face_down_cast_cost(moves_for.unwrap_or(viewer_seat)),
         turn_up_able: affordances.turn_up_able,
+        equip_ready: affordances.equip_ready,
+        crew_ready: affordances.crew_ready,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
@@ -1670,6 +1672,16 @@ fn counted_pt(card: &CardInstance) -> (i32, i32) {
     )
 }
 
+/// "Equip {2}", "Fortify {3}": what `card` offers to be moved for.
+fn equip_label_of(card: &CardInstance, state: &GameState) -> Option<String> {
+    let d = &card.definition;
+    if let Some(c) = d.has_fortify() {
+        return Some(format!("Fortify {}", c.summary()));
+    }
+    let printed = d.has_equip().or(d.equip_filtered_cost.as_ref().map(|(_, c)| c)).filter(|_| d.is_equipment()).cloned();
+    printed.or_else(|| state.granted_equipment(card).map(|(c, _)| c)).map(|c| format!("Equip {}", c.summary()))
+}
+
 fn project_permanent(
     card: &CardInstance,
     computed: &[crate::game::layers::ComputedPermanent],
@@ -1900,8 +1912,8 @@ fn project_permanent(
             .map(|c| c.subtypes().creature_types.as_slice())
             .unwrap_or(&card.definition.subtypes.creature_types)
             .contains(&crate::card::CreatureType::Flagbearer),
-        equippable: card.definition.is_equipment()
-            && (card.definition.has_equip().is_some() || card.definition.equip_filtered_cost.is_some()),
+        equippable: equip_label_of(card, state).is_some(),
+        equip_label: equip_label_of(card, state).unwrap_or_default(),
         equip_token_cost: card.definition.equip_token_cost.clone(),
         crew_value: card.definition.crew_cost().unwrap_or(0),
         saddle_value: card.definition.saddle_cost().unwrap_or(0),

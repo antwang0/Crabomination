@@ -2080,6 +2080,8 @@ impl GameState {
             hand_activatable: self.hand_activatable_cards(seat),
             morphable: self.morphable_hand_cards_on(&template, seat),
             turn_up_able: self.turn_up_able_permanents_on(&template, seat),
+            equip_ready: self.equip_ready_on(&template, seat),
+            crew_ready: self.crew_ready_on(&template, seat),
             reinforceable: self.reinforceable_hand_cards_on(&template, seat),
             discard_activatable: self.discard_activatable_hand_cards_on(&template, seat),
             room_castable: self.room_castable_on(&template, seat),
@@ -2402,6 +2404,77 @@ impl GameState {
             .filter(|c| c.controller == seat && c.face_down && c.face_up_def.is_some())
             .map(|c| c.id)
             .filter(|&id| Self::would_accept_on(template, GameAction::TurnFaceUp { card_id: id }))
+            .collect()
+    }
+
+    /// CR 702.6 / 702.67 / 702.151 — `seat`'s permanents whose equip, fortify or reconfigure would go through
+    /// now, onto something they aren't on.
+    fn equip_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let mine = |c: &&CardInstance| c.controller == seat;
+        self.battlefield
+            .iter()
+            .filter(mine)
+            .filter(|c| {
+                let d = &c.definition;
+                d.has_equip().is_some()
+                    || d.equip_filtered_cost.is_some()
+                    || d.has_fortify().is_some()
+                    || d.has_reconfigure().is_some()
+                    || self.granted_equipment(c).is_some()
+            })
+            .filter(|c| {
+                let lands = c.definition.has_fortify().is_some();
+                self.battlefield
+                    .iter()
+                    .filter(mine)
+                    .filter(|t| t.id != c.id && c.attached_to != Some(t.id))
+                    .filter(|t| if lands { t.definition.is_land() } else { self.computed_is_creature(t) })
+                    .take(6)
+                    .any(|t| {
+                        let to = |a| Self::would_accept_on(template, a);
+                        to(GameAction::Equip { equipment: c.id, target: t.id })
+                            || c.definition.has_reconfigure().is_some()
+                                && to(GameAction::Reconfigure { equipment: c.id, target: Some(t.id) })
+                    })
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// CR 702.122 / 702.171 — `seat`'s Vehicles that aren't creatures yet and Mounts not saddled, with the
+    /// creatures to do it.
+    fn crew_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let rides = |c: &&CardInstance| {
+            c.controller == seat
+                && (c.definition.crew_cost().is_some() && !self.computed_is_creature(c)
+                    || c.definition.saddle_cost().is_some() && !c.saddled)
+        };
+        if !self.battlefield.iter().any(|c| rides(&c)) {
+            return Vec::new();
+        }
+        let mut hands: Vec<(i32, CardId)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat && !c.tapped && self.computed_is_creature(c))
+            .map(|c| (self.effective_power(c), c.id))
+            .collect();
+        hands.sort_unstable_by_key(|&(power, id)| (std::cmp::Reverse(power), id));
+        self.battlefield
+            .iter()
+            .filter(rides)
+            .filter(|c| {
+                let crew: Vec<CardId> = hands.iter().map(|h| h.1).filter(|&id| id != c.id).collect();
+                (1..=crew.len().min(4)).any(|n| {
+                    let crew = crew[..n].to_vec();
+                    let action = if c.definition.crew_cost().is_some() {
+                        GameAction::Crew { vehicle: c.id, crew_creatures: crew }
+                    } else {
+                        GameAction::Saddle { mount: c.id, creatures: crew }
+                    };
+                    Self::would_accept_on(template, action)
+                })
+            })
+            .map(|c| c.id)
             .collect()
     }
 

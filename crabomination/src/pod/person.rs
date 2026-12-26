@@ -21,7 +21,11 @@ fn check_listed(g: &GameState, action: &GameAction) {
     use GameAction as A;
     let id = match action {
         A::ActivateAbility { card_id, .. } | A::ActivateLoyaltyAbility { card_id, .. } => Some(*card_id),
-        A::Equip { equipment, .. } => Some(*equipment),
+        A::Equip { equipment, .. } | A::Reconfigure { equipment, .. } => Some(*equipment),
+        A::Crew { vehicle, .. } => Some(*vehicle),
+        A::Saddle { mount, .. } => Some(*mount),
+        A::TurnFaceUp { card_id } => Some(*card_id),
+        A::UnlockRoomDoor { card_id, .. } => Some(*card_id),
         other => other.cast_card_id(),
     };
     let Some(id) = id else { return };

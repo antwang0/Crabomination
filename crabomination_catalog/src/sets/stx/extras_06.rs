@@ -964,7 +964,7 @@ pub fn prismari_conduit() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::MayDo {
-                description: "Loot".to_string(),
+                description: "Discard a card, then draw a card?".to_string(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Discard {
                         who: Selector::You,

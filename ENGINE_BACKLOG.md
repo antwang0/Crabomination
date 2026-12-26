@@ -817,7 +817,15 @@ method, for the next look: list an enum's variants and grep the *client* for eac
 - ✅ **CR 614.9 / 615.12: a redirection, and "destroy that creature instead", prevent nothing**, so damage that can't be prevented doesn't stop them (`replaces_damage`).
 - ✅ Cards: Choose Your Demise, Every Hope Shall Vanish (the last two schemes), The Archenemy's Charm, Alesha, Who Makes History, Auspicious Aquarium.
 - ✅ Client: the log says what dealt the damage and previews the card a line names, whatever the line; the end screen names the card that hit players hardest.
-- `CRAB_POD_FUZZ` takes random `play_ways`.
+- ✅ **CR 614.12a: a played land with two entry questions asked only the first** (Multiversal Passage: the type, and never the 2 life). `ResumeContext::LandEntry` parks again. Found by the pods below.
+- ✅ **A person could not crew a Vehicle, saddle a Mount, turn a morph face up or unlock a Room, and could equip only by hovering the Equipment and pressing E**: the menu that offers them opened only for a
+  permanent with an activated ability besides (`has_ability_menu_entry`; the rows and the test now come from one `permanent_actions`). They glow when they can be used (`equip_ready`, `crew_ready`), a
+  crew is worth a stop at the beginning of combat, and Fortifications and Bludgeon Brawl's Equipment are offered too. Found by `CRAB_POD_LISTED`.
+- ✅ **CR 701.28: "as this transforms, attach it to a player"** stranded its question when the flip came off the stack (Curse of Leeches). Found by the pods.
+- ✅ **Modes in words**: 340 modes on 255 cards (every shock land's two among them) were offered to a person as "choose target", and "destroy all creatures" read "destroy target". `view::mode_description` names every step;
+  `untargeted_phrase` says what an effect without a target acts on.
+- ✅ Multani's Presence (a spell you *cast*), Slaughter Games (an opponent), Crypt Lurker (which payment, as it resolves). What was said at a table opens its match's log; a seat with no portrait shows its commander.
+- `CRAB_POD_FUZZ` takes random `play_ways`. `CRAB_POD_LISTED=1`: of the plays a bot makes, which the client would not have offered a person (`ClientView::offers`), to stderr.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents
 

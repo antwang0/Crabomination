@@ -5401,8 +5401,38 @@ impl Effect {
                 Some(noun) => format!("target {noun}"),
                 None => "target".to_string(),
             },
-            None => "target".to_string(),
+            None => self.untargeted_phrase().unwrap_or_else(|| "target".to_string()),
         }
+    }
+
+    /// What an effect that targets nothing acts on: "each creature", "this", "each opponent".
+    fn untargeted_phrase(&self) -> Option<String> {
+        let what = match self {
+            Effect::Destroy { what, .. }
+            | Effect::DestroyNoRegen { what, .. }
+            | Effect::Exile { what, .. }
+            | Effect::Tap { what, .. }
+            | Effect::Untap { what, .. }
+            | Effect::Move { what, .. }
+            | Effect::AddCounter { what, .. }
+            | Effect::RemoveCounter { what, .. }
+            | Effect::AddKeywordCounter { what, .. }
+            | Effect::PumpPT { what, .. }
+            | Effect::LoseAllAbilities { what, .. }
+            | Effect::SetBasePT { what, .. }
+            | Effect::Regenerate { what }
+            | Effect::DealDamage { to: what, .. } => what,
+            _ => return None,
+        };
+        Some(match what {
+            Selector::EachPermanent(req) => format!("each {}", req.target_noun().unwrap_or_else(|| "permanent".into())),
+            Selector::This => "this".into(),
+            Selector::TriggerSource => "it".into(),
+            Selector::You | Selector::Player(PlayerRef::You) => "you".into(),
+            Selector::Player(PlayerRef::EachOpponent) => "each opponent".into(),
+            Selector::Player(PlayerRef::EachPlayer) => "each player".into(),
+            _ => return None,
+        })
     }
 
     /// [`target_phrase`](Self::target_phrase) for the counter family, whose
@@ -5834,6 +5864,44 @@ impl Effect {
                     _ => format!("{t} has a new base power and toughness"),
                 }
             }
+            Effect::SourceEntersTapped => "it enters tapped".into(),
+            Effect::AddKeywordCounter { keyword, .. } => {
+                format!("put a {} counter on {}", keyword.words(), self.target_phrase())
+            }
+            Effect::RemoveCounter { kind, amount: Value::Const(n), .. } => {
+                format!("remove {} from {}", kind.counted((*n).max(1) as u32), self.target_phrase())
+            }
+            Effect::BecomeBasicLand { land_type, .. } => format!("{} becomes a {land_type:?}", self.target_phrase()),
+            Effect::PreventNextDamage { amount: Value::Const(n), .. } => {
+                format!("prevent the next {n} damage to {}", self.target_phrase())
+            }
+            Effect::DiscardChosen { filter, .. } => {
+                let noun = filter.target_noun().unwrap_or_else(|| "card".into());
+                format!("look at their hand and choose a {} to be discarded", noun.trim_end_matches(" card").to_owned() + " card")
+            }
+            Effect::ExileReturnToOwnerNextEndStep { .. } => {
+                format!("exile {}, and return it at the next end step", self.target_phrase())
+            }
+            Effect::PutFromHandOntoBattlefield { filter, .. } => {
+                let noun = filter.target_noun().unwrap_or_else(|| "permanent".into());
+                format!("put a {} card from your hand onto the battlefield", noun.trim_end_matches(" card"))
+            }
+            Effect::Regenerate { .. } => format!("regenerate {}", self.target_phrase()),
+            Effect::GainControl { .. } => format!("gain control of {}", self.target_phrase()),
+            Effect::TapOrUntap { .. } => format!("tap or untap {}", self.target_phrase()),
+            Effect::Proliferate => "proliferate".into(),
+            Effect::CreateTokenAttacking { definition, .. } => format!("create {} tokens, attacking", definition.name),
+            Effect::CreateTokenAttachedTo { definition, .. } => {
+                format!("create a {} token attached to {}", definition.name, self.target_phrase())
+            }
+            Effect::SearchUpToN { count: Value::Const(n), .. } => format!("search your library for up to {n} cards"),
+            Effect::ExileTopAndGrantMayPlay { count: Value::Const(n), .. } => {
+                format!("exile the top {} of your library; you may play {}", if *n == 1 { "card".into() } else { format!("{n} cards") }, if *n == 1 { "it" } else { "them" })
+            }
+            Effect::TargetPlayerThen { then, .. } => then.effect_short_text(),
+            Effect::OptionalTargets { body, .. } => body.effect_short_text(),
+            Effect::EachPlayerDoes { body, .. } => said_of("each player", body),
+            Effect::ForEachOpponent { body } => said_of("for each opponent", body),
             Effect::Seq(v) | Effect::SlotGroups(v) => {
                 let parts: Vec<String> = v
                     .iter()
@@ -8239,4 +8307,10 @@ impl crate::effect::TriggeredAbility {
             && self.event.scope == EventScope::SelfSource
             && self.effect.is_backup()
     }
+}
+
+/// "`who`: `body`", or nothing for a body with no words.
+fn said_of(who: &str, body: &Effect) -> String {
+    let said = body.effect_short_text();
+    if said.is_empty() { said } else { format!("{who}: {said}") }
 }

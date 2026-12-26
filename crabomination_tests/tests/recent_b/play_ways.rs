@@ -624,3 +624,22 @@ fn a_played_land_asks_both_its_questions() {
         assert_eq!((before - life(&g, 0), tapped(&g, passage)), (lost, lost == 0));
     }
 }
+
+/// CR 701.28 — "as this transforms, attach it to a player" finishes at once, a person's too, on the stack or off it.
+#[test]
+fn a_curse_turned_off_the_stack_lands_on_someone() {
+    use crabomination::game::types::DayNight;
+    let mut g = pod(3);
+    let curse = cast(&mut g, catalog::curse_of_leeches(), &[Target::Player(2)]);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    for (to, on_someone) in [(DayNight::Night, false), (DayNight::Day, true)] {
+        g.set_day_night(to, &mut vec![]);
+        g.check_state_based_actions();
+        assert_eq!(g.battlefield_find(curse).unwrap().attached_to_player.is_some(), on_someone);
+        assert!(g.pending_decision.is_none());
+    }
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::PassPriority).expect("nothing is left to ask");
+    assert!(g.pending_decision.is_none());
+}
