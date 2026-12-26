@@ -1005,7 +1005,7 @@ pub fn wild_celebrants() -> CardDefinition {
             body: Box::new(Effect::Destroy {
                 what: target_filtered(R::Artifact),
             }),
-            description: String::new(),
+            description: "Destroy target artifact?".into(),
         })],
         ..creature(
             "Wild Celebrants",
@@ -1476,7 +1476,7 @@ pub fn pharikas_mender() -> CardDefinition {
                 what: target_filtered(R::InYourGraveyard.and(R::Creature.or(R::Enchantment))),
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
-            description: String::new(),
+            description: "Return it to your hand?".into(),
         })],
         ..creature(
             "Pharika's Mender",

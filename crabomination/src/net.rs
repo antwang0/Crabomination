@@ -1312,6 +1312,12 @@ pub struct ClientView {
     /// face up". Empty off-priority.
     #[serde(default)]
     pub turn_up_able: Vec<CardId>,
+    /// Equipment and Fortifications the viewer could move to something now.
+    #[serde(default)]
+    pub equip_ready: Vec<CardId>,
+    /// Vehicles and Mounts the viewer could crew or saddle now.
+    #[serde(default)]
+    pub crew_ready: Vec<CardId>,
     /// CR 702.77 — CardIds in the viewer's hand with a Reinforce ability that
     /// can be activated right now (cost payable, a creature target exists).
     /// Empty off-priority.
@@ -1337,6 +1343,9 @@ pub struct ClientView {
     /// rejection. Empty outside the Declare Blockers step.
     #[serde(default)]
     pub legal_block_targets: Vec<(CardId, Vec<CardId>)>,
+    /// How many attackers each of the viewer's blockers may block, where that is more than one.
+    #[serde(default)]
+    pub block_limits: Vec<(CardId, u32)>,
     /// CR 702.69 — permanents put into a graveyard from the battlefield this
     /// turn (any controller). Drives the client's Gravestorm-count badge, the
     /// graveyard-storm analog of the per-player `spells_cast_this_turn` Storm
@@ -1471,7 +1480,7 @@ macro_rules! play_lists {
             multikickable_hand, convokable_hand, dashable_hand, blitzable_hand, warpable_hand, suspendable_hand,
             plottable_hand, castable_plotted, adventurable_hand, adventure_exile, omenable_hand,
             prototypable_hand, splittable_right_hand, room_castable_hand, room_unlockable, activatable_permanents,
-            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, turn_up_able,
+            activatable_abilities, activatable_loyalty, activatable_graveyard, hand_activatable, turn_up_able, equip_ready,
             reinforceable_hand, discard_activatable_hand, castable_command, castable_graveyard, zone_plays,
             alt_castable_hand,
         )
@@ -1485,7 +1494,23 @@ impl ClientView {
         macro_rules! any {
             ($($field:ident),* $(,)?) => { false $(|| !self.$field.is_empty())* };
         }
-        play_lists!(any) || self.play_ways.iter().any(|w| !w.is_cycling())
+        // A crew waits for the last moment it helps an attack, or a block.
+        play_lists!(any)
+            || self.play_ways.iter().any(|w| !w.is_cycling())
+            || self.step == TurnStep::BeginCombat && !self.crew_ready.is_empty()
+    }
+
+    /// Is `id` in one of the lists the client offers plays from? `castable_hand` only counts for a
+    /// `plain` cast: a card listed there may have another way to be played that no list has.
+    pub fn offers(&self, id: CardId, plain: bool) -> bool {
+        let is = format!("{id:?}");
+        macro_rules! any {
+            ($($field:ident),* $(,)?) => {
+                false $(|| ((plain || stringify!($field) != "castable_hand") && format!("{:?}", self.$field).contains(&is)))*
+            };
+        }
+        play_lists!(any)
+            || any!(crew_ready, morphable_hand, foretellable_hand, pitchable_hand, play_ways, legal_attackers, legal_blockers)
     }
 
     /// The same position with nothing in it for the viewer to do: no prompt,
@@ -1496,8 +1521,8 @@ impl ClientView {
         }
         clear!(
             pending_decision, attackable_players, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
-            pitchable_hand, legal_attackers,
-            legal_blockers, legal_block_targets, play_ways,
+            pitchable_hand, legal_attackers, crew_ready,
+            legal_blockers, legal_block_targets, block_limits, play_ways,
         );
         play_lists!(clear);
         self.read_only = true;
@@ -1575,6 +1600,11 @@ impl ClientView {
                 // An attacker whose defender isn't on the wire (an older
                 // server) could be coming at anyone.
                 || attacks.any(|a| a.defending_player.is_none_or(|d| self.same_team(seat, d))))
+    }
+
+    /// How many attackers `blocker` may block (CR 509.1b).
+    pub fn most_blocks(&self, blocker: CardId) -> usize {
+        self.block_limits.iter().find(|(b, _)| *b == blocker).map_or(1, |(_, n)| *n as usize)
     }
 
     /// May `blocker` legally be assigned to `attacker` right now? Reads the
@@ -2950,6 +2980,9 @@ pub struct PermanentView {
     /// 702.6) on the permanent without decoding its keyword list.
     #[serde(default)]
     pub equippable: bool,
+    /// "Equip {2}", for its row in the ability menu. Empty when it has none.
+    #[serde(default)]
+    pub equip_label: String,
     /// Cheaper alternate equip cost usable when the target is a creature
     /// token ("Equip creature token {1}" — Team Pennant). `None` for
     /// ordinary Equipment. Lets the client show the split cost and offer

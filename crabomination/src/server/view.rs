@@ -234,6 +234,8 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         morphable_hand: affordances.morphable,
         face_down_cast_cost: state.face_down_cast_cost(moves_for.unwrap_or(viewer_seat)),
         turn_up_able: affordances.turn_up_able,
+        equip_ready: affordances.equip_ready,
+        crew_ready: affordances.crew_ready,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
@@ -241,6 +243,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         legal_attackers: moves_for.map(|s| state.legal_attackers(s)).unwrap_or_default(),
         legal_blockers: moves_for.map(|s| state.legal_blockers(s)).unwrap_or_default(),
         legal_block_targets: moves_for.map(|s| state.legal_block_targets(s)).unwrap_or_default(),
+        block_limits: moves_for.map(|s| state.block_limits(s)).unwrap_or_default(),
         permanents_to_graveyard_this_turn: state.permanents_to_graveyard_this_turn,
         // CR 702.22h — the bands, so a defender sees which attackers a single
         // block would drag in.
@@ -698,6 +701,18 @@ struct SeatFacts {
     in_viewer_range: bool,
 }
 
+/// `player`'s look, their commander's art standing in for a portrait they haven't picked.
+fn look_of(state: &GameState, player: &crate::player::Player) -> crate::look::Look {
+    let mut look = player.look.clone();
+    if look.portrait.is_empty()
+        && let Some(commander) = player.commanders.first().and_then(|id| state.find_card_anywhere(*id))
+        && !commander.face_down
+    {
+        look.portrait = commander.definition.name.to_string();
+    }
+    look
+}
+
 fn project_player(
     state: &GameState,
     player: &Player,
@@ -812,7 +827,7 @@ fn project_player(
     PlayerView {
         seat: player_seat,
         name: player.name.clone(),
-        look: player.look.clone(),
+        look: look_of(state, player),
         // CR 810.4/810.5 — under a shared team pool both members read the
         // team's totals, not their untouched per-player fields.
         life: state.effective_life(player_seat),
@@ -1410,7 +1425,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             crate::effect::Effect::Spree { modes } | crate::effect::Effect::Tiered { modes } => {
                 modes
                     .iter()
-                    .map(|m| format!("{} — {}", m.cost.summary(), m.effect.effect_short_text()))
+                    .map(|m| format!("{} — {}", m.cost.summary(), mode_description(&m.effect)))
                     .collect()
             }
             _ => Vec::new(),
@@ -1658,6 +1673,16 @@ fn counted_pt(card: &CardInstance) -> (i32, i32) {
     )
 }
 
+/// "Equip {2}", "Fortify {3}": what `card` offers to be moved for.
+fn equip_label_of(card: &CardInstance, state: &GameState) -> Option<String> {
+    let d = &card.definition;
+    if let Some(c) = d.has_fortify() {
+        return Some(format!("Fortify {}", c.summary()));
+    }
+    let printed = d.has_equip().or(d.equip_filtered_cost.as_ref().map(|(_, c)| c)).filter(|_| d.is_equipment()).cloned();
+    printed.or_else(|| state.granted_equipment(card).map(|(c, _)| c)).map(|c| format!("Equip {}", c.summary()))
+}
+
 fn project_permanent(
     card: &CardInstance,
     computed: &[crate::game::layers::ComputedPermanent],
@@ -1888,8 +1913,8 @@ fn project_permanent(
             .map(|c| c.subtypes().creature_types.as_slice())
             .unwrap_or(&card.definition.subtypes.creature_types)
             .contains(&crate::card::CreatureType::Flagbearer),
-        equippable: card.definition.is_equipment()
-            && (card.definition.has_equip().is_some() || card.definition.equip_filtered_cost.is_some()),
+        equippable: equip_label_of(card, state).is_some(),
+        equip_label: equip_label_of(card, state).unwrap_or_default(),
         equip_token_cost: card.definition.equip_token_cost.clone(),
         crew_value: card.definition.crew_cost().unwrap_or(0),
         saddle_value: card.definition.saddle_cost().unwrap_or(0),
@@ -2338,9 +2363,30 @@ fn trigger_event_label(event: &crate::card::EventSpec) -> &'static str {
 /// returns "" for shapes it doesn't phrase, which the client renders as
 /// "Mode 1", "Mode 2"; fall back to the ability label, which is never
 /// contentless.
-pub(crate) fn mode_description(effect: &Effect) -> String {
+#[doc(hidden)]
+pub fn mode_description(effect: &Effect) -> String {
+    // Each step in its own words: `effect_short_text` leaves out one it has none for.
+    if let Effect::Seq(steps) = effect {
+        let mut parts: Vec<String> = Vec::new();
+        for step in steps.iter().filter(|s| !does_nothing(s)) {
+            let said = mode_description(step);
+            if !said.is_empty() && !parts.contains(&said) {
+                parts.push(said);
+            }
+        }
+        return parts.join(", then ");
+    }
     let short = effect.effect_short_text();
-    if short.is_empty() { ability_effect_text(effect) } else { short }
+    if short.trim().is_empty() { ability_effect_text(effect) } else { short }
+}
+
+/// A step that only holds a target slot ("choose target creature").
+fn does_nothing(step: &Effect) -> bool {
+    use crate::effect::Value;
+    matches!(
+        step,
+        Effect::Noop | Effect::AddCounter { amount: Value::Const(0), .. } | Effect::GainLife { amount: Value::Const(0), .. }
+    )
 }
 
 /// The "Choose one —" modes of a spell, if it has any. The mode block is
@@ -2495,7 +2541,7 @@ fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
         }
     }
     modal(effect)
-        .map(|modes| modes.iter().map(|m| m.effect_short_text()).collect())
+        .map(|modes| modes.iter().map(mode_description).collect())
         .unwrap_or_default()
 }
 
@@ -3568,6 +3614,17 @@ mod tests {
 
     /// An ability is named after its source once that has left the table, but
     /// not after one only its owner can see.
+    /// A bot, or a person who picked no portrait, shows their commander's.
+    #[test]
+    fn a_commander_is_the_portrait_nobody_picked() {
+        let mut state = crate::demo::build_demo_state();
+        assert!(super::project(&state, 0).players[1].look.is_plain());
+        state.seat_commanders(1, vec![crate::catalog::isamaru_hound_of_konda()]);
+        assert_eq!(super::project(&state, 0).players[1].look.portrait, "Isamaru, Hound of Konda");
+        state.players[1].look.portrait = "Forest".into();
+        assert_eq!(super::project(&state, 0).players[1].look.portrait, "Forest");
+    }
+
     #[test]
     fn an_ability_keeps_the_name_of_a_source_that_is_gone() {
         let mut g = two_player_game();

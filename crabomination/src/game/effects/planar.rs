@@ -82,7 +82,9 @@ impl GameState {
             prompt: "Which plane stays on top?".into(),
             options: vec![deck[0].definition.name.to_string(), deck[1].definition.name.to_string()],
         };
-        let answer = if self.seat_prompts(seat) {
+        let answer = if let Some(answer) = self.rehearsed_answer(seat, &decision) {
+            answer
+        } else if self.seat_prompts(seat) {
             crate::server::bot::decide_pending_policy(
                 self,
                 seat,

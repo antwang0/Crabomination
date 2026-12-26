@@ -74,7 +74,9 @@ impl GameState {
             eligible: None,
             value: crate::decision::PickValue::Gain,
         };
-        let answer = if self.seat_prompts(p) {
+        let answer = if let Some(answer) = self.rehearsed_answer(p, &decision) {
+            answer
+        } else if self.seat_prompts(p) {
             crate::server::bot::decide_pending_policy(self, p, &crate::server::bot::EvalWeights::default(), &decision, false)
         } else {
             self.decider.decide(&decision)

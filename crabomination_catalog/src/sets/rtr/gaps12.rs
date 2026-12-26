@@ -19,7 +19,11 @@ pub fn slaughter_games() -> CardDefinition {
         cost: cost(&[generic(2), b(), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::CantBeCountered],
-        effect: Effect::NameCardExileMatchingAllZones,
+        effect: Effect::Seq(vec![
+            // The slot: an opponent, where Memoricide takes any player.
+            Effect::GainLife { who: crate::effect::shortcut::target_filtered(R::OpponentPlayer), amount: Value::ZERO },
+            Effect::NameCardExileMatchingAllZones,
+        ]),
         ..Default::default()
     }
 }

@@ -121,6 +121,27 @@ fn cost_text(cost: &A) -> String {
         A::ReturnToHand { count, .. } => format!("Return {count} to hand"),
         A::TapPermanents { count, .. } => format!("Tap {count}"),
         A::ExilePermanent { count, .. } => format!("Exile {count} you control"),
-        other => format!("{other:?}").split([' ', '{']).next().unwrap_or_default().to_string(),
+        other => spaced(format!("{other:?}").split([' ', '{', '(']).next().unwrap_or_default()),
+    }
+}
+
+/// "RevealFromHand" as "Reveal from hand".
+fn spaced(camel: &str) -> String {
+    camel.char_indices().fold(String::new(), |mut out, (i, c)| {
+        if i > 0 && c.is_uppercase() {
+            out.push(' ');
+            out.extend(c.to_lowercase());
+        } else {
+            out.push(c);
+        }
+        out
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_cost_with_no_words_of_its_own_is_still_readable() {
+        assert_eq!(super::spaced("RevealFromHand"), "Reveal from hand");
     }
 }

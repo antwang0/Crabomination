@@ -3282,9 +3282,8 @@ impl GameState {
     }
 
     /// CR 701.28 — resolve the face a permanent just turned to's
-    /// `as_transforms_effect`, inside the face swap. Uses `run_effect` (not
-    /// `resolve_effect`) because the flip usually happens mid-resolution and
-    /// the outer resolution's scratch must survive. Sephiroth's Super Nova.
+    /// `as_transforms_effect`, inside the face swap, on an answer channel of its
+    /// own: the flip can happen mid-resolution or off the stack. Sephiroth's Super Nova.
     pub(crate) fn apply_as_transforms_effect(
         &mut self,
         card_id: CardId,
@@ -3297,7 +3296,10 @@ impl GameState {
             return;
         };
         let ctx = EffectContext::for_ability(card_id, controller, None);
-        let _ = self.run_effect(&effect, &ctx, events);
+        // Its ask is answered here: the flip can come off the stack (a daybound Aura as a spell is cast).
+        if let Ok(done) = self.resolve_as_enters_driven(&effect, &ctx) {
+            events.extend(done);
+        }
     }
 
     /// CR 614 — apply a permanent's `enters_as_choice` replacement as it enters:
@@ -3319,28 +3321,17 @@ impl GameState {
         let ctrl = self.battlefield.find_by_id(card_id).map(|c| c.controller);
         let answer = if let Some(seat) = ctrl.filter(|_| modes[0].by_coin) {
             DecisionAnswer::Mode(usize::from(!self.flip_one_coin(seat)))
+        } else if let Some(i) = ctrl.and_then(|seat| {
+            self.person_picks_option(seat, Some(card_id), "Enter as", modes.len(), || modes.iter().map(body_text).collect())
+        }) {
+            DecisionAnswer::Mode(i)
         } else if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
             DecisionAnswer::Mode(self.entering_body_pick(seat, &modes))
         } else {
             self.decider.decide(&Decision::ChooseMode {
                 source: card_id,
                 num_modes: modes.len(),
-                mode_texts: modes
-                    .iter()
-                    .map(|m| {
-                        let kw = m
-                            .keywords
-                            .iter()
-                            .map(|k| format!("{k:?}").to_lowercase())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        if kw.is_empty() {
-                            format!("{}/{}", m.power, m.toughness)
-                        } else {
-                            format!("{}/{} with {kw}", m.power, m.toughness)
-                        }
-                    })
-                    .collect(),
+                mode_texts: modes.iter().map(body_text).collect(),
             })
         };
         let idx = match answer {
@@ -8878,7 +8869,7 @@ impl GameState {
                 // Recorded before the mode runs, so a mode that parks can't be
                 // re-picked on resume.
                 let texts = if crate::game::prompt_text() {
-                    available.iter().map(|(i, _)| modes[*i].prompt_text()).collect()
+                    available.iter().map(|(i, _)| crate::server::view::mode_description(&modes[*i])).collect()
                 } else {
                     vec![String::new(); available.len()]
                 };
@@ -28367,7 +28358,7 @@ impl GameState {
                         picks.push(affordable.first().copied());
                         continue;
                     }
-                    let mut labels: Vec<String> = affordable.iter().map(|&k| options[k].prompt_text()).collect();
+                    let mut labels: Vec<String> = affordable.iter().map(|&k| crate::server::view::mode_description(&options[k])).collect();
                     labels.push("Don't".into());
                     let Some(i) = self.ask_seat_option(&mut cursor, p, "Choose".into(), source, labels, effect) else {
                         return Ok(());
@@ -40227,7 +40218,7 @@ impl GameState {
                             let Some(t) = self.ask_seat_amount(
                                 &mut cursor,
                                 me,
-                                format!("Remove how many {k:?} counters from {name}?"),
+                                format!("Remove how many {} counters from {name}?", k.label()),
                                 source,
                                 n,
                                 AmountKind::Upside,
@@ -52364,7 +52355,13 @@ impl GameState {
                         .map(|c| (c.id, false)),
                 );
                 let Some(&(first, _)) = candidates.first() else { return Ok(()) };
-                let chosen = if candidates.len() > 1 && self.seat_prompts(p) {
+                let ids: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+                // "You may reveal": a person may take none.
+                let named = self.person_picks(p, ctx.source, "Put which card into your hand?", &ids, (0, 1), PickValue::Gain);
+                let chosen = if let Some(ids) = named {
+                    let Some(&id) = ids.first() else { return Ok(()) };
+                    id
+                } else if candidates.len() > 1 && self.seat_prompts(p) {
                     let cands = candidates
                         .iter()
                         .filter_map(|&(id, sb)| {
@@ -53747,4 +53744,10 @@ pub(crate) struct Retargeted {
 pub(crate) enum CopyGuard<'a> {
     Spell(&'a crate::card::CardInstance),
     Ability(CardId),
+}
+
+/// "3/3", "1/6 defender": a body a permanent may enter with.
+fn body_text(m: &crate::card::EntersChoiceMode) -> String {
+    let words: Vec<String> = m.keywords.iter().map(crate::card::Keyword::words).collect();
+    format!("{}/{} {}", m.power, m.toughness, words.join(", ")).trim_end().to_string()
 }

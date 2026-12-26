@@ -448,6 +448,7 @@ fn main() {
                 layout_harness::open_settings_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::open_shortcut_help_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::collapse_log_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::open_ability_menu_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::open_deck_picker_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::open_keymap_for_screenshot.run_if(in_state(AppState::Menu)),
                 layout_harness::start_puzzle_for_screenshot.run_if(in_state(AppState::Menu)),

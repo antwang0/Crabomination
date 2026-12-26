@@ -203,3 +203,12 @@ fn strutting_turkey_exiles_a_lone_augment() {
     g.resolve_effect(&effect, &ctx).unwrap();
     assert!(exiled(&g, part));
 }
+
+/// Slaughter Games targets an opponent; Memoricide any player.
+#[test]
+fn slaughter_games_targets_an_opponent() {
+    let g = pod(3);
+    let me = [Target::Player(0)];
+    assert!(!legal(&g, catalog::slaughter_games(), &me) && legal(&g, catalog::memoricide(), &me));
+    assert!(legal(&g, catalog::slaughter_games(), &[Target::Player(2)]));
+}

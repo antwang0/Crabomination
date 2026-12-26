@@ -116,6 +116,8 @@ pub struct HarnessArgs {
     /// `--looks`: every seat has a portrait, a playmat and card backs of its
     /// own, for this run ([`sample_look`]).
     pub looks: bool,
+    /// `--own-menu NAME`: the viewer has this permanent too, and its ability menu is open.
+    pub own_menu: Option<String>,
     /// `--zoom-card NAME`: the camera looks down on this card of the
     /// viewer's from close by.
     pub zoom_card: Option<String>,
@@ -234,6 +236,7 @@ impl HarnessArgs {
             ui_size: value("--ui-size").and_then(|v| v.parse().ok()),
             color_blind: args.iter().any(|a| a == "--color-blind"),
             high_contrast: args.iter().any(|a| a == "--high-contrast"),
+            own_menu: value("--own-menu"),
             zoom_card: value("--zoom-card"),
             demo_damage: args.iter().any(|a| a == "--demo-damage"),
             recap: args.iter().any(|a| a == "--recap"),
@@ -659,6 +662,21 @@ pub fn collapse_log_for_screenshot(
 ) {
     if args.log_collapsed && !*done && view.0.is_some() {
         collapsed.0 = true;
+        *done = true;
+    }
+}
+
+/// `--own-menu NAME`: open that permanent's ability menu, once.
+pub fn open_ability_menu_for_screenshot(
+    args: Res<HarnessArgs>,
+    view: Res<crate::net_plugin::CurrentView>,
+    mut menu: ResMut<crate::game::AbilityMenuState>,
+    mut done: Local<bool>,
+) {
+    let (Some(name), Some(cv), false) = (args.own_menu.as_deref(), view.0.as_ref(), *done) else { return };
+    if let Some(p) = cv.battlefield.iter().find(|p| p.controller == cv.your_seat && p.name == name) {
+        menu.card_id = Some(p.id);
+        menu.spawn_pos = Vec2::new(700.0, 420.0);
         *done = true;
     }
 }

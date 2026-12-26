@@ -1069,7 +1069,7 @@ impl GameState {
         let mut loyalty_abilities = Vec::new();
         for pool in pools {
             let ballot =
-                pool.iter().map(|a| format!("[{:+}]: {}", a.loyalty_cost, a.effect.effect_short_text())).collect();
+                pool.iter().map(|a| format!("[{:+}]: {}", a.loyalty_cost, crate::server::view::mode_description(&a.effect))).collect();
             let source = ctx.source.unwrap_or(CardId(0));
             let Some(i) =
                 self.ask_seat_option(&mut cursor, ctx.controller, "Draft an ability".into(), source, ballot, effect)

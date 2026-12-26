@@ -1483,6 +1483,10 @@ pub struct HandAffordances {
     /// (Morph/Megamorph/Disguise cost, or a manifested/cloaked creature card's
     /// mana cost) is payable right now, so the client can offer "turn face up".
     pub turn_up_able: Vec<CardId>,
+    /// Equipment and Fortifications that can be moved to something now.
+    pub equip_ready: Vec<CardId>,
+    /// Vehicles and Mounts that can be crewed or saddled now.
+    pub crew_ready: Vec<CardId>,
     /// CR 702.77 — hand cards with a Reinforce ability whose cost is payable
     /// right now (a legal creature target exists), so the client can offer the
     /// from-hand Reinforce activation.
@@ -4457,7 +4461,7 @@ pub fn prompt_text() -> bool {
 /// UI's modal, or empty under [`set_prompt_text`]`(false)`: every bot reads
 /// `num_modes` and nothing else of the pick.
 pub(crate) fn mode_texts(modes: &[crate::effect::Effect]) -> Vec<String> {
-    if prompt_text() { modes.iter().map(|m| m.prompt_text()).collect() } else { Vec::new() }
+    if prompt_text() { modes.iter().map(crate::server::view::mode_description).collect() } else { Vec::new() }
 }
 
 /// `CRAB_ANSWER_LOG` — the resume-channel leak instrument's level: 0 = off,
@@ -10218,7 +10222,11 @@ impl GameState {
             if candidates.is_empty() {
                 continue;
             }
-            let pick = if self.seat_prompts(p) {
+            let ids: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+            let named = self.person_picks(p, Some(src), "Sacrifice a land (Land Equilibrium)", &ids, (1, 1), PickValue::Cost);
+            let pick = if let Some(ids) = named {
+                ids.first().copied()
+            } else if self.seat_prompts(p) {
                 match self.decider.decide(&crate::decision::Decision::ChooseCards {
                     source: src,
                     prompt: "Sacrifice a land (Land Equilibrium)".to_string(),
@@ -12686,6 +12694,7 @@ impl GameState {
         counterer: usize,
         events: &mut Vec<crate::game::GameEvent>,
     ) {
+        self.countered_spell_controller = Some(caster);
         events.push(crate::game::GameEvent::SpellCountered { card_id: card.id, player: counterer });
         if self.computed_is_creature(card) && !self.same_team(caster, counterer) {
             self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
@@ -21981,6 +21990,9 @@ impl GameState {
             GameAction::SubmitDecision(_) => ActionKind::SubmitDecision,
             _ => ActionKind::Other,
         };
+        #[cfg(all(debug_assertions, not(test)))]
+        let said = (answer_log_level() > 0)
+            .then(|| (format!("{action:?}"), self.pending_decision.as_ref().map(|p| format!("{:?}", p.decision))));
         let mut checkpoint = self.clone();
         let result = self.perform_action_inner(action);
         // `ManualTapRequired` is a suspension dressed as an `Err`: the
@@ -22010,7 +22022,7 @@ impl GameState {
         }
         self.clear_stale_target_suppression();
         #[cfg(all(debug_assertions, not(test)))]
-        self.report_stranded_suspend_signal();
+        self.report_stranded_suspend_signal(&said);
         result
     }
 
@@ -22033,7 +22045,7 @@ impl GameState {
     /// `CRAB_ANSWER_LOG` flag at one `Option` check. `not(test)`: the crate's
     /// unit tests set the field deliberately.
     #[cfg(all(debug_assertions, not(test)))]
-    fn report_stranded_suspend_signal(&self) {
+    fn report_stranded_suspend_signal(&self, after: &impl std::fmt::Debug) {
         if self.suspend_signal.is_none() || self.pending_decision.is_some() {
             return;
         }
@@ -22045,7 +22057,7 @@ impl GameState {
         let d = format!("{decision:?}");
         let r = format!("{remaining:?}");
         let msg = format!(
-            "stranded suspend signal: {} …\n  continuation: {} …",
+            "stranded suspend signal: {} …\n  continuation: {} …\n  after: {after:?}",
             &d[..d.floor_char_boundary(180)],
             &r[..r.floor_char_boundary(180)],
         );
@@ -31454,6 +31466,13 @@ impl GameState {
                 let mut evs = self.apply_answer_for(player, in_progress, &answer)?;
                 let ctx = crate::game::effects::EffectContext::for_ability(card_id, player, None);
                 evs.append(&mut self.resolve_effect_resumed(&remaining, &ctx)?);
+                // "Choose a color, then you may pay 2 life": the next of its asks.
+                if let Some(sig) = self.suspend_signal.take() {
+                    let (decision, in_progress, remaining) = *sig;
+                    let resume = ResumeContext::LandEntry { player, card_id, in_progress, remaining };
+                    self.pending_decision = Some(Box::new(PendingDecision { decision, resume }));
+                    return Ok(evs);
+                }
                 self.apply_as_enters_mode_pickers(card_id);
                 evs.append(&mut self.finish_land_entry(card_id, player));
                 evs

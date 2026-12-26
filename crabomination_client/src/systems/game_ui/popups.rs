@@ -101,11 +101,59 @@ pub enum PermanentAction {
     /// CR 702.122 / 702.171 — open the creature picker for the tap cost.
     Crew,
     Saddle,
+    /// CR 702.6 — pick what it is moved to.
+    Equip,
     /// CR 702.152 — attach to a creature (or unattach, with no target).
     Reconfigure,
     Unattach,
     /// CR 709.5e — pay a locked door's cost at sorcery speed.
     UnlockDoor { right: bool },
+}
+
+/// What `pv`'s controller can do with it that is no activated ability, a row each.
+fn permanent_actions(cv: &crabomination::net::ClientView, pv: &crabomination::net::PermanentView) -> Vec<(PermanentAction, String)> {
+    let mut rows: Vec<(PermanentAction, String)> = Vec::new();
+    if pv.controller != cv.your_seat {
+        return rows;
+    }
+    if pv.equippable {
+        rows.push((PermanentAction::Equip, pv.equip_label.clone()));
+    }
+    if pv.crew_value > 0 {
+        rows.push((PermanentAction::Crew, format!("Crew {}", pv.crew_value)));
+    }
+    if pv.saddle_value > 0 && !pv.saddled {
+        rows.push((PermanentAction::Saddle, format!("Saddle {}", pv.saddle_value)));
+    }
+    if pv.reconfigurable {
+        rows.push((PermanentAction::Reconfigure, "Reconfigure (attach)".into()));
+        if pv.attached_to.is_some() {
+            rows.push((PermanentAction::Unattach, "Reconfigure (unattach)".into()));
+        }
+    }
+    // CR 709.5e — `room_unlockable` carries the still-locked door mask.
+    if let Some((_, doors)) = cv.room_unlockable.iter().find(|(id, _)| *id == pv.id) {
+        for (bit, right, side) in [(0b01u8, false, "left"), (0b10, true, "right")] {
+            if doors & bit != 0 {
+                rows.push((PermanentAction::UnlockDoor { right }, format!("Unlock the {side} door")));
+            }
+        }
+    }
+    rows
+}
+
+/// Whether `pv` has anything in the ability menu for the viewer but its mana: what is theirs, and
+/// "any player may activate this ability" of another's.
+pub(crate) fn has_ability_menu_entry(cv: &crabomination::net::ClientView, pv: &crabomination::net::PermanentView) -> bool {
+    if pv.controller != cv.your_seat {
+        return pv.abilities.iter().any(|a| !a.is_mana && (a.any_player || a.opponents_only));
+    }
+    pv.abilities.iter().any(|a| !a.is_mana)
+        || !pv.loyalty_abilities.is_empty()
+        || pv.turn_up_cost_label.is_some()
+        || !permanent_actions(cv, pv).is_empty()
+        || (pv.prepare_spell_name.is_some()
+            && pv.counters.iter().any(|(k, n)| *k == crabomination::card::CounterType::Prepared && *n > 0))
 }
 
 /// The "Turn face up" entry on a face-down permanent's menu (CR 708.7).
@@ -202,31 +250,7 @@ pub fn spawn_ability_menu(
             }
         })
         .collect();
-    // Non-ability permanent actions the client could never submit.
-    let mut perm_actions: Vec<(PermanentAction, String)> = Vec::new();
-    if viewer_controls {
-        if pv.crew_value > 0 {
-            perm_actions.push((PermanentAction::Crew, format!("Crew {}", pv.crew_value)));
-        }
-        if pv.saddle_value > 0 && !pv.saddled {
-            perm_actions.push((PermanentAction::Saddle, format!("Saddle {}", pv.saddle_value)));
-        }
-        if pv.reconfigurable {
-            perm_actions.push((PermanentAction::Reconfigure, "Reconfigure (attach)".into()));
-            if pv.attached_to.is_some() {
-                perm_actions.push((PermanentAction::Unattach, "Reconfigure (unattach)".into()));
-            }
-        }
-        // CR 709.5e — `room_unlockable` carries the still-locked door mask.
-        if let Some((_, doors)) = cv.room_unlockable.iter().find(|(id, _)| *id == pv.id) {
-            for (bit, right, side) in [(0b01u8, false, "left"), (0b10, true, "right")] {
-                if doors & bit != 0 {
-                    perm_actions
-                        .push((PermanentAction::UnlockDoor { right }, format!("Unlock the {side} door")));
-                }
-            }
-        }
-    }
+    let perm_actions = permanent_actions(cv, pv);
     // CR 606 — a planeswalker's loyalty abilities. They are not activated
     // abilities and never appear in `pv.abilities`, so without their own
     // rows here a planeswalker on the battlefield had no way at all to be
@@ -459,6 +483,11 @@ pub fn handle_ability_menu(
                     .map(|c| (c.id, format!("{} ({}/{})", c.name, c.power, c.toughness)))
                     .collect();
                 helper_tap.open(item.card_id, mechanic, candidates, None);
+            }
+            PermanentAction::Equip => {
+                targeting.active = true;
+                targeting.pending_card_id = None;
+                targeting.pending_equip_source = Some(item.card_id);
             }
             PermanentAction::Reconfigure => {
                 targeting.active = true;
@@ -2112,5 +2141,38 @@ mod alt_cast_tests {
             alt_cast_action(spell, None, false, true),
             GameAction::CastSpellGrantedAlternative { card_id, .. } if card_id == spell
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::catalog;
+    use crabomination::game::TurnStep;
+
+    /// A Vehicle, an Equipment, a Mount and a morph have no activated ability, and a menu all the same.
+    #[test]
+    fn what_is_no_ability_opens_the_menu_too() {
+        let mut state = crabomination::demo::build_demo_state_seeded(7);
+        state.step = TurnStep::PreCombatMain;
+        state.battlefield.clear();
+        let bear = state.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let copter = state.add_card_to_battlefield(0, catalog::smugglers_copter());
+        let greaves = state.add_card_to_battlefield(0, catalog::lightning_greaves());
+        let theirs = state.add_card_to_battlefield(1, catalog::smugglers_copter());
+        let hidden = state.add_card_to_battlefield(0, catalog::exalted_angel());
+        state.battlefield_find_mut(hidden).unwrap().turn_face_down();
+        state.players[0].wants_ui = true;
+        let cv = crabomination::server::view::project(&state, 0);
+        let pv = |id| cv.battlefield.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(permanent_actions(&cv, pv(greaves)), [(PermanentAction::Equip, "Equip {0}".to_string())]);
+        assert_eq!(permanent_actions(&cv, pv(copter)), [(PermanentAction::Crew, "Crew 1".to_string())]);
+        let has = |id| has_ability_menu_entry(&cv, pv(id));
+        assert_eq!([bear, copter, greaves, hidden, theirs].map(has), [false, true, true, true, false]);
+        let open = state.add_card_to_battlefield(1, catalog::excavation());
+        let cv = crabomination::server::view::project(&state, 0);
+        assert!(has_ability_menu_entry(&cv, cv.battlefield.iter().find(|p| p.id == open).unwrap()), "any player may");
+        // And they glow when they can be used.
+        assert_eq!((cv.equip_ready.clone(), cv.crew_ready.clone()), (vec![greaves], vec![copter]));
     }
 }

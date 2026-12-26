@@ -1364,10 +1364,7 @@ pub fn multanis_presence() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCountered, EventScope::AnyPlayer)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::OwnedByYou,
-                }),
+                .with_filter(Predicate::SamePlayer(PlayerRef::CounteredSpellController, PlayerRef::You)),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
         }],
         ..enchantment("Multani's Presence", cost(&[g()]))

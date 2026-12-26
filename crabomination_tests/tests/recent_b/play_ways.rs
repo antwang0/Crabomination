@@ -601,3 +601,135 @@ fn a_person_picks_a_sector() {
     g.submit_decision(DecisionAnswer::Amount(2)).unwrap();
     assert_eq!(g.battlefield_find(bear).unwrap().sector, Some(crabomination::card::Sector::ALL[2]));
 }
+
+/// CR 614.12a — a land that asks twice as it enters (a type, then 2 life or tapped) gets both answers.
+#[test]
+fn a_played_land_asks_both_its_questions() {
+    for (way, lost) in [(0, 2), (1, 0)] {
+        let mut g = person(2);
+        let passage = g.add_card_to_hand(0, catalog::multiversal_passage());
+        let before = life(&g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::PlayLand(passage)).unwrap();
+        let first = match &g.pending_decision.as_ref().expect("the type").decision {
+            Decision::ChooseOption { .. } => DecisionAnswer::Amount(0),
+            Decision::ChooseColor { .. } => DecisionAnswer::Color(crabomination::mana::Color::Green),
+            d => panic!("{d:?}"),
+        };
+        g.submit_decision(first).unwrap();
+        let Decision::ChooseMode { mode_texts, .. } = &g.pending_decision.as_ref().unwrap().decision else { panic!() };
+        assert!(mode_texts.len() == 2 && mode_texts.iter().all(|t| !t.is_empty() && !t.contains("target")), "{mode_texts:?}");
+        g.submit_decision(DecisionAnswer::Mode(way)).expect("then the life");
+        assert!(g.pending_decision.is_none());
+        assert_eq!((before - life(&g, 0), tapped(&g, passage)), (lost, lost == 0));
+    }
+}
+
+/// CR 701.28 — "as this transforms, attach it to a player" finishes at once, a person's too, on the stack or off it.
+#[test]
+fn a_curse_turned_off_the_stack_lands_on_someone() {
+    use crabomination::game::types::DayNight;
+    let mut g = pod(3);
+    let curse = cast(&mut g, catalog::curse_of_leeches(), &[Target::Player(2)]);
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    for (to, on_someone) in [(DayNight::Night, false), (DayNight::Day, true)] {
+        g.set_day_night(to, &mut vec![]);
+        g.check_state_based_actions();
+        assert_eq!(g.battlefield_find(curse).unwrap().attached_to_player.is_some(), on_someone);
+        assert!(g.pending_decision.is_none());
+    }
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::PassPriority).expect("nothing is left to ask");
+    assert!(g.pending_decision.is_none());
+}
+
+/// CR 702.136a / 702.82a / 614.12 — riot, devour and the body a shapeshifter enters with are its controller's.
+#[test]
+fn a_person_says_how_it_enters() {
+    let cast_now = |g: &mut GameState, def: CardDefinition| {
+        let id = g.add_card_to_hand(0, def);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        while g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        id
+    };
+    for (way, counters) in [(0, 0), (1, 1)] {
+        let mut g = person(2);
+        let hound = cast_now(&mut g, catalog::zhur_taa_goblin());
+        g.submit_decision(DecisionAnswer::Amount(way)).unwrap();
+        assert_eq!(count(&g, hound, crabomination::card::CounterType::PlusOnePlusOne), counters);
+        assert_eq!(has(&g, hound, Keyword::Haste), counters == 0);
+    }
+    let mut g = person(2);
+    let clay = cast_now(&mut g, catalog::primal_clay());
+    g.submit_decision(DecisionAnswer::Amount(2)).unwrap();
+    assert_eq!(pt(&g, clay), (1, 6));
+    let food = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    let dragon = cast_now(&mut g, catalog::thunder_thrash_elder());
+    pick(&mut g, &food[..1]);
+    assert!(!on_board(&g, food[0]) && on_board(&g, food[1]));
+    assert_eq!(count(&g, dragon, crabomination::card::CounterType::PlusOnePlusOne), 3);
+}
+
+/// CR 400.11 — the card a wish brings in is the wisher's pick.
+#[test]
+fn a_person_wishes_for_the_card_they_name() {
+    let mut g = person(2);
+    let ids = [catalog::lava_spike(), catalog::duress()].map(|d| {
+        let id = g.add_card_to_hand(0, d);
+        let at = g.players[0].hand.iter().position(|c| c.id == id).unwrap();
+        let card = g.players[0].hand.remove(at);
+        g.players[0].sideboard.push(card);
+        id
+    });
+    let wish = g.add_card_to_hand(0, catalog::burning_wish());
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: wish, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    pick(&mut g, &ids[1..]);
+    assert!(in_hand(&g, 0, ids[1]) && !in_hand(&g, 0, ids[0]));
+}
+
+/// CR 509.1b — the view says which blockers may take more than one attacker.
+#[test]
+fn a_blocker_of_several_says_so() {
+    let mut g = pod(2);
+    let (guard, bear) = (ready(&mut g, 1, catalog::palace_guard()), ready(&mut g, 1, catalog::grizzly_bears()));
+    let foe = ready(&mut g, 0, catalog::hill_giant());
+    assert!(attack(&mut g, foe, 1));
+    g.step = TurnStep::DeclareBlockers;
+    g.players[1].wants_ui = true;
+    let cv = crabomination::server::view::project(&g, 1);
+    assert!(cv.legal_blockers.contains(&bear) && cv.most_blocks(bear) == 1);
+    assert!(cv.most_blocks(guard) > 1);
+}
+
+/// Three plays a sweep found nobody was offered: "X can't be 0", and helpers that also make the mana.
+#[test]
+fn plays_a_first_guess_refuses_are_offered() {
+    let mut g = pod(2);
+    let lair = ready(&mut g, 0, catalog::lair_of_the_hydra());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::forest());
+    }
+    g.priority.player_with_priority = 0;
+    assert!(g.compute_hand_affordances(0).activatable_permanents.contains(&lair));
+
+    let mut g = pod(2);
+    let cannoneer = g.add_card_to_hand(0, catalog::kappa_cannoneer());
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::ornithopter());
+    }
+    for d in [catalog::sol_ring(), catalog::mox_sapphire()] {
+        ready(&mut g, 0, d);
+    }
+    g.priority.player_with_priority = 0;
+    assert!(g.compute_hand_affordances(0).convokable.contains(&cannoneer));
+}

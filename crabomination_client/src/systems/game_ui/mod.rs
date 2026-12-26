@@ -56,6 +56,7 @@ pub use player_stats::{
     update_player_chip_target_outline, update_player_stats_chips,
 };
 pub use table_awareness::TableAwarenessPlugin;
+pub(crate) use popups::has_ability_menu_entry;
 pub use popups::{
     AbilityMenu, AltCastModal, HelperTapModal, PayTimesModal, SplitCastModal, SpreeModal,
     Pickers,

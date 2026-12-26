@@ -50,7 +50,9 @@ impl GameState {
     pub(super) fn choose_attack_direction(&mut self, ctx: &EffectContext) {
         use crate::decision::{Decision, DecisionAnswer};
         let Some(source) = ctx.source else { return };
-        let pick = if self.seat_prompts(ctx.controller) {
+        let pick = if let Some(i) = self.person_picks_direction(ctx) {
+            i as u8
+        } else if self.seat_prompts(ctx.controller) {
             self.attack_direction_pick(ctx.controller)
         } else {
             match self.decider.decide(&Decision::ChooseMode {
@@ -65,6 +67,11 @@ impl GameState {
         if let Some(c) = self.battlefield_find_mut(source) {
             c.modes_chosen = vec![pick];
         }
+    }
+
+    /// A person's own left (0) or right (1).
+    pub(crate) fn person_picks_direction(&mut self, ctx: &EffectContext) -> Option<usize> {
+        self.person_picks_option(ctx.controller, ctx.source, "Left or right?", 2, || vec!["Left".into(), "Right".into()])
     }
 
     /// A prompting seat's left (0) / right (1) pick: the direction whose

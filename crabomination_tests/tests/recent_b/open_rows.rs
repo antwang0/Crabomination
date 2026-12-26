@@ -25,3 +25,16 @@ fn sleep_waits_for_that_player() {
 fn green_suns_twilight_may_keep_them_in_hand() {
     assert!(format!("{:?}", catalog::green_suns_twilight().effect).contains("may_keep_in_hand: true"));
 }
+
+/// What a mode says: what it acts on, and never a blank or a bare "target".
+#[test]
+fn modes_say_what_they_act_on() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::server::view::mode_description;
+    let said = |e: Effect| mode_description(&e);
+    assert_eq!(said(Effect::Destroy { what: Selector::EachPermanent(R::Creature) }), "destroy each creature");
+    assert_eq!(said(Effect::Destroy { what: crabomination::effect::shortcut::target_filtered(R::Creature) }), "destroy target creature");
+    assert_eq!(said(Effect::SourceEntersTapped), "it enters tapped");
+    assert_eq!(said(Effect::Seq(vec![Effect::Proliferate, Effect::Noop, Effect::Regenerate { what: Selector::This }])), "proliferate, then regenerate this");
+}

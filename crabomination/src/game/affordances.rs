@@ -652,7 +652,13 @@ impl GameState {
                 GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode: None },
             )
         };
-        takes(None) || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
+        // "X can't be 0" (Lair of the Hydra).
+        let needs_x = || {
+            self.battlefield_find(id).and_then(|c| c.definition.activated_abilities.get(i)).is_some_and(|a| a.x_nonzero)
+        };
+        takes(None)
+            || needs_x() && takes(Some(1))
+            || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
     }
 
     /// `(graveyard card, ability index)` for each `from_graveyard` activated
@@ -941,6 +947,17 @@ impl GameState {
                 .map(|c| c.id)
                 .collect()
         })
+    }
+
+    /// CR 509.1b — `seat`'s legal blockers that may block more than one attacker, and how many.
+    pub fn block_limits(&self, seat: usize) -> Vec<(CardId, u32)> {
+        self.legal_blockers(seat)
+            .into_iter()
+            .filter_map(|id| {
+                let most = self.max_blocks_on(id, self.computed_permanent(id)?.keywords());
+                (most > 1).then_some((id, u32::try_from(most).unwrap_or(u32::MAX)))
+            })
+            .collect()
     }
 
     /// Which of the declared attackers each of `seat`'s legal blockers may
@@ -1534,14 +1551,31 @@ impl GameState {
                 }
                 _ => (None, Vec::new()),
             };
-            if Self::would_accept_on(template, GameAction::CastSpellConvoke {
-                card_id: *id,
-                target,
-                additional_targets,
-                mode: None,
-                x_value: None,
-                convoke_creatures: helpers,
-            }) {
+            // With every helper tapped, or with those that make mana left to make it (a Signet's blue).
+            let idle: Vec<CardId> = helpers
+                .iter()
+                .copied()
+                .filter(|h| {
+                    self.battlefield_find(*h).is_some_and(|c| {
+                        !c.definition.activated_abilities.iter().any(|a| is_mana_ability_effect(&a.effect))
+                    })
+                })
+                .collect();
+            let takes = |convoke_creatures: Vec<CardId>| {
+                Self::would_accept_on(
+                    template,
+                    GameAction::CastSpellConvoke {
+                        card_id: *id,
+                        target: target.clone(),
+                        additional_targets: additional_targets.clone(),
+                        mode: None,
+                        x_value: None,
+                        convoke_creatures,
+                    },
+                )
+            };
+            let mixed = !idle.is_empty() && idle.len() < helpers.len();
+            if takes(helpers) || mixed && takes(idle) {
                 out.push(*id);
             }
         }
@@ -2080,6 +2114,8 @@ impl GameState {
             hand_activatable: self.hand_activatable_cards(seat),
             morphable: self.morphable_hand_cards_on(&template, seat),
             turn_up_able: self.turn_up_able_permanents_on(&template, seat),
+            equip_ready: self.equip_ready_on(&template, seat),
+            crew_ready: self.crew_ready_on(&template, seat),
             reinforceable: self.reinforceable_hand_cards_on(&template, seat),
             discard_activatable: self.discard_activatable_hand_cards_on(&template, seat),
             room_castable: self.room_castable_on(&template, seat),
@@ -2402,6 +2438,77 @@ impl GameState {
             .filter(|c| c.controller == seat && c.face_down && c.face_up_def.is_some())
             .map(|c| c.id)
             .filter(|&id| Self::would_accept_on(template, GameAction::TurnFaceUp { card_id: id }))
+            .collect()
+    }
+
+    /// CR 702.6 / 702.67 / 702.151 — `seat`'s permanents whose equip, fortify or reconfigure would go through
+    /// now, onto something they aren't on.
+    fn equip_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let mine = |c: &&CardInstance| c.controller == seat;
+        self.battlefield
+            .iter()
+            .filter(mine)
+            .filter(|c| {
+                let d = &c.definition;
+                d.has_equip().is_some()
+                    || d.equip_filtered_cost.is_some()
+                    || d.has_fortify().is_some()
+                    || d.has_reconfigure().is_some()
+                    || self.granted_equipment(c).is_some()
+            })
+            .filter(|c| {
+                let lands = c.definition.has_fortify().is_some();
+                self.battlefield
+                    .iter()
+                    .filter(mine)
+                    .filter(|t| t.id != c.id && c.attached_to != Some(t.id))
+                    .filter(|t| if lands { t.definition.is_land() } else { self.computed_is_creature(t) })
+                    .take(6)
+                    .any(|t| {
+                        let to = |a| Self::would_accept_on(template, a);
+                        to(GameAction::Equip { equipment: c.id, target: t.id })
+                            || c.definition.has_reconfigure().is_some()
+                                && to(GameAction::Reconfigure { equipment: c.id, target: Some(t.id) })
+                    })
+            })
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// CR 702.122 / 702.171 — `seat`'s Vehicles that aren't creatures yet and Mounts not saddled, with the
+    /// creatures to do it.
+    fn crew_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        let rides = |c: &&CardInstance| {
+            c.controller == seat
+                && (c.definition.crew_cost().is_some() && !self.computed_is_creature(c)
+                    || c.definition.saddle_cost().is_some() && !c.saddled)
+        };
+        if !self.battlefield.iter().any(|c| rides(&c)) {
+            return Vec::new();
+        }
+        let mut hands: Vec<(i32, CardId)> = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat && !c.tapped && self.computed_is_creature(c))
+            .map(|c| (self.effective_power(c), c.id))
+            .collect();
+        hands.sort_unstable_by_key(|&(power, id)| (std::cmp::Reverse(power), id));
+        self.battlefield
+            .iter()
+            .filter(rides)
+            .filter(|c| {
+                let crew: Vec<CardId> = hands.iter().map(|h| h.1).filter(|&id| id != c.id).collect();
+                (1..=crew.len().min(4)).any(|n| {
+                    let crew = crew[..n].to_vec();
+                    let action = if c.definition.crew_cost().is_some() {
+                        GameAction::Crew { vehicle: c.id, crew_creatures: crew }
+                    } else {
+                        GameAction::Saddle { mount: c.id, creatures: crew }
+                    };
+                    Self::would_accept_on(template, action)
+                })
+            })
+            .map(|c| c.id)
             .collect()
     }
 

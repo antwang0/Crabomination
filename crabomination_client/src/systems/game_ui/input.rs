@@ -193,17 +193,15 @@ pub fn handle_game_input(
             if mouse.just_pressed(MouseButton::Right)
                 || esc.owns(crate::systems::esc::EscSurface::BlockerPlan)
             {
-                blocking.selected_blocker = None;
+                blocking.step_back();
                 return;
             }
             if activate
                 && let Some((game_id, controller)) = hovered_bf.iter().next()
             {
                 if cv.may_declare_blocker(your_seat, controller.0) {
-                    let already_assigned = blocking.assignments.iter().any(|(b, _)| *b == game_id.0);
-                    let is_creature = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature());
-                    if is_creature && !already_assigned {
-                        blocking.selected_blocker = Some(game_id.0);
+                    if cv.battlefield.iter().any(|c| c.id == game_id.0 && c.is_creature()) {
+                        blocking.pick(game_id.0, cv.most_blocks(game_id.0));
                     }
                 } else if let Some(blocker_id) = blocking.selected_blocker {
                     let is_attacker = cv.battlefield.iter().any(|c| c.id == game_id.0 && c.attacking);
@@ -211,8 +209,7 @@ pub fn handle_game_input(
                     // declaration illegal, so drop it here rather than let the
                     // server reject the batch.
                     if is_attacker && cv.block_is_legal(blocker_id, game_id.0) {
-                        blocking.assignments.push((blocker_id, game_id.0));
-                        blocking.selected_blocker = None;
+                        blocking.aim(game_id.0, cv.most_blocks(blocker_id));
                     }
                 }
             }
@@ -835,19 +832,15 @@ pub fn handle_game_input(
                         }
                     }
                 }
-            } else if let Some((game_id, controller)) = hovered_bf.iter().next() {
-                if controller.0 == your_seat {
-                    let card_id = game_id.0;
-                    let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
-                        .is_some_and(has_ability_menu_entry);
-                    if has_menu_entry {
-                        r.pickers.ability_menu.card_id = Some(card_id);
-                        r.pickers.ability_menu.spawn_pos = windows.single().ok()
-                            .and_then(|w| w.cursor_position())
-                            .unwrap_or(Vec2::new(400.0, 300.0));
-                    } else {
-                        r.pickers.ability_menu.card_id = None;
-                    }
+            } else if let Some((game_id, _)) = hovered_bf.iter().next() {
+                let card_id = game_id.0;
+                let has_menu_entry = cv.battlefield.iter().find(|c| c.id == card_id)
+                    .is_some_and(|c| super::has_ability_menu_entry(cv, c));
+                if has_menu_entry {
+                    r.pickers.ability_menu.card_id = Some(card_id);
+                    r.pickers.ability_menu.spawn_pos = windows.single().ok()
+                        .and_then(|w| w.cursor_position())
+                        .unwrap_or(Vec2::new(400.0, 300.0));
                 } else {
                     r.pickers.ability_menu.card_id = None;
                 }
@@ -954,15 +947,13 @@ pub fn handle_game_input(
             }
         }
 
-        // Keyboard-specific: M opens the ability menu for the selected
-        // viewer-controlled battlefield card.
+        // Keyboard-specific: M opens the ability menu for the selected battlefield card.
         if kb_menu
-            && let Some((game_id, controller)) = hovered_bf.iter().next()
-            && controller.0 == your_seat
+            && let Some((game_id, _)) = hovered_bf.iter().next()
         {
             let card_id = game_id.0;
             let has_non_mana = cv.battlefield.iter().find(|c| c.id == card_id)
-                .is_some_and(has_ability_menu_entry);
+                .is_some_and(|c| super::has_ability_menu_entry(cv, c));
             if has_non_mana {
                 r.pickers.ability_menu.card_id = Some(card_id);
                 // Centre on the window if there's no cursor position.
@@ -1374,22 +1365,6 @@ pub(crate) fn mana_tap_pick(
             && c.controller == cv.your_seat
             && c.abilities.iter().any(|a| a.is_mana)
     })
-}
-
-/// Does right-clicking this permanent open the ability menu? True for a
-/// non-mana activated ability, a planeswalker's loyalty abilities (CR 606
-/// — these live in their own list, and a walker often has *no* activated
-/// abilities at all, which used to leave it with no menu and so no way to
-/// be used), or a prepared preparation card's "Cast <spell>" entry (SOS
-/// Prepare — a vanilla prepared creature has no abilities but still offers
-/// its spell).
-pub(crate) fn has_ability_menu_entry(c: &crabomination::net::PermanentView) -> bool {
-    c.abilities.iter().any(|a| !a.is_mana)
-        || !c.loyalty_abilities.is_empty()
-        || (c.prepare_spell_name.is_some()
-            && c.counters.iter().any(|(k, n)| {
-                *k == crabomination::card::CounterType::Prepared && *n > 0
-            }))
 }
 
 /// CR 702.78 — the creatures that can pay `spell`'s conspire: untapped,

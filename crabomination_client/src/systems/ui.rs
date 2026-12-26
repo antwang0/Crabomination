@@ -465,6 +465,8 @@ pub fn update_activatable_highlights(
                 cv.activatable_permanents
                     .iter()
                     .chain(cv.turn_up_able.iter())
+                    .chain(cv.equip_ready.iter())
+                    .chain(cv.crew_ready.iter())
                     .chain(cv.activatable_loyalty.iter().map(|(id, _)| id))
                     .copied()
                     .collect()
