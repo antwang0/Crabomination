@@ -1,5 +1,5 @@
 //! Commander: the cards the **Party Time** precon (CLB, Nalia de'Arnise)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_nalia.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_nalia.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Fae Dominion** precon (WOC, Tegwyll, Duke of
 //! Splendor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fae.rs`.
+//! `tests/recent_a/cmdr_fae.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,

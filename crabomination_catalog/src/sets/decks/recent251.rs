@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — token hate + a Merfolk untapper.
-//! Tests in `tests/recent_b/recent251.rs`.
+//! Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,

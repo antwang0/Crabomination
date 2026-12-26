@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 2 — the Nim, the Shards, the artifact-count
-//! payoffs and the upkeep taxers. Tests in `recent_b/mrd`.
+//! payoffs and the upkeep taxers. Tests in `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Scions & Spellcraft** precon (FIC, Y'shtola,
 //! Night's Blessed) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_yshtola.rs`.
+//! `tests/recent_a/cmdr_yshtola.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

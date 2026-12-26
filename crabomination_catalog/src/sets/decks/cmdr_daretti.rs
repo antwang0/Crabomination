@@ -1,6 +1,6 @@
 //! Commander: the cards the **Built From Scratch** precon (C14, Daretti,
 //! Scrap Savant) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_daretti.rs`.
+//! `tests/recent_a/cmdr_daretti.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

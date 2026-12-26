@@ -1,5 +1,5 @@
 //! Commander: the cards the **Grave Danger** precon (SCD, Gisa and Geralf)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_fdc.rs`
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_fdc.rs`
 //! (the precon-batch module).
 
 use crate::card::{

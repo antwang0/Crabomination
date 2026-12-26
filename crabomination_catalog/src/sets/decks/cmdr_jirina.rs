@@ -1,6 +1,6 @@
 //! Commander: the cards the **Ruthless Regiment** precon (C20, Jirina Kudro)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_jirina.rs`.
+//! `tests/recent_a/cmdr_jirina.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus, EventKind,

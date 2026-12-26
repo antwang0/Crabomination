@@ -1,7 +1,7 @@
 //! Commander batch — cards EDHREC lists as commonly played with **Edgar
 //! Markov** that the catalog lacked (`cmdr_edgar`). Vampire tribal, the
 //! W/B/R support suite (Sorins, Olivias, Elenda), choose-a-creature-type
-//! kindred payoffs, and the multiplayer lands. Tests in `recent_b/cmdr_edgar`.
+//! kindred payoffs, and the multiplayer lands. Tests in `recent_a/cmdr_edgar`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

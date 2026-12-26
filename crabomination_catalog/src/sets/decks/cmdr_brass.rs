@@ -1,6 +1,6 @@
 //! Commander: the cards the **Ahoy Mateys** precon (LCC, Admiral Brass,
 //! Unsinkable) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_brass.rs`.
+//! `tests/recent_a/cmdr_brass.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

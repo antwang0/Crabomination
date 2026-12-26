@@ -1,7 +1,7 @@
 //! Gap batch — a sac-for-draw Goblin, a Powerstone ramp body, two combat
 //! tricks (grant death-return / team pump + death tokens), a protection trick,
 //! and an exile-until-leaves Samurai with Plainscycling. All on existing
-//! primitives. Tests in `tests/recent_b/recent267.rs`.
+//! primitives. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

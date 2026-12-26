@@ -1,6 +1,6 @@
 //! Multi-block batch (CR 509.1b): the printed "can block an additional
 //! creature" / "can block any number of creatures" cards not already in the
-//! catalog, plus their granters and payoffs. Tests in `recent_b/recent_306`.
+//! catalog, plus their granters and payoffs. Tests in `recent_a/recent_306`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

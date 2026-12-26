@@ -1,6 +1,6 @@
 //! MOM/BRO/LCI gap batch — a graveyard-nuke instant, an Incubator-flipping
 //! Flyer, and a descend-modal removal. All on existing primitives. Tests in
-//! `tests/recent_b/recent277.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Subtypes,

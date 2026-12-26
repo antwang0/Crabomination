@@ -1,6 +1,6 @@
 //! Commander: the cards the **Wakanda Forever** precon (MSC, T'Challa, the
 //! Black Panther) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_tchalla.rs`.
+//! `tests/recent_a/cmdr_tchalla.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

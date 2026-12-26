@@ -1,6 +1,6 @@
 //! Commander: the cards the **Devour for Power** precon (CMD, The Mimeoplasm)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mimeoplasm.rs`.
+//! `tests/recent_a/cmdr_mimeoplasm.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector,

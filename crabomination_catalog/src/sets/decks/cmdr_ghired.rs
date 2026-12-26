@@ -1,6 +1,6 @@
 //! Commander: the cards the **Primal Genesis** precon (C19, Ghired, Conclave
 //! Exile) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,

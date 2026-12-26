@@ -1,6 +1,6 @@
 //! Commander: the cards the **Silverquill Statement** precon (C21, Breena,
 //! the Demagogue) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_breena.rs`.
+//! `tests/recent_a/cmdr_breena.rs`.
 
 use std::sync::Arc;
 

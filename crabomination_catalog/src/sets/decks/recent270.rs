@@ -1,5 +1,5 @@
 //! SNC/DMU gap batch — a Treasure-engine Cat and a kicker-reanimator. All on
-//! existing primitives. Tests in `tests/recent_b/recent270.rs`.
+//! existing primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EventKind,

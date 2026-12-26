@@ -1,6 +1,6 @@
 //! Commander: the cards the **Lorehold Spirit** precon (SOC, Quintorius,
 //! History Chaser) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_quintorius.rs`.
+//! `tests/recent_a/cmdr_quintorius.rs`.
 
 use std::sync::Arc;
 

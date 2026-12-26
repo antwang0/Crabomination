@@ -1,5 +1,5 @@
 //! Commander: the cards the **Mardu Surge** precon (TDC, Zurgo Stormrender)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_zurgo.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_zurgo.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

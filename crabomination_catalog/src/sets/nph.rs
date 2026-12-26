@@ -1,5 +1,5 @@
 //! New Phyrexia (NPH) — Phyrexian mana, Infect, Living weapon and the Shrine
-//! cycle. Tests in `recent_b/nph`.
+//! cycle. Tests in `recent_a/nph`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

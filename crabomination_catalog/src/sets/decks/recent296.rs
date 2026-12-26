@@ -1,6 +1,6 @@
 //! Ravnica batch 6: Radiance (Rally the Righteous via the new
 //! `Selector::RadianceGroup`), a Blocks-trigger tapper, and a spread of guild
-//! auras/utility. Tests in `recent_b/recent_296`.
+//! auras/utility. Tests in `recent_a/recent_296`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype,

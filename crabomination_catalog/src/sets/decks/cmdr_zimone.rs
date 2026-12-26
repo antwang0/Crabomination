@@ -1,6 +1,6 @@
 //! Commander: the cards the **Jump Scare!** precon (DSC, Zimone, Mystery
 //! Unraveler) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zimone.rs`.
+//! `tests/recent_a/cmdr_zimone.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,

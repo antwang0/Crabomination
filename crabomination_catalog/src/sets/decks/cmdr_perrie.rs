@@ -1,6 +1,6 @@
 //! Commander: the cards the **Bedecked Brokers** precon (NCC, Perrie, the
 //! Pulverizer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_perrie.rs`.
+//! `tests/recent_a/cmdr_perrie.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

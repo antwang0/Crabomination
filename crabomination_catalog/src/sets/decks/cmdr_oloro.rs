@@ -1,6 +1,6 @@
 //! Commander: the cards the **Eternal Bargain** precon (C13, Oloro, Ageless
 //! Ascetic — `sets::cmdr`) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_oloro.rs`.
+//! `tests/recent_a/cmdr_oloro.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

@@ -1,5 +1,5 @@
 //! Bloomburrow (BLB) gaps — the Season cycle plus the legends. Tests in
-//! `tests/recent_b/recent328.rs`.
+//! `tests/recent_a/recent328.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind,

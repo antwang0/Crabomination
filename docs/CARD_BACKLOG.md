@@ -5487,7 +5487,7 @@ Carried over, still open:
 ## Mirrodin Besieged — closed
 
 `set_gaps.py mbs` is at **0** (98 → 5 → 0; `sets::mbs`, 98 cards, tests in
-`recent_b/mbs`). The closing wave added `Effect::AnyPlayerMayAccept` (the
+`recent_a/mbs`). The closing wave added `Effect::AnyPlayerMayAccept` (the
 general "any player may …, if no one does …" shape, with
 `PlayerRef::AcceptingPlayer` — Judgment's punisher family now rides it),
 `Effect::KnowledgePool`, `StaticEffect::HasActivatedAbilitiesOfExiledWithSelf`
@@ -5562,7 +5562,7 @@ Residuals in what shipped:
 ## New Phyrexia — closed
 
 `set_gaps.py nph` is at **zero** (111 → 30 → 10 → 2 → 0; `sets::nph`, 111
-cards, tests in `recent_b/nph`). Phyrexian mana, Infect, Living weapon,
+cards, tests in `recent_a/nph`). Phyrexian mana, Infect, Living weapon,
 Metalcraft, the five Shrines and the Chancellor cycle's opening-hand reveal
 (`OpeningHandEffect::RevealForDelayedTrigger`) all rode existing primitives.
 New across the four waves: `Effect::PermanentsEnterTappedThisTurn` (CR 614 —

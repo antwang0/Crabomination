@@ -1,6 +1,6 @@
 //! Commander: the cards the **Turtle Power!** precon (TMC, Heroes in a Half
 //! Shell) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_heroes.rs`.
+//! `tests/recent_a/cmdr_heroes.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

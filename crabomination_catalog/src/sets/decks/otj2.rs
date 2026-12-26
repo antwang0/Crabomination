@@ -1,5 +1,5 @@
 //! Outlaws of Thunder Junction's remaining build-around legends plus
-//! Assimilation Aegis. Tests in `tests/recent_b/otj_gaps2.rs`.
+//! Assimilation Aegis. Tests in `tests/recent_a/otj_gaps2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

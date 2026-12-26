@@ -1,6 +1,6 @@
 //! Commander: the cards the **Cavalry Charge** precon (MOC, Sidar Jabari of
 //! Zhalfir) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_sidar.rs`.
+//! `tests/recent_a/cmdr_sidar.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt,

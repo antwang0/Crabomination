@@ -1,6 +1,6 @@
 //! Commander: the cards the **Wretched Ranks** precon (FDC, Ghoulcaller
 //! Gisa) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_teval.rs` (the black-graveyard precon module).
+//! `tests/recent_a/cmdr_teval.rs` (the black-graveyard precon module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

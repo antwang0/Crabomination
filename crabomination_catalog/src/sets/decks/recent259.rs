@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — the empty-library Elemental.
-//! Tests in `tests/recent_b/recent259.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{CardDefinition, CardType, CreatureType, Keyword, StaticAbility, Subtypes};
 use crate::effect::{PlayerRef, Predicate, StaticEffect, Value};

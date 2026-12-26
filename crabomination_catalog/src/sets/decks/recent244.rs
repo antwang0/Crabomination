@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Detectives, Disguise, and
-//! investigate value. Tests in `tests/recent_b/recent244.rs`.
+//! investigate value. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{AdditionalCastCost, ArtifactSubtype, EventKind, EventScope, EventSpec};
 use crate::card::{

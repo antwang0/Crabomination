@@ -1,7 +1,7 @@
 //! Commander: the cards the **Mind Seize** precon (C13, Jeleva, Nephalia's
 //! Scourge) needed beyond what the catalog had (Curse of Chaos and Terra
 //! Ravager are Nature of the Beast's, `cmdr_marath.rs`). Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

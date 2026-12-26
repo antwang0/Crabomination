@@ -1,6 +1,6 @@
 //! Commander: the cards the **Goblin Storm** Secret Lair deck (Zada, Hedron
 //! Grinder) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zndrsplt.rs` (the Secret Lair module).
+//! `tests/recent_a/cmdr_zndrsplt.rs` (the Secret Lair module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

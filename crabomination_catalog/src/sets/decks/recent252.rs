@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Selesnya value, Rakdos payoff,
-//! disguise bodies, and a Goblin engine. Tests in `tests/recent_b/recent252.rs`.
+//! disguise bodies, and a Goblin engine. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Explorers of the Deep** precon (LCC, Hakbal of
 //! the Surging Soul) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_hakbal.rs`.
+//! `tests/recent_a/cmdr_hakbal.rs`.
 
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Upgrades Unleashed** precon (NEC, Chishiro, the
 //! Shattered Blade) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_chishiro.rs`.
+//! `tests/recent_a/cmdr_chishiro.rs`.
 //!
 //! "Modified" is CR 700.9 (`R::IsModified`): counters, Equipment, or an Aura
 //! its controller controls.

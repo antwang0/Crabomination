@@ -1,5 +1,5 @@
 //! Darksteel gap batch: the indestructible artifacts, the colour-watch
-//! Horns/Feathers, and the charge-counter engine. Tests in `recent_b/dst`.
+//! Horns/Feathers, and the charge-counter engine. Tests in `recent_a/dst`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

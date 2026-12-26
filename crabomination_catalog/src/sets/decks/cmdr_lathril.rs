@@ -1,6 +1,6 @@
 //! Commander: the cards the **Elven Empire** precon (KHC, Lathril, Blade of
 //! the Elves) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_lathril.rs`.
+//! `tests/recent_a/cmdr_lathril.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Forces of the Imperium** Warhammer 40,000
 //! Commander deck (40K, Inquisitor Greyfax) needed beyond what the catalog
-//! had. Tests in `tests/recent_b/cmdr_greyfax.rs`.
+//! had. Tests in `tests/recent_a/cmdr_greyfax.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

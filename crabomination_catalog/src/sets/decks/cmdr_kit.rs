@@ -22,7 +22,7 @@ use crate::sets::search_library_and_or_graveyard;
 
 // ── Frames ──────────────────────────────────────────────────────────────────
 
-pub(super) fn creature(
+pub fn creature(
     name: &'static str,
     mana: ManaCost,
     types: Vec<CreatureType>,
@@ -43,7 +43,7 @@ pub(super) fn creature(
     }
 }
 
-pub(super) fn card(
+pub fn card(
     name: &'static str,
     mana: ManaCost,
     kind: CardType,
@@ -58,7 +58,7 @@ pub(super) fn card(
     }
 }
 
-pub(super) fn aura(
+pub fn aura(
     name: &'static str,
     mana: ManaCost,
     enchant: R,
@@ -82,7 +82,7 @@ pub(super) fn aura(
     }
 }
 
-pub(super) fn equipment(name: &'static str, mana: ManaCost, bonus: EquipBonus) -> CardDefinition {
+pub fn equipment(name: &'static str, mana: ManaCost, bonus: EquipBonus) -> CardDefinition {
     CardDefinition {
         subtypes: Subtypes {
             artifact_subtypes: vec![ArtifactSubtype::Equipment],
@@ -93,7 +93,7 @@ pub(super) fn equipment(name: &'static str, mana: ManaCost, bonus: EquipBonus) -
     }
 }
 
-pub(super) fn token(
+pub fn token(
     name: &str,
     power: i32,
     toughness: i32,
@@ -115,7 +115,7 @@ pub(super) fn token(
 }
 
 /// Ice Age's depletion duals: `{T}: Add {A} or {B}`, then a turn off.
-pub(super) fn depletion_land(name: &'static str, a: Color, c: Color) -> CardDefinition {
+pub fn depletion_land(name: &'static str, a: Color, c: Color) -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::DoesntUntapWhileCounter(CounterType::Depletion)],
         triggered_abilities: vec![upkeep(shed(Selector::This, CounterType::Depletion, 1))],
@@ -135,57 +135,57 @@ pub(super) fn depletion_land(name: &'static str, a: Color, c: Color) -> CardDefi
 
 // ── Selectors and filters ───────────────────────────────────────────────────
 
-pub(super) fn tgt(filter: R) -> Selector {
+pub fn tgt(filter: R) -> Selector {
     target_filtered(filter)
 }
 
-pub(super) fn each(filter: R) -> Selector {
+pub fn each(filter: R) -> Selector {
     Selector::EachPermanent(filter)
 }
 
-pub(super) fn yours(filter: R) -> R {
+pub fn yours(filter: R) -> R {
     filter.and(R::ControlledByYou)
 }
 
-pub(super) fn theirs(filter: R) -> R {
+pub fn theirs(filter: R) -> R {
     filter.and(R::ControlledByOpponent)
 }
 
-pub(super) fn color(c: Color) -> R {
+pub fn color(c: Color) -> R {
     R::HasColor(c)
 }
 
-pub(super) fn kind(t: CreatureType) -> R {
+pub fn kind(t: CreatureType) -> R {
     R::HasCreatureType(t)
 }
 
-pub(super) fn enchanted() -> Selector {
+pub fn enchanted() -> Selector {
     Selector::attached_to(Selector::This)
 }
 
-pub(super) fn player(who: PlayerRef) -> Selector {
+pub fn player(who: PlayerRef) -> Selector {
     Selector::Player(who)
 }
 
-pub(super) fn arc<T>(t: T) -> Arc<T> {
+pub fn arc<T>(t: T) -> Arc<T> {
     Arc::new(t)
 }
 
-pub(super) fn n(k: i32) -> Value {
+pub fn n(k: i32) -> Value {
     Value::Const(k)
 }
 
-pub(super) fn how_many(filter: R) -> Value {
+pub fn how_many(filter: R) -> Value {
     Value::CountOf(arc(each(filter)))
 }
 
 // ── Verbs ───────────────────────────────────────────────────────────────────
 
-pub(super) fn seq(steps: Vec<Effect>) -> Effect {
+pub fn seq(steps: Vec<Effect>) -> Effect {
     Effect::Seq(steps)
 }
 
-pub(super) fn when(cond: Predicate, then: Effect) -> Effect {
+pub fn when(cond: Predicate, then: Effect) -> Effect {
     Effect::If {
         cond,
         then: Box::new(then),
@@ -193,14 +193,14 @@ pub(super) fn when(cond: Predicate, then: Effect) -> Effect {
     }
 }
 
-pub(super) fn may(description: &str, body: Effect) -> Effect {
+pub fn may(description: &str, body: Effect) -> Effect {
     Effect::MayDo {
         description: description.into(),
         body: Box::new(body),
     }
 }
 
-pub(super) fn may_pay(description: &str, mana_cost: ManaCost, body: Effect) -> Effect {
+pub fn may_pay(description: &str, mana_cost: ManaCost, body: Effect) -> Effect {
     Effect::MayPay {
         description: description.into(),
         mana_cost,
@@ -209,7 +209,7 @@ pub(super) fn may_pay(description: &str, mana_cost: ManaCost, body: Effect) -> E
     }
 }
 
-pub(super) fn pump_by(what: Selector, power: Value, toughness: Value) -> Effect {
+pub fn pump_by(what: Selector, power: Value, toughness: Value) -> Effect {
     Effect::PumpPT {
         what,
         power,
@@ -218,11 +218,11 @@ pub(super) fn pump_by(what: Selector, power: Value, toughness: Value) -> Effect 
     }
 }
 
-pub(super) fn pump(what: Selector, power: i32, toughness: i32) -> Effect {
+pub fn pump(what: Selector, power: i32, toughness: i32) -> Effect {
     pump_by(what, n(power), n(toughness))
 }
 
-pub(super) fn grant_eot(what: Selector, keyword: Keyword) -> Effect {
+pub fn grant_eot(what: Selector, keyword: Keyword) -> Effect {
     Effect::GrantKeyword {
         what,
         keyword,
@@ -230,29 +230,29 @@ pub(super) fn grant_eot(what: Selector, keyword: Keyword) -> Effect {
     }
 }
 
-pub(super) fn dmg(to: Selector, amount: Value) -> Effect {
+pub fn dmg(to: Selector, amount: Value) -> Effect {
     Effect::DealDamage { to, amount }
 }
 
-pub(super) fn gain(amount: i32) -> Effect {
+pub fn gain(amount: i32) -> Effect {
     gain_by(n(amount))
 }
 
-pub(super) fn gain_by(amount: Value) -> Effect {
+pub fn gain_by(amount: Value) -> Effect {
     Effect::GainLife {
         who: Selector::You,
         amount,
     }
 }
 
-pub(super) fn lose(who: Selector, amount: i32) -> Effect {
+pub fn lose(who: Selector, amount: i32) -> Effect {
     Effect::LoseLife {
         who,
         amount: n(amount),
     }
 }
 
-pub(super) fn discards(who: Selector, count: i32, random: bool) -> Effect {
+pub fn discards(who: Selector, count: i32, random: bool) -> Effect {
     Effect::Discard {
         who,
         amount: n(count),
@@ -260,7 +260,7 @@ pub(super) fn discards(who: Selector, count: i32, random: bool) -> Effect {
     }
 }
 
-pub(super) fn put(what: Selector, kind: CounterType, amount: i32) -> Effect {
+pub fn put(what: Selector, kind: CounterType, amount: i32) -> Effect {
     Effect::AddCounter {
         what,
         kind,
@@ -268,11 +268,11 @@ pub(super) fn put(what: Selector, kind: CounterType, amount: i32) -> Effect {
     }
 }
 
-pub(super) fn grow(what: Selector, amount: i32) -> Effect {
+pub fn grow(what: Selector, amount: i32) -> Effect {
     put(what, CounterType::PlusOnePlusOne, amount)
 }
 
-pub(super) fn shed(what: Selector, kind: CounterType, amount: i32) -> Effect {
+pub fn shed(what: Selector, kind: CounterType, amount: i32) -> Effect {
     Effect::RemoveCounter {
         what,
         kind,
@@ -280,22 +280,22 @@ pub(super) fn shed(what: Selector, kind: CounterType, amount: i32) -> Effect {
     }
 }
 
-pub(super) fn destroy(what: Selector) -> Effect {
+pub fn destroy(what: Selector) -> Effect {
     Effect::Destroy { what }
 }
 
-pub(super) fn untap(what: Selector) -> Effect {
+pub fn untap(what: Selector) -> Effect {
     Effect::Untap { what, up_to: None }
 }
 
-pub(super) fn to_hand(what: Selector) -> Effect {
+pub fn to_hand(what: Selector) -> Effect {
     Effect::Move {
         to: ZoneDest::Hand(PlayerRef::OwnerOf(arc(what.clone()))),
         what,
     }
 }
 
-pub(super) fn mint(count: Value, definition: TokenDefinition) -> Effect {
+pub fn mint(count: Value, definition: TokenDefinition) -> Effect {
     Effect::CreateToken {
         who: PlayerRef::You,
         count,
@@ -303,11 +303,11 @@ pub(super) fn mint(count: Value, definition: TokenDefinition) -> Effect {
     }
 }
 
-pub(super) fn up_to(max: u8, filter: R, each: Effect) -> Effect {
+pub fn up_to(max: u8, filter: R, each: Effect) -> Effect {
     targets(0, max, filter, each)
 }
 
-pub(super) fn targets(min: u8, max: u8, filter: R, each: Effect) -> Effect {
+pub fn targets(min: u8, max: u8, filter: R, each: Effect) -> Effect {
     Effect::ApplyToTargets {
         max_targets: max,
         min_targets: min,
@@ -316,14 +316,14 @@ pub(super) fn targets(min: u8, max: u8, filter: R, each: Effect) -> Effect {
     }
 }
 
-pub(super) fn shield(target: Selector, amount: i32) -> Effect {
+pub fn shield(target: Selector, amount: i32) -> Effect {
     Effect::PreventNextDamage {
         target,
         amount: n(amount),
     }
 }
 
-pub(super) fn target_player(filter: R, then: Effect) -> Effect {
+pub fn target_player(filter: R, then: Effect) -> Effect {
     Effect::TargetPlayerThen {
         filter,
         then: Box::new(then),
@@ -331,26 +331,26 @@ pub(super) fn target_player(filter: R, then: Effect) -> Effect {
 }
 
 /// "At the beginning of the next turn's upkeep, …"
-pub(super) fn next_upkeep(body: Effect) -> Effect {
+pub fn next_upkeep(body: Effect) -> Effect {
     Effect::AtNextTurnsUpkeep {
         body: Box::new(body),
     }
 }
 
-pub(super) fn end_of_combat(body: Effect) -> Effect {
+pub fn end_of_combat(body: Effect) -> Effect {
     Effect::AtEndOfCombat {
         body: Box::new(body),
     }
 }
 
-pub(super) fn mana_of(colors: Vec<Color>) -> Effect {
+pub fn mana_of(colors: Vec<Color>) -> Effect {
     Effect::AddMana {
         who: PlayerRef::You,
         pool: ManaPayload::Colors(colors),
     }
 }
 
-pub(super) fn on_top(what: Selector) -> Effect {
+pub fn on_top(what: Selector) -> Effect {
     Effect::Move {
         to: ZoneDest::Library {
             who: PlayerRef::OwnerOf(arc(what.clone())),
@@ -361,36 +361,36 @@ pub(super) fn on_top(what: Selector) -> Effect {
 }
 
 /// "A card named …"
-pub(super) fn named(name: &str) -> R {
+pub fn named(name: &str) -> R {
     R::HasName(name.into())
 }
 
 // ── Triggers ────────────────────────────────────────────────────────────────
 
-pub(super) fn on(kind: EventKind, scope: EventScope, effect: Effect) -> TriggeredAbility {
+pub fn on(kind: EventKind, scope: EventScope, effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(kind, scope),
         effect,
     }
 }
 
-pub(super) fn on_self(kind: EventKind, effect: Effect) -> TriggeredAbility {
+pub fn on_self(kind: EventKind, effect: Effect) -> TriggeredAbility {
     on(kind, EventScope::SelfSource, effect)
 }
 
-pub(super) fn filtered(mut t: TriggeredAbility, cond: Predicate) -> TriggeredAbility {
+pub fn filtered(mut t: TriggeredAbility, cond: Predicate) -> TriggeredAbility {
     t.event = t.event.with_filter(cond);
     t
 }
 
-pub(super) fn subject(filter: R) -> Predicate {
+pub fn subject(filter: R) -> Predicate {
     Predicate::EntityMatches {
         what: Selector::TriggerSource,
         filter,
     }
 }
 
-pub(super) fn upkeep(effect: Effect) -> TriggeredAbility {
+pub fn upkeep(effect: Effect) -> TriggeredAbility {
     on(
         EventKind::StepBegins(TurnStep::Upkeep),
         EventScope::YourControl,
@@ -398,7 +398,7 @@ pub(super) fn upkeep(effect: Effect) -> TriggeredAbility {
     )
 }
 
-pub(super) fn end_step(effect: Effect) -> TriggeredAbility {
+pub fn end_step(effect: Effect) -> TriggeredAbility {
     on(
         EventKind::StepBegins(TurnStep::End),
         EventScope::YourControl,
@@ -407,7 +407,7 @@ pub(super) fn end_step(effect: Effect) -> TriggeredAbility {
 }
 
 /// "At end of combat, …" on every player's turn.
-pub(super) fn combat_ends(effect: Effect) -> TriggeredAbility {
+pub fn combat_ends(effect: Effect) -> TriggeredAbility {
     on(
         EventKind::StepBegins(TurnStep::EndCombat),
         EventScope::AnyPlayer,
@@ -415,38 +415,38 @@ pub(super) fn combat_ends(effect: Effect) -> TriggeredAbility {
     )
 }
 
-pub(super) fn you_cast(spell: R, effect: Effect) -> TriggeredAbility {
+pub fn you_cast(spell: R, effect: Effect) -> TriggeredAbility {
     filtered(
         on(EventKind::SpellCast, EventScope::YourControl, effect),
         Predicate::CastSpellMatches(spell),
     )
 }
 
-pub(super) fn cycled(effect: Effect) -> TriggeredAbility {
+pub fn cycled(effect: Effect) -> TriggeredAbility {
     on_self(EventKind::CardCycled, effect)
 }
 
-pub(super) fn turned_up(effect: Effect) -> TriggeredAbility {
+pub fn turned_up(effect: Effect) -> TriggeredAbility {
     on_self(EventKind::TurnedFaceUp, effect)
 }
 
 /// "When this enters, if [cond], …" — checked again as it resolves (CR 603.4).
-pub(super) fn etb_if(cond: Predicate, effect: Effect) -> TriggeredAbility {
+pub fn etb_if(cond: Predicate, effect: Effect) -> TriggeredAbility {
     intervening_if(etb(when(cond, effect)))
 }
 
 /// "When this enters, sacrifice it unless you [cost]."
-pub(super) fn etb_toll(cost: WardCost) -> TriggeredAbility {
+pub fn etb_toll(cost: WardCost) -> TriggeredAbility {
     etb(Effect::SacrificeSourceUnlessCost { cost })
 }
 
 /// "At the beginning of your upkeep, sacrifice this unless you pay [mana]."
-pub(super) fn upkeep_toll(cost: ManaCost) -> TriggeredAbility {
+pub fn upkeep_toll(cost: ManaCost) -> TriggeredAbility {
     upkeep(Effect::SacrificeSourceUnlessPay { cost })
 }
 
 /// "At the beginning of the upkeep of enchanted permanent's controller, …"
-pub(super) fn host_upkeep(effect: Effect) -> TriggeredAbility {
+pub fn host_upkeep(effect: Effect) -> TriggeredAbility {
     filtered(
         on(
             EventKind::StepBegins(TurnStep::Upkeep),
@@ -458,7 +458,7 @@ pub(super) fn host_upkeep(effect: Effect) -> TriggeredAbility {
 }
 
 /// The Mimic cycle: a spell of both colors sets its base stats and lends it an edge.
-pub(super) fn mimic(
+pub fn mimic(
     a: Color,
     c: Color,
     power: i32,
@@ -481,7 +481,7 @@ pub(super) fn mimic(
 
 // ── Activated abilities ─────────────────────────────────────────────────────
 
-pub(super) fn act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
+pub fn act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility {
         mana_cost,
         effect,
@@ -489,28 +489,28 @@ pub(super) fn act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     }
 }
 
-pub(super) fn tap_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
+pub fn tap_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility {
         tap_cost: true,
         ..act(mana_cost, effect)
     }
 }
 
-pub(super) fn untap_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
+pub fn untap_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility {
         untap_self_cost: true,
         ..act(mana_cost, effect)
     }
 }
 
-pub(super) fn sac_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
+pub fn sac_act(mana_cost: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility {
         sac_cost: true,
         ..act(mana_cost, effect)
     }
 }
 
-pub(super) fn only_if(condition: Predicate, ability: ActivatedAbility) -> ActivatedAbility {
+pub fn only_if(condition: Predicate, ability: ActivatedAbility) -> ActivatedAbility {
     ActivatedAbility {
         condition: Some(condition),
         ..ability
@@ -519,27 +519,27 @@ pub(super) fn only_if(condition: Predicate, ability: ActivatedAbility) -> Activa
 
 // ── Conditions ──────────────────────────────────────────────────────────────
 
-pub(super) fn control(filter: R) -> Predicate {
+pub fn control(filter: R) -> Predicate {
     Predicate::SelectorExists(each(yours(filter)))
 }
 
-pub(super) fn control_n(filter: R, count: i32) -> Predicate {
+pub fn control_n(filter: R, count: i32) -> Predicate {
     Predicate::SelectorCountAtLeast {
         sel: each(yours(filter)),
         n: n(count),
     }
 }
 
-pub(super) fn your_turn() -> Predicate {
+pub fn your_turn() -> Predicate {
     Predicate::IsTurnOf(PlayerRef::You)
 }
 
-pub(super) fn not(p: Predicate) -> Predicate {
+pub fn not(p: Predicate) -> Predicate {
     Predicate::Not(Box::new(p))
 }
 
 /// "Activate only during combat."
-pub(super) fn during_combat() -> Predicate {
+pub fn during_combat() -> Predicate {
     cast_in_steps(&[
         TurnStep::BeginCombat,
         TurnStep::DeclareAttackers,
@@ -551,7 +551,7 @@ pub(super) fn during_combat() -> Predicate {
 }
 
 /// "Activate only during your turn, before attackers are declared."
-pub(super) fn your_turn_before_attackers() -> Predicate {
+pub fn your_turn_before_attackers() -> Predicate {
     Predicate::All(vec![
         your_turn(),
         cast_in_steps(&[
@@ -565,7 +565,7 @@ pub(super) fn your_turn_before_attackers() -> Predicate {
 }
 
 /// "… only during the declare attackers step and only if you've been attacked this step."
-pub(super) fn when_attacked() -> Predicate {
+pub fn when_attacked() -> Predicate {
     Predicate::All(vec![
         Predicate::CurrentStepIs(TurnStep::DeclareAttackers),
         Predicate::SelectorExists(each(R::IsAttackingYou)),
@@ -573,20 +573,20 @@ pub(super) fn when_attacked() -> Predicate {
 }
 
 /// "… as long as you control a [subtype] planeswalker."
-pub(super) fn has_walker(t: PlaneswalkerSubtype) -> Predicate {
+pub fn has_walker(t: PlaneswalkerSubtype) -> Predicate {
     control(R::HasPlaneswalkerType(t))
 }
 
 // ── Statics ─────────────────────────────────────────────────────────────────
 
-pub(super) fn stat(description: &'static str, effect: StaticEffect) -> StaticAbility {
+pub fn stat(description: &'static str, effect: StaticEffect) -> StaticAbility {
     StaticAbility {
         description,
         effect,
     }
 }
 
-pub(super) fn self_if(
+pub fn self_if(
     condition: Predicate,
     power: i32,
     toughness: i32,
@@ -601,14 +601,14 @@ pub(super) fn self_if(
 }
 
 /// "This creature can't attack unless defending player controls an [land]."
-pub(super) fn homebound(land: LandType) -> Keyword {
+pub fn homebound(land: LandType) -> Keyword {
     Keyword::CantAttackUnlessDefenderControlsLandType(land)
 }
 
 // ── One text, several cards ─────────────────────────────────────────────────
 
 /// "Target spell or permanent becomes [color]."
-pub(super) fn lace(c: Color) -> Effect {
+pub fn lace(c: Color) -> Effect {
     Effect::BecomeColor {
         what: tgt(R::Permanent.or(R::IsSpellOnStack)),
         colors: vec![c],
@@ -618,20 +618,20 @@ pub(super) fn lace(c: Color) -> Effect {
 }
 
 /// "Target Forest, green enchantment, or green planeswalker."
-pub(super) fn green_or_forest() -> Selector {
+pub fn green_or_forest() -> Selector {
     tgt(R::HasLandType(LandType::Forest)
         .or(color(Color::Green).and(R::Enchantment.or(R::Planeswalker))))
 }
 
 /// "Target [color] creature that's attacking or blocking."
-pub(super) fn fighting(c: Color) -> Selector {
+pub fn fighting(c: Color) -> Selector {
     tgt(R::Creature
         .and(color(c))
         .and(R::IsAttacking.or(R::IsBlocking)))
 }
 
 /// "Return it … at the beginning of the next end step and you skip your next draw step."
-pub(super) fn phoenix_return() -> Effect {
+pub fn phoenix_return() -> Effect {
     seq(vec![
         Effect::DelayUntil {
             kind: DelayedTriggerKind::NextEndStep,
@@ -644,7 +644,7 @@ pub(super) fn phoenix_return() -> Effect {
 }
 
 /// "This gains shroud until end of turn and doesn't untap during your next untap step. Tap it."
-pub(super) fn go_deep() -> Effect {
+pub fn go_deep() -> Effect {
     seq(vec![
         grant_eot(Selector::This, Keyword::Shroud),
         Effect::SkipNextUntap {
@@ -657,7 +657,7 @@ pub(super) fn go_deep() -> Effect {
 }
 
 /// "Target creature gets +N/+N. When it leaves the battlefield this turn, sacrifice this creature."
-pub(super) fn guard(amount: i32) -> Effect {
+pub fn guard(amount: i32) -> Effect {
     seq(vec![
         pump(tgt(R::Creature), amount, amount),
         Effect::WhenTargetLeavesBattlefieldThisTurn {
@@ -668,7 +668,7 @@ pub(super) fn guard(amount: i32) -> Effect {
 }
 
 /// "You've cast another [color] spell this turn": the source's own cast doesn't count.
-pub(super) fn cast_another(c: Color) -> Predicate {
+pub fn cast_another(c: Color) -> Predicate {
     let own = Value::IfPred {
         pred: Box::new(Predicate::SourceWasCast),
         then: arc(n(1)),
@@ -684,7 +684,7 @@ pub(super) fn cast_another(c: Color) -> Predicate {
 }
 
 /// "[mana]: Transform this creature. Activate only as a sorcery."
-pub(super) fn transforms(mana_cost: ManaCost) -> ActivatedAbility {
+pub fn transforms(mana_cost: ManaCost) -> ActivatedAbility {
     ActivatedAbility {
         sorcery_speed: true,
         ..act(
@@ -697,7 +697,7 @@ pub(super) fn transforms(mana_cost: ManaCost) -> ActivatedAbility {
 }
 
 /// The Hedge-Mage cycle: "When this enters, if you control two or more [land]s, you may …"
-pub(super) fn hedge(land: LandType, description: &str, effect: Effect) -> TriggeredAbility {
+pub fn hedge(land: LandType, description: &str, effect: Effect) -> TriggeredAbility {
     recheck_filter(filtered(
         etb(may(description, effect)),
         control_n(R::HasLandType(land), 2),
@@ -705,7 +705,7 @@ pub(super) fn hedge(land: LandType, description: &str, effect: Effect) -> Trigge
 }
 
 /// The Trials of Amonkhet: "When a Cartouche you control enters, return this to its owner's hand."
-pub(super) fn cartouche_return() -> TriggeredAbility {
+pub fn cartouche_return() -> TriggeredAbility {
     filtered(
         on(
             EventKind::EntersBattlefield,
@@ -717,7 +717,7 @@ pub(super) fn cartouche_return() -> TriggeredAbility {
 }
 
 /// "You may search your library and/or graveyard for a card named …"
-pub(super) fn may_find(name: &'static str) -> Effect {
+pub fn may_find(name: &'static str) -> Effect {
     may(
         &format!("Search for {name}?"),
         search_library_and_or_graveyard(named(name)),
@@ -725,13 +725,13 @@ pub(super) fn may_find(name: &'static str) -> Effect {
 }
 
 /// "You control a Desert or there is a Desert card in your graveyard."
-pub(super) fn desert_near() -> Predicate {
+pub fn desert_near() -> Predicate {
     let desert = || R::HasLandType(LandType::Desert);
     Predicate::Any(vec![control(desert()), buried(desert(), 1)])
 }
 
 /// At least `count` cards of `filter` in your graveyard.
-pub(super) fn buried(filter: R, count: i32) -> Predicate {
+pub fn buried(filter: R, count: i32) -> Predicate {
     Predicate::ValueAtLeast(
         Value::CardsInGraveyardMatching {
             who: PlayerRef::You,
@@ -741,7 +741,7 @@ pub(super) fn buried(filter: R, count: i32) -> Predicate {
     )
 }
 
-pub(super) fn counters_on(what: Selector, kind: CounterType) -> Value {
+pub fn counters_on(what: Selector, kind: CounterType) -> Value {
     Value::CountersOn {
         what: arc(what),
         kind,
@@ -749,7 +749,7 @@ pub(super) fn counters_on(what: Selector, kind: CounterType) -> Value {
 }
 
 /// "… has base power and toughness P/T until end of turn."
-pub(super) fn base_pt(what: Selector, power: i32, toughness: i32) -> Effect {
+pub fn base_pt(what: Selector, power: i32, toughness: i32) -> Effect {
     Effect::SetBasePT {
         what,
         power: n(power),
@@ -759,7 +759,7 @@ pub(super) fn base_pt(what: Selector, power: i32, toughness: i32) -> Effect {
 }
 
 /// "This becomes a [type] … until end of turn" in place of its creature types.
-pub(super) fn turns_into(what: Selector, types: Vec<CreatureType>) -> Effect {
+pub fn turns_into(what: Selector, types: Vec<CreatureType>) -> Effect {
     Effect::BecomeCreatureType {
         what,
         creature_types: types,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **World Shaper** precon (EOC, Hearthhull, the
 //! Worldseed) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_hearthhull.rs`.
+//! `tests/recent_a/cmdr_hearthhull.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,

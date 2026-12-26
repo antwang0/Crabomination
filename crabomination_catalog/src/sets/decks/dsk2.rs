@@ -1,5 +1,5 @@
 //! Duskmourn gap batch — the legends, the enchantment build-arounds and the
-//! delirium spells. Tests in `tests/recent_b/dsk2.rs`.
+//! delirium spells. Tests in `tests/recent_a/dsk2.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

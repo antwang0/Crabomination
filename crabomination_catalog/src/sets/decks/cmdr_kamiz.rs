@@ -1,6 +1,6 @@
 //! Commander: the cards the **Obscura Operation** precon (NCC, Kamiz,
 //! Obscura Oculus) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kamiz.rs`.
+//! `tests/recent_a/cmdr_kamiz.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EnchantmentSubtype,

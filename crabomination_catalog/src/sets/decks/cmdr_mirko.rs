@@ -1,6 +1,6 @@
 //! Commander: the cards the **Revenant Recon** precon (MKC, Mirko, Obsessive
 //! Theorist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mirko.rs`.
+//! `tests/recent_a/cmdr_mirko.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CaseData, CounterType, CreatureType,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Creative Energy** precon (M3C, Satya,
 //! Aetherflux Genius) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_satya.rs`.
+//! `tests/recent_a/cmdr_satya.rs`.
 
 use std::sync::Arc;
 

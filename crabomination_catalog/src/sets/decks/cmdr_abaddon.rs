@@ -1,6 +1,6 @@
 //! Commander: the cards the **The Ruinous Powers** precon (40K, Abaddon the
 //! Despoiler) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_abaddon.rs`.
+//! `tests/recent_a/cmdr_abaddon.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

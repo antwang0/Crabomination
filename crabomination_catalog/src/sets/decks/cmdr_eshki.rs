@@ -1,5 +1,5 @@
 //! Commander: the cards the **Temur Roar** precon (TDC, Eshki, Temur's Roar)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_eshki.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_eshki.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EntersAsCopy, EventKind, EventScope,

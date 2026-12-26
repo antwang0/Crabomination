@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — the Gruul Mole God.
-//! Tests in `tests/recent_b/recent260.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,
