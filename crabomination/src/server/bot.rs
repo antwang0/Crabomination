@@ -8038,7 +8038,8 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         // first; what is left to the old order is a tie in that.
         let plan = w.rating_fixes & RF_LAND_PLAN != 0 && cands.len() > 1;
         // Stable max: the first of equals (hand order) still wins a full tie.
-        let mut best: Option<(CardId, ((u32, u32), usize, bool, bool))> = None;
+        type LandKey = ((u32, u32), usize, bool, bool);
+        let mut best: Option<(CardId, LandKey)> = None;
         for (id, cov, en, tapped) in cands {
             let mana = if plan { two_turn_mana(state, seat, id, tapped) } else { (0, 0) };
             let key = (mana, cov, en && !plan, if any_enables && !plan { !tapped } else { tapped });

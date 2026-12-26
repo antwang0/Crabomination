@@ -4410,11 +4410,30 @@ impl Effect {
     /// Whose slot 0 a sequence wants, where no one step says: held out of
     /// phase, an opponent's (The Pandorica put its own best away); a card out
     /// of a graveyard whose owner gets a token for it, yours (Pharika, God of
-    /// Affliction and Funeral Pyre armed an opponent).
+    /// Affliction and Funeral Pyre armed an opponent); under a fetched Aura
+    /// of one name, an opponent's (Arachnus Spinner's Web); a copy of any
+    /// creature you choose, yours (Duplication Device).
     fn sequence_side(children: &[Effect]) -> Option<bool> {
-        let held = |e: &Effect| matches!(e, Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: true });
+        let held = |e: &Effect| {
+            matches!(
+                e,
+                Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: true }
+                    | Effect::PutOntoBattlefieldAttached {
+                        host: Some(Selector::Target(0)),
+                        filter: SelectionRequirement::HasName(_),
+                        ..
+                    }
+            )
+        };
         if children.iter().any(held) {
             return Some(false);
+        }
+        let any_copy = |e: &Effect| {
+            matches!(e, Effect::ChooseOneAmong { chooser: PlayerRef::You, chosen, .. }
+                if chosen.any_nested(&|c| matches!(c, Effect::BecomeCopyOfFor { what: Selector::Target(0), .. })))
+        };
+        if children.iter().any(any_copy) {
+            return Some(true);
         }
         let paid_for = |e: &Effect| {
             matches!(e, Effect::CreateToken { who: PlayerRef::OwnerOf(s), .. } if matches!(**s, Selector::Target(0)))

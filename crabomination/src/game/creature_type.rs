@@ -17,11 +17,17 @@ pub(crate) struct OffBattlefieldTypes {
 }
 
 impl GameState {
+    /// Can anything here give a permanent other creature types than its printed ones? CR 205.1a — a permanent that stops
+    /// being a creature (The Warring Triad) loses them, so a card-type change counts.
+    pub(crate) fn creature_types_may_change(&self) -> bool {
+        self.creature_type_change_in_scope() || self.card_type_change_in_scope()
+    }
+
     /// Whether the permanent `cid` currently has creature type `ct`. Not for
     /// use inside the layer gather (it may compute the layer view).
     pub(crate) fn permanent_has_creature_type(&self, cid: CardId, ct: CreatureType) -> bool {
         let Some(c) = self.battlefield_find(cid) else { return false };
-        if !self.creature_type_change_in_scope() {
+        if !self.creature_types_may_change() {
             return self.permanent_is_changeling(c) || c.definition.subtypes.creature_types.contains(&ct);
         }
         // CR 613.1d — a later layer-4 "set" (Curse of Conformity) overrides
@@ -41,7 +47,7 @@ impl GameState {
         &self,
         c: &CardInstance,
     ) -> Option<(bool, smallvec::SmallVec<[CreatureType; 4]>)> {
-        if self.layer_reads_are_printed() || (!self.creature_type_change_in_scope() && !self.changeling_grant_in_scope()) {
+        if self.layer_reads_are_printed() || (!self.creature_types_may_change() && !self.changeling_grant_in_scope()) {
             return None;
         }
         let cp = self.computed_permanent_on(c)?;
