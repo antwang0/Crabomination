@@ -711,8 +711,29 @@ Claimed: pod seeds 34680-34739; card files `decks/playtest_{j,k,l,m,n}` (what is
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-fifth, `01WRuXc3q8` routine) — locks nobody gets round, and what an as-enters effect does
 
-Claimed: pod seeds 34620-34679; card files `decks/playtest_{h,i}` (the `punk` Pride cards, un-set odds and ends). Tests
-`core_rules::table_locks`, `recent_b::playtest_{h,i}`.
+Tests `core_rules::table_locks`, `recent_b::playtest_{h,i}`. Pod seeds 34620-34679.
+
+- 💡 **`meta_sweep`'s lock modes** (`meta_sweep_parts/locks.rs`; half a minute each on a binary built at `opt-level=1`, many minutes at 0): every card
+  played beside a permanent that says what can't happen (31 modes: `caged`, `nosac`, `noland`, `nosearch`, `taxed`, ...); a row is an arm that skipped the
+  door. `scripts/lock_rows.py` drops the rows the card's text explains. Also `whole` (every card is in one zone, under one owner), `settled` (state-based
+  actions have nothing left), `leak` (a hand or library seen by who shouldn't), `ally`.
+- ✅ **CR 614.17: cards lifted off a library entered past Grafdigger's Cage** (some forty digs, reveals and polymorphs: Collected Company, See the
+  Unwritten): `place_from_library` puts them back on the bottom. No card at all is manifested past it (ruling 2019-07-12).
+- ✅ **Worms of the Earth: a searched land entered anyway** (some 190 cards, Rampant Growth to Path to Exile): the gate is
+  `battlefield_entry_from_zone_blocked`, which knows lands now.
+- ✅ **Sigarda, Tamiyo: an effect's sacrifice or discard went round the shield** in twenty arms (`can_be_sacrificed`, `shielded_from_discard`, both by
+  `resolution_causer`; a cost is your own). A punisher's "unless" no longer offers it. **"Discard down to the fewest" against Tamiyo never ended.**
+- ✅ **Battles' defense and a token's or land's loyalty go through the counter doublers** (`scale_entering_line`); Rasputin's cap is read after the lock.
+- ✅ **What an as-enters effect does is heard** (`pending_cost_events`): life, counters and discards on entry, and what a dead exiler gives back.
+- ✅ **CR 701.3b: an Aura that arrives attached, or is moved, "becomes attached"** (`moved_aura_events`, `enter_attached`): Role tokens, searched and
+  returned Auras; Siona and Eriette heard cast ones only.
+- ✅ **CR 101.2: "you may cast your commander" and "cast a copy of a random card"** met neither Drannith Magistrate nor Teferi.
+- ✅ A tutor for "a card" revealed it under Aven Mindcensor; paying any amount of life under a life lock panicked (Minion of the Wastes, Nameless Race);
+  Madcap Experiment dealt no damage; Assemble the Team didn't search.
+- New primitives: `Keyword::AlsoCommander`, `R::CreatesToken`, `Value::{LifeGainEventsThisTurn, DistinctManaValuesPlayedThisTurn}`,
+  `Effect::{SearchTopThird, ForgetChosenModes, StripCommander, RandomMissingToken}`, `StaticEffect::{MatchingLoyaltyAbilitiesCostExtra,
+  CommanderDamageToOpponentsTripled, YourDamageOfExactlyBecomes, CreaturesEnterAsCopyOfNamed, SpeedUncapped, KeepsEveryRole, YourSpellsHaveSplitSecond}`.
+- **⚠** `StaticEffect::CantBecomeUntapped` is per object (`This`, `AttachedTo(This)`, `ChosenPermanentOfSource`): a global form does nothing.
 
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-fourth, `01WRuXc6Hz` routine) — the Unknown Event cards, and the readers of the printed type line
 

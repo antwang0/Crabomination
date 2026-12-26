@@ -185,7 +185,8 @@ no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorth
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
 Two-hundred-thirty-third: 79 more, `playtest_{f,g}.rs`: the "Unknown Event" cards (Scryfall's `unk`, 431 of them; about 160 in), promos and
-what the un-sets had left that no rule stood against. "A token that's a copy of [a card]" is `TokenOfRandomCard { filter: named(..) }`.
+what the un-sets had left that no rule stood against. Two-hundred-thirty-fifth: 34, `playtest_{h,i}.rs`, the Pride cards (`punk`:
+"a [name] card can also be your commander") and what convention promos had left. "A token that's a copy of [a card]" is `TokenOfRandomCard { filter: named(..) }`.
 Two-hundred-thirty-sixth: 134 more, `playtest_{j,k,l,m}.rs`. **Contraptions** (Unstable, `game/contraptions.rs`): a deck of their own
 (`Player.contraption_deck`), three sprockets (`CardInstance.sprocket`), a CRANK! counter that moves as the upkeep begins, a scrapyard; the 45
 Contraptions and the 23 cards that assemble, reassemble or count them (`Effect::{AssembleContraptions, ReassembleContraption, CrankNextSprocket}`,
@@ -200,7 +201,7 @@ each: "commander enchantment" (the five Taught by ...: an Aura cast on a command
 (Trash Panda), mono eminence (Theopholos, Lorthos), Contraption riders (Kindly Cognician reads rules text), combining two creature cards
 (Grusilda), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why), rebound and
 splice on permanents (Jeskai Baller, Lifening Elemental), a new mana symbol ({C/P}, {L}, {D}: Kozilek Compleated, Keeper of the
-Crown, Boulder Jockey), combat damage by mana value (Narod), a count of distinct mana values played this turn (Friarball), a
+Crown, Boulder Jockey), combat damage by mana value (Narod), a
 card that changes in the library (Plant a Sapling), "way behind" and "afraid of you" watchers (Knight of Lost Causes, Creepy
 Crawler). `scripts/preview_gaps.py` lists what is missing; it doesn't see a card whose name a token shares (Faerie Dragon).
 

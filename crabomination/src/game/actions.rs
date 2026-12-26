@@ -15993,6 +15993,22 @@ impl GameState {
         x_value: Option<u32>,
         exile_after: bool,
     ) -> Result<Vec<GameEvent>, GameError> {
+        self.cast_card_aimed_billed(p, card_id, source_zone, aim, x_value, exile_after, false)
+    }
+
+    /// [`cast_card_aimed`](Self::cast_card_aimed); `billed`: the caller has paid
+    /// a cost with the taxes in it (madness).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn cast_card_aimed_billed(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        source_zone: crate::card::Zone,
+        aim: CastAim,
+        x_value: Option<u32>,
+        exile_after: bool,
+        billed: bool,
+    ) -> Result<Vec<GameEvent>, GameError> {
         let CastAim { mode, picks, target, more: additional_targets } = aim;
         // ⚠ A cast lock makes this cast impossible, not erroneous. Grafdigger's
         // Cage, Drannith Magistrate and the graveyard locks refuse correctly,
@@ -16040,10 +16056,15 @@ impl GameState {
         if !self.printed_costs_payable(p, card_id, x_value, target.iter().count() + additional_targets.len()) {
             return Ok(Vec::new());
         }
-        // CR 118.8d / 702.172a — the modes of a Spree spell are paid for even here.
+        // CR 118.9d / 702.172a — a tax (Thalia, Sphere of Resistance) and a Spree
+        // spell's modes are paid for even here.
         let owed = self
             .find_card_anywhere(card_id)
-            .map(|c| crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks))
+            .map(|c| {
+                let modes = crate::game::effects::cast_aim::mode_costs(&c.definition.effect, &picks);
+                let at = (target.as_ref(), &additional_targets[..]);
+                if billed { modes } else { self.immediate_cast_bill(c, p, source_zone, &modes, 0, at, x_value.unwrap_or(0)) }
+            })
             .unwrap_or_default();
         let before = (!owed.symbols.is_empty()).then(|| self.snapshot_payment_state(p));
         let mut events = Vec::new();
@@ -22744,6 +22765,11 @@ impl GameState {
         use crate::effect::{Selector, StaticEffect};
         let card_id = me.id;
         let mut out = Vec::new();
+        // CR 613.7 — a grant older than the strip that emptied this permanent went with it.
+        let stripped = self.lost_all_abilities(card_id);
+        let stands = |src: &CardInstance, a: &crate::effect::ActivatedAbility| {
+            !stripped || !self.grant_stripped(card_id, src.object_timestamp(), is_mana_ability(&a.effect))
+        };
         // Which of the "has the activated abilities of …" statics this
         // permanent carries, in one pass of its static abilities instead of
         // one pass per block below.
@@ -22863,14 +22889,14 @@ impl GameState {
                         }
                         None => walk(),
                     };
-                    if pass {
+                    if pass && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
                 // "Enchanted/equipped creature has [ability]" — the
                 // grant rides the attachment link (Splinter Twin).
                 Selector::AttachedTo(inner) if matches!(**inner, Selector::This) => {
-                    if src.attached_to == Some(card_id) {
+                    if src.attached_to == Some(card_id) && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
@@ -22884,7 +22910,7 @@ impl GameState {
                 // "Target artifact gains '…' for as long as you control this"
                 // (Quicksmith Spy): the source's remembered permanent.
                 Selector::ChosenPermanentOfSource => {
-                    if src.chosen_permanent == Some(card_id) {
+                    if src.chosen_permanent == Some(card_id) && stands(src, ability) {
                         out.push(*ability);
                     }
                 }
@@ -23122,7 +23148,7 @@ impl GameState {
                 continue;
             }
             if let Some(bonus) = self.live_bonus(eq) {
-                out.extend(bonus.activated_abilities.iter());
+                out.extend(bonus.activated_abilities.iter().filter(|a| stands(eq, a)));
                 // Host-conditional grants ("as long as enchanted creature is a
                 // Wizard, it has …" — Lavamancer's Skill).
                 for cond in &bonus.conditional {
@@ -23145,7 +23171,7 @@ impl GameState {
                             continue;
                         }
                     }
-                    out.extend(cond.activated_abilities.iter());
+                    out.extend(cond.activated_abilities.iter().filter(|a| stands(eq, a)));
                 }
             }
         }

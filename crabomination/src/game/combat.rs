@@ -8377,7 +8377,7 @@ impl GameState {
                 if eq.attached_to != Some(source) {
                     continue;
                 }
-                let Some(bonus) = self.live_bonus(eq) else { continue };
+                let Some(bonus) = self.host_bonus(eq) else { continue };
                 // CR 702.6e — the granted ability fires off the creature, unless
                 // the Equipment opts to fire off itself (Umezawa's Jitte puts the
                 // counters on the Equipment, so `Selector::This` must read it).

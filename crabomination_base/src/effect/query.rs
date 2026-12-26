@@ -4860,9 +4860,13 @@ impl Effect {
             // So is a granted trigger (Acidic Dagger, Trash the Town, Sygg's
             // "whenever this creature deals combat damage to a player, draw a
             // card"), unless what it does is a burden.
-            Effect::GrantTriggeredAbility { trigger, .. } => !trigger.effect.any_nested(&|e| {
-                matches!(e, Effect::SacrificeSource | Effect::LoseLife { who: Selector::You, .. } | Effect::Discard { who: Selector::You, .. })
-            }),
+            Effect::GrantTriggeredAbility { trigger, .. } => {
+                let has = |f: fn(&Effect) -> bool| trigger.effect.any_nested(&f);
+                has(|e| matches!(e, Effect::Draw { who: Selector::You, .. }))
+                    || !has(|e| {
+                        matches!(e, Effect::SacrificeSource | Effect::LoseLife { who: Selector::You, .. } | Effect::Discard { who: Selector::You, .. })
+                    })
+            }
             // "Target player becomes the monarch" is a gift (Éomer, Denethor).
             Effect::BecomeMonarch { who: PlayerRef::Target(_) } => true,
             Effect::GainProtectionFromPlayer { .. } | Effect::CantBeBlockedByPlayer { .. } => true,

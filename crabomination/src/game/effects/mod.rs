@@ -19912,6 +19912,7 @@ impl GameState {
                     d => Some(self.effect_duration_for(*d, ctx.controller)),
                 };
                 let source = ctx.source.unwrap_or(CardId(0));
+                let since = self.next_timestamp();
                 for ent in self.resolve_selector(what, ctx) {
                     // A cast trigger's subject is a card: the spell it saw (CR 400.7a).
                     let spell = ent.as_card_id().filter(|c| self.stack_spell_caster(*c).is_some());
@@ -19931,6 +19932,7 @@ impl GameState {
                                     expiry: expiry.clone(),
                                     source,
                                     stamp,
+                                    since,
                                 },
                             )
                         }

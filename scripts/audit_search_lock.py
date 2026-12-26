@@ -36,6 +36,7 @@ ALLOW = {
     "SearchRevealPunishSameNameCasters": "delegates to search_reveal_punish_same_name",
     "SearchDistinctPowersOpponentReturnsTwo": "delegates to search_distinct_powers_opponent_returns_two",
     "SearchAttachToPlayer": "delegates to search_attach_to_player",
+    "SearchCombine": "delegates to search_combine (game/augment.rs)",
     "OneSearch": "a selector arm, not a resolver",
 }
 ARM = re.compile(r"^( {12})(?:e @ \()?Effect::(\w*Search\w*)\b[^\n]*(?:=>|\{|\|)", re.M)

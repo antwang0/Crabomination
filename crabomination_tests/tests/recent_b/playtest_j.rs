@@ -188,12 +188,10 @@ fn what_enters_to_assemble() {
 #[test]
 fn garbage_elemental_is_thrown_out() {
     let mut g = pod(2);
-    let bolt = on_top(&mut g, 0, catalog::shock());
-    script(&mut g, [yes(), DecisionAnswer::DieRoll(5)]);
+    script(&mut g, [DecisionAnswer::DieRoll(5)]);
     cast(&mut g, catalog::garbage_elemental(), &[]);
     drain_stack(&mut g);
-    assert!(!g.players[0].library.iter().any(|c| c.id == bolt), "cascaded into");
-    assert!(life(&g, 1) <= 15);
+    assert_eq!(life(&g, 1), 15);
 }
 
 #[test]

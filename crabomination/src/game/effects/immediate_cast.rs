@@ -180,7 +180,7 @@ impl GameState {
         {
             let max = (1..=20u32)
                 .take_while(|&x| {
-                    let bill = self.immediate_cast_bill(&spell, ctx.controller, cast_zone, cost, *reduce_generic, None, x);
+                    let bill = self.immediate_cast_bill(&spell, ctx.controller, cast_zone, cost, *reduce_generic, (None, &[]), x);
                     self.could_pay_cost(ctx.controller, &bill)
                 })
                 .last()
@@ -258,32 +258,19 @@ impl GameState {
         let mut mana_spent = 0u32;
         // CR 118.8d — a Spree spell's modes are paid for whatever the cast costs.
         let modes = super::cast_aim::mode_costs(&card_def.effect, &aim.picks);
-        let billed = match billed {
-            Some(mut cost) => {
-                cost.symbols.extend(modes.symbols);
-                Some(cost)
-            }
-            None => (!modes.symbols.is_empty()).then_some(modes),
-        };
-        if let Some(cost) = &billed {
-            // A paid cast is a cast: the caster's taxes and discounts
-            // apply (Sproutback Trudge's life-gained discount, a
-            // Thalia on the table).
-            let discounted = match self.find_card_anywhere(cast_id) {
-                Some(card) => self.immediate_cast_bill(
-                    card,
-                    ctx.controller,
-                    cast_zone,
-                    cost,
-                    *reduce_generic,
-                    aim.target.as_ref(),
-                    x_value.unwrap_or(0),
-                ),
-                None => return Ok(()),
-            };
+        let owes_its_own = billed.is_some();
+        let mut cost = billed.unwrap_or_default();
+        cost.symbols.extend(modes.symbols);
+        // A free or paid cast is a cast: the caster's taxes and discounts apply (CR 118.9d;
+        // Sproutback Trudge's life-gained discount, a Thalia on the table).
+        let Some(card) = self.find_card_anywhere(cast_id) else { return Ok(()) };
+        let x = x_value.unwrap_or(0);
+        let discounted =
+            self.immediate_cast_bill(card, ctx.controller, cast_zone, &cost, *reduce_generic, (aim.target.as_ref(), &aim.more), x);
+        if !discounted.symbols.is_empty() {
             // Nobody can tap a land mid-resolution, so a pod seat's payment is
             // tapped for; a duel's keeps the forced-only rule its nets saw.
-            let forced_only = self.seat_prompts(ctx.controller) && !self.commander_game();
+            let forced_only = owes_its_own && self.seat_prompts(ctx.controller) && !self.commander_game();
             match self.try_pay_with_auto_tap_mode(ctx.controller, &discounted, forced_only) {
                 Ok(receipt) => {
                     mana_spent = receipt
@@ -349,18 +336,18 @@ impl GameState {
     /// CR 601.2f — what `spell` costs as an immediate cast off `cost`: X filled
     /// in, `less` off, the caster's taxes and discounts applied.
     #[allow(clippy::too_many_arguments)]
-    fn immediate_cast_bill(
+    pub(crate) fn immediate_cast_bill(
         &self,
         spell: &crate::card::CardInstance,
         caster: usize,
         zone: Zone,
         cost: &ManaCost,
         less: u32,
-        target: Option<&crate::game::types::Target>,
+        (target, more): (Option<&crate::game::types::Target>, &[crate::game::types::Target]),
         x: u32,
     ) -> ManaCost {
         let mut bill = if cost.has_x() { cost.with_x_value(x) } else { cost.clone() };
-        self.add_spell_taxes(caster, spell, target, &[], &mut bill);
+        self.add_spell_taxes(caster, spell, target, more, &mut bill);
         let discount = crate::game::actions::cost_reduction_for_spell_full(
             self,
             caster,

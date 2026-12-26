@@ -5,27 +5,27 @@ use super::*;
 use crabomination::card::{CardInstance, CardType, CreatureType, Subtypes};
 use std::collections::HashMap;
 
+type Placed<'g> = (CardId, &'static str, Option<usize>, &'g CardInstance);
+
 /// Every card, with where it is and whose that is.
-fn everywhere(g: &GameState) -> Vec<(CardId, &'static str, Option<usize>, &CardInstance)> {
-    let mut v: Vec<(CardId, &'static str, Option<usize>, &CardInstance)> = vec![];
-    let mut add = |c: &'_ CardInstance, zone, seat| {
-        // Tied to `g`, not to the closure's argument.
-        let c: &CardInstance = unsafe { &*(c as *const CardInstance) };
+fn everywhere(g: &GameState) -> Vec<Placed<'_>> {
+    fn add<'g>(v: &mut Vec<Placed<'g>>, c: &'g CardInstance, zone: &'static str, seat: Option<usize>) {
         v.push((c.id, zone, seat, c));
-        for part in c.meld_parts.iter().chain(c.mutate_stack.iter()) { v.push((part.id, zone, seat, unsafe { &*(part as *const CardInstance) })); }
-    };
-    g.battlefield.iter().for_each(|c| add(c, "battlefield", None));
-    g.phased_out.iter().for_each(|c| add(c, "phased", None));
-    g.exile.iter().for_each(|c| add(c, "exile", None));
+        v.extend(c.meld_parts.iter().chain(c.mutate_stack.iter()).map(|part| (part.id, zone, seat, part)));
+    }
+    let mut v = vec![];
+    g.battlefield.iter().for_each(|c| add(&mut v, c, "battlefield", None));
+    g.phased_out.iter().for_each(|c| add(&mut v, c, "phased", None));
+    g.exile.iter().for_each(|c| add(&mut v, c, "exile", None));
     for (s, p) in g.players.iter().enumerate() {
-        p.hand.iter().for_each(|c| add(c, "hand", Some(s)));
-        p.library.iter().for_each(|c| add(c, "library", Some(s)));
-        p.graveyard.iter().for_each(|c| add(c, "graveyard", Some(s)));
-        p.command.iter().for_each(|c| add(c, "command", Some(s)));
-        p.ante.iter().for_each(|c| add(c, "ante", None));
+        p.hand.iter().for_each(|c| add(&mut v, c, "hand", Some(s)));
+        p.library.iter().for_each(|c| add(&mut v, c, "library", Some(s)));
+        p.graveyard.iter().for_each(|c| add(&mut v, c, "graveyard", Some(s)));
+        p.command.iter().for_each(|c| add(&mut v, c, "command", Some(s)));
+        p.ante.iter().for_each(|c| add(&mut v, c, "ante", None));
     }
     for i in g.stack.iter() {
-        if let StackItem::Spell { card, .. } = i { add(card, "stack", None); }
+        if let StackItem::Spell { card, .. } = i { add(&mut v, card, "stack", None); }
     }
     v
 }

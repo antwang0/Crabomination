@@ -454,6 +454,9 @@ impl GameState {
                 }
                 other => other.clone(),
             };
+            if matches!(to, ZoneDest::Battlefield { .. }) && def.is_land() && self.lands_cant_enter_the_battlefield() {
+                continue;
+            }
             let id = self.next_id();
             self.conjured_cards.push(id);
             let modified = def.unmodified.is_some();

@@ -51,3 +51,30 @@ pub(crate) fn stripped_by<'a>(battlefield: impl Iterator<Item = &'a CardInstance
         .map(|c| c.id)
         .collect()
 }
+
+impl crate::game::GameState {
+    /// CR 613.7 — an ability `host` was given at `since`, its source's timestamp, is gone under a "loses all
+    /// abilities" that came later (Dress Down over Snake Umbra; Humility first, and the Umbra's stands).
+    /// `mana`: Blood Sun's kind of strip leaves this one.
+    pub(crate) fn grant_stripped(&self, host: CardId, since: u64, mana: bool) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        if !self.lost_all_abilities(host) || self.in_layer_gather.load(Relaxed) {
+            return false;
+        }
+        let Some(card) = self.battlefield.find_by_id(host) else { return false };
+        let (fx, gates) = self.gathered_effects_and_gates_shared();
+        let counts = |e: &ContinuousEffect| {
+            e.timestamp > since && !(mana && matches!(e.modification, Modification::RemoveAllAbilitiesButMana))
+        };
+        let later: Vec<ContinuousEffect> = fx.iter().filter(|e| !is_strip(e) || counts(e)).cloned().collect();
+        later.iter().any(is_strip) && apply_layers_one_gated(card, &later, gates).lost_all_abilities
+    }
+
+    /// [`live_bonus`](Self::live_bonus) for what attachment `c` gives its host's own text: nothing under a later
+    /// strip of the host. An ability of the attachment's own (`triggers_on_equipment`) isn't the host's to lose.
+    pub(crate) fn host_bonus<'a>(&self, c: &'a CardInstance) -> Option<&'a crate::card::EquipBonus> {
+        self.live_bonus(c).filter(|b| {
+            b.triggers_on_equipment || !c.attached_to.is_some_and(|h| self.grant_stripped(h, c.object_timestamp(), false))
+        })
+    }
+}
