@@ -308,7 +308,7 @@ impl GameState {
         let lands: Vec<&CardInstance> =
             self.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && self.is_land_now(c)).collect();
         let mut extra = 0;
-        for src in self.battlefield.iter() {
+        for src in self.battlefield.iter().chain(self.command_zone_sources()) {
             for sa in self.live_statics(src).iter() {
                 let StaticEffect::ExtraManaOnLandTap { enchanted_only, filter, extra: kind, while_monarch } = &sa.effect
                 else {
@@ -321,6 +321,7 @@ impl GameState {
                     ExtraManaKind::AnyColors(n) => *n,
                     ExtraManaKind::FixedBySourceIntensity(_) => self.intensity_of(src.id),
                     ExtraManaKind::Mirror
+                    | ExtraManaKind::MirrorAnyPermanent
                     | ExtraManaKind::Fixed(_)
                     | ExtraManaKind::ChosenColor
                     | ExtraManaKind::AnyColor => 1,

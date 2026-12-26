@@ -116,6 +116,7 @@ mod combat_grant;
 mod cantrip_rock;
 mod end_step_ping;
 mod graveyard_hate;
+mod planar_die;
 mod pre_combat_tap;
 #[cfg(test)]
 mod ability_probe;

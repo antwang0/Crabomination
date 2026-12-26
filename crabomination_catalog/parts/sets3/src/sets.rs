@@ -9,6 +9,12 @@ pub mod fra;
 pub mod ody;
 #[path = "../../../src/sets/ogw/mod.rs"]
 pub mod ogw;
+#[path = "../../../src/sets/planes_moc.rs"]
+pub mod planes_moc;
+#[path = "../../../src/sets/planes_opca.rs"]
+pub mod planes_opca;
+#[path = "../../../src/sets/planes_who.rs"]
+pub mod planes_who;
 #[path = "../../../src/sets/ohop.rs"]
 pub mod ohop;
 #[path = "../../../src/sets/ons.rs"]

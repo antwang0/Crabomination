@@ -670,6 +670,14 @@ fn spawn_card_chip(parent: &mut ChildSpawnerCommands, ui_fonts: &UiFonts, kind: 
         .with_child((Text::new(text), ui_fonts.tf(12.0), TextColor(fg), Pickable::IGNORE));
 }
 
+/// A face-up plane's name and what is counted on it ("🎲 Naar Isle · 3 flame").
+fn plane_label(plane: &crabomination::net::FaceUp) -> String {
+    let counted = plane.counters.iter().map(|(kind, n)| {
+        format!(" · {n} {}", crate::systems::counter_tooltip::counter_label(*kind).to_lowercase())
+    });
+    std::iter::once(format!("🎲 {}", plane.name)).chain(counted).collect()
+}
+
 // ── Avatar + prominent life ───────────────────────────────────────────────────
 
 /// Stable per-seat identity colour. Indexed by seat so each player keeps
@@ -1538,7 +1546,7 @@ pub fn update_player_stats_chips(
             && let Some(planar) = &cv.planar
         {
             for plane in &planar.face_up {
-                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, format!("🎲 {}", plane.name), &plane.name);
+                spawn_card_chip(row, &ui_fonts, StatChipKind::Planar, plane_label(plane), &plane.name);
             }
         }
         // CR 904 — the archenemy's face-up schemes: the ongoing ones and the

@@ -1603,6 +1603,12 @@ pub struct TurnRegistries {
     /// Loki's "you've put one or more +1/+1 counters on". Cleared at cleanup.
     #[serde(default)]
     pub(crate) p1p1_put_this_turn: Vec<(CardId, u8)>,
+    /// The planes planeswalked to this turn (Unyaro). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) planeswalked_to: Vec<CardId>,
+    /// Bad Wolf Bay: cards can't enter from exile this turn.
+    #[serde(default)]
+    pub(crate) nothing_enters_from_exile: bool,
     /// Cards that reached a hand this turn, and whether by a draw, while
     /// `hand_watch` is on. Cleared at cleanup.
     #[serde(default)]
@@ -1958,6 +1964,9 @@ pub struct ColdState {
     /// control-change sweep drops a row only when one matches.
     #[serde(default)]
     pub(crate) control_bound_phase_holds: Vec<(CardId, usize)>,
+    /// What lasts "until a player planeswalks", and the like.
+    #[serde(default)]
+    pub(crate) planar: crate::game::effects::planar::PlanarHolds,
     /// `Duration::UntilSourceCast` grants as (permanent, source card, the
     /// ability): `finalize_cast` strips each when its source is cast (Emrakul,
     /// the Exigent Doom's land). Cold: only that grant writes it.
@@ -5572,7 +5581,7 @@ impl GameState {
     /// live state already goes through `selector_to_affected`, and resolving it
     /// here too would double-apply. `ControlledBy` has no static path, so it
     /// always resolves here.
-    fn eager_static_targets(
+    pub(crate) fn eager_static_targets(
         &self,
         source: &CardInstance,
         applies_to: &crate::effect::Selector,
@@ -8331,7 +8340,23 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(move |c| c.controller == seat && self.statics_live(c))
-            .chain(self.players[seat].command.iter().filter(|c| c.command_zone_statics_active()))
+            .chain(self.command_static_sources(seat))
+    }
+
+    /// The command-zone half of [`seat_static_sources`](Self::seat_static_sources):
+    /// `seat`'s own avatars and conspiracies, and the face-up planes it controls
+    /// or that speak of every player (CR 311.5).
+    fn command_static_sources(&self, seat: usize) -> impl Iterator<Item = &CardInstance> {
+        self.players.iter().enumerate().flat_map(move |(owner, pl)| {
+            pl.command.iter().filter(move |c| {
+                c.command_zone_statics_active()
+                    && if c.definition.is_plane() {
+                        c.controller == seat || c.statics_for_each_player()
+                    } else {
+                        owner == seat
+                    }
+            })
+        })
     }
 
     /// Every object contributing controller-scoped statics to *any* seat —
@@ -8655,6 +8680,7 @@ impl GameState {
         token_scale_memo::cached(self, seat, 0, || {
             self.battlefield
                 .iter()
+                .chain(self.command_zone_sources())
                 .map(|c| {
                     self.live_statics(c)
                         .iter()
@@ -8902,6 +8928,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == seat)
+            .chain(self.command_static_sources(seat))
             .map(|c| {
                 c.definition
                     .static_abilities
@@ -10791,6 +10818,14 @@ impl GameState {
         {
             return true;
         }
+        if self.command_zone_sources().any(|s| {
+            self.live_statics(s).iter().any(|sa| {
+                matches!(&sa.effect, SE::PreventAllCombatDamageByMatching { filter }
+                    if self.evaluate_requirement_static(filter, &Target::Permanent(dealer), s.controller, Some(s.id)))
+            })
+        }) {
+            return true;
+        }
         // The walk reads `attached_to` and `controller`, but every static it can
         // find is printed, so "is any of them here at all" is definition-only and
         // the zone memoizes it. `false` ends the function; `true` costs the walk.
@@ -11842,7 +11877,8 @@ impl GameState {
         zone: crate::card::Zone,
     ) -> bool {
         use crate::card::Zone;
-        (def.is_creature()
+        (zone == Zone::Exile && self.turn.nothing_enters_from_exile)
+            || (def.is_creature()
             && (matches!(zone, Zone::Graveyard) && self.graveyard_locked()
                 || matches!(zone, Zone::Library) && self.graveyard_library_locked()))
             || (def.is_permanent()
@@ -11890,10 +11926,7 @@ impl GameState {
             return None;
         }
         let used = &self.players.get(p)?.graveyard_sac_cast_sources_this_turn;
-        self.battlefield.iter().find_map(|c| {
-            if c.controller != p {
-                return None;
-            }
+        self.seat_static_sources(p).find_map(|c| {
             self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveEscape { exile_count } => {
                     Some((card.definition.cost.clone(), *exile_count, None))
@@ -12933,7 +12966,7 @@ impl GameState {
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
-        if self.players[seat].cant_lose_this_turn {
+        if self.players[seat].cant_lose_this_turn || self.cold.planar.cant_lose.contains(&seat) {
             return true;
         }
         self.battlefield.iter().any(|src| {
@@ -13308,7 +13341,9 @@ impl GameState {
             self.live_statics(src).iter().any(|sa| self.active_static_where(&sa.effect, src, bars).is_some())
         })
             || self.granted_cant_lose_controllers().any(|c| !self.same_team(c, seat))
-            || (0..self.players.len()).any(|p| !self.same_team(p, seat) && self.emblem_cant_lose(p))
+            || (0..self.players.len()).any(|p| {
+                !self.same_team(p, seat) && (self.emblem_cant_lose(p) || self.cold.planar.cant_lose.contains(&p))
+            })
     }
 
     /// Angel's Grace / Worship — clamp a would-be damage life delta so it
@@ -14151,6 +14186,7 @@ impl GameState {
         self.continuous_effects.has_family(mod_families::CARD_TYPE)
             || (self.battlefield.has_card_type_changer(card_can_change_card_types_def)
                 && self.battlefield.iter().any(card_can_change_card_types))
+            || self.command_zone_sources().any(card_can_change_card_types)
     }
 
     /// The layer-5 twin of
@@ -15289,7 +15325,8 @@ impl GameState {
         // looking for the static that consumes it, on every gather. Same
         // mask bit, same over-approximation: the pass still runs its own
         // `match` per static ability.
-        let any_pump_per_shared_type = sa_mask & gs::PUMP_PER_SHARED_TYPE != 0;
+        let any_pump_per_shared_type = sa_mask & gs::PUMP_PER_SHARED_TYPE != 0
+            || self.plane_statics().any(|(_, e)| matches!(e, crate::effect::StaticEffect::PumpPerSharedType { .. }));
         for &(card, _) in &sa_cards {
             // CR 613.7a — static-ability effects carry the source object's
             // timestamp (entry-stamped; id-order fallback for unstamped
@@ -15415,9 +15452,10 @@ impl GameState {
                 push_static_ability_effects(
                     card,
                     card.object_timestamp(),
-                    self.on_active_team(seat),
+                    self.on_active_team(if card.definition.is_plane() { card.controller } else { seat }),
                     &mut all_effects,
                 );
+                self.push_plane_effects(card, &mut all_effects);
                 let named = card.named_card.as_deref();
                 for e in &mut all_effects[start..] {
                     e.duration = EffectDuration::Indefinite;
@@ -16376,7 +16414,7 @@ impl GameState {
             }
         }
         if any_pump_per_shared_type
-            && sa_cards.iter().any(|(c, _)| {
+            && sa_cards.iter().map(|(c, _)| *c).chain(self.command_zone_sources()).any(|c| {
                 c.definition
                     .static_abilities
                     .iter()
@@ -16393,7 +16431,7 @@ impl GameState {
                 .filter(|cp| cp.card_types().contains(&CardType::Creature))
                 .map(|cp| (cp.id, &cp.subtypes().creature_types, cp.keywords().contains(&Keyword::Changeling)))
                 .collect();
-            for &(src, _) in &sa_cards {
+            for src in sa_cards.iter().map(|(c, _)| *c).chain(self.command_zone_sources()) {
                 for sa in &src.definition.static_abilities {
                     let crate::effect::StaticEffect::PumpPerSharedType { power, toughness } =
                         &sa.effect
@@ -19671,6 +19709,9 @@ impl GameState {
     /// CR 615 — Rune-Tail's Essence: "prevent all damage that would be dealt
     /// to creatures you control." Consulted on both damage paths.
     pub(crate) fn all_damage_to_your_creature_prevented(&self, target: CardId) -> bool {
+        if self.plane_shields(target) {
+            return true;
+        }
         if self.prevention_off()
             || !self.battlefield.has_damage_shield(card_can_shield_damage)
         {
@@ -19709,6 +19750,9 @@ impl GameState {
         src: CardId,
         tgt: CardId,
     ) -> bool {
+        if self.shielded_from_namesakes(src, tgt) {
+            return true;
+        }
         if self.prevention_off()
             || src == tgt
             || !self.battlefield.has_damage_shield(card_can_shield_damage)
@@ -20692,6 +20736,19 @@ impl GameState {
                     events.push(GameEvent::PermanentExiled { card_id: id });
                 }
                 // Registered as a next-end-step delayed trigger at the mint.
+                AttackingTokenCleanup::ExileAtNextEndStep => {
+                    self.delayed_triggers.push(crate::game::types::DelayedTrigger {
+                        controller: who,
+                        source: id,
+                        kind: crate::game::types::DelayedKind::NextEndStep,
+                        effect: Effect::Exile { what: crate::effect::Selector::This },
+                        target: None,
+                        bound_token: Some(id),
+                        bound_subject: None,
+                        fires_once: true,
+                        expires_after_turn: None,
+                    });
+                }
                 AttackingTokenCleanup::SacrificeAtNextEndStep | AttackingTokenCleanup::None => {}
             }
         }
@@ -34064,11 +34121,10 @@ impl GameState {
             && (card.definition.keywords.has_kw(&crate::card::Keyword::Rebound)
                 || self.rebound_granted_spells.contains(&card.id)
                 || ((card.definition.is_instant() || card.definition.is_sorcery())
-                    && self.battlefield.iter().any(|c| {
-                        c.controller == caster
-                            && self.live_statics(c).iter().any(|sa| {
-                                matches!(sa.effect, crate::effect::StaticEffect::YourInstantsAndSorceriesHaveRebound)
-                            })
+                    && self.seat_static_sources(caster).any(|c| {
+                        self.live_statics(c).iter().any(|sa| {
+                            matches!(sa.effect, crate::effect::StaticEffect::YourInstantsAndSorceriesHaveRebound)
+                        })
                     })))
         {
             self.schedule_rebound(&card, caster);
@@ -38523,6 +38579,20 @@ fn static_effect_to_effects(
             | StaticEffect::GrantCyclingToYourHandCards { .. }
             // Read at `planar_die_face`.
             | StaticEffect::ExtraPlanarDie
+            // Planes' own, read at their funnels (`effects/planar.rs`).
+            | StaticEffect::EachPlayerHasThese
+            | StaticEffect::GraveyardCreaturesHaveEmbalm
+            | StaticEffect::CreatureSpellsFromHandHaveBlitz { .. }
+            | StaticEffect::PlayExiledWithThisOnYourTurn
+            | StaticEffect::GraveyardCardsHaveUnearthAtManaCost { .. }
+            | StaticEffect::CountersInsteadOfUntapping { .. }
+            | StaticEffect::PreventAllDamageToYours { .. }
+            | StaticEffect::PreventAllCombatDamageByMatching { .. }
+            | StaticEffect::NoSpellSharingATypeWithALibraryTop
+            | StaticEffect::PlayFromAnyLibraryTop
+            | StaticEffect::ControllerCantCastAfterAttacking
+            | StaticEffect::DyingCreaturesExiledTheirControllersLose { .. }
+            | StaticEffect::AnchorOrWaterfall
             // Read at `planeswalk`.
             | StaticEffect::PlaneswalkSeesTopTwo
             // CR 605.1b — resolved at the mana-ability fast path.

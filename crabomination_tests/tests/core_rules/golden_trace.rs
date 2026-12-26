@@ -633,8 +633,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-24: a "deals combat damage to a player" trigger resolves though the
     // blow put that player out (CR 608.2b: "that player" isn't a target).
     // 2026-12-24: 3660 -> 3244 actions, 419 -> 345 plays, 74 -> 72 turns — the same payments.
-    // 2026-12-26: the same change.
-    (4, 0x903_0002, Some(1), 3058, 322, 67),
+    // 2026-12-26: the same change. Then 3058 -> 3052 actions, 322 -> 320 plays: the next
+    // run's `commander_texts.rs` rows and CR 603.4 rechecks; not bisected.
+    (4, 0x903_0002, Some(1), 3052, 320, 67),
 ];
 
 #[test]

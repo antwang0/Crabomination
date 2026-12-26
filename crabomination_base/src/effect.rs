@@ -1865,6 +1865,8 @@ pub enum FirstBatchKind {
 /// A boolean game-state condition (for `Effect::If` / cast-time checks).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Predicate {
+    /// A player planeswalked to this plane this turn (Unyaro).
+    PlaneswalkedToSourceThisTurn,
     #[default]
     True,
     False,
@@ -3974,6 +3976,62 @@ pub enum KeywordAct {
     /// battle: the damaged permanent is slot 0, the dealer the subject
     /// (Vraska, Swarm's Eminence). Fired by the damage funnels, not dispatched.
     DamagedNoncreature,
+    /// CR 901.9 — the actor rolled the planar die, whatever it showed (Stairs to Infinity).
+    PlanarDieRolled,
+    /// [`PlanarDieRolled`](Self::PlanarDieRolled) that came up blank (Pompeii).
+    PlanarBlankRolled,
+}
+
+/// See [`Effect::Planar`]. "Until a player planeswalks" ends with
+/// `GameState::planar_holds_end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlanarAct {
+    /// Norn's Seedcore: reveal until a plane card and planeswalk to it without
+    /// leaving the face-up ones; the rest to the bottom.
+    AddPlane,
+    /// Spatial Merging: reveal until two plane cards and planeswalk to both.
+    MergeTwo,
+    /// Interplanar Tunnel: reveal until five plane cards, one of them on top,
+    /// the rest on the bottom at random.
+    KeepOneOfFive,
+    /// The Fertile Lands of Saulvinia: reveal until a plane card, chaos ensues
+    /// on it, all of them to the bottom.
+    ChaosOnNextPlane,
+    /// Pools of Becoming: the chaos abilities of the top `n` trigger, then
+    /// those cards go to the bottom.
+    ChaosOnTop(u8),
+    /// Stairs to Infinity: reveal the top card; it may go to the bottom.
+    PeekMayBottom,
+    /// Agyrem: creatures can't attack you until a player planeswalks.
+    NoAttacksOnYou,
+    /// Eloren Wilds: `who` can't cast spells until a player planeswalks.
+    Silence { who: PlayerRef },
+    /// Celestine Reef: until a player planeswalks, you can't lose the game and
+    /// your opponents can't win it.
+    CantLose,
+    /// Chaotic Aether: a blank is chaos until a player planeswalks.
+    BlanksAreChaos,
+    /// Fixed Point in Time: until your next turn, the die's Planeswalker face
+    /// is chaos, whoever rolls it.
+    WalksAreChaos,
+    /// Talon Gates: `n` time counters off each suspended card you own.
+    TickYourSuspended(u8),
+    /// Bad Wolf Bay: cards can't enter from exile this turn.
+    NothingEntersFromExileThisTurn,
+    /// Hotel of Fears: choose a color; +1/+1 counters on target creature you
+    /// control equal to your devotion to it, then sacrifice another creature.
+    PraiseHim { what: Selector },
+    /// Singing Towers of Darillium: cast one foretold card you own free this turn.
+    CastAForetoldFree,
+    /// Two Streams Facility: each player chooses green anchor or red
+    /// waterfall; `swap`: those who chose change sides.
+    ChooseStreams { swap: bool },
+    /// Unleash the Flux: each player sacrifices a nonland permanent, then flip
+    /// a coin; a loss does it again.
+    Flux,
+    /// Mount Keralia: this plane's namesakes deal no damage to permanents you
+    /// control for the rest of the game.
+    ShieldYoursFromNamesakes,
 }
 
 /// `CreateTokenCopyOf::override_pt` for "half that creature's power / toughness.
@@ -4795,6 +4853,8 @@ pub enum AttackingTokenCleanup {
     SacrificeAtNextEndStep,
     /// Exile the tokens at end of combat (Myriad-style temporary copies).
     ExileAtEndOfCombat,
+    /// Exile the tokens at the beginning of the next end step (Kharasha Foothills).
+    ExileAtNextEndStep,
     /// "Sacrifice it at end of combat" of this seat's ability: nobody does once
     /// another player controls it (Crumbling Colossus; CR 701.21a).
     SacrificeByAtEndOfCombat(u8),
@@ -6292,6 +6352,9 @@ pub enum Effect {
     Planeswalk { who: PlayerRef },
     /// CR 309.6 / 901.9b — chaos ensues for `who` (Path of the Schemer).
     ChaosEnsues { who: PlayerRef },
+    /// What planes and phenomena do to the planar deck and until somebody
+    /// planeswalks (`game/effects/planar.rs`).
+    Planar(PlanarAct),
     /// CR 701.60 — *suspect* each creature `what` resolves to: set its
     /// `suspected` flag so it gains menace and can't block (injected as
     /// computed keywords). Repeat Offender, Reasonable Doubt.
@@ -8073,7 +8136,10 @@ pub enum Effect {
     /// Warp World — each player shuffles all permanents they own into their
     /// library, reveals that many cards, battlefields every artifact, creature
     /// and land, then every enchantment, and bottoms the rest.
-    WarpWorld,
+    WarpWorld {
+        /// Morphic Tide puts planeswalkers in with the first wave.
+        planeswalkers: bool,
+    },
     /// Over the Top — each player reveals cards off their library's top equal
     /// to the nonland permanents they control, battlefields the permanent
     /// cards and puts the rest into their graveyard.
@@ -13400,6 +13466,9 @@ pub enum Effect {
     /// subtypes from now on — "it isn't an Equipment" (Dancing Sword), an
     /// indefinite layer-4 rewrite.
     SetArtifactSubtypes { what: Selector, subtypes: Vec<crate::card::ArtifactSubtype> },
+    /// `subtype` in addition to its other types for `duration`: "becomes a Vehicle in addition to
+    /// its other types" (Ghirapur).
+    AddArtifactSubtypeFor { what: Selector, subtype: crate::card::ArtifactSubtype, duration: Duration },
     /// "It becomes a Vehicle artifact" (Captain Rex Nebula): for `duration`,
     /// exactly `subtypes` as artifact subtypes and no creature or land types
     /// (CR 205.1a, with a `SetCardTypesFor` beside it); crewing adds Creature
@@ -14374,6 +14443,7 @@ pub fn static_effect_grants_keyword(
         | SE::SelfHasKeywordIf { keyword, .. } => pred(keyword),
         // Layer 4, but it reads as a computed changeling (`layers.rs`).
         SE::EveryCreatureType { .. } => pred(&Keyword::Changeling),
+        SE::AnchorOrWaterfall => pred(&Keyword::Haste),
         // Unbounded: the granted keyword comes from a payload the static doesn't
         // fix (exiled cards, a draft note, a chosen colour or type, a counter
         // count), so the only sound answer is "maybe"; all are rare enough that

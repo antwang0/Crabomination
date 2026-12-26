@@ -515,15 +515,23 @@ pub fn basri_ket() -> CardDefinition {
                     },
                 ])),
             }),
-            loyalty(-2, Effect::OnMatchingAttacksThisTurn {
-                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::IsToken))).and(R::ControlledByYou),
-                body: Box::new(Effect::CreateTokenAttacking {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: Arc::new(soldier()),
-                    cleanup: Default::default(),
-                    defender: None,
-                }),
+            // One trigger for the declaration, "that many" fixed as it was made.
+            loyalty(-2, Effect::TriggersThisTurn {
+                triggered: vec![TriggeredAbility {
+                    event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                        Predicate::AttackedWithCreatureMatching {
+                            who: PlayerRef::You,
+                            filter: R::Creature.and(R::NotToken),
+                        },
+                    ),
+                    effect: Effect::CreateTokenAttacking {
+                        who: PlayerRef::You,
+                        count: Value::TriggerEventAmount,
+                        definition: Arc::new(soldier()),
+                        cleanup: Default::default(),
+                        defender: None,
+                    },
+                }],
             }),
             loyalty(-6, emblem(
                 "Basri Ket",

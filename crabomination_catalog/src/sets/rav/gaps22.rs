@@ -149,7 +149,7 @@ pub fn warp_world() -> CardDefinition {
         name: "Warp World",
         cost: cost(&[generic(5), r(), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::WarpWorld,
+        effect: Effect::WarpWorld { planeswalkers: false },
         ..Default::default()
     }
 }

@@ -39,6 +39,8 @@ pub enum ExtraManaKind {
     Fixed(crate::mana::Color),
     /// The source's ETB-chosen color (Utopia Sprawl).
     ChosenColor,
+    /// [`Mirror`](Self::Mirror) for any permanent `filter` matches, land or not (Eloren Wilds).
+    MirrorAnyPermanent,
     /// One {C}, only when the tap produced colorless mana — however much
     /// (Forsaken Monument's ruling). The one kind whose `filter` may match a
     /// nonland: Ultima says "a land", Forsaken Monument "a permanent".
@@ -3635,6 +3637,38 @@ pub enum StaticEffect {
     /// (Rhet-Tomb Mystic). Consulted by `cycle_card` and the hand view for a
     /// card with no printed cycling; only its controller's hand is granted.
     GrantCyclingToYourHandCards { filter: SelectionRequirement, cost: crate::mana::ManaCost },
+    /// A plane whose other statics speak of every player's things ("instant
+    /// and sorcery cards in graveyards have flashback" — Otaria): each seat has
+    /// them. Read by `GameState::seat_static_sources`.
+    EachPlayerHasThese,
+    /// Naktamun: each creature card in your graveyard has embalm at its mana cost.
+    GraveyardCreaturesHaveEmbalm,
+    /// The Caldaia: creature spells you cast from your hand have blitz `cost`.
+    CreatureSpellsFromHandHaveBlitz { cost: crate::mana::ManaCost },
+    /// The Matrix of Time: during your turn, you may play cards exiled with
+    /// this (`GameState::sync_planar_controller` renews the permission).
+    PlayExiledWithThisOnYourTurn,
+    /// Grixis: [`GraveyardCardsHaveUnearth`](Self::GraveyardCardsHaveUnearth) at the card's own mana cost.
+    GraveyardCardsHaveUnearthAtManaCost { filter: SelectionRequirement },
+    /// Edge of Malacol: "if a creature you control would untap during your
+    /// untap step, put `n` +1/+1 counters on it instead."
+    CountersInsteadOfUntapping { n: u32 },
+    /// The Western Cloud: prevent all damage that would be dealt to `filter` you control.
+    PreventAllDamageToYours { filter: SelectionRequirement },
+    /// Kessig: prevent all combat damage that would be dealt by `filter`.
+    PreventAllCombatDamageByMatching { filter: SelectionRequirement },
+    /// Skybreen: spells that share a card type with the top card of a library can't be cast.
+    NoSpellSharingATypeWithALibraryTop,
+    /// Windriddle Palaces: you may play lands and cast spells from the top of any player's library.
+    PlayFromAnyLibraryTop,
+    /// Prahv: "if you attacked with creatures this turn, you can't cast spells."
+    ControllerCantCastAfterAttacking,
+    /// The Doctor's Tomb: a creature that would die is exiled and its controller loses `n` life.
+    DyingCreaturesExiledTheirControllersLose { n: i32 },
+    /// Two Streams Facility: who last chose green anchor (the source's
+    /// `modes_chosen`, 0) may play an additional land; who chose red waterfall
+    /// (1) has creatures with +2/+0 and haste.
+    AnchorOrWaterfall,
     /// Ichor Elixir — "If you would roll one or more planar dice, instead roll
     /// that many planar dice plus one and ignore one." Read by
     /// `GameState::planar_die_face`.

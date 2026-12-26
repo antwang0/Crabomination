@@ -5322,16 +5322,10 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(GameAction::RevealConspiracy { card_id: c.id }));
                 }
-                // CR 901.9 — take the turn's one free planar-die roll before
-                // spending mana. Later rolls cost {N} and compete with real
-                // plays, so the bot stops after the free one. Inert outside a
-                // Planechase game (no planar deck, nothing face up).
-                if state.stack.is_empty()
-                    && state.players[seat].planar_die_rolls_this_turn == 0
-                    && !state.players[seat].planar_deck.is_empty()
-                    && !state.face_up_planes().is_empty()
-                {
-                    return Some(BotStep::plain(GameAction::RollPlanarDie));
+                // CR 901.9 — the free planar-die roll before spending mana;
+                // the bought ones come last (`pick_paid_roll` below).
+                if let Some(a) = super::planar_die::pick_free_roll(state, seat) {
+                    return Some(BotStep::plain(a));
                 }
                 // CR 702.62a — a no-mana-cost suspend card has no other way in.
                 if state.stack.is_empty()
@@ -5402,6 +5396,7 @@ impl HeuristicBot {
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
+                        .or_else(|| super::planar_die::pick_paid_roll(state, seat))
                 {
                     return Some(BotStep::plain(a));
                 }

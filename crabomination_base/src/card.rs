@@ -872,6 +872,9 @@ impl CounterType {
             CounterType::Hone => "Hone",
             CounterType::Burden => "Burden",
             CounterType::Fate => "Fate",
+            CounterType::Scroll => "Scroll",
+            CounterType::Exposure => "Exposure",
+            CounterType::Eruption => "Eruption",
             CounterType::Ice => "Ice",
             CounterType::Soot => "Soot",
             CounterType::Void => "Void",
@@ -1199,6 +1202,12 @@ pub enum CounterType {
     /// Fate counter — Oblivion Stone's bookkeeping marker; permanents with
     /// one survive its destroy-everything activation.
     Fate,
+    /// Scroll counter — Aretopolis.
+    Scroll,
+    /// Exposure counter — Aplan Mortarium.
+    Exposure,
+    /// Eruption counter — Pompeii.
+    Eruption,
     /// Soot counter — Smokestack's per-upkeep sacrifice tally.
     Soot,
     /// Void counter — Dauthi Voidwalker's stamp on opponents' cards its
@@ -3126,6 +3135,8 @@ pub enum Keyword {
     /// See Me's chapter II, while the Saga remains); read off the source's
     /// computed keywords in the damage funnel.
     DealsNoDamage,
+    /// "Can't become tapped unless it's being declared as an attacker" (Ood Sphere).
+    TapsOnlyToAttack,
     /// "You may assign this creature's combat damage divided as you choose
     /// among defending player and/or any number of creatures they control"
     /// (Butcher Orgg). Read off the *computed* keyword set in `combat.rs`:
@@ -4343,6 +4354,8 @@ pub enum SelectionRequirement {
     /// ("target player and any number of target attacking creatures **their
     /// opponents** control" — Portal Manipulator). Vacuously true while unchosen.
     ControlledByOpponentOfTargetSlot(u8),
+    /// Controlled by a player slot `.0`'s creature dealt combat damage this turn (Glen Elendra).
+    ControllerCombatDamagedByTargetSlot(u8),
     /// The permanent's mana value equals the evaluating player's unspent
     /// (floating) mana — Glissa Sunseeker.
     ManaValueEqualsYourUnspentMana,
@@ -6183,6 +6196,7 @@ impl SelectionRequirement {
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::ControlledByOpponentOfTargetSlot(_)
+            | Self::ControllerCombatDamagedByTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -6215,6 +6229,7 @@ impl SelectionRequirement {
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::ControlledByOpponentOfTargetSlot(_)
+            | Self::ControllerCombatDamagedByTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -6243,6 +6258,7 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
+            Self::ControllerCombatDamagedByTargetSlot(n) => Self::ControllerCombatDamagedByTargetSlot(s(n)),
             Self::ControlledByOpponentOfTargetSlot(n) => Self::ControlledByOpponentOfTargetSlot(s(n)),
             Self::DifferentControllerFromTargetSlot(n) => Self::DifferentControllerFromTargetSlot(s(n)),
             Self::And(a, b) => Self::And(std::sync::Arc::new(a.shift_target_slots(by)), std::sync::Arc::new(b.shift_target_slots(by))),
@@ -13820,6 +13836,12 @@ impl CardInstance {
         self.definition.is_vanguard()
             || self.definition.is_plane()
             || (self.definition.is_conspiracy() && !self.face_down)
+    }
+
+    /// This plane's statics give every player what they give one
+    /// (`StaticEffect::EachPlayerHasThese`).
+    pub fn statics_for_each_player(&self) -> bool {
+        self.definition.static_abilities.iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EachPlayerHasThese))
     }
 
     /// CR 113.6b — whether this card's *static* abilities function from the

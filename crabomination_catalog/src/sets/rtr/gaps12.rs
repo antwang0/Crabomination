@@ -80,7 +80,9 @@ pub fn angel_of_serenity() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ApplyToTargets {
+            effect: Effect::MayDo {
+                description: "Exile the targets?".into(),
+                body: Box::new(Effect::ApplyToTargets {
                 max_targets: 3,
                 min_targets: 0,
                 // "up to three **other** target creatures from the
@@ -91,6 +93,7 @@ pub fn angel_of_serenity() -> CardDefinition {
                 effect: Box::new(Effect::ExileUntilSourceLeaves {
                     what: Selector::Target(0),
                     return_to: ExileReturnZone::Hand,
+                }),
                 }),
             },
         }],

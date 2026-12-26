@@ -359,7 +359,9 @@ impl GameState {
             && let Some(src) = self.battlefield_find(source).filter(|c| c.controller == p)
         {
             let (mut total, mut floored) = (0u32, 0u32);
-            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
+            let emblems = self.players[p].emblems.iter().flat_map(|e| e.statics.iter());
+            let board = self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter());
+            for sa in board.chain(emblems) {
                 match &sa.effect {
                     StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
                         if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,

@@ -124,6 +124,10 @@ impl GameState {
             return Some(GameError::CantCastNoncreature);
         }
 
+        if self.plane_locks_cast(p, card) {
+            return Some(GameError::CantCastNoncreature);
+        }
+
         // Cease-Fire — a turn-scoped, filtered cast lock.
         if !self.players[p].cant_cast_matching_this_turn.is_empty() {
             let locks = self.players[p].cant_cast_matching_this_turn.clone();

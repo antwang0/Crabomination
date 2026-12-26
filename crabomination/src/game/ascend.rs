@@ -22,7 +22,7 @@ impl GameState {
             g.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::Ascend))
         };
         if !self.players[p].ascend_armed {
-            if !has_ascend(self, c) {
+            if !has_ascend(self, c) && !self.seat_static_sources(p).any(|s| has_ascend(self, s)) {
                 return;
             }
             self.players[p].ascend_armed = true;

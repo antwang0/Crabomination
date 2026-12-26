@@ -5677,21 +5677,16 @@ Remaining known approximations (each noted on its factory doc):
 
 ## Planechase — shipped, with the corners left open
 
-CR 311 / 312 / 901 ship (`sets::ohop`, 41 cards), and the menu plays them
-(`crabomination::variant`). Deliberately not modelled:
+CR 311 / 312 / 901 ship (`sets::ohop` and `sets::planes_{opca,moc,who}`, all 151 planes and phenomena), and the
+menu plays them (`crabomination::variant`). `Effect::Planar(PlanarAct)` holds what only a plane does (`game/effects/planar.rs`), and
+`PlanarHolds` what lasts "until a player planeswalks". Several planes may be face up at once (Spatial Merging, Norn's Seedcore). Tests
+`classic_sets/ohop`, `recent_b::planes`. Deliberately not modelled:
 
-- **Grand Melee multi-plane** (CR 901.14) — `planeswalk` assumes at most one
-  face-up plane per planar controller.
-- **Single communal planar deck** (CR 901.15) — each seat has its own deck.
-- **Leaving the game** (CR 901.10) — a departing owner's face-up plane isn't
-  swapped out for the new planar controller's.
-- Chaos abilities that want "until a player planeswalks" as a duration
-  (Agyrem, Eloren Wilds) need a `Duration::UntilAPlayerPlaneswalks`, so those
-  planes aren't in the catalog yet.
-- Pools of Becoming's "reveal the top three of your planar deck and trigger
-  each of their chaos abilities" needs a planar-deck peek effect.
-- The bot takes only the turn's one free roll; it never buys a later one, and
-  it doesn't evaluate whether the face-up plane favours it.
+- **Grand Melee multi-plane** (CR 901.14) and the **single communal planar deck** (CR 901.15): each seat has its own deck.
+- **Leaving the game** (CR 901.10): a departing owner's face-up plane isn't swapped out for the new planar controller's.
+- Talon Gates of Madara's "{4}: put it onto the battlefield from your hand" is an activated ability, not a special action.
+- The bot rolls for free first and buys up to three more with idle mana (`server/planar_die.rs`); it doesn't weigh whether the face-up plane
+  favours it.
 
 ## Planeshift — closed
 

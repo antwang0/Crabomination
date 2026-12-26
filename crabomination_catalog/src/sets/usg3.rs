@@ -238,7 +238,7 @@ pub fn veiled_crocodile() -> CardDefinition {
 /// wants {1}{U} an upkeep.
 pub fn veiled_apparition() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
             ),
@@ -261,7 +261,7 @@ pub fn veiled_apparition() -> CardDefinition {
                     duration: Duration::Permanent,
                 },
             ]),
-        }],
+        })],
         ..enchantment("Veiled Apparition", cost(&[generic(1), u()]))
     }
 }

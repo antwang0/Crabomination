@@ -120,18 +120,17 @@ pub fn edgar_markov() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::FirstStrike, Keyword::Haste],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::eminence(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                     .with_filter(Predicate::CastSpellMatches(R::HasCreatureType(
                         CreatureType::Vampire,
-                    )))
-                    .in_command_zone(),
+                    ))),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(vampire),
                 },
-            },
+            }),
             crate::effect::shortcut::on_attack(Effect::AddCounter {
                 what: Selector::EachPermanent(
                     R::Creature
@@ -223,12 +222,11 @@ pub fn arahbo_roar_of_the_world() -> CardDefinition {
         power: 5,
         toughness: 5,
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::eminence(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::BeginCombat),
                     EventScope::YourControl,
-                )
-                .in_command_zone(),
+                ),
                 effect: Effect::PumpPT {
                     what: target_filtered(
                         R::Creature
@@ -240,7 +238,7 @@ pub fn arahbo_roar_of_the_world() -> CardDefinition {
                     toughness: Value::Const(3),
                     duration: Duration::EndOfTurn,
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {

@@ -405,7 +405,7 @@ pub fn hydro_man_fluid_felon() -> CardDefinition {
     let tap_blue = ActivatedAbility { tap_cost: true, effect: add_mana(vec![Color::Blue]), ..Default::default() };
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         Predicate::EntityMatches {
@@ -421,7 +421,7 @@ pub fn hydro_man_fluid_felon() -> CardDefinition {
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },
-            },
+            }),
             TriggeredAbility {
                 event: your_step(TurnStep::End),
                 effect: Effect::Seq(vec![

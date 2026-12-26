@@ -2226,7 +2226,6 @@ impl GameState {
         // CR 901.9d — no numeric result, so the reported high is 0.
         let mut events = vec![GameEvent::DiceRolled { player: seat, count: 1, high: 0 }];
         self.planar_die_came_up(seat, face, &mut events);
-        self.dispatch_triggers_for_events(&events);
         Ok(events)
     }
 
@@ -2270,6 +2269,7 @@ impl GameState {
                 let id = card.id;
                 self.players[seat].command.push(card);
                 self.offboard_keyword_grants = true;
+                self.sync_planar_controller();
                 return Some(id);
             }
             self.players[seat].planar_deck.push(card);
@@ -2286,6 +2286,24 @@ impl GameState {
         // Susan Foreman's replacement looks at the deck as it stands.
         self.order_top_two_planes(seat);
         let mut queue: Vec<PendingTriggerPush> = Vec::new();
+        self.leave_planes(seat, &mut queue);
+        let turned = (!self.players[seat].planar_deck.is_empty()).then(|| {
+            let card = self.players[seat].planar_deck.remove(0);
+            self.turn_up_plane(seat, card, &mut queue)
+        });
+        if !queue.is_empty() {
+            self.drain_trigger_queue(queue);
+        }
+        turned
+    }
+
+    /// CR 311.6 / 901.11: the face-up planes go to the bottom of their owners' planar decks.
+    pub(crate) fn leave_planes(&mut self, seat: usize, queue: &mut Vec<PendingTriggerPush>) {
+        self.planar_holds_end();
+        // Chaotic Aether lasts until someone walks away from a *plane*.
+        if self.cold.planar.blanks_are_chaos && self.command_zone_sources().any(|c| c.definition.is_plane()) {
+            self.cold.planar.blanks_are_chaos = false;
+        }
         for id in self.face_up_planes() {
             for owner in 0..self.players.len() {
                 let Some(pos) = self.players[owner].command.iter().position(|c| c.id == id) else {
@@ -2297,6 +2315,10 @@ impl GameState {
                     EventKind::PlaneswalkedAwayFrom,
                     seat,
                 ));
+                // What the farewell reads off the plane (Mount Keralia's pressure).
+                if queue.iter().any(|t| t.source == id) && !card.counters.is_empty() {
+                    self.leaves_bf_lki.insert(id, card.clone().into());
+                }
                 // CR 311.6 / 312.6 — turned face down, it is a new object:
                 // Naar Isle comes back round with no flame counters.
                 card.enter_as_new_object();
@@ -2305,18 +2327,17 @@ impl GameState {
                 break;
             }
         }
-        let turned = (!self.players[seat].planar_deck.is_empty()).then(|| {
-            let card = self.players[seat].planar_deck.remove(0);
-            let id = card.id;
-            queue.extend(self.planar_trigger_pushes(&card, EventKind::Encountered, seat));
-            self.players[seat].command.push(card);
-            self.offboard_keyword_grants = true;
-            id
-        });
-        if !queue.is_empty() {
-            self.drain_trigger_queue(queue);
-        }
-        turned
+    }
+
+    /// Turn `card`, off `seat`'s planar deck, face up: `seat` planeswalks to it.
+    pub(crate) fn turn_up_plane(&mut self, seat: usize, card: CardInstance, queue: &mut Vec<PendingTriggerPush>) -> CardId {
+        let id = card.id;
+        queue.extend(self.planar_trigger_pushes(&card, EventKind::Encountered, seat));
+        self.players[seat].command.push(card);
+        self.offboard_keyword_grants = true;
+        self.turn.planeswalked_to.push(id);
+        self.sync_planar_controller();
+        id
     }
 
     /// CR 901.9b — chaos ensues: every face-up plane's chaos trigger goes on
@@ -2340,7 +2361,7 @@ impl GameState {
 
     /// The `kind`-keyed triggered abilities of a plane / phenomenon card,
     /// packaged for `drain_trigger_queue` under `controller`.
-    fn planar_trigger_pushes(
+    pub(crate) fn planar_trigger_pushes(
         &mut self,
         card: &CardInstance,
         kind: EventKind,
@@ -4825,7 +4846,7 @@ impl GameState {
             // so a static-free board walked the whole battlefield to answer
             // "no" 23 times. It is a board-level answer: ask it once.
             if any_static {
-                for c in &self.battlefield {
+                for c in self.battlefield.iter() {
                     if !self.on_active_team(c.controller)
                         && !u.contains(&c.controller)
                         && c.definition.static_abilities.iter().any(|sa| {
@@ -4833,6 +4854,17 @@ impl GameState {
                         })
                     {
                         u.push(c.controller);
+                    }
+                }
+                // Horizon Boughs: everybody's, on every untap step.
+                for q in 0..self.players.len() {
+                    if !u.contains(&q)
+                        && self.players[q].is_alive()
+                        && self.command_static_sources(q).any(|c| {
+                            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::UntapAllYoursEachUntapStep))
+                        })
+                    {
+                        u.push(q);
                     }
                 }
             }
@@ -5253,6 +5285,8 @@ impl GameState {
                 c.untap_skip_seat = None;
             }
         }
+        let (instead_n, counters_instead) = self.counters_instead_of_untapping(p);
+        let mut replaced_untaps: Vec<CardId> = Vec::new();
         for card in self.battlefield.iter_mut() {
             if untappers.contains(&card.controller) || filtered_untap.contains(&card.id) {
                 // Summoning sickness clears only for the *active* player at the
@@ -5337,6 +5371,11 @@ impl GameState {
                 }
                 // CR 614 — the untap itself is replaced: Freyalise's Winds takes the counters off instead, Bewitching
                 // Leechcraft asks for one.
+                if active && card.tapped && counters_instead.contains(&card.id) {
+                    card.clear_summoning_sickness();
+                    replaced_untaps.push(card.id);
+                    continue;
+                }
                 if active && card.tapped {
                     if let Some(kind) = untap_replacing.iter().copied().find(|k| card.counter_count(*k) > 0) {
                         let n = card.counter_count(kind);
@@ -5461,6 +5500,7 @@ impl GameState {
                 }
             }
         }
+        self.put_untap_counters(instead_n, replaced_untaps, &mut untapped_now);
         untapped_now
     }
 
@@ -5615,6 +5655,7 @@ impl GameState {
                 p.creatures_that_damaged_me_this_turn.iter().filter_map(of).map(|c| c.definition.name).collect()
             })
             .collect();
+        let plane_silenced = self.cold.planar.silenced.clone();
         for (pl, damagers) in self.players.iter_mut().zip(damagers) {
             // `Player` is a CoW handle over `PlayerData`, so each of the ~55
             // writes below was its own `Player::deref_mut` -> `Arc::make_mut`.
@@ -5719,7 +5760,7 @@ impl GameState {
             }
             pl.graveyard_bound_exiled_this_turn = false;
             // Innocuous Researcher's lock outlasts the boundary.
-            pl.silenced_this_turn = pl.silenced_until_their_turn;
+            pl.silenced_this_turn = pl.silenced_until_their_turn || plane_silenced.contains(&pl.id.0);
             pl.warped_spell_this_turn = false;
             pl.searched_library_this_turn = false;
             pl.flipped_coin_this_turn = false;
@@ -6027,7 +6068,7 @@ impl GameState {
         if self.players[p].all_damage_prevented_until_next_turn {
             self.players[p].all_damage_prevented_until_next_turn = false;
         }
-        if self.players[p].attackable_only_by_until_next_turn.is_some() {
+        if self.players[p].attackable_only_by_until_next_turn.is_some() && !self.cold.planar.no_attacks_on.contains(&p) {
             self.players[p].attackable_only_by_until_next_turn = None;
         }
         // Memory Vessel's hand lock binds every seat until *its* controller's
@@ -6437,6 +6478,10 @@ impl GameState {
         // at cleanup is the canonical "until end of turn" scope.
         clear_turn!(self.permanents_gained_counter_this_turn);
         clear_turn!(self.p1p1_put_this_turn);
+        clear_turn!(self.planeswalked_to);
+        if self.turn.nothing_enters_from_exile {
+            self.turn.nothing_enters_from_exile = false;
+        }
         clear_turn!(self.hand_arrivals);
         clear_turn!(self.exiled_from_graveyard_this_turn);
         self.turn.p1p1_on_permanent_seats = 0;
@@ -6837,6 +6882,10 @@ impl GameState {
         }
         // An extra turn one member was given is the team's (CR 805.8).
         self.active_player_idx = self.primary_player(self.active_player_idx);
+        self.sync_planar_controller();
+        if self.cold.planar.walks_are_chaos_until_turn_of == Some(self.active_player_idx) {
+            self.cold.planar.walks_are_chaos_until_turn_of = None;
+        }
         // `Value::TurnsBegunBy`: whoever now holds the turn has begun one
         // more (the game's first turn never passes through here, so the
         // Value credits it to `starting_player`).
@@ -8321,9 +8370,17 @@ impl GameState {
         } else {
             Vec::new()
         };
-        for (id, ctrl) in state_triggers {
-            let Some(st) =
-                self.battlefield_find(id).and_then(|c| c.definition.state_trigger.clone())
+        // Aretopolis: a face-up plane's, from the command zone.
+        let on_planes: Vec<(CardId, usize)> = self
+            .command_zone_sources()
+            .filter(|c| c.definition.state_trigger.is_some())
+            .map(|c| (c.id, c.controller))
+            .collect();
+        for (id, ctrl) in state_triggers.into_iter().chain(on_planes) {
+            let Some(st) = self
+                .battlefield_find(id)
+                .or_else(|| self.command_card(id))
+                .and_then(|c| c.definition.state_trigger.clone())
             else {
                 continue;
             };
@@ -10065,6 +10122,15 @@ impl GameState {
         let (was_creature, was_artifact) = self.battlefield.find_by_id(id).map_or((false, false), |c| {
             (self.computed_is_creature(c), self.computed_has_card_type(c, crate::card::CardType::Artifact))
         });
+        // The Doctor's Tomb: exiled, and its controller loses 2 life.
+        let plane_exiles = was_creature
+            .then(|| {
+                self.plane_statics().find_map(|(_, e)| match e {
+                    crate::effect::StaticEffect::DyingCreaturesExiledTheirControllersLose { n } => Some(*n),
+                    _ => None,
+                })
+            })
+            .flatten();
         // CR 113.10b — its own death replacements, read off the snapshot below,
         // are gone if it had lost all abilities (a frogged Firestorm Phoenix).
         let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
@@ -10276,6 +10342,7 @@ impl GameState {
                 .find(|&&(p, _)| p == card.controller)
                 .map(|&(_, src)| src);
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
+                || plane_exiles.is_some()
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
                 || exiled_this_turn
@@ -10295,6 +10362,9 @@ impl GameState {
             } else {
                 crate::card::Zone::Graveyard
             };
+            if let Some(n) = plane_exiles {
+                self.lose_life_as_replacement(card.controller, n);
+            }
             let resolved = self.resolve_zone_change(
                 id,
                 crate::card::Zone::Battlefield,

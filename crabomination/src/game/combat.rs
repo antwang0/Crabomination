@@ -436,11 +436,13 @@ impl GameState {
     /// outside a freeze scope.
     pub(crate) fn combat_participation_cap(&self, blocking: bool) -> Option<u32> {
         use crate::effect::StaticEffect;
-        if !self.battlefield.has_combat_cap_static() {
+        let off_board = self.command_zone_sources().next().is_some();
+        if !off_board && !self.battlefield.has_combat_cap_static() {
             return None;
         }
         self.battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match (&sa.effect, blocking) {
                 (StaticEffect::MaxAttackersPerCombat(n), false) => Some(*n),
@@ -3025,6 +3027,12 @@ impl GameState {
                             you_attack.push((c.id, ap, t.effect.clone(), t.event.filter.clone(), None));
                         }
                     }
+                }
+            }
+            // CR 114.4 / 603.7c — an emblem's, or a "this turn, whenever …" (Basri Ket).
+            for em in &self.players[ap].emblems {
+                for t in em.triggered.iter().filter(|t| listens(t, ap)) {
+                    you_attack.push((em.source.unwrap_or(CardId(0)), ap, t.effect.clone(), t.event.filter.clone(), None));
                 }
             }
             for (src, ctrl, effect, filter, once) in you_attack {
@@ -8643,6 +8651,26 @@ impl GameState {
         }
         for (i, trig) in any_player {
             by_kind[i].push(trig);
+        }
+        // CR 901.7 — a face-up plane listens from the command zone (Undercity
+        // Reaches, Paliano).
+        for c in self.command_zone_sources() {
+            for (idx, t) in c.definition.triggered_abilities.iter().enumerate() {
+                let hears = match t.event.scope {
+                    crate::effect::EventScope::YourControl => attacker_controller == Some(c.controller),
+                    crate::effect::EventScope::AnyPlayer => true,
+                    _ => false,
+                };
+                if hears
+                    && let Some(i) = slot(&t.event)
+                    && t.event.dealer_filter.as_ref().is_none_or(|f| {
+                        self.evaluate_requirement_static(f, &Target::Permanent(source), c.controller, Some(c.id))
+                    })
+                {
+                    let filter = t.event.filter.clone();
+                    by_kind[i].push((c.id, t.effect.clone(), c.controller, filter, true, once_key(Some(idx), t)));
+                }
+            }
         }
 
         // Phase 2: `FromYourGraveyard` triggers in the attacker controller's

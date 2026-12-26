@@ -539,7 +539,8 @@ fn planar_view(state: &GameState, seat: usize) -> Option<crate::net::PlanarView>
 }
 
 fn face_up_card(card: &CardInstance) -> crate::net::FaceUp {
-    crate::net::FaceUp { id: card.id, name: card.definition.name.to_string() }
+    let counters = card.counters.iter().filter(|(_, n)| **n > 0).map(|(kind, n)| (*kind, *n)).collect();
+    crate::net::FaceUp { id: card.id, name: card.definition.name.to_string(), counters }
 }
 
 /// CR 904 — the archenemy and their schemes, in a game that has one.

@@ -1856,10 +1856,9 @@ fn cr_613_7_permanent_trigger_grant_after_a_strip_survives_it() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let ctx = EffectContext::for_ability(bear, 0, None);
     g.resolve_effect(&Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent }, &ctx).unwrap();
-    // The Phoenix's tribute body: haste, and the return-to-hand death trigger.
+    // The Phoenix's unpaid half: haste, and the return-to-hand death trigger.
     let grant = catalog::flame_wreathed_phoenix().triggered_abilities[0].effect.clone();
-    let Effect::Tribute { otherwise, .. } = grant else { panic!("tribute body") };
-    g.resolve_effect(&otherwise, &ctx).unwrap();
+    g.resolve_effect(&grant, &ctx).unwrap();
     let evs = g.resolve_effect(&Effect::Destroy { what: Selector::This }, &ctx).unwrap();
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);

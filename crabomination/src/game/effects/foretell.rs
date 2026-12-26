@@ -26,9 +26,7 @@ impl GameState {
             return None;
         }
         let reduce = self
-            .battlefield
-            .iter()
-            .filter(|p| p.controller == seat)
+            .seat_static_sources(seat)
             .flat_map(|p| self.live_statics(p).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::HandNonlandCardsHaveForetell { reduce } => Some(reduce),

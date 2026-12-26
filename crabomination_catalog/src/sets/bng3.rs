@@ -6,7 +6,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, StaticAbility,
     StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{heroic, target_filtered, tribute};
+use crate::effect::shortcut::{heroic, target_filtered, tribute, tribute_as_it_enters};
 use crate::effect::{LookPick, Duration, Effect, PlayerRef, Predicate, Selector, ZoneDest};
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
 
@@ -172,7 +172,7 @@ pub fn fated_return() -> CardDefinition {
 
 /// Ornitharch — {3}{W}{W} 3/3 flier. Tribute 2, else two 1/1 flying Birds.
 pub fn ornitharch() -> CardDefinition {
-    CardDefinition {
+    let mut d = CardDefinition {
         triggered_abilities: vec![tribute(
             2,
             Effect::CreateToken {
@@ -201,13 +201,15 @@ pub fn ornitharch() -> CardDefinition {
             vec![CreatureType::Archon],
             vec![Keyword::Flying],
         )
-    }
+    };
+    tribute_as_it_enters(&mut d);
+    d
 }
 
 /// Shrike Harpy — {3}{B}{B} 2/2 flier. Tribute 2, else an opponent sacrifices
 /// a creature.
 pub fn shrike_harpy() -> CardDefinition {
-    CardDefinition {
+    let mut d = CardDefinition {
         triggered_abilities: vec![tribute(
             2,
             crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
@@ -224,13 +226,15 @@ pub fn shrike_harpy() -> CardDefinition {
             vec![CreatureType::Harpy],
             vec![Keyword::Flying],
         )
-    }
+    };
+    tribute_as_it_enters(&mut d);
+    d
 }
 
 /// Siren of the Fanged Coast — {3}{U}{U} 1/1 flier. Tribute 3, else steal a
 /// creature.
 pub fn siren_of_the_fanged_coast() -> CardDefinition {
-    CardDefinition {
+    let mut d = CardDefinition {
         triggered_abilities: vec![tribute(
             3,
             Effect::GainControl {
@@ -247,13 +251,15 @@ pub fn siren_of_the_fanged_coast() -> CardDefinition {
             vec![CreatureType::Siren],
             vec![Keyword::Flying],
         )
-    }
+    };
+    tribute_as_it_enters(&mut d);
+    d
 }
 
 /// Flame-Wreathed Phoenix — {2}{R}{R} 3/3 flier. Tribute 2, else it gains
 /// haste and "when this dies, return it to its owner's hand."
 pub fn flame_wreathed_phoenix() -> CardDefinition {
-    CardDefinition {
+    let mut d = CardDefinition {
         triggered_abilities: vec![tribute(
             2,
             Effect::Seq(vec![
@@ -283,7 +289,9 @@ pub fn flame_wreathed_phoenix() -> CardDefinition {
             vec![CreatureType::Phoenix],
             vec![Keyword::Flying],
         )
-    }
+    };
+    tribute_as_it_enters(&mut d);
+    d
 }
 
 // ── Bestow ───────────────────────────────────────────────────────────────────

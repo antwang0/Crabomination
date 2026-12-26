@@ -2244,7 +2244,7 @@ fn stands_up(
     } else {
         Predicate::All(conds)
     });
-    TriggeredAbility {
+    crate::effect::shortcut::recheck_if(TriggeredAbility {
         event,
         effect: Effect::BecomeCreatureLosingTypes {
             what: Selector::This,
@@ -2253,7 +2253,7 @@ fn stands_up(
             creature_types: types,
             keywords,
         },
-    }
+    })
 }
 
 fn opal(
@@ -2319,6 +2319,7 @@ pub fn opal_titan() -> CardDefinition {
             duration: Duration::Permanent,
         },
     ]);
+    def.triggered_abilities[0] = crate::effect::shortcut::recheck_if(def.triggered_abilities[0].clone());
     def
 }
 
@@ -2463,7 +2464,7 @@ pub fn veiled_serpent() -> CardDefinition {
 /// Veiled Sentry — {U}. An Illusion the size of the spell that woke it.
 pub fn veiled_sentry() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl).with_filter(
                 Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
             ),
@@ -2474,7 +2475,7 @@ pub fn veiled_sentry() -> CardDefinition {
                 creature_types: vec![CreatureType::Illusion],
                 keywords: vec![],
             },
-        }],
+        })],
         ..enchantment("Veiled Sentry", cost(&[u()]))
     }
 }

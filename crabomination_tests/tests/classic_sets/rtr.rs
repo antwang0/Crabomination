@@ -2023,6 +2023,7 @@ fn angel_of_serenity_exiles_then_returns() {
     let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let angel = g.add_card_to_hand(0, catalog::angel_of_serenity());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.players[0].mana_pool.add(Color::White, 3);
     g.players[0].mana_pool.add_colorless(4);
     g.perform_action(GameAction::CastSpell {

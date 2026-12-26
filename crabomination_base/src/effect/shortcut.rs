@@ -579,6 +579,20 @@ pub fn recheck_if(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
+/// Eminence — "…, if this is in the command zone or on the battlefield, …":
+/// functions from both, and asks where the card is again on resolution (CR 603.4).
+pub fn eminence(mut t: TriggeredAbility) -> TriggeredAbility {
+    t.event = t.event.in_command_zone();
+    let there = Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::InCommandZone };
+    let body = std::mem::replace(&mut t.effect, Effect::Noop);
+    t.effect = Effect::If {
+        cond: Predicate::Any(vec![Predicate::SourceOnBattlefield, there]),
+        then: Box::new(body),
+        else_: Box::new(Effect::Noop),
+    };
+    t
+}
+
 /// "Up to one target …" (CR 601.2c): `body` with every target slot omittable, so its
 /// untargeted half still happens over an empty board.
 pub fn up_to_one(body: Effect) -> Effect {
@@ -2511,10 +2525,22 @@ pub fn extort() -> TriggeredAbility {
 
 /// Tribute N (CR 702.104): "As this creature enters, an opponent of your
 /// choice may put N +1/+1 counters on it. When it enters, if tribute
-/// wasn't paid, `otherwise`." The opponent answers via the synchronous
-/// decider; AutoDecider declines, so the trigger half fires.
+/// wasn't paid, `otherwise`." One trigger; [`tribute_as_it_enters`] splits it.
 pub fn tribute(n: u32, otherwise: Effect) -> TriggeredAbility {
     etb(Effect::Tribute { n, otherwise: Box::new(otherwise) })
+}
+
+/// CR 702.104a/b — a creature whose first trigger is [`tribute`], asked as the
+/// creature enters: the counters are on it from the start, and the "if tribute
+/// wasn't paid" half triggers (and aims) only once nobody paid.
+pub fn tribute_as_it_enters(d: &mut crate::card::CardDefinition) {
+    let trigger = &mut d.triggered_abilities[0];
+    let Effect::Tribute { n, otherwise } = std::mem::replace(&mut trigger.effect, Effect::Noop) else {
+        unreachable!("{} has no tribute", d.name)
+    };
+    trigger.effect = *otherwise;
+    trigger.event.filter = Some(Predicate::ValueAtLeast(Value::ChosenNumberOfSource, Value::ONE));
+    d.as_enters_effect = Some(Effect::Tribute { n, otherwise: Box::new(Effect::SetSourceChosenNumber(1)) });
 }
 
 /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice

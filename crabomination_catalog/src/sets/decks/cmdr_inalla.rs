@@ -48,13 +48,12 @@ fn upkeep(scope: EventScope) -> EventSpec {
 pub fn inalla_archmage_ritualist() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::eminence(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(wizard()).and(R::NotToken),
-                })
-                .in_command_zone(),
+                }),
             effect: Effect::MayPay {
                 description: "Pay {1} to copy that Wizard?".into(),
                 mana_cost: cost(&[generic(1)]),
@@ -66,7 +65,7 @@ pub fn inalla_archmage_ritualist() -> CardDefinition {
                 }),
                 else_: None,
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             tap_others_cost: Some((R::Creature.and(wizard()), 5)),
             effect: Effect::LoseLife { who: target_filtered(R::Player), amount: Value::Const(7) },

@@ -547,7 +547,7 @@ impl GameState {
         card_id: CardId,
     ) -> Option<crate::card::AlternativeCost> {
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
-        let granted = self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
+        let granted = self.seat_static_sources(p).any(|c| {
             self.live_statics(c).iter().any(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantBlitzToSpells { filter } => {
                     self.evaluate_requirement_on_card(filter, card, p)
@@ -555,10 +555,11 @@ impl GameState {
                 _ => false,
             })
         });
-        if !granted {
+        let flat = matches!(zone, AltCastZone::Hand).then(|| self.plane_blitz(p, card)).flatten();
+        if !granted && flat.is_none() {
             return None;
         }
-        let mut alt = crate::effect::shortcut::blitz(card.definition.cost.clone());
+        let mut alt = crate::effect::shortcut::blitz(flat.unwrap_or_else(|| card.definition.cost.clone()));
         self.discount_blitz(p, &mut alt);
         Some(alt)
     }
@@ -3417,7 +3418,7 @@ pub(crate) fn cast_cost_scan(state: &crate::game::GameState) -> u32 {
             _ => 0,
         };
     }
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in &card.definition.static_abilities {
             // Classify the innermost effect of a gated static (`WhileCondition`
             // & co.) — a bit only over-approximates, so the gate itself is
@@ -4204,11 +4205,8 @@ impl crate::game::GameState {
                 _ => None,
             }
         };
-        if let Some(cost) = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == seat)
-            .find_map(|c| self.live_statics(c).iter().find_map(matching))
+        if let Some(cost) =
+            self.seat_static_sources(seat).find_map(|c| self.live_statics(c).iter().find_map(matching))
         {
             return Some(cost);
         }
@@ -4272,14 +4270,20 @@ impl crate::game::GameState {
                 .activated_abilities
                 .iter()
                 .any(|a| a.exile_self_cost && a.from_graveyard)
-            && self.battlefield.iter().any(|c| {
-                c.controller == owner
-                    && self.live_statics(c)
-                        .iter()
-                        .any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
+            && self.seat_static_sources(owner).any(|c| {
+                self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
             })
         {
             out.push(crate::effect::shortcut::scavenge(card.definition.cost.clone()));
+        }
+        // Naktamun — CR 118.6: no mana cost, no embalm to pay for.
+        if self.computed_is_creature(card)
+            && !card.definition.no_mana_cost
+            && self.seat_static_sources(owner).any(|c| {
+                self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveEmbalm))
+            })
+        {
+            out.push(crate::effect::shortcut::embalm(card.definition.cost.clone()));
         }
         // Back from the Brink — a card with no mana cost can't be paid for (CR 118.6).
         if self.computed_is_creature(card)
@@ -4322,15 +4326,18 @@ impl crate::game::GameState {
         // Solemn Doomguide — unearth at the static's cost, once however many
         // grant it; Ghost Ark's until-end-of-turn grant is the same ability.
         if let Some(cost) = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == owner)
+            .seat_static_sources(owner)
             .flat_map(|c| self.live_statics(c).iter())
             .find_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveUnearth { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, owner) =>
                 {
                     Some(cost.clone())
+                }
+                StaticEffect::GraveyardCardsHaveUnearthAtManaCost { filter }
+                    if !card.definition.no_mana_cost && self.evaluate_requirement_on_card(filter, card, owner) =>
+                {
+                    Some(card.definition.cost.clone())
                 }
                 _ => None,
             })
@@ -4494,11 +4501,13 @@ impl crate::game::GameState {
     /// number" is a thousand.
     pub fn extra_land_plays_per_turn(&self, player: usize) -> u32 {
         use crate::effect::StaticEffect;
-        if !self.battlefield.has_land_play_static() {
+        let planes = self.command_zone_sources().any(|c| c.definition.is_plane());
+        if !planes && !self.battlefield.has_land_play_static() {
             return 0;
         }
         self.battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .map(|c| {
                 // Through `active_static`: Thranduil's Company grants the play
                 // only "as long as you control another Elf".
@@ -4512,12 +4521,14 @@ impl crate::game::GameState {
                                 StaticEffect::ExtraLandPerTurn
                                     | StaticEffect::ExtraLandPerTurnEachPlayer
                                     | StaticEffect::AnyNumberOfLandPlays
+                                    | StaticEffect::AnchorOrWaterfall
                             )
                         }) {
                             Some(StaticEffect::ExtraLandPerTurn) if c.controller == player => 1,
                             Some(StaticEffect::ExtraLandPerTurnEachPlayer) => 1,
                             // More than any hand, short of overflowing the sum.
                             Some(StaticEffect::AnyNumberOfLandPlays) if c.controller == player => 1_000,
+                            Some(StaticEffect::AnchorOrWaterfall) if c.modes_chosen.get(player) == Some(&0) => 1,
                             _ => 0,
                         }
                     })
@@ -4631,6 +4642,9 @@ impl crate::game::GameState {
         }
         // One lane read in front of the four walks (PERF `(-238)`); a clear
         // lane is the printed default and nothing else.
+        if self.plane_statics().any(|(_, e)| matches!(e, StaticEffect::AllPlayersNoMaximumHandSize)) {
+            return None;
+        }
         if !self.battlefield.has_hand_size_static() {
             return self.players[player].max_hand_size;
         }
@@ -5183,7 +5197,8 @@ impl crate::game::GameState {
         // common case before the `land_id` lookup's battlefield walk. The
         // lane is a superset, so a board with another mana static walks and
         // collects nothing, as before.
-        if self.extra_mana_on_land_tap_this_turn.is_empty() && !self.board_has_mana_static() {
+        let off_board: Vec<(crate::card::CardId, &StaticEffect, usize)> = self.extra_mana_off_board(p);
+        if self.extra_mana_on_land_tap_this_turn.is_empty() && off_board.is_empty() && !self.board_has_mana_static() {
             return;
         }
         let Some(land) = self.battlefield.find_by_id(land_id) else { return };
@@ -5192,7 +5207,7 @@ impl crate::game::GameState {
         // Monument: any permanent).
         let is_land = self.is_land_now(land);
         let land = land.clone();
-        let grants: Vec<(crate::card::CardId, ExtraManaKind)> = self
+        let mut grants: Vec<(crate::card::CardId, ExtraManaKind)> = self
             .battlefield
             .iter()
             .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src, sa)))
@@ -5215,8 +5230,15 @@ impl crate::game::GameState {
                     .then_some((src.id, *extra))
             })
             .collect();
+        for (src, e, seat) in off_board {
+            if let StaticEffect::ExtraManaOnLandTap { filter, extra, .. } = e
+                && (is_land || matches!(extra, ExtraManaKind::MirrorAnyPermanent))
+                && crate::game::layers::requirement_matches_card(filter, &land, seat)
+            {
+                grants.push((src, *extra));
+            }
+        }
         // Bubbling Muck — the turn-scoped floating version of the same grant.
-        let mut grants = grants;
         for (land_type, color) in self.extra_mana_on_land_tap_this_turn.clone() {
             if !is_land {
                 break;
@@ -5253,7 +5275,7 @@ impl crate::game::GameState {
                     }
                     Some(chosen)
                 }
-                ExtraManaKind::Mirror => self.mirrored_type(p, src_id, resolved),
+                ExtraManaKind::Mirror | ExtraManaKind::MirrorAnyPermanent => self.mirrored_type(p, src_id, resolved),
                 ExtraManaKind::MirrorPerOtherNamesake => {
                     let name = self.battlefield_find(land_id).map(|l| l.definition.name);
                     let n = self
@@ -6245,7 +6267,7 @@ impl GameState {
         // board without one, which is nearly every board.
         let etb_scan: &[crate::card::CardInstance] =
             if self.battlefield.has_etb_static() { &self.battlefield } else { &[] };
-        for src in etb_scan {
+        for src in etb_scan.iter().chain(self.command_zone_sources()) {
             if src.id == card_id {
                 continue;
             }
@@ -8092,8 +8114,11 @@ impl GameState {
     /// Xanathar, Guild Kingpin — the seat whose library top `card_id` is,
     /// when `p` holds this turn's permission to play that seat's top card.
     pub fn foreign_library_top_seat(&self, p: usize, card_id: CardId) -> Option<usize> {
-        self.players[p].may_play_library_top_of.iter().copied().find(|&q| {
+        let on_top = |q: usize| {
             q != p && self.players.get(q).is_some_and(|pl| pl.library.first().is_some_and(|c| c.id == card_id))
+        };
+        self.players[p].may_play_library_top_of.iter().copied().find(|&q| on_top(q)).or_else(|| {
+            self.may_play_any_library_top(p).then(|| self.living_seats().find(|&q| on_top(q)))?
         })
     }
 
@@ -8113,6 +8138,9 @@ impl GameState {
         // CR 401.6 — turn-scoped "play lands and cast spells from the top of
         // your library" grant (The Belligerent) covers any top card.
         if self.players[p].play_from_top_this_turn {
+            return true;
+        }
+        if self.may_play_any_library_top(p) {
             return true;
         }
         // Chittering Illuminator — the top card says so itself.
@@ -10804,11 +10832,10 @@ impl GameState {
     /// CR 702.51 — true when a `StaticEffect::GrantConvokeToSpells` permanent
     /// `p` controls (Chief Engineer) grants convoke to this spell.
     pub(crate) fn spell_granted_convoke(&self, p: usize, card: &CardInstance) -> bool {
-        self.battlefield.iter().any(|c| {
-            c.controller == p
+        self.seat_static_sources(p).any(|c| {
                 // Through a gate (`WhileCondition` — Peri Brown's "the first
                 // historic spell you cast each turn").
-                && c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::GrantConvokeToSpells { .. })) {
+                c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::GrantConvokeToSpells { .. })) {
                     Some(crate::effect::StaticEffect::GrantConvokeToSpells { filter }) => {
                         crate::game::layers::requirement_matches_card(filter, card, p)
                     }
@@ -17747,7 +17774,7 @@ impl GameState {
         // Through `active_static`, so a gated grant (Radagast of Rhosgobel's
         // "the first creature spell you cast each turn … as though it had
         // flash", a `WhileCondition`) is honoured while its gate is open.
-        self.battlefield.iter().any(|c| {
+        self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
             c.definition.static_abilities.iter().any(|sa| match self.active_static(&sa.effect, c) {
                 None => false,
                 Some(StaticEffect::AnyPlayerSpellsHaveFlash { filter }) => {
@@ -22419,9 +22446,8 @@ impl GameState {
     /// Samut, Tyrant of Naktamun — `seat` controls a
     /// `YourISSpellsHaveSplitSecond` static, or The Misty Stepper's for any spell.
     fn grants_split_second(&self, seat: usize, is: bool) -> bool {
-        self.battlefield.iter().any(|c| {
-            c.controller == seat
-                && self.live_statics(c).iter().any(|sa| {
+        self.seat_static_sources(seat).any(|c| {
+            self.live_statics(c).iter().any(|sa| {
                     match sa.effect {
                         crate::effect::StaticEffect::YourISSpellsHaveSplitSecond => is,
                         crate::effect::StaticEffect::YourSpellsHaveSplitSecond => true,
@@ -23922,6 +23948,7 @@ impl GameState {
                 .iter()
                 .position(|pl| pl.command.iter().any(|c| c.id == card_id))
             {
+                // CR 311.5: a plane is its controller's to activate.
                 (false, false, false, true, o)
             } else {
                 return Err(GameError::CardNotOnBattlefield(card_id));
@@ -24307,7 +24334,8 @@ impl GameState {
         // except abilities flagged `opponents_only` (CR 602.5 — Detention
         // Vortex's escape clause), which only an opponent of the controller may.
         if source_in_gy || source_in_hand || source_in_exile || source_in_command {
-            if source_owner != p {
+            let plane = self.command_card(card_id).filter(|c| source_in_command && c.definition.is_plane());
+            if plane.map_or(source_owner, |c| c.controller) != p {
                 return Err(GameError::NotYourPriority);
             }
         } else {
@@ -24568,6 +24596,10 @@ impl GameState {
             && on_battlefield
             && bf_src!().is_some_and(|src| src.tapped)
         {
+            return Err(GameError::CardIsTapped(card_id));
+        }
+
+        if ability.tap_cost && !ability.emblem_ability && on_battlefield && self.taps_only_to_attack(card_id) {
             return Err(GameError::CardIsTapped(card_id));
         }
 

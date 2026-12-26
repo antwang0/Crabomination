@@ -940,6 +940,9 @@ pub struct FaceUp {
     /// What the events call it by.
     pub id: CardId,
     pub name: String,
+    /// What it counts (Naar Isle's flames, Mount Keralia's pressure).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub counters: Vec<(CounterType, u32)>,
 }
 
 /// CR 904 — the archenemy, for everyone at the table.

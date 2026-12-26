@@ -5,7 +5,7 @@ use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, Selector};
 use crabomination::game::drain_stack;
-use crabomination::game::types::TurnStep;
+use crabomination::game::types::{GameAction, TurnStep};
 
 use super::judge_kit::*;
 
@@ -144,4 +144,79 @@ fn development_asks_the_whole_table() {
     resolve(&mut g, &e, crabomination::card::CardId(0), 0);
     assert_eq!(g.players[0].hand.len() - cards, 2);
     assert_eq!(tokens(&g, 0).len(), 1);
+}
+
+/// CR 603.4: "if this permanent is an enchantment" is asked again as the trigger resolves.
+#[test]
+fn cr_603_4_a_sleeper_that_is_no_enchantment_stays_asleep() {
+    let sleepers = [
+        catalog::opal_acrolith(),
+        catalog::opal_archangel(),
+        catalog::opal_caryatid(),
+        catalog::opal_champion(),
+        catalog::opal_gargoyle(),
+        catalog::opal_titan(),
+        catalog::hidden_guerrillas(),
+        catalog::hidden_spider(),
+        catalog::veil_of_birds(),
+        catalog::veiled_apparition(),
+        catalog::veiled_serpent(),
+    ];
+    for def in sleepers {
+        for blanked in [false, true] {
+            let name = def.name;
+            let mut g = pod(2);
+            let sleeper = ready(&mut g, 1, def.clone());
+            let bird = hand(&mut g, 0, catalog::ornithopter());
+            g.perform_action(GameAction::CastSpell { card_id: bird, target: None, additional_targets: vec![], mode: None, x_value: None })
+                .expect("cast");
+            assert_eq!(g.stack.len(), 2, "{name} triggers");
+            if blanked {
+                let land = Effect::SetCardTypesTo { what: Selector::This, card_types: vec![CardType::Land] };
+                resolve(&mut g, &land, sleeper, 1);
+            }
+            drain_stack(&mut g);
+            let woke = g.computed_permanent(sleeper).is_some_and(|c| c.card_types().contains(&CardType::Creature));
+            assert_eq!(woke, !blanked, "{name}");
+        }
+    }
+}
+
+/// CR 603.4: Eminence asks where the commander is again as it resolves.
+#[test]
+fn cr_603_4_eminence_wants_its_commander_there() {
+    for gone in [false, true] {
+        let mut g = pod(2);
+        let edgar = ready(&mut g, 0, catalog::edgar_markov());
+        let vampire = hand(&mut g, 0, catalog::vampire_nighthawk());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell { card_id: vampire, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("cast");
+        if gone {
+            g.remove_to_graveyard_with_triggers(edgar);
+        }
+        drain_stack(&mut g);
+        assert_eq!(named(&g, "Vampire"), usize::from(!gone));
+    }
+    // From the command zone it works as ever.
+    let mut g = pod(2);
+    let edgar = g.add_card_to_hand(0, catalog::edgar_markov());
+    let pos = g.players[0].hand.iter().position(|c| c.id == edgar).unwrap();
+    let card = g.players[0].hand.remove(pos);
+    g.players[0].command.push(card);
+    cast(&mut g, catalog::vampire_nighthawk(), &[]);
+    assert_eq!(named(&g, "Vampire"), 1);
+}
+
+/// Reservoir Kraken: each opponent is asked, and there is one Fish at most (2022-04-29).
+#[test]
+fn reservoir_kraken_makes_one_fish() {
+    let mut g = pod(3);
+    let kraken = ready(&mut g, 0, catalog::reservoir_kraken());
+    let bears = [1, 2].map(|p| ready(&mut g, p, catalog::grizzly_bears()));
+    script(&mut g, [yes(), yes()]);
+    until(&mut g, 0, TurnStep::BeginCombat);
+    drain_stack(&mut g);
+    assert!(bears.iter().all(|b| tapped(&g, *b)) && tapped(&g, kraken));
+    assert_eq!(named(&g, "Fish"), 1);
 }

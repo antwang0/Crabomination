@@ -310,7 +310,7 @@ pub fn wowzer_the_aspirational() -> CardDefinition {
     wins.event = wins.event.with_filter(Predicate::All(all));
     CardDefinition {
         supertypes: vec![Supertype::Legendary, Supertype::Snow],
-        triggered_abilities: vec![shortcut::intervening_if(wins)],
+        triggered_abilities: vec![shortcut::recheck_filter(wins)],
         ..creature(
             "Wowzer, the Aspirational",
             cost(&[colorless(1), w(), u(), b(), r(), g(), snow_mana()]),

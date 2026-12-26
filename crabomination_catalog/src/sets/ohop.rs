@@ -19,7 +19,7 @@ use crate::game::types::TurnStep;
 use crate::mana::{Color, cost, r};
 
 /// A plane: statics and triggers that function from the command zone.
-fn plane(
+pub(super) fn plane(
     name: &'static str,
     statics: Vec<StaticAbility>,
     triggered_abilities: Vec<TriggeredAbility>,
@@ -35,7 +35,7 @@ fn plane(
 
 /// A phenomenon: one "when you encounter this" trigger, after which its
 /// controller planeswalks away (CR 704.6f).
-fn phenomenon(name: &'static str, on_encounter: Effect) -> CardDefinition {
+pub(super) fn phenomenon(name: &'static str, on_encounter: Effect) -> CardDefinition {
     CardDefinition {
         name,
         card_types: vec![CardType::Phenomenon],
@@ -48,14 +48,14 @@ fn phenomenon(name: &'static str, on_encounter: Effect) -> CardDefinition {
 }
 
 /// "Whenever chaos ensues, …"
-fn chaos(effect: Effect) -> TriggeredAbility {
+pub(super) fn chaos(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::ChaosEnsues, EventScope::SelfSource),
         effect,
     }
 }
 
-fn token(
+pub(super) fn token(
     name: &'static str,
     p: i32,
     t: i32,
@@ -451,7 +451,7 @@ pub fn mutual_epiphany() -> CardDefinition {
 }
 
 /// `count` creature tokens for you.
-fn make(count: Value, definition: TokenDefinition) -> Effect {
+pub(super) fn make(count: Value, definition: TokenDefinition) -> Effect {
     Effect::CreateToken {
         who: PlayerRef::You,
         count,
@@ -460,7 +460,7 @@ fn make(count: Value, definition: TokenDefinition) -> Effect {
 }
 
 /// "All creatures have [keyword]", or those `filter` says.
-fn all_have(description: &'static str, filter: R, keyword: Keyword) -> StaticAbility {
+pub(super) fn all_have(description: &'static str, filter: R, keyword: Keyword) -> StaticAbility {
     StaticAbility {
         description,
         effect: StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(filter), keyword },
@@ -468,7 +468,7 @@ fn all_have(description: &'static str, filter: R, keyword: Keyword) -> StaticAbi
 }
 
 /// "At the beginning of your upkeep, …"
-fn upkeep(effect: Effect) -> TriggeredAbility {
+pub(super) fn upkeep(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::ActivePlayer),
         effect,
@@ -476,19 +476,19 @@ fn upkeep(effect: Effect) -> TriggeredAbility {
 }
 
 /// "When you planeswalk to this plane, …"
-fn arrival(effect: Effect) -> TriggeredAbility {
+pub(super) fn arrival(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::Encountered, EventScope::SelfSource),
         effect,
     }
 }
 
-fn your_creatures() -> Selector {
+pub(super) fn your_creatures() -> Selector {
     Selector::EachPermanent(R::Creature.and(R::ControlledByYou))
 }
 
 /// `what` gets +`power`/+`toughness` and `keyword` until end of turn.
-fn grow(what: Selector, power: Value, toughness: Value, keyword: Option<Keyword>) -> Effect {
+pub(super) fn grow(what: Selector, power: Value, toughness: Value, keyword: Option<Keyword>) -> Effect {
     let duration = Duration::EndOfTurn;
     let pump = Effect::PumpPT { what: what.clone(), power, toughness, duration };
     match keyword {
@@ -1146,5 +1146,116 @@ pub fn planes() -> Vec<CardDefinition> {
         tember_city(),
         planewide_disaster(),
         mutual_epiphany(),
+        super::planes_opca::agyrem(),
+        super::planes_opca::akoum(),
+        super::planes_opca::aretopolis(),
+        super::planes_opca::astral_arena(),
+        super::planes_opca::bant(),
+        super::planes_opca::celestine_reef(),
+        super::planes_opca::cliffside_market(),
+        super::planes_opca::edge_of_malacol(),
+        super::planes_opca::eloren_wilds(),
+        super::planes_opca::feeding_grounds(),
+        super::planes_opca::furnace_layer(),
+        super::planes_opca::glen_elendra(),
+        super::planes_opca::grand_ossuary(),
+        super::planes_opca::grixis(),
+        super::planes_opca::horizon_boughs(),
+        super::planes_opca::immersturm(),
+        super::planes_opca::interplanar_tunnel(),
+        super::planes_opca::izzet_steam_maze(),
+        super::planes_opca::kessig(),
+        super::planes_opca::kilnspire_district(),
+        super::planes_opca::lair_of_the_ashen_idol(),
+        super::planes_opca::mirrored_depths(),
+        super::planes_opca::morphic_tide(),
+        super::planes_opca::mount_keralia(),
+        super::planes_opca::naya(),
+        super::planes_opca::norns_dominion(),
+        super::planes_opca::orzhova(),
+        super::planes_opca::otaria(),
+        super::planes_opca::pools_of_becoming(),
+        super::planes_opca::prahv(),
+        super::planes_opca::quicksilver_sea(),
+        super::planes_opca::sea_of_sand(),
+        super::planes_opca::skybreen(),
+        super::planes_opca::stairs_to_infinity(),
+        super::planes_opca::talon_gates(),
+        super::planes_opca::the_dark_barony(),
+        super::planes_opca::the_maelstrom(),
+        super::planes_opca::time_distortion(),
+        super::planes_opca::trail_of_the_mage_rings(),
+        super::planes_opca::velis_vel(),
+        super::planes_opca::windriddle_palaces(),
+        super::planes_moc::chaotic_aether(),
+        super::planes_moc::enigma_ridges(),
+        super::planes_moc::esper(),
+        super::planes_moc::ghirapur(),
+        super::planes_moc::glimmervoid_basin(),
+        super::planes_moc::grove_of_the_dreampods(),
+        super::planes_moc::isle_of_vesuva(),
+        super::planes_moc::jund(),
+        super::planes_moc::ketria(),
+        super::planes_moc::kharasha_foothills(),
+        super::planes_moc::naktamun(),
+        super::planes_moc::new_argive(),
+        super::planes_moc::norns_seedcore(),
+        super::planes_moc::nyx(),
+        super::planes_moc::paliano(),
+        super::planes_moc::reality_shaping(),
+        super::planes_moc::selesnya_loft_gardens(),
+        super::planes_moc::spatial_merging(),
+        super::planes_moc::stensia(),
+        super::planes_moc::strixhaven(),
+        super::planes_moc::ten_wizards_mountain(),
+        super::planes_moc::the_aether_flues(),
+        super::planes_moc::the_caldaia(),
+        super::planes_moc::the_fertile_lands_of_saulvinia(),
+        super::planes_moc::the_golden_city_of_orazca(),
+        super::planes_moc::the_great_aerie(),
+        super::planes_moc::the_pit(),
+        super::planes_moc::the_western_cloud(),
+        super::planes_moc::the_wilds(),
+        super::planes_moc::towashi(),
+        super::planes_moc::turri_island(),
+        super::planes_moc::unyaro(),
+        super::planes_moc::valors_reach(),
+        super::planes_who::amys_home(),
+        super::planes_who::aplan_mortarium(),
+        super::planes_who::bad_wolf_bay(),
+        super::planes_who::besieged_viking_village(),
+        super::planes_who::bowie_base_one(),
+        super::planes_who::caught_in_a_parallel_universe(),
+        super::planes_who::city_of_the_daleks(),
+        super::planes_who::coal_hill_school(),
+        super::planes_who::dalek_intensive_care(),
+        super::planes_who::fixed_point_in_time(),
+        super::planes_who::gardens_of_tranquil_repose(),
+        super::planes_who::hotel_of_fears(),
+        super::planes_who::human_time_lord_meta_crisis(),
+        super::planes_who::kerblam_warehouse(),
+        super::planes_who::lake_silencio(),
+        super::planes_who::mondassian_colony_ship(),
+        super::planes_who::new_new_york(),
+        super::planes_who::north_pole_research_base(),
+        super::planes_who::ood_sphere(),
+        super::planes_who::pompeii(),
+        super::planes_who::prime_ministers_cabinet_room(),
+        super::planes_who::singing_towers_of_darillium(),
+        super::planes_who::stormcage_containment_facility(),
+        super::planes_who::tardis_bay(),
+        super::planes_who::temple_of_atropos(),
+        super::planes_who::the_cave_of_skulls(),
+        super::planes_who::the_cheetah_planet(),
+        super::planes_who::the_dining_car(),
+        super::planes_who::the_doctors_childhood_barn(),
+        super::planes_who::the_doctors_tomb(),
+        super::planes_who::the_drum_mining_facility(),
+        super::planes_who::the_lux_foundation_library(),
+        super::planes_who::the_matrix_of_time(),
+        super::planes_who::the_moonbase(),
+        super::planes_who::the_pyramid_of_mars(),
+        super::planes_who::two_streams_facility(),
+        super::planes_who::unleash_the_flux(),
     ]
 }

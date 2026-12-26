@@ -1514,7 +1514,7 @@ impl Effect {
             Effect::IfCountersPut { body, then, .. } => body.requires_target() || then.requires_target(),
             Effect::DealDamageToPlayerOrPlaneswalker { who, .. } => player_has_target(who),
             Effect::LoseUnspentMana { who } => player_has_target(who),
-            Effect::SetArtifactSubtypes { what, .. } | Effect::BecomeArtifactSubtypesFor { what, .. } => sel_has_target(what),
+            Effect::SetArtifactSubtypes { what, .. } | Effect::BecomeArtifactSubtypesFor { what, .. } | Effect::AddArtifactSubtypeFor { what, .. } => sel_has_target(what),
             Effect::SpellsCostMoreThisTurn { who, .. } => player_has_target(who),
             Effect::DealDamageToChosenCreatureOrPlayer { .. } => false,
             Effect::NextSpellCantBeCountered { .. } => false,
@@ -1698,7 +1698,6 @@ impl Effect {
             | Effect::SearchTheCityReturn
             | Effect::LinkLastMovedExilesToSource
             | Effect::SecondSunrise
-            | Effect::PlayerTapsUntapped { .. }
             | Effect::TapAnyNumberThenPumpPerTapped { .. }
             | Effect::ReturnAnyNumberToHand { .. }
             | Effect::ExileTopUntilNonland { .. }
@@ -2963,7 +2962,7 @@ impl Effect {
             | Effect::FlickerHostWithAuras
             | Effect::ReturnLinkedExilesToBattlefieldAttached { .. }
             | Effect::SacrificeEnchantedForExtraCombat
-            | Effect::WarpWorld
+            | Effect::WarpWorld { .. }
             | Effect::OverTheTop
             | Effect::SpellweaverVolute { .. }
             | Effect::ReturnSelfDeployBlocker
@@ -3372,9 +3371,13 @@ impl Effect {
             | Effect::CopyLoyaltyAbilitiesOfChosenTypeThisTurn => false,
             Effect::ShuffleInThenCastFromTopFree { what } => sel_has_target(what),
             Effect::GrantFreeCastOnePerCardType { what } => sel_has_target(what),
-            Effect::RollPlanarDie { who } | Effect::Planeswalk { who } | Effect::ChaosEnsues { who } => {
-                player_has_target(who)
-            }
+            Effect::RollPlanarDie { who }
+            | Effect::PlayerTapsUntapped { who, .. }
+            | Effect::Planeswalk { who }
+            | Effect::ChaosEnsues { who }
+            | Effect::Planar(crate::effect::PlanarAct::Silence { who }) => player_has_target(who),
+            Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_has_target(what),
+            Effect::Planar(_) => false,
             Effect::SacrificeSourceUnlessPayManaValue | Effect::SacrificeSourceUnlessPay { .. } => false,
             Effect::PreventAllCombatDamageInvolving { target, .. } => sel_has_target(target),
             Effect::PreventCombatDamageToTargetThisTurn { target } => sel_has_target(target),
@@ -3645,6 +3648,7 @@ impl Effect {
             Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_filter(target),
             // Either slot can be the target: Feral Contest picks the attacker,
             // Turntimber Basilisk's landfall picks the lured blocker.
+            Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_filter(what),
             Effect::MustBlockTarget { blocker, attacker } => {
                 sel_filter(blocker).or_else(|| sel_filter(attacker))
             }
@@ -6315,6 +6319,7 @@ impl Effect {
                 | Keyword::CantAttackAlone
                 | Keyword::CantAttackOrBlockAlone
                 | Keyword::DealsNoDamage
+                | Keyword::TapsOnlyToAttack
                 | Keyword::DealsNoCombatDamage
                 // "Attacks this turn if able" (Incite, Boiling Blood, Heckling
                 // Fiends) sent a headless seat's own creature to its death.
@@ -6878,6 +6883,7 @@ impl Effect {
                 Effect::SearchCombine { host, .. } => sel_find(host, slot),
                 Effect::CombineWithHost { card, host } => sel_find(card, slot).or_else(|| sel_find(host, slot)),
                 Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_find(target, slot),
+                Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_find(what, slot),
                 Effect::MustBlockTarget { blocker, attacker } => {
                     sel_find(blocker, slot).or_else(|| sel_find(attacker, slot))
                 }
@@ -7124,7 +7130,7 @@ impl Effect {
                 | Effect::SearchAndCastFree { .. }
                 | Effect::FlickerHostWithAuras
                 | Effect::SacrificeEnchantedForExtraCombat
-                | Effect::WarpWorld
+                | Effect::WarpWorld { .. }
                 | Effect::OverTheTop
                 | Effect::SpellweaverVolute { .. }
                 | Effect::ReturnSelfDeployBlocker

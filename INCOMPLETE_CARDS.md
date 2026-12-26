@@ -371,11 +371,8 @@ rounded off; no row here.
 916 frozen cards that had rulings of their own; ~70 wrong, 66 put right (`commander_texts.rs`, tests `core_rules::frozen_rulings`). Open:
 
 - 🟡 **Reality Smasher**: ward that hears abilities too. Wants a trigger whose effect can name the spell that targeted it.
-- 🟡 **Tribute** (Oracle of Bones and the rest): asked as an enters trigger, not as the creature enters (CR 702.104a), so it can be shot at without
-  its counters first.
 - 🟡 **Adeline, Resplendent Cathar**: the token attacks the opponent, never a planeswalker of theirs.
 - 🟡 **Etali, Primal Storm** (`cast_exiled_free`): the cards are offered in a fixed order; the order is the caster's.
-- 🟡 **Fractal Tender** (`SourceGainedCounterThisTurn`): counts a counter anybody put there.
 - 🟡 **Sylvan Library**: "drawn this turn" is the last cards of the hand, not the cards drawn.
 - 🟡 **Sleep**: the creature skips its controller's next untap step, whoever that is by then.
 - 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
@@ -407,7 +404,6 @@ rounded off; no row here.
 - 🟡 **Missing primitive**: Nethergoyf's escape (four card types, not four cards), Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Quenchable Fire's payment
   window, Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
-- 🟡 **Planes**: a face-up plane's "whenever a creature deals combat damage to a player" never triggers (Undercity Reaches, Orochi Colony): `fire_combat_damage_triggers` doesn't walk the command zone.
 - 🟡 **Look-back**: Decaying Soil, Relic Vial, Daredevil Dragster and Kjeldoran Home Guard gone with the trigger on the stack, Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
 - 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Unidentified Hovership ×2; Mysterious Stranger may name fewer;
   Barret and Raubahn with no Equipment; Forgotten Ancient's partial move.
@@ -416,12 +412,9 @@ rounded off; no row here.
 
 About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d}`). Open, each needing more than a swap:
 
-- 🟡 **A choice nobody is asked for**: Eye of the Storm (the order of the copies); Raubahn (no Equipment); Dragon's Fire (whether to behold);
-  Angel of Serenity ("may", as it resolves).
-- 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Basri Ket (one trigger for the
-  attack); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
-- 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0);
-  Reservoir Kraken (each opponent asked).
+- 🟡 **A choice nobody is asked for**: Eye of the Storm (the order of the copies); Raubahn (no Equipment); Dragon's Fire (whether to behold).
+- 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
+- 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0).
 - 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Decaying Soil (threshold before a wrath); Relic Vial (its last Cleric beside other creatures); Thirsting Axe (the host's
   damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks); Shifting Shadow moved in response.
 - 🟡 **The rest**: Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};

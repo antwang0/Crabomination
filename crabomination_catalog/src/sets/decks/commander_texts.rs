@@ -12,7 +12,7 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any, your_choice_of};
+use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any, tribute, tribute_as_it_enters, your_choice_of};
 use crate::effect::{
     CounteredSpellZone, Duration, Effect, ExtraManaKind, LookPick, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
@@ -575,11 +575,17 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             );
         }),
         ("Faerie Vandal", on_second_draw),
+        ("Fanatic of Xenagos", tribute_as_it_enters),
         ("Farhaven Elf", may_search),
         ("Fireball", |d| any_number(&mut d.effect)),
         ("Fork", |d| {
             let copy = std::mem::replace(&mut d.effect, Effect::Noop);
             d.effect = Effect::CopiesAreColor { color: Color::Red, body: Box::new(copy) };
+        }),
+        ("Fractal Tender", |d| {
+            // "If *you* put a counter on this creature this turn."
+            let yours = Predicate::EntityMatches { what: Selector::This, filter: R::YouPutCounterOnThisTurn };
+            d.triggered_abilities[1].event.filter = Some(yours);
         }),
         ("Frilled Deathspitter", |d| {
             if let Effect::DealDamage { to, .. } = &mut d.triggered_abilities[0].effect {
@@ -864,6 +870,15 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     .expect("five types");
             }
         }),
+        ("Nessian Demolok", tribute_as_it_enters),
+        ("Nessian Wilds Ravager", |d| {
+            // Tribute 6 and a fight; the shared one has a monstrosity it never had.
+            d.activated_abilities.clear();
+            let fight = Effect::Fight { attacker: Selector::This, defender: tgt(R::Creature.and(R::OtherThanSource)) };
+            let fight = Effect::MayDo { description: "Fight the target?".into(), body: Box::new(fight) };
+            d.triggered_abilities = vec![tribute(6, fight)];
+            tribute_as_it_enters(d);
+        }),
         ("Nowhere to Run", |d| {
             // Hexproof alone, and "ward abilities of those creatures don't trigger".
             d.static_abilities[1] = StaticAbility {
@@ -887,6 +902,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 std::sync::Arc::make_mut(definition).card_types = vec![CardType::Creature];
             }
         }),
+        ("Oracle of Bones", tribute_as_it_enters),
         ("Oust", |d| {
             if let Effect::Seq(steps) = &mut d.effect
                 && let Effect::GainLife { who, .. } = &mut steps[0]
@@ -943,6 +959,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *t = crate::effect::shortcut::recheck_filter(t.clone());
             }
         }),
+        ("Pharagax Giant", tribute_as_it_enters),
         ("Phelia, Exuberant Shepherd", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
@@ -1185,6 +1202,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             });
         }),
         ("Smash to Smithereens", removal_first),
+        ("Snake of the Golden Grove", tribute_as_it_enters),
         ("Sojourner's Companion", own_affinity),
         ("Somber Hoverguard", own_affinity),
         ("Soul-Scar Mage", |d| {
@@ -1316,6 +1334,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Thing in the Ice", |d| back_is(d, Color::Blue)),
         ("Thopter Foundry", |d| d.activated_abilities[0].sac_other_may_be_source = true),
         ("Thought Monitor", own_affinity),
+        ("Thunder Brute", tribute_as_it_enters),
         ("Thundertrap Trainer", |d| {
             d.triggered_abilities[0].effect = Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,

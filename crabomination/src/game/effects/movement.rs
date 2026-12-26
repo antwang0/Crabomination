@@ -3346,7 +3346,7 @@ impl GameState {
                                 || self.battlefield_entry_from_zone_blocked(c.face_up_def.as_ref().unwrap_or(&c.definition), zone))
                     })
             });
-            if blocked {
+            if blocked || self.turn.nothing_enters_from_exile && self.exile.iter().any(|c| c.id == cid) {
                 return;
             }
         }

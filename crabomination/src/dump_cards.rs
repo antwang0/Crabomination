@@ -288,7 +288,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBlockUnlessHandSizeAtLeast(_)
         | Keyword::CantAttackUnlessMoreCreaturesThanDefender
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker
-        | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::AssignsCombatDamageByToughness
+        | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::TapsOnlyToAttack | Keyword::AssignsCombatDamageByToughness
         | Keyword::AssignsCombatDamageByGreaterToughness
         | Keyword::AssignsCombatDamageByManaValue
         | Keyword::AssignsCombatDamageAsThoughPowerPositive

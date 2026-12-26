@@ -1597,7 +1597,7 @@ fn opal(
     keywords: Vec<Keyword>,
 ) -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_if(TriggeredAbility {
             // `with_filter` REPLACES, so fold the caller's gate in rather than
             // dropping it.
             event: {
@@ -1618,7 +1618,7 @@ fn opal(
                 creature_types: types,
                 keywords,
             },
-        }],
+        })],
         ..enchantment(name, c)
     }
 }

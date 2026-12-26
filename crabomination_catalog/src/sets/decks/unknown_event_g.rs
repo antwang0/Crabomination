@@ -333,7 +333,7 @@ pub fn the_bird_pool() -> CardDefinition {
         CardType::Land,
         CardDefinition {
             keywords: vec![Keyword::Flying],
-            triggered_abilities: vec![filtered(on_self(EventKind::TappedForMana, draw(1)), full)],
+            triggered_abilities: vec![shortcut::recheck_filter(filtered(on_self(EventKind::TappedForMana, draw(1)), full))],
             activated_abilities: vec![
                 tap_act(ManaCost::default(), mana_of(vec![Color::Blue])),
                 tap_act(cost(&[u(), u(), u()]), answer),

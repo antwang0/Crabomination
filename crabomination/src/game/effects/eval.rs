@@ -7011,6 +7011,7 @@ impl GameState {
                     .any(|c| self.computed_permanent(c.id).is_some_and(|cp| cp.power >= 4))
             }
             Predicate::StackIsEmpty => self.stack.is_empty(),
+            Predicate::PlaneswalkedToSourceThisTurn => ctx.source.is_some_and(|s| self.turn.planeswalked_to.contains(&s)),
             Predicate::ThereIsAMonarch => self.monarch.is_some(),
             Predicate::MaxHandSizeIsOdd { who } => {
                 self.resolve_player(who, ctx).and_then(|p| self.effective_max_hand_size(p)).is_some_and(|n| n != 7)
@@ -7226,6 +7227,10 @@ impl GameState {
             R::ControlledByOpponentOfTargetSlot(slot) => {
                 slots.get(*slot as usize).and_then(|t| t.as_ref()).is_none_or(|o| self.opposes_slot_player(o, target))
             }
+            R::ControllerCombatDamagedByTargetSlot(slot) => slots
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|o| self.slot_combat_damaged_controller(o, target)),
             R::ManaValueAtMostTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -8324,6 +8329,11 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|other| self.targets_share_card_type(other, target)),
+            R::ControllerCombatDamagedByTargetSlot(slot) => self
+                .target_slots_scratch
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|other| self.slot_combat_damaged_controller(other, target)),
             R::NameDiffersFromOtherTargets => self.name_differs_from_other_targets(target, &self.target_slots_scratch),
             R::ManaValueDiffersFromOtherTargets => {
                 self.mana_value_differs_from_other_targets(target, &self.target_slots_scratch)
@@ -10625,6 +10635,7 @@ impl GameState {
             | R::ManaValueDiffersFromOtherTargets
             | R::SameGraveyardAsTargetSlot(_)
             | R::InGraveyardOfTargetSlotController(_)
+            | R::ControllerCombatDamagedByTargetSlot(_)
             | R::ControlledByOpponentOfTargetSlot(_) => true,
             R::SharesCreatureTypeWithCreatureYouControl => {
                 let (wild, mine) = self.creature_types_now(card);

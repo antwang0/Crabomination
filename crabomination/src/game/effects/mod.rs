@@ -138,7 +138,7 @@ mod secret_council;
 // CR 707.9b — a spell copy that is also a 1/1 Spirit (Donal).
 mod spirit_copy;
 mod table_choices;
-mod planar;
+pub(crate) mod planar;
 mod foretell;
 mod hand_exile;
 mod attach_from_zone;
@@ -17788,6 +17788,7 @@ impl GameState {
             Effect::Tap { what } => {
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id()
+                        && !self.taps_only_to_attack(cid)
                         && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.tapped {
                             c.tapped = true;
@@ -19551,7 +19552,10 @@ impl GameState {
                     .collect();
                 let source = ctx.source;
                 // CR 610.3a — a source already gone holds nothing out (Out of Time's ruling).
-                if *until_source_leaves && (ctx.source_gone || source.is_none_or(|s| self.battlefield_find(s).is_none())) {
+                if *until_source_leaves
+                    && (ctx.source_gone
+                        || source.is_none_or(|s| self.battlefield_find(s).is_none() && !self.face_up_planes().contains(&s)))
+                {
                     return Ok(());
                 }
                 if *until_source_leaves
@@ -24359,7 +24363,7 @@ impl GameState {
                 }
                 Ok(())
             }
-            Effect::WarpWorld => {
+            Effect::WarpWorld { planeswalkers } => {
                 // CR 701.24 — every player shuffles their permanents in, then
                 // reveals that many and redeploys in two waves so an Aura has
                 // something to attach to.
@@ -24413,10 +24417,11 @@ impl GameState {
                         .collect();
                     revealed.push((p, take));
                 }
-                for wave in [
-                    vec![CT::Artifact, CT::Creature, CT::Land],
-                    vec![CT::Enchantment],
-                ] {
+                let mut first = vec![CT::Artifact, CT::Creature, CT::Land];
+                if *planeswalkers {
+                    first.push(CT::Planeswalker);
+                }
+                for wave in [first, vec![CT::Enchantment]] {
                     for (p, ids) in &revealed {
                         for cid in ids {
                             let hit = self.players[*p]
@@ -26451,6 +26456,10 @@ impl GameState {
             }
             Effect::SetArtifactSubtypes { what, subtypes } => {
                 self.set_artifact_subtypes(what, subtypes, ctx);
+                Ok(())
+            }
+            Effect::AddArtifactSubtypeFor { what, subtype, duration } => {
+                self.add_artifact_subtype_for(what, *subtype, *duration, ctx);
                 Ok(())
             }
             Effect::BecomeArtifactSubtypesFor { what, subtypes, duration } => {
@@ -43165,6 +43174,8 @@ impl GameState {
                 }
                 Ok(())
             }
+
+            Effect::Planar(act) => self.run_planar_act(act, effect, ctx, events),
 
             Effect::ChaosEnsues { who } => {
                 for p in self.resolve_players(who, ctx) {

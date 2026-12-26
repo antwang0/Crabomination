@@ -1576,7 +1576,7 @@ fn cr_506_4_a_token_warp_world_shuffles_away_leaves_combat() {
         .expect("attack");
     assert!(g.attacking().iter().any(|a| a.attacker == token));
     let ctx = EffectContext::for_ability(token, 0, None);
-    g.resolve_effect(&crabomination::effect::Effect::WarpWorld, &ctx).expect("Warp World");
+    g.resolve_effect(&crabomination::effect::Effect::WarpWorld { planeswalkers: false }, &ctx).expect("Warp World");
     assert!(g.battlefield_find(token).is_none(), "the token ceased to exist");
     assert!(g.attacking().iter().all(|a| a.attacker != token), "and is no longer attacking");
 }
