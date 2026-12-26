@@ -170,12 +170,12 @@ fn cr_702_24_a_chasm_that_floods() {
     cast_by(&mut g, 1, catalog::lightning_bolt(), &[Target::Player(0)]);
     assert_eq!(life(&g, 0), 20);
     // Losing life isn't damage: the upkeep grows by two a turn.
-    script(&mut g, [yes(), yes()]);
-    upkeep(&mut g, 0);
-    assert_eq!((life(&g, 0), count(&g, chasm, CounterType::Age)), (18, 1), "{}", asked(&g));
-    script(&mut g, [yes(), yes()]);
-    upkeep(&mut g, 0);
-    assert_eq!(life(&g, 0), 14);
+    for (n, left) in [(1, 18), (2, 14)] {
+        until(&mut g, 1, TurnStep::Upkeep);
+        script(&mut g, [yes(), yes()]);
+        until(&mut g, 0, TurnStep::Draw);
+        assert_eq!((life(&g, 0), count(&g, chasm, CounterType::Age)), (left, n), "{}", asked(&g));
+    }
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn cr_701_a_wreckage_and_its_lands() {
     g.active_player_idx = 1;
     assert!(attack_all(&mut g, &[(bears[0], 0), (bears[1], 0)]));
     let lands: Vec<_> = g.players[1].library.iter().take(2).map(|c| c.id).collect();
-    script(&mut g, [yes(), DecisionAnswer::Cards(lands.clone()), DecisionAnswer::Search(Some(lands[0])), DecisionAnswer::Search(Some(lands[1]))]);
+    script(&mut g, [yes(), DecisionAnswer::Search(Some(lands[0])), DecisionAnswer::Search(Some(lands[1]))]);
     cast(&mut g, catalog::settle_the_wreckage(), &[Target::Player(1)]);
     assert!(bears.iter().all(|&b| exiled(&g, b)));
     let found = g.battlefield.iter().filter(|c| c.controller == 1 && c.definition.is_land() && c.tapped).count();

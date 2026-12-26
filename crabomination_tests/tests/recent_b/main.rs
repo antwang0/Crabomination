@@ -311,4 +311,6 @@ mod judge_calls_t;
 mod judge_calls_u;
 mod judge_calls_v;
 mod judge_calls_w;
+mod judge_calls_x;
+mod judge_calls_y;
 mod judge_kit;
