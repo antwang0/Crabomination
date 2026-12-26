@@ -40,7 +40,8 @@ pub(crate) fn delayed_kind_from_effect(
         DelayedTriggerKind::YourNextUpkeep => DelayedKind::YourNextUpkeep,
         DelayedTriggerKind::NextUpkeep => DelayedKind::NextUpkeep { after_turn: turn },
         DelayedTriggerKind::NextEndStep => DelayedKind::NextEndStep,
-        DelayedTriggerKind::OpponentPermanentDamagesYouThisTurn => DelayedKind::OpponentPermanentDamagesYouThisTurn,
+        DelayedTriggerKind::OpponentPermanentDamagesYouThisTurn => DelayedKind::OpponentPermanentDamagesYouThisTurn(Vec::new()),
+        DelayedTriggerKind::OfferedThisTurn => DelayedKind::OfferedThisTurn,
         DelayedTriggerKind::NextCleanupStep => DelayedKind::NextCleanupStep,
         // The one-shot attack watcher, kept past its firing (`delayed_fires_once`).
         DelayedTriggerKind::EachAttackThisTurn => DelayedKind::YourNextAttackThisTurn,

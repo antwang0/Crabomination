@@ -1143,6 +1143,10 @@ impl Effect {
                 }
             }
             Effect::MayPayValue { body, .. } => f(body),
+            Effect::PayAnyTime { paid, unpaid, .. } => {
+                f(paid);
+                f(unpaid);
+            }
             Effect::MayDoElse { body, else_, .. } => {
                 f(body);
                 f(else_);
@@ -2405,6 +2409,9 @@ impl Effect {
             Effect::SilencePlayersThisTurn { who }
             | Effect::SilencePlayersUntilTheirNextTurn { who }
             | Effect::NextDrawThisTurnBecomesImpulse { who } => player_has_target(who),
+            Effect::PayAnyTime { who, paid, unpaid, .. } => {
+                player_has_target(who) || paid.requires_target() || unpaid.requires_target()
+            }
             Effect::MayPayBy { who, body, else_, .. } => {
                 player_has_target(who)
                     || body.requires_target()
@@ -3286,7 +3293,7 @@ impl Effect {
             Effect::LockTargetNameUntilYourNextTurn { what } => sel_has_target(what),
             Effect::NameOpponentCastLock | Effect::NamePlayLockForAll => false,
             Effect::WinGame { who } | Effect::LoseGame { who } => player_has_target(who),
-            Effect::ControlPlayerNextTurn { who }
+            Effect::ControlPlayerNextTurn { who } | Effect::ExtraTurnAfterNext { who }
             | Effect::ControlPlayerNextCombat { who }
             | Effect::ManifestFromGraveyard { who, .. } => {
                 player_has_target(who)
@@ -4018,7 +4025,7 @@ impl Effect {
             | Effect::SearchUpToN { who, .. }
             | Effect::ShuffleGraveyardIntoLibrary { who }
             | Effect::ShuffleFilteredGraveyardIntoLibrary { who, .. }
-            | Effect::ControlPlayerNextTurn { who }
+            | Effect::ControlPlayerNextTurn { who } | Effect::ExtraTurnAfterNext { who }
             | Effect::ControlPlayerNextCombat { who }
             | Effect::ManifestFromGraveyard { who, .. }
             | Effect::PlayersControlEachOthersNextTurn { first: who, .. }
@@ -4217,7 +4224,7 @@ impl Effect {
             Effect::MayDoBy { who, body, .. } => implicit_player_if_bare_player_ref(who)
                 .or_else(|| body.primary_target_filter()),
             Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MayPayLife { body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
@@ -4519,7 +4526,7 @@ impl Effect {
     fn paid_body(&self) -> Option<&Effect> {
         match self {
             Effect::MayPay { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MayPayLife { body, .. }
             | Effect::MayPayValue { body, .. }
             | Effect::MayPayGenericUpTo { body, .. }
@@ -5200,7 +5207,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -5361,7 +5368,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -5865,7 +5872,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MayPayLife { body, .. }
             | Effect::DelayUntilWithCapture { body, .. }
             | Effect::DelayUntil { body, .. }
@@ -6260,7 +6267,7 @@ impl Effect {
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -6495,7 +6502,7 @@ impl Effect {
                 | Effect::SearchUpToN { who, .. }
                 | Effect::ShuffleGraveyardIntoLibrary { who }
                 | Effect::ShuffleFilteredGraveyardIntoLibrary { who, .. }
-                | Effect::ControlPlayerNextTurn { who }
+                | Effect::ControlPlayerNextTurn { who } | Effect::ExtraTurnAfterNext { who }
                 | Effect::ControlPlayerNextCombat { who }
                 | Effect::ManifestFromGraveyard { who, .. }
                 | Effect::ChooseStepToSkipThisTurn { who }
@@ -6670,7 +6677,7 @@ impl Effect {
                 | Effect::MayTap { then: body, .. }
                 | Effect::MayDiscard { then: body, .. }
                 | Effect::MayDiscardMatching { then: body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
                 | Effect::MayPayLife { body, .. } => eff_find(body, slot, mode, kicked),
                 // Both run their chosen branch on the *outer* context, so the
                 // branch's slots are the enclosing ability's and have to be
@@ -7765,7 +7772,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -7889,7 +7896,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -8004,7 +8011,7 @@ impl Effect {
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -8037,7 +8044,7 @@ impl Effect {
             | Effect::WithX { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }
@@ -8120,7 +8127,7 @@ impl Effect {
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. }
+            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::MaySacrifice { then: body, .. }
             | Effect::MaySacrificeSource { then: body, .. }
             | Effect::MayTap { then: body, .. }

@@ -17,7 +17,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{
     blocks, cast_in_steps, draw, etb, on_attack, on_dies, on_target_opponent, on_unblocked, partner_with_search,
-    target_any,
+    target_any, unless_paid_before,
 };
 use crate::effect::{
     DelayedTriggerKind, Duration, Effect, ExtraManaKind, KeywordAct, ManaPayload, PlayerRef, Predicate, Selector,
@@ -89,8 +89,7 @@ pub fn second_guess() -> CardDefinition {
 }
 
 /// Glass Asp — {1}{G}{G} 2/1. Whenever this creature deals combat damage to a player, that player loses 2 life at
-/// the beginning of their next draw step unless they pay {2} before that step. (Asked as the step begins, as Nafs
-/// Asp's is.)
+/// the beginning of their next draw step unless they pay {2} before that step.
 pub fn glass_asp() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_self(
@@ -98,13 +97,7 @@ pub fn glass_asp() -> CardDefinition {
             Effect::DelayUntilWithCapture {
                 kind: DelayedTriggerKind::TargetsNextDrawStep,
                 capture: player(PlayerRef::DefendingPlayer),
-                body: Box::new(Effect::MayPayBy {
-                    who: PlayerRef::Target(0),
-                    description: "Pay {2} rather than lose 2 life?".into(),
-                    mana_cost: cost(&[generic(2)]),
-                    body: Box::new(Effect::Noop),
-                    else_: Some(Box::new(lose(player(PlayerRef::Target(0)), 2))),
-                }),
+                body: Box::new(unless_paid_before(PlayerRef::Target(0), cost(&[generic(2)]), lose(player(PlayerRef::Target(0)), 2))),
             },
         )],
         ..creature("Glass Asp", cost(&[generic(1), g(), g()]), vec![CreatureType::Snake], 2, 1)
@@ -581,7 +574,7 @@ pub fn mercenaries() -> CardDefinition {
 
 /// Quenchable Fire — {3}{R}. Quenchable Fire deals 3 damage to target player or planeswalker. It deals an additional 3
 /// damage to that player or planeswalker at the beginning of your next upkeep step unless that player or that
-/// planeswalker's controller pays {U} before that step. (Asked as the step begins.)
+/// planeswalker's controller pays {U} before that step.
 pub fn quenchable_fire() -> CardDefinition {
     card(
         "Quenchable Fire",
@@ -592,13 +585,11 @@ pub fn quenchable_fire() -> CardDefinition {
             Effect::DelayUntilWithCapture {
                 kind: DelayedTriggerKind::YourNextUpkeep,
                 capture: Selector::Target(0),
-                body: Box::new(Effect::MayPayBy {
-                    who: PlayerRef::ControllerOf(arc(Selector::Target(0))),
-                    description: "Pay {U} to quench the fire?".into(),
-                    mana_cost: cost(&[u()]),
-                    body: Box::new(Effect::Noop),
-                    else_: Some(Box::new(dmg(Selector::Target(0), n(3)))),
-                }),
+                body: Box::new(unless_paid_before(
+                    PlayerRef::ControllerOf(arc(Selector::Target(0))),
+                    cost(&[u()]),
+                    dmg(Selector::Target(0), n(3)),
+                )),
             },
         ]),
     )

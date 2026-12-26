@@ -397,20 +397,14 @@ pub fn sabertooth_cobra() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::AddPoison { who: Selector::Player(PlayerRef::TriggerEventPlayer), amount: Value::ONE },
-                // "another poison counter at the beginning of their next upkeep
-                // unless they pay {2} before that step" — offered as it resolves.
                 Effect::DelayUntilWithCapture {
                     kind: crate::effect::DelayedTriggerKind::TargetsNextUpkeep,
                     capture: Selector::Player(PlayerRef::TriggerEventPlayer),
-                    body: Box::new(Effect::UnlessPlayerPays {
-                        who: PlayerRef::Target(0),
-                        cost: crate::card::WardCost::generic(2),
-                        then: Box::new(Effect::AddPoison {
-                            who: Selector::Player(PlayerRef::Target(0)),
-                            amount: Value::ONE,
-                        }),
-                        if_paid: None,
-                    }),
+                    body: Box::new(crate::effect::shortcut::unless_paid_before(
+                        PlayerRef::Target(0),
+                        cost(&[generic(2)]),
+                        Effect::AddPoison { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
+                    )),
                 },
             ]),
         }],

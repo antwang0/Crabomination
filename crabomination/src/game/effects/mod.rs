@@ -9175,6 +9175,9 @@ impl GameState {
                 Ok(())
             }
 
+            // The step came, and nobody had paid.
+            Effect::PayAnyTime { unpaid, .. } => self.run_effect(unpaid, ctx, events),
+
             Effect::MayPayBy { who, description, mana_cost, body, else_ } => {
                 let Some(seat) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
@@ -13242,6 +13245,12 @@ impl GameState {
                     retain_cold!(self.pending_player_control, |(c, _)| *c != p);
                     self.pending_player_control.push((p, ctx.controller));
                 }
+                Ok(())
+            }
+
+            Effect::ExtraTurnAfterNext { who } => {
+                let owed = self.resolve_players(who, ctx);
+                self.extra_turn_after_next.extend(owed);
                 Ok(())
             }
 
@@ -38745,10 +38754,10 @@ impl GameState {
                     }
                     _ => self.bind_delayed_objects(body, source, target.as_ref()),
                 };
-                self.delayed_triggers.push(DelayedTrigger {
+                let armed = DelayedTrigger {
                     controller: ctx.controller,
                     source,
-                    kind: delayed_kind_from_effect(
+                    kind: self.name_opposing_permanents(ctx.controller, delayed_kind_from_effect(
                         *kind,
                         match target {
                             Some(Target::Player(p)) => Some(p),
@@ -38758,7 +38767,7 @@ impl GameState {
                         source,
                         ctx.controller,
                         self.turn_number,
-                    ),
+                    )),
                     effect,
                     target,
                     // Bind a token minted earlier in this resolution so the
@@ -38767,7 +38776,8 @@ impl GameState {
                     bound_subject: None,
                     fires_once: delayed::delayed_fires_once(*kind),
                     expires_after_turn: delayed::delayed_expiry(*kind, self.turn_number),
-                });
+                };
+                self.delayed_triggers.push(armed);
                 Ok(())
             }
 
@@ -41813,8 +41823,26 @@ impl GameState {
                 // target exists, so it goes through `retarget_spell` (which
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
+                // CR 608.2n — the spell doing this is on the stack until it has resolved, so another may
+                // be turned on it (a Counterspell on a Misdirection), and finds nothing there.
+                let itself = self.scratch.resolving_spell_snapshot.clone().filter(|s| Some(s.card_id) == ctx.source);
+                let depth = self.stack.len();
+                if let Some(s) = &itself {
+                    self.stack.push(StackItem::Spell {
+                        card: Box::new(CardInstance::new(s.card_id, s.definition.clone(), ctx.controller)),
+                        caster: ctx.controller,
+                        target: None,
+                        additional_targets: Vec::new(),
+                        mode: s.mode,
+                        x_value: s.x_value,
+                        converged_value: 0,
+                        mana_spent: 0,
+                        uncounterable: false,
+                    });
+                }
                 let chosen =
                     self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only, false);
+                self.stack.truncate(depth);
                 let before = self.stack_targets_at(idx);
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =

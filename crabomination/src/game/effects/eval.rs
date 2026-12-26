@@ -9180,9 +9180,9 @@ impl GameState {
                     }
                     R::SharesNameWithAnotherHandCard => self.shares_name_with_another_hand_card(card),
                     R::SacrificedThisTurn => self.turn.sacrificed_this_turn.contains(&card.id),
-                    R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
+                    R::IsBasicLand => self.is_land_now(card) && self.is_basic_card(card),
                     R::HasAwaken => card.definition.alternative_cost.as_ref().is_some_and(|a| a.awaken),
-                    R::IsNonbasicLand => card.definition.is_land() && !self.is_basic_card(card),
+                    R::IsNonbasicLand => self.is_land_now(card) && !self.is_basic_card(card),
                     R::ProducesColorless => card.definition.produces_colorless(),
                     // CR 613.1d — a battlefield permanent's snow is its layered
                     // supertype (Thermal Flux toggles it).

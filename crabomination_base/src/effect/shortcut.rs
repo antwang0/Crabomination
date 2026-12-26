@@ -3,6 +3,10 @@ use super::*;
 
 pub fn you() -> Selector { Selector::You }
 pub fn this() -> Selector { Selector::This }
+/// A delayed trigger's body: "[`unpaid`] unless [`who`] pays [`cost`] before that step".
+pub fn unless_paid_before(who: PlayerRef, cost: crate::mana::ManaCost, unpaid: Effect) -> Effect {
+    Effect::PayAnyTime { who, cost, paid: Box::new(Effect::Noop), unpaid: Box::new(unpaid), again: false }
+}
 pub fn target() -> Selector { Selector::Target(0) }
 pub fn target_n(n: u8) -> Selector { Selector::Target(n) }
 pub fn target_filtered(filter: SelectionRequirement) -> Selector {

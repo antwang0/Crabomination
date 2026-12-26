@@ -5108,6 +5108,11 @@ pub enum Effect {
         else_: Option<Box<Effect>>,
     },
 
+    /// The root of a delayed trigger's body: "[`unpaid`] unless `who` pays `cost` before that step". Until it
+    /// fires `who` may pay whenever they have priority (`GameAction::PayNow`): `paid` happens and the trigger is
+    /// gone, or stays when they may pay `again` (Guardian Angel). `pay_now.rs`.
+    PayAnyTime { who: PlayerRef, cost: crate::mana::ManaCost, paid: Box<Effect>, unpaid: Box<Effect>, again: bool },
+
     /// "You may [body]. If you don't, [else_]." The two-sided sibling of
     /// [`Effect::MayDo`] (Dakra Mystic). Shares MayPay's seat-routed yes/no
     /// suspend with an empty cost.
@@ -12359,6 +12364,8 @@ pub enum Effect {
     /// Registers a pending control entry consumed when that player actually
     /// takes a turn (Mindslaver).
     ControlPlayerNextTurn { who: PlayerRef },
+    /// "After [`who`'s next turn], that player takes an extra turn" (Emrakul, the Promised End).
+    ExtraTurnAfterNext { who: PlayerRef },
     /// CR 724.2 — "You control target opponent during their next combat
     /// phase" (Secret of Bloodbending): control for that one combat phase only.
     ControlPlayerNextCombat { who: PlayerRef },
@@ -13723,6 +13730,8 @@ pub enum DelayedTriggerKind {
     /// damage to you — that permanent is the trigger source (Hellish
     /// Rebuke). Fires every time, not once.
     OpponentPermanentDamagesYouThisTurn,
+    /// Never fires: an [`Effect::PayAnyTime`] on offer until end of turn (Guardian Angel).
+    OfferedThisTurn,
     /// "At the beginning of the end step of target player's next turn"
     /// (Suppress). `Effect::DelayUntil` reads the player from target slot 0.
     TargetsNextEndStep,

@@ -2642,6 +2642,12 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 {
                     reduction += amount;
                 }
+                // Semblance Anvil — as are the types of what it imprinted.
+                StaticEffect::CostReduction { filter: crate::card::SelectionRequirement::SharesCardTypeWithExiledBySource, amount }
+                    if src.controller == caster && state.shares_card_type_with_exiled_by(Some(src.id), &card.definition) =>
+                {
+                    reduction += amount;
+                }
                 StaticEffect::CostReduction { filter, amount }
                     if src.controller == caster
                         && state.evaluate_requirement_on_card(filter, card, caster) =>

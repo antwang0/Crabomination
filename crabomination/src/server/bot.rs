@@ -5143,6 +5143,9 @@ impl HeuristicBot {
         if let Some(a) = pick_break_table_burn(state, seat, &self.weights) {
             return Some(BotStep::plain(a));
         }
+        if let Some(a) = super::pay_now::pick_pay_now(state, seat) {
+            return Some(BotStep::plain(a));
+        }
 
         // CR 509.1 — nobody acts before blocks are declared, so the attacked
         // seat's removal is for the declare attackers step.

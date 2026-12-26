@@ -1150,6 +1150,9 @@ pub enum GameAction {
     /// your command zone face up. A special action: legal any time the
     /// player holding priority controls the card.
     RevealConspiracy { card_id: CardId },
+    /// "Any time you could cast an instant, you may pay …": the `index`-th delayed trigger, `source`'s
+    /// `Effect::PayAnyTime` (`pay_now.rs`).
+    PayNow { source: CardId, index: u32 },
 }
 
 /// CR 901.3a — the three distinct faces of the planar die.
@@ -1420,7 +1423,9 @@ pub enum DelayedKind {
     /// Until end of turn, each time an opponent's permanent damages the
     /// controller, with that permanent as trigger source (Hellish Rebuke).
     /// Swept at cleanup.
-    OpponentPermanentDamagesYouThisTurn,
+    OpponentPermanentDamagesYouThisTurn(Vec<(CardId, u64)>),
+    /// Never fires: an `Effect::PayAnyTime` on offer until end of turn (Guardian Angel).
+    OfferedThisTurn,
 }
 
 // ── Pending decisions (suspendable resolution) ───────────────────────────────
@@ -2127,6 +2132,7 @@ impl GameAction {
                 | A::CompanionToHand(_)
                 | A::RevealConspiracy { .. }
                 | A::RollPlanarDie
+                | A::PayNow { .. }
         )
     }
 

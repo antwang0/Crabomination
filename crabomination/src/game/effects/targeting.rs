@@ -150,6 +150,14 @@ impl GameState {
         }
     }
 
+    /// Whether `controller` may choose the mode `m`: a person may take an "up to one target" mode for nothing,
+    /// which a headless pick passes over.
+    pub(crate) fn trigger_mode_open(&self, m: &Effect, controller: usize, source: CardId) -> bool {
+        !m.requires_target()
+            || self.trigger_mode_has_target(m, controller, source)
+            || (self.poses_to_person(controller) && m.min_targets_in_mode(None) == Some(0))
+    }
+
     /// CR 603.3c — can `m`, a mode of `source`'s trigger, find a target the
     /// source may aim at? The same pick `trigger_mode_and_target` then makes.
     pub(crate) fn trigger_mode_has_target(&self, m: &Effect, controller: usize, source: CardId) -> bool {

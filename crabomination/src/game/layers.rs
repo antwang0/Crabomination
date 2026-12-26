@@ -1576,6 +1576,14 @@ fn compute_permanent_pass(
         if gates.land_types.is_some() {
             sorted.sort_by_key(|e| (e.layer, e.sublayer, e.layer == Layer::L4Type && asks_land_type(e)));
         }
+        // …as "nonbasic lands are Mountains" does on what made it a land at all (Ashaya).
+        if sorted.iter().any(|e| makes_a_land(e)) {
+            let makers: Vec<CardId> = sorted.iter().filter(|e| makes_a_land(e)).map(|e| e.source).collect();
+            let waits = |e: &ContinuousEffect| {
+                e.layer == Layer::L4Type && changes_land_types(&e.modification) && asks_card_type(e) && !makers.contains(&e.source)
+            };
+            sorted.sort_by_key(|e| (e.layer, e.sublayer, waits(e)));
+        }
     }
 
     // By reference: `SmallVec`'s by-value `IntoIter` moves the whole inline
@@ -1965,6 +1973,21 @@ fn affects(
 
 pub(crate) fn changes_land_types(m: &Modification) -> bool {
     matches!(m, Modification::AddLandType(_) | Modification::SetLandTypes(_) | Modification::ReplaceBasicLandType(..))
+}
+
+/// Whether `e` makes what it applies to a land.
+fn makes_a_land(e: &ContinuousEffect) -> bool {
+    match &e.modification {
+        Modification::AddCardType(t) => *t == CardType::Land,
+        Modification::SetCardTypes(ts) => ts.contains(&CardType::Land),
+        _ => false,
+    }
+}
+
+/// Whether the set `e` applies to is filtered by card type.
+fn asks_card_type(e: &ContinuousEffect) -> bool {
+    matches!(&e.affected, AffectedPermanents::CardMatch { requirement, .. }
+        if requirement_leaf_bits(requirement) & leaf::CARD_TYPE != 0)
 }
 
 /// Whether the set `e` applies to is filtered by land type.
@@ -2367,7 +2390,8 @@ fn requirement_leaf_bits(req: &SelectionRequirement) -> u8 {
         R::IsOutlaw => leaf::CARD_TYPE | leaf::CREATURE_TYPE,
         R::HasCreatureType(_) => leaf::CREATURE_TYPE,
         R::HasLandType(_) => leaf::LAND_TYPE,
-        R::HasSupertype(_) | R::IsBasicLand | R::IsNonbasicLand => leaf::SUPERTYPE,
+        R::HasSupertype(_) => leaf::SUPERTYPE,
+        R::IsBasicLand | R::IsNonbasicLand => leaf::SUPERTYPE | leaf::CARD_TYPE,
         R::HasColor(_) | R::Colorless | R::Multicolored | R::Monocolored | R::ColorCount(_) => leaf::COLOR,
         R::HasKeyword(_) | R::HasProtection | R::HasHexproof | R::HasPartner | R::HasNoAbilities => leaf::KEYWORD,
         R::And(a, b) | R::Or(a, b) => requirement_leaf_bits(a) | requirement_leaf_bits(b),
@@ -2427,8 +2451,8 @@ pub(crate) fn requirement_matches_card_typed(
         R::Land => types.contains(&CardType::Land),
         R::Nonland => !types.contains(&CardType::Land),
         R::Noncreature => !types.contains(&CardType::Creature),
-        R::IsBasicLand => def.is_land() && supers.contains(&Supertype::Basic),
-        R::IsNonbasicLand => def.is_land() && !supers.contains(&Supertype::Basic),
+        R::IsBasicLand => types.contains(&CardType::Land) && supers.contains(&Supertype::Basic),
+        R::IsNonbasicLand => types.contains(&CardType::Land) && !supers.contains(&Supertype::Basic),
         R::ProducesColorless => def.produces_colorless(),
         R::IsSnow => def.is_snow(),
         R::IsToken => card.is_token,
