@@ -3768,7 +3768,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
-- 🟡 Steamflogger Boss: Riggers assemble one Contraption, not two (no Contraption is in the catalog).
 - 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
 - 🟡 Dragonsoul Prodigy: "your first Omen spell each turn" counts from its own arrival.
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.

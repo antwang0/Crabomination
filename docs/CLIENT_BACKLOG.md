@@ -789,9 +789,8 @@ browser, a gamepad, more than two people.
 - ✅ The deck builder says what the server has to say: who left, or that that was
   too much chat at once. None of its shortcuts work while the chat has the
   keyboard.
-- ⏳ The chat shows its last eight lines or so and can't be scrolled. What was said
-  at the table isn't in the match's log. The card shown large under the pointer
-  can cover the panel.
+- ⏳ The card shown large under the pointer can cover the panel. (The chat scrolls
+  back 300 lines, and what was said at the table opens the match's log.)
 
 ## Sealed with friends (2026-12-23) — shipped, with residuals
 

@@ -77,6 +77,17 @@ fn on_a_visit(state: Res<State<AppState>>) -> bool {
     matches!(state.get(), AppState::Lobby | AppState::DeckBuilder | AppState::Drafting)
 }
 
+/// What was said at the table goes to the top of the match's log.
+pub fn log_table_talk(world: &mut World) {
+    let Some(mut visit) = world.get_resource_mut::<Visit>() else { return };
+    let said = visit.talk.for_the_log();
+    if let Some(mut log) = world.get_resource_mut::<crate::game::GameLog>() {
+        for (who, what) in said {
+            log.push_chat(&who, &what);
+        }
+    }
+}
+
 /// One visit to a server, from the menu and back or into a match.
 #[derive(Resource, Default)]
 struct Visit {

@@ -60,6 +60,8 @@ pub(super) struct Talk {
     unread: usize,
     /// The latest of that, to be seen until then.
     fresh: Vec<(f64, String, String)>,
+    /// How much of `said` a match's log has.
+    logged: usize,
 }
 
 /// How much of the chat is kept, to scroll back through.
@@ -89,6 +91,14 @@ impl Talk {
         self.said.push((name, text));
         let over = self.said.len().saturating_sub(LINES);
         self.said.drain(..over);
+        self.logged = self.logged.saturating_sub(over);
+    }
+
+    /// What was said since the last match began.
+    pub(super) fn for_the_log(&mut self) -> Vec<(String, String)> {
+        let new = self.said[self.logged..].to_vec();
+        self.logged = self.said.len();
+        new
     }
 }
 
@@ -556,6 +566,21 @@ mod tests {
 
     /// The last pick is made in the middle of a sentence, and the rest of it
     /// isn't a search for cards in the deck builder.
+    #[test]
+    fn a_match_logs_what_was_said_before_it_once() {
+        let mut talk = Talk::default();
+        let line = |who: &str, what: &str| (who.to_string(), what.to_string());
+        talk.hear("Ann".into(), "hi".into(), false, 0.0);
+        assert_eq!(talk.for_the_log(), vec![line("Ann", "hi")]);
+        talk.hear("Bob".into(), "again?".into(), false, 0.0);
+        assert_eq!(talk.for_the_log(), vec![line("Bob", "again?")]);
+        for i in 0..LINES {
+            talk.hear("Ann".into(), i.to_string(), false, 0.0);
+        }
+        assert_eq!(talk.for_the_log().len(), LINES);
+        assert!(talk.for_the_log().is_empty());
+    }
+
     #[test]
     fn a_line_goes_along_to_the_next_screen() {
         let (mut app, sent) = drafting(&["Ann", "Bob"]);

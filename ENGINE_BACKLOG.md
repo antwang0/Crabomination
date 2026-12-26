@@ -801,6 +801,17 @@ method, for the next look: list an enum's variants and grep the *client* for eac
   the Storm (the caster's order), Dragon's Fire. Two un-set cards.
 - ⚠ **`seat_prompts` is true of bots** (`wants_ui`); a question only a person gets asks `poses_to_person`. ⚠ An arm that ranks for a person is one the audits
   (`audit_silent_pick`, `audit_unposed_choice`) can't see when it is a *cost*, or when the client fills the answer in.
+- ✅ **CR 107.4f: Phyrexian mana is paid with mana or 2 life as its payer says** (`pay_phyrexian_as_asked`). The engine took the Island
+  whenever there was one, so nobody could Probe for life on turn one; K'rrik's {B} too.
+- ✅ **CR 601.2b, the last silent payments**: a sacrifice of several different things (Urborg Panther), Drought's Swamps, which kind of counter comes off, and CR 702.158's sectors.
+- ✅ **The last unseated rulings (ranks 1356-3183): every catalog card with rulings of its own is now read.** One in a hundred wrong: Ertai's Trickery (never countered anything),
+  Blade of the Swarm (never found an exiled card with warp; `R::HasWarp`), Full Bore (no warp left to see), Jetsam (every spell from one graveyard), Bloodfire Infusion (the Aura is the
+  source), Lowland Basilisk and every "at end of combat" an ability makes after combat (it waits for the next), Shadowbane (no planeswalkers), Glyph of Life (the caster's, and paid though the Wall
+  dies), Malignant Growth, Ceaseless Searblades, Dralnu's Pet, Rapid Fire, Goblin Pyromancer, Merfolk Assassin, Kor Castigator, Nissa, Nature's Artisan (untapped), Azra Bladeseeker, Buried Ogre
+  (out of the deck, `OpeningHandEffect::StartInGraveyard`), Strutting Turkey, Ordinary Pony, Timmerian Fiends. Tests `recent_b::ruling_sweep`.
+- ✅ **CR 614.9 / 615.12: a redirection, and "destroy that creature instead", prevent nothing**, so damage that can't be prevented doesn't stop them (`replaces_damage`).
+- ✅ Cards: Choose Your Demise, Every Hope Shall Vanish (the last two schemes), The Archenemy's Charm, Alesha, Who Makes History, Auspicious Aquarium.
+- ✅ Client: the log says what dealt the damage and previews the card a line names, whatever the line; the end screen names the card that hit players hardest.
 - `CRAB_POD_FUZZ` takes random `play_ways`.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents
