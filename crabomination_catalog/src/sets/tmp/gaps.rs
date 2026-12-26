@@ -1084,7 +1084,7 @@ pub fn duplicity() -> CardDefinition {
     fn bin_the_pile() -> Effect {
         Effect::Move {
             what: Selector::CardsInZone {
-                who: PlayerRef::You,
+                who: PlayerRef::EachPlayer,
                 zone: crate::card::Zone::Exile,
                 filter: R::ExiledWithSource,
             },

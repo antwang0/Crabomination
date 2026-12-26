@@ -790,30 +790,28 @@ pub fn smuggler_captain() -> CardDefinition {
 /// Noble Banneret — {2}{W}{W} 3/3 that anthems itself and every creature
 /// sharing a name it noted during the draft.
 pub fn noble_banneret() -> CardDefinition {
-    let band = || R::NameNotedForSource.or(R::IsSource);
+    let band = || Selector::ControlledBy {
+        who: PlayerRef::You,
+        filter: R::Creature.and(R::NameNotedForSource.or(R::IsSource)),
+    };
+    let noted = || Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::NameNotedForSource) };
+    let gated = |description, inner| StaticAbility {
+        description,
+        effect: StaticEffect::WhileCondition {
+            condition: Predicate::SelectorExists(noted()),
+            inner: Box::new(inner),
+        },
+    };
     CardDefinition {
         static_abilities: vec![
-            StaticAbility {
-                description: "This creature and creatures with a noted name get +1/+1.",
-                effect: StaticEffect::PumpPT {
-                    applies_to: Selector::ControlledBy {
-                        who: PlayerRef::You,
-                        filter: R::Creature.and(band()),
-                    },
-                    power: 1,
-                    toughness: 1,
-                },
-            },
-            StaticAbility {
-                description: "…and have lifelink.",
-                effect: StaticEffect::GrantKeyword {
-                    applies_to: Selector::ControlledBy {
-                        who: PlayerRef::You,
-                        filter: R::Creature.and(band()),
-                    },
-                    keyword: Keyword::Lifelink,
-                },
-            },
+            gated(
+                "This creature and creatures with a noted name get +1/+1.",
+                StaticEffect::PumpPT { applies_to: band(), power: 1, toughness: 1 },
+            ),
+            gated(
+                "…and have lifelink.",
+                StaticEffect::GrantKeyword { applies_to: band(), keyword: Keyword::Lifelink },
+            ),
         ],
         ..creature(
             "Noble Banneret",

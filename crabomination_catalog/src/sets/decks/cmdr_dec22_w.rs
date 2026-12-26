@@ -1462,7 +1462,12 @@ pub fn courageous_outrider() -> CardDefinition {
 /// Zodiac Dragon — {7}{R}{R} 8/8. Dies: you may return it to your hand.
 pub fn zodiac_dragon() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_dies(may("Return Zodiac Dragon to your hand?", to_hand(Selector::This)))],
+        // "Into your graveyard": a stolen one goes to its owner's.
+        triggered_abilities: vec![{
+            let mut dies = on_dies(may("Return Zodiac Dragon to your hand?", to_hand(Selector::This)));
+            dies.event = dies.event.with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou });
+            dies
+        }],
         ..creature("Zodiac Dragon", cost(&[generic(7), r(), r()]), vec![CreatureType::Dragon], 8, 8)
     }
 }

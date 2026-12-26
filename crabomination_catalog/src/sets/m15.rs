@@ -1494,18 +1494,13 @@ pub fn blastfire_bolt() -> CardDefinition {
         "Blastfire Bolt",
         cost(&[generic(5), r()]),
         CardType::Instant,
-        // The Equipment is destroyed first so it still resolves when the 5
-        // damage is lethal (CR 608.2: SBAs wait for the whole resolution).
         Effect::Seq(vec![
+            Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::Const(5) },
             Effect::Destroy {
                 what: Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                     filter: crate::card::SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
                 },
-            },
-            Effect::DealDamage {
-                to: Selector::Target(0),
-                amount: Value::Const(5),
             },
         ]),
     )

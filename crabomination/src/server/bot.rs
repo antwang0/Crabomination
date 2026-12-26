@@ -12562,6 +12562,7 @@ fn may_play_specialty(state: &GameState, seat: usize) -> u32 {
         .exile
         .iter()
         .chain(state.players.iter().flat_map(|p| p.graveyard.iter()))
+        .chain(state.players[seat].library.first())
         .any(|c| c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == seat)));
     if any { spec::MAY_PLAY } else { 0 }
 }
@@ -14830,6 +14831,7 @@ fn cast_candidates_all<'a>(
         .exile
         .iter()
         .chain(state.players.iter().flat_map(|p| p.graveyard.iter()))
+        .chain(state.players[seat].library.first())
     {
         if c.definition.is_land()
             || !c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == seat))

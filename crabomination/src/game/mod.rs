@@ -23840,6 +23840,10 @@ impl GameState {
         // runs on every draw, for a list that is empty on almost every board.
         if self.library_tops_revealed.contains(&p) {
             retain_cold!(self.library_tops_revealed, |s| *s != p);
+            // "For as long as it remains on top, you may play it" (Temporal Aperture).
+            if let Some(top) = self.players[p].library.first_mut() {
+                top.forget_spell_choices();
+            }
         }
         // CR 121.2b — a per-turn draw cap applies to *individual* card draws,
         // so it gates every draw source, not just `Effect::Draw`'s count.
@@ -31026,7 +31030,12 @@ impl GameState {
         self.players[seat].library.shuffle(&mut self.rng.draw());
         // A one-shot top reveal (Aven Windreader) only covers the card that was
         // on top; a shuffle moves it.
-        retain_cold!(self.library_tops_revealed, |s| *s != seat);
+        if self.library_tops_revealed.contains(&seat) {
+            retain_cold!(self.library_tops_revealed, |s| *s != seat);
+            for card in self.players[seat].library.iter_mut() {
+                card.forget_spell_choices();
+            }
+        }
     }
 
     /// `viewer` sees `owner`'s hand (CR 701.20 reveal, or a look): the

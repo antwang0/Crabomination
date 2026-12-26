@@ -78,7 +78,12 @@ pub fn really_epic_punch() -> CardDefinition {
     let theirs = Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByYou.negate()) };
     let windup = when(
         Predicate::EntityMatches { what: Selector::Target(0), filter: augmentable() },
-        pump(Selector::Target(0), 2, 2),
+        Effect::PumpPT {
+            what: Selector::Target(0),
+            power: n(2),
+            toughness: n(2),
+            duration: crate::effect::Duration::Permanent,
+        },
     );
     let punch = Effect::Fight { attacker: Selector::Target(0), defender: theirs };
     sorcery("Really Epic Punch", cost(&[generic(1), g()]), seq(vec![pump(mine, 0, 0), windup, punch]))
@@ -162,9 +167,12 @@ pub fn monkey_monkey_monkey() -> CardDefinition {
 
 /// How Is This a Par Three?! — {2}{U}{U}. You cast a spell: you may have target player mill a card per word in its name.
 pub fn how_is_this_a_par_three() -> CardDefinition {
-    let putt = Effect::Mill { who: tgt(R::Player), amount: Value::WordsInNameOf(arc(Selector::TriggerSource)) };
+    let words = || Value::WordsInNameOf(arc(Selector::TriggerSource));
+    let putt = may("Mill a card for each word in its name?", Effect::Mill { who: tgt(R::Player), amount: words() });
+    // Too few cards left: the mill can't be chosen.
+    let holes = Predicate::ValueAtLeast(Value::LibrarySizeOf(PlayerRef::Target(0)), words());
     CardDefinition {
-        triggered_abilities: vec![you_cast(R::Any, may("Mill a card for each word in its name?", putt))],
+        triggered_abilities: vec![you_cast(R::Any, when(holes, putt))],
         ..card("How Is This a Par Three?!", cost(&[generic(2), u(), u()]), CardType::Enchantment, Effect::Noop)
     }
 }

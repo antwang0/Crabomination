@@ -8150,6 +8150,10 @@ impl GameState {
         if self.players[p].play_from_top_this_turn {
             return true;
         }
+        // Temporal Aperture — the revealed land; its spells go by the grant (free).
+        if card.definition.is_land() && card.may_play_until.is_some_and(|m| m.player == p && !m.cast_only) {
+            return true;
+        }
         if self.may_play_any_library_top(p) {
             return true;
         }
@@ -16603,6 +16607,10 @@ impl GameState {
         let exile_after = match card_ref.may_play_until {
             Some(permission) => {
                 if permission.player != p || !self.may_play_usable(&permission) {
+                    return Err(GameError::CardNotInHand(card_id));
+                }
+                // A card in a library is played only while it is on top (Temporal Aperture).
+                if zone == crate::card::Zone::Library && !self.is_library_top(card_id) {
                     return Err(GameError::CardNotInHand(card_id));
                 }
                 if !self.turn.granted_cast_mv_caps.is_empty()

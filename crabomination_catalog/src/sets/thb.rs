@@ -6994,13 +6994,14 @@ pub fn siona_captain_of_the_pyleas() -> CardDefinition {
     }
 }
 
-/// Flummoxed Cyclops — {3}{R} 4/4 Cyclops with Reach. While two or more
-/// creatures your opponents control are attacking, this creature can't block.
-/// (Modeled as a static active during the attack rather than a combat-scoped
-/// grant — functionally equivalent within the combat.)
+/// Flummoxed Cyclops — {3}{R} 4/4 reach. Two or more of your opponents'
+/// creatures attack: it can't block this combat.
 pub fn flummoxed_cyclops() -> CardDefinition {
-    use crate::card::StaticAbility;
-    use crate::effect::StaticEffect;
+    let theirs = Selector::EachPermanent(
+        SelectionRequirement::Creature
+            .and(SelectionRequirement::ControlledByOpponent)
+            .and(SelectionRequirement::IsAttacking),
+    );
     CardDefinition {
         name: "Flummoxed Cyclops",
         cost: cost(&[generic(3), r()]),
@@ -7012,20 +7013,13 @@ pub fn flummoxed_cyclops() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Reach],
-        static_abilities: vec![StaticAbility {
-            description: "Can't block while two or more creatures your opponents control are attacking.",
-            effect: StaticEffect::PumpSelfIf {
-                condition: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByOpponent)
-                            .and(SelectionRequirement::IsAttacking),
-                    ),
-                    n: Value::Const(2),
-                },
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::CantBlock],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::YouAttack, EventScope::OpponentControl)
+                .with_filter(Predicate::SelectorCountAtLeast { sel: theirs, n: Value::Const(2) }),
+            effect: Effect::GrantKeyword {
+                what: Selector::This,
+                keyword: Keyword::CantBlock,
+                duration: Duration::EndOfCombat,
             },
         }],
         ..Default::default()
