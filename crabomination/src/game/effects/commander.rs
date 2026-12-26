@@ -921,7 +921,12 @@ impl GameState {
         if candidates.is_empty() {
             return;
         }
-        let chosen: Vec<CardId> = if self.seat_prompts(ctrl) && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+        let ids: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+        let named =
+            self.person_picks(ctrl, Some(cid), "Devour: sacrifice any number of creatures", &ids, (0, ids.len()), crate::decision::PickValue::Cost);
+        let chosen: Vec<CardId> = if let Some(ids) = named {
+            ids
+        } else if self.seat_prompts(ctrl) && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             match self.decider.decide(&Decision::ChooseCards {
                 source: cid,
                 prompt: "Devour: sacrifice any number of creatures".to_string(),

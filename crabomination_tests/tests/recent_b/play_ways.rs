@@ -643,3 +643,56 @@ fn a_curse_turned_off_the_stack_lands_on_someone() {
     g.perform_action(GameAction::PassPriority).expect("nothing is left to ask");
     assert!(g.pending_decision.is_none());
 }
+
+/// CR 702.136a / 702.82a / 614.12 — riot, devour and the body a shapeshifter enters with are its controller's.
+#[test]
+fn a_person_says_how_it_enters() {
+    let cast_now = |g: &mut GameState, def: CardDefinition| {
+        let id = g.add_card_to_hand(0, def);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .unwrap();
+        while g.pending_decision.is_none() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        id
+    };
+    for (way, counters) in [(0, 0), (1, 1)] {
+        let mut g = person(2);
+        let hound = cast_now(&mut g, catalog::zhur_taa_goblin());
+        g.submit_decision(DecisionAnswer::Amount(way)).unwrap();
+        assert_eq!(count(&g, hound, crabomination::card::CounterType::PlusOnePlusOne), counters);
+        assert_eq!(has(&g, hound, Keyword::Haste), counters == 0);
+    }
+    let mut g = person(2);
+    let clay = cast_now(&mut g, catalog::primal_clay());
+    g.submit_decision(DecisionAnswer::Amount(2)).unwrap();
+    assert_eq!(pt(&g, clay), (1, 6));
+    let food = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    let dragon = cast_now(&mut g, catalog::thunder_thrash_elder());
+    pick(&mut g, &food[..1]);
+    assert!(!on_board(&g, food[0]) && on_board(&g, food[1]));
+    assert_eq!(count(&g, dragon, crabomination::card::CounterType::PlusOnePlusOne), 3);
+}
+
+/// CR 400.11 — the card a wish brings in is the wisher's pick.
+#[test]
+fn a_person_wishes_for_the_card_they_name() {
+    let mut g = person(2);
+    let ids = [catalog::lava_spike(), catalog::duress()].map(|d| {
+        let id = g.add_card_to_hand(0, d);
+        let at = g.players[0].hand.iter().position(|c| c.id == id).unwrap();
+        let card = g.players[0].hand.remove(at);
+        g.players[0].sideboard.push(card);
+        id
+    });
+    let wish = g.add_card_to_hand(0, catalog::burning_wish());
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: wish, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    pick(&mut g, &ids[1..]);
+    assert!(in_hand(&g, 0, ids[1]) && !in_hand(&g, 0, ids[0]));
+}

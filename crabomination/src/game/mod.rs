@@ -10207,7 +10207,11 @@ impl GameState {
             if candidates.is_empty() {
                 continue;
             }
-            let pick = if self.seat_prompts(p) {
+            let ids: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+            let named = self.person_picks(p, Some(src), "Sacrifice a land (Land Equilibrium)", &ids, (1, 1), PickValue::Cost);
+            let pick = if let Some(ids) = named {
+                ids.first().copied()
+            } else if self.seat_prompts(p) {
                 match self.decider.decide(&crate::decision::Decision::ChooseCards {
                     source: src,
                     prompt: "Sacrifice a land (Land Equilibrium)".to_string(),

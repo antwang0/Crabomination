@@ -12,7 +12,7 @@ pub(super) fn seats() -> usize {
 }
 
 /// `CRAB_POD_LISTED=1`: of one play in eight a bot makes, is it one the client would have offered a person
-/// (`ClientView::offers`)? What isn't goes to stderr as `unlisted`.
+/// (`ClientView::offers`)? What isn't goes to stderr as `unlisted`, and a view that took over 100 ms as `slow view`.
 fn check_listed(g: &GameState, action: &GameAction) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*ON.get_or_init(|| std::env::var_os("CRAB_POD_LISTED").is_some()) || !g.battlefield.len().wrapping_add(g.stack.len()).is_multiple_of(3) {
@@ -40,7 +40,11 @@ fn check_listed(g: &GameState, action: &GameAction) {
     }
     let mut g = g.clone();
     g.players[seat].wants_ui = true;
+    let begun = std::time::Instant::now();
     let view = crate::server::view::project(&g, seat);
+    if begun.elapsed().as_millis() > 100 {
+        eprintln!("slow view: {} ms, {} permanents, {} in hand", begun.elapsed().as_millis(), g.battlefield.len(), g.players[seat].hand.len());
+    }
     if !view.offers(id, matches!(action, A::CastSpell { .. } | A::ActivateAbility { .. })) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");

@@ -825,6 +825,9 @@ method, for the next look: list an enum's variants and grep the *client* for eac
 - ✅ **A person could not crew a Vehicle, saddle a Mount, turn a morph face up or unlock a Room, and could equip only by hovering the Equipment and pressing E**: the menu that offers them opened only for a
   permanent with an activated ability besides (`has_ability_menu_entry`; the rows and the test now come from one `permanent_actions`). They glow when they can be used (`equip_ready`, `crew_ready`), a
   crew is worth a stop at the beginning of combat, and Fortifications and Bludgeon Brawl's Equipment are offered too. Found by `CRAB_POD_LISTED`.
+- ✅ **Eight choices the engine made for a person as for a bot**: riot (CR 702.136a), devour (702.82a; it ate only small tokens), the body of a Primal Clay, a wish's card (Karn, the Great Creator's too), the plane kept on top,
+  the creature returned instead of an empty draw, left or right (CR 803), Land Equilibrium's land. `scripts/audit_unasked_person.py` is the gate: whatever branches on `seat_prompts` and asks no person is listed with its reason.
+- ✅ **"Any player may activate this ability"** had its rows in the menu, and no menu on another player's permanent (Excavation).
 - ✅ **CR 701.28: "as this transforms, attach it to a player"** stranded its question when the flip came off the stack (Curse of Leeches). Found by the pods.
 - ✅ **Modes in words**: 340 modes on 255 cards (every shock land's two among them) were offered to a person as "choose target", and "destroy all creatures" read "destroy target". `view::mode_description` names every step;
   `untargeted_phrase` says what an effect without a target acts on.
