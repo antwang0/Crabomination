@@ -7763,7 +7763,7 @@ impl GameState {
             // delta < 0 — this player lost life (CR 119.3). Powers Spectacle.
             self.players[seat].lost_life_this_turn = true;
             self.players[seat].life_lost_this_turn =
-                self.players[seat].life_lost_this_turn.saturating_add((-delta) as u32);
+                self.players[seat].life_lost_this_turn.saturating_add(delta.unsigned_abs());
             self.wake_opponent_life_loss_grants(seat);
             // CR 702.179 — the active player's speed increases by 1 (capped at
             // 4), once on their own turn, the first time an opponent loses life.

@@ -49234,13 +49234,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-25 — a transformed face has its front's mana value
-        // (CR 202.3b), so seat 2 disturbs Beloved Beggar before casting
-        // Encouraging Aviator (first divergence, action 2338).
+        // Latest: 2026-12-26 — the two-hundred-thirty-eighth's rulings fixes
+        // (`commander_texts.rs` rows and the engine behind them; not bisected).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(1), 58, 2891),
-            (43, Some(0), 52, 2603),
-            (4242, Some(0), 78, 4035),
+            (43, Some(0), 83, 4433),
+            (4242, Some(2), 81, 3969),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);
