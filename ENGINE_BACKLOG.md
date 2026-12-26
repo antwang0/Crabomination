@@ -709,6 +709,10 @@ Claimed: pod seeds 33160-33199.
 Claimed: `unsets_{a,b,c}.rs` (what is left of `ugl`, `unh`, `ust`, `unf`, `und` and the holiday / convention promos that a rule carries), eight new
 `meta_sweep` relations (`lent`, `rephased`, `oneless`, `ordered`, `echoed`, `annulled`, `refused`, `huge`) and pod seeds 34800-34859.
 
+## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine)
+
+Claimed: a second two hundred judge questions, `recent_b::judge_calls_{k..z}`, the class behind each wrong one, and pod seeds 34860-34919.
+
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 
 Tests `recent_b::judge_calls{,_b..j}`, `recent_b::{playtest_o,playtest_p,unknown_event_b}`. Pod seeds 34740-34799.
