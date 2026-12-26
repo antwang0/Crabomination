@@ -4178,7 +4178,9 @@ impl GameState {
             self.blocked_attackers.clear();
         }
         clear_cold!(self.first_strikers_this_combat);
-        self.last_strike_step = false;
+        if self.last_strike_step {
+            self.last_strike_step = false;
+        }
         if !self.left_while_attacking.is_empty() {
             self.left_while_attacking.clear();
         }

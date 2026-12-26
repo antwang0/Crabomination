@@ -1700,6 +1700,10 @@ pub enum Value {
     /// The words in the names of what the selector picks, a hyphenated one
     /// counting once (Wordmail, How Is This a Par Three?!).
     WordsInNameOf(std::sync::Arc<Selector>),
+    /// The words in the wordiest of those names (Busted!).
+    MostWordsInNameAmong(std::sync::Arc<Selector>),
+    /// The different vowels in those names, Y among them (Disemvowel).
+    UniqueVowelsInNameOf(std::sync::Arc<Selector>),
     /// How often the letter an `Effect::PickLetterThen` chose appears in those
     /// names (When Fluffy Bunnies Attack).
     PickedLettersInNameOf(std::sync::Arc<Selector>),
@@ -2915,6 +2919,9 @@ pub enum Predicate {
     /// The names of the permanents you control hold every letter of the
     /// alphabet (Now I Know My ABC's).
     YourNamesSpellTheAlphabet,
+    /// The names of N or more nonland permanents begin with one letter
+    /// (Bloodletter).
+    NonlandsShareAnInitial(u8),
     /// Pack tactics (OTJ) — `who`'s attacking creatures this combat have total
     /// computed power at least `at_least`. Battle Cry Goblin.
     AttackedWithTotalPowerAtLeast { who: PlayerRef, at_least: u32 },
@@ -7369,6 +7376,9 @@ pub enum Effect {
     /// Move your CRANK! counter to the next sprocket, then crank any number of
     /// your Contraptions there.
     CrankNextSprocket,
+    /// On a card with augment: what follows its condition is the effect of the
+    /// host it is combined with (`CardDefinition::augmented`). Alone, nothing.
+    HostsAbility,
     /// Unstable — combine `card` (one with augment, off the battlefield) with
     /// the host `host`; its controller keeps it.
     CombineWithHost { card: Selector, host: Selector },
@@ -7378,9 +7388,6 @@ pub enum Effect {
     /// "All unblocked creatures attacking you become blocked by [this]"
     /// (Noble Ox).
     BlockUnblockedAttackersOfYou,
-    /// On a card with augment: what follows its condition is the effect of the
-    /// host it is combined with (`CardDefinition::augmented`). Alone, nothing.
-    HostsEffect,
     /// "Choose a letter", then `then` with it in hand: a seat nobody answers
     /// for takes the one most names of `among` have. The letter (A = 1) rides
     /// the die-result scratch, so it survives an ask inside `then`.

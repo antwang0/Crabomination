@@ -3728,6 +3728,7 @@ impl GameState {
         // battlefield, exile, or the command zone is put into its owner's
         // face-up "junkyard" pile in the command zone instead.
         if !card.definition.attraction_lights.is_empty()
+            && !card.is_token
             && matches!(
                 intended,
                 crate::card::Zone::Hand
@@ -3743,6 +3744,7 @@ impl GameState {
             return;
         }
         if card.definition.is_contraption_card()
+            && !card.is_token
             && matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library | crate::card::Zone::Graveyard)
         {
             self.scrap(card);

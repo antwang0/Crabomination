@@ -10603,6 +10603,7 @@ impl GameState {
         // but the battlefield, exile, or the command zone goes to its owner's
         // face-up junkyard pile instead.
         if !card.definition.attraction_lights.is_empty()
+            && !card.is_token
             && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard)
         {
             card.counters.clear();
@@ -10611,7 +10612,7 @@ impl GameState {
             self.players[owner].attraction_junkyard.push(card);
             return;
         }
-        if card.definition.is_contraption_card() && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard) {
+        if card.definition.is_contraption_card() && !card.is_token && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard) {
             self.scrap(card);
             return;
         }

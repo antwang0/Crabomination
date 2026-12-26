@@ -1765,6 +1765,9 @@ pub use playtest_l::*;
 #[path = "../../../src/sets/decks/playtest_m.rs"]
 mod playtest_m;
 pub use playtest_m::*;
+#[path = "../../../src/sets/decks/playtest_n.rs"]
+mod playtest_n;
+pub use playtest_n::*;
 #[path = "../../../src/sets/decks/unknown_event_e.rs"]
 mod unknown_event_e;
 pub use unknown_event_d::*;

@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn put_away(g: &mut GameState) -> Option<()> {
+pub fn put_away(g: &mut GameState) -> Option<()> {
     // The random stream is left out on purpose (`game/rng.rs`).
     let at = g.rng.position();
     let text = serde_json::to_string(&*g).ok()?;
@@ -42,4 +42,26 @@ pub fn reloaded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         if let Some(d) = diff(a, b) { return Some(std::iter::once(when.to_string()).chain(d).collect()); }
     }
     None
+}
+
+/// Every seat is asked, and answers alike; one game is put away before each answer.
+pub fn interrupted(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |reload: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        for p in &mut b.g.players {
+            p.wants_ui = true;
+            p.manual_mana = true;
+        }
+        RELOAD.set(reload);
+        let done = if ev == "self" { cast_me(&mut b) } else { fire(&mut b, ev).map(|_| ()) };
+        let done = done.is_some() && drain(&mut b.g);
+        RELOAD.set(false);
+        done.then(|| digest(&b.g, &b.seat, &[]))
+    };
+    REFUSED.set(None);
+    let kept = run(false)?;
+    match run(true) {
+        Some(back) => diff(kept, back),
+        None => Some(vec![format!("stuck: {}", REFUSED.take().unwrap_or_default())]),
+    }
 }

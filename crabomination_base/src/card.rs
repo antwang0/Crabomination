@@ -9111,7 +9111,7 @@ impl CardDefinition {
     /// The creature this host and `augment` make: the names run together over
     /// the host's last word, the augment's modifiers, colors, types and
     /// abilities are added, and "When this creature enters" becomes the
-    /// augment's condition or cost ([`Effect::HostsEffect`](crate::effect::Effect)).
+    /// augment's condition or cost ([`Effect::HostsAbility`](crate::effect::Effect)).
     pub fn augmented(&self, augment: &CardDefinition) -> CardDefinition {
         use crate::effect::{Effect, EventKind, EventScope};
         let mut def = self.clone();
@@ -9148,13 +9148,13 @@ impl CardDefinition {
             .map(|at| def.triggered_abilities.remove(at).effect)
             .unwrap_or(Effect::Noop);
         def.triggered_abilities.extend(augment.triggered_abilities.iter().cloned().map(|mut t| {
-            if matches!(t.effect, Effect::HostsEffect) {
+            if matches!(t.effect, Effect::HostsAbility) {
                 t.effect = hosts.clone();
             }
             t
         }));
         def.activated_abilities.extend(augment.activated_abilities.iter().filter(|a| !a.from_hand && !a.from_graveyard).cloned().map(|mut a| {
-            if matches!(a.effect, Effect::HostsEffect) {
+            if matches!(a.effect, Effect::HostsAbility) {
                 a.effect = hosts.clone();
             }
             a

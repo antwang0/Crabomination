@@ -4361,6 +4361,19 @@ impl GameState {
                 .filter_map(|e| self.entity_name(e))
                 .map(|name| super::names::words(name) as i32)
                 .sum(),
+            Value::MostWordsInNameAmong(s) => self
+                .resolve_selector(s, ctx)
+                .into_iter()
+                .filter_map(|e| self.entity_name(e))
+                .map(|name| super::names::words(name) as i32)
+                .max()
+                .unwrap_or(0),
+            Value::UniqueVowelsInNameOf(s) => self
+                .resolve_selector(s, ctx)
+                .into_iter()
+                .filter_map(|e| self.entity_name(e))
+                .map(|name| crate::sticker::unique_vowels(name) as i32)
+                .sum(),
             Value::PickedLettersInNameOf(s) => self
                 .resolve_selector(s, ctx)
                 .into_iter()
@@ -6711,6 +6724,9 @@ impl GameState {
                     _ => false,
                 }
             }
+            Predicate::NonlandsShareAnInitial(n) => super::names::most_with_one_initial(
+                self.battlefield.iter().filter(|c| !self.is_land_now(c)).map(|c| c.definition.name),
+            ) >= usize::from(*n),
             Predicate::YourNamesSpellTheAlphabet => super::names::pangram(
                 self.battlefield.iter().filter(|c| c.controller == ctx.controller).map(|c| c.definition.name),
             ),

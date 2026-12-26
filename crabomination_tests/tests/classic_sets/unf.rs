@@ -133,6 +133,21 @@ fn cr_718_6_a_destroyed_attraction_goes_to_the_junkyard() {
     assert!(g.players[0].attraction_junkyard.iter().any(|c| c.id == booth));
 }
 
+/// CR 111.7 — a token of an Attraction or a Contraption ceases to exist; it lay in the junkyard for the rest of the game.
+#[test]
+fn a_token_attraction_leaves_no_junk() {
+    let mut g = two_player_game();
+    for def in [catalog::information_booth(), catalog::sap_sucker()] {
+        let id = g.add_card_to_battlefield(0, def);
+        g.battlefield_find_mut(id).unwrap().is_token = true;
+        let ctx = crabomination::game::effects::EffectContext::for_ability(id, 0, None);
+        g.resolve_effect(&crabomination::effect::Effect::Destroy { what: crabomination::effect::Selector::This }, &ctx).unwrap();
+        g.check_state_based_actions();
+        assert!(g.find_card_anywhere(id).is_none());
+    }
+    assert!(g.players[0].attraction_junkyard.is_empty() && g.players[0].scrapyard.is_empty());
+}
+
 /// The Most Dangerous Gamer opens on entry and grows for it.
 #[test]
 fn the_most_dangerous_gamer_opens_and_grows() {

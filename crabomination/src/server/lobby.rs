@@ -3855,7 +3855,7 @@ mod tests {
         let set = |m: &mut LobbyManager, decklist: &str| {
             m.handle(ConnId(1), ClientMsg::SetLobbyDeck { decklist: decklist.into(), name: String::new() })
         };
-        let lobby_id = create(&mut m, 1, LobbyFormat::Constructed, TableSettings { cards: CardPool::Legacy, ..Default::default() }).id;
+        let lobby_id = create(&mut m, 1, LobbyFormat::Constructed, TableSettings { cards: CardPool::Any, ..Default::default() }).id;
         m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id });
         let ten = "Balloon Stand|Bounce Chamber|Bumper Cars|Clown Extruder|Concession Stand|Costume Shop|Foam Weapons Kiosk|\
                    Fortune Teller|Information Booth|Kiddie Coaster";

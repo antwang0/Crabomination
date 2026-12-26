@@ -34,6 +34,15 @@ pub(crate) fn pangram<'a>(names: impl Iterator<Item = &'a str>) -> bool {
     seen == (1 << 26) - 1
 }
 
+/// How many of the names begin with the letter most of them do.
+pub(crate) fn most_with_one_initial<'a>(names: impl Iterator<Item = &'a str>) -> usize {
+    let mut seen = [0usize; 26];
+    for c in names.filter_map(|n| n.chars().find(|c| c.is_alphanumeric())).filter(char::is_ascii_alphabetic) {
+        seen[usize::from(c.to_ascii_lowercase() as u8 - b'a')] += 1;
+    }
+    seen.into_iter().max().unwrap_or(0)
+}
+
 /// Two capitalized words of `name` begin with the same letter.
 pub(crate) fn alliterative(name: &str) -> bool {
     let mut seen = 0u32;
@@ -104,7 +113,15 @@ impl GameState {
     pub(crate) fn roll_for_effect(&mut self, ctx: &EffectContext, sides: u8, twice: bool) -> u8 {
         let seat = ctx.controller;
         let one = |g: &mut Self| {
-            let face = g.roll_one_die(seat, sides);
+            let mut face = g.roll_one_die(seat, sides);
+            if sides == 6 && face == 3 && g.seat_statics(seat).any(|e| matches!(e, StaticEffect::YouMayRerollThrees)) {
+                // A headless seat takes the coin's edge: a reroll averages 3.5.
+                let keep = g.person_picks_option(seat, ctx.source, "Reroll that 3?", 2, || vec!["Reroll".into(), "Keep it".into()]);
+                if keep != Some(1) {
+                    face = g.roll_one_die(seat, sides);
+                    g.forget_rolls(seat, 1);
+                }
+            }
             if !twice {
                 return face;
             }

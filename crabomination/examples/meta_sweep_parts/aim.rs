@@ -385,7 +385,7 @@ fn aim(def: &CardDefinition, ev: &str, idle: bool) -> Option<Vec<String>> {
     }
     let (s, t) = best?;
     if idle {
-        let quiet = matches!(chosen, Target::Permanent(_)) && (s - now).abs() < 0.05;
+        let quiet = effect.requires_target() && matches!(chosen, Target::Permanent(_)) && (s - now).abs() < 0.05;
         let kind = format!("{effect:?}");
         return quiet.then(|| vec![if side(&chosen) { "own" } else { "theirs" }.into(), kind.chars().take(170).collect()]);
     }

@@ -33406,7 +33406,7 @@ impl GameState {
                 self.combine_with_host(card, host, ctx);
                 Ok(())
             }
-            Effect::HostsEffect => Ok(()),
+            Effect::HostsAbility => Ok(()),
             Effect::PickLetterThen { among, then, initials } => self.pick_letter_then(among, then, *initials, ctx, events, effect),
             Effect::SearchCombine { host, graveyard } => self.search_combine(host, *graveyard, ctx, events, effect),
             Effect::BlockUnblockedAttackersOfYou => {
