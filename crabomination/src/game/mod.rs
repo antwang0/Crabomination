@@ -5729,8 +5729,29 @@ impl GameState {
                 }
             }
         }
+        self.park_spent_abilities(id);
         self.apply_as_transforms_effect(id, events);
         events.push(GameEvent::Transformed { card_id: id });
+    }
+
+    /// "Activate only once each turn" is one ability's: what was spent on the face just
+    /// turned away is parked past any index, and comes back with that face (Wolfbitten Captive).
+    fn park_spent_abilities(&mut self, id: CardId) {
+        const HIDDEN: usize = 1 << 32;
+        let swap = |i: usize| if i >= DONE_THIS_TURN_SLOT { i } else { i ^ HIDDEN };
+        if self.battlefield_find(id).is_some_and(|c| c.cold_any(|k| !k.once_per_turn_used.is_empty() || !k.exhausted_abilities.is_empty()))
+            && let Some(c) = self.battlefield_find_mut(id)
+        {
+            c.once_per_turn_used.iter_mut().for_each(|i| *i = swap(*i));
+            c.exhausted_abilities.iter_mut().for_each(|i| *i = swap(*i));
+        }
+        if self.triggered_once_per_turn_used.iter().any(|(c, _)| *c == id) {
+            let all: Vec<_> = self.triggered_once_per_turn_used.iter().copied().collect();
+            self.triggered_once_per_turn_used.clear();
+            for (c, i) in all {
+                self.triggered_once_per_turn_used.insert((c, if c == id { swap(i) } else { i }));
+            }
+        }
     }
 
     /// CR 310.12b — a battle whose last defense counter is removed is defeated.

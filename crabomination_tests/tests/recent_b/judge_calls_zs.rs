@@ -209,3 +209,22 @@ fn a_loan_runs_out_of_sight() {
     assert!(on_board(&g, bear));
     assert!(!activate_by(&mut g, 1, bear, 0, &[Target::Player(2)]));
 }
+
+/// "Activate only once each turn" is one ability's: the Killer's isn't spent by the Captive's, nor the Captive's given back.
+#[test]
+fn a_captive_spent_and_a_killer_not() {
+    let mut g = pod(2);
+    let wolf = ready(&mut g, 0, catalog::wolfbitten_captive());
+    let turn = |g: &mut GameState| resolve(g, &Effect::Transform { what: Selector::This }, wolf, 0);
+    assert!(activate(&mut g, wolf, 0, &[]));
+    assert!(!activate(&mut g, wolf, 0, &[]));
+    turn(&mut g);
+    assert_eq!(pt(&g, wolf), (4, 4));
+    assert!(activate(&mut g, wolf, 0, &[]));
+    assert_eq!(pt(&g, wolf), (8, 8));
+    assert!(!activate(&mut g, wolf, 0, &[]));
+    turn(&mut g);
+    assert!(!activate(&mut g, wolf, 0, &[]), "it was spent before it turned");
+    round(&mut g);
+    assert!(activate(&mut g, wolf, 0, &[]));
+}
