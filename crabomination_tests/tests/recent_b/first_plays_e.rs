@@ -28,7 +28,7 @@ fn heralds_of_a_planeswalker() {
             let bear = ready(&mut g, 1, catalog::grizzly_bears());
             let id = if buried { bury(&mut g, 0, walker.clone()) } else { g.add_card_to_library(0, walker.clone()) };
             let found = DecisionAnswer::Search(Some(id));
-            if name.starts_with("Chandra") { script(&mut g, [found]) } else { script(&mut g, [yes(), found]) }
+            if matches!(name, "Vraska's Stoneglare" | "Basri's Aegis") { script(&mut g, [yes(), found]) } else { script(&mut g, [found]) }
             let target = match name {
                 "Liliana's Influence" => vec![],
                 _ if at_player => vec![Target::Player(1)],

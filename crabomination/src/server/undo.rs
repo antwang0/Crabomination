@@ -235,6 +235,7 @@ pub fn action_label(state: &GameState, action: &GameAction) -> String {
         "UnlockRoomDoor" => "unlocked a door of",
         "CompanionToHand" => "put into hand",
         "RevealConspiracy" => "revealed",
+        "PayNow" => "paid for",
         v if v.starts_with("TurnFaceUp") => "turned face up",
         v if v.starts_with("Cast") => "cast",
         _ => "acted with",
