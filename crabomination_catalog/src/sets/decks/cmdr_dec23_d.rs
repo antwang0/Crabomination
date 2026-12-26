@@ -1497,11 +1497,13 @@ pub fn aquamorph_entity() -> CardDefinition {
                 power: 5,
                 toughness: 1,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 1,
                 toughness: 5,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
         ]),
         as_turned_face_up: Some(Effect::PlayerChoosesOne {

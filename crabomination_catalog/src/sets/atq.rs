@@ -1275,13 +1275,14 @@ pub fn primal_clay() -> CardDefinition {
     use crate::card::EntersChoiceMode;
     CardDefinition {
         enters_as_choice: Some(vec![
-            EntersChoiceMode { power: 3, toughness: 3, keywords: vec![], creature_types: vec![] },
-            EntersChoiceMode { power: 2, toughness: 2, keywords: vec![Keyword::Flying], creature_types: vec![] },
+            EntersChoiceMode { power: 3, toughness: 3, ..Default::default() },
+            EntersChoiceMode { power: 2, toughness: 2, keywords: vec![Keyword::Flying], ..Default::default() },
             EntersChoiceMode {
                 power: 1,
                 toughness: 6,
                 keywords: vec![Keyword::Defender],
                 creature_types: vec![CreatureType::Wall],
+                ..Default::default()
             },
         ]),
         ..artifact_creature(

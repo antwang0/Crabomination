@@ -9832,7 +9832,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, ..Default::default() };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),

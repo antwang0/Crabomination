@@ -4545,6 +4545,8 @@ pub enum SelectionRequirement {
     /// `GameState.entered_from_hand_this_turn` (The Lost and the Damned's
     /// "enters from anywhere other than your hand").
     EnteredFromHandThisTurn,
+    /// A hand card that is the last its owner drew this turn (Jandor's Ring's cost).
+    LastDrawnThisTurn,
     /// The candidate has an Aura attached (CR 303, "enchanted permanent"):
     /// battlefield-only, scans for an enchantment whose `attached_to` is the
     /// candidate (Kestia's "whenever an enchanted creature you control
@@ -7694,6 +7696,9 @@ pub struct EntersChoiceMode {
     /// Creature types gained in addition to its own (Primal Clay's Wall).
     #[serde(default)]
     pub creature_types: Vec<CreatureType>,
+    /// A coin picks, heads for the first of the two modes (Molten Sentry). Read off the first.
+    #[serde(default)]
+    pub by_coin: bool,
 }
 
 /// CR 614 — one arm of a `CardDefinition.enter_modes` persistent mode choice.

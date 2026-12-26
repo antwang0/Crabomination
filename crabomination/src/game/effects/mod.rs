@@ -3306,7 +3306,9 @@ impl GameState {
         }
         use crate::decision::{Decision, DecisionAnswer};
         let ctrl = self.battlefield.find_by_id(card_id).map(|c| c.controller);
-        let answer = if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
+        let answer = if let Some(seat) = ctrl.filter(|_| modes[0].by_coin) {
+            DecisionAnswer::Mode(usize::from(!self.flip_one_coin(seat)))
+        } else if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
             DecisionAnswer::Mode(self.entering_body_pick(seat, &modes))
         } else {
             self.decider.decide(&Decision::ChooseMode {

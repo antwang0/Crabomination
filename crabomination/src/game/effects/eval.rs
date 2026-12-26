@@ -9271,6 +9271,7 @@ impl GameState {
                         self.entered_from_exile_this_turn.contains(cid)
                     }
                     R::EnteredFromHandThisTurn => self.entered_from_hand_this_turn.contains(cid),
+                    R::LastDrawnThisTurn => false,
                     // CR 303 — "enchanted" = an Aura is attached. Equipment also
                     // sets `attached_to`, so require the attachment be an
                     // enchantment to exclude it.
@@ -10545,6 +10546,7 @@ impl GameState {
                 self.entered_from_exile_this_turn.contains(&card.id)
             }
             R::EnteredFromHandThisTurn => self.entered_from_hand_this_turn.contains(&card.id),
+            R::LastDrawnThisTurn => self.players[card.owner].last_drawn_card == Some(card.id),
             R::SameNameAsAPermanent => {
                 self.battlefield.iter().any(|p| p.definition.name == card.definition.name)
             }

@@ -5,7 +5,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,
     StaticAbility, Subtypes, Value,
 };
-use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect};
+use crate::effect::{Effect, ManaPayload, PlayerRef, Selector, StaticEffect};
 use crate::mana::{Color, cost, generic, r};
 
 /// Grifter's Blade — {3} Equipment with flash. As it enters, choose a creature
@@ -78,6 +78,8 @@ pub fn spectral_searchlight() -> CardDefinition {
 /// Molten Sentry — {3}{R} */* Elemental. As it enters, flip a coin: heads → a
 /// 5/2 with haste; tails → a 2/5 with defender (CR 614.12).
 pub fn molten_sentry() -> CardDefinition {
+    use crate::card::EntersChoiceMode;
+    let mode = |power, toughness, kw| EntersChoiceMode { power, toughness, keywords: vec![kw], by_coin: true, ..Default::default() };
     CardDefinition {
         name: "Molten Sentry",
         cost: cost(&[generic(3), r()]),
@@ -86,35 +88,7 @@ pub fn molten_sentry() -> CardDefinition {
             creature_types: vec![CreatureType::Elemental],
             ..Default::default()
         },
-        as_enters_effect: Some(Effect::FlipCoin {
-            count: Value::ONE,
-            on_heads: Box::new(Effect::Seq(vec![
-                Effect::SetBasePT {
-                    what: Selector::This,
-                    power: Value::Const(5),
-                    toughness: Value::Const(2),
-                    duration: Duration::Permanent,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Haste,
-                    duration: Duration::Permanent,
-                },
-            ])),
-            on_tails: Box::new(Effect::Seq(vec![
-                Effect::SetBasePT {
-                    what: Selector::This,
-                    power: Value::Const(2),
-                    toughness: Value::Const(5),
-                    duration: Duration::Permanent,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Defender,
-                    duration: Duration::Permanent,
-                },
-            ])),
-        }),
+        enters_as_choice: Some(vec![mode(5, 2, Keyword::Haste), mode(2, 5, Keyword::Defender)]),
         ..Default::default()
     }
 }
