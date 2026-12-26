@@ -10946,7 +10946,7 @@ impl GameState {
                         let applied = self.adjust_life_applied(p, -amt);
                         if applied < 0 {
                             lost -= applied;
-                            events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
+                            events.push(GameEvent::LifeLost { player: p, amount: applied.unsigned_abs() });
                         }
                     }
                 }
@@ -17999,7 +17999,7 @@ impl GameState {
                 if applied < 0 {
                     events.push(GameEvent::LifeLost {
                         player: leader,
-                        amount: (-applied) as u32,
+                        amount: applied.unsigned_abs(),
                     });
                 }
                 self.run_effect(then, &EffectContext { controller: leader, ..ctx.clone() }, events)
@@ -21745,7 +21745,7 @@ impl GameState {
                     let Some(n) = self.ask_seat_amount(
                         &mut 0,
                         ctx.controller,
-                        format!("Put up to {}", kind.counted(cap as u32)),
+                        format!("Put up to {}", kind.counted(cap)),
                         source,
                         cap,
                         AmountKind::Upside,
@@ -31760,7 +31760,7 @@ impl GameState {
                 let imprints: Vec<&crate::card::CardInstance> =
                     self.exile.iter().filter(|c| c.exiled_with == Some(src)).collect();
                 // Two of one name: "the other" is whichever wasn't matched.
-                let Some(same) = imprints.iter().position(|c| crate::card::name_has(&c.definition.name, &cast_name))
+                let Some(same) = imprints.iter().position(|c| crate::card::name_has(c.definition.name, &cast_name))
                 else {
                     return Ok(());
                 };
@@ -35530,7 +35530,7 @@ impl GameState {
                 if lost > 0 {
                     let applied = self.adjust_life_applied(p, -lost);
                     if applied < 0 {
-                        events.push(GameEvent::LifeLost { player: p, amount: (-applied) as u32 });
+                        events.push(GameEvent::LifeLost { player: p, amount: applied.unsigned_abs() });
                     }
                     if let Some(src) = ctx.source
                         && let Some(c) = self.battlefield_find_mut(src)
@@ -42344,7 +42344,7 @@ impl GameState {
                     if applied < 0 {
                         events.push(GameEvent::LifeLost {
                             player: p,
-                            amount: (-applied) as u32,
+                            amount: applied.unsigned_abs(),
                         });
                     }
                 }

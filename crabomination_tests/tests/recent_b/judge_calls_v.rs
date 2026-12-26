@@ -203,7 +203,7 @@ fn cr_508_1h_what_it_costs_to_attack() {
     ready(&mut g, 1, catalog::propaganda());
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let chandra = walker(&mut g, 1, catalog::chandra_torch_of_defiance(), 4);
-    let mut try_with = |mana: u32, target| {
+    let try_with = |mana: u32, target| {
         let mut g = g.clone();
         g.players[0].mana_pool.empty();
         g.players[0].mana_pool.add_colorless(mana);

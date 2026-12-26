@@ -1,6 +1,6 @@
 //! Judge questions, seventh part: permanents turned into something else, doublers, and one-spell worlds.
 
-use crabomination::card::{CardDefinition, CardId, CardType, CounterType, CreatureType, Keyword};
+use crabomination::card::{CardId, CardType, CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Effect, PlayerRef, Selector, Value, shortcut};

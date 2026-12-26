@@ -824,6 +824,13 @@ pub(crate) mod tests {
     use crate::card::CardId;
     use crate::server::{HeuristicBot, SeatOccupant, run_match};
 
+    /// The tenth name of a second sorted before its ninth, so "the last game" was another.
+    #[test]
+    fn names_sort_as_they_were_given() {
+        let names: Vec<String> = (0..120).map(|_| new_name("", "")).collect();
+        assert!(names.is_sorted());
+    }
+
     /// A whole bot-vs-bot match as its file has it, and the sizes of the
     /// libraries and graveyards it ended with.
     pub(crate) fn a_recorded_match(name: &str) -> (Recording, (Vec<usize>, Vec<usize>)) {

@@ -1,6 +1,6 @@
 //! Judge questions, twenty-eighth part: sizes switched, words changed, and lands that are something else.
 
-use crabomination::card::{CardId, CardType, CreatureType, Keyword, LandType};
+use crabomination::card::{CardId, CardType, CreatureType, LandType};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target, TurnStep};
