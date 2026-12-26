@@ -4742,6 +4742,17 @@ enum Gated<'a> {
     Rider(&'a CardInstance, CardId, &'a crate::card::ConditionalEquipBonus),
 }
 
+/// Does this condition ask what its source is attached to?
+fn asks_about_host(p: &crate::effect::Predicate) -> bool {
+    use crate::effect::{Predicate as P, Selector};
+    match p {
+        P::EntityMatches { what: Selector::AttachedTo(_), .. } | P::SelectorExists(Selector::AttachedTo(_)) => true,
+        P::All(ps) | P::Any(ps) => ps.iter().any(asks_about_host),
+        P::Not(p) => asks_about_host(p),
+        _ => false,
+    }
+}
+
 /// A static whose live filter the gather asks in phase two (CR 613.8): `does`,
 /// for the permanents `filter` picks, of player `only` if one is named.
 struct LateStatic {
@@ -15086,9 +15097,13 @@ impl GameState {
             debug_assert!(
                 self.gather_memo_agrees(fx, *gates),
                 "the state-level gather memo is stale: an input moved that `gather_key` \
-                 does not witness\n  memo:  {:?}\n  fresh: {:?}",
+                 does not witness\n  memo:  {:?}\n  fresh: {:?}\n  sources: {:?}",
                 fx,
                 self.gather_continuous_effects(),
+                fx.iter()
+                    .filter_map(|e| self.battlefield.find_by_id(e.source))
+                    .map(|c| (c.id, c.definition.name, c.attached_to.and_then(|h| self.battlefield.find_by_id(h)).map(|h| (h.id, h.definition.name))))
+                    .collect::<Vec<_>>(),
             );
         }
         hit
@@ -15114,7 +15129,7 @@ impl GameState {
     /// `#[cfg(debug_assertions)]` body behind a `debug_assert!` is the
     /// release-only breakage CLAUDE.md warns about.
     ///
-    /// One hit in `MEMO_AUDIT_EVERY` per thread, one audit at a time: the
+    /// One hit in 1024 per thread (`CRAB_MEMO_AUDIT=n`: in n), one audit at a time: the
     /// re-gather's own computed reads would audit again, and auditing every hit
     /// made a strict debug pod game (seed 7504020, game 8) run past half an
     /// hour. A stale memo recurs, so sampling still catches it.
@@ -15123,7 +15138,11 @@ impl GameState {
         fx: &[ContinuousEffect],
         gates: crate::game::layers::SecondPass,
     ) -> bool {
-        const MEMO_AUDIT_EVERY: u32 = 1024;
+        // `CRAB_MEMO_AUDIT=1` audits every hit: what one in 1024 trips over by luck, run down.
+        static EVERY: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        let every = *EVERY.get_or_init(|| {
+            std::env::var("CRAB_MEMO_AUDIT").ok().and_then(|v| v.parse().ok()).filter(|&n| n > 0).unwrap_or(1024)
+        });
         thread_local! {
             static AUDITING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
             static HITS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -15134,7 +15153,7 @@ impl GameState {
                 AUDITING.with(|a| a.set(false));
             }
         }
-        if !HITS.with(|h| h.replace(h.get().wrapping_add(1))).is_multiple_of(MEMO_AUDIT_EVERY)
+        if !HITS.with(|h| h.replace(h.get().wrapping_add(1))).is_multiple_of(every)
             || AUDITING.with(|a| a.replace(true))
         {
             return true;
@@ -18213,6 +18232,12 @@ impl GameState {
                 else {
                     continue;
                 };
+                // Its host gone and state-based actions still to come, "as long as enchanted creature
+                // is …" is about nothing: `AttachedTo` would read last-known information, which no
+                // `gather_key` witnesses (Combat Research).
+                if card.attached_to.is_some_and(|h| self.battlefield.find_by_id(h).is_none()) && asks_about_host(condition) {
+                    continue;
+                }
                 use crate::effect::StaticEffect as SE;
                 if matches!(**inner, SE::PumpPT { .. } | SE::GrantKeyword { .. }) {
                     whiles.push(Gated::While(card, condition, inner));
@@ -39873,6 +39898,26 @@ pub enum DrawOutcome {
 
 #[cfg(test)]
 mod dropped_static_ratchet {
+    /// CR 611.3a — between its host's death and the state-based actions, an Aura's "as long as enchanted
+    /// creature is legendary" is about nothing. It read the host's last-known information, and the layer
+    /// memo kept the bonus once that was gone (the Ludevic and Francisco seat, seed 0x18d9).
+    #[test]
+    fn a_gone_host_answers_no_auras_question() {
+        use crate::effect::{Effect, Selector};
+        let mut g = crate::game::two_player_game();
+        let dog = g.add_card_to_battlefield(0, crate::catalog::isamaru_hound_of_konda());
+        let aura = g.add_card_to_battlefield(0, crate::catalog::combat_research());
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(dog);
+        let lent = |g: &super::GameState| g.gather_continuous_effects().iter().filter(|e| e.source == aura).count();
+        assert_eq!(lent(&g), 2);
+        let ctx = crate::game::effects::EffectContext::for_ability(aura, 0, None);
+        g.resolve_effect(&Effect::Destroy { what: Selector::AttachedTo(Selector::This.into()) }, &ctx).unwrap();
+        assert!(g.battlefield_find(dog).is_none() && g.battlefield_find(aura).is_some());
+        let crate::effect::StaticEffect::WhileCondition { condition, .. } = &g.battlefield_find(aura).unwrap().definition.static_abilities[0].effect else { panic!() };
+        assert!(g.evaluate_predicate(condition, &ctx), "the trap: the host is remembered");
+        assert_eq!(lent(&g), 0);
+    }
+
     /// A `PumpPT` / `GrantKeyword` static over `EachPermanent(filter)` reaches
     /// the layer system one of two ways: the printed-characteristics router
     /// (`affected_from_requirement`), or the gather's live resolution
