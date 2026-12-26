@@ -49231,12 +49231,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-26 — bisected to 3fa949f7 (commander texts read against
-        // their rulings; five of those cards are in this pod). First divergence:
-        // seed 43 action 706, seat 2's Kozilek's Command takes another mode.
+        // Latest: 2026-12-26 — seed 43 at 4433 -> 4427 actions, same winner and
+        // turns: abb9773f..4cdd74eb (tribute on entry, CR 603.4 rechecks, emblems
+        // that hear combat); not bisected.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(1), 58, 2891),
-            (43, Some(0), 83, 4433),
+            (43, Some(0), 83, 4427),
             (4242, Some(2), 81, 3969),
         ];
         let decks = rofellos_pod(4);
