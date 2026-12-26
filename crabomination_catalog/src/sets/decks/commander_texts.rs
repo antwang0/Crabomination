@@ -200,6 +200,18 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *cond = Predicate::CastFromOutsideHand;
             }
         }),
+        // "… attacking that player or a planeswalker they control": your pick.
+        ("Adeline, Resplendent Cathar", |d| {
+            let Effect::ForEachOpponent { body } = &mut d.triggered_abilities[0].effect else { return };
+            let Effect::CreateTokenAttacking { definition, .. } = &**body else { return };
+            let make = Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: definition.clone() };
+            let join = Effect::JoinCombatAttackingPlayer {
+                what: Selector::LastCreatedTokens,
+                defender: PlayerRef::Triggerer,
+                or_walker: true,
+            };
+            **body = Effect::Seq(vec![make, join]);
+        }),
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
         ("Assassin's Trophy", may_search),
         ("Atzocan Archer", |d| {

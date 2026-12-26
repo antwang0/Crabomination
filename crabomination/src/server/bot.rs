@@ -12289,11 +12289,14 @@ impl BoardFacts {
             }
             f.repartee = f.repartee
                 || c.definition.triggered_abilities.iter().any(is_repartee_trigger);
-            for sa in c.definition.static_abilities.iter() {
+            // Exploration Broodship's {8+}: a band's statics while it is lit.
+            let charges = c.counter_count(crate::card::CounterType::Charge);
+            let bands = c.definition.station.iter().filter(|b| charges >= b.min).flat_map(|b| &b.statics);
+            for sa in c.definition.static_abilities.iter().map(|sa| &sa.effect).chain(bands) {
                 use crate::effect::StaticEffect as SE;
                 // Behind a gate (Valgavoth's "as long as you've gained life") only while it is open.
-                let gated = !std::ptr::eq(sa.effect.ungated(), &sa.effect);
-                let Some(effect) = (if gated { state.active_static(&sa.effect, c) } else { Some(&sa.effect) }) else {
+                let gated = !std::ptr::eq(sa.ungated(), sa);
+                let Some(effect) = (if gated { state.active_static(sa, c) } else { Some(sa) }) else {
                     continue;
                 };
                 match effect {

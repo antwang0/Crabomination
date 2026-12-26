@@ -228,3 +228,41 @@ fn cr_616_1_the_lesser_umbra_is_given_up() {
     destroy(&mut g, bear);
     assert_eq!([bear, dear, cheap].map(|i| on_board(&g, i)), [true, true, false]);
 }
+
+/// ... and by a Spacecraft's lit band, which it knows only then.
+#[test]
+fn a_bot_casts_by_a_station_bands_permission() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = pod(2);
+    let ship = ready(&mut g, 0, catalog::exploration_broodship());
+    let bear = bury(&mut g, 0, catalog::grizzly_bears());
+    g.players[0].hand.clear();
+    for _ in 0..8 {
+        ready(&mut g, 0, catalog::forest());
+    }
+    g.step = TurnStep::PostCombatMain;
+    g.priority.player_with_priority = 0;
+    let casts = |g: &crabomination::game::GameState| {
+        let act = HeuristicBot::new().next_action(g, 0);
+        matches!(act, Some(GameAction::CastSpell { card_id, .. }) if card_id == bear)
+    };
+    assert!(!casts(&g));
+    put(&mut g, ship, CounterType::Charge, 8);
+    g.battlefield_find_mut(ship).unwrap().tapped = true;
+    assert!(casts(&g), "{:?}", HeuristicBot::new().next_action(&g, 0));
+}
+
+/// "Attacking that player or a planeswalker they control": the tokens' controller says which.
+#[test]
+fn adelines_soldiers_may_go_for_the_planeswalker() {
+    use crabomination::game::types::AttackTarget::{Planeswalker, Player};
+    let mut g = pod(3);
+    let id = ready(&mut g, 0, catalog::adeline_resplendent_cathar());
+    walker(&mut g, 1, catalog::jace_beleren(), 3);
+    assert!(attack(&mut g, id, 1));
+    let kids = tokens(&g, 0);
+    let mut at: Vec<_> = g.attacking().iter().filter(|a| kids.contains(&a.attacker)).map(|a| a.target).collect();
+    at.sort_by_key(|t| matches!(t, Player(2)));
+    assert!(matches!(at[..], [Player(1) | Planeswalker(_), Player(2)]), "{at:?}");
+    assert!(kids.iter().all(|&k| tapped(&g, k)));
+}
