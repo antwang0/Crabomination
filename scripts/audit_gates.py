@@ -39,7 +39,7 @@ REPORT_ONLY = {
     # Exploratory: rows need a read, and most of them are fine.
     "audit_activated_costs.py", "audit_activation_condition.py", "audit_answer_log.py", "audit_card_names.py",
     "audit_catalog_stats.py", "audit_counter_kinds.py", "audit_decision_plumbing.py", "audit_doc_drift.py",
-    "audit_dropped_may.py", "audit_effect_oracle.py", "audit_free_grants.py", "audit_gate_peel.py",
+    "audit_dropped_may.py", "audit_effect_oracle.py", "audit_free_grants.py",
     "audit_graveyard_take.py", "audit_intervening_if.py", "audit_invented_trigger_dump.py", "audit_keyword_costs.py",
     "audit_missing_static.py", "audit_mv_thresholds.py", "audit_oracle_verbs.py", "audit_panics.py",
     "audit_pt_thresholds.py", "audit_pt_values.py", "audit_pump_amounts.py", "audit_same_encoding.py",

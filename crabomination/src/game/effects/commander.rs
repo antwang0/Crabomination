@@ -382,7 +382,19 @@ impl GameState {
             .players
             .get(seat)
             .is_some_and(|p| !p.commanders.is_empty() && p.commanders.contains(&card.id));
+        kind.wants_converge = kind.wants_converge || kind.artifact && self.artifact_spells_gain_sunburst(seat, kind.creature);
         kind
+    }
+
+    /// Lux Artillery is out, or Solar Array was tapped for this spell (CR 702.44).
+    fn artifact_spells_gain_sunburst(&self, seat: usize, creature: bool) -> bool {
+        let gains = |e: &Effect| matches!(e, Effect::SpellGainsSunburst { .. });
+        creature
+            && self
+                .battlefield
+                .iter()
+                .any(|c| c.controller == seat && self.live_triggers(c).iter().any(|t| gains(&t.effect)))
+            || self.delayed_triggers.iter().any(|d| d.controller == seat && gains(&d.effect))
     }
 
     /// Apply the cast-time half of the commander mana riders and report how

@@ -693,16 +693,16 @@ pub fn synth_eradicator() -> CardDefinition {
                 link_to_source: false,
                 face_down: false,
             },
-            Effect::ChooseMode(vec![
-                energy(2),
-                Effect::GrantMayPlay {
+            crate::effect::shortcut::your_choice_of([
+                ("Get {E}{E}", energy(2)),
+                ("You may play the card this turn", Effect::GrantMayPlay {
                     what: Selector::LastMoved,
                     duration: crate::card::MayPlayDuration::EndOfThisTurn,
                     to_owner: false,
                     exile_after: false,
                     pay_own_cost: true,
                     any_color: false,
-                },
+                }),
             ]),
         ]))],
         activated_abilities: vec![ActivatedAbility {

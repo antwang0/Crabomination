@@ -9093,31 +9093,44 @@ pub struct AlternativeCost {
 /// predicate.
 pub(crate) mod debug_flag {
     /// The card's text reads the converge count.
-    pub const CONVERGE: u8 = 1 << 0;
+    pub const CONVERGE: u16 = 1 << 0;
     /// The card asks how many spells with its own name were cast this game.
-    pub const OWN_NAME_CASTS: u8 = 1 << 1;
+    pub const OWN_NAME_CASTS: u16 = 1 << 1;
     /// The card asks which players and planeswalkers **it** has damaged this
     /// game (`Selector::DamagedBySourceThisGame` — The Fallen).
-    pub const DAMAGE_VICTIMS: u8 = 1 << 2;
+    pub const DAMAGE_VICTIMS: u16 = 1 << 2;
     /// The card asks how much damage sources **sharing its name** have dealt
     /// it this turn (`Value::DamageToSourceThisTurnFromOthersNamedSame` —
     /// Blazing Effigy).
-    pub const DAMAGE_BY_NAME: u8 = 1 << 3;
+    pub const DAMAGE_BY_NAME: u16 = 1 << 3;
     /// The card's "choose a color" is read off the **opponents'** side — a
     /// protection grant, a cast lock, a damage prevention or redirect, a P/T
     /// counting their permanents of the colour.
-    pub const CHOSEN_COLOR_HOSTILE: u8 = 1 << 4;
+    pub const CHOSEN_COLOR_HOSTILE: u16 = 1 << 4;
     /// The card asks which players creatures **sharing its name** have dealt
     /// combat damage this game (`Selector::OpponentsCombatDamagedByOwnName` —
     /// Gollum, Obsessed Stalker).
-    pub const COMBAT_VICTIMS_BY_NAME: u8 = 1 << 5;
+    pub const COMBAT_VICTIMS_BY_NAME: u16 = 1 << 5;
     /// The card asks whether it has dealt damage yet
     /// (`Predicate::SourceHasDealtDamage` — Ratonhnhaké꞉ton).
-    pub const OWN_DAMAGE: u8 = 1 << 6;
+    pub const OWN_DAMAGE: u16 = 1 << 6;
     /// The same question about **combat** damage only
     /// (`Predicate::SourceHasDealtCombatDamage` — Ruric Thar, Magecrusher).
-    pub const OWN_COMBAT_DAMAGE: u8 = 1 << 7;
+    pub const OWN_COMBAT_DAMAGE: u16 = 1 << 7;
+    /// The card asks what mana was spent on it (`asked_mana`).
+    pub const ASKS_MANA: u16 = 1 << 8;
+    /// An ability of the card counts the colors spent on it (Paragon of Modernity).
+    pub const ABILITY_CONVERGE: u16 = 1 << 9;
 }
+
+/// The questions [`CardDefinition::asked_mana`] reads, as `Debug` prints them.
+const ASKS: [&str; 5] = [
+    "ManaSpentOfColorAtLeast { color: ",
+    "SourceCastWithColorSpent { color: ",
+    "SourceCastWithOneColorSpent { at_least: ",
+    "ColorlessManaSpentAtLeast(",
+    "CastSpellColorlessManaSpent { spent: true",
+];
 
 /// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
 /// (costless) back has its front's mana value, carried as generic mana. The
@@ -9770,6 +9783,36 @@ impl CardDefinition {
         self.debug_flags() & debug_flag::CONVERGE != 0
     }
 
+    /// What the text asks of the mana spent to cast it ("if at least three red mana was spent to cast
+    /// this spell", CR 702.137): the most of each kind.
+    pub fn asked_mana(&self) -> crate::mana::AskedMana {
+        use std::collections::HashMap;
+        use std::sync::{OnceLock, RwLock};
+        let mut out = crate::mana::AskedMana::default();
+        if self.debug_flags() & debug_flag::ASKS_MANA == 0 {
+            return out;
+        }
+        static CACHE: OnceLock<RwLock<HashMap<String, crate::mana::AskedMana>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(Default::default);
+        if let Some(hit) = cache.read().unwrap().get(&*self.name) {
+            return *hit;
+        }
+        let dbg = format!("{self:?}");
+        let [spell, source, one, colorless, eldrazi] = ASKS;
+        let number = |t: &str| t.split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        for tail in dbg.split(spell).skip(1).chain(dbg.split(source).skip(1)) {
+            let (color, n) = tail.split_once(", at_least: ").unwrap_or_default();
+            if let Some(i) = Color::ALL.iter().position(|c| format!("{c:?}") == color) {
+                out.colors[i] = out.colors[i].max(number(n));
+            }
+        }
+        out.one_color = dbg.split(one).skip(1).map(number).max().unwrap_or(0);
+        out.colorless = dbg.split(colorless).skip(1).map(number).max().unwrap_or(0).max(u8::from(dbg.contains(eldrazi)));
+        out.snow = dbg.contains("SnowManaSpentToCastSource");
+        cache.write().unwrap().insert(self.name.to_string(), out);
+        out
+    }
+
     /// Whether this card's text asks how many spells with its name were cast
     /// this game (`Predicate::CastOwnNameThisGameAtLeast` — Approach of the
     /// Second Sun). `finalize_cast` bumps
@@ -9840,7 +9883,7 @@ impl CardDefinition {
     /// the name's pointer (catalog names are `&'static str`; a multiply instead
     /// of a SipHash), L2 the process-wide map, so `format!` runs at most once
     /// per name per process and the steady state never takes the lock.
-    fn debug_flags(&self) -> u8 {
+    fn debug_flags(&self) -> u16 {
         use std::cell::RefCell;
         use std::collections::HashMap;
         use std::sync::{OnceLock, RwLock};
@@ -9849,7 +9892,7 @@ impl CardDefinition {
         // "present": a definition with no flags set stores 0 and must still
         // hit. The key is the discriminator, as it always was.
         thread_local! {
-            static NEAR: RefCell<[(usize, u8); L1]> =
+            static NEAR: RefCell<[(usize, u16); L1]> =
                 const { RefCell::new([(0, 0); L1]) };
         }
         let key = self.name.as_ptr() as usize;
@@ -9861,7 +9904,7 @@ impl CardDefinition {
         }) {
             return hit;
         }
-        static CACHE: OnceLock<RwLock<HashMap<String, u8>>> = OnceLock::new();
+        static CACHE: OnceLock<RwLock<HashMap<String, u16>>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| RwLock::new(HashMap::new()));
         let name: &str = self.name;
         let hit = cache.read().unwrap().get(name).copied();
@@ -9869,9 +9912,17 @@ impl CardDefinition {
             Some(v) => v,
             None => {
                 let dbg = format!("{self:?}");
-                let mut v = 0u8;
-                if dbg.contains("ConvergedValue") || dbg.contains("ManaValueAtMostConverged") {
+                let mut v = 0u16;
+                if dbg.contains("ConvergedValue") || dbg.contains("ManaValueAtMostConverged")
+                    || self.keywords.contains(&Keyword::Sunburst)
+                {
                     v |= debug_flag::CONVERGE;
+                }
+                if ASKS.iter().any(|a| dbg.contains(a)) || dbg.contains("SnowManaSpentToCastSource") {
+                    v |= debug_flag::ASKS_MANA;
+                }
+                if dbg.contains("DistinctColorsSpent") {
+                    v |= debug_flag::ABILITY_CONVERGE;
                 }
                 if dbg.contains("CastOwnNameThisGameAtLeast") {
                     v |= debug_flag::OWN_NAME_CASTS;
@@ -9944,6 +9995,7 @@ impl CardDefinition {
             not_a_cast_or_activation: false,
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
+            asked: self.asked_mana(),
             instant_or_sorcery: self.is_instant() || self.is_sorcery(),
             artifact,
             creature_types: if creature || kindred {
@@ -10015,6 +10067,7 @@ impl CardDefinition {
             changeling: (creature || kindred) && self.keywords.has_kw(&Keyword::Changeling),
             kindred,
             activating_ability: true,
+            wants_converge: self.debug_flags() & debug_flag::ABILITY_CONVERGE != 0,
             // "abilities of colorless [type]" (Eldrazi Temple).
             colorless: self.printed_color_set().is_empty(),
             equipment: self.is_equipment(),

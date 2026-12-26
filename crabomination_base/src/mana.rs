@@ -278,7 +278,58 @@ pub struct ManaCost {
     pub symbols: Vec<ManaSymbol>,
 }
 
+/// What a card's text asks of the mana spent on it, which its payer meets when it can (CR 601.2g).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AskedMana {
+    /// "If at least three red mana was spent" (CR 702.137), in WUBRG order.
+    pub colors: [u8; 5],
+    /// "… three mana of the same color", whichever it is.
+    pub one_color: u8,
+    /// "If {C} was spent".
+    pub colorless: u8,
+    /// "For each {S} spent" (CR 107.4h).
+    pub snow: bool,
+}
+
 impl ManaCost {
+    /// This cost with `n` of its generic mana demanded as `pip`s.
+    pub fn with_generic_as(&self, pip: ManaSymbol, n: u32) -> Option<ManaCost> {
+        let mut symbols = self.symbols.clone();
+        let generic = symbols.iter_mut().find_map(|s| match s {
+            ManaSymbol::Generic(g) if *g >= n => Some(g),
+            _ => None,
+        })?;
+        *generic -= n;
+        symbols.extend(std::iter::repeat_n(pip, n as usize));
+        symbols.retain(|s| *s != ManaSymbol::Generic(0));
+        Some(ManaCost { symbols })
+    }
+
+    /// This cost with `asked` mana of each color among what pays it: hybrid pips
+    /// first, then generic. `None` when it already is, or can't be.
+    pub fn with_colors_spent(&self, asked: [u8; 5]) -> Option<ManaCost> {
+        let mut symbols = self.symbols.clone();
+        let mut changed = false;
+        for (i, c) in Color::ALL.into_iter().enumerate() {
+            let has = symbols.iter().filter(|s| **s == ManaSymbol::Colored(c)).count();
+            for _ in has..asked[i] as usize {
+                changed = true;
+                if let Some(pip) = symbols.iter_mut().find(|s| matches!(s, ManaSymbol::Hybrid(a, b) if *a == c || *b == c)) {
+                    *pip = ManaSymbol::Colored(c);
+                    continue;
+                }
+                let n = symbols.iter_mut().find_map(|s| match s {
+                    ManaSymbol::Generic(n) if *n > 0 => Some(n),
+                    _ => None,
+                })?;
+                *n -= 1;
+                symbols.push(ManaSymbol::Colored(c));
+            }
+        }
+        symbols.retain(|s| *s != ManaSymbol::Generic(0));
+        changed.then_some(ManaCost { symbols })
+    }
+
     pub fn new(symbols: Vec<ManaSymbol>) -> Self {
         Self { symbols }
     }
@@ -1470,6 +1521,8 @@ pub struct SpellKind {
     /// of colors not already being spent. Which mana pays a cost is the
     /// caster's choice (CR 601.2g), so maximizing is rules-clean.
     pub wants_converge: bool,
+    /// The mana the spell asks after ([`CardDefinition::asked_mana`](crate::card::CardDefinition::asked_mana)).
+    pub asked: AskedMana,
     /// Casting an instant or sorcery spell.
     pub instant_or_sorcery: bool,
     /// Casting an artifact spell, or activating an ability of an artifact.
