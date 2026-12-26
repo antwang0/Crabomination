@@ -76,8 +76,46 @@ pub enum HandPlayOption {
     Way(usize),
 }
 
-/// The menu row label for an option.
+/// The menu row for an option, with the cost it is printed with.
 fn option_label(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> String {
+    let said = option_name(cv, option, k);
+    match printed_cost(option, &k.name) {
+        Some(cost) => format!("{said}: {cost}"),
+        None => said,
+    }
+}
+
+/// What `option` costs as `name` prints it. A reduction or a tax is the engine's to add.
+fn printed_cost(option: HandPlayOption, name: &str) -> Option<String> {
+    use crabomination::card::Keyword as K;
+    let def = crate::systems::inspector::printed_face(name)?;
+    let of = |f: fn(&K) -> Option<String>| def.keywords.iter().find_map(f);
+    match option {
+        HandPlayOption::Kicked => def.has_kicker().map(|c| format!("{} more", c.summary())),
+        HandPlayOption::Foretell => def.foretell_cost.as_ref().map(|c| format!("{{2}}, then {}", c.summary())),
+        HandPlayOption::Plot => def.plot_cost.as_ref().map(|c| c.summary()),
+        HandPlayOption::Suspend => of(|k| match k {
+            K::Suspend(n, c) => Some(format!("{}, {n} time counter{}", c.summary(), if *n == 1 { "" } else { "s" })),
+            _ => None,
+        }),
+        HandPlayOption::Morph => Some("{3}".into()),
+        HandPlayOption::Reinforce => of(|k| match k {
+            K::Reinforce(n, c) => Some(format!("{}, {n} +1/+1 counter{}", c.summary(), if *n == 1 { "" } else { "s" })),
+            _ => None,
+        }),
+        HandPlayOption::Variant(HandCastVariant::Bestow) => def.has_bestow().map(|c| c.summary()),
+        HandPlayOption::Variant(HandCastVariant::Buyback) => def.has_buyback().map(|c| format!("{} more", c.summary())),
+        HandPlayOption::Variant(HandCastVariant::Prototype) => {
+            def.has_prototype().map(|p| format!("{}, {}/{}", p.cost.summary(), p.power, p.toughness))
+        }
+        HandPlayOption::Variant(HandCastVariant::Adventure) => {
+            def.adventure.as_ref().map(|a| format!("{} {}", a.name, a.cost.summary()))
+        }
+        _ => None,
+    }
+}
+
+fn option_name(cv: &ClientView, option: HandPlayOption, k: &KnownCard) -> String {
     match option {
         HandPlayOption::Cast => "Cast".to_string(),
         HandPlayOption::CastBack => match &k.back_face_name {
@@ -577,5 +615,20 @@ mod tests {
             untargeted_action(id, HandPlayOption::DiscardAbility),
             GameAction::ActivateDiscardAbility { card_id } if card_id == id
         ));
+    }
+
+    /// Each way to play a card says what it costs.
+    #[test]
+    fn options_name_their_cost() {
+        for (option, name, says) in [
+            (HandPlayOption::Kicked, "Burst Lightning", "{4} more"),
+            (HandPlayOption::Foretell, "Behold the Multiverse", "{2}, then {1}{U}"),
+            (HandPlayOption::Suspend, "Rift Bolt", "{R}, 1 time counter"),
+            (HandPlayOption::Variant(HandCastVariant::Adventure), "Bonecrusher Giant", "Stomp {1}{R}"),
+            (HandPlayOption::Variant(HandCastVariant::Buyback), "Capsize", "{3} more"),
+        ] {
+            assert_eq!(printed_cost(option, name).as_deref(), Some(says), "{name}");
+        }
+        assert_eq!(printed_cost(HandPlayOption::Cast, "Rift Bolt"), None);
     }
 }
