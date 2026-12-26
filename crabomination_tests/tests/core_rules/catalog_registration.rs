@@ -2578,8 +2578,8 @@ fn every_creature_carries_its_printed_subtypes() {
     // CR 205.3m — "Time Lord" is the one creature type printed as two words,
     // so the whitespace split below would read it as two types it has never
     // heard of. Glue it back into the enum's spelling first.
-    // Elvish Impersonators prints the plural.
-    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord"), ("Elves", "Elf")];
+    // Elvish Impersonators prints the plural; every Cephalid was made an Octopus (2021), a playtest card by nobody.
+    const MULTI_WORD: &[(&str, &str)] = &[("Time Lord", "TimeLord"), ("Elves", "Elf"), ("Cephalid", "Octopus")];
     let normalize = |w: &str| w.replace(['-', '\'', '\u{2019}'], "");
 
     let mut checked = 0usize;
@@ -2724,6 +2724,7 @@ fn every_self_source_trigger_kind_reaches_a_dispatcher() {
         ("PlaneswalkedAwayFrom", "stack.rs planar_trigger_pushes"),
         // CR 701.25 — a scheme set in motion, a turn-based action.
         ("SetInMotion", "stack.rs, the scheme turn-based action"),
+        ("CardLeftGraveyard", "mod.rs, the walk over what left a graveyard"),
     ];
 
     let engine = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../crabomination/src/game");

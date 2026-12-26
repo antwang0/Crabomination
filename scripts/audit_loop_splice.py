@@ -104,6 +104,10 @@ NEVER_ASKS = {
 # when there is none. `argument` is the run call's first argument,
 # whitespace-collapsed.
 ALLOW = {
+    ("CopyChapterOf", "&Effect::ReflexiveTrigger { body: Box::new(body) }"):
+        "pushes a trigger; the chapter asks when that resolves",
+    ("apply_opening_hand_effects", "&body"):
+        "before the game: `resolve_effect_driven` answers its asks where they stand",
     ("OwnerShufflesInExilesTopPlaysOrCasts", "&free"):
         "the arm returns it: the last act of the one iteration that gets here",
     ("gain_random_missing_color", "&paint"):

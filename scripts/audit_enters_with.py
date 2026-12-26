@@ -39,6 +39,9 @@ REVIEWED = {
     "Gemstone Mine": "mining counter rides Charge",
     "Garenbrig Paladin": "adamant: the 'a' counter is `OneIf` three green mana was spent",
     "Locthwain Paladin": "adamant: the 'a' counter is `OneIf` three black mana was spent",
+    "Gold Mine": "legacy (cmb2): its five unmarked nodes are counters",
+    "Vuzzle Spaceship": "'Spaceship 6 (This creature enters with six +1/+1 counters …)', in its reminder text",
+    "Dairy Cow": "'Grazing type (This creature enters the battlefield with five milk counters …)', in its reminder text",
     "Dragon's Disciple": "'a' counter gated on a revealed or controlled Dragon: IfAtLeast(.., 1) is one or none",
 }
 

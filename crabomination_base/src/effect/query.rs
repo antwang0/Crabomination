@@ -939,6 +939,7 @@ impl Effect {
             Effect::SecretCouncilPermanentVote { per_vote, .. } => f(per_vote),
             Effect::EnlistThen { then } => f(then),
             Effect::WhenWinsFight { body, .. } => f(body),
+            Effect::StakeLife { won, .. } => f(won),
             Effect::BlightThen { then, .. } => f(then),
             Effect::IfCountersPut { body, then, .. } => {
                 f(body);
@@ -4397,12 +4398,8 @@ impl Effect {
             return friendly;
         }
         let targeting = || children.iter().filter(|e| e.requires_target());
-        match targeting().find(|e| !e.says_nothing_of_sides()) {
+        match targeting().find(|e| !e.says_nothing_of_sides()).or_else(|| targeting().next()) {
             Some(first) => first.prefers_friendly_target(),
-            // Named by a step that takes no side: what the other steps do to it says.
-            None if targeting().next().is_some() && children.len() > 1 => {
-                children.iter().filter(|e| !e.says_nothing_of_sides()).any(|e| e.prefers_friendly_target())
-            }
             None => children.iter().any(|e| e.prefers_friendly_target()),
         }
     }
@@ -4919,9 +4916,6 @@ impl Effect {
             Effect::Perpetually { change, .. } => change.is_a_gift(),
             // A duplicate leaves its original alone (Sinister Reflections).
             Effect::Conjure(_) => true,
-            // Yours takes the better shape for a turn (Duplication Device).
-            Effect::ChooseOneAmong { chosen, .. }
-                if chosen.any_nested(&|e| matches!(e, Effect::BecomeCopyOfFor { what: Selector::Target(0), .. })) => true,
             // SetBasePT to 0/N (Square Up) is hostile when the base
             // power drops below the printed body — used as a removal-
             // adjacent effect to neutralize attackers. The bot prefers
@@ -6395,6 +6389,7 @@ impl Effect {
             // "Counter target spell" with a bare slot names a spell (CR 701.5a).
             const SPELL: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
             match e {
+                Effect::StakeLife { against, won } => pref_find(against, slot).or_else(|| eff_find(won, slot, mode, kicked)),
                 Effect::CounterSpell { what: Selector::Target(s) }
                 | Effect::CounterSpellToZone { what: Selector::Target(s), .. }
                 | Effect::CounterSpellExileMayPlayFree { what: Selector::Target(s) }

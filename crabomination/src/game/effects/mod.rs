@@ -6033,7 +6033,7 @@ impl GameState {
                 if lands.is_empty() {
                     return Ok(());
                 }
-                let before = self.players[defender].mana_pool.total();
+                let before = self.players[defender].mana_pool.floating();
                 for id in lands {
                     let ability = self.battlefield_find(id).and_then(|c| {
                         c.definition
@@ -6050,7 +6050,7 @@ impl GameState {
                     let land_ctx = EffectContext::for_ability(id, defender, None);
                     self.run_effect(&ability.effect, &land_ctx, events)?;
                 }
-                let gained = self.players[defender].mana_pool.total().saturating_sub(before);
+                let gained = self.players[defender].mana_pool.floating().saturating_sub(before);
                 self.players[defender].mana_pool.empty();
                 self.grant_keyword_eot(source, crate::card::Keyword::DealsNoCombatDamage);
                 if gained > 0 {
@@ -25257,16 +25257,14 @@ impl GameState {
             }
             Effect::SpellBecomesCopyOf { what, name } => {
                 let Some(def) = crate::card_registry::lookup_arc_by_name(name) else { return Ok(()) };
-                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id().or(e.as_permanent_id())) {
-                    let at = |s: &StackItem| matches!(s, StackItem::Spell { card, .. } if card.id == id);
-                    let Some(StackItem::Spell { card, caster, .. }) = self.stack.iter_mut().find(|s| at(s)) else { continue };
-                    let caster = *caster;
-                    *card.bake_grant() = CardDefinition::clone(&def);
-                    let aim = Effect::ChooseNewTargetsForSpell { what: Selector::ExactObjects(vec![id]) };
-                    let theirs = EffectContext { controller: caster, ..ctx.clone() };
-                    self.run_effect(&aim, &theirs, events)?;
-                }
-                Ok(())
+                let id = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id().or(e.as_permanent_id()));
+                let named = |s: &&mut StackItem| matches!(s, StackItem::Spell { card, .. } if Some(card.id) == id);
+                let Some(StackItem::Spell { card, caster, .. }) = self.stack.iter_mut().find(named) else { return Ok(()) };
+                let (id, caster) = (card.id, *caster);
+                *card.bake_grant() = CardDefinition::clone(&def);
+                let aim = Effect::ChooseNewTargetsForSpell { what: Selector::ExactObjects(vec![id]) };
+                let theirs = EffectContext { controller: caster, ..ctx.clone() };
+                self.run_effect(&aim, &theirs, events)
             }
             Effect::CopyChapterOf { what, chapter } => {
                 for e in self.resolve_selector(what, ctx) {

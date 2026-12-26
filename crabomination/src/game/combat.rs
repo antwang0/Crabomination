@@ -1291,7 +1291,7 @@ impl GameState {
     /// "You can't attack with an odd number of creatures" (Rule with an Even Hand, a conspiracy).
     pub(crate) fn attacks_in_even_numbers(&self, seat: usize) -> bool {
         let even = |sa: &crate::effect::StaticAbility| matches!(sa.effect, crate::effect::StaticEffect::ControllerAttacksInEvenNumbers);
-        self.players[seat].command.iter().any(|c| c.definition.static_abilities.iter().any(even))
+        self.players[seat].command.iter().any(|c| self.live_statics(c).iter().any(even))
     }
 
     /// The gates on *when* and by whom an attack is declared.

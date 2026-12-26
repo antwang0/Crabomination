@@ -12269,7 +12269,8 @@ impl GameState {
         self.scratch.last_created_tokens.push(id);
         self.fire_self_etb_triggers(id, ctrl);
         // CR 614 — Academy Manufactor: a Clue/Food/Treasure mint becomes one
-        // of each. The extra mints aren't re-replaced (CR 614.5).
+        // of each, and a second one replaces each of those (CR 616.1f: three
+        // of each, then nine). The extra mints aren't re-replaced (CR 614.5).
         let minted_name = self
             .battlefield
             .find_by_id(id)
@@ -12277,23 +12278,20 @@ impl GameState {
             .unwrap_or_default();
         if !self.in_token_replacement
             && matches!(minted_name, "Clue" | "Food" | "Treasure")
-            && self.battlefield.iter().any(|c| {
-                c.controller == ctrl
-                    && self.live_statics(c).iter().any(|sa| {
-                        matches!(
-                            sa.effect,
-                            crate::effect::StaticEffect::ClueFoodTreasureMintsOneOfEach
-                        )
-                    })
-            })
+            && let makers = self.one_of_each_makers(ctrl)
+            && makers > 0
         {
+            let of_each = 3usize.pow(makers - 1);
             self.in_token_replacement = true;
             for other in [
                 crabomination_base::tokens::clue_token(),
                 crabomination_base::tokens::food_token(),
                 crabomination_base::tokens::treasure_token(),
             ] {
-                if other.name != minted_name {
+                for _ in usize::from(other.name == minted_name)..of_each {
+                    if self.battlefield.len() >= crate::recommend::MAX_BATTLEFIELD {
+                        break;
+                    }
                     self.mint_token_onto_battlefield(
                         crabomination_base::tokens::token_card_arc(&other),
                         ctrl,
@@ -12317,6 +12315,13 @@ impl GameState {
             }
         }
         id
+    }
+
+    /// How many Academy Manufactors `seat` has, as far as a mint counts them (five make 243 of one).
+    pub(crate) fn one_of_each_makers(&self, seat: usize) -> u32 {
+        let makes = |sa: &crate::effect::StaticAbility| matches!(sa.effect, crate::effect::StaticEffect::ClueFoodTreasureMintsOneOfEach);
+        let mine = self.battlefield.iter().filter(|c| c.controller == seat);
+        mine.map(|c| self.live_statics(c).iter().filter(|sa| makes(sa)).count() as u32).sum::<u32>().min(5)
     }
 
     /// The absolute turn number of `p`'s next turn — the current one when
@@ -19350,7 +19355,7 @@ impl GameState {
                 .then_some((c.id, c.controller))
         });
         let before: Vec<u32> =
-            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.total()).collect() } else { Vec::new() };
+            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
         for (i, player) in self.players.iter_mut().enumerate() {
             // Read-only fast path. `Player` is a CoW handle, so the first
             // `&mut` field write below deep-copies the whole seat — and this
@@ -23092,13 +23097,29 @@ impl GameState {
     /// the floated pool alone, none was reachable for a seat that doesn't
     /// pre-float (no bot ever cycled Decree of Pain). Returns the auto-tap's
     /// events.
-    fn pay_action_mana(&mut self, seat: usize, cost: &crate::mana::ManaCost) -> Result<Vec<GameEvent>, GameError> {
+    /// `source` is the permanent or card whose ability it is; CR 106.6 — an ability all the same, so abilities-only
+    /// mana pays and spells-only mana doesn't (a card off the battlefield is no "creature" or "artifact").
+    fn pay_action_mana(&mut self, seat: usize, source: CardId, cost: &crate::mana::ManaCost) -> Result<Vec<GameEvent>, GameError> {
+        let kind = match self.battlefield_find(source) {
+            Some(c) => c.definition.ability_spend_kind(),
+            None => crate::mana::SpellKind { activating_ability: true, ..Default::default() },
+        };
+        self.pay_action_mana_for(seat, cost, &kind)
+    }
+
+    /// [`Self::pay_action_mana`], for whatever `kind` says it is.
+    pub(crate) fn pay_action_mana_for(
+        &mut self,
+        seat: usize,
+        cost: &crate::mana::ManaCost,
+        kind: &crate::mana::SpellKind,
+    ) -> Result<Vec<GameEvent>, GameError> {
         let forced_only = self.players[seat].manual_mana;
         // K'rrik — "for each {B} in a cost" reaches cycling and the other
         // action costs too.
         let mut cost = cost.clone();
         self.phyrexianize_for_payer(seat, &mut cost);
-        let receipt = self.try_pay_with_auto_tap_mode(seat, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(seat, &cost, forced_only, kind)?;
         self.pay_life_cost(seat, receipt.side_effects.life_lost);
         Ok(receipt.auto_events)
     }
@@ -23163,7 +23184,7 @@ impl GameState {
                 mc.reduce_generic(discount);
             }
             let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
-            self.pay_action_mana(seat, &mc)?
+            self.pay_action_mana(seat, card_id, &mc)?
         } else {
             // CR 602.2b / 118.8 — a life, sacrifice or {0} cycling cost still
             // pays the activation tax.
@@ -23247,7 +23268,7 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
-        let mut events = self.pay_action_mana(seat, &cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cost)?;
         // CR 702.77a / 602.2a — "put N +1/+1 counters on target creature" is
         // the ability, on the stack; the discard is its cost.
         let ability = Effect::AddCounter {
@@ -23281,7 +23302,7 @@ impl GameState {
             })
             .ok_or(GameError::CardNotInHand(card_id))?;
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
-        let mut events = self.pay_action_mana(seat, &cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cost)?;
         self.push_keyword_ability(seat, card_id, effect, None, (false, 0), &mut events);
         self.discard_card_not_effect(seat, card_id, &mut events);
         Ok(events)
@@ -23366,7 +23387,7 @@ impl GameState {
         // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
         // as it resolves.
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
-        let mut events = self.pay_action_mana(seat, &cycling_cost)?;
+        let mut events = self.pay_action_mana(seat, card_id, &cycling_cost)?;
         let you = crate::effect::PlayerRef::You;
         let search = Effect::Search { who: you.clone(), filter, to: crate::effect::ZoneDest::Hand(you) };
         self.push_keyword_ability(seat, card_id, search, None, (false, 0), &mut events);
@@ -25217,7 +25238,7 @@ impl GameState {
         // equipped it (FRA census, 2026-11-22).
         let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
         let equip_cost = self.with_nonmana_activation_tax(p, equipment, &equip_cost);
-        let mut events = match self.pay_action_mana(p, &equip_cost) {
+        let mut events = match self.pay_action_mana(p, equipment, &equip_cost) {
             Ok(evs) => evs,
             // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
             // is atomic on failure, so the card pays instead (cheapest first).
@@ -25312,7 +25333,7 @@ impl GameState {
                     return Err(GameError::TargetHasProtection(t));
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
-                let mut events = self.pay_action_mana(p, &cost)?;
+                let mut events = self.pay_action_mana(p, equipment, &cost)?;
                 // CR 602.2a — attaches as the ability resolves.
                 use crate::card::SelectionRequirement as R;
                 let to = crate::effect::Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou) };
@@ -25326,7 +25347,7 @@ impl GameState {
                     return Err(GameError::InvalidTarget);
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
-                let mut events = self.pay_action_mana(p, &cost)?;
+                let mut events = self.pay_action_mana(p, equipment, &cost)?;
                 let effect = crate::effect::Effect::Unattach { what: crate::effect::Selector::This };
                 self.push_keyword_ability(p, equipment, effect, None, (false, 0), &mut events);
                 Ok(events)
@@ -25770,7 +25791,9 @@ impl GameState {
         // Altar ate it and the "return" fetched it from the graveyard, two
         // ninjas paying for each other forever (release pod 31920, 5 seats).
         let reserved = self.reserve_for_cost([returning]);
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only);
+        // Ninjutsu is an activated ability of a card in hand (CR 702.49a).
+        let kind = crate::mana::SpellKind { activating_ability: true, ..Default::default() };
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind);
         self.release_cost_reserve(reserved);
         let receipt = receipt?;
         if self.attack_for(returning).is_none() {
@@ -38451,6 +38474,7 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::HasChosenLandTypeOfSource
         | R::HasChosenPlaneswalkerTypeOfSource
         | R::NameChosenForSource
+        | R::IsHarnessed
         // CR 205.4 — snow is a supertype the decomposition below has no arm
         // for; unrouted, Narfi's "other snow and Zombie creatures" pump was
         // dropped whole.

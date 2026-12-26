@@ -845,18 +845,18 @@ impl GameState {
 
     /// `n` tokens named `name` minted for `seat`, after the mint replacements
     /// the multipliers don't cover: Academy Manufactor makes a Clue / Food /
-    /// Treasure mint one of each (CR 614.1a), each Chatterfang adds that
+    /// Treasure mint one of each (CR 614.1a), a second three, each Chatterfang adds that
     /// many Squirrels, and each Peregrin Took one more Food per mint, itself
     /// doubled. Over-counts a Chatterfang whose rider a copy skips.
     pub(crate) fn token_replacement_estimate(&self, seat: usize, n: u32, name: &str) -> i64 {
         use crate::effect::StaticEffect;
         let n = i64::from(n);
-        let (mut one_of_each, mut per_token, mut per_mint, mut per_mint_cft) = (false, 0i64, 0i64, 0i64);
+        let (mut per_token, mut per_mint, mut per_mint_cft) = (0i64, 0i64, 0i64);
+        let of_each = 3i64.pow(self.one_of_each_makers(seat));
         let cft = |name: &str| matches!(name, "Clue" | "Food" | "Treasure");
         for c in self.battlefield.iter().filter(|c| c.controller == seat) {
             for sa in self.live_statics(c).iter() {
                 match &sa.effect {
-                    StaticEffect::ClueFoodTreasureMintsOneOfEach => one_of_each = true,
                     StaticEffect::TokenCreationAddsTokenPerToken { .. } => per_token += 1,
                     StaticEffect::TokenCreationAddsToken { definition } => {
                         per_mint += 1;
@@ -866,11 +866,11 @@ impl GameState {
                 }
             }
         }
-        let n = if one_of_each && cft(name) { n * 3 } else { n };
+        let n = if cft(name) { n * of_each } else { n };
         // The rider is minted like any token (`mint_tokens_scaled`): Academy
         // Manufactor makes Peregrin Took's Food one of each too — 12 a
         // Nuka-Cola Treasure under Doubling Season, not 8 (5 seats 32040 game 586).
-        let per_mint = if one_of_each { per_mint + 2 * per_mint_cft } else { per_mint };
+        let per_mint = per_mint + (of_each - 1) * per_mint_cft;
         let extra = if per_mint > 0 && n > 0 { per_mint * i64::from(self.scaled_token_count(seat, 1, false)) } else { 0 };
         n + n * per_token + extra
     }
@@ -2414,7 +2414,7 @@ impl GameState {
             Value::UnspentManaOf(p) => self
                 .resolve_players(p, ctx)
                 .iter()
-                .map(|&p| self.players[p].mana_pool.total() as i32)
+                .map(|&p| self.players[p].mana_pool.floating() as i32)
                 .max()
                 .unwrap_or(0),
             Value::OpponentsWithHandSizeAtLeast(n) => self
@@ -10608,7 +10608,7 @@ impl GameState {
             // Glissa Sunseeker — "if its mana value is equal to the amount of
             // unspent mana you have".
             R::ManaValueEqualsYourUnspentMana => {
-                card.definition.cost.cmc() == self.players[controller].mana_pool.total()
+                card.definition.cost.cmc() == self.players[controller].mana_pool.floating()
             }
             // CR — "with the lowest mana value" among nonland permanents; a tie
             // leaves every tied permanent legal (Culling Scales).

@@ -100,7 +100,7 @@ pub fn sojourners_enforcermite() -> CardDefinition {
     also(
         CardType::Artifact,
         CardDefinition {
-            affinity_filter: Some(R::Permanent.and(R::HasAffinity)),
+            affinity_filter: Some(R::Permanent.and(R::HasAffinity).and(R::ControlledByYou)),
             keywords: vec![Keyword::Typecycling(Box::new((cost(&[generic(2)]), R::HasAffinity)))],
             ..creature("Sojourner's Enforcermite", cost(&[generic(6)]), vec![C::Frog, C::Myr, C::Salamander], 6, 6)
         },

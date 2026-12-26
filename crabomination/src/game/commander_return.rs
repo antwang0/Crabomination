@@ -21,7 +21,7 @@ impl GameState {
     /// battlefield or not (Taught by Vito).
     pub(crate) fn follows_its_commander(&self, aura: &crate::card::CardInstance, host: CardId) -> bool {
         use crate::effect::StaticEffect;
-        aura.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::CommanderEnchantment))
+        self.live_statics(aura).iter().any(|sa| matches!(sa.effect, StaticEffect::CommanderEnchantment))
             && self.players.iter().any(|p| p.commanders.contains(&host))
             && match self.find_card_zone(host) {
                 Some(Zone::Library | Zone::Hand) | None => {

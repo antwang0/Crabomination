@@ -276,8 +276,9 @@ impl GameState {
                 Ok(receipt) => {
                     mana_spent = receipt
                         .pool_before
-                        .total()
-                        .saturating_sub(self.players[ctx.controller].mana_pool.total());
+                        .floating()
+                        .saturating_sub(self.players[ctx.controller].mana_pool.floating());
+                    self.stamp_spent_colors(ctx.controller, cast_id, &receipt);
                     self.pay_life_cost(ctx.controller, receipt.side_effects.life_lost);
                 }
                 Err(_) => {

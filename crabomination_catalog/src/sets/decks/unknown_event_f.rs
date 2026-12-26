@@ -335,7 +335,7 @@ pub fn maitre_tree() -> CardDefinition {
 /// and any number of players mulligan.
 pub fn chancellor_of_the_mulligan() -> CardDefinition {
     let again = Effect::ApplyToTargets {
-        max_targets: 8,
+        max_targets: 20,
         min_targets: 0,
         filter: R::Player,
         effect: Box::new(Effect::AsPlayer {

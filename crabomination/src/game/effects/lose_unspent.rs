@@ -23,7 +23,7 @@ impl GameState {
         });
         for p in self.resolve_players(who, ctx) {
             let Some(player) = self.players.get(p) else { continue };
-            let lost = player.mana_pool.total();
+            let lost = player.mana_pool.floating();
             if lost == 0 && player.kept_mana_this_turn.is_empty() && player.firebending_kept_red == 0 {
                 continue;
             }
