@@ -7853,7 +7853,7 @@ impl GameState {
             // whatever the gate says: `computed()` is `None` there and the
             // shallow read needs a battlefield permanent too.
             R::HasCreatureType(ct) => {
-                if on_bf && (gates.creature(self) || self.changeling_grant_in_scope()) {
+                if on_bf && (gates.creature(self) || gates.card(self) || self.changeling_grant_in_scope()) {
                     return None;
                 }
                 if OFF {
@@ -8641,7 +8641,7 @@ impl GameState {
                 // printed line. No cell, for the reason above.
                 let has_ctype = |ct: &crate::card::CreatureType| {
                     // CR 205.1a — a lost card type takes its creature types along.
-                    if !self.creature_type_change_in_scope() && !self.card_type_change_in_scope() {
+                    if !self.creature_types_may_change() {
                         return card.definition.subtypes.creature_types.contains(ct);
                     }
                     match computed() {

@@ -455,3 +455,23 @@ fn a_teammate_is_no_opponent() {
     play(&mut g, 0, catalog::tempting_wurm(), None);
     assert!(!on_board(&g, kept));
 }
+
+/// CR 205.1a — a God that isn't a creature is no God, by every reader (three-seat pod 34637).
+#[test]
+fn a_noncreature_god_is_no_god() {
+    use crabomination::card::{CreatureType, SelectionRequirement as R};
+    let mut g = game(2);
+    let triad = g.add_card_to_battlefield(0, catalog::the_warring_triad());
+    let gods = |g: &mut GameState| {
+        let gods = Selector::EachPermanent(R::HasCreatureType(CreatureType::God).and(R::ControlledByYou));
+        let amount = crabomination::effect::Value::count(gods);
+        let life = g.players[0].life;
+        g.resolve_effect(&Effect::GainLife { who: Selector::You, amount }, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+        g.players[0].life - life
+    };
+    assert_eq!(gods(&mut g), 0);
+    for _ in 0..8 {
+        g.add_card_to_graveyard(0, catalog::forest());
+    }
+    assert_eq!((gods(&mut g), pt(&g, triad)), (1, (5, 5)));
+}
