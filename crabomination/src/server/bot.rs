@@ -24987,6 +24987,12 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         }
         let (mut best, mine, colorless, opaque) = permanent_mana_budget(p, &granted, no_tap);
         opaque_source |= opaque;
+        // A palette read off the board, behind a cost this walk doesn't count: Nykthos paid the green a
+        // devotion to green made (salted pod, seed 35322 game 33).
+        opaque_source |= pod
+            && p.definition.activated_abilities.iter().chain(granted.iter().copied()).any(|a| {
+                !(no_tap && a.tap_cost) && state.live_palette(p, &a.effect).is_some_and(|made| mine.union(made) != mine)
+            });
         if pod
             && let Some(n) = state.live_source_amount(p, &granted, no_tap)
         {
@@ -35772,6 +35778,20 @@ mod tests {
         g.clear_sickness(elf);
         g.battlefield_find_mut(elf).unwrap().tapped = true;
         assert_eq!(available_mana(&g, 0).total, 0, "a tapped Elves makes nothing");
+    }
+
+    /// Nykthos pays a devoted seat's coloured pip in a pod (the payer reads the board's palette), so the
+    /// budget can't bound the colour; with no devotion it makes nothing.
+    #[test]
+    fn available_mana_counts_nykthos_as_any_colour_a_seat_is_devoted_to() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::nykthos_shrine_to_nyx());
+        g.add_card_to_battlefield(0, catalog::sol_ring());
+        let ghost = g.next_id();
+        g.players[0].commanders.push(ghost);
+        assert_eq!(available_mana(&g, 0).by_color, [0; 5]);
+        g.add_card_to_battlefield(0, catalog::gobbling_ooze());
+        assert_eq!(available_mana(&g, 0).by_color, [u32::MAX; 5]);
     }
 
     /// CR 106.6 — a *rider* on floating mana ("when that mana is spent…")
