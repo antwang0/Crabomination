@@ -783,3 +783,15 @@ fn every_aim_offered_is_taken_and_every_other_refused() {
     let bounce = of(Aimed::Loyalty { source: jace, index: 2 });
     assert_eq!(bounce.permanents, [ballista, bear, open]);
 }
+/// A row of the ability menu says what the ability does and to what.
+#[test]
+fn a_menu_row_says_what_the_ability_does() {
+    let row = |d: CardDefinition, i: usize| crabomination::server::view::ability_row_text(&d.activated_abilities[i].effect);
+    assert_eq!(row(catalog::walking_ballista(), 0), "Deal 1 damage to target");
+    assert_eq!(row(catalog::flying_carpet(), 0), "Target creature gains flying until end of turn");
+    assert_eq!(row(catalog::fifty_feet_of_rope(), 0), "Target Wall creature can't block this turn");
+    assert_eq!(row(catalog::zombie_assassin(), 0), "Destroy target nonblack creature (can't be regenerated)");
+    let ezuri = "Each Elf you control gets +3/+3 until end of turn, then each Elf you control gains trample until end of turn";
+    assert_eq!(row(catalog::ezuri_renegade_leader(), 1), ezuri);
+    assert_eq!(row(catalog::sol_ring(), 0), "Add {C}{C}");
+}

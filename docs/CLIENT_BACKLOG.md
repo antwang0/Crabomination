@@ -60,6 +60,9 @@ The method: list what the engine has (`GameAction`, `ClientView`) and grep the c
   `legal_target_filter::ring_the_aimed`) and says what it does. Only spells and triggers did: the highlight began on an
   opponent an equip can't be aimed at. A filter the client can't judge no longer hides targets under a "non-", and your
   own shrouded creature isn't ringed.
+- ✅ A menu row says what the ability does ("Target creature gains haste until end of turn", not "Grant keyword"), and a
+  prompt says what its target is ("another target nonblack creature with power 2 or less"): `view::ability_row_text`,
+  `SelectionRequirement::target_noun`. ⏳ A few hundred effects still go by their variant's name (`humanised_variant_name`).
 - ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
 - Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
   projected views.

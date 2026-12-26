@@ -756,6 +756,24 @@ fn implicit_any_target_if_bare(what: &Selector) -> Option<&'static SelectionRequ
     matches!(what, Selector::Target(_)).then_some(&*IMPLICIT_ANY_TARGET)
 }
 
+/// "a creature card", "an artifact card", "a card", of a filter's noun.
+fn a_card(noun: &str) -> String {
+    let noun = noun.trim_end_matches("card").trim_end();
+    let an = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    if noun.is_empty() { "a card".into() } else { format!("{an} {noun} card") }
+}
+
+/// "target creature gains flying until end of turn"; "can't block" isn't gained.
+fn gains(who: &str, keywords: &[crate::card::Keyword], until: &str) -> String {
+    let words: Vec<String> = keywords.iter().map(|k| k.words()).collect();
+    match words.as_slice() {
+        [one] if one == "unblockable" => format!("{who} can't be blocked{}", until.replace(" until end of turn", " this turn")),
+        [one] if one.starts_with("cant ") => format!("{who} can't {}{}", &one[5..], until.replace(" until end of turn", " this turn")),
+        [one] if one.starts_with("must ") || one.starts_with("can't ") => format!("{who} {one}{until}"),
+        _ => format!("{who} gains {}{until}", words.join(", ")),
+    }
+}
+
 impl Effect {
     /// Narrow the slot of every "return target card to the battlefield" here to
     /// the card `id` (an Aura spell's target, handed to its enters trigger).
@@ -5405,7 +5423,10 @@ impl Effect {
         match self.target_filter_for_slot(0) {
             Some(crate::card::SelectionRequirement::Any) => "any target".to_string(),
             Some(req) => match req.target_noun() {
-                Some(noun) => format!("target {noun}"),
+                Some(noun) => match noun.strip_prefix("other ") {
+                    Some(noun) => format!("another target {noun}"),
+                    None => format!("target {noun}"),
+                },
                 None => "target".to_string(),
             },
             None => self.untargeted_phrase().unwrap_or_else(|| "target".to_string()),
@@ -5425,6 +5446,8 @@ impl Effect {
             | Effect::RemoveCounter { what, .. }
             | Effect::AddKeywordCounter { what, .. }
             | Effect::PumpPT { what, .. }
+            | Effect::GrantKeyword { what, .. }
+            | Effect::GrantKeywords { what, .. }
             | Effect::LoseAllAbilities { what, .. }
             | Effect::SetBasePT { what, .. }
             | Effect::Regenerate { what }
@@ -5432,7 +5455,7 @@ impl Effect {
             _ => return None,
         };
         Some(match what {
-            Selector::EachPermanent(req) => format!("each {}", req.target_noun().unwrap_or_else(|| "permanent".into())),
+            Selector::EachPermanent(req) => format!("each {}", req.target_noun().unwrap_or_else(|| "matching permanent".into())),
             Selector::This => "this".into(),
             Selector::TriggerSource => "it".into(),
             Selector::You | Selector::Player(PlayerRef::You) => "you".into(),
@@ -5514,7 +5537,11 @@ impl Effect {
     pub fn effect_short_text(&self) -> String {
         match self {
             Effect::Move { to, .. } => {
-                let t = self.target_phrase();
+                // The slot is the player whose card it is (Cellar Door).
+                let t = match self.target_phrase() {
+                    t if matches!(t.as_str(), "target player" | "target opponent") => format!("a card of {t}'s"),
+                    t => t,
+                };
                 match to {
                     ZoneDest::Exile => format!("exile {t}"),
                     ZoneDest::ExilePlotted => format!("exile {t}; it becomes plotted"),
@@ -5632,15 +5659,13 @@ impl Effect {
                     _ => format!("put {} counters on {t}", kind.label().to_lowercase()),
                 }
             }
-            Effect::PumpPT {
-                power, toughness, ..
-            } => {
-                let t = self.target_phrase();
+            Effect::PumpPT { power, toughness, duration, .. } => {
+                let (t, end) = (self.target_phrase(), duration.words());
                 match (power, toughness) {
                     (Value::Const(p), Value::Const(tn)) => {
-                        format!("{t} gets {p:+}/{tn:+} until end of turn")
+                        format!("{t} gets {p:+}/{tn:+}{end}")
                     }
-                    _ => format!("pump {t} until end of turn"),
+                    _ => format!("pump {t}{end}"),
                 }
             }
             Effect::Tap { .. }
@@ -5711,17 +5736,13 @@ impl Effect {
                 };
                 format!("create {count_word}{pt} {pluralised}{kw}")
             }
-            Effect::GrantKeyword { keyword, .. }
-            | Effect::GrantKeywordThroughControllersNextCombat { keyword, .. } => {
+            Effect::GrantKeyword { keyword, duration, .. } => {
+                gains(&self.target_phrase(), std::slice::from_ref(keyword), duration.words())
+            }
+            Effect::GrantKeywordThroughControllersNextCombat { keyword, .. } => {
                 format!("grant {}", keyword.words())
             }
-            Effect::GrantKeywords { keywords, .. } => {
-                let names: Vec<String> = keywords
-                    .iter()
-                    .map(crate::card::Keyword::words)
-                    .collect();
-                format!("grant {}", names.join(", "))
-            }
+            Effect::GrantKeywords { keywords, duration, .. } => gains(&self.target_phrase(), keywords, duration.words()),
             Effect::Draw { amount, .. } => match amount {
                 Value::Const(n) => {
                     if *n == 1 {
@@ -5884,14 +5905,14 @@ impl Effect {
             }
             Effect::DiscardChosen { filter, .. } => {
                 let noun = filter.target_noun().unwrap_or_else(|| "card".into());
-                format!("look at their hand and choose a {} to be discarded", noun.trim_end_matches(" card").to_owned() + " card")
+                format!("look at their hand and choose {} to be discarded", a_card(&noun.replace(" permanent", "")))
             }
             Effect::ExileReturnToOwnerNextEndStep { .. } => {
                 format!("exile {}, and return it at the next end step", self.target_phrase())
             }
             Effect::PutFromHandOntoBattlefield { filter, .. } => {
                 let noun = filter.target_noun().unwrap_or_else(|| "permanent".into());
-                format!("put a {} card from your hand onto the battlefield", noun.trim_end_matches(" card"))
+                format!("put {} from your hand onto the battlefield", a_card(&noun))
             }
             Effect::Regenerate { .. } => format!("regenerate {}", self.target_phrase()),
             Effect::GainControl { .. } => format!("gain control of {}", self.target_phrase()),

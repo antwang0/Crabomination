@@ -3515,6 +3515,9 @@ impl Keyword {
         if let Self::Landwalk(l) = self {
             return format!("{l:?}walk").to_lowercase();
         }
+        if let Self::CantBeBlockedExceptBy(f) = self {
+            return format!("can't be blocked except by {}s", f.target_noun().unwrap_or_else(|| "some creature".into()));
+        }
         let debug = format!("{self:?}");
         let (name, rest) = debug.split_at(debug.find(['(', ' ', '{']).unwrap_or(debug.len()));
         let mut out = String::new();
@@ -6340,20 +6343,91 @@ impl SelectionRequirement {
             S::Noncreature => "noncreature permanent",
             S::IsBasicLand => "basic land",
             S::IsNonbasicLand => "nonbasic land",
-            // A type noun plus a "you control / an opponent controls"
-            // modifier — the common targeting combo (e.g. "creature you
-            // control"). If neither side names a type, give up.
-            S::And(a, b) => {
-                let noun = a.target_noun().or_else(|| b.target_noun())?;
-                let suffix = controller_suffix(a).or_else(|| controller_suffix(b));
-                return Some(match suffix {
-                    Some(s) => format!("{noun} {s}"),
-                    None => noun,
-                });
+            S::HasCreatureType(t) => return Some(spaced(&format!("{t:?}"))),
+            // "artifact or enchantment", when both sides have words.
+            S::Or(a, b) => {
+                let (a, b) = (a.target_noun()?, b.target_noun()?);
+                let either = match a.split_once(' ') {
+                    // "creature you control or artifact you control".
+                    Some((noun, rest)) if b.ends_with(rest) => format!("{noun} or {b}"),
+                    _ => format!("{a} or {b}"),
+                };
+                return Some(either);
+            }
+            // A type noun, what is said of it before and after, and whose it is. What has no words is left out; without
+            // a noun there is nothing to say.
+            S::And(..) => {
+                let mut parts = Vec::new();
+                self.conjuncts(&mut parts);
+                let kind = |r: &&&S| matches!(r, S::HasCreatureType(_));
+                let noun = parts.iter().filter(|r| !kind(r)).find_map(|r| r.target_noun());
+                // "another target white creature" leads with it.
+                parts.sort_by_key(|r| !matches!(r, S::OtherThanSource));
+                let mut out: Vec<String> = parts.iter().filter_map(|r| r.quality_before()).collect();
+                if noun.is_some() || parts.iter().any(|r| kind(&r)) {
+                    out.extend(parts.iter().filter(kind).filter_map(|r| r.target_noun()));
+                }
+                match noun {
+                    Some(noun) => out.push(noun),
+                    None if !parts.iter().any(|r| kind(&r)) => return None,
+                    None => {}
+                }
+                out.extend(parts.iter().find_map(|r| controller_suffix(r)));
+                out.extend(parts.iter().filter_map(|r| r.quality_after()));
+                return Some(out.join(" "));
             }
             _ => return None,
         };
         Some(base.to_string())
+    }
+
+    fn conjuncts<'a>(&'a self, out: &mut Vec<&'a Self>) {
+        match self {
+            Self::And(a, b) => {
+                a.conjuncts(out);
+                b.conjuncts(out);
+            }
+            one => out.push(one),
+        }
+    }
+
+    /// The word this puts before a noun: "tapped", "red", "nontoken".
+    fn quality_before(&self) -> Option<String> {
+        use SelectionRequirement as S;
+        Some(match self {
+            S::Tapped => "tapped".into(),
+            S::Untapped => "untapped".into(),
+            S::IsAttacking => "attacking".into(),
+            S::IsBlocking => "blocking".into(),
+            S::NotToken => "nontoken".into(),
+            S::OtherThanSource => "other".into(),
+            S::Colorless => "colorless".into(),
+            S::Multicolored => "multicolored".into(),
+            S::HasColor(c) => format!("{c:?}").to_lowercase(),
+            S::HasSupertype(t) => format!("{t:?}").to_lowercase(),
+            S::Not(inner) => match &**inner {
+                S::HasColor(_) | S::HasSupertype(_) => format!("non{}", inner.quality_before()?),
+                S::HasCreatureType(_) => format!("non-{}", inner.target_noun()?),
+                S::Artifact | S::Creature | S::Enchantment | S::Land => format!("non{}", inner.target_noun()?),
+                _ => return None,
+            },
+            _ => return None,
+        })
+    }
+
+    /// What this puts after a noun: "with power 2 or less".
+    fn quality_after(&self) -> Option<String> {
+        use SelectionRequirement as S;
+        Some(match self {
+            S::PowerAtMost(n) => format!("with power {n} or less"),
+            S::PowerAtLeast(n) => format!("with power {n} or greater"),
+            S::ToughnessAtMost(n) => format!("with toughness {n} or less"),
+            S::ToughnessAtLeast(n) => format!("with toughness {n} or greater"),
+            S::ManaValueAtMost(n) => format!("with mana value {n} or less"),
+            S::ManaValueAtLeast(n) => format!("with mana value {n} or greater"),
+            S::HasKeyword(k) => format!("with {}", k.words()),
+            _ => return None,
+        })
     }
 
     /// Whether a player could satisfy this requirement, for targeting
@@ -6385,6 +6459,18 @@ impl SelectionRequirement {
             _ => false,
         }
     }
+}
+
+/// A variant's name in words: "ArtifactCreature" is "Artifact Creature".
+fn spaced(name: &str) -> String {
+    let mut out = String::new();
+    for ch in name.chars() {
+        if ch.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push(ch);
+    }
+    out
 }
 
 /// The "you control" / "an opponent controls" clause for a controller-scoped
