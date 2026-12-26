@@ -1,6 +1,6 @@
 //! Commander: the cards the **Miracle Worker** precon (DSC, Aminatou, Veil
 //! Piercer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_veilpiercer.rs`.
+//! `tests/recent_a/cmdr_veilpiercer.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy, EventKind, EventScope,

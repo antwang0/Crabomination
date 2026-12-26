@@ -1,5 +1,5 @@
 //! OTJ/DSK gap batch — a spell-hush self-animating enchantment and a
-//! Treasure-attack Mercenary. Tests in `tests/recent_b/recent274.rs`.
+//! Treasure-attack Mercenary. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R,

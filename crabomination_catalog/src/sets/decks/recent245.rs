@@ -1,6 +1,6 @@
 //! MKM (Murders at Karlov Manor) gap batch — the Clue Equipment cycle, the
 //! "whenever you collect evidence" payoffs, and Detective value creatures.
-//! Tests in `tests/recent_b/recent245.rs`.
+//! Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus,

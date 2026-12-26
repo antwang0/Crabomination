@@ -1,6 +1,6 @@
 //! Commander: the cards the **Subjective Reality** precon (C18, Aminatou,
 //! the Fateshifter) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_aminatou.rs`.
+//! `tests/recent_a/cmdr_aminatou.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType,

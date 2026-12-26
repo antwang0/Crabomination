@@ -1,6 +1,6 @@
 //! DMU / SNC / MID / NEO gap batch — vanilla-ish creatures, firebreathing,
 //! kicker ETBs, a Backup creature, an anthem lord, and small value bodies, all
-//! on existing primitives. Tests in `tests/recent_b/recent265.rs`.
+//! on existing primitives. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

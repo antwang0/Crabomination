@@ -1,6 +1,6 @@
 //! Commander: the cards the **Growing Threat** precon (MOC, Brimaz, Blight
 //! of Oreskos) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_brimaz.rs`.
+//! `tests/recent_a/cmdr_brimaz.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

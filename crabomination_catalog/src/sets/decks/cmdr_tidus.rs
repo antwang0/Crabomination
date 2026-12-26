@@ -1,6 +1,6 @@
 //! Commander: the cards the **Counter Blitz** precon (FIC, Tidus, Yuna's
 //! Guardian) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_tidus.rs`.
+//! `tests/recent_a/cmdr_tidus.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind,

@@ -4,7 +4,7 @@
 //! at sorcery speed via its `{cost}: Level N` activated abilities
 //! (`Effect::AdvanceClassLevel`, gated on `Predicate::SourceClassLevelIs`).
 //! Higher-level abilities are gated on `Predicate::SourceClassLevelAtLeast`.
-//! Tests in `tests/recent_b/recent286.rs`.
+//! Tests in `tests/recent_a/recent_283_290.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

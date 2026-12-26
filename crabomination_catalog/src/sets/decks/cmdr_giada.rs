@@ -1,6 +1,6 @@
 //! Commander: the cards the **Calling All Angels** precon (FDC, Giada, Font
 //! of Hope) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_angels.rs`.
+//! `tests/recent_a/cmdr_angels.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

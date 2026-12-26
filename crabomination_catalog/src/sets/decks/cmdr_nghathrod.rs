@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mind Flayarrrs** precon (Commander Legends:
 //! Battle for Baldur's Gate, Captain N'ghathrod) needed beyond what the
-//! catalog had. Tests in `tests/recent_b/cmdr_nghathrod.rs`.
+//! catalog had. Tests in `tests/recent_a/cmdr_nghathrod.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,

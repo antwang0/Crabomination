@@ -1,6 +1,6 @@
 //! Commander: the cards the **Aura of Courage** precon (AFC, Galea, Kindler of
 //! Hope) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_galea.rs`.
+//! `tests/recent_a/cmdr_galea.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

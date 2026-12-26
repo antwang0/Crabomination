@@ -1,6 +1,6 @@
 //! Commander: the cards the **Planar Portal** precon (AFC, Prosper,
 //! Tome-Bound) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_prosper.rs`.
+//! `tests/recent_a/cmdr_prosper.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardId, CardType, CreatureType, EnchantmentSubtype, EquipBonus,

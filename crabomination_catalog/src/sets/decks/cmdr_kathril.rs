@@ -1,6 +1,6 @@
 //! Commander: the cards the **Symbiotic Swarm** precon (C20, Kathril, Aspect
 //! Warper) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kathril.rs`.
+//! `tests/recent_a/cmdr_kathril.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

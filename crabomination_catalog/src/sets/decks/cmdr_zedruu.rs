@@ -1,6 +1,6 @@
 //! Commander: the cards the **Political Puppets** precon (CMD, Zedruu the
 //! Greathearted) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zedruu.rs`.
+//! `tests/recent_a/cmdr_zedruu.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, CumulativeUpkeepCost,

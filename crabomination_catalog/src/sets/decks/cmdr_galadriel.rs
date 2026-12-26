@@ -1,6 +1,6 @@
 //! Commander: the cards the **Elven Council** precon (LTC, Galadriel,
 //! Elven-Queen) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_galadriel.rs`.
+//! `tests/recent_a/cmdr_galadriel.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

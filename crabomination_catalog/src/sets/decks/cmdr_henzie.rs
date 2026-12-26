@@ -1,6 +1,6 @@
 //! Commander: the cards the **Riveteers Rampage** precon (NCC, Henzie
 //! "Toolbox" Torre) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_henzie.rs`.
+//! `tests/recent_a/cmdr_henzie.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

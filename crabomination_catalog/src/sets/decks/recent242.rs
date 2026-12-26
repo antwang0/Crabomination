@@ -1,7 +1,7 @@
 //! MKM (Murders at Karlov Manor) Case enchantments. A Case's printed first line
 //! is its always-on ability; `CaseData.to_solve` is checked at the beginning of
 //! the controller's end step, and `solved_*` switch on once solved. Tests in
-//! `tests/recent_b/recent242.rs`.
+//! `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CaseData, CounterType, CreatureType, EnchantmentSubtype, EventKind,

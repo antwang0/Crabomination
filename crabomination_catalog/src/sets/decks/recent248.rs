@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — the artifact-sacrifice payoff and
-//! a modal removal spell. Tests in `tests/recent_b/recent248.rs`.
+//! a modal removal spell. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{CardDefinition, CardType, CounterType, Keyword, SelectionRequirement as R};
 use crate::effect::shortcut::target_filtered;

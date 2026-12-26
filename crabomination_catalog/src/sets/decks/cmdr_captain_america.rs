@@ -1,6 +1,6 @@
 //! Commander: the cards the **Avengers Assemble** precon (MSC, Captain
 //! America, Team Leader) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_captain_america.rs`.
+//! `tests/recent_a/cmdr_captain_america.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, EventKind,

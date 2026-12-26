@@ -1,6 +1,6 @@
 //! Commander: the cards the **Wade into Battle** precon (C15, Kalemne,
 //! Disciple of Iroas) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kalemne.rs`.
+//! `tests/recent_a/cmdr_kalemne.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType, EnchantmentSubtype,

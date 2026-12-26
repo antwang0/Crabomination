@@ -1,6 +1,6 @@
 //! Commander: the cards the **Angels: They're Just Like Us but Cooler and
 //! with Wings** Secret Lair Commander deck (SLD, Gisela, the Broken Blade)
-//! needed beyond what the catalog had. Tests in `tests/recent_b/cmdr_gisela.rs`.
+//! needed beyond what the catalog had. Tests in `tests/recent_a/cmdr_gisela.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

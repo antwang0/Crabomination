@@ -1,6 +1,6 @@
 //! MOM / BRO gap batch — vanilla-ish creatures, simple ETB/death/attack
 //! triggers, firebreathing, and small removal/combat tricks, all on existing
-//! primitives. Tests in `tests/recent_b/recent264.rs`.
+//! primitives. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

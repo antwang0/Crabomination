@@ -1,6 +1,6 @@
 //! OTJ gap batch — Doc Aurlock (graveyard/exile/plot cost reductions via the new
 //! `StaticEffect::{ExileCastCostReduction, PlotCostReduction}`).
-//! Tests in `recent_b/recent288`.
+//! Tests in `recent_a/recent_283_290`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, StaticAbility, Subtypes, Supertype,

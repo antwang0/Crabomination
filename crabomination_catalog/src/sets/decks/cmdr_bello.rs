@@ -1,6 +1,6 @@
 //! Commander: the cards the **Animated Army** precon (BLC, Bello, Bard of the
 //! Brambles) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_bello.rs`.
+//! `tests/recent_a/cmdr_bello.rs`.
 
 use crate::card::{
     ActivatedAbility, Adventure, ArtifactSubtype, CardDefinition, CardType, CounterType,

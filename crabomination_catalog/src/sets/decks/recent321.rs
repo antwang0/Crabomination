@@ -1,5 +1,5 @@
 //! Mirrodin (MRD) gap batch 6 — the last of the blue/artifact rares. Tests in
-//! `recent_b/mrd`.
+//! `recent_a/mrd`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

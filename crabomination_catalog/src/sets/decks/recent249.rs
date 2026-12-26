@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — suspect + artifact Detectives and a
-//! during-your-turn body. Tests in `tests/recent_b/recent249.rs`.
+//! during-your-turn body. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword,

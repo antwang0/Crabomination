@@ -1,6 +1,6 @@
 //! Commander: the cards the **Adaptive Enchantment** precon (C18, Estrid, the
 //! Masked) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_estrid.rs`.
+//! `tests/recent_a/cmdr_estrid.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EquipBonus,

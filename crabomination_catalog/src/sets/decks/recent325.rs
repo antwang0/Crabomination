@@ -1,6 +1,6 @@
 //! Duskmourn / Bloomburrow / Tarkir / Aetherdrift gap batch — Vehicles,
 //! Equipment, Auras, a Leyline and graveyard engines. Tests in
-//! `tests/recent_b/recent325.rs`.
+//! `tests/recent_a/recent325.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

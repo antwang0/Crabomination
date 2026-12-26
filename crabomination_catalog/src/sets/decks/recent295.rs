@@ -1,7 +1,7 @@
 //! Ravnica batch 5: Rakdos Hellbent, Boros/Gruul combat, and a Dimir land
 //! swap. Reuses existing primitives — `Predicate::HellbentActive`, Bloodthirst,
 //! `Value::{PowerOf,TriggerEventAmount,CardsDrawnThisTurn}`, `PreventNextDamage`,
-//! and `ExchangeControl`. Tests in `recent_b/recent_295`.
+//! and `ExchangeControl`. Tests in `recent_a/recent_295`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Ravnica batch 11: a death-tuck Wizard, a Hellbent Rat, a hand-emptying
 //! counter, a group basic-type animator, and a delayed-token burn. Each ships
-//! a new engine primitive. Tests in `recent_b/recent_301`.
+//! a new engine primitive. Tests in `recent_a/recent_301`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

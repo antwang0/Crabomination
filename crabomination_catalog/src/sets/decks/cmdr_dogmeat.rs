@@ -1,6 +1,6 @@
 //! Commander: the cards the **Scrappy Survivors** precon (PIP, Dogmeat, Ever
 //! Loyal) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_dogmeat.rs`.
+//! `tests/recent_a/cmdr_dogmeat.rs`.
 
 use std::sync::Arc;
 

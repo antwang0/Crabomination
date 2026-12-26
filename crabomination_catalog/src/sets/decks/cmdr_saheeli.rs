@@ -1,6 +1,6 @@
 //! Commander: the cards the **Exquisite Invention** precon (C18, Saheeli, the
 //! Gifted) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_saheeli.rs`.
+//! `tests/recent_a/cmdr_saheeli.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

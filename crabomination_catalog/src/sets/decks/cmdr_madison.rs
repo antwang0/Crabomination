@@ -1,5 +1,5 @@
 //! Commander: the cards the **Science!** precon (PIP, Dr. Madison Li) needed
-//! beyond what the catalog had. Tests in `tests/recent_b/cmdr_madison.rs`.
+//! beyond what the catalog had. Tests in `tests/recent_a/cmdr_madison.rs`.
 
 use std::sync::Arc;
 

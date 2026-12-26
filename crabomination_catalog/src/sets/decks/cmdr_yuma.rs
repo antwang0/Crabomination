@@ -1,6 +1,6 @@
 //! Commander: the cards the **Desert Bloom** precon (OTC, Yuma, Proud
 //! Protector) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_yuma.rs`.
+//! `tests/recent_a/cmdr_yuma.rs`.
 
 use std::sync::Arc;
 
