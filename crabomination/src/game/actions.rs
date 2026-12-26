@@ -969,11 +969,15 @@ fn drainable_counters(c: &CardInstance, kinds: Option<&[crate::card::CounterType
 /// `layers::compute_permanent_pass` by a `debug_assert!` at the gate: a
 /// fourth writer added there fails the suite.
 fn rewrites_land_types(e: &crate::game::layers::ContinuousEffect) -> bool {
+    use crate::card::CardType::Land;
     use crate::game::layers::Modification as M;
-    matches!(
-        e.modification,
-        M::AddLandType(_) | M::SetLandTypes(_) | M::ReplaceBasicLandType(..)
-    )
+    match &e.modification {
+        M::AddLandType(_) | M::SetLandTypes(_) | M::ReplaceBasicLandType(..) => true,
+        // CR 205.1a — what is no longer a land has no land types.
+        M::SetCardTypes(ts) => !ts.contains(&Land),
+        M::RemoveCardType(t) => *t == Land,
+        _ => false,
+    }
 }
 
 /// Public wrapper for `is_mana_ability` — read by `SelectionRequirement::
@@ -22215,8 +22219,7 @@ impl GameState {
         let printed_count = card.definition.activated_abilities.len();
         // One layer read for the whole list: both CR 305.6 checks below ask
         // for the card's *computed* land types. Skipped outright when nothing
-        // in scope can rewrite a land type (only three modifications write
-        // `subtypes.land_types`, see `rewrites_land_types`): inside a freeze
+        // in scope can rewrite a land type (see `rewrites_land_types`): inside a freeze
         // scope that's a walk of the gathered list; outside, the old path
         // stands rather than pay a gather to save one. A scan built inside
         // the scope answers for the whole loop
@@ -22557,10 +22560,10 @@ impl GameState {
     fn scan_land_type_rewrites(&self, scan: &mut GrantScan<'_>) {
         // This is the scope's first computed read, so `frozen_effects()` would
         // pay a whole-game gather nothing else here reads. `false` from
-        // `land_type_change_in_scope` (printed twin of `rewrites_land_types`,
+        // `land_types_may_change` (printed twin of `rewrites_land_types`,
         // `debug_assert!`ed in `gather_continuous_effects`) settles it from a
         // board walk; once `layers_memoized`, the memo read is cheaper.
-        if !self.layers_memoized() && !self.land_type_change_in_scope() {
+        if !self.layers_memoized() && !self.land_types_may_change() {
             scan.land_types_rewritten = Some(false);
             return;
         }
@@ -23962,7 +23965,7 @@ impl GameState {
                 &self.battlefield[pos],
                 ability_index,
             ) {
-                Some(basic) if self.land_type_change_in_scope() => bf_cp!()
+                Some(basic) if self.land_types_may_change() => bf_cp!()
                     .as_ref()
                     .is_some_and(|c| !c.subtypes().land_types.contains(&basic)),
                 _ => false,

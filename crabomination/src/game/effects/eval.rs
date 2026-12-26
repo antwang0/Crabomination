@@ -54,7 +54,7 @@ impl PrintedGates {
         if let Some(v) = self.land.get() {
             return v;
         }
-        let v = g.land_type_change_in_scope();
+        let v = g.land_types_may_change();
         self.land.set(Some(v));
         v
     }
@@ -8672,10 +8672,10 @@ impl GameState {
                     None => card.definition.subtypes.artifact_subtypes.contains(a),
                 };
                 // Same gate, same argument: `AddLandType` / `SetLandTypes` /
-                // `ReplaceBasicLandType` are the only three modifications that
-                // write `subtypes.land_types`.
+                // `ReplaceBasicLandType` write `subtypes.land_types`, and a
+                // permanent that stops being a land loses them (CR 205.1a).
                 let has_ltype = |lt: &crate::card::LandType| {
-                    if !self.land_type_change_in_scope() {
+                    if !self.land_types_may_change() {
                         return card.definition.subtypes.land_types.contains(lt);
                     }
                     match computed() {

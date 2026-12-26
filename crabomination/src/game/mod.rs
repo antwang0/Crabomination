@@ -8093,6 +8093,18 @@ impl GameState {
 
     /// CR 903.9b replacement — hand / library from anywhere → command zone.
     /// `from: None` matches any origin.
+    /// `id` is `owner`'s only commander now: the redirect is its own, and what was one before has none.
+    pub(crate) fn replace_commander_redirect(&mut self, owner: usize, id: crate::card::CardId) {
+        use crate::replacement::ReplacementSource;
+        let gone: Vec<_> =
+            self.scratch.unseated_commanders.iter().copied().filter(|c| self.find_card_owner(*c) == Some(owner)).collect();
+        self.replacement_effects.retain(|r| {
+            r.redirect_to != crate::card::Zone::Command
+                || !matches!(r.source, ReplacementSource::Card(c) if c == id || gone.contains(&c))
+        });
+        self.register_commander_redirect(id);
+    }
+
     fn register_commander_redirect(&mut self, id: crate::card::CardId) {
         self.register_replacement(crate::replacement::ReplacementEffect {
             id: crate::replacement::ReplacementId(0), // overwritten

@@ -15418,6 +15418,7 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
                         | crate::effect::StaticEffect::GraveyardCreaturesMayBecomeTokens
                         | crate::effect::StaticEffect::GraveyardCardsHaveEncore { .. }
                         | crate::effect::StaticEffect::GraveyardCardsHaveUnearth { .. }
+                        | crate::effect::StaticEffect::GraveyardCreaturesHaveFossilize { .. }
                 )
             });
         let printed = def.activated_abilities.len();
