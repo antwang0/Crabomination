@@ -359,7 +359,7 @@ pub fn new_name(prefix: &str, suffix: &str) -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("{prefix}{ts}-{}-{seq}{suffix}", std::process::id())
+    format!("{prefix}{ts}-{}-{seq:06}{suffix}", std::process::id())
 }
 
 /// Create (or empty) a file only this user can read: a journal holds every
