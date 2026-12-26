@@ -103,7 +103,10 @@ impl GameState {
         let (attackers, bystanders): (Vec<CardId>, Vec<CardId>) =
             minted.into_iter().partition(|&t| self.battlefield_find(t).is_some_and(|c| self.computed_is_creature(c)));
         self.attacking_token_cleanup.extend(bystanders.into_iter().map(|t| (t, cleanup)));
-        self.join_combat_attacking_chosen(&Selector::ExactObjects(attackers), cleanup, true, ctx, &Effect::Noop)
+        // The step itself, for a pick to park: a parked `Noop` is dropped, and the token attacked nothing.
+        let what = Selector::ExactObjects(attackers);
+        let step = Effect::JoinCombatAttackingChosen { what: what.clone(), cleanup };
+        self.join_combat_attacking_chosen(&what, cleanup, true, ctx, &step)
     }
 
     /// `Effect::TokenCopyTappedAttacking` — the token stays after combat and
