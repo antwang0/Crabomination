@@ -704,6 +704,11 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine)
+
+Claimed: `unknown_event_{f,g,h,i}.rs` and `playtest_{o..r}.rs`; what is left of Scryfall's `unk`, `mb2`, `cmb2` that a rule carries, the commander
+enchantments ("Taught by ...") and pod seeds 34740-34799.
+
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-sixth, `01WRuXc3bL` routine)
 
 Tests `recent_b::playtest_{j,l,m}`. Pod seeds 34680-34739.
