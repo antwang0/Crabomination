@@ -1807,6 +1807,33 @@ pub enum StaticEffect {
     /// "If an opponent would create one or more tokens, or put one or more counters on a permanent or player, they
     /// make half that many instead, rounded down" (Halving Season).
     OpponentsTokensAndCountersHalved,
+    /// "Commander enchantment": this Aura stays on its commander through every face-up zone (the five "Taught by …").
+    CommanderEnchantment,
+    /// "Your maximum life total is N" (You Compleat Me), on an emblem.
+    ControllerLifeCap(i32),
+    /// An emblem's "If you would lose the game, instead your life total becomes 20, shuffle your graveyard into your library, you lose all
+    /// poison counters, and you lose this emblem" (Puresteel Angel).
+    EmblemSavesOnce,
+    /// "You can't attack with an odd number of creatures" (Rule with an Even Hand).
+    ControllerAttacksInEvenNumbers,
+    /// "Players can't become the monarch" (Fioran Reformist's democracy).
+    NobodyBecomesMonarch,
+    /// "+1/+1 counters give −1/−1 and −1/−1 counters give +1/+1" (Uh, Squen & Cragg Made a Card).
+    CountersWorkBackwards,
+    /// "Each creature card in your graveyard has fossilize", at its mana cost less {N} (Sue, Everlasting Dinosaur).
+    GraveyardCreaturesHaveFossilize { less: u32 },
+    /// "Tapped creatures can block" (Siege Elemental): everyone's.
+    EveryTappedCreatureCanBlock,
+    /// "Your opponents can't … remove poison counters" (Quest Compleated Beast).
+    OpponentsKeepPoison,
+    /// "If a player would create a Treasure token, instead an opponent of your choice loses N life" (The No Mana Bard).
+    TreasuresBecomeLifeLoss { life: i32 },
+    /// "If an opponent would create a Treasure token beyond the first one they create each turn, instead you draw a card" (Dockbreacher).
+    OpponentsExtraTreasuresBecomeDraws,
+    /// "If an opponent would create a [name], they create [into] instead" (Bloodspatter Vampire).
+    OpponentsTokenNamedBecomes { name: String, into: crate::card::TokenDefinition },
+    /// Has the activated abilities of all other permanents (Vazal, the Compleat).
+    HasActivatedAbilitiesOfOtherPermanents,
     /// "You may ignore the words 'Activate only as a sorcery' while activating abilities" (Terry Pin); equip's too.
     IgnoreActivateOnlyAsSorcery,
     /// The doubling half alone — "if you would put one or more counters on a

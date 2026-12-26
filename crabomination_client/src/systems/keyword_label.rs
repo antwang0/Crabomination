@@ -351,6 +351,8 @@ fn keyword_tag(kw: &Keyword) -> Option<&'static str> {
         // "Can't be destroyed by lethal damage unless one source dealt it all"
         // (Ogre Enforcer) — chump-blocking maths change completely.
         SurvivesSplitLethalDamage => "1Src",
+        SurvivesZeroToughness => "0Tgh",
+        StaysOneOne => "=1/1",
         // "Can't be the target of spells unless it attacked or blocked this
         // turn" (Lurker) — reads as conditional shroud to the opponent.
         CantBeTargetedBySpellsUnlessAttackedOrBlocked => "Shr?",

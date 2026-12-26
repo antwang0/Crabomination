@@ -433,6 +433,8 @@ pub enum Selector {
     /// Every permanent the just-cast spell targets, across all its slots
     /// ("gain control of those permanents" — Dack Fayden's emblem).
     AllCastSpellTargets,
+    /// The newest spell you control on the stack that's a copy cast this way (The Mysterious Sphere's three guests).
+    NewestCopyYouCast,
 
     /// CR 702 Radiance — `subject` (usually a target slot) plus every other
     /// permanent sharing a card type and a computed color with it; a colorless
@@ -1622,6 +1624,8 @@ pub enum Value {
     /// The greatest total toxic value among creatures the player controls
     /// (Goliath Hatchery's Corrupted draw; CR 702.180b sums instances).
     GreatestToxicAmongControlled(PlayerRef),
+    /// Creatures whose height, toughness plus mana value, is below the source's (The Judge of Height).
+    CreaturesShorterThanSource,
     /// Two to the inner value, clamped at 30 to avoid overflow (SOS Mathemagics,
     /// "draws 2ˣ cards").
     Pow2(std::sync::Arc<Value>),
@@ -3034,6 +3038,12 @@ pub enum Predicate {
     /// **Hellbent** (Dissension) — `who` has no cards in hand. Gates hellbent
     /// riders (Anthem of Rakdos, Demonfire).
     HellbentActive { who: PlayerRef },
+    /// `who` has a maximum hand size, and it isn't seven (Learned Learner).
+    MaxHandSizeIsOdd { who: PlayerRef },
+    /// There is a monarch.
+    ThereIsAMonarch,
+    /// No spell or ability is on the stack (Priority Avenger).
+    StackIsEmpty,
     /// **Formidable** (Dragons of Tarkir ability word) — the total power of
     /// creatures `who` controls is eight or greater. Gates formidable
     /// activated/triggered riders (Boltwing Marauder-era, Atarka Monument).
@@ -3367,6 +3377,8 @@ pub enum ManaPayload {
     /// "Choose a color of a permanent you control. Add one mana of that color"
     /// (Meteor Crater). Colorless-only boards produce nothing.
     AnyColorAmongYourPermanents,
+    /// One mana of a color of any permanent, whoever controls it (Reflective Gate).
+    AnyColorAmongPermanents,
     /// Vivid — one mana of *each* color among your permanents (Bloom Tender).
     ///
     /// ⚠ Not [`Self::AnyColorAmongYourPermanents`], which adds one mana chosen
@@ -6463,6 +6475,19 @@ pub enum Effect {
     ReduceSpeedIfFastest { who: PlayerRef },
     /// CR 903.8 — the tax on each of your commanders is back to zero (Shedding Snake).
     ResetCommanderTax,
+    /// Target spell becomes a copy of the card named `name`; its controller may choose new targets (Transcantation).
+    SpellBecomesCopyOf { what: Selector, name: String },
+    /// "Copy its chapter N ability", of the Saga card `what` names (The Many Deeds of Belzenlok).
+    CopyChapterOf { what: Selector, chapter: u32 },
+    /// Nobody is the monarch any more (Fioran Reformist).
+    EndMonarchy,
+    /// `what` becomes a copy of a [filter] card chosen at random, except it keeps its own triggered abilities (The Zabulous Cosplayer).
+    BecomeCopyOfRandomCard { what: Selector, filter: SelectionRequirement },
+    /// "You and target creature's controller each secretly choose a number": the highest pays it in life, and yours, highest or tied, runs `won`
+    /// (Life at Stake).
+    StakeLife { against: PlayerRef, won: Box<Effect> },
+    /// `what` becomes its owner's commander, untaxed, in place of any they have (You're in Command).
+    MakeCommander { what: Selector },
     /// CR 903.10a — the combat damage `what` dealt you no longer counts (Soul Drainer).
     ForgetCommanderDamage { what: Selector },
     /// Remove all counters from the selected permanent; the controller's
@@ -13562,6 +13587,8 @@ pub enum DelayedTriggerKind {
 ///   one-shot trigger for later.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum OpeningHandEffect {
+    /// "If this card is in your opening hand, you may exile it. If you do, …" (Time Sidewalk).
+    ExileThen(Effect),
     /// "If this is in your opening hand, you may begin the game with it on the
     /// battlefield", then `extra` (Gemstone Caverns' luck counter).
     StartInPlay {

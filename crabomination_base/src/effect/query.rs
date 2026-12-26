@@ -241,6 +241,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::OpponentsCombatDamagedByOwnName
         | S::CastSpellTarget(_)
         | S::AllCastSpellTargets
+        | S::NewestCopyYouCast
         | S::EachMatching { .. }
         | S::EachPermanent(_)
         | S::EachPermanentExceptTargets(_)
@@ -329,6 +330,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::DevotionTo(_)
         | V::LargestCreatureTypeCount
         | V::CreatureTypesInPlay
+        | V::CreaturesShorterThanSource
         | V::DistinctCreatureTypesAmongYourCreatures
         | V::DistinctCreatureTypesAmongYourNonBorgCreatures
         | V::DistinctCreatureTypesAmongYourOtherNonBorgCreatures
@@ -2672,8 +2674,12 @@ impl Effect {
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
             Effect::ShuffleLibrary { who } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
-            Effect::ResetCommanderTax => false,
-            Effect::ForgetCommanderDamage { what } => sel_has_target(what),
+            Effect::ResetCommanderTax | Effect::EndMonarchy => false,
+            Effect::BecomeCopyOfRandomCard { what, .. }
+            | Effect::SpellBecomesCopyOf { what, .. }
+            | Effect::CopyChapterOf { what, .. } => sel_has_target(what),
+            Effect::StakeLife { against, won } => player_has_target(against) || won.requires_target(),
+            Effect::ForgetCommanderDamage { what } | Effect::MakeCommander { what } => sel_has_target(what),
             Effect::SearchSplitOpponentChooses { opponent, .. } => sel_has_target(opponent),
             Effect::RedirectSpellTargetToSelf { what } => sel_has_target(what),
             Effect::ExchangeCreatureControlWith { who, .. } => sel_has_target(who),
@@ -2714,6 +2720,7 @@ impl Effect {
                     | ManaPayload::NotedForLastExiled
                     | ManaPayload::AnyColorAmongExiledWithSource
                     | ManaPayload::AnyColorAmongYourPermanents
+                    | ManaPayload::AnyColorAmongPermanents
                     | ManaPayload::OneOfEachColorAmongYourPermanents
                     | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
                     | ManaPayload::OneOfEachColorAmongExiledWithSource => false,
@@ -3697,6 +3704,8 @@ impl Effect {
             | Effect::DestroyAndRemember { what }
             | Effect::DestroyNoRegen { what }
             | Effect::ForgetCommanderDamage { what }
+            | Effect::MakeCommander { what }
+            | Effect::SpellBecomesCopyOf { what, .. }
             | Effect::Regenerate { what }
             | Effect::HealInsteadOfDestroyedThisTurn { what }
             | Effect::AdaptAsThoughNoCounters { what }
@@ -4388,8 +4397,12 @@ impl Effect {
             return friendly;
         }
         let targeting = || children.iter().filter(|e| e.requires_target());
-        match targeting().find(|e| !e.says_nothing_of_sides()).or_else(|| targeting().next()) {
+        match targeting().find(|e| !e.says_nothing_of_sides()) {
             Some(first) => first.prefers_friendly_target(),
+            // Named by a step that takes no side: what the other steps do to it says.
+            None if targeting().next().is_some() && children.len() > 1 => {
+                children.iter().filter(|e| !e.says_nothing_of_sides()).any(|e| e.prefers_friendly_target())
+            }
             None => children.iter().any(|e| e.prefers_friendly_target()),
         }
     }
@@ -4887,6 +4900,9 @@ impl Effect {
             Effect::Perpetually { change, .. } => change.is_a_gift(),
             // A duplicate leaves its original alone (Sinister Reflections).
             Effect::Conjure(_) => true,
+            // Yours takes the better shape for a turn (Duplication Device).
+            Effect::ChooseOneAmong { chosen, .. }
+                if chosen.any_nested(&|e| matches!(e, Effect::BecomeCopyOfFor { what: Selector::Target(0), .. })) => true,
             // SetBasePT to 0/N (Square Up) is hostile when the base
             // power drops below the printed body — used as a removal-
             // adjacent effect to neutralize attackers. The bot prefers
@@ -6961,6 +6977,8 @@ impl Effect {
                 | Effect::DestroyAndRemember { what }
                 | Effect::DestroyNoRegen { what }
                 | Effect::ForgetCommanderDamage { what }
+                | Effect::MakeCommander { what }
+                | Effect::SpellBecomesCopyOf { what, .. }
                 // `requires_target` reads these two too; the walks must agree.
                 | Effect::SacrificeSelected { what }
                 | Effect::SacrificePermanent { what }

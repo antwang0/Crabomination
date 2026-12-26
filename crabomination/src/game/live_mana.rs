@@ -51,6 +51,7 @@ impl GameState {
             ManaPayload::AnyColorAmongYourPermanents | ManaPayload::OneOfEachColorAmongYourPermanents => {
                 self.colors_among_your_permanents(p).into_iter().collect()
             }
+            ManaPayload::AnyColorAmongPermanents => self.colors_among_all_permanents().into_iter().collect(),
             ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents => {
                 self.colors_among_your_permanents_where(p, true).into_iter().collect()
             }

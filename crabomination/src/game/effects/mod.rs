@@ -8775,6 +8775,17 @@ impl GameState {
                 done
             }
 
+            Effect::MakeCommander { what } => {
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
+                    let Some(owner) = self.battlefield_find(id).map(|c| c.owner) else { continue };
+                    let was = std::mem::replace(&mut self.players[owner].commanders, vec![id]);
+                    self.scratch.unseated_commanders.extend(was.into_iter().filter(|&c| c != id));
+                    if self.commander_cast_count.contains_key(&id) {
+                        self.commander_cast_count.remove(&id);
+                    }
+                }
+                Ok(())
+            }
             Effect::StripCommander { what } => {
                 for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
                     let Some(p) =
@@ -15437,10 +15448,14 @@ impl GameState {
                             events.push(GameEvent::ManaAdded { player: p, color: col, source: ctx.source });
                         }
                     }
-                    ManaPayload::AnyColorAmongYourPermanents => {
+                    ManaPayload::AnyColorAmongYourPermanents | ManaPayload::AnyColorAmongPermanents => {
                         // Meteor Crater — union of the computed colors among
                         // permanents you control; no mana off a colorless board.
-                        let legal: Vec<Color> = self.colors_among_your_permanents(p);
+                        let legal: Vec<Color> = if matches!(pool, ManaPayload::AnyColorAmongPermanents) {
+                            self.colors_among_all_permanents()
+                        } else {
+                            self.colors_among_your_permanents(p)
+                        };
                         if !legal.is_empty() {
                             let color = if legal.len() == 1 {
                                 legal[0]
@@ -25239,6 +25254,68 @@ impl GameState {
             Effect::JaceLoyaltyAtInstantSpeedThisTurn => {
                 self.grant_jace_loyalty_at_instant_speed(ctx.controller);
                 Ok(())
+            }
+            Effect::SpellBecomesCopyOf { what, name } => {
+                let Some(def) = crate::card_registry::lookup_arc_by_name(name) else { return Ok(()) };
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id().or(e.as_permanent_id())) {
+                    let at = |s: &StackItem| matches!(s, StackItem::Spell { card, .. } if card.id == id);
+                    let Some(StackItem::Spell { card, caster, .. }) = self.stack.iter_mut().find(|s| at(s)) else { continue };
+                    let caster = *caster;
+                    *card.bake_grant() = CardDefinition::clone(&def);
+                    let aim = Effect::ChooseNewTargetsForSpell { what: Selector::ExactObjects(vec![id]) };
+                    let theirs = EffectContext { controller: caster, ..ctx.clone() };
+                    self.run_effect(&aim, &theirs, events)?;
+                }
+                Ok(())
+            }
+            Effect::CopyChapterOf { what, chapter } => {
+                for e in self.resolve_selector(what, ctx) {
+                    let Some(card) = e.as_card_id().or(e.as_permanent_id()).and_then(|id| self.find_card_anywhere(id)) else { continue };
+                    let Some((_, body)) = card.definition.saga_chapters.iter().find(|(n, _)| n == chapter).cloned() else { continue };
+                    self.run_effect(&Effect::ReflexiveTrigger { body: Box::new(body) }, ctx, events)?;
+                }
+                Ok(())
+            }
+            Effect::EndMonarchy => {
+                self.monarch = None;
+                self.sync_monarch_control();
+                Ok(())
+            }
+            Effect::BecomeCopyOfRandomCard { what, filter } => {
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()) {
+                    let Some(def) = self.random_card(filter, ctx.controller) else { return Ok(()) };
+                    let Some(c) = self.battlefield_find_mut(id) else { continue };
+                    let own = c.copiable_definition();
+                    let mut def = CardDefinition::clone(&def);
+                    def.triggered_abilities.extend(own.triggered_abilities.iter().filter(|t| {
+                        t.effect.any_nested(&|e| matches!(e, Effect::BecomeCopyOfRandomCard { .. }))
+                    }).cloned());
+                    def.as_enters_effect = None;
+                    c.set_face_under_grants(std::sync::Arc::new(def));
+                }
+                Ok(())
+            }
+            Effect::StakeLife { against, won } => {
+                let (source, you) = (ctx.source.unwrap_or(CardId(0)), ctx.controller);
+                let Some(them) = self.resolve_player(against, ctx) else { return Ok(()) };
+                let mut cursor = 0usize;
+                let mut picks = [0u32; 2];
+                for (i, seat) in [you, them].into_iter().enumerate() {
+                    let most = self.effective_life(seat).max(0) as u32;
+                    // A headless caster risks a little, a headless victim less.
+                    let kind = AmountKind::Cost { free: if i == 0 { 2.min(most) } else { 1.min(most) } };
+                    let ask = "Secretly choose a number".to_string();
+                    let Some(n) = self.ask_seat_amount(&mut cursor, seat, ask, source, most, kind, effect) else { return Ok(()) };
+                    picks[i] = n;
+                }
+                self.clear_answer_log();
+                let high = picks[0].max(picks[1]);
+                for (i, seat) in [you, them].into_iter().enumerate() {
+                    if picks[i] == high && high > 0 && (i == 0 || them != you) {
+                        self.adjust_life_emit(seat, -crate::game::life_amount(high), events);
+                    }
+                }
+                if picks[0] == high { self.run_effect(won, ctx, events) } else { Ok(()) }
             }
             Effect::ResetCommanderTax => {
                 for id in self.players[ctx.controller].commanders.clone() {
@@ -43768,8 +43845,9 @@ impl GameState {
 
             Effect::RemoveAllPlayerCounters { who } => {
                 for seat in self.resolve_players(who, ctx) {
+                    let kept = self.keeps_poison(seat);
                     let pl = &mut self.players[seat];
-                    if pl.poison_counters != 0 {
+                    if pl.poison_counters != 0 && !kept {
                         pl.poison_counters = 0;
                     }
                     if pl.energy != 0 {
@@ -43899,7 +43977,9 @@ impl GameState {
             }
 
             Effect::RemoveAllPoison { who } => {
-                if let Some(seat) = self.resolve_player(who, ctx) {
+                if let Some(seat) = self.resolve_player(who, ctx)
+                    && !self.keeps_poison(seat)
+                {
                     self.players[seat].poison_counters = 0;
                 }
                 Ok(())
@@ -49619,6 +49699,16 @@ impl GameState {
                 }
             }
 
+            Selector::NewestCopyYouCast => self
+                .stack
+                .iter()
+                .rev()
+                .find_map(|s| match s {
+                    StackItem::Spell { card, caster, .. } if *caster == ctx.controller && card.is_token => Some(EntityRef::Card(card.id)),
+                    _ => None,
+                })
+                .into_iter()
+                .collect(),
             Selector::AllCastSpellTargets => {
                 let cast_id = match ctx.trigger_source {
                     Some(EntityRef::Card(cid)) | Some(EntityRef::Permanent(cid)) => Some(cid),
@@ -51314,7 +51404,17 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
-                // CR 111.10 Role-style token Aura: mint, then attach.
+                // CR 111.10 Role-style token Aura: mint, then attach. A Curse enchants a player.
+                let anchors = self.resolve_selector(target, ctx);
+                if let Some(EntityRef::Player(seat)) = anchors.first().filter(|_| !anchors.iter().any(|e| e.as_permanent_id().is_some())) {
+                    let seat = *seat;
+                    for minted in self.mint_tokens_scaled(token_card_arc(definition), ctx.controller, 1, false, events) {
+                        if let Some(c) = self.battlefield_find_mut(minted) {
+                            c.attached_to_player = Some(seat);
+                        }
+                    }
+                    return Ok(());
+                }
                 let Some(tid) = self
                     .resolve_selector(target, ctx)
                     .into_iter()

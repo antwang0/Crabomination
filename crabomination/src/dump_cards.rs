@@ -216,6 +216,9 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::CantBeTargetedByAuras
         | Keyword::CantBeTargetedBySpells
         | Keyword::SurvivesSplitLethalDamage
+        | Keyword::SurvivesZeroToughness
+        | Keyword::StaysOneOne
+        | Keyword::CommanderNinjutsuTaxed
         | Keyword::DamageBecomesMinusCounters
         | Keyword::Regenerate(_) | Keyword::Unblockable | Keyword::CantBeCountered
         | Keyword::Recursion | Keyword::Inspired | Keyword::CantBlock | Keyword::CantBeSacrificed | Keyword::CantBeSuspected | Keyword::CantCrew
@@ -286,6 +289,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker
         | Keyword::DealsNoCombatDamage | Keyword::CombatDamageItDealsPrevented | Keyword::DealsNoDamage | Keyword::AssignsCombatDamageByToughness
         | Keyword::AssignsCombatDamageByGreaterToughness
+        | Keyword::AssignsCombatDamageByManaValue
         | Keyword::AssignsCombatDamageAsThoughPowerPositive
         | Keyword::DividesCombatDamageAmongDefenders
         | Keyword::AssignsUnblockedDamageToOneDefender

@@ -121,12 +121,13 @@ impl GameState {
         let Some(card) = self.find_card_anywhere(card_id) else { return false };
         let at = (aim.target.as_ref(), &aim.more[..]);
         let cost = &self.immediate_cast_bill(card, p, crate::card::Zone::Exile, cost, 0, at, x_value.unwrap_or(0));
+        let kind = self.spell_kind_for(p, card);
         // Pre-flight: try paying. On failure (unaffordable), decline.
         // Snapshot first — a failed cast must refund the madness payment,
         // the lands it tapped included (CR 601.2h atomicity).
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
-        let mut tap_events = match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+        let mut tap_events = match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
             Ok(receipt) => {
                 self.pay_life_cost(p, receipt.side_effects.life_lost);
                 receipt.auto_events

@@ -5448,6 +5448,12 @@ impl GameState {
         if self.monarch == Some(player) || self.turn.cant_become_monarch_this_turn.contains(&player) {
             return;
         }
+        let democracy = |c: &CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NobodyBecomesMonarch))
+        };
+        if self.battlefield.iter().any(democracy) {
+            return;
+        }
         self.monarch = Some(player);
         events.push(GameEvent::MonarchChanged { player });
         self.return_monarch_guarded_exiles(Some(player), events);
@@ -7617,6 +7623,20 @@ impl GameState {
         if delta == 0 || self.players.get(seat).is_some_and(|p| !p.is_alive()) {
             return self.effective_life(seat);
         }
+        // "Your maximum life total is 10" (You Compleat Me's emblem).
+        let cap = |p: &crate::player::Player| {
+            p.emblems.iter().flat_map(|e| e.statics.iter()).find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::ControllerLifeCap(n) => Some(n),
+                _ => None,
+            })
+        };
+        let delta = match self.players.get(seat).filter(|_| delta > 0).and_then(cap) {
+            Some(n) => delta.min((n - self.effective_life(seat)).max(0)),
+            None => delta,
+        };
+        if delta == 0 {
+            return self.effective_life(seat);
+        }
         // Each helper below walks the battlefield's statics for one life-arithmetic
         // `StaticEffect` on every life change, finding nothing on almost every
         // board, so each reads the `LANE_LIFE_STATIC` lane first (PERF `(-262)`).
@@ -7840,6 +7860,15 @@ impl GameState {
         self.colors_among_your_permanents_where(p, false)
     }
 
+    /// The colors among every player's permanents (Reflective Gate).
+    pub(crate) fn colors_among_all_permanents(&self) -> Vec<crate::mana::Color> {
+        let mut set = crate::mana::ColorSet::empty();
+        for p in self.living_seats() {
+            set.extend(self.colors_among_your_permanents(p));
+        }
+        set.iter().collect()
+    }
+
     /// [`Self::colors_among_your_permanents`], over only the monocolored ones
     /// when `mono` (Tarnation Vista).
     pub(crate) fn colors_among_your_permanents_where(&self, p: usize, mono: bool) -> Vec<crate::mana::Color> {
@@ -8018,6 +8047,18 @@ impl GameState {
             ids.push(id);
         }
         self.seat_commander_texts(seat);
+        let eminent: (i32, i32) = self.players[seat]
+            .command
+            .iter()
+            .filter(|c| ids.contains(&c.id) && self.mono_eminence(seat, &c.definition))
+            .fold((0, 0), |(l, h), c| (l + c.definition.life_modifier, h + c.definition.hand_modifier));
+        if eminent != (0, 0) {
+            self.players[seat].starting_life += eminent.0;
+            self.players[seat].life += eminent.0;
+            if let Some(max) = self.players[seat].max_hand_size.as_mut() {
+                *max = max.saturating_add_signed(eminent.1 as isize);
+            }
+        }
         self.choose_commander_colors(seat, &ids);
         self.circle_deck_colors(seat);
         ids
@@ -8225,6 +8266,12 @@ impl GameState {
         self.players[seat].starting_life += life;
         self.players[seat].life += life;
         id
+    }
+
+    /// "Mono Eminence — as the game begins, if [this] is your commander and your deck's color identity is mono-[its
+    /// color], …" (Theopholos, Lorthos): the card's life and hand modifiers count.
+    fn mono_eminence(&self, seat: usize, def: &crate::card::CardDefinition) -> bool {
+        def.is_creature() && (def.life_modifier, def.hand_modifier) != (0, 0) && self.players[seat].commander_identity.len() == 1
     }
 
     /// A static ability's source object: a permanent, or a card functioning
@@ -12032,6 +12079,9 @@ impl GameState {
         if def.is_land() && self.lands_cant_enter_the_battlefield() {
             return id;
         }
+        if def.name == "Treasure" && self.treasure_replaced(controller, events) {
+            return id;
+        }
         let mut inst = crate::card::CardInstance::new_token(id, def, controller);
         // Hallowed Moonlight — a token is never cast, so a creature token
         // is exiled instead and ceases to exist (CR 111.7).
@@ -14007,7 +14057,8 @@ impl GameState {
         self.presence_gate(PresenceGate::TappedBlock, || {
             self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::TappedCreaturesCanBlock)
+                    use crate::effect::StaticEffect as SE;
+                    matches!(sa.effect, SE::TappedCreaturesCanBlock | SE::EveryTappedCreatureCanBlock)
                 })
             })
         })
@@ -17017,6 +17068,25 @@ impl GameState {
                     continue;
                 }
                 for sa in &card.definition.static_abilities {
+                    // Uh, Squen & Cragg Made a Card: what the counters do, undone and done the other way.
+                    if matches!(sa.effect, crate::effect::StaticEffect::CountersWorkBackwards) {
+                        use crate::card::CounterType::{MinusOneMinusOne, PlusOnePlusOne};
+                        for other in &self.battlefield {
+                            let n = 2 * (other.counter_count(MinusOneMinusOne) as i32 - other.counter_count(PlusOnePlusOne) as i32);
+                            if n != 0 {
+                                all_effects.push(ContinuousEffect {
+                                    timestamp: card.object_timestamp(),
+                                    source: card.id,
+                                    affected: AffectedPermanents::just(other.id),
+                                    layer: Layer::L7PowerTough,
+                                    sublayer: Some(PtSublayer::Modify),
+                                    duration: EffectDuration::WhileSourceOnBattlefield,
+                                    modification: Modification::ModifyPowerToughness(n, n),
+                                });
+                            }
+                        }
+                        continue;
+                    }
                     let crate::effect::StaticEffect::PumpPerBushido { filter } = &sa.effect else {
                         continue;
                     };
@@ -25666,7 +25736,14 @@ impl GameState {
                     .command
                     .iter()
                     .find(|c| c.id == ninja)
-                    .and_then(|c| ninjutsu_cost(c, true))
+                    .and_then(|c| {
+                        let mut mc = ninjutsu_cost(c, true)?;
+                        if c.definition.keywords.contains(&Keyword::CommanderNinjutsuTaxed) {
+                            let casts = self.commander_cast_count.get(&c.id).copied().unwrap_or(0);
+                            mc.symbols.push(crate::mana::ManaSymbol::Generic(2 * casts));
+                        }
+                        Some(mc)
+                    })
             })
             .ok_or(GameError::CardNotInHand(ninja))?;
         // Silver-Fur Master — "Ninjutsu abilities you activate cost {1} less."
@@ -30628,10 +30705,11 @@ impl GameState {
             // the best of them. The engine keeps the first hand it likes: the
             // one with the most lands, then the most cards it could cast.
             let extra = self.extra_opening_hands_for(i);
-            self.deal_to_hand(i, 7);
+            let size = self.starting_hand_size(i) as usize;
+            self.deal_to_hand(i, size);
             for _ in 0..extra {
                 let kept = std::mem::take(&mut *self.players[i].hand);
-                self.deal_to_hand(i, 7);
+                self.deal_to_hand(i, size);
                 let fresh = std::mem::replace(&mut *self.players[i].hand, kept);
                 if Self::opening_hand_score(&fresh) > Self::opening_hand_score(&self.players[i].hand) {
                     let discarded = std::mem::replace(&mut *self.players[i].hand, fresh);
@@ -30645,8 +30723,9 @@ impl GameState {
         self.set_mulligan_decision(0, 0, if n > 1 { Some(1) } else { None });
     }
 
-    /// CR 103.4 — seven, less any command-zone reduction (Sovereign's Realm's
-    /// "your starting hand size is five").
+    /// CR 103.4 / 103.5a — seven, less any command-zone reduction (Sovereign's
+    /// Realm's "your starting hand size is five"), as a vanguard card's hand
+    /// modifier or a mono eminence changes it.
     pub fn starting_hand_size(&self, seat: usize) -> u32 {
         use crate::effect::StaticEffect;
         let cut: u32 = self.players[seat]
@@ -30658,7 +30737,13 @@ impl GameState {
                 _ => None,
             })
             .sum();
-        7u32.saturating_sub(cut)
+        let modifier: i32 = self.players[seat]
+            .command
+            .iter()
+            .filter(|c| c.definition.is_vanguard() || self.mono_eminence(seat, &c.definition))
+            .map(|c| c.definition.hand_modifier)
+            .sum();
+        7u32.saturating_sub(cut).saturating_add_signed(modifier)
     }
 
     /// CR 103.4 — extra opening hands granted by cards outside the game
@@ -31054,7 +31139,10 @@ impl GameState {
                 match answer {
                     DecisionAnswer::TakeMulligan => {
                         self.shuffle_hand_to_library(player);
-                        self.deal_to_hand(player, 7);
+                        {
+                            let size = self.starting_hand_size(player) as usize;
+                            self.deal_to_hand(player, size);
+                        }
                         self.set_mulligan_decision(player, mulligans_taken + 1, next_player);
                         return Ok(vec![]);
                     }
@@ -31137,7 +31225,10 @@ impl GameState {
                         for card in exiled {
                             self.exile.push(card);
                         }
-                        self.deal_to_hand(player, 7);
+                        {
+                            let size = self.starting_hand_size(player) as usize;
+                            self.deal_to_hand(player, size);
+                        }
                         self.set_mulligan_decision(player, mulligans_taken, next_player);
                         return Ok(vec![]);
                     }
@@ -31803,6 +31894,15 @@ impl GameState {
                             // and "enters with N counters" still fire if the
                             // card uses that idiom in addition to `extra`.
                             self.fire_self_etb_triggers(cid, p);
+                        }
+                    }
+                    crate::effect::OpeningHandEffect::ExileThen(body) => {
+                        if let Some(card) = Self::take_card(&mut self.players[p].hand, cid) {
+                            self.exile.push(card);
+                            let ctx = crate::game::effects::EffectContext::for_ability(cid, p, None);
+                            if let Ok(events) = self.resolve_effect_driven(&body, &ctx) {
+                                self.scratch.pending_cost_events.extend(events);
+                            }
                         }
                     }
                     crate::effect::OpeningHandEffect::RevealForDelayedTrigger { kind, body } => {
@@ -35744,6 +35844,7 @@ fn static_effect_reduces_toughness(effect: &crate::effect::StaticEffect) -> bool
         | SE::SetBasePowerForMatching { .. }
         | SE::MatchingLandsAreCreatures { .. }
         | SE::LoyalPlaneswalkersAreCreatures
+        | SE::CountersWorkBackwards
         | SE::PumpPTByValue { .. }
         | SE::PumpSelfByExiledWithStats => true,
         // CR 613.4c — a toughness bonus whose filter reads tap state is lost
@@ -37029,6 +37130,18 @@ fn static_effect_to_effects(
             | StaticEffect::DoubleCounters
             | StaticEffect::CountersByPlacerDoubledOpponentsHalved
             | StaticEffect::OpponentsTokensAndCountersHalved
+            | StaticEffect::OpponentsKeepPoison
+            | StaticEffect::ControllerLifeCap(_)
+            | StaticEffect::EmblemSavesOnce
+            | StaticEffect::ControllerAttacksInEvenNumbers
+            | StaticEffect::CommanderEnchantment
+            | StaticEffect::NobodyBecomesMonarch
+            | StaticEffect::GraveyardCreaturesHaveFossilize { .. }
+            | StaticEffect::EveryTappedCreatureCanBlock
+            | StaticEffect::TreasuresBecomeLifeLoss { .. }
+            | StaticEffect::OpponentsExtraTreasuresBecomeDraws
+            | StaticEffect::OpponentsTokenNamedBecomes { .. }
+            | StaticEffect::HasActivatedAbilitiesOfOtherPermanents
             | StaticEffect::IgnoreActivateOnlyAsSorcery
             | StaticEffect::CountersByPlacerDoubled
             | StaticEffect::DoubleCountersMatching { .. }
@@ -37718,6 +37831,7 @@ fn static_effect_to_effects(
             | StaticEffect::AnthemForFilterIf { .. }
             | StaticEffect::AnthemForColorSharedWithLibraryTop { .. }
             | StaticEffect::PumpPerBushido { .. }
+            | StaticEffect::CountersWorkBackwards
             | StaticEffect::SelfBasePtFromValue { .. }
             | StaticEffect::SetBasePtForFilterFromValue { .. }
             | StaticEffect::SelfHasKeywordIf { .. }
@@ -38328,6 +38442,7 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::IsSourceChosenCreatureType
         | R::HasChosenLandTypeOfSource
         | R::HasChosenPlaneswalkerTypeOfSource
+        | R::NameChosenForSource
         // CR 205.4 — snow is a supertype the decomposition below has no arm
         // for; unrouted, Narfi's "other snow and Zombie creatures" pump was
         // dropped whole.

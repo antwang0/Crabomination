@@ -2380,6 +2380,10 @@ impl PlayerData {
         card.drop_counters_for_zone_change(crate::card::Zone::Graveyard);
         // CR 400.7 — nor a resolved spell's kicker (Into the Roil).
         card.forget_spell_choices();
+        // CR 400.7 — nor what an effect made of the spell (Transcantation's Lightning Bolt).
+        if card.pre_grant_definition.is_some() {
+            card.revert_baked_grants();
+        }
         // CR 400.7 / 607 — a link to the exile it once left is not this
         // object's (a card cast from exile kept it). Read first: the write
         // is a `make_mut`.

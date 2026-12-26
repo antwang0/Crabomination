@@ -3552,6 +3552,23 @@ pub fn enchant_buried_creature(tapped: bool) -> Effect {
     }
 }
 
+/// "Fossilize [cost] (Return this card from your graveyard to the battlefield with a finality counter on it. It's an artifact and
+/// not a creature.)"
+pub fn fossilize(mana_cost: crate::mana::ManaCost) -> ActivatedAbility {
+    use crate::card::{CardType, CounterType};
+    let me = || Selector::This;
+    ActivatedAbility {
+        mana_cost,
+        from_graveyard: true,
+        effect: Effect::Seq(vec![
+            Effect::SpellEntersWithCounters { what: me(), kind: CounterType::Finality, amount: Value::ONE },
+            Effect::Move { what: me(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
+            Effect::SetCardTypesTo { what: me(), card_types: vec![CardType::Artifact] },
+        ]),
+        ..Default::default()
+    }
+}
+
 /// "`chooser` chooses one of `what`, then `body`" — a choice made on
 /// resolution (CR 608.2d), not a target; `body` reads the pick as
 /// [`chosen_one`] (God-Pharaoh's Gift, The Mending of Dominaria).

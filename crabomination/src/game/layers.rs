@@ -1861,6 +1861,9 @@ fn compute_permanent_pass(
     if switched {
         std::mem::swap(&mut power, &mut toughness);
     }
+    if keywords.contains(&Keyword::StaysOneOne) {
+        (power, toughness) = (1, 1);
+    }
 
     ComputedPermanent {
         id: card.id,

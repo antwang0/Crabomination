@@ -1469,6 +1469,7 @@ fn mana_summary_of(def: &crate::card::CardDefinition) -> Option<u64> {
             | SE::HasActivatedAbilitiesOfOtherNamedControlledCreatures
             | SE::HasActivatedAbilitiesOfControlledLegendaryCreatures
             | SE::HasActivatedAbilitiesOfOpponentCreatures
+            | SE::HasActivatedAbilitiesOfOtherPermanents
             | SE::HasActivatedAbilitiesOfCounteredCreatures
             | SE::HasActivatedAbilitiesOfGraveyardLands
             | SE::HasActivatedAbilitiesOfBattlefieldLands
@@ -3627,6 +3628,7 @@ fn payload_yields_multiple(pool: &crate::effect::ManaPayload) -> bool {
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         // Vivid adds up to five pips and asks nobody; "multiple" here is
         // about the count, not about the choice.
         | ManaPayload::OneOfEachColorAmongYourPermanents
@@ -4329,6 +4331,18 @@ impl crate::game::GameState {
             })
         {
             out.push(crate::effect::shortcut::unearth(cost));
+        }
+        let fossil = |less: u32| {
+            let mut cost = card.definition.cost.clone();
+            cost.reduce_generic(less);
+            crate::effect::shortcut::fossilize(cost)
+        };
+        if self.computed_is_creature(card) {
+            let grants = self.battlefield.iter().filter(|c| c.controller == owner).flat_map(|c| self.live_statics(c).iter());
+            out.extend(grants.filter_map(|sa| match sa.effect {
+                StaticEffect::GraveyardCreaturesHaveFossilize { less } => Some(fossil(less)),
+                _ => None,
+            }));
         }
         out
     }
@@ -5439,6 +5453,7 @@ pub(crate) fn payload_produced_colors(pool: &ManaPayload) -> crate::mana::ColorS
         | ManaPayload::AnyColorOfSource
         | ManaPayload::AnyColorAmongExiledWithSource
         | ManaPayload::AnyColorAmongYourPermanents
+        | ManaPayload::AnyColorAmongPermanents
         | ManaPayload::OneOfEachColorAmongYourPermanents
         | ManaPayload::OneOfEachColorAmongYourMonocoloredPermanents
         | ManaPayload::OneOfEachColorAmongExiledWithSource
@@ -5705,6 +5720,17 @@ impl GameState {
         } else if !card.definition.is_land() {
             restore(self, card);
             return Err(GameError::NotALand(card_id));
+        }
+        // "You have to pay {2}{G} to play this land" (Glade of the Pump Spells, The Bird Pool): a land with a mana cost.
+        if !card.definition.cost.symbols.is_empty() {
+            let toll = card.definition.cost.clone();
+            match self.pay_action_mana(p, &toll) {
+                Ok(evs) => self.scratch.pending_cost_events.extend(evs),
+                Err(e) => {
+                    restore(self, card);
+                    return Err(e);
+                }
+            }
         }
         // The Lost and the Damned reads "enters from anywhere other than your
         // hand"; a land drop from hand is the common case.
@@ -10000,17 +10026,20 @@ impl GameState {
             }
         }
         // CR 601.2f / 716.3 — the Adventure spell's taxes and discounts.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &adv.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
@@ -10084,25 +10113,21 @@ impl GameState {
         } else {
             omen.cost.clone()
         };
+        // The half's own line; Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, &omen.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = crate::mana::SpellKind { omen: true, ..self.spell_kind_for(p, &probe) };
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        // The Omen half is a noncreature instant/sorcery cast; flag it so
-        // Omen-restricted mana (Maelstrom of the Spirit Dragon) may fund it.
-        let kind = crate::mana::SpellKind {
-            instant_or_sorcery: true,
-            casting_nonartifact_spell: true,
-            omen: true,
-            ..Default::default()
-        };
         let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
@@ -10182,7 +10207,9 @@ impl GameState {
             cost = crate::mana::ManaCost::default();
         }
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let kind = self.spell_kind_for(p, &self.exile[pos]);
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
@@ -10284,6 +10311,7 @@ impl GameState {
         }
         // CR 601.2f / 709.3 — the half (or, fused, both halves: CR 702.102c)
         // is what the cost filters read.
+        let mut kind = crate::mana::SpellKind::default();
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let mut types = split.right.card_types.clone();
             if fused {
@@ -10296,11 +10324,13 @@ impl GameState {
             self.face_cast_lock(p, &probe)?;
             self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
+            kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
-        let receipt = self.try_pay_with_auto_tap_mode(p, &cost, forced_only)?;
+        let receipt = self.try_pay_with_auto_tap_kind(p, &cost, forced_only, &kind)?;
+        self.note_cast_payment_riders(&receipt, &kind);
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         let mana_spent = receipt
             .pool_before
@@ -10756,6 +10786,7 @@ impl GameState {
             .map(|c| (self.computed_permanent(c.id).map_or(0, |cp| cp.power), c.id))
             .collect();
         helpers.sort();
+        let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
         for k in 1..=helpers.len().min(cost.cmc() as usize) {
             let snapshot = self.snapshot_payment_state(p);
             for &(_, cid) in &helpers[..k] {
@@ -10772,7 +10803,7 @@ impl GameState {
                     None => self.players[p].mana_pool.add_colorless(1),
                 }
             }
-            match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
+            match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
                 Ok(mut receipt) => {
                     // The convoke and waterbend taps are taps (CR 702.51,
                     // 701.67): "becomes tapped" triggers see them.
@@ -16054,7 +16085,8 @@ impl GameState {
         let before = (!owed.symbols.is_empty()).then(|| self.snapshot_payment_state(p));
         let mut events = Vec::new();
         if before.is_some() {
-            match self.try_pay_with_auto_tap_mode(p, &owed, false) {
+            let kind = self.find_card_anywhere(card_id).map(|c| self.spell_kind_for(p, c)).unwrap_or_default();
+            match self.try_pay_with_auto_tap_kind(p, &owed, false, &kind) {
                 Ok(receipt) => {
                     self.pay_life_cost(p, receipt.side_effects.life_lost);
                     events = receipt.auto_events;
@@ -18061,8 +18093,8 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| {
                 matches!(
-                    &sa.effect,
-                    StaticEffect::PlayersCantPlayMatching { filter }
+                    self.active_static_where(&sa.effect, c, |e| matches!(e, StaticEffect::PlayersCantPlayMatching { .. })),
+                    Some(StaticEffect::PlayersCantPlayMatching { filter })
                         if self.evaluate_requirement_on_card(filter, card, player)
                 ) || (matches!(sa.effect, StaticEffect::ChosenNamesCantBePlayed)
                     && [c.named_card.as_deref(), c.named_card_2.as_deref()]
@@ -22760,7 +22792,7 @@ impl GameState {
         // one pass per block below.
         let (mut welder, mut ooze, mut marvin, mut kraj, mut safehouse, mut snoop) =
             (false, false, false, false, false, false);
-        let (mut drana, mut refractor, mut trazyn, mut robaran) = (false, false, false, false);
+        let (mut drana, mut refractor, mut trazyn, mut robaran, mut vazal) = (false, false, false, false, false);
         let mut fence = false;
         let mut sharkey = false;
         let mut gy_filters: Vec<&crate::card::SelectionRequirement> = Vec::new();
@@ -22788,6 +22820,7 @@ impl GameState {
                 StaticEffect::HasActivatedAbilitiesOfControlledLegendaryCreatures => robaran = true,
                 StaticEffect::HasActivatedAbilitiesOfCounteredCreatures => kraj = true,
                 StaticEffect::HasActivatedAbilitiesOfOpponentCreatures => drana = true,
+                StaticEffect::HasActivatedAbilitiesOfOtherPermanents => vazal = true,
                 StaticEffect::HasActivatedAbilitiesOfGraveyardLands => safehouse = true,
                 StaticEffect::HasActivatedAbilitiesOfBattlefieldLands => refractor = true,
                 StaticEffect::HasNonmanaActivatedAbilitiesOfOpponentLands => sharkey = true,
@@ -22833,6 +22866,12 @@ impl GameState {
         // (its loyalty abilities live apart and are never borrowed).
         if fence && let Some(lent) = me.chosen_permanent.and_then(|id| self.battlefield_find(id)) {
             out.extend(lent.definition.activated_abilities.iter());
+        }
+        // Vazal, the Compleat.
+        if vazal {
+            for c in self.battlefield.iter().filter(|c| c.id != card_id) {
+                out.extend(c.definition.activated_abilities.iter());
+            }
         }
         // CR 804.2 — the deploy creatures option gives every creature
         // "{T}: Target teammate gains control of this creature. Activate

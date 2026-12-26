@@ -267,11 +267,12 @@ impl GameState {
         let x = x_value.unwrap_or(0);
         let discounted =
             self.immediate_cast_bill(card, ctx.controller, cast_zone, &cost, *reduce_generic, (aim.target.as_ref(), &aim.more), x);
+        let kind = self.spell_kind_for(ctx.controller, card);
         if !discounted.symbols.is_empty() {
             // Nobody can tap a land mid-resolution, so a pod seat's payment is
             // tapped for; a duel's keeps the forced-only rule its nets saw.
             let forced_only = owes_its_own && self.seat_prompts(ctx.controller) && !self.commander_game();
-            match self.try_pay_with_auto_tap_mode(ctx.controller, &discounted, forced_only) {
+            match self.try_pay_with_auto_tap_kind(ctx.controller, &discounted, forced_only, &kind) {
                 Ok(receipt) => {
                     mana_spent = receipt
                         .pool_before
