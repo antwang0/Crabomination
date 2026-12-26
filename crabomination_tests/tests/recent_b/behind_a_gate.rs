@@ -217,3 +217,14 @@ fn the_other_questions_about_the_mana_spent() {
     assert!(activate(&mut g, id, 0, &[]));
     assert_eq!(count(&g, id, CounterType::PlusOnePlusOne), 1);
 }
+
+/// CR 616.1: of two umbra armors, the cheaper goes.
+#[test]
+fn cr_616_1_the_lesser_umbra_is_given_up() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let dear = cast(&mut g, catalog::mammoth_umbra(), &[perm(bear)]);
+    let cheap = cast(&mut g, catalog::hyena_umbra(), &[perm(bear)]);
+    destroy(&mut g, bear);
+    assert_eq!([bear, dear, cheap].map(|i| on_board(&g, i)), [true, true, false]);
+}

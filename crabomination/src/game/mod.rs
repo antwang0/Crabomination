@@ -2969,6 +2969,7 @@ pub struct ResolutionScratch {
     pub(crate) combat_counter_shed: Vec<CardId>,
     /// CR 725.2 / 726.2 — `(holder, taker)` for each crown or initiative this
     /// combat damage step takes, triggered once all of it is dealt.
+    #[serde(default)]
     pub(crate) crown_claims: Vec<(usize, usize)>,
     /// The Mirrormind Crown whose first-batch replacement this resolution is
     /// applying (`mirrormind_copy`). Reset between resolutions.
@@ -20273,16 +20274,17 @@ impl GameState {
             })
         });
         let host_controller = self.battlefield_find(id).map(|h| h.controller);
-        let Some(aura_id) = self.battlefield.iter().find_map(|c| {
-            (c.attached_to == Some(id)
+        let saves = |c: &&CardInstance| {
+            c.attached_to == Some(id)
                 && (c.definition.keywords.has_kw(&Keyword::UmbraArmor)
                     || (c.definition.keywords.has_kw(&Keyword::UmbraArmorWhileHostIsYours)
                         && host_controller == Some(c.controller))
                     || (granted && c.definition.is_aura()))
                 // CR 113.10b.
-                && !self.lost_all_abilities(c.id))
-            .then_some(c.id)
-        }) else {
+                && !self.lost_all_abilities(c.id)
+        };
+        // CR 616.1 — of several, the host's controller gives up the least.
+        let Some(aura_id) = self.battlefield.iter().filter(saves).min_by_key(|c| c.definition.cost.cmc()).map(|c| c.id) else {
             return false;
         };
         if let Some(c) = self.battlefield_find_mut(id) {

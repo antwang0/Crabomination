@@ -1050,7 +1050,7 @@ pub fn effect_moves_library_card(e: &Effect) -> bool {
 
 /// CR 605.1a's first criterion on its own: could this effect add mana to a
 /// player's pool when it resolves? Split from [`is_mana_ability`] so the
-/// whole-catalog audit (`core_rules::mana_abilities`) uses this predicate,
+/// whole-catalog audit (`structural_audit::cr_605_1a_…`) uses this predicate,
 /// not a drifting copy.
 pub fn effect_could_add_mana(e: &Effect) -> bool {
     match e {

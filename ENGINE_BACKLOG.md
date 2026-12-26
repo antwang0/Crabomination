@@ -780,9 +780,24 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine) — statics behind a gate, the mana a card asks after, and whose Equipment it is
 
-First plays of the cards no test names, factory names `s`..`z`, longest text first (tests `recent_b::first_plays_s*`); the two-hundred-forty-fifth's gates; pod seeds 35340-35399.
+First plays of factory names `s`..`z` (~430 cards, longest text first, then the ones with a catch in them; tests `recent_b::first_plays_{s..w}`): one wrong card in a hundred, but each named a class.
+The classes paid far better than the cards (tests `recent_b::behind_a_gate`). Pod seeds 35340-35399.
+
+- ✅ **A static under "as long as …" read without its gate**: Dáin's attack tax was never charged, Caduceus shielded its bearer from a Bolt and not from a blocker, and a **bot saw no gated permission at
+  all** (Valgavoth's graveyard casts, `BoardFacts`). `scripts/audit_gate_peel.py` had the class since September and a 25-line window that excused all of it; it is a gate in the suite now.
+- ✅ **CR 601.2g: what a card asks of the mana spent on it is met when it can be** (`CardDefinition::asked_mana`, `cost_in_asked_colors`): sunburst (`wants_converge` looked for `ConvergedValue` alone:
+  Etched Oracle died off four colors of land), sunburst lent by Lux Artillery and Solar Array, adamant, "if {W} was spent" (~35 cards), any one color, {C}, snow counted (CR 107.4h), and the colors spent
+  on an ability (Paragon of Modernity). It tries the richer cost on a clone, so a cost that can't be paid that way is paid as before. A new "mana spent" predicate goes in `ASKS`.
+- ✅ **CR 702.6e: "sacrifice this Equipment", "return it to its owner's hand" name the one that lent the ability** (`game/lender.rs`): with a second attachment on the creature, Blazing Torch sacrificed the
+  other one, and Trusty Boomerang and Sunfire Torch took both. `pin_lender_on_push` writes the lender into the ability as it goes on the stack.
+- ✅ **CR 725.2 / 726.2: the crown and the initiative taken by combat damage are a trigger** of whoever held them, after all the damage is dealt (`claim_by_combat_damage`, `push_crown_claims`): Tamiyo, Upriser
+  Crowned never triggered. A duel hands them over at once until the next net retrain.
+- ✅ Synth Eradicator chooses as it resolves.
+- ⚠ **An oracle that scans a definition's `Debug` text misses the next spelling** (a keyword, a new predicate): when adding one, grep `debug_flags` for its siblings.
+- **OPEN:** CR 510.2: a shield that depends on your life total is read again after lifelink in the same damage step (Caduceus at 29). A person with two umbra armors isn't asked which goes.
+  Warping Wurm's phase-in counter resolves under its upkeep trigger for a bot.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-sixth, `01WRuXc4F1` routine) — payments kept in hand, what makes a land a land, and cards nobody had played
 
