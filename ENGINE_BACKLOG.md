@@ -704,6 +704,11 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
+## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-sixth, `01WRuXc3bL` routine)
+
+Claimed: pod seeds 34680-34739; card files `decks/playtest_{j,k,l,m,n}` (what is left of `ust`, `unh`, `ugl`, `unf`, `und`, `cmb1`, `cmb2`, `mb2`, `unk`). Tests
+`recent_b::playtest_{j,k,l,m,n}`.
+
 ## LANDED 2026-12-25 (`modern_decks` two-hundred-thirty-fifth, `01WRuXc3q8` routine) — locks nobody gets round, and what an as-enters effect does
 
 Claimed: pod seeds 34620-34679; card files `decks/playtest_{h,i}` (the `punk` Pride cards, un-set odds and ends). Tests
