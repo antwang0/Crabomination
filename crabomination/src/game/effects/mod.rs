@@ -37772,6 +37772,13 @@ impl GameState {
                     } as usize;
                     candidates.iter().take(n).copied().collect()
                 };
+                // "It enters with N +1/+1 counters for each" is one placement (Hardened Scales, CR 614.16).
+                let one_placement = if let Effect::AddCounter { what: Selector::This, kind, amount: crate::effect::Value::Const(k) } = &**per_each {
+                    Some((*kind, *k))
+                } else {
+                    None
+                };
+                let mut given = 0;
                 for &cid in &picked {
                     // The shared sacrifice: its CR 701.16 gate, events and the
                     // resolution stamps every "sacrificed this way" value reads
@@ -37782,10 +37789,19 @@ impl GameState {
                     if self.sacrificed_count == before {
                         continue;
                     }
+                    given += 1;
                     // Run the per-sacrifice payoff once (GainLife 3 → 3 × count).
-                    self.run_effect(per_each, ctx, events)?;
+                    if one_placement.is_none() {
+                        self.run_effect(per_each, ctx, events)?;
+                    }
                 }
-                Ok(())
+                match one_placement.filter(|_| given > 0) {
+                    Some((kind, k)) => {
+                        let amount = crate::effect::Value::Const(k.saturating_mul(given));
+                        self.run_effect(&Effect::AddCounter { what: Selector::This, kind, amount }, ctx, events)
+                    }
+                    None => Ok(()),
+                }
             }
 
             Effect::PayLifeDraw { who } => {

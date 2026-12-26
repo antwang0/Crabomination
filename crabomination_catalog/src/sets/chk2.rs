@@ -701,7 +701,7 @@ pub fn shimatsu_the_bloodcloaked() -> CardDefinition {
         subtypes: types(vec![CreatureType::Demon, CreatureType::Spirit]),
         power: 0,
         toughness: 0,
-        as_enters_effect: Some(crate::effect::shortcut::enters_bigger_for_each_sacrificed(1, R::Permanent)),
+        as_enters_effect: Some(crate::effect::shortcut::devour_filter(1, R::Permanent)),
         ..Default::default()
     }
 }

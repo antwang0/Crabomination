@@ -2558,28 +2558,19 @@ pub fn devour(n: i32) -> Effect {
     devour_filter(n, SelectionRequirement::Creature)
 }
 
-/// "As this enters, sacrifice any number of [filter]. It enters with `n` +1/+1 counters on it for
-/// each": one placement, so a "plus one" (Hardened Scales) counts once.
-pub fn enters_bigger_for_each_sacrificed(n: i32, filter: SelectionRequirement) -> Effect {
+/// Typed Devour — "Devour land N" (Famished Worldsire) sacrifices `filter`
+/// permanents instead of creatures; the counters are one placement.
+pub fn devour_filter(n: i32, filter: SelectionRequirement) -> Effect {
     use crate::card::CounterType;
-    Effect::Seq(vec![
-        Effect::SacrificeAnyNumber {
-            who: PlayerRef::You,
-            filter: filter.and(SelectionRequirement::OtherThanSource),
-            per_each: Box::new(Effect::Noop),
-        },
-        Effect::AddCounter {
+    Effect::SacrificeAnyNumber {
+        who: PlayerRef::You,
+        filter: filter.and(SelectionRequirement::OtherThanSource),
+        per_each: Box::new(Effect::AddCounter {
             what: Selector::This,
             kind: CounterType::PlusOnePlusOne,
-            amount: Value::Times(std::sync::Arc::new(Value::SacrificedCount), std::sync::Arc::new(Value::Const(n))),
-        },
-    ])
-}
-
-/// Typed Devour — "Devour land N" (Famished Worldsire) sacrifices `filter`
-/// permanents instead of creatures. Same counter math as [`devour`].
-pub fn devour_filter(n: i32, filter: SelectionRequirement) -> Effect {
-    enters_bigger_for_each_sacrificed(n, filter)
+            amount: Value::Const(n),
+        }),
+    }
 }
 
 /// Soulshift N (CR 702.46): "When this creature dies, you may return
