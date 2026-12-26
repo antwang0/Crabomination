@@ -399,13 +399,13 @@ rounded off; no row here.
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
 - 🟡 **Text changed on a spell** (CR 612): Spectral Shift, Sleight of Mind, Magical Hack, Crystal Spray; the color of a permanent spell after it enters: Blind Seer, Ersatz Gnomes, Vodalian Mystic.
-- 🟡 **A choice nobody is asked for**: Juxtapose (ties), Goliath Hatchery (which creature), Whims of the Fates (the piles), Green Sun's Twilight (hand or battlefield at X = 5), Vault 21, Shadrix's
-  modes, Quina-type riders per event, Call from the Grave (a random graveyard first), Vision Charm (a nonbasic land type).
+- 🟡 **A choice nobody is asked for**: Whims of the Fates (the piles), Green Sun's Twilight (hand or battlefield at X = 5), Vault 21, Shadrix's
+  modes, Quina-type riders per event, Vision Charm (a nonbasic land type).
 - 🟡 **Missing primitive**: Nethergoyf's escape (four card types, not four cards), Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Quenchable Fire's payment
   window, Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
-- 🟡 **Look-back**: Decaying Soil, Relic Vial, Daredevil Dragster and Kjeldoran Home Guard gone with the trigger on the stack, Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
-- 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Unidentified Hovership ×2; Mysterious Stranger may name fewer;
+- 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
+- 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Mysterious Stranger may name fewer;
   Barret and Raubahn with no Equipment; Forgotten Ancient's partial move.
 
 ### Seated cards, third reading (ranks 450-2500 by rulings length, 2026-12-26)
@@ -415,7 +415,7 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 - 🟡 **A choice nobody is asked for**: Eye of the Storm (the order of the copies); Raubahn (no Equipment); Dragon's Fire (whether to behold).
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0).
-- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Decaying Soil (threshold before a wrath); Relic Vial (its last Cleric beside other creatures); Thirsting Axe (the host's
+- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Thirsting Axe (the host's
   damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks); Shifting Shadow moved in response.
 - 🟡 **The rest**: Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
   Ral Zarek's uncalled flips; Abstruse Appropriation ({C} only); Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
@@ -604,7 +604,7 @@ Selectors that broke a printed tie by battlefield order (`LeastPowerAmongAll`, `
 | Midnight Crusader Shuttle | their greatest-power creature | a creature of your choice |
 | Every villainous choice (CR 701.55a) | the harm estimate, never asked | a UI / scripted chooser is asked; headless seats keep the estimate |
 
-Open: 🟡 Juxtapose (each player's tie — two picks in one exchange; unseated). ~~Galactus (an opponent tied for most life — earliest seat)~~ (seventy-fourth:
+~~Galactus (an opponent tied for most life — earliest seat)~~ (seventy-fourth:
 `Effect::ChooseOpponentWithMostLifeThen`, + The Black Gate, The Master, Gallifrey's End; picked at beginning of combat). Frozen (cube): Triumph of
 Gerrard (I–III are "target creature you control with the greatest power", shipped untargeted on
 `GreatestPowerYouControl`), Elite Spellbinder / Zero, Incorporeal Sensate ("you may exile" is forced — shared arm).
@@ -3767,17 +3767,14 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Steamflogger Boss: Riggers assemble one Contraption, not two (no Contraption is in the catalog).
 - 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
 - 🟡 Dragonsoul Prodigy: "your first Omen spell each turn" counts from its own arrival.
-- 🟡 Jandor's Ring: the discard is in the effect, not the cost.
 - 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
-- 🟡 Reroute: an ability with several targets is legal.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
 - 🟡 Infinite Authority: the counter goes to what the Aura is on by then, not to what it was on (a moved Aura).
-- 🟡 Molten Sentry: 5/2 or 2/5 isn't copiable.
 - 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
-- 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Oculus Whelp, Relic Vial: a condition met by what died with the creature. Giant Oyster: untapped in the draw step.
+- 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Giant Oyster: untapped in the draw step.
 
 ## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh and -eighth)
 
@@ -3799,7 +3796,7 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Goblin Flectomancer: may change only some targets.
 - 🟡 Rod of Absorption: a static, not a trigger.
 - 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Fortune's Favor: both piles are seen.
-- 🟡 Adeline (frozen): */4 is a 7c bonus. Jester's Scepter: the exiled card is no cost. Devious Cover-Up: no shuffle without targets.
+- 🟡 Adeline (frozen): */4 is a 7c bonus. Jester's Scepter: the exiled card is no cost.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
 

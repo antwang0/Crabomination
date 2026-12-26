@@ -128,8 +128,37 @@ impl GameState {
                 self.phased_out[i].attached_to = None;
             }
         }
-        if !self.stack.is_empty() {
-            self.part_from_old_object_slow(card);
+        let old = if self.stack.is_empty() { None } else { self.part_from_old_object_slow(card) };
+        self.part_from_turn_logs(id, old);
+    }
+
+    /// What the old object `id` dealt this turn stays in the logs under a name of its own
+    /// (`old`, if the stack gave it one): the new one has dealt nothing (Sengir Vampire, blinked).
+    fn part_from_turn_logs(&mut self, id: CardId, old: Option<CardId>) {
+        let dealt = self.turn.damage_by_source_this_turn.iter().any(|(s, _)| *s == id)
+            || self.players.iter().any(|p| p.creatures_that_damaged_me_this_turn.contains(&id));
+        if !dealt {
+            return;
+        }
+        let old = old.unwrap_or_else(|| self.next_id());
+        let turn = |c: &mut CardId| {
+            if *c == id {
+                *c = old;
+            }
+        };
+        self.turn.damage_by_source_this_turn.iter_mut().for_each(|(s, _)| turn(s));
+        self.turn.damage_sources_this_turn.iter_mut().for_each(|(_, s, _)| turn(s));
+        self.turn.creature_damage_sources.iter_mut().for_each(turn);
+        for p in 0..self.players.len() {
+            let pl = &mut self.players[p];
+            pl.creatures_that_damaged_me_this_turn.iter_mut().for_each(turn);
+            pl.creatures_that_combat_damaged_me_this_turn.iter_mut().for_each(turn);
+            pl.damage_by_source_this_turn.iter_mut().for_each(|(s, _)| turn(s));
+        }
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].damaged_by_this_turn.contains(&id) {
+                self.battlefield[i].damaged_by_this_turn.iter_mut().for_each(turn);
+            }
         }
     }
 
@@ -163,7 +192,8 @@ impl GameState {
         }
     }
 
-    fn part_from_old_object_slow(&mut self, card: &CardInstance) {
+    /// The id the old one goes by from here, if anything on the stack names it.
+    fn part_from_old_object_slow(&mut self, card: &CardInstance) -> Option<CardId> {
         let id = card.id;
         let (mut aimed, mut read) = (false, false);
         for item in self.stack.iter() {
@@ -183,7 +213,7 @@ impl GameState {
             .filter(|s| self.leaves_bf_lki.get(s).is_some_and(|a| a.attached_to == Some(id)))
             .collect();
         if !aimed && !read && hosted.is_empty() {
-            return;
+            return None;
         }
         let old = self.next_id();
         let kept = self.leaves_bf_lki.remove(&id);
@@ -254,5 +284,6 @@ impl GameState {
                 }
             }
         }
+        Some(old)
     }
 }

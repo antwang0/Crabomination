@@ -9302,7 +9302,7 @@ pub fn nettlevine_blight() -> CardDefinition {
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
             },
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent { what: host() },
+                Effect::SacrificeSelected { what: host() },
                 Effect::ChooseOneAmong {
                     what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Creature.or(R::Land) },
                     chooser: PlayerRef::ActivePlayer,

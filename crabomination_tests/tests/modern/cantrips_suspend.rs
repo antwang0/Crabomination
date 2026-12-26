@@ -190,8 +190,7 @@ fn blitz_grants_haste_then_sacrifices_with_death_draw() {
     let life = g.players[0].life;
     blitz(&mut g, id);
     assert_eq!(g.players[0].life, life - 2, "blitz's 2 life");
-    let c = g.battlefield_find(id).expect("blitzed creature on battlefield");
-    assert!(c.granted_keywords_eot.contains(&Keyword::Haste), "blitz grants haste");
+    assert!(g.permanent_has_keyword(id, &Keyword::Haste), "blitz grants haste");
     let hand_before = g.players[0].hand.len();
     // Next end step: sacrifice + death-draw.
     g.fire_step_triggers(TurnStep::End);

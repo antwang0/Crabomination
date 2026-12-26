@@ -201,6 +201,7 @@ pub(crate) fn names_last_created_token(body: &crate::effect::Effect) -> bool {
         Effect::Move { what: Selector::LastCreatedToken, .. }
             | Effect::Exile { what: Selector::LastCreatedToken }
             | Effect::SacrificeSelected { what: Selector::LastCreatedToken }
+            | Effect::SacrificePermanent { what: Selector::LastCreatedToken }
     )
 }
 

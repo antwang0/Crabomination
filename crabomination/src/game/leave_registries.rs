@@ -134,6 +134,29 @@ impl GameState {
         if self.prevent_combat_damage_except == Some(crate::card::SelectionRequirement::IsObject(id)) {
             self.prevent_combat_damage_except = Some(crate::card::SelectionRequirement::IsObject(CardId(0)));
         }
+        // A once-each-turn permission, a tax paid, a source named, a lure: all the old one's
+        // (Lurrus, Leonin Arbiter, Dark Sphere, Gideon Jura).
+        for p in 0..self.players.len() {
+            let lure = |l: &(CardId, CardId, u32)| l.0 == id || l.1 == id;
+            if self.players[p].graveyard_sac_cast_sources_this_turn.contains(&id) {
+                self.players[p].graveyard_sac_cast_sources_this_turn.retain(|c| *c != id);
+            }
+            if self.players[p].statics_ignored_this_turn.contains(&id) {
+                self.players[p].statics_ignored_this_turn.retain(|c| *c != id);
+            }
+            if self.players[p].halved_sources.contains(&id) {
+                self.players[p].halved_sources.retain(|c| *c != id);
+            }
+            if self.players[p].mirrored_sources.iter().any(|(c, _)| *c == id) {
+                self.players[p].mirrored_sources.retain(|(c, _)| *c != id);
+            }
+            if self.players[p].attack_lure.is_some_and(|(c, _)| c == id) {
+                self.players[p].attack_lure = None;
+            }
+            if self.players[p].creature_attack_lures.iter().any(lure) {
+                self.players[p].creature_attack_lures.retain(|l| !lure(l));
+            }
+        }
         if self.ability_resolutions_this_turn.contains_key(&id) {
             self.ability_resolutions_this_turn.remove(&id);
         }
@@ -173,6 +196,7 @@ impl GameState {
             || t.double_next_damage_from.contains(&id)
             || t.next_combat_damage.iter().any(|(c, _)| *c == id)
             || t.mirrormind_used.contains(&id)
+            || t.battle_attackers_this_turn.contains(&id)
             || t.more_loyalty_uses.iter().any(|(c, _)| *c == id);
         if !stale {
             return;
@@ -191,6 +215,7 @@ impl GameState {
         t.double_next_damage_from.retain(|c| *c != id);
         t.next_combat_damage.retain(|(c, _)| *c != id);
         t.mirrormind_used.retain(|c| *c != id);
+        t.battle_attackers_this_turn.retain(|c| *c != id);
         t.more_loyalty_uses.retain(|(c, _)| *c != id);
     }
 }
