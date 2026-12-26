@@ -554,6 +554,23 @@ pub struct MctsConfig {
     /// Under [`Self::verify`], a combat pick that fell inside the margin is
     /// checked as well, and taken if it reads better (ladder `-vp`).
     pub verify_close: bool,
+    /// Under [`Self::verify`], the check plays out this many of the search's
+    /// best arms beside the rule bot's move, also where the two agree, and
+    /// the best of them is taken. 0 (default) is the pick against the rule
+    /// bot's move, only where they differ. Ladder suffix `-vt<N>`.
+    pub verify_top: u32,
+    /// Under [`Self::verify_top`], how much better than the standing pick
+    /// another arm has to read. 0.0 is the default; ladder suffix
+    /// `-vg<hundredths>`.
+    pub verify_margin: f64,
+    /// Under [`Self::verify`], the check's playouts run this many turns; a
+    /// win past [`Self::horizon_turns`] is discounted no further. 0
+    /// (default) is the search's own horizon. Ladder suffix `-vh<N>`.
+    pub verify_turns: u32,
+    /// Under [`Self::verify`], the check's players read the board by the
+    /// material rules, not the value net, which still scores where a playout
+    /// stops ([`Self::rollout_material`]). Ladder suffix `-vm`.
+    pub verify_material: bool,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -638,6 +655,13 @@ pub struct MctsConfig {
     /// Brier 0.131 for the search's value, 0.090 for 64 full playouts). 0
     /// (default) is off; ladder `-lh<N>`.
     pub late_horizon: u32,
+    /// [`Self::late_horizon`] from any turn on: the check's playouts
+    /// ([`Self::verify_turns`]).
+    pub late_always: bool,
+    /// Under [`Self::heuristic_rollouts`], the playouts' bots play on
+    /// material weights; the leaf stays the pilot's. Ladder suffix `-rhm`
+    /// (`-rh` with it).
+    pub rollout_material: bool,
     /// The hold arm ([`Self::menu_hold_arm`]) takes the pick only when its
     /// mean clears the best cast arm's by this much; otherwise that cast
     /// arm stands. Without it a 0.003 tie from the rollout cut (an untapped
@@ -818,6 +842,10 @@ impl Default for MctsConfig {
             menu_anchor_rules: false,
             verify: 0,
             verify_close: false,
+            verify_top: 0,
+            verify_margin: 0.0,
+            verify_turns: 0,
+            verify_material: false,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -835,6 +863,8 @@ impl Default for MctsConfig {
             rollout_timing: false,
             reply_margin: -1.0,
             late_horizon: 0,
+            late_always: false,
+            rollout_material: false,
             hold_margin: 0.0,
             pass_margin: 0.0,
             land_on_pass: false,
@@ -949,6 +979,38 @@ impl MctsConfig {
         Self { verify: 16, verify_close: true, ..self }
     }
 
+    /// [`Self::with_overrule_check`]'s successor in FRA sealed: at every
+    /// searched decision the search's four best moves and the rule bot's are
+    /// played out in 32 shared worlds for six turns, by players on material
+    /// weights, and another move has to beat the standing pick by 0.02
+    /// (ladder `-vf32-vt4-vh6-vm-vg2`, [`Self::verify_top`]). Adopted
+    /// 2026-12-26 for the client's and the lobby's FRA sealed duels (ML_NOTES
+    /// x83: 52.5 +- 1.5 against the narrower check; SOS and Cube not
+    /// measured, so they keep that one).
+    pub fn with_wide_check(self) -> Self {
+        Self {
+            verify: 32,
+            verify_close: false,
+            verify_top: 4,
+            verify_turns: 6,
+            verify_material: true,
+            verify_margin: 0.02,
+            ..self
+        }
+    }
+
+    /// The configuration the check's playouts run under: the scored bot in
+    /// every seat ([`Self::verify`], `verify_turns`, `verify_material`).
+    pub fn judge(self) -> Self {
+        Self {
+            heuristic_rollouts: true,
+            rollout_material: self.verify_material || self.rollout_material,
+            late_horizon: if self.verify_turns > 0 { self.verify_turns } else { self.late_horizon },
+            late_always: self.verify_turns > 0,
+            ..self
+        }
+    }
+
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
     /// opponent's hidden cards dealt from the deck posterior with the hand
     /// evidence, known cards pinned, never from the real unseen cards.
@@ -1006,7 +1068,10 @@ impl MctsConfig {
 /// 2026-12-23 on the pilot's weights and `-pf<mask>` some of them
 /// ([`play_fixes`](super::bot::play_fixes)); `-ar` is
 /// [`MctsConfig::menu_anchor_rules`], `-vf<N>` [`MctsConfig::verify`] and
-/// `-vp` `verify_close`.
+/// `-vp` `verify_close`; `-vt<N>`, `-vh<N>` and `-vm` are
+/// [`MctsConfig::verify_top`], `verify_turns` and `verify_material`,
+/// `-vg<N>` `verify_margin` in hundredths, `-rhm` `-rh` with
+/// [`MctsConfig::rollout_material`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -1042,6 +1107,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     // 2026-12-23: `ar` the exceptions to a small anchor margin.
     let mut anchor_rules = false;
     let (mut verify, mut verify_close) = (0u32, false);
+    // 2026-12-26 x83: a wider, longer or cheaper check, and `-rh`'s cheap twin.
+    let (mut verify_top, mut verify_turns, mut verify_material, mut rollout_material) = (0u32, 0u32, false, false);
+    let mut verify_margin = 0.0f64;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -1071,6 +1139,20 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             verify = n;
+        } else if p == "vm" {
+            verify_material = true;
+        } else if let Some(n) = p.strip_prefix("vt")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            verify_top = n;
+        } else if let Some(n) = p.strip_prefix("vg")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            verify_margin = n as f64 / 100.0;
+        } else if let Some(n) = p.strip_prefix("vh")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            verify_turns = n;
         } else if let Some(n) = p.strip_prefix("pf")
             && let Some(mask) = if n.is_empty() { Some(super::bot::play_fixes::ADOPTED) } else { n.parse::<u32>().ok() }
         {
@@ -1089,6 +1171,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             hold_arm = true;
         } else if p == "rh" {
             heuristic_rollouts = true;
+        } else if p == "rhm" {
+            heuristic_rollouts = true;
+            rollout_material = true;
         } else if p == "hr" {
             weights.hold_removal = true;
         } else if p == "ts" {
@@ -1224,6 +1309,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_anchor_rules: anchor_rules,
         verify,
         verify_close,
+        verify_top,
+        verify_margin,
+        verify_turns,
+        verify_material,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -1238,6 +1327,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         rollout_timing,
         reply_margin,
         late_horizon,
+        rollout_material,
         hold_margin,
         pass_margin,
         land_on_pass,
@@ -1516,6 +1606,80 @@ fn completed_sigma(
         if visits[i] != u32::MAX && visits[i] > 0 {
             out[i] = sigma_q((q(i) - lo) / spread, max_v, c_visit, c_scale);
         }
+    }
+    out
+}
+
+/// The `k` arms the search thinks best, its pick `best` first, then by
+/// rollouts (the halving gives the better arms more) and mean. `rule`, the
+/// rule bot's move, is checked anyway and takes none of the places.
+fn top_arms(visits: &[u32], total: &[f64], best: usize, rule: Option<usize>, k: usize) -> Vec<usize> {
+    let mean = |i: usize| total[i] / f64::from(visits[i]);
+    let mut of: Vec<usize> = (0..visits.len()).filter(|&i| visits[i] > 0 && i != best && Some(i) != rule).collect();
+    of.sort_by(|&a, &b| visits[b].cmp(&visits[a]).then(mean(b).total_cmp(&mean(a))));
+    of.insert(0, best);
+    of.truncate(k);
+    of
+}
+
+/// A searched decision as `corpus_regret --table` reads it: the arms with
+/// their rollouts and means, the hold arm and the rule bot's move among them,
+/// and the pick by the halving, after the margin (`unchecked`) and after the
+/// check.
+#[derive(Clone, Debug)]
+pub struct SearchedSpot {
+    pub arms: Vec<GameAction>,
+    pub hold: Option<usize>,
+    pub rule: Option<usize>,
+    pub visits: Vec<u32>,
+    pub means: Vec<f64>,
+    pub search: usize,
+    pub unchecked: usize,
+    pub pick: usize,
+}
+
+/// The last searched decision on this thread, kept while one is watched for.
+pub mod watch {
+    use super::SearchedSpot;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static SPOT: RefCell<Option<Option<SearchedSpot>>> = const { RefCell::new(None) };
+    }
+
+    /// The decision `f` searched, if it searched one.
+    pub fn during<T>(f: impl FnOnce() -> T) -> (T, Option<SearchedSpot>) {
+        let before = SPOT.replace(Some(None));
+        let out = f();
+        (out, SPOT.replace(before).flatten())
+    }
+
+    pub(super) fn saw(spot: impl FnOnce() -> SearchedSpot) {
+        SPOT.with_borrow_mut(|s| {
+            if let Some(s) = s {
+                *s = Some(spot());
+            }
+        });
+    }
+}
+
+/// `worlds` playouts of each of `moves` in shared worlds under `cfg`, by
+/// move; NaN where the engine refused one. `hold` casts nothing more this
+/// turn. `corpus_regret --table`'s look at one check or another.
+pub fn move_playouts(
+    cfg: MctsConfig,
+    state: &GameState,
+    seat: usize,
+    moves: &[GameAction],
+    hold: Option<usize>,
+    worlds: u32,
+    seed: u64,
+) -> Vec<Vec<f64>> {
+    let jobs: Vec<usize> = (0..worlds).flat_map(|_| 0..moves.len()).collect();
+    let seeds: Vec<u64> = (0..worlds).flat_map(|w| std::iter::repeat_n(crn_seed(seed, w), moves.len())).collect();
+    let mut out = vec![Vec::with_capacity(worlds as usize); moves.len()];
+    for (i, r) in MctsBot::new(cfg).arm_rollouts_seeded(state, seat, moves, hold, &jobs, Some(&seeds)) {
+        out[i].push(r.unwrap_or(f64::NAN));
     }
     out
 }
@@ -2102,7 +2266,7 @@ impl MctsBot {
         let horizon = if self.cfg.pod_lap_horizon {
             let living = g.players.iter().filter(|p| p.is_alive()).count() as u32;
             self.cfg.horizon_turns.max(living)
-        } else if self.cfg.late_horizon > 0 && g.turn_number >= LATE_TURN {
+        } else if self.cfg.late_horizon > 0 && (self.cfg.late_always || g.turn_number >= LATE_TURN) {
             self.cfg.late_horizon
         } else {
             self.cfg.horizon_turns
@@ -2110,6 +2274,9 @@ impl MctsBot {
         let start_turn = g.turn_number;
         let stop_turn = g.turn_number + horizon;
         let net_rollouts = self.cfg.policy_rollouts && super::net_eval::slot_has_policy(self.cfg.policy_slot);
+        // The scored bots' weights under `heuristic_rollouts`.
+        let players =
+            if self.cfg.rollout_material { EvalWeights { net_slot: 0, ..self.cfg.weights } } else { self.cfg.weights };
         let mut policy: Vec<Box<dyn Bot>> = (0..g.players.len())
             .map(|s| -> Box<dyn Bot> {
                 if net_rollouts {
@@ -2122,7 +2289,7 @@ impl MctsBot {
                         search_draw().unwrap_or_else(|| rng().random::<u64>()) ^ s as u64,
                     ))
                 } else if self.cfg.heuristic_rollouts {
-                    Box::new(HeuristicBot::with_weights(self.cfg.weights))
+                    Box::new(HeuristicBot::with_weights(players))
                 } else {
                     Box::new(self.uniform_rollout_bot())
                 }
@@ -2173,7 +2340,7 @@ impl MctsBot {
                         super::bot::decide_pending_policy(
                             &g,
                             pending.acting_player(),
-                            &self.cfg.weights,
+                            &players,
                             &pending.decision,
                             false,
                         )
@@ -3060,7 +3227,11 @@ impl MctsBot {
             };
             // `verify`: the overruling pick against the rule bot's move, by
             // better players. A tie leaves the search's choice as it was.
+            let unchecked = best;
             let best = match rule {
+                _ if self.cfg.verify > 0 && self.cfg.verify_top > 0 && !replying => {
+                    self.best_checked(state, seat, &arms, hold, &st, rule, best)
+                }
                 Some(r) if self.cfg.verify > 0 && !replying && st.best != r && (best != r || self.cfg.verify_close) => {
                     match self.overrule_gap(state, seat, &arms, hold, st.best, r) {
                         Some(gap) if gap > 0.0 => st.best,
@@ -3130,6 +3301,16 @@ impl MctsBot {
                     _ => search_census::add(14, 1),
                 }
             }
+            watch::saw(|| SearchedSpot {
+                arms: arms.clone(),
+                hold,
+                rule,
+                visits: st.visits.clone(),
+                means: (0..arms.len()).map(q).collect(),
+                search: st.best,
+                unchecked,
+                pick: best,
+            });
             super::game_record::searched(seat, best, (0..arms.len()).map(|i| (&arms[i], st.visits[i], q(i))));
             // `CRAB_MCTS_ROOT=1`: the menu search's arms on stderr — prior
             // logit, Gumbel draw, rollouts, mean reward — and its pick.
@@ -3201,35 +3382,77 @@ impl MctsBot {
         pick: usize,
         rule: usize,
     ) -> Option<f64> {
-        use rand::RngExt;
-        let judge = MctsBot::new(MctsConfig { heuristic_rollouts: true, ..self.cfg });
         let two = [arms[pick].clone(), arms[rule].clone()];
-        let holding = hold.filter(|&h| h == pick).map(|_| 0);
+        let means = self.checked_means(state, seat, &two, hold.filter(|&h| h == pick).map(|_| 0));
+        let gap = means[0].zip(means[1]).map(|(a, b)| a - b);
+        if root_log() {
+            eprintln!("overrule T{} {:?} p{seat}: {:?} over {:?} reads {gap:+.3?}", state.turn_number, state.step, two[0], two[1]);
+        }
+        gap
+    }
+
+    /// [`MctsConfig::verify_top`]: the best of the search's top arms and the
+    /// rule bot's move, by the check's playouts. `stands`, the pick without
+    /// the check, keeps a tie and whatever is within `verify_margin` of it.
+    #[allow(clippy::too_many_arguments)]
+    fn best_checked(
+        &self,
+        state: &GameState,
+        seat: usize,
+        arms: &[GameAction],
+        hold: Option<usize>,
+        st: &PriorStats,
+        rule: Option<usize>,
+        stands: usize,
+    ) -> usize {
+        let mut of = top_arms(&st.visits, &st.total, st.best, rule, self.cfg.verify_top as usize);
+        for i in [Some(stands), rule].into_iter().flatten() {
+            if !of.contains(&i) {
+                of.push(i);
+            }
+        }
+        if of.len() < 2 {
+            return stands;
+        }
+        // The rule bot's pass is a plain one, whichever arm carries it.
+        let holding = hold.filter(|&h| rule != Some(h)).and_then(|h| of.iter().position(|&i| i == h));
+        let played: Vec<GameAction> = of.iter().map(|&i| arms[i].clone()).collect();
+        let means = self.checked_means(state, seat, &played, holding);
+        if root_log() {
+            eprintln!("check T{} {:?} p{seat}: arms {of:?} read {means:.3?}", state.turn_number, state.step);
+        }
+        let mean = |i: usize| of.iter().position(|&x| x == i).and_then(|k| means[k]).unwrap_or(f64::NEG_INFINITY);
+        let best = of.iter().copied().fold(stands, |best, i| if mean(i) > mean(best) { i } else { best });
+        if mean(best) > mean(stands) + self.cfg.verify_margin { best } else { stands }
+    }
+
+    /// The mean of each of `moves` over [`MctsConfig::verify`] shared worlds,
+    /// the scored bot in every seat; `None` for a move without a playout.
+    fn checked_means(&self, state: &GameState, seat: usize, moves: &[GameAction], hold: Option<usize>) -> Vec<Option<f64>> {
+        use rand::RngExt;
+        let judge = MctsBot::new(self.cfg.judge());
+        let k = moves.len();
         let base = draw_rng().random::<u64>();
-        let jobs: Vec<usize> = (0..self.cfg.verify).flat_map(|_| [0, 1]).collect();
-        let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|k| [crn_seed(base, k); 2]).collect();
-        let (mut sum, mut n) = ([0.0; 2], [0u32; 2]);
+        let jobs: Vec<usize> = (0..self.cfg.verify).flat_map(|_| 0..k).collect();
+        let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|w| std::iter::repeat_n(crn_seed(base, w), k)).collect();
+        let (mut sum, mut n) = (vec![0.0; k], vec![0u32; k]);
         // Under a deadline the check has half of it again for itself, past the
         // search's own: it stops between batches of whole worlds.
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
-        let batch = if self.cfg.deadline_ms > 0 { threads.max(1).next_multiple_of(2) } else { jobs.len().max(1) };
+        let batch = if self.cfg.deadline_ms > 0 { threads.max(1).next_multiple_of(k) } else { jobs.len().max(1) };
         let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2));
         for (jobs, seeds) in jobs.chunks(batch).zip(seeds.chunks(batch)) {
             if self.cfg.deadline_ms > 0 && n[0] > 0 && std::time::Instant::now() >= until {
                 break;
             }
-            for (i, r) in judge.arm_rollouts_seeded(state, seat, &two, holding, jobs, Some(seeds)) {
+            for (i, r) in judge.arm_rollouts_seeded(state, seat, moves, hold, jobs, Some(seeds)) {
                 if let Some(r) = r {
                     sum[i] += r;
                     n[i] += 1;
                 }
             }
         }
-        let gap = (n[0] > 0 && n[1] > 0).then(|| sum[0] / f64::from(n[0]) - sum[1] / f64::from(n[1]));
-        if root_log() {
-            eprintln!("overrule T{} {:?} p{seat}: {:?} over {:?} reads {gap:+.3?}", state.turn_number, state.step, two[0], two[1]);
-        }
-        gap
+        (0..k).map(|i| (n[i] > 0).then(|| sum[i] / f64::from(n[i]))).collect()
     }
 
     /// How far above the anchor's mean the search's pick has to be under
@@ -4020,6 +4243,32 @@ mod tests {
         assert!(hasty.overrule_gap(&g, 0, &arms, None, 0, 1).is_some_and(|gap| gap > 0.0));
         // Waiting wins as surely, so only the bad one is ruled out.
         assert!(bot.menu_window(&g, 0).is_some_and(|a| a != arms[1]));
+        // `-vt`: the check may take an arm the search ranked behind its pick,
+        // and a tie leaves the pick as it was.
+        let wide = MctsBot::new(MctsConfig { verify_top: 3, verify_turns: 5, verify_material: true, ..bot.cfg });
+        let st = |best| PriorStats { best, visits: vec![4, 9, 4], total: vec![2.0, 9.0, 2.0], dead: vec![false; 3], noise: vec![0.0; 3] };
+        assert_eq!(wide.best_checked(&g, 0, &arms, None, &st(1), Some(1), 1), 0);
+        assert_eq!(wide.best_checked(&g, 0, &arms, None, &st(2), None, 2), 2);
+        let wary = MctsBot::new(MctsConfig { verify_margin: 1.0, ..wide.cfg });
+        assert_eq!(wary.best_checked(&g, 0, &arms, None, &st(1), Some(1), 1), 1);
+        // The watcher sees what was searched, and only while it watches.
+        let mut wide = wide;
+        let (pick, spot) = watch::during(|| wide.menu_window(&g, 0));
+        let spot = spot.expect("a searched decision");
+        assert_eq!(pick.as_ref(), Some(&spot.arms[spot.pick]));
+        assert_eq!((spot.visits.len(), spot.means.len()), (spot.arms.len(), spot.arms.len()));
+        assert!(watch::during(|| ()).1.is_none());
+    }
+
+    /// The arms the wider check looks at: the pick, then the arms the halving
+    /// kept longest, never one without a rollout.
+    #[test]
+    fn the_wider_check_looks_at_the_pick_and_the_longest_kept_arms() {
+        let (visits, total) = ([10, 86, 0, 86, 32], [9.0, 43.0, 0.0, 60.0, 20.0]);
+        assert_eq!(top_arms(&visits, &total, 1, None, 3), [1, 3, 4]);
+        assert_eq!(top_arms(&visits, &total, 1, Some(3), 3), [1, 4, 0]);
+        assert_eq!(top_arms(&visits, &total, 4, None, 1), [4]);
+        assert_eq!(top_arms(&visits, &total, 3, Some(3), 9), [3, 1, 4, 0]);
     }
 
     /// `-lp` / `-wp`: what a pass of the second main phase leaves unused.
@@ -4561,6 +4810,14 @@ mod tests {
         assert_eq!((c3.late_horizon, c3.horizon_turns), (8, 3));
         assert!(c3.ranked_rollouts && c3.rollout_timing && (c3.reply_margin - 0.05).abs() < 1e-9);
         assert_eq!(c3.menu_windows, MENU_MAIN | MENU_COMBAT);
+        // 2026-12-26, x83: the check's reach, all off by default.
+        assert_eq!((d.verify_top, d.verify_turns, d.verify_material, d.rollout_material, d.late_always), (0, 0, false, false, false));
+        let c4 = menu_profile("mcts-net67-menu-mc-df-anm10-vf64-vt3-vh6-vm-vg2").expect("the wider check");
+        assert!((c4.verify_margin - 0.02).abs() < 1e-9 && d.verify_margin == 0.0);
+        assert_eq!((c4.verify, c4.verify_top, c4.verify_turns, c4.verify_material, c4.heuristic_rollouts), (64, 3, 6, true, false));
+        let j = c4.judge();
+        assert_eq!((j.heuristic_rollouts, j.rollout_material, j.late_horizon, j.late_always, j.horizon_turns), (true, true, 6, true, 3));
+        assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rhm").is_some_and(|c| c.heuristic_rollouts && c.rollout_material));
         let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
         assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);
         let both = crate::server::bot::RF_FACE_PUMP | crate::server::bot::RF_EVADER_AIM;
@@ -4605,6 +4862,8 @@ mod tests {
             ("-pf-wl-anm5-ar", fra.with_small_margin()),
             ("-pf-anm5-ar-vf16-vp", sos.with_small_margin().with_overrule_check()),
             ("-pf-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check()),
+            // x83's A, the client's FRA sealed pilot since 2026-12-26.
+            ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2", fra.with_small_margin().with_wide_check()),
         ];
         for (suffix, built) in built {
             let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");

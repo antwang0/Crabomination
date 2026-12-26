@@ -12896,3 +12896,32 @@ speed of the crowded box. The client's 2 s deadline isn't reached here. Not time
 **x82, SETTLED (12-25): bots go first.** x75 and both FRA cells of x76 by pairs: 47.8 +- 2.2, 52.1 +- 4.5 and 55.6 +- 4.1, together **49.8 +- 1.8** over
 2,117 pairs, so not below 50. SOS (48.6 +- 4.7) and Cube (47.0 +- 4.2) say the same. x75's 47.8 alone would have met the rule by 0.03 of a
 point, and the next 677 pairs took it back.
+
+## x83: a wider double-check for the search (2026-12-26, on the user's machine; `.ladder/x83`, both rules written before their numbers)
+
+New switches, all off by default: `-vt<K>` the check plays out the search's K best moves beside the rule bot's, also where the two agree
+(`MctsConfig::verify_top`); `-vh<N>` its playouts run N turns; `-vm` its bots play on material weights, the leaf stays the net's; `-vg<N>` a
+margin for the challenger; `-rhm` the same material bot plays the search's own playouts.
+
+**Priced on one table** (`corpus_regret --table`, read by `scripts/check_table.py`): 8,015 searched decisions of the 600 recorded FRA games, every
+version of the check on the same spots, the judge 64 full games of the scored bot. Points a game a seat over `-vf16-vp`:
+
+| version | gain |
+|---|---|
+| 32 worlds, 4 moves, 6 turns, material, margin 0.02 | +16.0 +- 3.4 (picked on the even games at +16.9; **+15.1 +- 4.2** on the odd) |
+| the same over 3 turns | +14.3 +- 3.3 |
+| `-rhm`, no check | +9.1 +- 3.3 |
+| 64 worlds, 4 moves, net-leaf players as in x76 | +6.1 +- 3.0 |
+
+**Played** (`-vf32-vt4-vh6-vm-vg2` against the client's pilot, FRA sealed, 120 x 12 paired a cell, all 2,880 games): seed 8311 51.6 +- 2.1, seed 8329
+53.3 +- 2.0, **pooled 52.5 +- 1.5**, 263 sweeps to 192. The rule (wholly above 50, no cell under 49.0) is met: **ADOPTED (12-26, the user's call)** for
+FRA sealed, in the client's Hard and Hint and the lobby's duel bots (`MctsConfig::with_wide_check`). SOS and Cube are not measured and keep
+`-vf16-vp`. The client's FRA pilot is now `P-fp-ea-xs-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2+evid`: later FRA matches play against that. The lobby's
+FRA bot has the check without `-wl`, as before; that pair was not matched on its own.
+
+**The price was about six times too high.** x76's check, whose players carry the net, was priced at +8.3 and won by 8.0; this one's players are
+the judge itself, so they share its mistakes. Do not compare a material check's price with a net check's, and read `-rhm`'s +9.1 the same way.
+
+Blunder set, 6 runs a pilot, FRA nets: 126.0 of 135 today, **128.7** with it (126.3 with no check); `fra_trick_after_the_block` goes from failing 3
+of 6 to 6 of 6. The wait (24 games, `-mt12`): mean 0.095 -> 0.107 s, p50 0.059 -> 0.088, p99 0.64 -> 0.46, max 0.82 -> 0.57; CPU a searched
+move 1.16x. The table had said 1.75x, on the plain binary and a full machine.
