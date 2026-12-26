@@ -775,12 +775,26 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents
 
-Unseated cards against their own rulings, ranks 660-3000 by rulings length (the two-hundred-forty-second's claim below, silent since 12:16); tests `recent_b::unseated_rulings_*`;
-pod seeds 35160-35219.
+Unseated cards against their own rulings, ranks 660-1285 (**one in fifty wrong; start at 1286**), eight open INCOMPLETE rows, then questions in words about permanents that changed
+hands, zones or faces (**one in ten wrong at first, one in twenty at the end; phasing, state triggers and this-turn logs paid best, stolen spells nothing**).
+Tests `recent_b::{unseated_rulings_a,judge_calls_{zf..zr}}`; pod seeds 35160-35219.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-second, `01WRuXc4yS` routine)
+- ✅ **CR 701.21a: you sacrifice only what you control.** `SacrificePermanent` = "sacrifice it"; `SacrificeSelected` = "its controller sacrifices it". ~27 cards moved to the right one.
+- ✅ **CR 603.8: a state trigger countered, or whose source was blinked, triggers again; one waiting isn't doubled** (`rearm_state_triggers`, `state_trigger_waits`).
+- ✅ **CR 702.26f: control that ends while its permanent is phased out moves as it phases in** (`TempControl::lapsed`), Control Magic survives a phasing, and a Sower or Tidebinder phased out
+  lets go (`end_effects_tracking`). An Aura or Equipment phased out alone comes back unattached if its host was blinked.
+- ✅ **CR 400.7: a blinked permanent has done nothing this turn**: `part_from_turn_logs` renames the old object in the damage logs (Sengir Vampire, Whirling Dervish, Reciprocate); its once-a-turn
+  permissions, taxes paid, lures, haunts, "when that creature attacks" watches and decay go too.
+- ✅ **CR 707: copies.** A flipped permanent is copied as its top half, a solved Case unsolved, a transformed token copy keeps both faces (populate and combat copies too), Molten Sentry as the body it is.
+- ✅ Warp waits for a later turn; blitz's haste and draw are the object's; endure with no permanent makes the Spirit; the Ring forgets a bearer that changed hands; a manifested land can't be paid up;
+  a shield counter covers all of a combat's damage; a card on top of the library with a permission is offered to seats and bots.
+- ✅ New: `Predicate::{ControlledAsItLeft, SourceFoughtThisCombat}`, `Value::{GraveyardSizeBeforeDeaths, TotalToxicOf}`, `Selector::RandomOfARandomGraveyard`, `Effect::ExchangeGreatest`,
+  `R::LastDrawnThisTurn`, `EntersChoiceMode::by_coin`.
+- ⚠ **An id kept outside `CardInstance` needs a line in `leave_registries.rs` or `new_object.rs`.** ⚠ **Off the battlefield by phasing, `battlefield_find` is `None` and the thing still exists.**
+
+## Open claim 2026-12-26 (`modern_decks` two-hundred-forty-second, `01WRuXc4yS` routine; taken over by the two-hundred-forty-fourth, above)
 
 **Unseated** cards (no pod deck, not frozen) against their own rulings, longest rulings first (`oracle_beside_def.py --unseated --rulings`); tests
 `recent_b::unseated_rulings_*`; pod seeds 35040-35099.

@@ -174,7 +174,7 @@ fn cr_614_12_both_as_enters_replacements_apply_on_one_entry() {
             enters_as_choice: Some(vec![EntersChoiceMode {
                 power: 4,
                 toughness: 4,
-                keywords: vec![Keyword::Trample], creature_types: vec![],
+                keywords: vec![Keyword::Trample], ..Default::default()
             }]),
             ..Default::default()
         },

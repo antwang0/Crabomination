@@ -396,6 +396,12 @@ rounded off; no row here.
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
   Glamerdye on spells; Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
 
+### Unseated cards, fifth reading (ranks 660-1285 by rulings length; 2026-12-26)
+
+- 🟡 **"You may pay any time you could cast an instant"** (a window a player keeps): Glass Asp, Nafs Asp, Sabertooth Cobra, Quenchable Fire, Guardian Angel.
+- 🟡 **Moved in response**: Infinite Authority, Aggression. **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
+- 🟡 **Not simultaneous**: Wrath of the Skies, Face Yourself. **Third main phase**: World at War. **Dice**: Chicken à la King hears d6s only.
+
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
 - 🟡 **Text changed on a spell** (CR 612): Spectral Shift, Sleight of Mind, Magical Hack, Crystal Spray; the color of a permanent spell after it enters: Blind Seer, Ersatz Gnomes, Vodalian Mystic.
