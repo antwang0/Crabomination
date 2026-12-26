@@ -9108,7 +9108,7 @@ impl GameState {
     /// one that has since left (Deepway Navigator).
     fn note_attacker_types(&mut self, id: CardId, p: usize) {
         let Some(c) = self.battlefield_find(id) else { return };
-        let cp = if self.creature_type_change_in_scope() { self.computed_permanent_on(c) } else { None };
+        let cp = if self.creature_types_may_change() { self.computed_permanent_on(c) } else { None };
         // CR 613.1d — a layer-4 "set" overrides changeling's every-type CDA.
         let set = cp.as_ref().is_some_and(|cp| cp.creature_types_set());
         if !set && self.permanent_is_changeling(c) {

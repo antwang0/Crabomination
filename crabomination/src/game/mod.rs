@@ -26634,16 +26634,6 @@ impl GameState {
         self.stamp_absorbed_spells(events);
         self.fire_offspring_triggers(events);
         self.apply_as_attached_choices(events);
-        // CR 303.4 / 701.3b — an Aura that arrives attached or is moved "becomes
-        // attached" as surely as a cast one, whose event the resolution pushes.
-        let with_auras: Vec<GameEvent>;
-        let moved_auras = self.moved_aura_events(events);
-        let events: &[GameEvent] = if moved_auras.is_empty() {
-            events
-        } else {
-            with_auras = events.iter().cloned().chain(moved_auras).collect();
-            &with_auras
-        };
         // The kinds this batch can reach at all, ORed once (PERF `(-195)`). Most
         // (permanent, trigger) pairs match no event in the batch, so the per-pair
         // gate answers with one AND instead of an `event_matches_spec` per event,
@@ -26664,6 +26654,24 @@ impl GameState {
             batch_bits |= b;
             if i < KEPT_BITS {
                 event_bits[i] = b;
+            }
+        }
+        // CR 303.4 / 701.3b — an Aura that arrives attached or is moved "becomes
+        // attached" as surely as a cast one, whose event the resolution pushes.
+        let with_auras: Vec<GameEvent>;
+        let mut events = events;
+        if batch_bits & crate::effect::EventKind::BecameAttached.bit() != 0 {
+            let moved = self.moved_aura_events(events);
+            for (i, ev) in moved.iter().enumerate() {
+                let b = crate::game::effects::events::event_kind_bits(ev);
+                batch_bits |= b;
+                if let Some(slot) = event_bits.get_mut(events.len() + i) {
+                    *slot = b;
+                }
+            }
+            if !moved.is_empty() {
+                with_auras = events.iter().cloned().chain(moved).collect();
+                events = &with_auras;
             }
         }
         if batch_bits & crate::effect::EventKind::SpellCast.bit() != 0 {
