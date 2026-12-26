@@ -257,9 +257,7 @@ impl GameState {
     /// pick that needs a target with none legal falls to the first mode that
     /// can be (the pick itself when none can).
     pub(crate) fn legal_trigger_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
-        let can = |m: &Effect| {
-            !m.requires_target() || self.trigger_mode_has_target(m, controller, source)
-        };
+        let can = |m: &Effect| self.trigger_mode_open(m, controller, source);
         if can(&modes[idx]) {
             return idx;
         }
@@ -1054,6 +1052,12 @@ impl GameState {
                 // next turn its target actually takes, and expires here.
                 self.for_each_active_member(|g| {
                     g.apply_pending_player_control(g.active_player_idx);
+                    let ap = g.active_player_idx;
+                    let owed = g.extra_turn_after_next.iter().filter(|&&s| s == ap).count();
+                    if owed > 0 {
+                        g.extra_turn_after_next.retain(|&s| s != ap);
+                        g.bank_extra_turns(ap, owed as u32);
+                    }
                     events.push(GameEvent::TurnStarted { player: g.active_player_idx, turn: g.turn_number });
                 });
                 // No priority in Untap (CR 502.4) — immediately advance to
@@ -6579,7 +6583,8 @@ impl GameState {
                         | crate::game::types::DelayedKind::CombatDamageToYouPreventedThisTurn
                         | crate::game::types::DelayedKind::CardEntersOpponentGraveyardThisTurn
                         | crate::game::types::DelayedKind::OpponentCausesYouToDiscardThisTurn
-                        | crate::game::types::DelayedKind::OpponentPermanentDamagesYouThisTurn
+                        | crate::game::types::DelayedKind::OpponentPermanentDamagesYouThisTurn(_)
+                        | crate::game::types::DelayedKind::OfferedThisTurn
                 )
         });
         // CR 514.2 / CR 615.1 — "this turn" combat damage prevention

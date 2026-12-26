@@ -7329,7 +7329,7 @@ impl GameState {
                 Keyword::CantBlockIfYouHaveUntappedLand => self
                     .battlefield
                     .iter()
-                    .any(|c| c.controller == owner && c.definition.is_land() && !c.tapped),
+                    .any(|c| c.controller == owner && !c.tapped && self.is_land_now(c)),
                 // Vantress Gargoyle — a thin hand locks the block.
                 Keyword::CantBlockUnlessHandSizeAtLeast(n) => (self.players[owner].hand.len() as u32) < *n,
                 // Deferred: both need a battlefield walk of their own, and

@@ -931,7 +931,7 @@ pub fn triarch_stalker() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::ChooseOpponentThen { then: Box::new(Effect::Noop) },
+            effect: Effect::ChoosePlayerForSource { opponent: true },
         }],
         static_abilities: vec![StaticAbility {
             description: "Creatures attacking the last chosen player have menace.",

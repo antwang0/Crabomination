@@ -167,6 +167,7 @@ mod object_locks;
 mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
 mod or_pay;
+mod pay_now;
 mod play_ways;
 mod zone_plays;
 mod zurs_weirding;
@@ -2561,6 +2562,9 @@ pub struct ColdState {
     /// overwrites the earlier one (CR 724.1a).
     #[serde(default)]
     pub pending_player_control: Vec<(usize, usize)>,
+    /// Seats owed an extra turn after the next one they take (Emrakul, the Promised End).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) extra_turn_after_next: Vec<usize>,
     /// CR 724.2 — `(controlled, controller)` pairs waiting for `controlled`'s
     /// next combat phase (Secret of Bloodbending); `player_control.rs`.
     #[serde(default)]
@@ -22814,6 +22818,7 @@ impl GameState {
             // the *sending* seat via `concede`, bypassing this path entirely.
             GameAction::Concede => Ok(self.concede(self.active_player_idx)),
             GameAction::RollPlanarDie => self.roll_planar_die(),
+            GameAction::PayNow { source, index } => self.pay_now(source, index as usize),
             GameAction::RevealConspiracy { card_id } => {
                 let seat = self.priority.player_with_priority;
                 if self.reveal_hidden_agenda(seat, card_id) {
@@ -26104,12 +26109,21 @@ impl GameState {
     ///
     /// [`dispatch_triggers_for_events`]: Self::dispatch_triggers_for_events
     /// [`event_kind_bits`]: crate::game::effects::events::event_kind_bits
+    /// The permanents Hellish Rebuke names: `seat`'s opponents', as it resolves.
+    pub(crate) fn name_opposing_permanents(&self, seat: usize, kind: crate::game::types::DelayedKind) -> crate::game::types::DelayedKind {
+        use crate::game::types::DelayedKind;
+        let DelayedKind::OpponentPermanentDamagesYouThisTurn(_) = kind else { return kind };
+        let foes = self.opponents_of(seat);
+        let theirs = self.battlefield.iter().filter(|c| foes.contains(&c.controller));
+        DelayedKind::OpponentPermanentDamagesYouThisTurn(theirs.map(|c| (c.id, c.battlefield_timestamp)).collect())
+    }
+
     /// `DelayedKind::OpponentPermanentDamagesYouThisTurn` (Hellish Rebuke):
     /// one trigger per damage event a permanent of the watcher's opponent
     /// dealt the watcher, that permanent's own (source and controller).
     fn fire_opponent_permanent_damage_watchers(&mut self, events: &[GameEvent]) {
         use crate::game::types::DelayedKind;
-        if !self.delayed_triggers.iter().any(|dt| dt.kind == DelayedKind::OpponentPermanentDamagesYouThisTurn) {
+        if !self.delayed_triggers.iter().any(|dt| matches!(dt.kind, DelayedKind::OpponentPermanentDamagesYouThisTurn(_))) {
             return;
         }
         let hits: Vec<(usize, CardId, usize)> = events
@@ -26121,17 +26135,18 @@ impl GameState {
                     from_card: Some(src),
                     from_controller: Some(c),
                     ..
-                } if self.battlefield_find(*src).is_some() && self.opponents_of(*p).contains(c) => {
-                    Some((*p, *src, *c))
-                }
+                } => Some((*p, *src, *c)),
                 _ => None,
             })
             .collect();
         for (p, src, c) in hits {
+            let Some(object) = self.battlefield_find(src).map(|c| (src, c.battlefield_timestamp)) else { continue };
+            // CR 611.2c — the permanents that were there as it resolved, whoever has them now.
+            let given = |kind: &DelayedKind| matches!(kind, DelayedKind::OpponentPermanentDamagesYouThisTurn(ids) if ids.contains(&object));
             let watchers: Vec<crate::game::types::DelayedTrigger> = self
                 .delayed_triggers
                 .iter()
-                .filter(|dt| dt.kind == DelayedKind::OpponentPermanentDamagesYouThisTurn && dt.controller == p)
+                .filter(|dt| dt.controller == p && given(&dt.kind))
                 .cloned()
                 .collect();
             // The ability is granted to the permanent, so it is that
@@ -29429,7 +29444,7 @@ impl GameState {
         }
         let choosable = modes
             .iter()
-            .filter(|m| !m.requires_target() || self.trigger_mode_has_target(m, c, pending.source))
+            .filter(|m| self.trigger_mode_open(m, c, pending.source))
             .count();
         (choosable >= 2).then(|| modes.clone())
     }

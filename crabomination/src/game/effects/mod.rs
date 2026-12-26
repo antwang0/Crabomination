@@ -9166,6 +9166,9 @@ impl GameState {
                 Ok(())
             }
 
+            // The step came, and nobody had paid.
+            Effect::PayAnyTime { unpaid, .. } => self.run_effect(unpaid, ctx, events),
+
             Effect::MayPayBy { who, description, mana_cost, body, else_ } => {
                 let Some(seat) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
@@ -12002,6 +12005,13 @@ impl GameState {
                         hand: candidates,
                     };
                     let pending = PendingEffectState::DiscardChosenPending { target_player: p, max: None };
+                    // The whole hand is no question for a person.
+                    if self.poses_to_person(p) && count as usize == self.players[p].hand.len() {
+                        let all = self.players[p].hand.iter().map(|c| c.id).collect();
+                        let mut applied = self.apply_pending_effect_answer(pending, &DecisionAnswer::Discard(all))?;
+                        events.append(&mut applied);
+                        continue;
+                    }
                     if self.seat_prompts(p) {
                         // Suspend for this seat; the continuation re-runs
                         // the discard for every seat not yet processed so a
@@ -13233,6 +13243,12 @@ impl GameState {
                     retain_cold!(self.pending_player_control, |(c, _)| *c != p);
                     self.pending_player_control.push((p, ctx.controller));
                 }
+                Ok(())
+            }
+
+            Effect::ExtraTurnAfterNext { who } => {
+                let owed = self.resolve_players(who, ctx);
+                self.extra_turn_after_next.extend(owed);
                 Ok(())
             }
 
@@ -36578,16 +36594,14 @@ impl GameState {
                 // body runs under the upkeep player's control.
                 let seat = self.the_active_player(ctx.event_player);
                 let mine = self.player_tally(seat, *tally);
-                let lead = self
-                    .living_seats()
-                    .filter(|&q| !self.same_team(q, seat))
-                    .filter(|&q| self.player_tally(q, *tally) > mine)
-                    .max_by_key(|&q| self.player_tally(q, *tally));
-                let Some(other) = lead else { return Ok(()) };
-                let ahead: Vec<usize> = self
-                    .living_seats()
-                    .filter(|&q| !self.same_team(q, seat) && self.player_tally(q, *tally) > mine)
-                    .collect();
+                // Oath of Ghouls is for whoever has *more* dead creatures than the other.
+                let gap = |q: usize| {
+                    let theirs = self.player_tally(q, *tally);
+                    let mine_leads = *tally == crate::card::PlayerTally::CreatureCardsInGraveyard;
+                    if mine_leads { mine - theirs } else { theirs - mine }
+                };
+                let ahead: Vec<usize> = self.living_seats().filter(|&q| !self.same_team(q, seat) && gap(q) > 0).collect();
+                let Some(other) = ahead.iter().copied().max_by_key(|&q| gap(q)) else { return Ok(()) };
                 let other = if ahead.len() > 1 { self.person_picks_seat(seat, &ahead).unwrap_or(other) } else { other };
                 let mut sub = ctx.clone();
                 sub.controller = seat;
@@ -38736,10 +38750,10 @@ impl GameState {
                     }
                     _ => self.bind_delayed_objects(body, source, target.as_ref()),
                 };
-                self.delayed_triggers.push(DelayedTrigger {
+                let armed = DelayedTrigger {
                     controller: ctx.controller,
                     source,
-                    kind: delayed_kind_from_effect(
+                    kind: self.name_opposing_permanents(ctx.controller, delayed_kind_from_effect(
                         *kind,
                         match target {
                             Some(Target::Player(p)) => Some(p),
@@ -38749,7 +38763,7 @@ impl GameState {
                         source,
                         ctx.controller,
                         self.turn_number,
-                    ),
+                    )),
                     effect,
                     target,
                     // Bind a token minted earlier in this resolution so the
@@ -38758,7 +38772,8 @@ impl GameState {
                     bound_subject: None,
                     fires_once: delayed::delayed_fires_once(*kind),
                     expires_after_turn: delayed::delayed_expiry(*kind, self.turn_number),
-                });
+                };
+                self.delayed_triggers.push(armed);
                 Ok(())
             }
 
@@ -41804,8 +41819,26 @@ impl GameState {
                 // target exists, so it goes through `retarget_spell` (which
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
+                // CR 608.2n — the spell doing this is on the stack until it has resolved, so another may
+                // be turned on it (a Counterspell on a Misdirection), and finds nothing there.
+                let itself = self.scratch.resolving_spell_snapshot.clone().filter(|s| Some(s.card_id) == ctx.source);
+                let depth = self.stack.len();
+                if let Some(s) = &itself {
+                    self.stack.push(StackItem::Spell {
+                        card: Box::new(CardInstance::new(s.card_id, s.definition.clone(), ctx.controller)),
+                        caster: ctx.controller,
+                        target: None,
+                        additional_targets: Vec::new(),
+                        mode: s.mode,
+                        x_value: s.x_value,
+                        converged_value: 0,
+                        mana_spent: 0,
+                        uncounterable: false,
+                    });
+                }
                 let chosen =
                     self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only, false);
+                self.stack.truncate(depth);
                 let before = self.stack_targets_at(idx);
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =

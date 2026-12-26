@@ -1237,16 +1237,11 @@ pub fn nafs_asp() -> CardDefinition {
             effect: Effect::DelayUntilWithCapture {
                 kind: crate::effect::DelayedTriggerKind::TargetsNextDrawStep,
                 capture: Selector::Player(PlayerRef::TriggerEventPlayer),
-                body: Box::new(Effect::MayPayBy {
-                    who: PlayerRef::Target(0),
-                    description: "Pay {1} to shake off the asp's venom?".into(),
-                    mana_cost: cost(&[generic(1)]),
-                    body: Box::new(Effect::Noop),
-                    else_: Some(Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::Target(0)),
-                        amount: Value::ONE,
-                    })),
-                }),
+                body: Box::new(crate::effect::shortcut::unless_paid_before(
+                    PlayerRef::Target(0),
+                    cost(&[generic(1)]),
+                    Effect::LoseLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
+                )),
             },
         }],
         ..creature("Nafs Asp", cost(&[g()]), vec![CreatureType::Snake], 1, 1)

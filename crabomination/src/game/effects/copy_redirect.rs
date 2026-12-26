@@ -44,7 +44,7 @@ impl GameState {
                 _ => None,
             })
             .filter(|c| {
-                !c.definition.is_land() && c.controller != first_opp && opponents.contains(&c.controller)
+                !self.is_land_now(c) && c.controller != first_opp && opponents.contains(&c.controller)
             })
             .map(|c| (c.id, c.definition.name.to_string()))
             .collect();

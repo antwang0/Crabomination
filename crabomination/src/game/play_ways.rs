@@ -72,6 +72,11 @@ impl GameState {
             self.offer(template, c, WayZone::Outside, "Companion: {3}, put it into your hand".into(), false, act.clone(), act, &mut out);
         }
         self.morph_x_ways(template, seat, &mut out);
+        for (action, source, price) in self.pay_now_actions(template, seat) {
+            let name = self.find_card_anywhere(source).map_or("", |c| c.definition.name).to_string();
+            let zone = if self.battlefield_find(source).is_some() { WayZone::Battlefield } else { WayZone::Graveyard };
+            out.push(PlayWay { card: source, name, zone, label: format!("Pay {price}"), needs_target: false, action });
+        }
         // Hogaak: no mana may pay for it, so the engine names the creatures and the cards that do.
         let places = [(&me.hand[..], WayZone::Hand), (&me.command[..], WayZone::Command), (&me.graveyard[..], WayZone::Graveyard)];
         for (c, zone) in places.iter().flat_map(|(cards, zone)| cards.iter().map(move |c| (c, *zone))) {

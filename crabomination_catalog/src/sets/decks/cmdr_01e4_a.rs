@@ -9261,15 +9261,26 @@ pub fn paragon_of_modernity() -> CardDefinition {
 }
 
 /// Guardian Angel — {X}{W} Instant. Prevent the next X damage that would be
-/// dealt to any target this turn. (The "until end of turn, you may pay {1}
-/// any time … to prevent the next 1 damage to it" rider is 🟡 in
-/// INCOMPLETE_CARDS.md: no player-hosted activated ability.)
+/// dealt to any target this turn. Until end of turn, you may pay {1} any time
+/// you could cast an instant to prevent the next 1 more.
 pub fn guardian_angel() -> CardDefinition {
     spell(
         "Guardian Angel",
         cost(&[x(), w()]),
         CardType::Instant,
-        Effect::PreventNextDamage { target: target_filtered(R::any_target()), amount: Value::XFromCost },
+        Effect::Seq(vec![
+            Effect::PreventNextDamage { target: target_filtered(R::any_target()), amount: Value::XFromCost },
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::OfferedThisTurn,
+                body: Box::new(Effect::PayAnyTime {
+                    who: PlayerRef::You,
+                    cost: cost(&[generic(1)]),
+                    paid: Box::new(Effect::PreventNextDamage { target: Selector::Target(0), amount: Value::ONE }),
+                    unpaid: Box::new(Effect::Noop),
+                    again: true,
+                }),
+            },
+        ]),
     )
 }
 
