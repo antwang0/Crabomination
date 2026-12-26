@@ -27150,7 +27150,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::EachPlayerMayPutPermanentFromHand { filter, others_only, repeat, step, put_this_round } => {
+            Effect::EachPlayerMayPutPermanentFromHand { filter, others_only, opponents_only, repeat, step, put_this_round } => {
                 // "Starting with you, each player may put …": one ask per seat in
                 // turn order (all seats, so a resume index survives a leave, CR
                 // 800.4a). Eureka repeats the pass while anyone put a card. A
@@ -27180,7 +27180,8 @@ impl GameState {
                     }
                     budget -= 1;
                     let p = order[step];
-                    if (*others_only && p == ctx.controller) || !self.players[p].is_alive() {
+                    let left_out = (*others_only && p == ctx.controller) || (*opponents_only && self.same_team(p, ctx.controller));
+                    if left_out || !self.players[p].is_alive() {
                         step += 1;
                         continue;
                     }
@@ -27200,6 +27201,7 @@ impl GameState {
                     let resume = Effect::EachPlayerMayPutPermanentFromHand {
                         filter: filter.clone(),
                         others_only: *others_only,
+                        opponents_only: *opponents_only,
                         repeat: *repeat,
                         step: step as u8,
                         put_this_round: put_round,

@@ -366,6 +366,7 @@ pub fn show_and_tell() -> CardDefinition {
                 .or(SelectionRequirement::Enchantment)
                 .or(SelectionRequirement::Land),
             others_only: false,
+            opponents_only: false,
             repeat: false,
             step: 0,
             put_this_round: false,

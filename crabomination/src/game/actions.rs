@@ -6073,7 +6073,7 @@ impl GameState {
     /// [`fire_self_etb_triggers`](Self::fire_self_etb_triggers).
     pub(crate) fn apply_enters_tapped_replacement(&mut self, card_id: CardId) {
         use crate::effect::StaticEffect;
-        use crate::game::layers::{AffectedPermanents, affected_includes};
+        use crate::game::layers::affected_includes;
         let Some(idx) = self.battlefield.iter().position(|c| c.id == card_id) else {
             return;
         };
@@ -6187,15 +6187,7 @@ impl GameState {
                     }
                     continue;
                 };
-                // Team-aware: fill `friendly_seats` like gather_continuous_effects.
-                if let AffectedPermanents::AllOpponents { source_controller, friendly_seats, .. } =
-                    &mut affected
-                    && friendly_seats.is_empty()
-                {
-                    let mut seats = self.teammates(*source_controller);
-                    seats.push(*source_controller);
-                    *friendly_seats = seats;
-                }
+                self.spare_teammates(&mut affected);
                 if affected_includes(&affected, src.id, &self.battlefield[idx]) {
                     should_tap = true;
                     break;
@@ -6365,7 +6357,7 @@ impl GameState {
     /// rather than toughness.
     pub(crate) fn lethal_damage_by_power(&self, card_id: CardId) -> bool {
         use crate::effect::StaticEffect;
-        use crate::game::layers::{AffectedPermanents, affected_includes};
+        use crate::game::layers::affected_includes;
         let Some(target) = self.battlefield_find(card_id) else { return false };
         for src in &self.battlefield {
             for sa in self.live_statics(src) {
@@ -6375,14 +6367,7 @@ impl GameState {
                 let Some(mut affected) = super::selector_to_affected(applies_to, src) else {
                     continue;
                 };
-                if let AffectedPermanents::AllOpponents { source_controller, friendly_seats, .. } =
-                    &mut affected
-                    && friendly_seats.is_empty()
-                {
-                    let mut seats = self.teammates(*source_controller);
-                    seats.push(*source_controller);
-                    *friendly_seats = seats;
-                }
+                self.spare_teammates(&mut affected);
                 if affected_includes(&affected, src.id, target) {
                     return true;
                 }

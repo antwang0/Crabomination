@@ -49,6 +49,8 @@ fn locks(how: &str) -> Vec<(usize, CardDefinition)> {
         "fromhand" => vec![(1, catalog::drannith_magistrate())],
         "attime" => vec![(1, catalog::teferi_time_raveler())],
         "hushed" => vec![(3, catalog::torpor_orb())],
+        "agent" => vec![(1, catalog::opposition_agent())],
+        "hexed" => (1..N).flat_map(|s| [(s, catalog::leyline_of_sanctity()), (s, catalog::privileged_position())]).collect(),
         "taxed" => vec![(3, catalog::sphere_of_resistance())],
         "humbled" => vec![(3, catalog::dress_down())],
         "angels" => vec![(0, catalog::divine_visitation())],
@@ -59,11 +61,12 @@ fn locks(how: &str) -> Vec<(usize, CardDefinition)> {
     }
 }
 
-pub const MODES: [&str; 31] = [
+pub const MODES: [&str; 35] = [
     "nogain", "nolife", "nocounter", "nodraw", "onedraw", "nograve", "caged", "uncast", "alltapped", "nosearch", "onespell", "myturn", "nodamage",
     "twotokens", "twocounters", "twodamage", "twolife", "nosac", "lasting", "nodiscard",
     "notheft", "nountap", "noland", "fromhand", "attime", "hushed", "endless",
     "taxed", "humbled", "angels", "factory",
+    "agent", "hexed", "barren", "ghosts",
 ];
 
 /// `def` and `how`'s locks in play, before and after `ev`.
@@ -91,6 +94,21 @@ fn played(def: &CardDefinition, ev: &str, how: &str) -> Option<(GameState, Board
             held.push((pin, "Carrier", b.seat[3]));
         }
     }
+    if how == "barren" {
+        // Nobody has anything but the card, a library card and lands to pay with.
+        for p in &mut b.g.players {
+            p.hand.retain(|c| c.id == b.src);
+            p.graveyard.clear();
+            p.library.truncate(1);
+        }
+        let (src, me) = (b.src, b.seat[0]);
+        b.g.battlefield.retain(|c| c.id == src || (c.controller == me && (c.definition.is_land() || c.definition.name == "Grizzly Bears")));
+    }
+    if how == "ghosts" {
+        let away: Vec<CardId> = b.g.battlefield.iter().filter(|c| c.controller != b.seat[0]).map(|c| c.id).collect();
+        let what = Selector::ExactObjects(away);
+        b.g.resolve_effect(&Effect::PhaseOut { what, until_source_leaves: false }, &EffectContext::for_spell(b.seat[3], None, 0, 0)).ok()?;
+    }
     let before = b.g.clone();
     if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
     if how == "taxed" {
@@ -109,7 +127,13 @@ fn played(def: &CardDefinition, ev: &str, how: &str) -> Option<(GameState, Board
         if !matches!(ev, "etb" | "enter" | "o-enter") || !b.g.computed_permanent(creature)?.card_types().contains(&CardType::Creature) { return None; }
         return b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { .. })).then_some((before, b));
     }
-    if !drain(&mut b.g) { return None; }
+    if how == "hexed" {
+        let seen = aimed_across(&b);
+        return (!seen.is_empty()).then_some((before, b));
+    }
+    let settled = drain(&mut b.g);
+    if how == "barren" { return (!settled && !b.g.is_game_over()).then_some((before, b)); }
+    if !settled { return None; }
     // A lock that left, changed sides or was made something else holds no more.
     let holds = |(id, name, seat): &(CardId, &str, usize)| {
         b.g.battlefield_find(*id).is_some_and(|c| c.definition.name == *name && c.controller == *seat)
@@ -117,6 +141,31 @@ fn played(def: &CardDefinition, ev: &str, how: &str) -> Option<(GameState, Board
     };
     if (b.g.is_game_over() && how != "endless") || !held.iter().all(holds) { return None; }
     Some((before, b))
+}
+
+/// What of another player's an item of seat 0's on the stack is aimed at, all of it hexproof.
+fn aimed_across(b: &Board) -> Vec<String> {
+    let me = b.seat[0];
+    let mut out = vec![];
+    for i in b.g.stack.iter() {
+        let (who, ts): (usize, Vec<&Target>) = match i {
+            StackItem::Spell { caster, target, additional_targets, .. } => (*caster, target.iter().chain(additional_targets).collect()),
+            StackItem::Trigger { controller, target, additional_targets, .. } => (*controller, target.iter().chain(additional_targets).collect()),
+        };
+        if who != me { continue; }
+        for t in ts {
+            match t {
+                Target::Player(s) if *s != me => out.push(format!("aims at p{}", b.seat.iter().position(|x| x == s).unwrap_or(9))),
+                Target::Permanent(id) => out.extend(
+                    b.g.battlefield_find(*id)
+                        .filter(|c| c.controller != me && c.definition.name != "Privileged Position")
+                        .map(|c| format!("aims at {}", c.definition.name)),
+                ),
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 /// Cards by zone: a seat's own pile, by what `f` names.
@@ -144,6 +193,8 @@ pub fn locked(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> 
             }
             "nograve" => out.extend(q.graveyard.iter().map(|c| format!("p{l} graveyard {}", c.definition.name))),
             "nodiscard" if l > 0 => out.extend(q.graveyard.iter().filter(|c| p.hand.iter().any(|h| h.id == c.id)).map(|c| format!("p{l} discarded {}", c.definition.name))),
+            // Opposition Agent: what a search finds is p1's, in exile.
+            "agent" if l == 0 => out.extend(q.hand.iter().chain(q.graveyard.iter()).filter(|c| old_lib.contains(&c.id)).map(|c| format!("p0 found {}", c.definition.name))),
             "nodraw" | "nosearch" => out.extend(q.hand.iter().filter(|c| old_lib.contains(&c.id)).map(|c| format!("p{l} library to hand {}", c.definition.name))),
             "onedraw" => {
                 let n = q.hand.iter().filter(|c| old_lib.contains(&c.id)).count();
@@ -190,6 +241,15 @@ pub fn locked(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> 
                 if now > then { out.push(format!("{} {:?}", c.definition.name, c.counters)); }
             }
         }
+        "barren" => out.push(format!("never settles, {} on the stack", g.stack.len())),
+        // CR 702.26b — treated as though they don't exist, until their controller untaps.
+        "ghosts" => out.extend(was.phased_out.iter().filter_map(|o| {
+            let c = g.phased_out.iter().find(|c| c.id == o.id)?;
+            let line = |c: &crabomination::card::CardInstance| format!("p{} {:?} d{} t{}", c.controller, c.counters, c.damage, c.tapped as u8);
+            (line(o) != line(c)).then(|| format!("{} {} => {}", o.definition.name, line(o), line(c)))
+        })),
+        "hexed" => out.extend(aimed_across(&b)),
+        "agent" => out.extend(new().filter(|c| old_lib.contains(&c.id) && c.controller == seat[0]).map(|c| format!("p0 found {}", c.definition.name))),
         "nosearch" => out.extend(new().filter(|c| old_lib.contains(&c.id)).map(|c| format!("library to battlefield {}", c.definition.name))),
         "notheft" => out.extend(was.battlefield.iter().filter_map(|o| {
             let c = g.battlefield_find(o.id)?;

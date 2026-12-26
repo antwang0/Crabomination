@@ -429,6 +429,7 @@ pub fn eureka() -> CardDefinition {
         effect: Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Any,
             others_only: false,
+            opponents_only: false,
             repeat: true,
             step: 0,
             put_this_round: false,

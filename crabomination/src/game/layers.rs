@@ -2213,7 +2213,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::Any | R::Permanent | R::PermanentCard | R::Creature | R::Artifact | R::Enchantment
         | R::Planeswalker | R::Land | R::Nonland | R::Noncreature | R::IsBasicLand
         | R::IsNonbasicLand | R::IsToken | R::NotToken | R::ControlledByYou
-        | R::ControlledByOpponent | R::Colorless => true,
+        | R::ControlledByOpponent | R::ControlledBySeat(_) | R::Colorless => true,
         // Color counts read the printed colors, like `HasColor` (Rienne's
         // "other multicolored creatures you control").
         R::Multicolored | R::Monocolored | R::ColorCount(_) => true,
@@ -2408,6 +2408,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::WithAnyCounter => card.has_any_counter(),
         R::ControlledByYou => card.controller == source_controller,
         R::ControlledByOpponent => card.controller != source_controller,
+        R::ControlledBySeat(s) => card.controller == usize::from(*s),
         R::OwnedByYou => card.owner == source_controller,
         R::HasCardType(t) => types.contains(t),
         R::HasSupertype(s) => supers.contains(s),

@@ -438,3 +438,20 @@ fn a_later_strip_takes_the_granted_ability() {
         }
     }
 }
+
+/// CR 102.3 / 810 — a teammate is no opponent: a static over "creatures with flying your opponents control", and "each
+/// opponent may put".
+#[test]
+fn a_teammate_is_no_opponent() {
+    let mut g = super::cr_recent71::two_headed_giant();
+    let mate = g.teammates(0)[0];
+    let foe = (1..4).find(|&s| s != mate).unwrap();
+    let [ours, theirs] = [mate, foe].map(|s| g.add_card_to_battlefield(s, catalog::serra_angel()));
+    g.add_card_to_battlefield(0, catalog::smog_elemental());
+    assert_eq!((pt(&g, ours), pt(&g, theirs)), ((4, 4), (3, 3)));
+    let [kept, put] = [mate, foe].map(|s| g.add_card_to_hand(s, catalog::craw_wurm()));
+    let script_all = vec![DecisionAnswer::Cards(vec![put]), DecisionAnswer::Cards(vec![kept])];
+    script(&mut g, script_all);
+    play(&mut g, 0, catalog::tempting_wurm(), None);
+    assert!(!on_board(&g, kept));
+}

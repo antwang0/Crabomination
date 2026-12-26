@@ -5356,9 +5356,15 @@ impl SelectionRequirement {
         }
     }
 
-    /// Concretize `NameNotedForSource` against the names the controller
-    /// noted for the source (CR 905.2b) — an `Or` chain of `HasName`, or
-    /// "matches nothing" when no name was noted.
+    /// Is `leaf` anywhere in this And / Or / Not tree?
+    pub fn mentions(&self, leaf: &Self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.mentions(leaf) || b.mentions(leaf),
+            Self::Not(a) => a.mentions(leaf),
+            _ => self == leaf,
+        }
+    }
+
     /// True when this requirement tree has a `NameNotedForSource` leaf, so a
     /// source-blind matcher knows it must resolve the notes first.
     pub fn mentions_noted_names(&self) -> bool {
@@ -5372,6 +5378,9 @@ impl SelectionRequirement {
         }
     }
 
+    /// Concretize `NameNotedForSource` against the names the controller
+    /// noted for the source (CR 905.2b) — an `Or` chain of `HasName`, or
+    /// "matches nothing" when no name was noted.
     pub fn resolve_noted_names(&self, names: &[String]) -> Self {
         match self {
             Self::NameNotedForSource => names

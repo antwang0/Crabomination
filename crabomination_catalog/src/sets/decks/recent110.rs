@@ -148,6 +148,7 @@ pub fn hypergenesis() -> CardDefinition {
                 .or(SelectionRequirement::Enchantment)
                 .or(SelectionRequirement::Land),
             others_only: false,
+            opponents_only: false,
             repeat: true,
             step: 0,
             put_this_round: false,
