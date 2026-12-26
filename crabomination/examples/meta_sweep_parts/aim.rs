@@ -337,7 +337,13 @@ fn standing(g: &GameState, me: usize) -> f64 {
 
 /// The one target of a seat nobody answers for, against every other it could have had: a row
 /// is an aim at the wrong side, one the seat would have been better off reversing.
-pub fn aimed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+pub fn aimed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> { aim(def, ev, false) }
+
+/// ... and an aim that changes nothing yet, whichever side it is on: a gift that waits (a granted ability, a delayed
+/// trigger) aimed as if it were a blow (`theirs`), or a burden taken for a gift (`own`). Read each against its text.
+pub fn idle(def: &CardDefinition, ev: &str) -> Option<Vec<String>> { aim(def, ev, true) }
+
+fn aim(def: &CardDefinition, ev: &str, idle: bool) -> Option<Vec<String>> {
     let mut b = with(def, if ev == "self" { "etb" } else { ev });
     let me = b.me;
     b.g.players[me].hostile_player_targets = true;
@@ -378,6 +384,11 @@ pub fn aimed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         if let Some(s) = run(&t) && best.as_ref().is_none_or(|(b, _)| s > *b) { best = Some((s, t)); }
     }
     let (s, t) = best?;
+    if idle {
+        let quiet = matches!(chosen, Target::Permanent(_)) && (s - now).abs() < 0.05;
+        let kind = format!("{effect:?}");
+        return quiet.then(|| vec![if side(&chosen) { "own" } else { "theirs" }.into(), kind.chars().take(170).collect()]);
+    }
     let name = |t: &Target| everything(&b.g).into_iter().find(|(o, _)| o == t).map_or_else(|| format!("{t:?}"), |(_, n)| n);
     (s > now + 1.5).then(|| vec![format!("{:.1}: {} at {now:.1}, {} at {s:.1}", s - now, name(&chosen), name(&t))])
 }
