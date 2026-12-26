@@ -2966,6 +2966,9 @@ pub struct ResolutionScratch {
     /// (Undergrowth Champion): the rest of it is prevented for no more.
     #[serde(default)]
     pub(crate) combat_counter_shed: Vec<CardId>,
+    /// CR 725.2 / 726.2 — `(holder, taker)` for each crown or initiative this
+    /// combat damage step takes, triggered once all of it is dealt.
+    pub(crate) crown_claims: Vec<(usize, usize)>,
     /// The Mirrormind Crown whose first-batch replacement this resolution is
     /// applying (`mirrormind_copy`). Reset between resolutions.
     #[serde(default)]
@@ -5514,6 +5517,44 @@ impl GameState {
         events.push(GameEvent::MonarchChanged { player });
         self.return_monarch_guarded_exiles(Some(player), events);
         self.sync_monarch_control();
+    }
+
+    /// CR 725.2 / 726.2 — a creature of `taker`'s dealt combat damage to
+    /// `holder`. A duel hands over the crown at once until the next net retrain.
+    pub(crate) fn claim_by_combat_damage(&mut self, holder: usize, taker: usize, events: &mut Vec<GameEvent>) {
+        if holder == taker || self.monarch != Some(holder) && self.initiative != Some(holder) {
+            return;
+        }
+        if self.commander_game() {
+            if !self.scratch.crown_claims.contains(&(holder, taker)) {
+                self.scratch.crown_claims.push((holder, taker));
+            }
+            return;
+        }
+        if self.monarch == Some(holder) {
+            self.set_monarch(taker, events);
+        }
+        if self.initiative == Some(holder) {
+            self.take_initiative(taker, events);
+        }
+    }
+
+    /// The triggers of [`claim_by_combat_damage`](Self::claim_by_combat_damage): no source, controlled by who held it.
+    pub(crate) fn push_crown_claims(&mut self) {
+        if self.scratch.crown_claims.is_empty() {
+            return;
+        }
+        for (holder, taker) in std::mem::take(&mut self.scratch.crown_claims) {
+            let who = crate::effect::PlayerRef::Seat(taker);
+            if self.monarch == Some(holder) {
+                let take = Effect::BecomeMonarch { who: who.clone() };
+                self.push_stack(crate::game::types::TriggerPush::new(CardId(0), holder, take).build());
+            }
+            if self.initiative == Some(holder) {
+                let take = Effect::TakeInitiative { who };
+                self.push_stack(crate::game::types::TriggerPush::new(CardId(0), holder, take).build());
+            }
+        }
     }
 
     /// CR 727 — `player` takes the initiative. CR 727.3 strips it from whoever
@@ -10726,22 +10767,22 @@ impl GameState {
         self.battlefield.iter().any(|s| {
             if s.attached_to == Some(tgt)
                 && self.live_statics(s).iter().any(|sa| {
-                    matches!(
-                        sa.effect,
+                    self.static_active_is(&sa.effect, s, |e| matches!(
+                        e,
                         // General's Kabuto, and the three aura seals that
                         // cover *incoming* damage.
                         SE::PreventAllCombatDamageToAttached
                             | SE::PreventAllDamageToAndFromEnchanted
                             | SE::PreventAllDamageToEnchanted
                             | SE::PreventAllCombatDamageToAndFromEnchanted
-                    )
+                    ))
                 })
             {
                 return true;
             }
             if Some(s.controller) == seat
                 && self.live_statics(s).iter().any(|sa| {
-                    matches!(sa.effect, SE::PreventAllCombatDamageToAndFromYourCreatures)
+                    self.static_active_is(&sa.effect, s, |e| matches!(e, SE::PreventAllCombatDamageToAndFromYourCreatures))
                 })
             {
                 return true;
@@ -10889,20 +10930,20 @@ impl GameState {
         self.battlefield.iter().any(|s| {
             if s.attached_to == Some(dealer)
                 && self.live_statics(s).iter().any(|sa| {
-                    matches!(
-                        sa.effect,
+                    self.static_active_is(&sa.effect, s, |e| matches!(
+                        e,
                         // The three aura seals that cover *outgoing* damage.
                         SE::PreventAllDamageToAndFromEnchanted
                             | SE::PreventAllDamageByEnchanted
                             | SE::PreventAllCombatDamageToAndFromEnchanted
-                    )
+                    ))
                 })
             {
                 return true;
             }
             Some(s.controller) == seat
                 && self.live_statics(s).iter().any(|sa| {
-                    matches!(sa.effect, SE::PreventAllCombatDamageToAndFromYourCreatures)
+                    self.static_active_is(&sa.effect, s, |e| matches!(e, SE::PreventAllCombatDamageToAndFromYourCreatures))
                 })
         })
     }
@@ -36413,7 +36454,7 @@ pub(crate) fn card_can_prevent_outgoing_damage(card: &CardInstance) -> bool {
     use crate::effect::StaticEffect as SE;
     card.definition.static_abilities.iter().any(|sa| {
         matches!(
-            sa.effect,
+            sa.effect.ungated(),
             SE::PreventAllDamageToAndFromEnchanted
                 | SE::PreventAllDamageByEnchanted
                 | SE::PreventAllCombatDamageToAndFromEnchanted
@@ -36429,7 +36470,7 @@ pub(crate) fn card_can_prevent_incoming_damage(card: &CardInstance) -> bool {
     use crate::effect::StaticEffect as SE;
     card.definition.static_abilities.iter().any(|sa| {
         matches!(
-            sa.effect,
+            sa.effect.ungated(),
             SE::PreventAllCombatDamageToAttached
                 | SE::PreventAllDamageToAndFromEnchanted
                 | SE::PreventAllDamageToEnchanted

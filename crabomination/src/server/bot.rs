@@ -12291,14 +12291,12 @@ impl BoardFacts {
                 || c.definition.triggered_abilities.iter().any(is_repartee_trigger);
             for sa in c.definition.static_abilities.iter() {
                 use crate::effect::StaticEffect as SE;
-                // A gated grant (Peri Brown's first historic spell) counts
-                // while its gate is open.
-                if matches!(sa.effect, SE::WhileCondition { .. })
-                    && state.static_active_is(&sa.effect, c, |e| matches!(e, SE::GrantConvokeToSpells { .. } | SE::GrantImproviseToSpells { .. }))
-                {
-                    f.grants_convoke = true;
-                }
-                match sa.effect {
+                // Behind a gate (Valgavoth's "as long as you've gained life") only while it is open.
+                let gated = !std::ptr::eq(sa.effect.ungated(), &sa.effect);
+                let Some(effect) = (if gated { state.active_static(&sa.effect, c) } else { Some(&sa.effect) }) else {
+                    continue;
+                };
+                match effect {
                     SE::GrantConvokeToSpells { .. } | SE::GrantImproviseToSpells { .. } => {
                         f.grants_convoke = true
                     }

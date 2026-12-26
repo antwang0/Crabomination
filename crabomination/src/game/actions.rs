@@ -19901,7 +19901,36 @@ impl GameState {
         if self.players[payer].any_type_spells_this_turn > 0 && kind.is_spell() {
             return self.pay_for_one_spell_with_any_type(payer, cost, snapshot, forced_only, kind, spend_float);
         }
+        if let Some(richer) = self.cost_in_asked_colors(payer, cost, &snapshot, forced_only, kind, spend_float) {
+            return self.try_pay_after_snapshot_mode_typed(payer, &richer, snapshot, forced_only, kind, spend_float);
+        }
         self.try_pay_after_snapshot_mode_typed(payer, cost, snapshot, forced_only, kind, spend_float)
+    }
+
+    /// CR 601.2g — which mana pays is the payer's choice, and a card that asks after a
+    /// color ("if at least three red mana was spent") is paid with it when it can be: every
+    /// color asked for, or else one. `None` leaves the cost as it is.
+    fn cost_in_asked_colors(
+        &self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Option<crate::mana::ManaCost> {
+        let asked = kind.asked_colors;
+        if asked == [0; 5] {
+            return None;
+        }
+        let one = |i: usize| std::array::from_fn(|j| if i == j { asked[i] } else { 0 });
+        std::iter::once(asked).chain((0..5).filter(|&i| asked[i] > 0).map(one)).find_map(|want| {
+            let richer = cost.with_colors_spent(want)?;
+            self.clone()
+                .try_pay_after_snapshot_mode_typed(payer, &richer, snapshot.clone(), forced_only, kind, spend_float)
+                .is_ok()
+                .then_some(richer)
+        })
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] past North Star's "one spell".
