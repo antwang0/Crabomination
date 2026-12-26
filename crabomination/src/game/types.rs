@@ -2935,6 +2935,10 @@ pub struct PreventedSource {
     /// rider). Empty = no colour gate.
     #[serde(default)]
     pub gain_life_colors: Vec<crate::mana::Color>,
+    /// CR 609.7b — "a red source of your choice" (Burrenton Forge-Tender):
+    /// the shield asks again as the damage comes.
+    #[serde(default)]
+    pub while_it_is: Option<crate::card::SelectionRequirement>,
     /// Restricts the shield to damage dealt to this seat ("would deal damage
     /// **to you**" — New Way Forward). `None` prevents all damage the source
     /// would deal (Hallow, Burrenton Forge-Tender).
@@ -2957,6 +2961,7 @@ impl PreventedSource {
             gain_life_to: None,
             one_instance: false,
             gain_life_colors: Vec::new(),
+            while_it_is: None,
             to_player: None,
             rider: None,
             rider_controller: 0,

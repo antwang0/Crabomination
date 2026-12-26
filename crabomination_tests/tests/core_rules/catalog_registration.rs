@@ -1060,6 +1060,7 @@ const FREE_ACTIVATION_ALLOWED: &[(&str, &str)] = &[
     ("Reconnaissance", "printed `{0}: Remove target attacking creature … from combat`"),
     ("Sentinel", "printed `{0}: Change this creature's base toughness …`"),
     ("Shaman en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),
+    ("Shellephant", "printed `{0}: Choose one.` A base size, set again."),
     ("Soltari Guerrillas", "printed `{0}: The next time this creature would deal …`"),
     ("Spirit Mirror", "printed `{0}: Destroy target Reflection.`"),
     ("Spirit en-Kor", "printed `{0}:` damage-shift (the en-Kor cycle)"),

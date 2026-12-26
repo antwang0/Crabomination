@@ -100,7 +100,7 @@ impl GameState {
             ballot.push("No card".to_string());
             let ids: Vec<CardId> = cands.iter().map(|r| r.0).collect();
             let Some(idx) =
-                self.ask_seat_option(&mut cursor, p, format!("Exile a {color:?} card?"), source, ballot, effect)
+                self.ask_seat_option(&mut cursor, p, format!("Exile a {} card?", format!("{color:?}").to_lowercase()), source, ballot, effect)
             else {
                 return Ok(());
             };

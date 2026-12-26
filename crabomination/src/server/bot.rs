@@ -12305,7 +12305,7 @@ impl BoardFacts {
                     SE::CreatureSpellsHaveStickerKicker { .. } => f.grants_sticker_kicker = true,
                     SE::SpellsYouCastHaveDelve => f.grants_delve = true,
                     SE::GrantConspireToSpells { .. } => f.grants_conspire = true,
-                    SE::FirstInstantSorceryHasCasualty(_) => f.grants_casualty = true,
+                    SE::FirstInstantSorceryHasCasualty(_) | SE::InstantsAndSorceriesHaveCasualty(_) => f.grants_casualty = true,
                     SE::FirstNonlegendaryArtifactSpellHasCasualty(_) => f.grants_artifact_casualty = true,
                     SE::GraveyardCardsHaveEscape { .. }
                     | SE::GraveyardCardsHaveEscapeMatching { .. } => f.grants_escape = true,

@@ -10,6 +10,17 @@ impl GameState {
     /// Forget `id`'s per-object registries as it leaves the battlefield. Each is
     /// read before it's written: they sit in CoW groups a `retain` would unshare.
     pub(crate) fn forget_object_registries(&mut self, id: CardId) {
+        // "For as long as this remains" names that object, not the one that comes back (Suncleanser).
+        for i in 0..self.battlefield.len() {
+            if self.battlefield[i].chosen_permanent == Some(id)
+                && self
+                    .live_statics(&self.battlefield[i])
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CantHaveCountersPutOn { .. }))
+            {
+                self.battlefield[i].chosen_permanent = None;
+            }
+        }
         if self.shroud_waivers.iter().any(|(c, _)| *c == id) {
             self.shroud_waivers.retain(|(c, _)| *c != id);
         }

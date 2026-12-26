@@ -155,17 +155,7 @@ pub fn mirror_mockery() -> CardDefinition {
                     body: Box::new(Effect::Seq(vec![
                         // "That creature": the attacker, wherever the Aura is by now.
                         copy_of(Selector::TriggerSource),
-                        Effect::StampTokenCopyExceptions {
-                            artifact_subtypes: vec![],
-                            activated: vec![],
-                            triggered: vec![TriggeredAbility {
-                                event: EventSpec::new(
-                                    EventKind::StepBegins(crate::game::types::TurnStep::EndCombat),
-                                    EventScope::AnyPlayer,
-                                ),
-                                effect: Effect::Exile { what: Selector::This },
-                            }],
-                        },
+                        Effect::ExileAtEndOfCombat { what: Selector::LastCreatedTokens },
                     ])),
                 },
             }],

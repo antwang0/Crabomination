@@ -106,6 +106,16 @@
 //!   meta_sweep reloaded  a game saved and loaded, with the ability on the stack and
 //!                       again after it, plays on as it would have
 //!   meta_sweep interrupted  ... and with everyone asked, before each answer
+//!   meta_sweep lent     a permanent taken and given back is what it was
+//!   meta_sweep rephased  ... and so is one that phased out and in (CR 702.26d)
+//!   meta_sweep oneless  two of it, one of them gone, are one of it
+//!   meta_sweep ordered  a creature there before it and one after are alike (CR 611.3a)
+//!   meta_sweep echoed   a copy of its ability is the ability once more (CR 707.10)
+//!   meta_sweep annulled  a countered spell did nothing (CR 701.6a)
+//!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
+//!   meta_sweep lit      what the engine would take, the client offers, and the reverse
+//!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
+//!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
 //! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
@@ -141,6 +151,8 @@ mod locks;
 mod whole;
 #[path = "meta_sweep_parts/reload.rs"]
 mod reload;
+#[path = "meta_sweep_parts/undo.rs"]
+mod undo;
 
 #[derive(Clone)]
 struct Yes;
@@ -209,6 +221,7 @@ fn answer(g: &mut GameState) -> Option<()> {
         if g.pending_decision.is_some() && RELOAD.get() { reload::put_away(g)?; }
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
+        if undo::READING.get() { undo::read(&d); }
         // Whatever shape the question takes, its objects print as `CardId(n)`.
         if SINGLED.get() {
             let asked = format!("{d:?}");
@@ -1269,6 +1282,8 @@ fn rotated(def: &CardDefinition, ev: &str, rot: usize) -> Option<Vec<String>> {
 }
 
 thread_local! {
+    /// Where the last panic was.
+    static PANICKED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
 }
 
@@ -1276,7 +1291,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].clone();
     let only = a.get(2).cloned().filter(|s| !s.is_empty());
-    std::panic::set_hook(Box::new(|_| {}));
+    std::panic::set_hook(Box::new(|p| PANICKED.set(p.location().map_or(String::new(), |l| format!("{}:{}", l.file(), l.line())))));
     let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let runs = std::sync::atomic::AtomicUsize::new(0);
@@ -1284,7 +1299,9 @@ fn main() {
     let (part, parts) = std::env::var("PART").ok()
         .and_then(|p| p.split_once('/').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
         .unwrap_or((0usize, 1usize));
-    std::thread::scope(|s| { for _ in 0..4 {
+    // `TRACE=1`: what runs, before it runs: the last name is the one that never came back.
+    let trace = std::env::var_os("TRACE").is_some();
+    std::thread::scope(|s| { for _ in 0..if trace { 1 } else { 4 } {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let Some(f) = defs.get(i) else { break };
@@ -1309,7 +1326,8 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
                     "subject" => lki(&def, ev, true),
@@ -1356,6 +1374,16 @@ fn main() {
                     "ally" => whole::ally(&def, ev),
                     "reloaded" => reload::reloaded(&def, ev),
                     "interrupted" => reload::interrupted(&def, ev),
+                    "lent" => if matches!(ev, "etb" | "self") { None } else { undo::lent(&def, ev) },
+                    "rephased" => if matches!(ev, "etb" | "self") { None } else { undo::rephased(&def, ev) },
+                    "oneless" => if matches!(ev, "etb" | "self") { None } else { undo::oneless(&def, ev) },
+                    "ordered" => if matches!(ev, "etb" | "self") { None } else { undo::ordered(&def, ev) },
+                    "echoed" => if ev == "self" { None } else { undo::echoed(&def, ev) },
+                    "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
+                    "refused" => undo::refused(&def, ev),
+                    "huge" => undo::huge(&def, ev),
+                    "lit" => undo::lit(&def, ev),
+                    "worded" => undo::worded(&def, ev),
                     m if locks::MODES.contains(&m) => locks::locked(&def, ev, m),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },
@@ -1373,7 +1401,7 @@ fn main() {
                         println!("{}\t{ev}\t{}", def.name, d.join(" ; "));
                         if once { break; }
                     }
-                    Err(e) => println!("{}\t{ev}\tPANIC {}", def.name, e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
+                    Err(e) => println!("{}\t{ev}\tPANIC at {}: {}", def.name, PANICKED.take(), e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
                 }
             }
         }).unwrap();

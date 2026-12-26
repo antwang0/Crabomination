@@ -704,10 +704,37 @@ Claimed: pod seeds 33160-33199.
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
-## IN PROGRESS 2026-12-26 (`modern_decks` two-hundred-thirty-eighth, `01WRuXc6iP` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-eighth, `01WRuXc6iP` routine) — the duel pools' cards against their rulings, and questions in words
 
-Claimed: `unsets_{a,b,c}.rs` (what is left of `ugl`, `unh`, `ust`, `unf`, `und` and the holiday / convention promos that a rule carries), eight new
-`meta_sweep` relations (`lent`, `rephased`, `oneless`, `ordered`, `echoed`, `annulled`, `refused`, `huge`) and pod seeds 34800-34859.
+Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800-34859.
+
+- 💡 **916 frozen cards had rulings nobody had read them against**: three read-only readers over `oracle_beside_def.py --rulings` (the `*` rows), four
+  minutes, **about 70 wrong (8 %)**, twice the rate of any earlier read. 43 are `commander_texts.rs` rows, the rest engine. What is left:
+  INCOMPLETE_CARDS' first list.
+- ✅ **Engine, by rule:** Hushbringer hushes a leaving that is a dying, and nothing about an artifact's; "that creature's controller" is whoever has it as
+  it dies (`WhenTargetDiesThisTurn`, some 35 cards); CR 616.1f two Gather Specimens cancel; CR 609.7b "a red source" asks again as the damage comes; CR 603.10a
+  a sacrificed pile goes at once; CR 608.2h Reflector Mage names what it was, Earthshaker Khenra reads its last known power; CR 604.3 Duplicant of a `*/*`;
+  Balance: lands, hands, creatures; counters of the departed go on each of a doubler's tokens; one Illusion an owner; Mana Clash's flips have no winner;
+  Atraxa's picks are matched to types; Ashiok's -X finds the -10's cards and asks which; a person is asked about each opening-hand card (CR 103.6).
+- ✅ **CR 613.8b: a second March of the Machines (or Titania's Song) left every artifact 0/0**: each read the other's creatures as already there.
+- 💡 **`meta_sweep_parts/undo.rs`**, ten relations over the whole catalog, seconds to two minutes each. **Clean:** `lent`, `rephased`, `echoed`, `annulled`,
+  `refused` (a twelfth of the catalog, to the last serialized field), `ordered`. **`oneless`**: Titania's Song. **`huge`** (billions of life and power):
+  a dozen sums overflowed, and Investigate, Conjure and Piper Wright's kin pushed an event a point of damage until memory ran out. **`lit`**: "another target
+  creature", "power less than this creature's" and "mana value X" abilities weren't outlined for a person who could use them. **`worded`**: see below.
+- ✅ **Questions in words** (`Effect::prompt_text`, `Keyword::words`, `CounterType::counted`): 420 cards asked for a target with a blank line, 340 left out whose
+  ability it was; "put 1 PlusOnePlusOne counter(s)", "grant firststrike", "each of up to N targets", "Choose 1 cards" are gone; one target takes a whole
+  division unasked.
+- 💡 **Then 450 seated cards with the longest rulings, the same way: ~95 wrong (21 %)**, half of them needing a rule of their own (INCOMPLETE_CARDS). Put
+  right, by class: CR 707.9d a copy "except it's 1/1" drops the formula it had, and "white" its hybrid pips (every offspring, embalm and Kaya token); a spell
+  whose every target is the one creature is "targets only" (Zada, Precursor Golem, Beamsplitter Mage, each copy re-aimed whole); a trigger that copies a spell
+  copies it countered (Vesuvan Duplimancy, Zevlor, Magmarch); "additional upkeep steps after this phase" come after combat (Obeka did nothing); two of a
+  replacement both apply (Chains of Mephistopheles, Phial of Galadriel, two Sphinxes); Worship's kin below 1 life; a life total that "becomes" is a gain
+  (Exquisite Archangel); Guile's offer is made once; a Harm's Way whose target is no longer a creature; CR 708.10 Mirrorweave over a face-down creature.
+- 19 Unglued to Unfinity cards (`decks/unsets_a.rs`), alpha strike (`Keyword::AlphaStrike`).
+- New primitives: `Effect::{SacrificeUnlessItsCostPaid, ExileUntilLesserMayCastFree, RedealLandsAtRandom}`, `StaticEffect::{InstantsAndSorceriesHaveCasualty,
+  NobodyLosesToEmptyLibrary}`, `Keyword::CantBeCounteredWhileCastCondition`, `OpeningHandEffect::StartInPlayOnTheDraw`, `Effect::{ExileAtEndOfCombat, NextLossThisTurnDraws}`.
+
+- TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-ninth, `01WRuXc4nE` routine) — three hundred more judge questions, and cards with more than one face
 

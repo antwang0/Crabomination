@@ -3943,11 +3943,21 @@ impl GameState {
                     c.keywords().has_kw(&Keyword::FirstStrike)
                         || c.keywords().has_kw(&Keyword::DoubleStrike)
                         || c.keywords().has_kw(&Keyword::TripleStrike)
+                        || c.keywords().has_kw(&Keyword::AlphaStrike) && g.alpha_strikes(id)
                 })
             };
             g.attacking.iter().any(|atk| strikes_first(atk.attacker))
                 || g.block_map.keys().any(|&id| strikes_first(id))
         })
+    }
+
+    /// Alpha strike (Unfinity): `id` strikes first while it blocks, or is blocked by, a creature that comes after it
+    /// alphabetically.
+    fn alpha_strikes(&self, id: CardId) -> bool {
+        let name = |id: CardId| self.battlefield_find(id).map_or(String::new(), |c| c.definition.name.to_lowercase());
+        let foes = self.block_map.get(&id).cloned().unwrap_or_default().into_iter().chain(self.blockers_of(id));
+        let own = name(id);
+        foes.into_iter().any(|foe| own < name(foe))
     }
 
     /// Is a creature with last or triple strike in combat? Asked as regular
@@ -3971,7 +3981,7 @@ impl GameState {
     /// [`card_keyword_possible`]: crate::game::GameState::card_keyword_possible
     fn first_strike_possible(&self) -> bool {
         let strikes =
-            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike | Keyword::TripleStrike);
+            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike | Keyword::TripleStrike | Keyword::AlphaStrike);
         let printed = |id: CardId| {
             self.battlefield_find(id).is_some_and(|c| {
                 c.definition.keywords.iter().any(strikes)
@@ -4070,12 +4080,17 @@ impl GameState {
         // with first strike or double strike deal combat damage. The same
         // gate applies to attackers (who deals?) and blockers (who strikes
         // back at the attacker?).
-        let fs_or_ds = |_: CardId, kws: &[Keyword]| {
-            kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike) || kws.has_kw(&Keyword::TripleStrike)
+        let strikes_first = |id: CardId, kws: &[Keyword]| {
+            kws.has_kw(&Keyword::FirstStrike)
+                || kws.has_kw(&Keyword::DoubleStrike)
+                || kws.has_kw(&Keyword::TripleStrike)
+                || kws.has_kw(&Keyword::AlphaStrike) && self.alpha_strikes(id)
         };
         // The regular step asks who struck first as this step began (CR 510.4).
         let striking: Vec<CardId> =
-            computed.iter().filter(|c| fs_or_ds(c.id, c.keywords())).map(|c| c.id).collect();
+            computed.iter().filter(|c| strikes_first(c.id, c.keywords())).map(|c| c.id).collect();
+        let first = striking.clone();
+        let fs_or_ds = |id: CardId, _: &[Keyword]| first.contains(&id);
         if self.first_strikers_this_combat != striking {
             self.first_strikers_this_combat = striking;
         }
@@ -5486,7 +5501,7 @@ impl GameState {
                     self.push_excess_damage_event(blocker_id, excess, true, events);
                     if dealt > 0 && let Some(b) = self.battlefield_find_mut(blocker_id) {
                         b.dealt_damage_this_turn = true;
-                        b.damage_dealt_to_this_turn += dealt.max(0) as u32;
+                        b.damage_dealt_to_this_turn = b.damage_dealt_to_this_turn.saturating_add(dealt.max(0) as u32);
                         b.damaged_by_this_turn.push(atk.id);
                     }
                     if atk.has_infect || atk.has_wither {
@@ -5721,7 +5736,7 @@ impl GameState {
                         };
                         if let Some(attacker) = self.battlefield_find_mut(hit) {
                             attacker.dealt_damage_this_turn = true;
-                            attacker.damage_dealt_to_this_turn += dmg;
+                            attacker.damage_dealt_to_this_turn = attacker.damage_dealt_to_this_turn.saturating_add(dmg);
                             attacker.damaged_by_this_turn.push(bid);
                             if infect {
                                 if infect_n > 0 {
@@ -6952,7 +6967,7 @@ impl GameState {
                     // (`LastDamagerOf`, Vraska the Unseen's +1) has a damager.
                     if amount > 0 {
                         pw.dealt_damage_this_turn = true;
-                        pw.damage_dealt_to_this_turn += amount;
+                        pw.damage_dealt_to_this_turn = pw.damage_dealt_to_this_turn.saturating_add(amount);
                         pw.damaged_by_this_turn.push(atk.id);
                         pw.record_damage_from(atk.id, amount);
                     }
@@ -7943,12 +7958,15 @@ impl GameState {
         }
     }
 
-    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener), one trigger with a hit on
-    /// the player in the same step.
+    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener).
     fn fire_planeswalker_dealt_combat_damage(&mut self, planeswalker: CardId, source: CardId, amount: u32) {
         let Some(seat) = self.battlefield_find(planeswalker).map(|c| c.controller) else { return };
         let mut listeners = Vec::new();
         self.graveyard_dealt_combat_damage_listeners(seat, &mut listeners);
+        // Its own batch: you and your planeswalker hit in one step are two triggers (ruling).
+        for l in &mut listeners {
+            l.4 = l.4.map(|i| i + 1_000);
+        }
         self.fire_dealt_combat_damage_listeners(listeners, source, seat, amount);
     }
 

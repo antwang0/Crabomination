@@ -603,7 +603,7 @@ impl GameState {
                 let is_is = |c: &CardInstance| c.definition.is_instant() || c.definition.is_sorcery();
                 let n = gy.iter().filter(|c| is_is(c)).count() as i32
                     + self.exile.iter()
-                        .filter(|c| c.owner == card.controller && is_is(c))
+                        .filter(|c| c.owner == card.controller && !c.face_down && is_is(c))
                         .count() as i32;
                 (n, base_t)
             }
@@ -681,7 +681,8 @@ impl GameState {
             }
             crate::card::DynamicPt::ExiledWithSourcePt { base_p, base_t } => self
                 .last_creature_exiled_with(card.id)
-                .map(|c| (c.definition.base_power(), c.definition.base_toughness()))
+                // CR 604.3 — a */*'s size is defined in every zone.
+                .map(|c| self.dynamic_pt_now(c).unwrap_or((c.definition.base_power(), c.definition.base_toughness())))
                 .unwrap_or((base_p, base_t)),
             crate::card::DynamicPt::BasePlusPerAttachedAura { base_p, base_t, per } => {
                 let n = self.battlefield.iter().filter(|c| {

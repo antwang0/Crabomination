@@ -1927,7 +1927,7 @@ fn affects(
                     && matches!(&o.affected, AffectedPermanents::CardMatch { requirement: r, .. } if r == requirement)
             }) =>
         {
-            others = card_types_without(card, all, effect.source);
+            others = card_types_without(card, all, effect);
             Some(others.as_slice())
         }
         _ => gates.card_types,
@@ -2008,10 +2008,20 @@ pub(crate) fn mentions_no_abilities(req: &SelectionRequirement) -> bool {
     }
 }
 
-/// `card`'s card types after every layer-4 type changer but `source`'s: the
+/// Two sets named by the same words, whoever's.
+fn worded_alike(a: &AffectedPermanents, b: &AffectedPermanents) -> bool {
+    match (a, b) {
+        (AffectedPermanents::CardMatch { requirement: x, .. }, AffectedPermanents::CardMatch { requirement: y, .. }) => x == y,
+        _ => false,
+    }
+}
+
+/// `card`'s card types after every layer-4 type changer but `effect`'s own: the
 /// ones whose set asks for no card type first (CR 613.8 — the rest depend on
-/// them), then by timestamp.
-fn card_types_without(card: &crate::card::CardInstance, all: &[ContinuousEffect], source: CardId) -> Vec<CardType> {
+/// them), then by timestamp. A later changer of the very same set (a second
+/// March of the Machines) depends on `effect` as `effect` does on it, so the
+/// timestamps decide (CR 613.8b) and it hasn't applied yet.
+fn card_types_without(card: &crate::card::CardInstance, all: &[ContinuousEffect], effect: &ContinuousEffect) -> Vec<CardType> {
     let asks_types = |e: &ContinuousEffect| match &e.affected {
         AffectedPermanents::CardMatch { requirement, .. } => requirement_leaf_bits(requirement) & leaf::CARD_TYPE != 0,
         AffectedPermanents::Source | AffectedPermanents::Specific(_) => false,
@@ -2020,7 +2030,8 @@ fn card_types_without(card: &crate::card::CardInstance, all: &[ContinuousEffect]
     let mut changers: Vec<&ContinuousEffect> = all
         .iter()
         .filter(|e| {
-            e.source != source
+            e.source != effect.source
+                && !(e.timestamp > effect.timestamp && worded_alike(&e.affected, &effect.affected))
                 && matches!(
                     e.modification,
                     Modification::AddCardType(_) | Modification::RemoveCardType(_) | Modification::SetCardTypes(_)

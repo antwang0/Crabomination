@@ -202,7 +202,8 @@ impl GameState {
         let decision = Decision::DivideDamage { source, total, targets: targets.clone(), noun: noun.into() };
         let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
             Some(a) => a,
-            None if self.seat_prompts(ctx.controller) => {
+            // All of it on the one there is: nothing to ask.
+            None if targets.len() > 1 && self.seat_prompts(ctx.controller) => {
                 self.suspend_signal = Some(Box::new((
                     decision,
                     PendingEffectState::seated(ctx.controller, PendingEffectState::DivisionAnswerPending),

@@ -23,7 +23,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 | Set / topic | Status | Lines |
 | --- | --- | --- |
 | [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
-| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 695 in, next candidates listed | 40 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 714 in, next candidates listed | 40 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -180,7 +180,7 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 695 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**In:** 714 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
 `unknown_event_{a,b,c,d,e}.rs` hold 102 of the Unknown Event's (`unk`, two-hundred-thirty-fourth). The 62 before them
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
@@ -197,6 +197,7 @@ hosts and augments out as `host` / `augment`, which `preview_gaps.py` skipped: t
 **Of a card printed in six versions** the one the oracle cache holds is written where it can be (Garbage Elemental, Very Cryptic Command).
 Two-hundred-thirty-seventh: 73 more, `playtest_{o,p}.rs` and `unknown_event_{f,g}.rs`: the commander enchantments (Taught by ...), mono eminence
 (Theopholos, Lorthos), rebound on a creature, lands with a mana cost (`play_land_with_face` bills it), damage by mana value.
+Two-hundred-thirty-eighth: 19 from Unglued to Unfinity, `unsets_a.rs`: alpha strike, a library that empties without losing, instants with casualty.
 **Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
 booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
 each: "opponent dredge" (Trash Panda), a ransom its owner may pay (Squidnapper), player "spark" counters (Blood Poet), an Aura on two creatures

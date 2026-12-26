@@ -389,6 +389,7 @@ fn counter_token(kind: CounterType) -> &'static str {
         CounterType::Blood => "Blood",
         CounterType::Plague => "Plague",
         CounterType::Fuse => "Fuse",
+        CounterType::Funk => "Funk",
         CounterType::Cube => "Cube",
         CounterType::Despair => "Despair",
         CounterType::Paralyzation => "Paralyzation",

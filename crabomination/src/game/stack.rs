@@ -820,6 +820,32 @@ impl GameState {
             } else {
                 TurnStep::End
             };
+            // Another banked one follows it (two Sphinxes, a doubled trigger).
+            let banked = if next == TurnStep::End {
+                &mut self.additional_beginning_phases
+            } else {
+                &mut self.additional_beginning_phases_after_combat
+            };
+            if *banked > 0 {
+                *banked -= 1;
+                self.in_additional_beginning_phase = true;
+                self.additional_beginning_returns_to_main = next == TurnStep::PostCombatMain;
+                next = TurnStep::Untap;
+            }
+        }
+        // CR 500.10a — "additional upkeep steps after this phase" (Obeka,
+        // Splitter of Seconds): a beginning phase of upkeeps alone, then main.
+        if next == TurnStep::PostCombatMain && self.step == TurnStep::EndCombat && self.additional_upkeep_steps > 0 {
+            self.additional_upkeep_steps -= 1;
+            self.additional_beginning_returns_to_main = true;
+            next = TurnStep::Upkeep;
+        } else if self.step == TurnStep::Upkeep
+            && self.additional_beginning_returns_to_main
+            && !self.in_additional_beginning_phase
+            && self.additional_upkeep_steps == 0
+        {
+            self.additional_beginning_returns_to_main = false;
+            next = TurnStep::PostCombatMain;
         }
 
         // CR 500.7 — additional end step. When the active player leaves the
@@ -5744,7 +5770,7 @@ impl GameState {
             // Warped Space's once-per-turn free cast from exile.
             pl.free_exile_cast_used_this_turn = false;
             pl.life_alt_cast_used_this_turn = false;
-            pl.zero_alt_cast_used_this_turn = false;
+            pl.zero_alt_casts_this_turn = 0;
             if !pl.free_type_cast_budgets.is_empty() {
                 pl.free_type_cast_budgets.clear();
             }
@@ -9136,7 +9162,8 @@ impl GameState {
                         // is a death too, as on the destroy / sacrifice path.
                         .filter(|t| match t.event.kind {
                             EventKind::CreatureDied | EventKind::PermanentDied => !dies_suppressed,
-                            EventKind::PermanentLeavesBattlefield => true,
+                            // Hushbringer hushes a leaving that is a dying (2019-10-04 ruling).
+                            EventKind::PermanentLeavesBattlefield => !dies_suppressed || self.graveyard_exiled_for(c),
                             _ => false,
                         })
                         .filter(|t| matches!(
@@ -9815,7 +9842,7 @@ impl GameState {
                 // must see, so it repeats: commander damage and poison are not
                 // reset, and that loss comes back with the shield gone (a
                 // fuzzed 2-seat pod left a seat at 25 commander damage).
-                if let Some(throne) = self.apply_loss_exile_self(i) {
+                if let Some(throne) = self.apply_loss_exile_self(i, events) {
                     events.push(GameEvent::PermanentExiled { card_id: throne });
                     continue;
                 }
@@ -10791,7 +10818,7 @@ impl GameState {
         // battlefield": Chromatic Star etc.) self-source triggers.
         // Hushbringer (CR 614): creature-death triggers are suppressed while
         // a `SuppressCreatureEtbTriggers { also_dies }` static is in play.
-        let dies_suppressed = crate::game::actions::creature_dies_triggers_suppressed(self);
+        let hushed = crate::game::actions::creature_dies_triggers_suppressed(self);
         // CR 700.4 — "dies" means put into a graveyard from the battlefield.
         // Under a graveyard→exile replacement (Rest in Peace, Leyline of the
         // Void, void counters) the card never dies, so its own dies triggers,
@@ -10802,7 +10829,7 @@ impl GameState {
             .battlefield
             .find_by_id(id)
             .is_some_and(|c| self.graveyard_exiled_for(c) || c.disturb_back_exiles());
-        let dies_suppressed = dies_suppressed || exiled_instead;
+        let dies_suppressed = hushed || exiled_instead;
         // CR 603.10 — record the Auras riding this permanent before it
         // leaves, so `EventScope::EnchantedBySource` triggers fire off a
         // destroy/sacrifice death too, not only the SBA lethal-damage path
@@ -10851,13 +10878,14 @@ impl GameState {
                             | EventScope::ActivePlayer,
                     ))
                     .filter(|t| match t.event.kind {
-                        EventKind::PermanentLeavesBattlefield => true,
+                        // Hushbringer hushes a creature's leaving that is a dying.
+                        EventKind::PermanentLeavesBattlefield => !(is_creature && hushed) || exiled_instead,
                         EventKind::CreatureDied => is_creature && !dies_suppressed,
                         // CR 700.4 — "when this is put into a graveyard from the
                         // battlefield" for a non-creature (Wicked Role token's
                         // death-drain). Suppressed under a graveyard→exile
                         // replacement just like CreatureDied.
-                        EventKind::PermanentDied => !dies_suppressed,
+                        EventKind::PermanentDied => !(is_creature && hushed || exiled_instead),
                         _ => false,
                     })
                     .map(|t| {

@@ -696,6 +696,9 @@ pub enum StaticEffect {
     /// "Players have no maximum hand size" — every player, not only the
     /// controller (Price of Knowledge). Read by `effective_max_hand_size`.
     AllPlayersNoMaximumHandSize,
+
+    /// "Players don't lose the game for drawing from an empty library" (Mine, Mine, Mine!; CR 104.3c).
+    NobodyLosesToEmptyLibrary,
     /// CR 601.2f — "[filter] spells you cast cost `less` less to cast", where
     /// `less` names COLORED pips (Ragemonger's "{B}{R} less"). Applied via
     /// `ManaCost::reduce_by_cost`, so an unmatched colored pip falls back to
@@ -2449,6 +2452,9 @@ pub enum StaticEffect {
     /// each turn has casualty N." Read by `GameState::casualty_for` (the
     /// `CastSpellCasualty` action and the bot's casualty block).
     FirstInstantSorceryHasCasualty(u32),
+
+    /// "Each instant and sorcery spell you cast has casualty N" (Silverquill, the Disputant).
+    InstantsAndSorceriesHaveCasualty(u32),
     /// Rod of Absorption — "Whenever a player casts an instant or sorcery
     /// spell, exile it instead of putting it into a graveyard as it
     /// resolves." Read at the end of spell resolution

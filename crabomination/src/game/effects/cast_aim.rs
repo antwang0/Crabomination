@@ -151,7 +151,7 @@ impl GameState {
                 let pick = if left.len() == 1 && !may_stop {
                     0
                 } else {
-                    let mut texts: Vec<String> = left.iter().map(|&i| m.modes[i as usize].effect_short_text()).collect();
+                    let mut texts: Vec<String> = left.iter().map(|&i| m.modes[i as usize].prompt_text()).collect();
                     if may_stop {
                         // The engine stops where every mode left would hurt its caster.
                         let at = if self.modes_left(spell, player, &m, &picks, true).is_empty() { 0 } else { texts.len() };

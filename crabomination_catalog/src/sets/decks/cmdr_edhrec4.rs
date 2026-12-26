@@ -2982,14 +2982,28 @@ pub fn court_of_vantress() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::MayDo {
                         description: "Have Court of Vantress become a copy of it?".into(),
-                        body: Box::new(Effect::BecomeCopyOf {
-                            what: Selector::This,
-                            source: Selector::Target(0),
-                            extra_creature_types: vec![],
-                            keep_own_triggered: true,
-                            keep_own_activated: false,
-                            keep_name: false,
-                        }),
+                        // It keeps this ability, not the monarch one.
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::BecomeCopyOf {
+                                what: Selector::This,
+                                source: Selector::Target(0),
+                                extra_creature_types: vec![],
+                                keep_own_triggered: false,
+                                keep_own_activated: false,
+                                keep_name: false,
+                            },
+                            Effect::AmendCopy {
+                                what: Selector::This,
+                                keep_activated: vec![],
+                                keep_triggered: vec![1],
+                                pt: None,
+                                keep_name: false,
+                                legendary: false,
+                                keywords: vec![],
+                                card_types: vec![],
+                                creature_types: vec![],
+                            },
+                        ])),
                     }),
                 }),
             }),

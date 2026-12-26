@@ -608,6 +608,13 @@ impl GameState {
             .iter()
             .enumerate()
             .filter(|(_, sh)| sh.source == src && sh.to_player.is_none_or(|p| ent == EntityRef::Player(p)))
+            // CR 609.7b — "a red source": one that is no longer red isn't shielded against.
+            .filter(|(_, sh)| {
+                sh.while_it_is.as_ref().is_none_or(|f| {
+                    self.battlefield_find(src).is_none()
+                        || self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), 0, None)
+                })
+            })
             .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance, *i))
             .map(|(i, _)| i)
     }
@@ -1615,7 +1622,7 @@ impl GameState {
             .prevention_shields
             .iter()
             .filter_map(|s| s.redirect_to)
-            .filter(|id| self.battlefield_find(*id).is_none())
+            .filter(|id| self.battlefield_find(*id).is_none_or(|c| !self.can_be_dealt_damage(c)))
             .collect();
         for (i, shield) in self
             .turn
@@ -2439,7 +2446,7 @@ impl GameState {
         });
         if let Some((src, caster)) = sorcery_caster {
             match self.turn.sorcery_damage_this_turn.iter_mut().find(|(s, _, _)| *s == src) {
-                Some(entry) => entry.2 += amount,
+                Some(entry) => entry.2 = entry.2.saturating_add(amount),
                 None => self.turn.sorcery_damage_this_turn.push((src, caster, amount)),
             }
         }
@@ -2617,7 +2624,7 @@ impl GameState {
                         // resolves off noncombat damage too.
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -2717,7 +2724,7 @@ impl GameState {
                     if is_creature {
                         c.dealt_damage_this_turn = true;
                         c.dealt_noncombat_damage_this_turn |= !combat;
-                        c.damage_dealt_to_this_turn += amount;
+                        c.damage_dealt_to_this_turn = c.damage_dealt_to_this_turn.saturating_add(amount);
                         if let Some(src) = source {
                             c.damaged_by_this_turn.push(src);
                             c.record_damage_from(src, amount);
@@ -3183,6 +3190,14 @@ impl GameState {
         let seat = self.resolve_player(controller, ctx).unwrap_or(owner);
         let n = self.evaluate_value(&value, &EffectContext::for_ability(cid, seat, None));
         self.scratch.entering_counters_counted = Some((cid, n));
+    }
+
+    /// CR 120.1 — damage is dealt to creatures, planeswalkers and battles.
+    fn can_be_dealt_damage(&self, c: &crate::card::CardInstance) -> bool {
+        use crate::card::CardType as T;
+        self.computed_is_creature(c)
+            || self.computed_has_card_type(c, T::Planeswalker)
+            || self.computed_has_card_type(c, T::Battle)
     }
 
     pub fn move_card_to(

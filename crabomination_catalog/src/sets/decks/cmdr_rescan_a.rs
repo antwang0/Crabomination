@@ -579,7 +579,7 @@ pub fn stunning_reversal() -> CardDefinition {
         name: "Stunning Reversal",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::NextLossThisTurnDrawSevenAtOne,
+        effect: Effect::NextLossThisTurnDraws { cards: 7, life: 1 },
         exile_on_resolve: true,
         ..Default::default()
     }

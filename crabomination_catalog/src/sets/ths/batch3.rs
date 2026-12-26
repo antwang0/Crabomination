@@ -63,7 +63,8 @@ fn bestow_creature(
         equipped_bonus: Some(EquipBonus {
             power: bonus_pt.0,
             toughness: bonus_pt.1,
-            keywords: kw.clone(),
+            // Flash is the card's own, not the bonus (Boon Satyr).
+            keywords: kw.iter().filter(|k| **k != Keyword::Flash).cloned().collect(),
             ..Default::default()
         }),
         ..creature(name, mana, pt.0, pt.1, ct, kw)

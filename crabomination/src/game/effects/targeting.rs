@@ -364,7 +364,7 @@ impl GameState {
                 cp.toughness - c.damage as i32,
                 kws.has_kw(&Keyword::Deathtouch),
                 kws.has_kw(&Keyword::Indestructible),
-                c.definition.cost.cmc() as i32 + cp.power + cp.toughness,
+                (c.definition.cost.cmc() as i32).saturating_add(cp.power).saturating_add(cp.toughness),
             ))
         };
         let kills = |(p, _, dt, _, _): (i32, i32, bool, bool, i32), (_, t, _, ind, _): (i32, i32, bool, bool, i32)| {

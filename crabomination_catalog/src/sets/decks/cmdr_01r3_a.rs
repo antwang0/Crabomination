@@ -476,8 +476,13 @@ pub fn mindlink_mech() -> CardDefinition {
                     card_types: vec![CardType::Artifact],
                     creature_types: vec![],
                 },
-                // Layer 4; indefinite is harmless, the Mech is a Vehicle anyway.
-                Effect::SetArtifactSubtypes { what: Selector::This, subtypes: vec![ArtifactSubtype::Vehicle] },
+                // "In addition to its other types."
+                Effect::CopyExceptionAddTypes {
+                    what: Selector::This,
+                    card_types: vec![],
+                    creature_types: vec![],
+                    artifact_subtypes: vec![ArtifactSubtype::Vehicle],
+                },
             ]),
         }],
         ..Default::default()

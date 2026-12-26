@@ -148,7 +148,7 @@ impl GameState {
             });
             let kind = self
                 .person_picks_option(p, Some(id), "Remove which counter?", kinds.len(), || {
-                    kinds.iter().map(|k| format!("{k:?}")).collect()
+                    kinds.iter().map(|k| k.label().to_string()).collect()
                 })
                 .map(|i| kinds[i]);
             let removed = match kind {

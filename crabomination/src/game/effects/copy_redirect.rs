@@ -27,16 +27,14 @@ impl GameState {
         let Some(spell_id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let Some((spell, aimed)) = self.stack.iter().rev().find_map(|s| match s {
-            StackItem::Spell { card, target: Some(Target::Permanent(t)), .. } if card.id == spell_id => {
-                Some(((**card).clone(), *t))
-            }
-            _ => None,
-        }) else {
+        // Countered since, it is copied as it last was (Exterminator Magmarch).
+        let Some(StackItem::Spell { card, target: Some(Target::Permanent(aimed)), .. }) = self.spell_to_copy(spell_id)
+        else {
             return Ok(());
         };
+        let (spell, aimed) = ((**card).clone(), *aimed);
         let def = spell.definition.arc();
-        let Some(first_opp) = self.battlefield_find(aimed).map(|c| c.controller) else { return Ok(()) };
+        let Some(first_opp) = self.battlefield_find(aimed).or_else(|| self.died_card_snapshots.get(&aimed)).map(|c| c.controller) else { return Ok(()) };
         let opponents = self.opponents_of(me);
         let candidates: Vec<(CardId, String)> = self
             .enumerate_spell_copy_targets(&spell, &def.effect, me)
@@ -75,9 +73,10 @@ impl GameState {
         let before = self.stack.len();
         self.copy_stack_spell_unannounced(spell_id, 1, Some(me), events);
         if self.stack.len() > before
-            && let Some(StackItem::Spell { target: t, .. }) = self.stack.last_mut()
+            && let Some(StackItem::Spell { target: t, additional_targets, .. }) = self.stack.last_mut()
         {
             *t = Some(Target::Permanent(aim));
+            additional_targets.fill(Target::Permanent(aim));
         }
         self.remark_stack_targets(self.stack.len().saturating_sub(1));
         if self.stack.len() > before {
@@ -102,7 +101,7 @@ impl GameState {
         let Some(spell_id) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return Ok(()) };
         let Some((spell, caster)) = self.stack.iter().rev().find_map(|s| match s {
             StackItem::Spell { card, caster, target: Some(Target::Permanent(t)), additional_targets, .. }
-                if card.id == spell_id && *t == me && additional_targets.is_empty() =>
+                if card.id == spell_id && *t == me && additional_targets.iter().all(|a| *a == Target::Permanent(me)) =>
             {
                 Some(((**card).clone(), *caster))
             }
@@ -185,16 +184,17 @@ impl GameState {
         let Some(spell_id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let Some((spell, aimed)) = self.stack.iter().rev().find_map(|s| match s {
-            StackItem::Spell { card, target: Some(t), .. } if card.id == spell_id => Some(((**card).clone(), t.clone())),
-            _ => None,
-        }) else {
+        // Countered since, it is copied as it last was.
+        let Some(StackItem::Spell { card, target: Some(aimed), .. }) = self.spell_to_copy(spell_id) else {
             return Ok(());
         };
+        let (spell, aimed) = ((**card).clone(), aimed.clone());
         let def = spell.definition.arc();
         let first = match &aimed {
             Target::Player(p) => Some(*p),
-            Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller),
+            Target::Permanent(id) => {
+                self.battlefield_find(*id).or_else(|| self.died_card_snapshots.get(id)).map(|c| c.controller)
+            }
         };
         let at_player = matches!(aimed, Target::Player(_));
         let legal = self.enumerate_spell_copy_targets(&spell, &def.effect, me);

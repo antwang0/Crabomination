@@ -53,6 +53,7 @@ impl GameState {
             if let Some((p, t)) = pt {
                 def.power = p;
                 def.toughness = t;
+                def.drop_defining_pt();
             }
             if keep_name {
                 def.name = printed.name;

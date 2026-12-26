@@ -2451,7 +2451,7 @@ impl GameState {
             Value::OpponentsBelowHalfStartingLife => self
                 .opponents_of(ctx.controller)
                 .into_iter()
-                .filter(|&o| self.effective_life(o) * 2 < self.players[o].starting_life)
+                .filter(|&o| i64::from(self.effective_life(o)) * 2 < i64::from(self.players[o].starting_life))
                 .count() as i32,
             Value::MostCardsInAnOpponentsGraveyard { filter } => self
                 .opponents_of(ctx.controller)
@@ -4759,7 +4759,7 @@ impl GameState {
             e = if self.evaluate_predicate(cond, &ctx) { then } else { else_ };
         }
         let s = e.effect_short_text();
-        if s.is_empty() { pending.effect.effect_short_text() } else { s }
+        if s.trim().is_empty() { pending.effect.prompt_text() } else { s }
     }
 
     /// Declared attackers `who` controls matching `filter` — "whenever you
@@ -5079,7 +5079,7 @@ impl GameState {
                 };
                 self.stack.iter().any(|s| match s {
                     crate::game::types::StackItem::Spell { card, target: Some(t), additional_targets, .. } if card.id == id => {
-                        additional_targets.is_empty()
+                        additional_targets.iter().all(|a| a == t)
                             && matches!(t, Target::Permanent(_))
                             && self.evaluate_requirement_static(filter, t, ctx.controller, ctx.source)
                     }
@@ -6429,7 +6429,9 @@ impl GameState {
             Predicate::LastDiscardedWasMulticolored => {
                 self.last_discarded_was_multicolored.unwrap_or(false)
             }
-            Predicate::LastDiscardedWasColor(c) => self.turn.last_discarded_colors.contains(c),
+            Predicate::LastDiscardedWasColor(c) => {
+                self.discarded_this_resolution() && self.turn.last_discarded_colors.contains(c)
+            }
             Predicate::TriggerSourceEnteredFromGraveyard => {
                 let cid = match ctx.trigger_source {
                     Some(EntityRef::Card(c)) | Some(EntityRef::Permanent(c)) => c,
@@ -8951,8 +8953,11 @@ impl GameState {
                         // (Body Launderer): read the card where it now is.
                         self.computed_is_creature(card)
                             && source
-                                .and_then(|s| self.battlefield_find(s).or_else(|| self.find_card_anywhere(s)))
-                                .is_some_and(|src| self.effective_power(card) <= self.effective_power(src))
+                                .and_then(|s| {
+                                    self.source_power_lki(s)
+                                        .or_else(|| self.find_card_anywhere(s).map(|src| self.effective_power(src)))
+                                })
+                                .is_some_and(|power| self.effective_power(card) <= power)
                     }
                     R::ToughnessAtMost(n) => {
                         self.computed_is_creature(card) && self.effective_toughness(card) <= *n
@@ -9358,9 +9363,8 @@ impl GameState {
                                 return false;
                             };
                             c.id == card.id
-                                && additional_targets.is_empty()
-                                && *target
-                                    == Some(crate::game::types::Target::Permanent(src))
+                                && *target == Some(crate::game::types::Target::Permanent(src))
+                                && additional_targets.iter().all(|a| Some(a) == target.as_ref())
                         })
                     }),
                     // CR 115.7 — "target spell with a single target": exactly

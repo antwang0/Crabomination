@@ -186,6 +186,12 @@ impl GameState {
         {
             ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
         }
+        // The Aura coming back is attached to one it can enchant (Reins of the Vinesteed).
+        if let Effect::ReturnSelfAttachedTo { host: Selector::SeparatedPile { .. } } = chosen
+            && let Some(aura) = ctx.source
+        {
+            ids.retain(|&h| !self.attach_hosts_for(aura, Some(h), false, ctx.controller).is_empty());
+        }
         // CR 701.3b — "attach target Aura to another creature": one it isn't on and can enchant (Crown of the Ages).
         if let Effect::Attach { what, to: Selector::SeparatedPile { .. } } = chosen {
             let moved = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id());

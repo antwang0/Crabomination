@@ -45,9 +45,12 @@ impl GameState {
         let Some(card_id) = card_id else { return Ok(()); };
         // Confirm the card is actually in the named zone — the
         // selector may have read a stale target.
-        if self.find_card_zone(card_id) != Some(*source_zone) {
-            return Ok(());
-        }
+        let zone = self.find_card_zone(card_id);
+        // A copy is made of the card wherever it went (God-Eternal Kefnet).
+        let source_zone = match zone {
+            Some(z) if *copy || z == *source_zone => &z.clone(),
+            _ => return Ok(()),
+        };
         // A Cage / Magistrate / graveyard lock makes this cast a no-op, not
         // an `Err` (see `cast_card_for_free`'s doc). This arm charges real
         // mana via `cast_card_from_zone_spending`, so it needs its own

@@ -5413,9 +5413,9 @@ pub enum Effect {
     DamageFloorThisTurn,
     CantLoseThisTurn { damage_floor: bool },
     /// CR 614 / 104.3 — "The next time you would lose the game this turn,
-    /// instead draw seven cards and your life total becomes 1" (Stunning
-    /// Reversal): arms one turn-scoped loss replacement for the controller.
-    NextLossThisTurnDrawSevenAtOne,
+    /// instead draw `cards` cards and your life total becomes `life`" (Stunning
+    /// Reversal, Nira): arms one turn-scoped loss replacement for the controller.
+    NextLossThisTurnDraws { cards: u32, life: i32 },
     /// Forbidding Spirit: until your next turn, attacking you or your
     /// planeswalkers costs {amount} per creature
     /// (`Player.attack_tax_until_your_turn`).
@@ -12140,6 +12140,8 @@ pub enum Effect {
     /// CR 701.54c — each `what` creature is sacrificed at end of combat (via
     /// `attacking_token_cleanup`): the Ring-bearer's level 3.
     SacrificeAtEndOfCombat { what: Selector },
+    /// "Exile [it] at end of combat": a delayed act, not an ability of the token (Mirror Mockery).
+    ExileAtEndOfCombat { what: Selector },
     /// CR 702.131 — Ascend: with ten or more permanents `who` gets the city's
     /// blessing. One-shot here; the static form re-checks.
     Ascend { who: PlayerRef },
@@ -13331,6 +13333,16 @@ pub enum Effect {
     /// fire, matching `ExchangeHandAndGraveyard`.
     ExchangeGraveyardAndLibrary { who: PlayerRef },
 
+    /// Flash: "sacrifice it unless you pay its mana cost reduced by {`less`}", of each permanent `what` names.
+    SacrificeUnlessItsCostPaid { what: Selector, less: u32 },
+
+    /// Codie: exile from the top until a `filter` card of mana value less than `below`; until end of turn you may cast it
+    /// without paying its mana cost, and the others go to the bottom in a random order.
+    ExileUntilLesserMayCastFree { filter: SelectionRequirement, below: Value },
+
+    /// Gerrymandering: exile all lands, then each player gets back as many of those cards, at random, as they had.
+    RedealLandsAtRandom,
+
     /// CR 407.4 — `who` antes their top card. `optional` asks first; `then` runs
     /// per player who anted, as controller (Rebirth), `else_` per decliner
     /// (Amulet of Quoz).
@@ -13595,6 +13607,9 @@ pub enum OpeningHandEffect {
         tapped: bool,
         extra: Effect,
     },
+    /// "… and you're not the starting player, you may begin the game with it on the battlefield. If you do, `extra`"
+    /// (Gemstone Caverns).
+    StartInPlayOnTheDraw { extra: Effect },
     /// "You may reveal [card] from your opening hand. If you do, [body]."
     /// The card stays in hand; we register a `DelayedTrigger` of `kind`
     /// whose effect is `body`. Used by the Chancellors.

@@ -80,11 +80,12 @@ impl GameState {
             .stack
             .iter()
             .filter(|si| matches!(si, StackItem::Trigger { controller, .. } if *controller == me))
+            .filter(|si| !crate::game::stack_ability::cant_be_copied(si))
             .cloned()
             .collect();
         if !spells.is_empty() {
             self.run_effect(
-                &Effect::CopySpell { what: Selector::ExactObjects(spells), count: crate::effect::Value::ONE },
+                &Effect::CopySpellMayChooseTargets { what: Selector::ExactObjects(spells), count: crate::effect::Value::ONE },
                 ctx,
                 events,
             )?;
