@@ -537,6 +537,8 @@ pub(crate) struct TriggerGrant<'a> {
     pub ability: &'a crate::card::TriggeredAbility,
     pub controller: usize,
     pub source: CardId,
+    /// The source's timestamp (CR 613.7).
+    pub since: u64,
 }
 
 /// One battlefield pass answering everything
@@ -4885,6 +4887,9 @@ pub struct GrantedTrigger {
     /// (its death snapshot keeps the stamp, so its own dies trigger fires).
     #[serde(default)]
     pub stamp: Option<u64>,
+    /// The grant's own timestamp (CR 613.7): a later "loses all abilities" takes it.
+    #[serde(default)]
+    pub since: u64,
 }
 
 /// A turn-scoped spell tax — see `GameState.turn_scoped_spell_taxes`.
@@ -5870,17 +5875,22 @@ impl GameState {
                 .or_else(|| self.died_card_snapshots.get(&id))
                 .map(|c| c.battlefield_timestamp)
         };
-        grants.iter().filter(move |g| g.stamp.is_none() || g.stamp == now).map(|g| &g.ability)
+        let stripped = !grants.is_empty() && self.lost_all_abilities(id);
+        grants
+            .iter()
+            .filter(move |g| g.stamp.is_none() || g.stamp == now)
+            .filter(move |g| !stripped || !self.grant_stripped(id, g.since, false))
+            .map(|g| &g.ability)
     }
 
     /// Does an effect give `card` an activated or triggered ability (CR 113.10)?
-    pub(crate) fn is_granted_an_ability(&self, card: &CardInstance) -> bool {
+    pub fn is_granted_an_ability(&self, card: &CardInstance) -> bool {
         self.granted_triggers(card.id).next().is_some()
             || !self.granted_abilities_for(card.id).is_empty()
             || !self.statics_granted_triggers_for(card).is_empty()
             || self.battlefield.iter().any(|a| {
                 a.attached_to == Some(card.id)
-                    && self.live_bonus(a).is_some_and(|b| !b.triggers_on_equipment && !b.triggered_abilities.is_empty())
+                    && self.host_bonus(a).is_some_and(|b| !b.triggers_on_equipment && !b.triggered_abilities.is_empty())
             })
     }
 
@@ -6068,6 +6078,7 @@ impl GameState {
                     ability,
                     controller: src.controller,
                     source: src.id,
+                    since: src.object_timestamp(),
                 });
             }
         }
@@ -6127,7 +6138,7 @@ impl GameState {
         };
         let mut out: SmallVec<[&'a crate::card::TriggeredAbility; 2]> = SmallVec::new();
         for g in grants {
-            if matches(&g.filter, g.controller, Some(g.source)) {
+            if matches(&g.filter, g.controller, Some(g.source)) && !self.grant_stripped(card.id, g.since, false) {
                 out.push(g.ability);
             }
         }
@@ -6230,7 +6241,7 @@ impl GameState {
             let Some(host) = eq.attached_to else { return };
             // Same rule as `dispatch_board_scan`'s leg, which this function is
             // the `debug_assert!` cross-check for.
-            let Some(bonus) = self.live_bonus(eq).filter(|b| !b.triggered_abilities.is_empty()) else { return };
+            let Some(bonus) = self.host_bonus(eq).filter(|b| !b.triggered_abilities.is_empty()) else { return };
             out.push((
                 host,
                 if bonus.triggers_on_equipment { eq.id } else { host },
@@ -6275,7 +6286,7 @@ impl GameState {
             // lost. An attachment with no triggered abilities is not a grant:
             // `STRIP_ATTACHED` lets one in for its `remove_abilities`, so the
             // emptiness is re-asked here (`EQUIP_TRIGGER_GRANT`, PERF `(-120)`).
-            if !bonus.triggered_abilities.is_empty() && !self.lost_all_abilities(card.id) {
+            if !bonus.triggered_abilities.is_empty() && self.host_bonus(card).is_some() {
                 let source = if bonus.triggers_on_equipment { card.id } else { host };
                 scan.equip_grants.push((host, source, bonus.triggered_abilities.as_slice()));
             }
@@ -6291,6 +6302,7 @@ impl GameState {
                         ability,
                         controller: card.controller,
                         source: card.id,
+                        since: card.object_timestamp(),
                     });
                 }
             }
@@ -6364,6 +6376,7 @@ impl GameState {
                                 ability,
                                 controller: src.controller,
                                 source: src.id,
+                                since: src.object_timestamp(),
                             });
                         }
                     }
@@ -11982,6 +11995,10 @@ impl GameState {
         // Harmonic Prodigies made a bot's sim of one combat never return (six-seat
         // pod, seed 9815, game 64).
         if self.battlefield.len() > crate::recommend::MAX_BATTLEFIELD {
+            return id;
+        }
+        // CR 111.2 — a land token would enter, and under Worms of the Earth can't.
+        if def.is_land() && self.lands_cant_enter_the_battlefield() {
             return id;
         }
         let mut inst = crate::card::CardInstance::new_token(id, def, controller);

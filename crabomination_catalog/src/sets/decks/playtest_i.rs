@@ -65,7 +65,7 @@ pub fn critter_behind_the_camera() -> CardDefinition {
             sac_other_filter: Some((R::HasArtifactSubtype(ArtifactSubtype::Equipment), 1)),
             ..tap_act(ManaCost::default(), screening)
         }],
-        ..legend(creature("Critter, Behind the Camera", cost(&[g(), u(), r()]), vec![C::Beast], 2, 2))
+        ..legend(creature("Critter, Behind the Camera", cost(&[g(), u(), r()]), vec![], 2, 2))
     }
 }
 

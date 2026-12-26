@@ -361,3 +361,80 @@ fn geode_golem_meets_the_magistrate() {
         assert_eq!(on_board(&g, boss), lock.is_none());
     }
 }
+
+/// CR 111.2 — nor is a land token made under Worms of the Earth.
+#[test]
+fn no_land_token_past_worms_of_the_earth() {
+    for wormy in [false, true] {
+        let mut g = game(2);
+        if wormy {
+            g.add_card_to_battlefield(1, catalog::worms_of_the_earth());
+        }
+        let id = g.add_card_to_hand(0, catalog::awaken_the_woods());
+        fund(&mut g, 0);
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: Some(2) })
+            .expect("cast");
+        drain_stack(&mut g);
+        assert_eq!(entered(&g, "Forest Dryad"), if wormy { 0 } else { 2 });
+    }
+}
+
+/// CR 118.9d — "without paying its mana cost" is not "without paying the tax": cascade under Sphere of Resistance, a
+/// mana short and with it, and Trinisphere's three.
+#[test]
+fn a_free_spell_still_owes_the_tax() {
+    let cases: [(Option<Def>, usize, bool); 6] = [
+        (None, 0, true),
+        (Some(catalog::sphere_of_resistance), 0, false),
+        (Some(catalog::sphere_of_resistance), 1, true),
+        (Some(catalog::trinisphere), 2, false),
+        (Some(catalog::trinisphere), 3, true),
+        // A creature spell is no business of Thalia's.
+        (Some(catalog::thalia_guardian_of_thraben), 0, true),
+    ];
+    for (tax, spare, cast) in cases {
+        let mut g = game(2);
+        library_of(&mut g, 0, catalog::grizzly_bears, 5);
+        if let Some(tax) = tax {
+            g.add_card_to_battlefield(1, tax());
+        }
+        script(&mut g, vec![DecisionAnswer::Bool(true)]);
+        for _ in 0..spare {
+            g.add_card_to_battlefield(0, catalog::forest());
+        }
+        let elf = put_on_stack(&mut g, 0, catalog::bloodbraid_elf(), None);
+        g.players[0].mana_pool.empty();
+        drain_stack(&mut g);
+        assert!(on_board(&g, elf));
+        let name = tax.map_or("nothing", |t| t().name);
+        assert_eq!(entered(&g, "Grizzly Bears") > 0, cast, "{name}, {spare} spare");
+        assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), if cast { spare } else { 0 }, "{name}, {spare} spare");
+    }
+}
+
+/// CR 613.7 — what an Aura or a static gave a creature goes with a "loses all abilities" that came later, and stands
+/// over one that came first.
+#[test]
+fn a_later_strip_takes_the_granted_ability() {
+    let grants: [(Def, bool); 2] = [(catalog::curious_obsession, true), (catalog::vile_consumption, false)];
+    for (grant, aura) in grants {
+        for strip_first in [false, true] {
+            let mut g = game(2);
+            let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            if strip_first {
+                g.add_card_to_battlefield(1, catalog::humility());
+            }
+            let id = g.add_card_to_battlefield(0, grant());
+            if aura {
+                g.battlefield_find_mut(id).unwrap().attached_to = Some(bear);
+            }
+            if !strip_first {
+                g.add_card_to_battlefield(1, catalog::humility());
+            }
+            let card = g.battlefield_find(bear).unwrap();
+            assert_eq!(g.is_granted_an_ability(card), strip_first, "{}, strip first: {strip_first}", grant().name);
+        }
+    }
+}

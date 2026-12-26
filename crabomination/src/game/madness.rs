@@ -117,7 +117,10 @@ impl GameState {
         if !self.cost_life_payable(p, life) {
             return false;
         }
-        let cost = &x_value.map_or_else(|| cost.clone(), |x| cost.with_x_value(x));
+        // CR 601.2f — a madness cast is taxed and discounted like any other.
+        let Some(card) = self.find_card_anywhere(card_id) else { return false };
+        let at = (aim.target.as_ref(), &aim.more[..]);
+        let cost = &self.immediate_cast_bill(card, p, crate::card::Zone::Exile, cost, 0, at, x_value.unwrap_or(0));
         // Pre-flight: try paying. On failure (unaffordable), decline.
         // Snapshot first — a failed cast must refund the madness payment,
         // the lands it tapped included (CR 601.2h atomicity).
@@ -131,7 +134,7 @@ impl GameState {
             Err(_) => return false,
         };
         self.pay_life(p, life, events);
-        match self.cast_card_aimed(p, card_id, crate::card::Zone::Exile, aim, x_value, false) {
+        match self.cast_card_aimed_billed(p, card_id, crate::card::Zone::Exile, aim, x_value, false, true) {
             // Still exiled: a lock or the target gate forbade the cast.
             Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
                 events.append(&mut tap_events);
