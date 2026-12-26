@@ -9117,11 +9117,20 @@ pub(crate) mod debug_flag {
     /// The same question about **combat** damage only
     /// (`Predicate::SourceHasDealtCombatDamage` — Ruric Thar, Magecrusher).
     pub const OWN_COMBAT_DAMAGE: u16 = 1 << 7;
-    /// The card asks how much mana of a color was spent on it (`asked_colors`).
-    pub const ASKS_COLORS: u16 = 1 << 8;
-    /// The card counts the snow mana spent on it.
-    pub const ASKS_SNOW: u16 = 1 << 9;
+    /// The card asks what mana was spent on it (`asked_mana`).
+    pub const ASKS_MANA: u16 = 1 << 8;
+    /// An ability of the card counts the colors spent on it (Paragon of Modernity).
+    pub const ABILITY_CONVERGE: u16 = 1 << 9;
 }
+
+/// The questions [`CardDefinition::asked_mana`] reads, as `Debug` prints them.
+const ASKS: [&str; 5] = [
+    "ManaSpentOfColorAtLeast { color: ",
+    "SourceCastWithColorSpent { color: ",
+    "SourceCastWithOneColorSpent { at_least: ",
+    "ColorlessManaSpentAtLeast(",
+    "CastSpellColorlessManaSpent { spent: true",
+];
 
 /// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
 /// (costless) back has its front's mana value, carried as generic mana. The
@@ -9774,31 +9783,32 @@ impl CardDefinition {
         self.debug_flags() & debug_flag::CONVERGE != 0
     }
 
-    /// The most mana of each color the text asks after ("if at least three red
-    /// mana was spent to cast this spell", CR 702.137), in WUBRG order: the payer
-    /// spends it when it can.
-    pub fn asked_colors(&self) -> [u8; 5] {
+    /// What the text asks of the mana spent to cast it ("if at least three red mana was spent to cast
+    /// this spell", CR 702.137): the most of each kind.
+    pub fn asked_mana(&self) -> crate::mana::AskedMana {
         use std::collections::HashMap;
         use std::sync::{OnceLock, RwLock};
-        let mut out = [0; 5];
-        if self.debug_flags() & debug_flag::ASKS_COLORS == 0 {
+        let mut out = crate::mana::AskedMana::default();
+        if self.debug_flags() & debug_flag::ASKS_MANA == 0 {
             return out;
         }
-        static CACHE: OnceLock<RwLock<HashMap<String, [u8; 5]>>> = OnceLock::new();
+        static CACHE: OnceLock<RwLock<HashMap<String, crate::mana::AskedMana>>> = OnceLock::new();
         let cache = CACHE.get_or_init(Default::default);
         if let Some(hit) = cache.read().unwrap().get(&*self.name) {
             return *hit;
         }
         let dbg = format!("{self:?}");
-        for ask in ["ManaSpentOfColorAtLeast { color: ", "SourceCastWithColorSpent { color: "] {
-            for tail in dbg.split(ask).skip(1) {
-                let (color, rest) = tail.split_once(", at_least: ").unwrap_or_default();
-                let n = rest.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0);
-                if let Some(i) = Color::ALL.iter().position(|c| format!("{c:?}") == color) {
-                    out[i] = out[i].max(n);
-                }
+        let [spell, source, one, colorless, eldrazi] = ASKS;
+        let number = |t: &str| t.split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(0);
+        for tail in dbg.split(spell).skip(1).chain(dbg.split(source).skip(1)) {
+            let (color, n) = tail.split_once(", at_least: ").unwrap_or_default();
+            if let Some(i) = Color::ALL.iter().position(|c| format!("{c:?}") == color) {
+                out.colors[i] = out.colors[i].max(number(n));
             }
         }
+        out.one_color = dbg.split(one).skip(1).map(number).max().unwrap_or(0);
+        out.colorless = dbg.split(colorless).skip(1).map(number).max().unwrap_or(0).max(u8::from(dbg.contains(eldrazi)));
+        out.snow = dbg.contains("SnowManaSpentToCastSource");
         cache.write().unwrap().insert(self.name.to_string(), out);
         out
     }
@@ -9908,11 +9918,11 @@ impl CardDefinition {
                 {
                     v |= debug_flag::CONVERGE;
                 }
-                if dbg.contains("ManaSpentOfColorAtLeast {") || dbg.contains("SourceCastWithColorSpent {") {
-                    v |= debug_flag::ASKS_COLORS;
+                if ASKS.iter().any(|a| dbg.contains(a)) || dbg.contains("SnowManaSpentToCastSource") {
+                    v |= debug_flag::ASKS_MANA;
                 }
-                if dbg.contains("SnowManaSpentToCastSource") {
-                    v |= debug_flag::ASKS_SNOW;
+                if dbg.contains("DistinctColorsSpent") {
+                    v |= debug_flag::ABILITY_CONVERGE;
                 }
                 if dbg.contains("CastOwnNameThisGameAtLeast") {
                     v |= debug_flag::OWN_NAME_CASTS;
@@ -9985,8 +9995,7 @@ impl CardDefinition {
             not_a_cast_or_activation: false,
             freerunning: self.alternative_cost.as_ref().is_some_and(|a| a.freerunning),
             wants_converge: self.wants_converge(),
-            asked_colors: self.asked_colors(),
-            wants_snow: self.debug_flags() & debug_flag::ASKS_SNOW != 0,
+            asked: self.asked_mana(),
             instant_or_sorcery: self.is_instant() || self.is_sorcery(),
             artifact,
             creature_types: if creature || kindred {
@@ -10058,6 +10067,7 @@ impl CardDefinition {
             changeling: (creature || kindred) && self.keywords.has_kw(&Keyword::Changeling),
             kindred,
             activating_ability: true,
+            wants_converge: self.debug_flags() & debug_flag::ABILITY_CONVERGE != 0,
             // "abilities of colorless [type]" (Eldrazi Temple).
             colorless: self.printed_color_set().is_empty(),
             equipment: self.is_equipment(),

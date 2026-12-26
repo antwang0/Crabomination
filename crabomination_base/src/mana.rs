@@ -278,16 +278,29 @@ pub struct ManaCost {
     pub symbols: Vec<ManaSymbol>,
 }
 
+/// What a card's text asks of the mana spent on it, which its payer meets when it can (CR 601.2g).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AskedMana {
+    /// "If at least three red mana was spent" (CR 702.137), in WUBRG order.
+    pub colors: [u8; 5],
+    /// "… three mana of the same color", whichever it is.
+    pub one_color: u8,
+    /// "If {C} was spent".
+    pub colorless: u8,
+    /// "For each {S} spent" (CR 107.4h).
+    pub snow: bool,
+}
+
 impl ManaCost {
-    /// This cost with `n` of its generic mana demanded as snow.
-    pub fn with_snow_spent(&self, n: u32) -> Option<ManaCost> {
+    /// This cost with `n` of its generic mana demanded as `pip`s.
+    pub fn with_generic_as(&self, pip: ManaSymbol, n: u32) -> Option<ManaCost> {
         let mut symbols = self.symbols.clone();
         let generic = symbols.iter_mut().find_map(|s| match s {
             ManaSymbol::Generic(g) if *g >= n => Some(g),
             _ => None,
         })?;
         *generic -= n;
-        symbols.extend(std::iter::repeat_n(ManaSymbol::Snow, n as usize));
+        symbols.extend(std::iter::repeat_n(pip, n as usize));
         symbols.retain(|s| *s != ManaSymbol::Generic(0));
         Some(ManaCost { symbols })
     }
@@ -1508,10 +1521,8 @@ pub struct SpellKind {
     /// of colors not already being spent. Which mana pays a cost is the
     /// caster's choice (CR 601.2g), so maximizing is rules-clean.
     pub wants_converge: bool,
-    /// [`CardDefinition::asked_colors`](crate::card::CardDefinition::asked_colors).
-    pub asked_colors: [u8; 5],
-    /// The spell counts the snow mana spent on it (CR 107.4h): its generic mana is paid with snow when it can be.
-    pub wants_snow: bool,
+    /// The mana the spell asks after ([`CardDefinition::asked_mana`](crate::card::CardDefinition::asked_mana)).
+    pub asked: AskedMana,
     /// Casting an instant or sorcery spell.
     pub instant_or_sorcery: bool,
     /// Casting an artifact spell, or activating an ability of an artifact.

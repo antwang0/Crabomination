@@ -157,3 +157,63 @@ fn cr_107_4h_a_card_that_counts_snow_is_paid_with_it() {
     let (g, _) = off_lands(&lands, catalog::search_for_glory(), None);
     assert_eq!(life(&g, 0), 22);
 }
+
+/// CR 702.6e: "sacrifice this Equipment", "return it to its owner's hand" and "put a counter on it" name the one
+/// that lent the ability, whatever else the creature carries.
+#[test]
+fn cr_702_6e_an_ability_names_the_equipment_that_lent_it() {
+    let worn = |def: crabomination::card::CardDefinition| {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let quiver = ready(&mut g, 0, catalog::wolfhunters_quiver());
+        let other = ready(&mut g, 0, def);
+        assert!(equip(&mut g, quiver, bear) && equip(&mut g, other, bear));
+        (g, bear, quiver, other)
+    };
+    let foe = crabomination::game::types::Target::Player(1);
+    let (mut g, bear, quiver, torch) = worn(catalog::blazing_torch());
+    assert!(activate(&mut g, bear, 2, &[foe.clone()]));
+    assert_eq!((on_board(&g, quiver), on_board(&g, torch), life(&g, 1)), (true, false, 18));
+    let (mut g, bear, quiver, boomerang) = worn(catalog::trusty_boomerang());
+    let elf = ready(&mut g, 1, catalog::llanowar_elves());
+    assert!(activate(&mut g, bear, 2, &[perm(elf)]));
+    assert!(on_board(&g, quiver) && in_hand(&g, 0, boomerang) && tapped(&g, elf));
+    let (mut g, bear, quiver, hankyu) = worn(catalog::hankyu());
+    assert!(activate(&mut g, bear, 2, &[]));
+    assert_eq!([quiver, hankyu].map(|e| count(&g, e, CounterType::Aim)), [0, 1]);
+    let (mut g, bear, quiver, torch) = worn(catalog::sunfire_torch());
+    script(&mut g, [yes(), DecisionAnswer::Target(foe.clone())]);
+    assert!(attack(&mut g, bear, 1));
+    assert_eq!((on_board(&g, quiver), on_board(&g, torch), life(&g, 1)), (true, false, 18), "{}", asked(&g));
+}
+
+/// Two alike: each trigger sacrifices its own.
+#[test]
+fn cr_702_6e_two_torches_are_two_sacrifices() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    for _ in 0..2 {
+        let torch = ready(&mut g, 0, catalog::sunfire_torch());
+        assert!(equip(&mut g, torch, bear));
+    }
+    script(&mut g, [yes(), yes()]);
+    assert!(attack(&mut g, bear, 1));
+    settle(&mut g);
+    assert_eq!(named(&g, "Sunfire Torch"), 0, "{}", asked(&g));
+}
+
+/// Any one color, colorless, or the colors spent on an ability.
+#[test]
+fn the_other_questions_about_the_mana_spent() {
+    let w = catalog::wastes;
+    let (g, id) = off_lands(&[w, w, catalog::forest, catalog::forest, catalog::forest], catalog::henge_walker(), None);
+    assert_eq!(pt(&g, id), (3, 3));
+    let mut lands: Vec<fn() -> crabomination::card::CardDefinition> = vec![catalog::forest; 7];
+    lands.push(w);
+    let (g, _) = off_lands(&lands, catalog::drowner_of_truth(), None);
+    assert_eq!(tokens(&g, 0).len(), 2);
+    let mut g = pod(2);
+    let id = ready(&mut g, 0, catalog::paragon_of_modernity());
+    assert!(activate(&mut g, id, 0, &[]));
+    assert_eq!(count(&g, id, CounterType::PlusOnePlusOne), 1);
+}

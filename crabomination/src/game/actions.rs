@@ -9836,14 +9836,6 @@ impl GameState {
         }
     }
 
-    /// The Equipment or Aura lending `host` an activated ability.
-    fn granting_attachment(&self, host: CardId) -> Option<CardId> {
-        let lends = |c: &CardInstance| {
-            c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
-        };
-        self.battlefield.iter().find(|c| c.attached_to == Some(host) && lends(c)).map(|c| c.id)
-    }
-
     /// Karlov Watchdog — nothing of `seat`'s turns up on an opponent's turn with one in play.
     fn watchdog_keeps_face_down(&self, seat: usize) -> bool {
         !self.same_team(self.active_player_idx, seat)
@@ -19919,25 +19911,30 @@ impl GameState {
         kind: &crate::mana::SpellKind,
         spend_float: Option<bool>,
     ) -> Option<crate::mana::ManaCost> {
-        let asked = kind.asked_colors;
-        if asked == [0; 5] && !kind.wants_snow {
+        use crate::mana::{AskedMana, ManaSymbol as S};
+        if kind.asked == AskedMana::default() {
             return None;
         }
+        let AskedMana { colors, one_color, colorless, snow } = kind.asked;
         let payable = |richer: &crate::mana::ManaCost| {
             self.clone()
                 .try_pay_after_snapshot_mode_typed(payer, richer, snapshot.clone(), forced_only, kind, spend_float)
                 .is_ok()
         };
-        let one = |i: usize| std::array::from_fn(|j| if i == j { asked[i] } else { 0 });
-        let colored = std::iter::once(asked)
-            .chain((0..5).filter(|&i| asked[i] > 0).map(one))
-            .find_map(|want| cost.with_colors_spent(want).filter(payable));
-        if !kind.wants_snow {
-            return colored;
-        }
+        let only = |i: usize, n: u8| -> [u8; 5] { std::array::from_fn(|j| if i == j { n } else { 0 }) };
+        let each = (0..5).filter(|&i| colors[i] > 0).map(|i| only(i, colors[i]));
+        let any = (0..5).filter(|_| one_color > 0).map(|i| only(i, one_color));
+        let colored = std::iter::once(colors).chain(each).chain(any).find_map(|want| cost.with_colors_spent(want).filter(payable));
         let base = colored.as_ref().unwrap_or(cost);
-        let generic = base.symbols.iter().map(|s| if let crate::mana::ManaSymbol::Generic(n) = s { *n } else { 0 }).max().unwrap_or(0);
-        (1..=generic).rev().find_map(|n| base.with_snow_spent(n).filter(payable)).or(colored)
+        let generic = base.symbols.iter().map(|s| if let S::Generic(n) = s { *n } else { 0 }).max().unwrap_or(0);
+        let mut pips = None;
+        if colorless > 0 {
+            pips = base.with_generic_as(S::Colorless(1), u32::from(colorless)).filter(payable);
+        }
+        if snow {
+            pips = (1..=generic).rev().find_map(|n| base.with_generic_as(S::Snow, n).filter(payable));
+        }
+        pips.or(colored)
     }
 
     /// [`Self::try_pay_after_snapshot_mode`] past North Star's "one spell".
@@ -26490,7 +26487,7 @@ impl GameState {
 
         // Pre-flight remove-ALL-counters gate: "Remove all [kind] counters
         // from this:" needs at least one to pay with (Essence Bottle).
-        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id) } else { Some(card_id) };
+        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id, &ability) } else { Some(card_id) };
         if let Some(kind) = ability.remove_all_counters_cost.as_ref()
             && counter_bank.and_then(|b| self.battlefield_find(b)).map(|c| c.counter_count(*kind)).unwrap_or(0) == 0
         {
@@ -27412,17 +27409,7 @@ impl GameState {
             // instead (CR 702.6e).
             let detach = match self.battlefield.find_by_id(card_id) {
                 Some(c) if c.attached_to.is_some() => Some(card_id),
-                Some(_) => self
-                    .battlefield
-                    .iter()
-                    .find(|c| {
-                        c.attached_to == Some(card_id)
-                            && c.definition
-                                .equipped_bonus
-                                .as_ref()
-                                .is_some_and(|b| !b.activated_abilities.is_empty())
-                    })
-                    .map(|c| c.id),
+                Some(_) => self.granting_attachment(card_id, &ability),
                 None => None,
             };
             match detach.and_then(|id| self.battlefield.find_by_id_mut(id)) {
@@ -27443,18 +27430,7 @@ impl GameState {
         // "Exile [this Equipment]" as a cost on an ability the Equipment grants
         // its bearer: the cost exiles the granter, not the payer.
         if ability.exile_attachment_cost {
-            let granter = self
-                .battlefield
-                .iter()
-                .find(|c| {
-                    c.attached_to == Some(card_id)
-                        && c.definition
-                            .equipped_bonus
-                            .as_ref()
-                            .is_some_and(|b| !b.activated_abilities.is_empty())
-                })
-                .map(|c| c.id)
-                .ok_or(GameError::SelectionRequirementViolated)?;
+            let granter = self.granting_attachment(card_id, &ability).ok_or(GameError::SelectionRequirementViolated)?;
             self.remove_from_battlefield_to_exile(granter);
             events.push(GameEvent::PermanentExiled { card_id: granter });
         }
@@ -27465,7 +27441,7 @@ impl GameState {
         if ability.sac_attachment_cost {
             // CR 701.21a — an opponent's Equipment can't be sacrificed for it.
             let granter = self
-                .granting_attachment(card_id)
+                .granting_attachment(card_id, &ability)
                 .filter(|g| self.battlefield_find(*g).is_some_and(|c| c.controller == p))
                 .ok_or(GameError::SelectionRequirementViolated)?;
             let controller = self
