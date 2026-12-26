@@ -3931,11 +3931,22 @@ impl GameState {
                 g.computed_permanent(id).is_some_and(|c| {
                     c.keywords().has_kw(&Keyword::FirstStrike)
                         || c.keywords().has_kw(&Keyword::DoubleStrike)
+                        || c.keywords().has_kw(&Keyword::TripleStrike)
                 })
             };
             g.attacking.iter().any(|atk| strikes_first(atk.attacker))
                 || g.block_map.keys().any(|&id| strikes_first(id))
         })
+    }
+
+    /// Is a creature with last or triple strike in combat? Asked as regular
+    /// damage ends; nothing grants either, so the printed line decides.
+    pub(crate) fn has_last_strikers(&self) -> bool {
+        let last = |id: CardId| {
+            self.battlefield_find(id)
+                .is_some_and(|c| c.definition.keywords.iter().any(|k| matches!(k, Keyword::LastStrike | Keyword::TripleStrike)))
+        };
+        self.attacking.iter().any(|atk| last(atk.attacker)) || self.block_map.keys().any(|&id| last(id))
     }
 
     /// Can any combat participant's computed keywords carry first or double
@@ -3949,7 +3960,7 @@ impl GameState {
     /// [`card_keyword_possible`]: crate::game::GameState::card_keyword_possible
     fn first_strike_possible(&self) -> bool {
         let strikes =
-            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike);
+            |k: &Keyword| matches!(k, Keyword::FirstStrike | Keyword::DoubleStrike | Keyword::TripleStrike);
         let printed = |id: CardId| {
             self.battlefield_find(id).is_some_and(|c| {
                 c.definition.keywords.iter().any(strikes)
@@ -4049,7 +4060,7 @@ impl GameState {
         // gate applies to attackers (who deals?) and blockers (who strikes
         // back at the attacker?).
         let fs_or_ds = |_: CardId, kws: &[Keyword]| {
-            kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
+            kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike) || kws.has_kw(&Keyword::TripleStrike)
         };
         // The regular step asks who struck first as this step began (CR 510.4).
         let striking: Vec<CardId> =
@@ -4092,7 +4103,14 @@ impl GameState {
         // CR 510.4: after a first-strike step, whoever had neither keyword as
         // that step began deals now, plus today's double strikers.
         let struck = self.first_strikers_this_combat.clone();
+        let last_step = self.last_strike_step;
         let regular_or_ds = |id: CardId, kws: &[Keyword]| {
+            if kws.has_kw(&Keyword::TripleStrike) {
+                return true;
+            }
+            if last_step || kws.has_kw(&Keyword::LastStrike) {
+                return last_step && kws.has_kw(&Keyword::LastStrike);
+            }
             kws.has_kw(&Keyword::DoubleStrike)
                 || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
@@ -4160,6 +4178,7 @@ impl GameState {
             self.blocked_attackers.clear();
         }
         clear_cold!(self.first_strikers_this_combat);
+        self.last_strike_step = false;
         if !self.left_while_attacking.is_empty() {
             self.left_while_attacking.clear();
         }

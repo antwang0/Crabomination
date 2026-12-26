@@ -1894,6 +1894,14 @@ pub enum StaticEffect {
     /// Class). Ignored rolls never happened: no results-table arm, no doubles,
     /// no trigger. Read by `GameState::extra_dice_for`; instances stack.
     RollExtraDiceIgnoreLowest(u32),
+    /// "If a Rigger you control would assemble a Contraption, it assembles two
+    /// Contraptions instead." (Steamflogger Boss.)
+    RiggersAssembleTwo,
+    /// "Increase the result of each die you roll by N" (Squirrel-Powered Scheme).
+    YourDieResultsRaised(u8),
+    /// "If you would roll a die, instead roll two of those dice and ignore one
+    /// of those results" (Krark's Other Thumb).
+    YourDiceRolledTwice,
     /// CR 706.2 — "After you roll a die, you may pay 1 life. If you do,
     /// increase or decrease the result by 1. Do this only once each turn"
     /// (Night Shift of the Living Dead). Read by the `RollDie` resolver.

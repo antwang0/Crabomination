@@ -194,6 +194,20 @@ pub struct PlayerCold {
     /// have gone anywhere but the battlefield, exile, or the command zone.
     #[serde(default)]
     pub attraction_junkyard: CowBox<Vec<CardInstance>>,
+    /// Unstable — this player's face-down Contraption deck (`game/contraptions.rs`).
+    #[serde(default)]
+    pub contraption_deck: CowBox<Vec<CardInstance>>,
+    /// The face-up "scrapyard": Contraptions that left the battlefield for
+    /// anywhere but exile.
+    #[serde(default)]
+    pub scrapyard: CowBox<Vec<CardInstance>>,
+    /// The sprocket (1-3) this player's CRANK! counter is on; 0 until they
+    /// first have a Contraption, which reads as sprocket 3.
+    #[serde(default)]
+    pub crank_sprocket: u8,
+    /// The Big Idea: how many more six-sided dice each come as two, totalled.
+    #[serde(default)]
+    pub next_d6_is_two: u8,
 
     pub name: String,
     /// Their portrait, playmat and card backs: nothing in the game reads it.
@@ -1989,6 +2003,8 @@ impl Player {
                 planar_deck: CowBox::default(),
                 attraction_deck: CowBox::default(),
                 attraction_junkyard: CowBox::default(),
+                contraption_deck: CowBox::default(),
+                scrapyard: CowBox::default(),
                 name: name.into(),
                 ..Default::default()
             }),

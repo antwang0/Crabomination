@@ -2250,7 +2250,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::ManaValueAtMost(_) | R::ManaValueAtLeast(_) | R::ManaValueExactly(_) => true,
         // So is a name (Leitmotif Composer's name-scoped grant was dropped
         // without this).
-        R::HasName(_) | R::NameContains(_) | R::NameStartsWith(_) | R::NameWordsAtLeast(_) | R::NameLettersAtLeast(_) | R::IsPlaytest | R::CreatesToken(_) => true,
+        R::HasName(_) | R::NameContains(_) | R::NameStartsWith(_) | R::NameWordsAtLeast(_) | R::NameLettersAtLeast(_) | R::NameAlliterative | R::HasNonKeywordAbility | R::IsPlaytest | R::CreatesToken(_) => true,
         R::And(a, b) | R::Or(a, b) => {
             requirement_is_card_only(a) && requirement_is_card_only(b)
         }
@@ -2472,6 +2472,8 @@ pub(crate) fn requirement_matches_card_typed(
         R::NameContains(part) => def.name.contains(part.as_str()),
         R::NameStartsWith(part) => def.name.starts_with(part.as_str()),
         R::NameWordsAtLeast(n) => def.name.split_whitespace().count() >= *n as usize,
+        R::NameAlliterative => crate::game::effects::names::alliterative(def.name),
+        R::HasNonKeywordAbility => !def.has_only_keyword_abilities(),
         R::NameLettersAtLeast(n) => def.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
         R::CreatesToken(name) => crate::color_identity::creates_token(def, name.as_deref()),
         R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(def.name),

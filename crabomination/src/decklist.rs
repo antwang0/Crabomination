@@ -56,6 +56,8 @@ pub struct DecklistParse {
     /// CR 718.2 — the supplementary Attraction deck. Attraction cards can't be
     /// in a main deck or sideboard, so they're routed here from any section.
     pub attractions: Vec<CardFactory>,
+    /// Unstable's Contraption deck, routed here likewise.
+    pub contraptions: Vec<CardFactory>,
     /// CR 903.3 — the cards listed under a Commander header or marked
     /// `*CMDR*` / `[Commander]`: one, or two for a Partner / Background /
     /// Doctor's companion pair. The parser only files them; legality is
@@ -197,7 +199,7 @@ fn section_header(line: &str) -> Option<Section> {
         // CR 718.2 — the Attraction deck is its own supplementary list.
         // A header is optional: Attraction cards route there from any
         // section, since they can't legally be anywhere else.
-        "attractions" | "attraction deck" => Some(Section::Main),
+        "attractions" | "attraction deck" | "contraptions" | "contraption deck" => Some(Section::Main),
         "commander" | "commanders" => Some(Section::Commander),
         // Companion: the card still files with the maindeck (no dedicated
         // outside-the-game zone on import yet).
@@ -450,6 +452,7 @@ pub fn parse_decklist(text: &str) -> DecklistParse {
         main: Vec::new(),
         sideboard: Vec::new(),
         attractions: Vec::new(),
+        contraptions: Vec::new(),
         commanders: Vec::new(),
         unknown: Vec::new(),
         sideboard_is_implicit: true,
@@ -521,8 +524,11 @@ pub fn parse_decklist(text: &str) -> DecklistParse {
             parse.unknown.push(UnknownCard { count, name, suggestions: Vec::new() });
             break;
         }
-        let bucket = if !factory().attraction_lights.is_empty() {
+        let def = factory();
+        let bucket = if !def.attraction_lights.is_empty() {
             &mut parse.attractions
+        } else if def.is_contraption_card() {
+            &mut parse.contraptions
         } else {
             match line_section {
                 Section::Side => &mut parse.sideboard,
@@ -577,6 +583,14 @@ SB: 1 Grizzly Bears
         assert!(parsed.sideboard.is_empty());
         assert_eq!(parsed.attractions.len(), 2);
         assert!(parsed.attractions.iter().all(|f| !f().attraction_lights.is_empty()));
+    }
+
+    /// Unstable — so do Contraptions, to theirs.
+    #[test]
+    fn contraptions_route_to_their_own_deck() {
+        let parsed = parse_decklist("Deck\n2 Wrench-Rigger\n1 Sap Sucker\n\nContraptions\n1 Arms Depot\n");
+        assert_eq!((parsed.main.len(), parsed.contraptions.len()), (2, 2));
+        assert!(parsed.unknown.is_empty() && parsed.attractions.is_empty());
     }
 
     /// Arena's export header — `About` and the deck's `Name` — is skipped,

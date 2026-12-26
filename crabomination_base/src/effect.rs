@@ -1694,6 +1694,15 @@ pub enum Value {
     /// CR 706.4 — how many different results the most recent roll showed
     /// ("for each different result" — Circuits Act).
     LastRollDistinctResults,
+    /// The highest result of the most recent roll less the lowest ("equal to
+    /// the difference between those results" — Gift Horse).
+    LastRollSpread,
+    /// The words in the names of what the selector picks, a hyphenated one
+    /// counting once (Wordmail, How Is This a Par Three?!).
+    WordsInNameOf(std::sync::Arc<Selector>),
+    /// How often the letter an `Effect::PickLetterThen` chose appears in those
+    /// names (When Fluffy Bunnies Attack).
+    PickedLettersInNameOf(std::sync::Arc<Selector>),
     /// How many dice the latest roll was ("your third die each turn" within a
     /// roll of several — Resolute Veggiesaur). Ignored dice don't count.
     LastRollDice,
@@ -2903,6 +2912,9 @@ pub enum Predicate {
     /// At least `n` creatures are attacking — Battalion is `n == 3`. `false`
     /// outside combat.
     AttackingWithAtLeast(u32),
+    /// The names of the permanents you control hold every letter of the
+    /// alphabet (Now I Know My ABC's).
+    YourNamesSpellTheAlphabet,
     /// Pack tactics (OTJ) — `who`'s attacking creatures this combat have total
     /// computed power at least `at_least`. Battle Cry Goblin.
     AttackedWithTotalPowerAtLeast { who: PlayerRef, at_least: u32 },
@@ -3893,6 +3905,8 @@ pub enum KeywordAct {
     /// CR 701.51c — a player opened an Attraction (it entered from their
     /// Attraction deck); the opener is the actor, the Attraction the subject.
     OpenedAttraction,
+    /// A player cranked a Contraption, which is the subject.
+    CrankedContraption,
     /// CR 702.159b — a player claimed an Attraction's prize; the player is the
     /// actor, the Attraction the subject.
     ClaimedPrize,
@@ -7341,6 +7355,45 @@ pub enum Effect {
     /// deck onto the battlefield under your control, face up. No-op when the
     /// Attraction deck is empty.
     OpenAnAttraction,
+    /// Unstable — "assemble N Contraptions": each time, the top card of your
+    /// Contraption deck goes face up onto a sprocket of your choice. `settled`:
+    /// the count already took Steamflogger Boss in (a resumed ask).
+    AssembleContraptions {
+        amount: Value,
+        #[serde(default)]
+        settled: bool,
+    },
+    /// "Reassemble [Contraption]": gain control of it and move it onto one of
+    /// your sprockets.
+    ReassembleContraption { what: Selector },
+    /// Move your CRANK! counter to the next sprocket, then crank any number of
+    /// your Contraptions there.
+    CrankNextSprocket,
+    /// Unstable — combine `card` (one with augment, off the battlefield) with
+    /// the host `host`; its controller keeps it.
+    CombineWithHost { card: Selector, host: Selector },
+    /// "Search your library [and/or graveyard] for a card with augment and
+    /// combine it with [host]", then shuffle.
+    SearchCombine { host: Selector, graveyard: bool },
+    /// "All unblocked creatures attacking you become blocked by [this]"
+    /// (Noble Ox).
+    BlockUnblockedAttackersOfYou,
+    /// On a card with augment: what follows its condition is the effect of the
+    /// host it is combined with (`CardDefinition::augmented`). Alone, nothing.
+    HostsEffect,
+    /// "Choose a letter", then `then` with it in hand: a seat nobody answers
+    /// for takes the one most names of `among` have. The letter (A = 1) rides
+    /// the die-result scratch, so it survives an ask inside `then`.
+    PickLetterThen {
+        among: Selector,
+        then: Box<Effect>,
+        /// Only the first letter of each name counts for that pick.
+        #[serde(default)]
+        initials: bool,
+    },
+    /// "The next time you would roll a six-sided die, instead roll two and use
+    /// the total" (The Big Idea).
+    NextSixSidedRollIsTwo,
     /// Lightstall Inquisitor: each opponent exiles a hand card they may play
     /// while exiled for `surcharge` more (stamped as the card's own cost plus
     /// surcharge; X = 0).

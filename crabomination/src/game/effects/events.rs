@@ -347,7 +347,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::OpenedAttraction, GameEvent::AttractionOpened { .. }) => true,
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::Sought, GameEvent::Sought { .. }) => true,
-        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered, GameEvent::Acted { act: did, .. }) => act == *did,
+        (A::PutIntoHandFromLibrary | A::SoughtCard | A::FinalChapterTriggered | A::CrankedContraption, GameEvent::Acted { act: did, .. }) => act == *did,
         (A::CountersRemoved, GameEvent::CounterRemoved { .. }) => true,
         (A::Specialized, GameEvent::Specialized { .. }) => true,
         (A::SpecializedFromGraveyard, GameEvent::Specialized { from_graveyard, .. }) => *from_graveyard,
@@ -1067,7 +1067,9 @@ fn event_matches_spec_rest(
             // CR 718.5 — the visit ability belongs to the Attraction that was
             // visited, so only that object's trigger fires.
             event,
-            GameEvent::AttractionVisited { card_id } if *card_id == source.id
+            GameEvent::AttractionVisited { card_id }
+            | GameEvent::Acted { act: crate::effect::KeywordAct::CrankedContraption, card_id, .. }
+                if *card_id == source.id
         ) || (
             // `Blocks` is the blocker side (source must equal `blocker`),
             // `BecomesBlocked` the attacker side (source must equal
@@ -2328,6 +2330,7 @@ mod tests {
             E::PrizeClaimed { card_id: c, player: 0 },
             E::Sought { player: 0, count: 1 },
             E::Acted { act: crate::effect::KeywordAct::SoughtCard, player: 0, card_id: c },
+            E::Acted { act: crate::effect::KeywordAct::CrankedContraption, player: 0, card_id: c },
             E::Acted { act: crate::effect::KeywordAct::PutIntoHandFromLibrary, player: 0, card_id: c },
             E::Conjured { player: 0, count: 1, card_id: c },
             E::DidAtRandom { player: 0 },
@@ -2540,6 +2543,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::Sought),
             K::Performed(crate::effect::KeywordAct::SoughtCard),
+            K::Performed(crate::effect::KeywordAct::CrankedContraption),
             K::Performed(crate::effect::KeywordAct::PutIntoHandFromLibrary),
             K::Performed(crate::effect::KeywordAct::CountersRemoved),
             K::Performed(crate::effect::KeywordAct::Specialized),

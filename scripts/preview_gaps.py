@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 CATALOG = Path(__file__).resolve().parent.parent / "crabomination_catalog" / "src"
-NOT_CARDS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar", "augment", "host"}
+NOT_CARDS = {"token", "double_faced_token", "emblem", "art_series", "vanguard", "scheme", "planar"}
 SIDESHOWS = {"funny", "memorabilia", "token", "minigame", "promo"}
 
 

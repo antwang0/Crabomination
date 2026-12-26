@@ -429,6 +429,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::CardsExiledWithSourceMatching(_)
         | V::LastDieRoll
         | V::LastRollDistinctResults
+        | V::LastRollSpread
         | V::LastRollDice
         | V::LifeGainEventsThisTurn
         | V::DistinctManaValuesPlayedThisTurn
@@ -482,6 +483,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::TotalCountersOn { what: s0 }
         | V::CommanderCastsOf(s0)
         | V::ManaValueOf(s0)
+        | V::WordsInNameOf(s0)
+        | V::PickedLettersInNameOf(s0)
         | V::ManaSymbolsIn { what: s0, .. }
         | V::HighestManaValueAmong(s0)
         | V::ColorCountOf(s0)
@@ -1010,6 +1013,7 @@ impl Effect {
             | Effect::BindTargetObjects { body, .. }
             | Effect::OverTriggerBatch { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::WithRandomOpponent { body }
             | Effect::WithRandomPlayer { body }
             | Effect::IgnoreAllButHighestRoll { roll: body, .. }
@@ -1636,6 +1640,11 @@ impl Effect {
             | Effect::MarkExileReturnOnResolve { .. }
             | Effect::EachOpponentExilesHandCardOrPermanent
             | Effect::OpenAnAttraction
+            | Effect::CrankNextSprocket
+            | Effect::HostsEffect
+            | Effect::NextSixSidedRollIsTwo
+            | Effect::BlockUnblockedAttackersOfYou
+            | Effect::AssembleContraptions { .. }
             | Effect::ExileSelfReturnFrontFace
             | Effect::EachOpponentExilesHandCardMayPlay { .. }
             | Effect::EachOpponentExilesOwnCreature
@@ -2022,6 +2031,7 @@ impl Effect {
             Effect::CopyCardAndCastFree { what }
             | Effect::CopyCardMayCast { what }
             | Effect::ExileOntoAttractionWithMidway { what }
+            | Effect::ReassembleContraption { what }
             | Effect::CopyCardsAndCastFreeUpTo { what, .. }
             | Effect::CopyCardsAndCastFreeTotalMv { what, .. } => sel_has_target(what),
             Effect::ExileHand { who }
@@ -2201,6 +2211,8 @@ impl Effect {
             }
             Effect::EachOtherPlayerMayCopy { what, except } => sel_has_target(what) || player_has_target(except),
             Effect::SwitchBlockers { first, second } => sel_has_target(first) || sel_has_target(second),
+            Effect::SearchCombine { host, .. } => sel_has_target(host),
+            Effect::CombineWithHost { card, host } => sel_has_target(card) || sel_has_target(host),
             Effect::RollToVisitAttractions | Effect::ClaimThePrize => false,
             Effect::NextRollExtraDieThisTurn { who } => player_has_target(who),
             Effect::RemoveCountersFromAmongDrawAndLoseLife => false,
@@ -2326,6 +2338,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::WithRandomOpponent { body }
             | Effect::WithRandomPlayer { body }
             | Effect::IgnoreAllButHighestRoll { roll: body, .. } => body.requires_target(),
@@ -3607,6 +3620,7 @@ impl Effect {
             // we want to fight). The attacker is usually the friendly
             // already-on-bf source/target.
             Effect::Fight { defender, .. } => sel_filter(defender),
+            Effect::CombineWithHost { host, .. } | Effect::SearchCombine { host, .. } => sel_filter(host),
             Effect::DealDamageToEachOther { first, second, .. } => sel_filter(first).or_else(|| sel_filter(second)),
             Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_filter(target),
             // Either slot can be the target: Feral Contest picks the attacker,
@@ -3716,6 +3730,7 @@ impl Effect {
             | Effect::ExileTaggedWithSource { what }
             | Effect::ExileLinked { what }
             | Effect::ExileOntoAttractionWithMidway { what }
+            | Effect::ReassembleContraption { what }
             | Effect::ExileUntilSourceLeaves { what, .. }
             | Effect::ExileUntilAnchorLeaves { what, .. }
             | Effect::ExileUntilOpponentMonarch { what }
@@ -4162,6 +4177,7 @@ impl Effect {
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::BindScratch { body, .. } => body.primary_target_filter(),
             // "**Target player** may draw a card" (Questing Phelddagrif's
             // `{U}`) — the chooser is a slot of its own, and the body's is
@@ -4461,6 +4477,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::Repeat { body, .. } => body.slot_owner(slot, mode),
@@ -4687,6 +4704,7 @@ impl Effect {
                 | Effect::BindTargetSlot { body, .. }
                 | Effect::BindTargetObjects { body, .. }
                 | Effect::BindScratch { body, .. }
+                | Effect::PickLetterThen { then: body, .. }
                 | Effect::OptionalTargets { body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
                 // Each Dwarf's damage (Princess Snowfall), a pinned X, a paid rider.
@@ -4839,6 +4857,16 @@ impl Effect {
             // {C}{C}'" went to an opponent's land. A card that means the
             // opponent's permanent says so in its filter.
             Effect::GainActivatedAbility { .. } => true,
+            // So is a granted trigger (Acidic Dagger, Trash the Town, Sygg's
+            // "whenever this creature deals combat damage to a player, draw a
+            // card"), unless what it does is a burden.
+            Effect::GrantTriggeredAbility { trigger, .. } => {
+                let has = |f: fn(&Effect) -> bool| trigger.effect.any_nested(&f);
+                has(|e| matches!(e, Effect::Draw { who: Selector::You, .. }))
+                    || !has(|e| {
+                        matches!(e, Effect::SacrificeSource | Effect::LoseLife { who: Selector::You, .. } | Effect::Discard { who: Selector::You, .. })
+                    })
+            }
             // "Target player becomes the monarch" is a gift (Éomer, Denethor).
             Effect::BecomeMonarch { who: PlayerRef::Target(_) } => true,
             Effect::GainProtectionFromPlayer { .. } | Effect::CantBeBlockedByPlayer { .. } => true,
@@ -4895,6 +4923,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::OptionalTargets { body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. } => body.prefers_friendly_target(),
             // "Each of up to N targets" rebinds every slot to the body's
@@ -5022,6 +5051,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
@@ -5181,6 +5211,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
@@ -5666,6 +5697,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
@@ -6054,6 +6086,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::WithRandomOpponent { body }
             | Effect::WithRandomPlayer { body }
             | Effect::IgnoreAllButHighestRoll { roll: body, .. }
@@ -6446,6 +6479,7 @@ impl Effect {
                 | Effect::BindTargetSlot { body, .. }
                 | Effect::BindTargetObjects { body, .. }
                 | Effect::BindScratch { body, .. }
+                | Effect::PickLetterThen { then: body, .. }
                 | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
                 | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
                 | Effect::MaySacrifice { then: body, .. }
@@ -6668,6 +6702,8 @@ impl Effect {
                     sel_find(first, slot).or_else(|| sel_find(second, slot))
                 }
                 Effect::SwitchBlockers { first, second } => sel_find(first, slot).or_else(|| sel_find(second, slot)),
+                Effect::SearchCombine { host, .. } => sel_find(host, slot),
+                Effect::CombineWithHost { card, host } => sel_find(card, slot).or_else(|| sel_find(host, slot)),
                 Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_find(target, slot),
                 Effect::MustBlockTarget { blocker, attacker } => {
                     sel_find(blocker, slot).or_else(|| sel_find(attacker, slot))
@@ -7137,6 +7173,7 @@ impl Effect {
                 | Effect::ExileTaggedWithSource { what }
                 | Effect::ExileLinked { what }
                 | Effect::ExileOntoAttractionWithMidway { what }
+                | Effect::ReassembleContraption { what }
                 | Effect::ExileUntilSourceLeaves { what, .. }
                 | Effect::ExileReturnAtYourNextUpkeep { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
@@ -7535,6 +7572,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
@@ -7657,6 +7695,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }
@@ -7877,6 +7916,7 @@ impl Effect {
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
             | Effect::BindScratch { body, .. }
+            | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
             | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
             | Effect::MayPayBy { body, .. }

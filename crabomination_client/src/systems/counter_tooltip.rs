@@ -719,6 +719,10 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
     if let Some(sector) = &p.sector {
         lines.push(format!("({sector} sector)"));
     }
+    // Unstable — the sprocket a Contraption is on: its crank comes round there.
+    if let Some(sprocket) = p.sprocket {
+        lines.push(format!("(sprocket {sprocket})"));
+    }
     // CR 702.112 Renown — its renown trigger has already fired (it became
     // renowned), so it won't add more counters on later combat hits.
     if p.renowned {
@@ -1738,6 +1742,7 @@ pub(crate) mod tests {
             pinned_in_phase: false,
             monstrous: false,
             sector: None,
+            sprocket: None,
             suspected: false,
             renowned: false,
             case_solved: None,

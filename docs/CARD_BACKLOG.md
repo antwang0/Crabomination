@@ -23,7 +23,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 | Set / topic | Status | Lines |
 | --- | --- | --- |
 | [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
-| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 476 in, next candidates listed | 25 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 611 in, next candidates listed | 40 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -180,17 +180,26 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 476 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**In:** 611 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
 `unknown_event_{a,b,c,d,e}.rs` hold 102 of the Unknown Event's (`unk`, two-hundred-thirty-fourth). The 62 before them
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
 Two-hundred-thirty-third: 79 more, `playtest_{f,g}.rs`: the "Unknown Event" cards (Scryfall's `unk`, 431 of them; about 160 in), promos and
 what the un-sets had left that no rule stood against. Two-hundred-thirty-fifth: 34, `playtest_{h,i}.rs`, the Pride cards (`punk`:
 "a [name] card can also be your commander") and what convention promos had left. "A token that's a copy of [a card]" is `TokenOfRandomCard { filter: named(..) }`.
+Two-hundred-thirty-sixth: 134 more, `playtest_{j,k,l,m}.rs`. **Contraptions** (Unstable, `game/contraptions.rs`): a deck of their own
+(`Player.contraption_deck`), three sprockets (`CardInstance.sprocket`), a CRANK! counter that moves as the upkeep begins, a scrapyard; the 45
+Contraptions and the 23 cards that assemble, reassemble or count them (`Effect::{AssembleContraptions, ReassembleContraption, CrankNextSprocket}`,
+`KeywordAct::CrankedContraption`). **Hosts and augment** (`game/augment.rs`, 20 and 14): the two cards are one merged permanent
+(`CardInstance::combine`), its definition `CardDefinition::augmented`, the augment's condition written with `Effect::HostsEffect`. ⚠ Scryfall lays
+hosts and augments out as `host` / `augment`, which `preview_gaps.py` skipped: that is why nobody saw them missing. Last and triple strike
+(a combat damage step after the regular one), names by their words and letters (`effects/names.rs`), and dice raised, doubled or rolled twice.
+**Of a card printed in six versions** the one the oracle cache holds is written where it can be (Garbage Elemental, Very Cryptic Command).
 **Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
 booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
-each: last strike (Extremely Slow Zombie, Three-Headed Goblin,
-Garbage Elemental), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why), rebound and
+each: "commander enchantment" (the five Taught by ...: an Aura cast on a commander in the command zone, kept across zones), "opponent dredge"
+(Trash Panda), mono eminence (Theopholos, Lorthos), Contraption riders (Kindly Cognician reads rules text), combining two creature cards
+(Grusilda), fractions (the Unhinged ½s), a card with several faces (Who // What // When // Where // Why), rebound and
 splice on permanents (Jeskai Baller, Lifening Elemental), a new mana symbol ({C/P}, {L}, {D}: Kozilek Compleated, Keeper of the
 Crown, Boulder Jockey), combat damage by mana value (Narod), a
 card that changes in the library (Plant a Sapling), "way behind" and "afraid of you" watchers (Knight of Lost Causes, Creepy

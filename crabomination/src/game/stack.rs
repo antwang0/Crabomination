@@ -710,6 +710,12 @@ impl GameState {
         if next == TurnStep::FirstStrikeDamage && !self.has_first_strikers() {
             next = next.next(); // skip directly to CombatDamage
         }
+        // Unstable — last strike's own damage step follows the regular one.
+        if self.step == TurnStep::CombatDamage && !self.last_strike_step && self.has_last_strikers() {
+            next = TurnStep::CombatDamage;
+            self.last_strike_step = true;
+            self.set_combat_damage_dealt(false);
+        }
         // CR 506.1 — with no attackers declared, skip DeclareBlockers and the
         // damage steps straight to EndCombat ("at the beginning of combat"
         // already fired at BeginCombat).
@@ -1157,6 +1163,7 @@ impl GameState {
                     }
                     // CR 702.24a / 702.30a — cumulative upkeep and echo.
                     g.upkeep_keywords(&mut events);
+                    g.upkeep_crank(&mut events);
                     // CR 702.50a — Epic spells copy at the controller's upkeep.
                     g.epic_begins(&mut events);
                 });
@@ -7373,6 +7380,9 @@ impl GameState {
         if !self.players[p].attraction_deck.is_empty() {
             self.players[p].attraction_deck.clear();
         }
+        if !self.players[p].contraption_deck.is_empty() {
+            self.players[p].contraption_deck.clear();
+        }
         // Emblems are objects in the command zone they own (CR 114.2).
         if !self.players[p].emblems.is_empty() {
             self.players[p].emblems.clear();
@@ -10599,6 +10609,10 @@ impl GameState {
             card.keyword_counters.clear();
             card.controller = owner;
             self.players[owner].attraction_junkyard.push(card);
+            return;
+        }
+        if card.definition.is_contraption_card() && matches!(zone, Zone::Hand | Zone::Library | Zone::Graveyard) {
+            self.scrap(card);
             return;
         }
         // CR 123.5 — stickers are not retained into a hidden zone.
