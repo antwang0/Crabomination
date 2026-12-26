@@ -784,17 +784,19 @@ tests `recent_b::open_rows_*`, `recent_b::unsets_b`; pod seeds 35220-35279.
 
 Unseated cards against their own rulings, ranks 660-1355 (**one in fifty wrong, none of the last seventy; start at 1356**), eight open INCOMPLETE rows, then questions in words about permanents that changed
 hands, zones or faces (**one in ten wrong at first, one in twenty at the end; phasing, state triggers and this-turn logs paid best, stolen spells nothing**).
-Tests `recent_b::{unseated_rulings_a,judge_calls_{zf..zr}}`; pod seeds 35160-35219.
+Tests `recent_b::{unseated_rulings_a,judge_calls_{zf..zs}}`; pod seeds 35160-35219.
 
 - ✅ **CR 701.21a: you sacrifice only what you control.** `SacrificePermanent` = "sacrifice it"; `SacrificeSelected` = "its controller sacrifices it". ~27 cards moved to the right one.
 - ✅ **CR 603.8: a state trigger countered, or whose source was blinked, triggers again; one waiting isn't doubled** (`rearm_state_triggers`, `state_trigger_waits`).
 - ✅ **CR 702.26f: control that ends while its permanent is phased out moves as it phases in** (`TempControl::lapsed`), Control Magic survives a phasing, and a Sower or Tidebinder phased out
-  lets go (`end_effects_tracking`). An Aura or Equipment phased out alone comes back unattached if its host was blinked.
+  lets go (`end_effects_tracking`). An Aura or Equipment phased out alone comes back unattached if its host was blinked;
+  a temporary copy, a goad and a lent ability run out while it is away.
 - ✅ **CR 400.7: a blinked permanent has done nothing this turn**: `part_from_turn_logs` renames the old object in the damage logs (Sengir Vampire, Whirling Dervish, Reciprocate); its once-a-turn
   permissions, taxes paid, lures, haunts, "when that creature attacks" watches and decay go too.
 - ✅ **CR 707: copies.** A flipped permanent is copied as its top half, a solved Case unsolved, a transformed token copy keeps both faces (populate and combat copies too), Molten Sentry as the body it is.
 - ✅ Warp waits for a later turn; blitz's haste and draw are the object's; endure with no permanent makes the Spirit; the Ring forgets a bearer that changed hands; a manifested land can't be paid up;
   a shield counter covers all of a combat's damage; a card on top of the library with a permission is offered to seats and bots.
+- ✅ "Only once each turn" is one face's ability (`park_spent_abilities`: Wolfbitten Captive); a double-faced permanent isn't turned face down by Cyber Conversion (CR 712.16).
 - ✅ New: `Predicate::{ControlledAsItLeft, SourceFoughtThisCombat}`, `Value::{GraveyardSizeBeforeDeaths, TotalToxicOf}`, `Selector::RandomOfARandomGraveyard`, `Effect::ExchangeGreatest`,
   `R::LastDrawnThisTurn`, `EntersChoiceMode::by_coin`.
 - ⚠ **An id kept outside `CardInstance` needs a line in `leave_registries.rs` or `new_object.rs`.** ⚠ **Off the battlefield by phasing, `battlefield_find` is `None` and the thing still exists.**
