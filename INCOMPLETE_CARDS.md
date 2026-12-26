@@ -410,7 +410,7 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 - 🟡 **Exactly how many**: Comet Storm and Strength of the Tajuru (one target per kick); V.A.T.S. (toughness equal again as it resolves); Halo Forager (X = 0);
   Gaea's Blessing and Krosan Reclamation (a target player, who shuffles whatever is chosen); Reservoir Kraken (each opponent asked).
 - 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Decaying Soil (threshold before a wrath); Relic Vial (its last Cleric beside other creatures); Thirsting Axe (the host's
-  damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Shifting Shadow moved in response.
+  damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks); Shifting Shadow moved in response.
 - 🟡 **The rest**: Death Baron made a Skeleton; Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
   Ral Zarek's uncalled flips; Abstruse Appropriation ({C} only); Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
   Night Shift of the Living Dead ×2.

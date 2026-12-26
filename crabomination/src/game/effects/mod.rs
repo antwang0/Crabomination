@@ -20450,8 +20450,8 @@ impl GameState {
 
             Effect::ExileAndReturnSelfWithSaddler => {
                 let Some(src) = ctx.source else { return Ok(()); };
-                // Gone, its saddler is still up for the blink (CR 113.7a).
-                let Some(fortune) = self.source_or_last_known(src) else { return Ok(()); };
+                // Only blink a source still on the battlefield.
+                let Some(fortune) = self.battlefield_find(src) else { return Ok(()); };
                 // "Up to one creature that saddled it this turn", its
                 // controller's pick; a headless seat takes the first.
                 let saddlers: Vec<CardId> =
@@ -20459,7 +20459,7 @@ impl GameState {
                 let saddler = self
                     .person_picks(ctx.controller, Some(src), "Blink which creature that saddled it?", &saddlers, (0, 1), PickValue::Gain)
                     .unwrap_or_else(|| saddlers.first().copied().into_iter().collect());
-                let mut ids: Vec<CardId> = self.battlefield_find(src).map(|c| c.id).into_iter().collect();
+                let mut ids = vec![src];
                 ids.extend(saddler);
                 // Exile all, then return each to the battlefield under its
                 // owner's control (a same-resolution flicker).

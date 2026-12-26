@@ -95,6 +95,9 @@ fn dissection_tools_arms_the_creature_it_manifests() {
 #[test]
 fn hovership_exiles_for_good() {
     let mut g = two_player_game();
+    for _ in 0..2 {
+        g.add_card_to_library(1, catalog::island());
+    }
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let ship = g.add_card_to_hand(0, catalog::unidentified_hovership());
     cast(&mut g, ship, Some(Target::Permanent(bear)));

@@ -4277,6 +4277,7 @@ impl Effect {
             | Effect::SkipNextUntap { what }
             | Effect::SkipNextUntaps { what, .. }
             | Effect::GrantTriggeredAbility { what, .. }
+            | Effect::WheneverDealtDamageThisTurn { what, .. }
             | Effect::GrantStateTrigger { what, .. }
             | Effect::GainStaticAbility { what, .. }
             | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }
@@ -4966,6 +4967,8 @@ impl Effect {
                         matches!(e, Effect::SacrificeSource | Effect::LoseLife { who: Selector::You, .. } | Effect::Discard { who: Selector::You, .. })
                     })
             }
+            // As it was when it was a granted trigger (Arcbond).
+            Effect::WheneverDealtDamageThisTurn { .. } => true,
             // "Target player becomes the monarch" is a gift (Éomer, Denethor).
             Effect::BecomeMonarch { who: PlayerRef::Target(_) } => true,
             Effect::GainProtectionFromPlayer { .. } | Effect::CantBeBlockedByPlayer { .. } => true,
@@ -7360,6 +7363,7 @@ impl Effect {
                 | Effect::SkipNextUntap { what }
                 | Effect::SkipNextUntaps { what, .. }
                 | Effect::GrantTriggeredAbility { what, .. }
+                | Effect::WheneverDealtDamageThisTurn { what, .. }
                 | Effect::GrantStateTrigger { what, .. }
                 | Effect::GainStaticAbility { what, .. }
                 | Effect::WatchCombatDamageUntilYourNextTurn { what, .. }

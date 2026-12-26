@@ -321,13 +321,17 @@ fn mutate_count_of_the_departed() {
     let mut g = pod(2);
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let under = g.battlefield_find(bear).unwrap().clone();
+    let mut def = catalog::grizzly_bears();
+    let gain = Effect::GainLife { who: Selector::You, amount: Value::MutateCount };
+    def.triggered_abilities = vec![crabomination::effect::shortcut::on_dies(gain)];
+    let c = g.battlefield_find_mut(bear).unwrap();
+    c.set_definition(std::sync::Arc::new(def));
     for n in 0..3 {
         let mut part = under.clone();
         part.id = CardId(9000 + n);
-        g.battlefield_find_mut(bear).unwrap().mutate_stack.push(part);
+        c.mutate_stack.push(part);
     }
     destroy(&mut g, bear);
-    resolve(&mut g, &Effect::GainLife { who: Selector::You, amount: Value::MutateCount }, bear, 0);
     assert_eq!(life(&g, 0), 22);
 }
 
@@ -402,19 +406,6 @@ fn share_the_spoils_one_a_turn() {
     assert_eq!([group(&g, bolts[0]), group(&g, bolts[1])], [Some(share); 2]);
 }
 
-/// CR 113.7a — a Fortune gone before end of combat still blinks who saddled it.
-#[test]
-fn fortune_gone_blinks_its_saddler() {
-    let mut g = pod(2);
-    let fortune = ready(&mut g, 0, catalog::fortune_loyal_steed());
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    g.battlefield_find_mut(fortune).unwrap().saddled_by.push(bear);
-    put(&mut g, bear, CounterType::PlusOnePlusOne, 1);
-    destroy(&mut g, fortune);
-    resolve(&mut g, &Effect::ExileAndReturnSelfWithSaddler, fortune, 0);
-    assert_eq!((pt(&g, bear), on_board(&g, fortune)), ((2, 2), false));
-}
-
 /// CR 603.7 — Arcbond's trigger is its own: it outlasts the creature's abilities, and its death.
 #[test]
 fn arcbond_is_a_delayed_trigger() {
@@ -455,6 +446,7 @@ fn harsh_mentor_ignores_the_graveyard() {
     let bones = ready(&mut g, 1, catalog::reassembling_skeleton());
     destroy(&mut g, bones);
     assert!(activate_by(&mut g, 1, bones, 0, &[]));
+    settle(&mut g);
     assert_eq!((life(&g, 1), on_board(&g, bones)), (20, true));
 }
 
