@@ -1780,6 +1780,15 @@ pub struct PlayerView {
     /// information; empty in every game without Attractions.
     #[serde(default)]
     pub attraction_junkyard: Vec<String>,
+    /// Cards left in this seat's face-down Contraption deck (Unstable).
+    #[serde(default)]
+    pub contraption_deck_size: usize,
+    /// The names in this seat's face-up scrapyard.
+    #[serde(default)]
+    pub scrapyard: Vec<String>,
+    /// The sprocket (1-3) this seat's CRANK! counter is on; 0 without Contraptions.
+    #[serde(default)]
+    pub crank_sprocket: u8,
     /// CR 905.2b — this seat's draft notes, one readable line per noting card
     /// ("Lurking Automaton: 4", "Paliano, the High City: B, R, G"). Public to
     /// every viewer: 905.2b says any player may look at noted information at
@@ -2522,6 +2531,9 @@ pub struct PermanentView {
     /// permanent is out ("alpha" / "beta" / "gamma"); `None` otherwise.
     #[serde(default)]
     pub sector: Option<String>,
+    /// The sprocket (1-3) this Contraption is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sprocket: Option<u8>,
     /// Whether this permanent is currently declared as an attacker.
     pub attacking: bool,
     /// CR 509.1b — the attackers this permanent is blocking, in declaration

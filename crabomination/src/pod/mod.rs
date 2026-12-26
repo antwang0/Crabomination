@@ -39549,7 +39549,7 @@ fn owned_card_counts(g: &GameState) -> Vec<Vec<crate::card::CardId>> {
         }
     }
     for p in g.players.iter() {
-        for z in [&*p.graveyard, &*p.hand, &*p.library, &*p.command, &*p.ante, &*p.sideboard, &*p.attraction_deck, &*p.attraction_junkyard, &*p.planar_deck, &*p.scheme_deck] {
+        for z in [&*p.graveyard, &*p.hand, &*p.library, &*p.command, &*p.ante, &*p.sideboard, &*p.attraction_deck, &*p.attraction_junkyard, &*p.contraption_deck, &*p.scrapyard, &*p.planar_deck, &*p.scheme_deck] {
             z.iter().for_each(&mut add);
         }
     }
@@ -39592,6 +39592,8 @@ fn zone_label(g: &GameState, id: crate::card::CardId) -> &'static str {
         "an Attraction deck"
     } else if g.players.iter().any(|p| has(&p.attraction_junkyard)) {
         "a junkyard"
+    } else if g.players.iter().any(|p| has(&p.contraption_deck) || has(&p.scrapyard)) {
+        "a Contraption deck or scrapyard"
     } else if g.players.iter().any(|p| has(&p.planar_deck) || has(&p.scheme_deck)) {
         "a planar or scheme deck"
     } else if g.players.iter().any(|p| has(&p.command)) {

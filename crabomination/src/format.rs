@@ -353,6 +353,28 @@ pub struct Deck {
     pub sideboard: Vec<CardDefinition>,
 }
 
+/// CR 717.2a / 718.2 — an Attraction deck (or Unstable's Contraption deck) for constructed play: none, or at least
+/// `least` cards, no two of a name, each legal in `format`.
+pub fn validate_supplementary_deck(kind: &str, names: impl Iterator<Item = &'static str>, least: usize, format: Format) -> Result<(), String> {
+    let mut names: Vec<&str> = names.collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    if let Some(name) = names.iter().find(|n| matches!(format.legality(n), Legality::Out | Legality::Banned)) {
+        return Err(format!("{name} isn't legal here"));
+    }
+    let count = names.len();
+    names.sort_unstable();
+    names.dedup();
+    if names.len() < count {
+        return Err(format!("your {kind} deck has two of a card"));
+    }
+    if count < least {
+        return Err(format!("your {kind} deck has {count} cards, and needs {least}"));
+    }
+    Ok(())
+}
+
 /// Basic land names that are exempt from the copies-per-deck limit.
 const BASIC_LANDS: &[&str] = &["Plains", "Island", "Swamp", "Mountain", "Forest",
                                 "Wastes", "Snow-Covered Plains", "Snow-Covered Island",

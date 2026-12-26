@@ -128,6 +128,7 @@ rest! {
     must_block: Option<CardId>,
     damage_prevention_off_eot: bool,
     sector: Option<Sector>,
+    sprocket: u8,
     spree_modes: Vec<u8>,
     cast_division: Vec<u32>,
     stored_die_results: Vec<u8>,

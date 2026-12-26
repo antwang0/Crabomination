@@ -446,7 +446,7 @@ pub fn exile_browser(
         })
         .collect();
     // Rebuilt while open as the graveyard browser is.
-    let junkyards: Vec<&Vec<String>> = cv.players.iter().map(|p| &p.attraction_junkyard).collect();
+    let junkyards: Vec<[&Vec<String>; 2]> = cv.players.iter().map(|p| [&p.attraction_junkyard, &p.scrapyard]).collect();
     let shown = format!("{owner_filter:?} {entries:?} {junkyards:?}");
     let mut scroll = ScrollPosition::default();
     if let Some((root, browser)) = open {
@@ -609,18 +609,22 @@ pub fn exile_browser(
                 });
             }
         }
-        // CR 718.4 — the Attraction junkyard is its own out-of-play pile.
+        // CR 718.4 — the Attraction junkyard is its own out-of-play pile, and
+        // so is Unstable's scrapyard of Contraptions.
         // It rides the exile browser rather than a fourth overlay: both are
         // "cards that left play and aren't coming back on their own".
-        for p in &cv.players {
-            if p.attraction_junkyard.is_empty() {
+        let piles = cv.players.iter().flat_map(|p| {
+            [("junkyard", p.seat, &p.attraction_junkyard), ("scrapyard", p.seat, &p.scrapyard)]
+        });
+        for (label, seat, pile) in piles {
+            if pile.is_empty() {
                 continue;
             }
             panel.spawn((
                 Text::new(format!(
-                    "{} — junkyard ({})",
-                    owner_label(p.seat),
-                    p.attraction_junkyard.len()
+                    "{} — {label} ({})",
+                    owner_label(seat),
+                    pile.len()
                 )),
                 ui_fonts.tf(14.0),
                 TextColor(theme::text_body()),
@@ -638,7 +642,7 @@ pub fn exile_browser(
                     Pickable::IGNORE,
                 ))
                 .with_children(|grid| {
-                    for name in p.attraction_junkyard.iter() {
+                    for name in pile.iter() {
                         let texture: Handle<Image> =
                             asset_server.load(scryfall::card_asset_path(name));
                         grid.spawn((

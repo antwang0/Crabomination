@@ -163,6 +163,8 @@ pub enum Supertype {
     /// CR 904.11 — an Ongoing scheme stays face up in the command zone until
     /// something abandons it, rather than being swept by the CR 904.10 SBA.
     Ongoing,
+    /// Unstable — a creature a card with augment can be combined with.
+    Host,
 }
 
 /// Creature subtypes (race/class).
@@ -484,6 +486,10 @@ pub enum CreatureType {
     Killbot,
     // Unglued (Clambassadors).
     Clamfolk,
+    // Unstable (its Riggers and Knights).
+    Cyborg,
+    // Unfinity and Unsanctioned tokens; Gorilla Tactics.
+    Teddy, Gorilla,
 }
 
 impl CreatureType {
@@ -2335,6 +2341,11 @@ pub enum Keyword {
     Vigilance,
     FirstStrike,
     DoubleStrike,
+    /// Unstable's last strike: it deals combat damage in a step after the
+    /// regular one, which happens only for it.
+    LastStrike,
+    /// Unstable's triple strike: first-strike, regular and last-strike damage.
+    TripleStrike,
     Trample,
     /// CR 702.19c — "trample over planeswalkers" (Thrasta): excess combat
     /// damage past an attacked planeswalker's loyalty hits its controller.
@@ -2523,6 +2534,9 @@ pub enum Keyword {
     Regenerate(u32),
     Persist,
     Undying,
+    /// Unstable — "has augment", on the card and on the creature it is part
+    /// of. The ability itself is `shortcut::augment`.
+    Augment,
     Recursion,
     Flash,
     Flashback(crate::mana::ManaCost),
@@ -3922,6 +3936,9 @@ pub enum SelectionRequirement {
     /// (Vedalken Shackles' Islands) — the power-side mirror of
     /// `ToughnessAtMostYourCount`.
     PowerAtMostYourCount(std::sync::Arc<SelectionRequirement>),
+    /// "Power less than or equal to the number of creature cards in its
+    /// controller's graveyard" (Neural Network).
+    PowerAtMostItsControllersBuriedCreatures,
     /// "…with power less than or equal to the number of [kind] counters on
     /// this" (Legacy's Allure). Reads the *source's* counters, not the
     /// candidate's.
@@ -5118,6 +5135,18 @@ pub enum SelectionRequirement {
     NameWordsAtLeast(u8),
     /// "…if its name contains fifteen or more letters" (Chic).
     NameLettersAtLeast(u8),
+    /// "Two or more capitalized words in its name that begin with the same
+    /// letter": alliterative (Treacherous Trapezist).
+    NameAlliterative,
+    /// Its name has as many words as the source's chosen number (Ineffable
+    /// Blessing).
+    NameWordsAreChosenNumber,
+    /// Its name has / begins with the letter an `Effect::PickLetterThen` in
+    /// progress chose (Gray Merchant of Alphabet, Leading Performance).
+    NameHasPickedLetter,
+    NameStartsWithPickedLetter,
+    /// An ability that isn't a keyword is printed on it (TL;DR).
+    HasNonKeywordAbility,
     /// "A playtest card" (Rinta, Magic Designer).
     IsPlaytest,
     /// "A card that creates a token" (The Brewing Chef), of this name if one is given.
@@ -9065,6 +9094,70 @@ impl CardDefinition {
     #[inline] pub fn is_instant(&self) -> bool { self.card_types.contains(&CardType::Instant) }
     #[inline] pub fn is_sorcery(&self) -> bool { self.card_types.contains(&CardType::Sorcery) }
     #[inline] pub fn is_artifact(&self) -> bool { self.card_types.contains(&CardType::Artifact) }
+    /// A card with augment: it has the keyword and no mana cost.
+    pub fn is_augment_card(&self) -> bool {
+        self.cost.symbols.is_empty() && self.keywords.has_kw(&Keyword::Augment)
+    }
+
+    /// The creature this host and `augment` make: the names run together over
+    /// the host's last word, the augment's modifiers, colors, types and
+    /// abilities are added, and "When this creature enters" becomes the
+    /// augment's condition or cost ([`Effect::HostsEffect`](crate::effect::Effect)).
+    pub fn augmented(&self, augment: &CardDefinition) -> CardDefinition {
+        use crate::effect::{Effect, EventKind, EventScope};
+        let mut def = self.clone();
+        let last = self.name.rsplit(' ').next().unwrap_or(self.name);
+        let gap = if augment.name.ends_with('-') { "" } else { " " };
+        def.name = crate::static_str_serde::intern(format!("{}{gap}{last}", augment.name));
+        def.power += augment.power;
+        def.toughness += augment.toughness;
+        def.supertypes.retain(|s| *s != Supertype::Host);
+        for t in &augment.card_types {
+            if !def.card_types.contains(t) {
+                def.card_types.push(t.clone());
+            }
+        }
+        for t in &augment.subtypes.creature_types {
+            if !def.subtypes.creature_types.contains(t) {
+                def.subtypes.creature_types.push(*t);
+            }
+        }
+        for c in &augment.color_indicator {
+            if !def.color_indicator.contains(c) {
+                def.color_indicator.push(*c);
+            }
+        }
+        for kw in &augment.keywords {
+            if !def.keywords.contains(kw) {
+                def.keywords.push(kw.clone());
+            }
+        }
+        let hosts = def
+            .triggered_abilities
+            .iter()
+            .position(|t| t.event.kind == EventKind::EntersBattlefield && matches!(t.event.scope, EventScope::SelfSource))
+            .map(|at| def.triggered_abilities.remove(at).effect)
+            .unwrap_or(Effect::Noop);
+        def.triggered_abilities.extend(augment.triggered_abilities.iter().cloned().map(|mut t| {
+            if matches!(t.effect, Effect::HostsEffect) {
+                t.effect = hosts.clone();
+            }
+            t
+        }));
+        def.activated_abilities.extend(augment.activated_abilities.iter().filter(|a| !a.from_hand && !a.from_graveyard).cloned().map(|mut a| {
+            if matches!(a.effect, Effect::HostsEffect) {
+                a.effect = hosts.clone();
+            }
+            a
+        }));
+        def.static_abilities.extend(augment.static_abilities.iter().cloned());
+        def
+    }
+
+    /// A card of a Contraption deck: a Contraption with no mana cost.
+    #[inline] pub fn is_contraption_card(&self) -> bool {
+        self.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Contraption) && self.cost.symbols.is_empty()
+    }
     #[inline] pub fn is_enchantment(&self) -> bool { self.card_types.contains(&CardType::Enchantment) }
     #[inline] pub fn is_planeswalker(&self) -> bool { self.card_types.contains(&CardType::Planeswalker) }
     #[inline] pub fn is_battle(&self) -> bool { self.card_types.contains(&CardType::Battle) }
@@ -12149,6 +12242,8 @@ pub struct CardData {
     /// CR 702.158b — this permanent's sector designation, assigned by the
     /// space-sculptor state-based action (CR 704.5u).
     pub sector: Option<Sector>,
+    /// The sprocket (1-3) this Contraption is on; 0 for everything else.
+    pub sprocket: u8,
     /// CR 702.112 — true once this creature has become renowned. Persistent;
     /// gates the once-only Renown counter add.
     pub renowned: bool,
@@ -13227,6 +13322,7 @@ impl CardInstance {
             chosen_color: None,
             monstrous: false,
             sector: None,
+            sprocket: 0,
             renowned: false,
             harnessed: false,
             suspected: false,
@@ -13990,12 +14086,22 @@ impl CardInstance {
         self.rebuild_mutate_definition();
     }
 
+    /// Unstable — combine this host with a card with augment, as one creature
+    /// of two cards ([`CardDefinition::augmented`]).
+    pub fn combine(&mut self, augment: CardInstance) {
+        self.apply_mutate(augment, false);
+    }
+
     /// Recompute the merged permanent's live `definition`: the top card's
     /// characteristics with every component card's abilities unioned in.
     pub fn rebuild_mutate_definition(&mut self) {
         let Some(top) = self.mutate_stack.first() else { return };
         let mut def = (**top.definition).clone();
         for comp in self.mutate_stack.iter().skip(1) {
+            if comp.definition.is_augment_card() {
+                def = def.augmented(&comp.definition);
+                continue;
+            }
             def.triggered_abilities
                 .extend(comp.definition.triggered_abilities.iter().cloned());
             def.activated_abilities
@@ -14360,6 +14466,9 @@ impl CardInstance {
             self.renowned = false;
             self.suspected = false;
             self.harnessed = false;
+        }
+        if self.sprocket != 0 {
+            self.sprocket = 0;
         }
         // CR 400.7 — "hasn't dealt damage yet" asks of this object only.
         if self.has_dealt_damage {

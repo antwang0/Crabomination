@@ -169,6 +169,8 @@ mod loyalty_twice_turn;
 mod zurs_weirding;
 // CR 106.7 — "could produce" mana.
 mod could_produce;
+mod contraptions;
+mod augment;
 // CR 508.4 — put onto the battlefield attacking, never declared.
 mod enter_attacking;
 mod player_control;
@@ -3509,6 +3511,9 @@ pub struct GameState {
     pub(crate) combat_damage_plan_step: Option<TurnStep>,
     /// Set to true once `declare_blockers` has been called during the current DeclareBlockers step.
     pub(crate) blockers_declared: bool,
+    /// This combat damage step is the extra one last strike makes (Unstable).
+    #[serde(default)]
+    pub(crate) last_strike_step: bool,
     /// The declarations this step still waits for (`game/declare_first.rs`).
     #[serde(default)]
     pub(crate) declaring: declare_first::Declaring,
@@ -5042,6 +5047,7 @@ impl Clone for GameState {
             next_id: self.next_id,
             combat_damage_plan_step: self.combat_damage_plan_step,
             blockers_declared: self.blockers_declared,
+            last_strike_step: self.last_strike_step,
             declaring: self.declaring,
             skip_first_draw: self.skip_first_draw,
             priority_to_actor: self.priority_to_actor,
@@ -5270,6 +5276,7 @@ impl GameState {
             combat_damage_assignment: Default::default(),
             combat_damage_plan_step: None,
             blockers_declared: false,
+            last_strike_step: false,
             declaring: Default::default(),
             blocked_attackers: crate::copyvec::CopyVec::new(),
             blocks_declared_this_turn: crate::copyvec::CopyVec::new(),
@@ -7310,6 +7317,7 @@ impl GameState {
             p.scheme_deck.iter_mut().for_each(reseat);
             p.planar_deck.iter_mut().for_each(reseat);
             p.attraction_deck.iter_mut().for_each(reseat);
+            p.contraption_deck.iter_mut().for_each(reseat);
         }
         self.players = seated;
     }
@@ -12614,6 +12622,10 @@ impl GameState {
             let mut card = card;
             card.controller = owner;
             self.players[owner].attraction_junkyard.push(card);
+            return false;
+        }
+        if card.definition.is_contraption_card() {
+            self.scrap(card);
             return false;
         }
         // CR 614.6 — "shuffle into its owner's library instead" (Darksteel
@@ -37019,6 +37031,11 @@ fn static_effect_to_effects(
             | StaticEffect::DoubleDamageDealt
             | StaticEffect::HalveDamageDealt
             | StaticEffect::RollExtraDiceIgnoreLowest(_)
+            // Read as a Contraption is assembled (`contraptions.rs`).
+            | StaticEffect::RiggersAssembleTwo
+            // Read as a die is rolled (`effects/names.rs` beside the letters).
+            | StaticEffect::YourDieResultsRaised(_)
+            | StaticEffect::YourDiceRolledTwice
             | StaticEffect::PayLifeToShiftDieOnceEachTurn
             | StaticEffect::RemoveCounterToShiftDie(_)
             | StaticEffect::CantTransform { .. }

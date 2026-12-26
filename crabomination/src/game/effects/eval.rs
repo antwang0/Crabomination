@@ -4355,6 +4355,22 @@ impl GameState {
                 self.last_roll_naturals.iter().filter(|f| **f == *face).count() as i32
             }
             Value::LastRollDice => self.last_roll_naturals.len() as i32,
+            Value::WordsInNameOf(s) => self
+                .resolve_selector(s, ctx)
+                .into_iter()
+                .filter_map(|e| self.entity_name(e))
+                .map(|name| super::names::words(name) as i32)
+                .sum(),
+            Value::PickedLettersInNameOf(s) => self
+                .resolve_selector(s, ctx)
+                .into_iter()
+                .filter_map(|e| self.entity_name(e))
+                .map(|name| super::names::letters(name, self.last_die_roll) as i32)
+                .sum(),
+            Value::LastRollSpread => {
+                let faces = &self.last_roll_naturals;
+                i32::from(faces.iter().max().copied().unwrap_or(0)) - i32::from(faces.iter().min().copied().unwrap_or(0))
+            }
             Value::LastRollDistinctResults => {
                 let mut faces = self.last_roll_naturals.clone();
                 faces.sort_unstable();
@@ -6695,6 +6711,9 @@ impl GameState {
                     _ => false,
                 }
             }
+            Predicate::YourNamesSpellTheAlphabet => super::names::pangram(
+                self.battlefield.iter().filter(|c| c.controller == ctx.controller).map(|c| c.definition.name),
+            ),
             Predicate::AttackingWithAtLeast(n) => self.attacking.len() as u32 >= *n,
             Predicate::AttackedWithTotalPowerAtLeast { who, at_least } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
@@ -9453,6 +9472,7 @@ impl GameState {
                                 .unwrap_or_else(|| card.power())
                                 <= n
                     }
+                    R::PowerAtMostItsControllersBuriedCreatures => self.power_at_most_buried_creatures(card),
                     R::PowerAtMostYourCount(inner) => {
                         let n = self
                             .battlefield
@@ -9818,6 +9838,14 @@ impl GameState {
                     R::NameContains(part) => card.definition.name.contains(part.as_str()),
                     R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
                     R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
+                    R::NameAlliterative => super::names::alliterative(card.definition.name),
+                    R::HasNonKeywordAbility => !card.definition.has_only_keyword_abilities(),
+                    R::NameHasPickedLetter => super::names::letters(card.definition.name, self.last_die_roll) > 0,
+                    R::NameStartsWithPickedLetter => super::names::starts_with(card.definition.name, self.last_die_roll),
+                    R::NameWordsAreChosenNumber => {
+                        let picked = source.and_then(|s| self.battlefield_find(s)).and_then(|s| s.chosen_number);
+                        picked == Some(super::names::words(card.definition.name) as u32)
+                    }
                     R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
                     R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
                     R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),
@@ -10611,6 +10639,7 @@ impl GameState {
                         .unwrap_or_else(|| card.toughness())
                         <= n
             }
+            R::PowerAtMostItsControllersBuriedCreatures => self.power_at_most_buried_creatures(card),
             R::PowerAtMostYourCount(inner) => {
                 let n = self
                     .battlefield
@@ -10798,6 +10827,12 @@ impl GameState {
             R::NameContains(part) => card.definition.name.contains(part.as_str()),
             R::NameStartsWith(part) => card.definition.name.starts_with(part.as_str()),
             R::NameWordsAtLeast(n) => card.definition.name.split_whitespace().count() >= *n as usize,
+            R::NameAlliterative => super::names::alliterative(card.definition.name),
+            R::HasNonKeywordAbility => !card.definition.has_only_keyword_abilities(),
+            R::NameHasPickedLetter => super::names::letters(card.definition.name, self.last_die_roll) > 0,
+            R::NameStartsWithPickedLetter => super::names::starts_with(card.definition.name, self.last_die_roll),
+            // Asked of what enters; off the board there is no source to read.
+            R::NameWordsAreChosenNumber => false,
             R::NameLettersAtLeast(n) => card.definition.name.chars().filter(|c| c.is_alphabetic()).count() >= *n as usize,
             R::CreatesToken(name) => crate::color_identity::creates_token(&card.definition, name.as_deref()),
             R::IsPlaytest => crate::catalog::sets::all_factories::is_playtest(card.definition.name),

@@ -93,3 +93,12 @@ pub(super) fn instant(name: &'static str, mana: ManaCost, effect: Effect) -> Car
 pub(super) fn one_of(names: &[&str]) -> R {
     names.iter().map(|k| named(k)).reduce(R::or).unwrap_or(R::Any)
 }
+
+/// "Assemble N Contraptions" (`game/contraptions.rs`).
+pub(super) fn assemble(count: i32) -> Effect {
+    assemble_by(n(count))
+}
+
+pub(super) fn assemble_by(amount: Value) -> Effect {
+    Effect::AssembleContraptions { amount, settled: false }
+}

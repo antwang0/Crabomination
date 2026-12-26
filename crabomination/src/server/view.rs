@@ -947,6 +947,9 @@ fn project_player(
             })
             .collect(),
         attraction_deck_size: player.attraction_deck.len(),
+        contraption_deck_size: player.contraption_deck.len(),
+        scrapyard: player.scrapyard.iter().map(|c| c.definition.name.to_string()).collect(),
+        crank_sprocket: player.crank_sprocket,
         attraction_junkyard: player
             .attraction_junkyard
             .iter()
@@ -1720,6 +1723,7 @@ fn project_permanent(
                 .min()
         },
         sector: card.sector.map(|s| s.label().to_string()),
+        sprocket: (card.sprocket != 0).then_some(card.sprocket),
         station_charges: (!card.definition.station.is_empty())
             .then(|| card.counter_count(crate::card::CounterType::Charge)),
         attacking: attacking.contains(&card.id),

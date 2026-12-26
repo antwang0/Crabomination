@@ -3742,6 +3742,12 @@ impl GameState {
             self.players[owner].attraction_junkyard.push(card);
             return;
         }
+        if card.definition.is_contraption_card()
+            && matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library | crate::card::Zone::Graveyard)
+        {
+            self.scrap(card);
+            return;
+        }
         // CR 122.2 — counters are not retained when an object changes
         // zones; they cease to exist. Cleared for every destination (the
         // battlefield arm additionally re-seeds planeswalker loyalty).

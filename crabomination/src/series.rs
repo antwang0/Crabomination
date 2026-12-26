@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+use rand::seq::SliceRandom;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +156,12 @@ impl Series {
                 state.add_card_to_library(seat, card.clone());
             }
             state.players[seat].library.shuffle(&mut rng);
+            if !state.players[seat].attraction_deck.is_empty() {
+                state.players[seat].attraction_deck.shuffle(&mut rng);
+            }
+            if !state.players[seat].contraption_deck.is_empty() {
+                state.players[seat].contraption_deck.shuffle(&mut rng);
+            }
             seat_sideboard(&mut state, seat, &deck.side, self.constructed);
         }
         state.set_starting_player(first);
@@ -201,6 +208,21 @@ pub struct SavedSeries {
 impl SavedSeries {
     pub fn standing(&self) -> Standing {
         self.standing
+    }
+}
+
+/// CR 718.2 / 103.3a — a player's own Attraction deck (in place of the one a pod deals to a deck that opens them) and
+/// Contraption deck, shuffled.
+pub fn seat_supplementary(state: &mut GameState, seat: usize, attractions: &[CardFactory], contraptions: &[CardFactory]) {
+    let mut rng = rand::rng();
+    if !attractions.is_empty() {
+        state.players[seat].attraction_deck.clear();
+        state.seat_attraction_deck(seat, attractions.iter().map(|f| f()).collect());
+        state.players[seat].attraction_deck.shuffle(&mut rng);
+    }
+    if !contraptions.is_empty() {
+        state.seat_contraption_deck(seat, contraptions.iter().map(|f| f()).collect());
+        state.players[seat].contraption_deck.shuffle(&mut rng);
     }
 }
 

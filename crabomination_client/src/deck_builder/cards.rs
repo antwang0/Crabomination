@@ -222,7 +222,7 @@ impl Card {
 fn goes_in_a_deck(def: &CardDefinition) -> bool {
     use CardType::{Conspiracy, Phenomenon, Plane, Scheme, Vanguard};
     let apart = |t: &CardType| matches!(t, Scheme | Vanguard | Conspiracy | Plane | Phenomenon);
-    def.attraction_lights.is_empty() && !def.card_types.iter().any(apart)
+    def.attraction_lights.is_empty() && !def.is_contraption_card() && !def.card_types.iter().any(apart)
 }
 
 /// What two cards meld into is printed on the backs of both, and is in the

@@ -54,6 +54,8 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Vigilance => "Vigilance",
         Keyword::FirstStrike => "First strike",
         Keyword::DoubleStrike => "Double strike",
+        Keyword::LastStrike => "Last strike",
+        Keyword::TripleStrike => "Triple strike",
         Keyword::Trample => "Trample",
         Keyword::TrampleOverPlaneswalkers => "Trample over planeswalkers",
         Keyword::Lifelink => "Lifelink",
@@ -74,6 +76,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::Decayed => "Decayed",
         Keyword::Persist => "Persist",
         Keyword::Undying => "Undying",
+        Keyword::Augment => "Augment",
         Keyword::Cascade => "Cascade",
         Keyword::Epic => "Epic",
         Keyword::Assist => "Assist",
@@ -355,6 +358,7 @@ fn supertype_str(st: &Supertype) -> &'static str {
         Supertype::Snow => "Snow",
         Supertype::World => "World",
         Supertype::Ongoing => "Ongoing",
+        Supertype::Host => "Host",
     }
 }
 

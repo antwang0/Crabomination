@@ -8,6 +8,7 @@
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
 mod digital;
+pub(crate) mod names;
 mod distinct_mv_return;
 mod life_exchange;
 mod life_redistribute;
@@ -8046,7 +8047,9 @@ impl GameState {
                 // CR 706.2 — the flat result modifier applied to every die
                 // this resolution.
                 let modifier = self.evaluate_value(modifier, ctx);
-                let roll_one = |s: &mut Self| -> u8 { s.roll_one_die(ctx.controller, sides) };
+                let modifier = modifier + self.die_results_raised(ctx.controller);
+                let twice = self.rolls_dice_twice(ctx.controller);
+                let roll_one = |s: &mut Self| -> u8 { s.roll_for_effect(ctx, sides, twice) };
                 // CR 706.6 — Pixie Guide et al. roll extra dice and ignore
                 // that many lowest results. Ignored rolls never happened, so
                 // they're dropped before any arm, doubles check or trigger.
@@ -33392,6 +33395,25 @@ impl GameState {
                 }
                 Ok(())
             }
+
+            Effect::AssembleContraptions { amount, settled } => self.assemble_contraptions(amount, *settled, ctx, events),
+            Effect::ReassembleContraption { what } => self.reassemble_contraption(what, ctx, events, effect),
+            Effect::CombineWithHost { card, host } => {
+                self.combine_with_host(card, host, ctx);
+                Ok(())
+            }
+            Effect::HostsEffect => Ok(()),
+            Effect::PickLetterThen { among, then, initials } => self.pick_letter_then(among, then, *initials, ctx, events, effect),
+            Effect::SearchCombine { host, graveyard } => self.search_combine(host, *graveyard, ctx, events, effect),
+            Effect::BlockUnblockedAttackersOfYou => {
+                self.block_all_unblocked(ctx, events);
+                Ok(())
+            }
+            Effect::NextSixSidedRollIsTwo => {
+                self.players[ctx.controller].next_d6_is_two += 1;
+                Ok(())
+            }
+            Effect::CrankNextSprocket => self.crank_next_sprocket(ctx, events, effect),
 
             Effect::OpenAnAttraction => {
                 let p = ctx.controller;

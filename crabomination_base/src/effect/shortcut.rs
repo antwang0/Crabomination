@@ -2746,6 +2746,21 @@ pub fn forecast(mana_cost: crate::mana::ManaCost, effect: Effect) -> ActivatedAb
     }
 }
 
+/// Unstable's augment: "[cost], Reveal this card from your hand: Combine it
+/// with target host. Augment only as a sorcery."
+pub fn augment(mana_cost: crate::mana::ManaCost) -> ActivatedAbility {
+    ActivatedAbility {
+        mana_cost,
+        sorcery_speed: true,
+        from_hand: true,
+        effect: Effect::CombineWithHost {
+            card: Selector::This,
+            host: target_filtered(SelectionRequirement::HasSupertype(crate::card::Supertype::Host)),
+        },
+        ..Default::default()
+    }
+}
+
 /// "This creature connives N" (CR 701.50): the event, its replacements and all.
 pub fn connive(n: i32) -> Effect {
     Effect::Connive { what: Selector::This, amount: Value::Const(n) }

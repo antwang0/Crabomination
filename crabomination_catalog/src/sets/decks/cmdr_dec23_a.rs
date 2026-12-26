@@ -5754,6 +5754,9 @@ pub fn steamflogger_boss() -> CardDefinition {
                 toughness: 0,
                 keywords: vec![Keyword::Haste],
             },
+        ), stat(
+            "If a Rigger you control would assemble a Contraption, it assembles two Contraptions instead.",
+            StaticEffect::RiggersAssembleTwo,
         )],
         ..creature(
             "Steamflogger Boss",
