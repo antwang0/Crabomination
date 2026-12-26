@@ -759,6 +759,8 @@ Tests `core_rules::table_locks`, `recent_b::playtest_{h,i}`. Pod seeds 34620-346
   discover, rebound, suspend, "you may cast it" — some 170 cards, one funnel (`cast_card_aimed`). Madness is taxed and discounted.
 - ✅ **CR 613.7: a trigger or an activated ability an Aura, an Equipment, a static or an effect gave outlived a "loses all abilities" that came later**
   (Dress Down over Snake Umbra, over The Tabernacle): `grant_stripped`, `host_bonus`; an earlier strip still leaves the grant.
+- ✅ **CR 205.1a: a permanent that stopped being a creature kept its creature types for the printed fast paths** (The Warring Triad, a God under eight
+  cards; three-seat pod 34637): `creature_types_may_change`.
 - ✅ **CR 102.3: "[creatures with flying] your opponents control" on a static took a teammate's** (`spare_teammates`); Tempting Wurm asked one.
 - ✅ A tutor for "a card" revealed it under Aven Mindcensor; paying any amount of life under a life lock panicked (Minion of the Wastes, Nameless Race);
   Madcap Experiment dealt no damage; Assemble the Team didn't search.
