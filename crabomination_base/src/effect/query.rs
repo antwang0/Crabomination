@@ -1396,7 +1396,7 @@ impl Effect {
             | Effect::LegendRuleOffThisTurn { .. }
             | Effect::IgnoreOpponentHexproofThisTurn
             | Effect::BecomeEquipment { .. }
-            | Effect::NextLossThisTurnDrawSevenAtOne
+            | Effect::NextLossThisTurnDraws { .. }
             | Effect::EachCreatureSacrificedUnlessLife { .. }
             | Effect::MayRepeat { .. }
             | Effect::DrainDefendersLandsForManaNextMain
@@ -1800,7 +1800,7 @@ impl Effect {
             Effect::MayPayGenericUpTo { .. } => false,
             // CR 701.54 — untargeted; the Ring-bearer is chosen at resolution.
             Effect::RingTempts { .. } => false,
-            Effect::SacrificeAtEndOfCombat { .. } => false,
+            Effect::SacrificeAtEndOfCombat { .. } | Effect::ExileAtEndOfCombat { .. } => false,
             // CR 603.7e — registers a player-scoped rider; no cast-time target.
             Effect::GrantNextCreatureSpellCounters { .. } => false,
             Effect::GrantNextCreatureSpellKeyword { .. } => false,
@@ -3831,7 +3831,7 @@ impl Effect {
             // target creature"). Prefer whichever sub-selector carries slot 0.
             // Chef's Kiss targets a spell on the stack.
             Effect::ChefsKiss => {
-                const F: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
+                const F: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
                 Some(&F)
             }
             Effect::Attach { what, to }

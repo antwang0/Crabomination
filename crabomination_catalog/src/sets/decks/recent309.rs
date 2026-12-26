@@ -1442,12 +1442,10 @@ pub fn oko_the_ringleader() -> CardDefinition {
             },
             crate::card::LoyaltyAbility {
                 loyalty_cost: -5,
-                effect: Effect::CreateTokenCopyOf {
-                    source: Selector::EachPermanent(
-                        R::ControlledByYou
-                            .and(R::Not(std::sync::Arc::new(R::Land)))
-                            .and(R::OtherThanSource),
-                    ),
+                effect: Effect::ForEach { selector: Selector::EachPermanent(
+                    R::ControlledByYou.and(R::Not(std::sync::Arc::new(R::Land))).and(R::OtherThanSource),
+                ), body: Box::new(Effect::CreateTokenCopyOf {
+                    source: Selector::TriggerSource,
                     count: Value::ONE,
                     who: PlayerRef::You,
                     extra_creature_types: vec![],
@@ -1461,7 +1459,7 @@ pub fn oko_the_ringleader() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
-                },
+                }) },
                 ..Default::default()
             },
         ],

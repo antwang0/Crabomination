@@ -84,6 +84,16 @@ impl GameState {
             .or_else(|| self.find_card_anywhere(id))
     }
 
+    /// Whose question it is, for the prompt: a permanent, a spell mid-resolution, or what either last was.
+    pub(crate) fn asker_name(&self, source: Option<CardId>, known: Option<&'static str>) -> String {
+        known.or_else(|| self.source_choices(source?).map(|c| c.definition.name)).unwrap_or_default().to_string()
+    }
+
+    /// "If a red card is discarded this way": some card was, by this resolution (Chandra Ablaze, empty-handed).
+    pub(crate) fn discarded_this_resolution(&self) -> bool {
+        self.scratch.cards_discarded_per_player_this_resolution.iter().any(|(_, n)| *n > 0)
+    }
+
     /// The color the resolving effect's source had chosen for it.
     pub(crate) fn chosen_color_of(&self, ctx: &crate::game::effects::EffectContext) -> Option<crate::mana::Color> {
         self.source_choices(ctx.source?)?.chosen_color

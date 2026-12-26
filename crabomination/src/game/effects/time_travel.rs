@@ -148,6 +148,9 @@ impl GameState {
                     self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
+            } else if matches!(what, Selector::TriggerSource) {
+                // "That spell", gone from the stack, is a new object (CR 400.7: Taigam).
+                continue;
             } else if !self.exile.iter().any(|c| c.id == cid) {
                 self.run_effect(&Effect::Exile { what: Selector::ExactObjects(vec![cid]) }, ctx, events).ok();
             }

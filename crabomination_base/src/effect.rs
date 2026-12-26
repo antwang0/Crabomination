@@ -5413,9 +5413,9 @@ pub enum Effect {
     DamageFloorThisTurn,
     CantLoseThisTurn { damage_floor: bool },
     /// CR 614 / 104.3 — "The next time you would lose the game this turn,
-    /// instead draw seven cards and your life total becomes 1" (Stunning
-    /// Reversal): arms one turn-scoped loss replacement for the controller.
-    NextLossThisTurnDrawSevenAtOne,
+    /// instead draw `cards` cards and your life total becomes `life`" (Stunning
+    /// Reversal, Nira): arms one turn-scoped loss replacement for the controller.
+    NextLossThisTurnDraws { cards: u32, life: i32 },
     /// Forbidding Spirit: until your next turn, attacking you or your
     /// planeswalkers costs {amount} per creature
     /// (`Player.attack_tax_until_your_turn`).
@@ -12140,6 +12140,8 @@ pub enum Effect {
     /// CR 701.54c — each `what` creature is sacrificed at end of combat (via
     /// `attacking_token_cleanup`): the Ring-bearer's level 3.
     SacrificeAtEndOfCombat { what: Selector },
+    /// "Exile [it] at end of combat": a delayed act, not an ability of the token (Mirror Mockery).
+    ExileAtEndOfCombat { what: Selector },
     /// CR 702.131 — Ascend: with ten or more permanents `who` gets the city's
     /// blessing. One-shot here; the static form re-checks.
     Ascend { who: PlayerRef },

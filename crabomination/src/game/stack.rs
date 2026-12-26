@@ -820,6 +820,32 @@ impl GameState {
             } else {
                 TurnStep::End
             };
+            // Another banked one follows it (two Sphinxes, a doubled trigger).
+            let banked = if next == TurnStep::End {
+                &mut self.additional_beginning_phases
+            } else {
+                &mut self.additional_beginning_phases_after_combat
+            };
+            if *banked > 0 {
+                *banked -= 1;
+                self.in_additional_beginning_phase = true;
+                self.additional_beginning_returns_to_main = next == TurnStep::PostCombatMain;
+                next = TurnStep::Untap;
+            }
+        }
+        // CR 500.10a — "additional upkeep steps after this phase" (Obeka,
+        // Splitter of Seconds): a beginning phase of upkeeps alone, then main.
+        if next == TurnStep::PostCombatMain && self.step == TurnStep::EndCombat && self.additional_upkeep_steps > 0 {
+            self.additional_upkeep_steps -= 1;
+            self.additional_beginning_returns_to_main = true;
+            next = TurnStep::Upkeep;
+        } else if self.step == TurnStep::Upkeep
+            && self.additional_beginning_returns_to_main
+            && !self.in_additional_beginning_phase
+            && self.additional_upkeep_steps == 0
+        {
+            self.additional_beginning_returns_to_main = false;
+            next = TurnStep::PostCombatMain;
         }
 
         // CR 500.7 — additional end step. When the active player leaves the
@@ -5741,7 +5767,7 @@ impl GameState {
             // Warped Space's once-per-turn free cast from exile.
             pl.free_exile_cast_used_this_turn = false;
             pl.life_alt_cast_used_this_turn = false;
-            pl.zero_alt_cast_used_this_turn = false;
+            pl.zero_alt_casts_this_turn = 0;
             if !pl.free_type_cast_budgets.is_empty() {
                 pl.free_type_cast_budgets.clear();
             }
@@ -9813,7 +9839,7 @@ impl GameState {
                 // must see, so it repeats: commander damage and poison are not
                 // reset, and that loss comes back with the shield gone (a
                 // fuzzed 2-seat pod left a seat at 25 commander damage).
-                if let Some(throne) = self.apply_loss_exile_self(i) {
+                if let Some(throne) = self.apply_loss_exile_self(i, events) {
                     events.push(GameEvent::PermanentExiled { card_id: throne });
                     continue;
                 }

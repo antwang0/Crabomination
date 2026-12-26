@@ -352,7 +352,7 @@ impl GameState {
         let mut cards: Vec<CardId> = lands.iter().filter(|l| !l.2).map(|l| l.0).collect();
         cards.retain(|id| self.exile.iter().any(|c| c.id == *id));
         cards.shuffle(&mut self.rng.draw());
-        for seat in self.apnap_sort((0..self.players.len()).collect()) {
+        for seat in self.apnap_sort(self.living_seats().collect()) {
             let share = lands.iter().filter(|l| l.1 == seat && !l.2).count().min(cards.len());
             let dealt = cards.drain(..share).collect();
             let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(seat), tapped: false };
@@ -375,7 +375,7 @@ impl GameState {
         let (mut found, mut rest) = (None, Vec::new());
         while found.is_none() {
             let Some(top) = self.players[me].library.first().map(|c| c.id) else { break };
-            self.run_effect(&Effect::Exile { what: Selector::ExactObjects(vec![top]) }, ctx, events)?;
+            self.move_card_to(top, &ZoneDest::Exile, ctx, events);
             let Some(card) = self.exile.iter().find(|c| c.id == top) else { break };
             if self.zone_mana_value(card) as i32 >= below || !self.evaluate_requirement_on_card(filter, card, me) {
                 rest.push(top);

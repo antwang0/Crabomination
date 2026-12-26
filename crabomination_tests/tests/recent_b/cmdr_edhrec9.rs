@@ -387,7 +387,7 @@ fn workshop_assistant_recovers_an_artifact() {
 }
 
 /// Guile: a counterspell of yours exiles the spell instead (CR 614.1a), and
-/// you may play it free while it stays exiled.
+/// you may cast it free.
 #[test]
 fn guile_turns_counters_into_theft() {
     let mut g = pod(2);
@@ -404,9 +404,7 @@ fn guile_turns_counters_into_theft() {
     g.perform_action(GameAction::CastSpell { card_id: retort, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None })
         .expect("counter");
     drain_stack(&mut g);
-    let exiled = g.exile.iter().find(|c| c.id == bear).expect("exiled, not countered");
-    assert_eq!(exiled.may_play_until.map(|m| m.player), Some(0));
-    assert!(!g.players[1].graveyard.iter().any(|c| c.id == bear));
+    assert_eq!(g.battlefield_find(bear).map(|c| c.controller), Some(0), "cast at once");
 }
 
 /// CR 614.1a — Guile replaces a counter that names its own zone too: Memory
@@ -428,8 +426,7 @@ fn guile_replaces_a_counter_to_another_zone() {
     g.perform_action(GameAction::CastSpell { card_id: lapse, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None })
         .expect("Memory Lapse");
     drain_stack(&mut g);
-    let exiled = g.exile.iter().find(|c| c.id == bear).expect("exiled, not on top");
-    assert_eq!(exiled.may_play_until.map(|m| m.player), Some(0));
+    assert_eq!(g.battlefield_find(bear).map(|c| c.controller), Some(0), "exiled and cast, not on top");
     assert!(!g.players[1].library.iter().any(|c| c.id == bear));
 }
 
@@ -453,9 +450,8 @@ fn cr_712_6a_guile_exiles_a_disturbed_spell_front_face_up() {
     g.perform_action(GameAction::CastSpell { card_id: retort, target: Some(perm(mimic)), additional_targets: vec![], mode: None, x_value: None })
         .expect("counter");
     drain_stack(&mut g);
-    let exiled = g.exile.iter().find(|c| c.id == mimic).expect("exiled");
-    assert!(!exiled.transformed, "front face up in exile");
-    assert_eq!(exiled.definition.name, "Mirrorhall Mimic");
+    let cast = g.battlefield_find(mimic).expect("cast from exile");
+    assert!(!cast.transformed && cast.controller == 0, "front face up in exile, so cast that way");
 }
 
 /// Ertai's Scorn costs {1}{U} once an opponent has cast two spells this turn.

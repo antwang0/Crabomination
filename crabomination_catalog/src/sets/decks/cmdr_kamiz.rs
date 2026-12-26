@@ -265,15 +265,14 @@ pub fn identity_thief() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "Exile another nontoken creature and become a copy of it?".into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::ExileLinked {
-                    what: target_filtered(R::Creature.and(R::NotToken).and(R::OtherThanSource)),
-                },
+                // Copied as it last was on the battlefield, so before the exile.
                 Effect::BecomeCopyOfFor {
                     what: Selector::This,
-                    source: Selector::CardExiledWithSource,
+                    source: target_filtered(R::Creature.and(R::NotToken).and(R::OtherThanSource)),
                     duration: Duration::EndOfTurn,
                     non_legendary: false,
                 },
+                Effect::ExileLinked { what: Selector::Target(0) },
                 Effect::AtNextEndStep {
                     body: Box::new(Effect::Move {
                         what: Selector::CardExiledWithSource,

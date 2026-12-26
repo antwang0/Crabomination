@@ -5079,7 +5079,7 @@ impl GameState {
                 };
                 self.stack.iter().any(|s| match s {
                     crate::game::types::StackItem::Spell { card, target: Some(t), additional_targets, .. } if card.id == id => {
-                        additional_targets.is_empty()
+                        additional_targets.iter().all(|a| a == t)
                             && matches!(t, Target::Permanent(_))
                             && self.evaluate_requirement_static(filter, t, ctx.controller, ctx.source)
                     }
@@ -6429,7 +6429,9 @@ impl GameState {
             Predicate::LastDiscardedWasMulticolored => {
                 self.last_discarded_was_multicolored.unwrap_or(false)
             }
-            Predicate::LastDiscardedWasColor(c) => self.turn.last_discarded_colors.contains(c),
+            Predicate::LastDiscardedWasColor(c) => {
+                self.discarded_this_resolution() && self.turn.last_discarded_colors.contains(c)
+            }
             Predicate::TriggerSourceEnteredFromGraveyard => {
                 let cid = match ctx.trigger_source {
                     Some(EntityRef::Card(c)) | Some(EntityRef::Permanent(c)) => c,
@@ -9360,9 +9362,8 @@ impl GameState {
                                 return false;
                             };
                             c.id == card.id
-                                && additional_targets.is_empty()
-                                && *target
-                                    == Some(crate::game::types::Target::Permanent(src))
+                                && *target == Some(crate::game::types::Target::Permanent(src))
+                                && additional_targets.iter().all(|a| Some(a) == target.as_ref())
                         })
                     }),
                     // CR 115.7 — "target spell with a single target": exactly

@@ -380,6 +380,25 @@ rounded off; no row here.
 - 🟡 **Sleep**: the creature skips its controller's next untap step, whoever that is by then.
 - 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
 
+### Seated cards, second reading (450 with the longest rulings, 2026-12-26)
+
+~95 wrong; about 60 put right (tests `recent_b::seated_rulings`). Open, each needing more than a swap:
+
+- 🟡 **A choice nobody is asked for**: Panglacial Wurm (a person, mid-search);
+  Silent Hallcreeper (mode and target as the trigger goes on the stack);
+  Alms Collector ×2; Debt of Loyalty (which shield).
+- 🟡 **A trigger or permission that is a flag**: Cursed Wombat (counters it entered with); Hellish Rebuke (catches permanents that arrive later); Timothar ×2 with a token doubler;
+  Fealty to the Realm.
+- 🟡 **Order and timing**: Emrakul, the Promised End (the extra turn comes after the controlled one); Tempt with Mayhem; Zndrsplt's Judgment and Divergent
+  Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider); Crafty Cutpurse and doublers;
+  World at War cast in a third main phase; Feather, the Redeemed and flashback.
+- 🟡 **Copies**: Infinite Reflection (the Aura moved first); Muddle (myriad once a copy);
+  Mythos of Illuna (the token's fight is copiable); Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
+- 🟡 **The rest**: Takklemaggot with no host; Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
+  trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
+  Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
+  Glamerdye on spells; Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
+
 ## Pod-deck cards read against their oracle (2026-09-26) — what the fixes left
 
 `audit_incomplete` intersected with `pod/decks.rs`, each flagged body read

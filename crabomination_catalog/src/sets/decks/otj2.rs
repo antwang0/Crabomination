@@ -6,7 +6,7 @@ use crate::card::{
     ExileReturnZone, Keyword, SelectionRequirement as R, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, flurry, target_any};
+use crate::effect::shortcut::{choose_one_then, chosen_one, etb, flurry, target_any};
 use crate::effect::{
     Duration, Effect, EventKind, EventScope, EventSpec, PlayerRef, Predicate, Selector, ZoneDest,
 };
@@ -53,12 +53,19 @@ pub fn assimilation_aegis() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecameAttached, EventScope::SelfSource),
-                effect: Effect::BecomeCopyOfFor {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    source: Selector::CardExiledWithSource,
-                    duration: Duration::WhileSourceAttached,
-                    non_legendary: false,
-                },
+                effect: choose_one_then(
+                    Selector::MatchingAmong {
+                        inner: std::sync::Arc::new(Selector::CardExiledWithSource),
+                        filter: R::Creature,
+                    },
+                    PlayerRef::You,
+                    Effect::BecomeCopyOfFor {
+                        what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                        source: chosen_one(),
+                        duration: Duration::WhileSourceAttached,
+                        non_legendary: false,
+                    },
+                ),
             },
         ],
         ..Default::default()

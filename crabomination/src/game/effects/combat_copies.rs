@@ -36,7 +36,12 @@ impl GameState {
             let n = if def.is_creature() { n_creature } else { n_other };
             // Every copy blocks.
             for token in self.mint_tokens_exact(def, me, n, false, events) {
-                self.add_block(token, attacker);
+                // A copy that isn't a creature (an animated land's) stays out of combat.
+                if self.battlefield_find(token).is_some_and(|c| self.computed_is_creature(c)) {
+                    self.add_block(token, attacker);
+                } else {
+                    continue;
+                }
                 if !self.blocked_attackers.contains(&attacker) {
                     self.blocked_attackers.push(attacker);
                 }
@@ -44,6 +49,16 @@ impl GameState {
             }
         }
         Ok(())
+    }
+
+    /// The words for a player, planeswalker or battle a prompt offers to attack.
+    pub(super) fn attack_target_name(&self, t: AttackTarget) -> String {
+        match t {
+            AttackTarget::Player(p) => self.players[p].name.clone(),
+            AttackTarget::Planeswalker(id) | AttackTarget::Battle(id) => {
+                self.battlefield_find(id).map_or_else(String::new, |c| c.definition.name.to_string())
+            }
+        }
     }
 
     /// Gyrus's copy: a token copy of the card `source` names, put into the

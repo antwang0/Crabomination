@@ -1622,7 +1622,7 @@ impl GameState {
             .prevention_shields
             .iter()
             .filter_map(|s| s.redirect_to)
-            .filter(|id| self.battlefield_find(*id).is_none())
+            .filter(|id| self.battlefield_find(*id).is_none_or(|c| !self.can_be_dealt_damage(c)))
             .collect();
         for (i, shield) in self
             .turn
@@ -3190,6 +3190,14 @@ impl GameState {
         let seat = self.resolve_player(controller, ctx).unwrap_or(owner);
         let n = self.evaluate_value(&value, &EffectContext::for_ability(cid, seat, None));
         self.scratch.entering_counters_counted = Some((cid, n));
+    }
+
+    /// CR 120.1 — damage is dealt to creatures, planeswalkers and battles.
+    fn can_be_dealt_damage(&self, c: &crate::card::CardInstance) -> bool {
+        use crate::card::CardType as T;
+        self.computed_is_creature(c)
+            || self.computed_has_card_type(c, T::Planeswalker)
+            || self.computed_has_card_type(c, T::Battle)
     }
 
     pub fn move_card_to(

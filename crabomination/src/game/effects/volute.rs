@@ -39,7 +39,8 @@ impl GameState {
         effect: &Effect,
     ) -> Result<(), GameError> {
         let Some(src) = ctx.source else { return Ok(()) };
-        let Some(linked) = self.battlefield_find(src).map(|c| c.chosen_permanent) else { return Ok(()) };
+        // Gone in response, it copies the card it last enchanted.
+        let Some(linked) = self.source_choices(src).map(|c| c.chosen_permanent) else { return Ok(()) };
         let current = linked.filter(|&id| self.in_a_graveyard(id));
         if !attach && current.is_none() {
             self.move_card_to(src, &ZoneDest::Graveyard, ctx, events);

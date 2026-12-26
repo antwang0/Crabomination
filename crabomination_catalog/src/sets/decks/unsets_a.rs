@@ -5,10 +5,11 @@ use super::cmdr_kit::*;
 use super::playtest_kit::*;
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType as C, EquipBonus, EventKind,
-    EventScope, Keyword, LandType, MayPlayDuration, Predicate, SelectionRequirement as R, Subtypes, Zone,
+    EventScope, Keyword, LandType, LoyaltyAbility, MayPlayDuration, PlaneswalkerSubtype, Predicate,
+    SelectionRequirement as R, Subtypes, Zone,
 };
 use crate::effect::shortcut::{etb, your_choice_of};
-use crate::effect::{DelayedTriggerKind, Duration, Effect, LibraryPosition, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
+use crate::effect::{DelayedTriggerKind, Duration, Effect, LibraryPosition, OpeningHandEffect, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
 
@@ -237,5 +238,66 @@ pub fn fabled_path_of_searo_point() -> CardDefinition {
             tap_act(cost(&[w(), u(), b(), r(), g()]), grant_eot(each(yours(R::Creature)), any_land)),
         ],
         ..legend(card("Fabled Path of Searo Point", ManaCost::default(), CardType::Land, Effect::Noop))
+    }
+}
+
+/// Chandra, Gremlin Wrangler — {2}{R}{R} 3 loyalty. +1: a 2/2 Gremlin. −2: X damage, X your Gremlins.
+pub fn chandra_gremlin_wrangler() -> CardDefinition {
+    let gremlin = token("Gremlin", 2, 2, vec![Color::Red], vec![C::Gremlin]);
+    let ability = |loyalty_cost, effect| LoyaltyAbility { loyalty_cost, effect, ..Default::default() };
+    CardDefinition {
+        subtypes: Subtypes { planeswalker_subtypes: vec![PlaneswalkerSubtype::Chandra], ..Default::default() },
+        base_loyalty: 3,
+        loyalty_abilities: vec![
+            ability(1, mint(n(1), gremlin)),
+            ability(-2, dmg(tgt(R::Creature.or(R::Player)), how_many(yours(kind(C::Gremlin))))),
+        ],
+        ..legend(card("Chandra, Gremlin Wrangler", cost(&[generic(2), r(), r()]), CardType::Planeswalker, Effect::Noop))
+    }
+}
+
+/// Nira, Hellkite Duelist — {W}{U}{B}{R}{G} 6/6. Entering, your next loss this turn is three cards and 5 life instead.
+pub fn nira_hellkite_duelist() -> CardDefinition {
+    CardDefinition {
+        keywords: vec![Keyword::Flash, Keyword::Flying, Keyword::Trample, Keyword::Haste],
+        triggered_abilities: vec![etb(Effect::NextLossThisTurnDraws { cards: 3, life: 5 })],
+        ..legend(creature("Nira, Hellkite Duelist", cost(&[w(), u(), b(), r(), g()]), vec![C::Dragon], 6, 6))
+    }
+}
+
+/// Buried Ogre — {1}{B}{B}{B} 6/4. You may begin the game with it in your graveyard, at the price of 1 life.
+pub fn buried_ogre() -> CardDefinition {
+    let bury = Effect::Move { what: Selector::This, to: ZoneDest::Graveyard };
+    CardDefinition {
+        opening_hand: Some(OpeningHandEffect::ExileThen(seq(vec![bury, lose(Selector::You, 1)]))),
+        ..creature("Buried Ogre", cost(&[generic(1), b(), b(), b()]), vec![C::Zombie, C::Ogre], 6, 4)
+    }
+}
+
+/// Form of the Squirrel — {G}. You are a Squirrel: nothing attacks or targets you, you cast nothing, and you die with it.
+pub fn form_of_the_squirrel() -> CardDefinition {
+    let you = token("Squirrel", 1, 1, vec![Color::Green], vec![C::Squirrel]);
+    let gone = Effect::WhenLastCreatedTokenLeaves { body: Box::new(Effect::LoseGame { who: PlayerRef::You }) };
+    let safe = StaticEffect::CreaturesCantAttackController { protect_planeswalkers: false, filter: None };
+    CardDefinition {
+        as_enters_effect: Some(seq(vec![mint(n(1), you), gone])),
+        static_abilities: vec![
+            stat("Creatures can't attack you.", safe),
+            stat("You have shroud.", StaticEffect::ControllerHasShroud),
+            stat("You can't cast spells.", StaticEffect::ControllerCantCastPermanentSpells),
+            stat("You can't cast spells.", StaticEffect::ControllerCantCastInstantsOrSorceries),
+        ],
+        ..card("Form of the Squirrel", cost(&[g()]), CardType::Enchantment, Effect::Noop)
+    }
+}
+
+/// Jalum Grifter — {3}{R}{R} 3/5. {1}{R}, {T}: three-card monte with two of your lands; found, it goes, else target permanent does.
+pub fn jalum_grifter() -> CardDefinition {
+    // Nobody can see the cards, so the opponent's pick is one in three.
+    let missed = || destroy(tgt(R::Permanent));
+    let monte = Effect::ChooseModeAtRandom(vec![Effect::SacrificeSource, missed(), missed()]);
+    CardDefinition {
+        activated_abilities: vec![only_if(control_n(R::Land, 2), tap_act(cost(&[generic(1), r()]), monte))],
+        ..legend(creature("Jalum Grifter", cost(&[generic(3), r(), r()]), vec![C::Devil], 3, 5))
     }
 }

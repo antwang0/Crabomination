@@ -4,7 +4,7 @@ use crabomination::card::{CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::effect::Effect;
-use crabomination::game::{Target, TurnStep, drain_stack};
+use crabomination::game::{GameAction, Target, TurnStep, drain_stack};
 
 use super::cmdr_kit::*;
 
@@ -184,4 +184,62 @@ fn the_fabled_path_gives_landwalk() {
     assert!(attack(&mut g, bear, 1));
     assert!(!block(&mut g, &[(wall, bear)]));
     assert!(catalog::shellephant().subtypes.creature_types.contains(&CreatureType::Turtle));
+}
+
+#[test]
+fn chandra_counts_her_gremlins() {
+    let mut g = pod(2);
+    let chandra = ready(&mut g, 0, catalog::chandra_gremlin_wrangler());
+    let walk = catalog::chandra_gremlin_wrangler().loyalty_abilities;
+    resolve(&mut g, &walk[0].effect, chandra, 0);
+    resolve(&mut g, &walk[0].effect, chandra, 0);
+    let had = life(&g, 1);
+    g.priority.player_with_priority = 0;
+    let shot = GameAction::ActivateLoyaltyAbility { card_id: chandra, ability_index: 1, target: Some(Target::Player(1)), x_value: None };
+    g.perform_action(shot).unwrap();
+    drain_stack(&mut g);
+    assert_eq!((tokens(&g, 0).len(), life(&g, 1)), (2, had - 2));
+}
+
+#[test]
+fn nira_turns_a_loss_into_five_life() {
+    let mut g = pod(2);
+    for _ in 0..4 {
+        on_top(&mut g, 0, catalog::grizzly_bears());
+    }
+    enters(&mut g, 0, catalog::nira_hellkite_duelist());
+    g.players[0].life = 2;
+    let had = g.players[0].hand.len();
+    cast(&mut g, catalog::lightning_bolt(), &[Target::Player(0)]);
+    assert_eq!((life(&g, 0), g.players[0].hand.len()), (5, had + 3));
+}
+
+#[test]
+fn form_of_the_squirrel_is_you() {
+    let mut g = pod(2);
+    enters(&mut g, 0, catalog::form_of_the_squirrel());
+    let you = tokens(&g, 0)[0];
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(!legal(&g, catalog::grizzly_bears(), &[]) && !legal(&g, catalog::lightning_bolt(), &[perm(bear)]));
+    destroy(&mut g, you);
+    assert!(!g.players[0].is_alive());
+}
+
+#[test]
+fn jalum_grifter_plays_the_odds() {
+    // Found one time in three, he goes; else what he aimed at does.
+    let gone = |seed: u64| {
+        let mut g = pod(2);
+        g.rng.reseed(seed);
+        for _ in 0..2 {
+            ready(&mut g, 0, catalog::mountain());
+        }
+        let jalum = ready(&mut g, 0, catalog::jalum_grifter());
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        assert!(activate(&mut g, jalum, 0, &[perm(bear)]));
+        assert_ne!(on_board(&g, jalum), on_board(&g, bear));
+        !on_board(&g, jalum)
+    };
+    let found = (0..30).filter(|&s| gone(s)).count();
+    assert!((3..20).contains(&found), "{found}");
 }

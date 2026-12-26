@@ -9260,6 +9260,12 @@ impl CardDefinition {
             && self.activated_abilities.is_empty()
             && self.state_trigger.is_none()
     }
+    /// CR 707.9d — a copy given its own power and toughness drops the ability that defined them.
+    pub fn drop_defining_pt(&mut self) {
+        self.dynamic_pt = None;
+        self.static_abilities.retain(|s| !matches!(s.effect, StaticEffect::SelfBasePtFromValue { .. }));
+    }
+
     pub fn is_permanent(&self) -> bool {
         self.card_types.iter().any(|t| {
             matches!(

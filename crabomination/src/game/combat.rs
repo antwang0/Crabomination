@@ -7958,12 +7958,15 @@ impl GameState {
         }
     }
 
-    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener), one trigger with a hit on
-    /// the player in the same step.
+    /// "… or a planeswalker you control" (Vengeful Pharaoh, the one graveyard listener).
     fn fire_planeswalker_dealt_combat_damage(&mut self, planeswalker: CardId, source: CardId, amount: u32) {
         let Some(seat) = self.battlefield_find(planeswalker).map(|c| c.controller) else { return };
         let mut listeners = Vec::new();
         self.graveyard_dealt_combat_damage_listeners(seat, &mut listeners);
+        // Its own batch: you and your planeswalker hit in one step are two triggers (ruling).
+        for l in &mut listeners {
+            l.4 = l.4.map(|i| i + 1_000);
+        }
         self.fire_dealt_combat_damage_listeners(listeners, source, seat, amount);
     }
 

@@ -335,7 +335,7 @@ pub fn primeval_spawn() -> CardDefinition {
                     what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(10) },
                 },
                 Effect::CastAnyOrderWithoutPaying {
-                    what: Selector::CardExiledWithSource,
+                    what: Selector::ExiledThisResolution { filter: R::Any },
                     source_zone: Zone::Exile,
                     filter: None,
                     cap: None,

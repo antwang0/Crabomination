@@ -28,9 +28,11 @@ impl GameState {
         else {
             return Ok(());
         };
-        if !additional_targets.is_empty() {
+        // Several targets, all the one object (a Seeds of Strength on one creature), still copies.
+        if additional_targets.iter().any(|a| a != current) {
             return Ok(());
         }
+        let more = additional_targets.len();
         let (def, caster, current, mode, x_value) = (card.definition.arc(), *caster, current.clone(), *mode, *x_value);
         let choices = crate::game::spell_copy::CastChoices::of(card);
         let others: Vec<Target> = self
@@ -50,8 +52,8 @@ impl GameState {
             self.push_stack(StackItem::Spell {
                 card: Box::new(copy),
                 caster,
+                additional_targets: vec![t.clone(); more],
                 target: Some(t),
-                additional_targets: Vec::new(),
                 mode,
                 x_value,
                 converged_value: 0,
@@ -96,9 +98,10 @@ impl GameState {
             return Ok(());
         };
         let Some(current) = target.clone() else { return Ok(()) };
-        if !additional_targets.is_empty() {
+        if additional_targets.iter().any(|a| *a != current) {
             return Ok(());
         }
+        let more = additional_targets.len();
         let def = card.definition.arc();
         // CR 707.10 — decisions copied; no mana spent (converge 0).
         let (mode, x_value, choices) = (*mode, *x_value, crate::game::spell_copy::CastChoices::of(card));
@@ -116,8 +119,8 @@ impl GameState {
             self.push_stack(StackItem::Spell {
                 card: Box::new(copy),
                 caster: me,
+                additional_targets: vec![t.clone(); more],
                 target: Some(t),
-                additional_targets: Vec::new(),
                 mode,
                 x_value,
                 converged_value: 0,

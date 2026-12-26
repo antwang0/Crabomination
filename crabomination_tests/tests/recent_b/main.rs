@@ -299,3 +299,4 @@ mod judge_calls_h;
 mod judge_calls_i;
 mod unsets;
 mod judge_calls_j;
+mod seated_rulings;

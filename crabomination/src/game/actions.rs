@@ -444,7 +444,7 @@ impl GameState {
                 SE::FreeExileCastOncePerTurn => true,
                 SE::FreeExileCastOncePerTurnMatching(f) => g.evaluate_requirement_on_card(f, card, p),
                 SE::ZeroCostOncePerTurnFromAnywhere { filter } => {
-                    !g.players[p].zero_alt_cast_used_this_turn && g.evaluate_requirement_on_card(filter, card, p)
+                    g.players[p].zero_alt_casts_this_turn == 0 && g.evaluate_requirement_on_card(filter, card, p)
                 }
                 SE::WhileYourTurn { inner } => g.on_active_team(p) && grants(g, inner, p, card),
                 _ => false,
@@ -841,8 +841,8 @@ impl GameState {
         }
         // As Foretold — once each turn, {0} for a spell of mana value up to
         // the counters on it, cast from anywhere.
-        if !self.players[p].zero_alt_cast_used_this_turn
-            && self.battlefield.iter().any(|c| {
+        let zeroed = usize::from(self.players[p].zero_alt_casts_this_turn);
+        if self.battlefield.iter().filter(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroCostOncePerTurnMvAtMostSourceCounters(kind) => {
@@ -855,7 +855,7 @@ impl GameState {
                         }
                         _ => false,
                     })
-            })
+            }).count() > zeroed
         {
             return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
@@ -864,14 +864,12 @@ impl GameState {
         // (the card hops into hand tagged `HopFrom::LibraryTop`).
         let from_library_top = self.casting_hop == Some((card.id, crate::game::HopFrom::LibraryTop));
         if matches!(zone, AltCastZone::Hand)
-            && !self.players[p].zero_alt_cast_used_this_turn
             // An emblem's (Chandra, Pride of Avishkar).
-            && (self.on_active_team(p)
-                && self.players[p].emblems.iter().flat_map(|e| &e.statics).any(|sa| {
-                    matches!(&sa.effect, crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter }
+            && (self.players[p].emblems.iter().flat_map(|e| &e.statics).filter(|sa| {
+                    self.on_active_team(p) && matches!(&sa.effect, crate::effect::StaticEffect::ZeroAlternativeCostOncePerYourTurn { filter }
                         if self.evaluate_requirement_on_card(filter, card, p))
-                })
-                || self.battlefield.iter().any(|c| {
+                }).count()
+                + self.battlefield.iter().filter(|c| {
                 c.controller == p
                     && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerTurn { filter } => {
@@ -882,7 +880,7 @@ impl GameState {
                         }
                         _ => false,
                     })
-            }))
+            }).count()) > zeroed
         {
             return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
@@ -17433,7 +17431,7 @@ impl GameState {
             self.players[p].life_alt_cast_used_this_turn = true;
         }
         if alt.once_per_turn_zero {
-            self.players[p].zero_alt_cast_used_this_turn = true;
+            self.players[p].zero_alt_casts_this_turn = self.players[p].zero_alt_casts_this_turn.saturating_add(1);
         }
         if alt.energy_cost > 0 {
             self.spend_energy(p, alt.energy_cost);
@@ -18635,29 +18633,23 @@ impl GameState {
 
     /// Opposition Agent — the seat that controls `searcher` while they search
     /// their library: a live opponent of `searcher` who controls a
-    /// `ControlOpponentsSearches` permanent. With several such opponents
-    /// (multiplayer, two Agents on different sides) the first in APNAP order
-    /// takes the search — CR 723's control effects would timestamp-order
-    /// them, and the engine keeps no timestamp for a static's control grant,
-    /// so APNAP is the deterministic stand-in.
+    /// `ControlOpponentsSearches` permanent. Of several, the one that entered
+    /// most recently (2020-11-10 ruling).
     pub(crate) fn search_hijacker(&self, searcher: usize) -> Option<usize> {
         use crate::effect::StaticEffect;
-        let mut seats: Vec<usize> = Vec::new();
+        let mut seat: Option<(u64, usize)> = None;
         for c in self.battlefield.iter() {
             if self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::ControlOpponentsSearches))
                 && !self.same_team(c.controller, searcher)
                 && self.players[c.controller].is_alive()
-                && !seats.contains(&c.controller)
+                && seat.is_none_or(|(ts, _)| c.battlefield_timestamp > ts)
             {
-                seats.push(c.controller);
+                seat = Some((c.battlefield_timestamp, c.controller));
             }
         }
-        if seats.len() > 1 {
-            seats = self.apnap_sort(seats);
-        }
-        seats.first().copied()
+        seat.map(|(_, s)| s)
     }
 
     /// Opposition Agent — a card found by a hijacked search goes to exile

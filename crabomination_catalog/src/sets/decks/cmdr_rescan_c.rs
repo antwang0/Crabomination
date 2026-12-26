@@ -835,13 +835,18 @@ pub fn zareth_san_the_trickster() -> CardDefinition {
                 R::Creature.and(R::HasCreatureType(CreatureType::Rogue)).and(R::IsAttacking).and(R::IsUnblocked),
                 1,
             )),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                },
-                Effect::JoinCombatAttackingChosen { what: Selector::LastMoved, cleanup: Default::default() },
-            ]),
+            // Discarded in response, she stays in the graveyard.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                then: Box::new(Effect::Noop),
+                else_: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: Selector::This,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    },
+                    Effect::JoinCombatAttackingChosen { what: Selector::LastMoved, cleanup: Default::default() },
+                ])),
+            },
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {

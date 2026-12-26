@@ -724,9 +724,17 @@ Tests `core_rules::{frozen_rulings,undone}`, `recent_b::unsets`. Pod seeds 34800
 - ✅ **Questions in words** (`Effect::prompt_text`, `Keyword::words`, `CounterType::counted`): 420 cards asked for a target with a blank line, 340 left out whose
   ability it was; "put 1 PlusOnePlusOne counter(s)", "grant firststrike", "each of up to N targets", "Choose 1 cards" are gone; one target takes a whole
   division unasked.
-- 14 Unglued to Unfinity cards (`decks/unsets_a.rs`), alpha strike (`Keyword::AlphaStrike`).
+- 💡 **Then 450 seated cards with the longest rulings, the same way: ~95 wrong (21 %)**, half of them needing a rule of their own (INCOMPLETE_CARDS). Put
+  right, by class: CR 707.9d a copy "except it's 1/1" drops the formula it had, and "white" its hybrid pips (every offspring, embalm and Kaya token); a spell
+  whose every target is the one creature is "targets only" (Zada, Precursor Golem, Beamsplitter Mage, each copy re-aimed whole); a trigger that copies a spell
+  copies it countered (Vesuvan Duplimancy, Zevlor, Magmarch); "additional upkeep steps after this phase" come after combat (Obeka did nothing); two of a
+  replacement both apply (Chains of Mephistopheles, Phial of Galadriel, two Sphinxes); Worship's kin below 1 life; a life total that "becomes" is a gain
+  (Exquisite Archangel); Guile's offer is made once; a Harm's Way whose target is no longer a creature; CR 708.10 Mirrorweave over a face-down creature.
+- 19 Unglued to Unfinity cards (`decks/unsets_a.rs`), alpha strike (`Keyword::AlphaStrike`).
 - New primitives: `Effect::{SacrificeUnlessItsCostPaid, ExileUntilLesserMayCastFree, RedealLandsAtRandom}`, `StaticEffect::{InstantsAndSorceriesHaveCasualty,
-  NobodyLosesToEmptyLibrary}`, `Keyword::CantBeCounteredWhileCastCondition`, `OpeningHandEffect::StartInPlayOnTheDraw`.
+  NobodyLosesToEmptyLibrary}`, `Keyword::CantBeCounteredWhileCastCondition`, `OpeningHandEffect::StartInPlayOnTheDraw`, `Effect::{ExileAtEndOfCombat, NextLossThisTurnDraws}`.
+
+- TODO's 3γ, moved verbatim: **Two-hundred-twenty-eighth (`01WRuXc3NA`): the last 3,884 seated cards against their own rulings, and targets an opponent chooses** — ~125 of them wrong, ~200 cards put right (ENGINE_BACKLOG has the rules; tests `recent_b::cmdr_dec25_{e,f}`). **⚠ "Target … of an opponent's choice" is `OpponentChoosesPermanentThen { untargeted: false }`: announced by `announced_pick.rs`, last among the item's targets. ⚠ "+X/+X, where X is its power" takes `Value::NonNeg`; "double its power" doesn't. ⚠ "Remove a counter from this. If you do" asks `shortcut::this_can_lose` first: a creature that died still has its counters as last known information. ⚠ Combat damage's `TriggerSource` on an Equipment's own trigger is the damaged player: "it" is a `YourControl` trigger with a dealer filter of `IsHostOfSource`. ⚠ A targeted exploit payoff is a trigger of its own: a test drains the stack after it.** **⚠ "Your choice of flying or haste" is `shortcut::your_choice_of`, never a mode.** Next: INCOMPLETE_CARDS' last list, then a second read of the seated cards whose rulings are the mechanic's (`--shared` hides them).
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 

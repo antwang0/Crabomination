@@ -2718,10 +2718,10 @@ pub struct ColdState {
     /// their seat's next turn (Azor, the Lawbringer), as (seat, filter).
     #[serde(default)]
     pub(crate) cast_locks_next_turn: Vec<(usize, crate::card::SelectionRequirement)>,
-    /// Stunning Reversal's armed loss replacements, as (seat, turn number):
+    /// Stunning Reversal's armed loss replacements, as (seat, turn number, cards drawn, life left):
     /// one entry per resolution, spent by the next loss that turn.
     #[serde(default)]
-    pub(crate) loss_reversals_this_turn: Vec<(usize, u32)>,
+    pub(crate) loss_reversals_this_turn: Vec<(usize, u32, u32, i32)>,
     /// CR 733.2 — the life-only trigger loop watch (`drain_shortcut.rs`).
     /// Cold: only a trigger chain past the exact watch's period writes it.
     #[serde(skip)]
@@ -9027,18 +9027,19 @@ impl GameState {
             return;
         }
         let Some(ctrl) = self.battlefield_find(cid).map(|c| c.controller) else { return };
-        let has = self.battlefield.iter().any(|c| {
-            c.controller == ctrl
-                && self
-                    .live_statics(c)
-                    .iter()
-                    .any(|sa| matches!(sa.effect, StaticEffect::CounterAmplifierOncePerTurn))
-        });
-        if !has {
+        // One counter a Wombat, each placed on its own.
+        let wombats = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == ctrl)
+            .flat_map(|c| self.live_statics(c).iter())
+            .filter(|sa| matches!(sa.effect, StaticEffect::CounterAmplifierOncePerTurn))
+            .count() as u32;
+        if wombats == 0 {
             return;
         }
         self.permanents_amplified_counter_this_turn.insert(cid);
-        let n = self.scaled_counter_count_on(cid, CounterType::PlusOnePlusOne, 1);
+        let n = self.scaled_counter_count_on(cid, CounterType::PlusOnePlusOne, 1).saturating_mul(wombats);
         if n == 0 {
             return;
         }
@@ -12097,14 +12098,18 @@ impl GameState {
         // control; the first such seat in turn order from the active player.
         let ctrl = if self.players.iter().any(|p| p.steals_opponent_tokens_this_turn) {
             let n = self.players.len();
-            (0..n)
-                .map(|i| (self.active_player_idx + i) % n)
-                .find(|&q| {
-                    self.players[q].steals_opponent_tokens_this_turn
-                        && self.players[q].is_alive()
-                        && !self.same_team(q, ctrl)
-                })
-                .unwrap_or(ctrl)
+            let (mut ctrl, mut applied) = (ctrl, vec![false; n]);
+            // CR 614.5 — each applies once: two of them can send it back.
+            while let Some(q) = (0..n).map(|i| (self.active_player_idx + i) % n).find(|&q| {
+                !applied[q]
+                    && self.players[q].steals_opponent_tokens_this_turn
+                    && self.players[q].is_alive()
+                    && !self.same_team(q, ctrl)
+            }) {
+                applied[q] = true;
+                ctrl = q;
+            }
+            ctrl
         } else {
             ctrl
         };
@@ -12562,7 +12567,7 @@ impl GameState {
         events: &mut Vec<crate::game::GameEvent>,
     ) {
         // Guile — CR 614.1a: the counter becomes "exile that spell, and its
-        // counterer may play it free while it stays exiled"; it is never
+        // counterer may play it free"; it is never
         // countered (no `SpellCountered`).
         if self.guile_replaces_counter(&card, counterer) {
             let mut card = card;
@@ -12570,23 +12575,19 @@ impl GameState {
             // CR 712.6a — a disturbed back face shows its front in exile
             // (Ghastly Mimicry under Guile, audit sweep seed 3119068).
             card.revert_transform();
-            card.may_play_until = Some(crate::card::MayPlayPermission {
-                cast_only: false,
-                locks_further_casts: false,
-                one_cast_group: None,
-                player: counterer,
-                granted_turn: self.turn_number,
-                duration: crate::card::MayPlayDuration::WhileExiled,
-                exile_after: false,
-                miracle: false,
-                pay_life: false,
-                bottom_after: false,
-                undaunted: false,
-                affinity_for_artifacts: false,
-                enters_tapped: false,
-            });
             self.exile.push(card);
             events.push(crate::game::GameEvent::PermanentExiled { card_id });
+            // The offer is made at once and not again: unpaid for, it stays exiled (ruling).
+            let ctx = crate::game::effects::EffectContext::for_ability(card_id, counterer, None);
+            let cast = Effect::CastWithoutPayingImmediate {
+                what: crate::effect::Selector::ExactObjects(vec![card_id]),
+                source_zone: crate::card::Zone::Exile,
+                exile_after: false,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
+            };
+            let _ = self.run_effect(&Effect::ReflexiveTrigger { body: Box::new(cast) }, &ctx, events);
             return;
         }
         // CR 701.6 — "a spell or ability you control counters a spell"
@@ -13296,8 +13297,8 @@ impl GameState {
         floored = floored || self.players[seat].emblems.iter().any(|em| em.statics.iter().any(floors));
         let life = self.effective_life(seat);
         let mut amount = amount;
-        if floored {
-            amount = amount.min(life.saturating_sub(1).max(0) as u32);
+        if floored && life >= 1 {
+            amount = amount.min((life - 1) as u32);
         }
         if let Some(f) = floor_n
             && life >= f
@@ -23981,23 +23982,31 @@ impl GameState {
         if draw_statics
             && !self.in_turn_based_draw
             && !self.in_chains_replacement
-            && self.battlefield.iter().any(|c| {
-                self.live_statics(c)
-                    .iter()
-                    .any(|sa| sa.effect == crate::effect::StaticEffect::ChainsOfMephistopheles)
-            })
+            && let chains = self
+                .battlefield
+                .iter()
+                .flat_map(|c| self.live_statics(c).iter())
+                .filter(|sa| sa.effect == crate::effect::StaticEffect::ChainsOfMephistopheles)
+                .count()
+            && chains > 0
         {
             self.in_chains_replacement = true;
-            let pick = self.players[p]
-                .hand
-                .iter()
-                .min_by_key(|c| (c.definition.cost.cmc(), c.id.0))
-                .map(|c| c.id);
-            let out = match pick {
-                Some(cid) if self.discard_card(p, cid, events) => {
-                    self.draw_one_outcome(p, events)
+            // Several are cumulative: each replaces the draw the last handed back.
+            let mut paid = true;
+            for _ in 0..chains {
+                let hand: Vec<CardId> = self.players[p].hand.iter().map(|c| c.id).collect();
+                let pick = self
+                    .person_picks(p, None, "Chains of Mephistopheles: discard a card", &hand, (1, 1), PickValue::Cost)
+                    .and_then(|v| v.first().copied())
+                    .or_else(|| self.players[p].hand.iter().min_by_key(|c| (c.definition.cost.cmc(), c.id.0)).map(|c| c.id));
+                paid = pick.is_some_and(|cid| self.discard_card(p, cid, events));
+                if !paid {
+                    break;
                 }
-                _ => {
+            }
+            let out = match paid {
+                true => self.draw_one_outcome(p, events),
+                false => {
                     let n = self.mill_count_for(p, 1);
                     for _ in 0..n {
                         if self.players[p].library.is_empty() {
@@ -24046,16 +24055,16 @@ impl GameState {
             && !self.in_draw_double
             && self.players[p].hand.is_empty())
             .then(|| {
-                self.battlefield.iter().find_map(|c| {
-                    (c.controller == p).then(|| {
-                        self.live_statics(c).iter().find_map(|sa| match &sa.effect {
-                            crate::effect::StaticEffect::EmptyHandDrawBonus { extra, life_loss } => {
-                                Some((*extra, *life_loss))
-                            }
-                            _ => None,
-                        })
-                    })?
-                })
+                // Each replacement applies once to the one draw (two Phials draw three).
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == p)
+                    .flat_map(|c| self.live_statics(c).iter())
+                    .filter_map(|sa| match &sa.effect {
+                        crate::effect::StaticEffect::EmptyHandDrawBonus { extra, life_loss } => Some((*extra, *life_loss)),
+                        _ => None,
+                    })
+                    .reduce(|a, b| (a.0 + b.0, a.1 + b.1))
             })
             .flatten();
         // CR 614 — Out of the Tombs replaces the empty-library draw itself.

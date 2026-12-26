@@ -30738,6 +30738,11 @@ static PLAYTEST: &[Factory] = &[
     super::decks::aardwolfs_advantage,
     super::decks::champions_of_archery,
     super::decks::fabled_path_of_searo_point,
+    super::decks::chandra_gremlin_wrangler,
+    super::decks::nira_hellkite_duelist,
+    super::decks::buried_ogre,
+    super::decks::form_of_the_squirrel,
+    super::decks::jalum_grifter,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,

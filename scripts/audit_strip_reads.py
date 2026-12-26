@@ -59,7 +59,7 @@ def sites():
 # type grants apply in layer 4 (CR 613.6), the rest are `#[cfg(test)]` walks.
 # 147: Saw in Half's halved token drops the copied CDA from its own definition.
 # 148: `bot.rs::host_gains`, the shape of an Aura being cast.
-FLOOR = 148
+FLOOR = 147
 
 
 def main():
