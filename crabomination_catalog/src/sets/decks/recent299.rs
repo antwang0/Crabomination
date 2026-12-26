@@ -1,5 +1,5 @@
 //! Ravnica batch 9: Dimir/Golgari/Azorius utility + a targeted land-animator.
-//! Tests in `recent_b/recent_299`.
+//! Tests in `recent_a/recent_299`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, LandType,

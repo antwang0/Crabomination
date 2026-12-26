@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — an Azorius Detective.
-//! Tests in `tests/recent_b/recent257.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, Keyword,

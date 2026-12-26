@@ -1,6 +1,6 @@
 //! Commander: the cards the **Grand Larceny** precon (OTC, Gonti, Canny
 //! Acquisitor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_gonti.rs`.
+//! `tests/recent_a/cmdr_gonti.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EquipBonus, EventKind, EventScope,

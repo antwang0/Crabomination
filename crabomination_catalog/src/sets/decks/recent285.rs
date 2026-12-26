@@ -1,6 +1,6 @@
 //! Bloomburrow gap batch — an expend Raccoon lord, and two Gift spells (a
 //! flicker-removal instant and a gift wrath). Tests in
-//! `tests/recent_b/recent285.rs`.
+//! `tests/recent_a/recent_283_290.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Gift, SelectionRequirement as R, Subtypes,

@@ -1,7 +1,7 @@
 //! Commander: the cards the **Dungeons of Death** precon (AFC, Sefris of the
 //! Hidden Ways) needed beyond what the catalog had (Extract Brain is
 //! `cmdr_gonti`'s). Tests in
-//! `tests/recent_b/cmdr_sefris.rs`.
+//! `tests/recent_a/cmdr_sefris.rs`.
 
 use std::sync::Arc;
 

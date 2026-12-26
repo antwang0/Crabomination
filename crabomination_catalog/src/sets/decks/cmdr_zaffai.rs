@@ -1,6 +1,6 @@
 //! Commander: the cards the **Prismari Performance** precon (C21, Zaffai,
 //! Thunder Conductor) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use std::sync::Arc;
 

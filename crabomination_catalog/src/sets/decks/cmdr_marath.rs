@@ -1,6 +1,6 @@
 //! Commander: the cards the **Nature of the Beast** precon (C13, Marath,
 //! Will of the Wild) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_marath.rs`.
+//! `tests/recent_a/cmdr_marath.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

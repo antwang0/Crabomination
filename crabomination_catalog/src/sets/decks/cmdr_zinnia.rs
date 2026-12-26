@@ -1,6 +1,6 @@
 //! Commander: the cards the **Family Matters** precon (BLC, Zinnia, Valley's
 //! Voice) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zinnia.rs`.
+//! `tests/recent_a/cmdr_zinnia.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EventKind, EventScope,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Urza's Iron Alliance** precon (BRC, Urza, Chief
 //! Artificer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_urza.rs`.
+//! `tests/recent_a/cmdr_urza.rs`.
 
 use crate::card::{
     ActivatedAbility, AlternativeCost, ArtifactSubtype, CardDefinition, CardType, CounterType,

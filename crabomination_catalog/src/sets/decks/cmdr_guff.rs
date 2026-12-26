@@ -1,6 +1,6 @@
 //! Commander: the cards the **Planeswalker Party** precon (CMM, Commodore
 //! Guff) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_guff.rs`.
+//! `tests/recent_a/cmdr_guff.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

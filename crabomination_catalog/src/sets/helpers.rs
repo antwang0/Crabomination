@@ -668,3 +668,21 @@ pub fn kicked_counters(n: i32) -> Option<(crate::card::CounterType, Value)> {
 pub fn kicked_value(kicked: Predicate, n: i32) -> Value {
     Value::Times(std::sync::Arc::new(Value::Const(n)), std::sync::Arc::new(Value::OneIf(Box::new(kicked))))
 }
+
+/// An enchantment token that cashes itself in for a scry-and-draw.
+pub fn shard_token() -> crate::card::TokenDefinition {
+    crate::card::TokenDefinition {
+        name: "Shard".into(),
+        card_types: vec![CardType::Enchantment],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(2)]),
+            sac_cost: true,
+            effect: Effect::Seq(vec![
+                Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
+                Effect::Draw { who: Selector::You, amount: Value::ONE },
+            ]),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}

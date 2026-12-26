@@ -1,6 +1,6 @@
 //! Dissension batch 2: the multicolored-matters Eidolon cycle (a graveyard
 //! self-return on `EventScope::FromYourGraveyard`) plus Hellbent/Defender
-//! utility. Tests in `recent_b/recent_303`.
+//! utility. Tests in `recent_a/recent_303`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

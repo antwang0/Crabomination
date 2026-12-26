@@ -1,5 +1,5 @@
 //! Recover (CR 702.59) completion plus draw-lock and blocking-creature
-//! payoffs. Tests in `recent_b/recent_307`.
+//! payoffs. Tests in `recent_a/recent_307`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

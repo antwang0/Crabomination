@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mirror Mastery** precon (CMD, Riku of Two
 //! Reflections) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_riku.rs`.
+//! `tests/recent_a/cmdr_riku.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType,

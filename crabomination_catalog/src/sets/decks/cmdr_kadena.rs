@@ -1,6 +1,6 @@
 //! Commander: the cards the **Faceless Menace** precon (C19, Kadena,
 //! Slinking Sorcerer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kadena.rs`.
+//! `tests/recent_a/cmdr_kadena.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype, EntersAsCopy,

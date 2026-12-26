@@ -1,7 +1,7 @@
 //! Engine-primitive-unblocked batch: distinct-mana-values-in-graveyard
 //! (Aven Heartstabber), greatest-power-including-graveyard (Ambitious
 //! Dragonborn), the `GiftGiven` event (Jolly Gerbils), and an Enlist Orc
-//! (Argivian Cavalier). Tests in `tests/recent_b/recent283.rs`.
+//! (Argivian Cavalier). Tests in `tests/recent_a/recent_283_290.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, Keyword, Predicate, StaticAbility,

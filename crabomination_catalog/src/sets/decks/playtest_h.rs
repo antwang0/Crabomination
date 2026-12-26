@@ -225,7 +225,7 @@ pub fn rocco_snack_supplier() -> CardDefinition {
 /// until target Shard leaves; {3} less on a creature of yours.
 pub fn niko_spark_of_victory() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(mint(how_many(yours(R::Creature.and(R::OtherThanSource))), super::recent329::shard_token()))],
+        triggered_abilities: vec![etb(mint(how_many(yours(R::Creature.and(R::OtherThanSource))), crate::sets::shard_token()))],
         activated_abilities: vec![ActivatedAbility {
             cost_reduction_if_targets: Some((yours(R::Creature), 3)),
             ..tap_act(

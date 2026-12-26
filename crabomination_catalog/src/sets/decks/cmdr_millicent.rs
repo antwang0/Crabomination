@@ -1,6 +1,6 @@
 //! Commander: the cards the **Spirit Squadron** precon (VOC, Millicent,
 //! Restless Revenant) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_millicent.rs`.
+//! `tests/recent_a/cmdr_millicent.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

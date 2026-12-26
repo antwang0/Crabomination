@@ -1,6 +1,6 @@
 //! Commander: the cards the **Deep Clue Sea** precon (MKC, Morska, Undersea
 //! Sleuth) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_morska.rs`.
+//! `tests/recent_a/cmdr_morska.rs`.
 
 use std::sync::Arc;
 

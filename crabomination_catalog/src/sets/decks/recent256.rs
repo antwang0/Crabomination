@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — Golgari graveyard engine and a
-//! Azorius top-of-library enchantment. Tests in `tests/recent_b/recent256.rs`.
+//! Azorius top-of-library enchantment. Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, SelectionRequirement as R, StaticAbility,

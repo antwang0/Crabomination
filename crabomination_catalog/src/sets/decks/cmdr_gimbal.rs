@@ -1,6 +1,6 @@
 //! Commander: the cards the **Tinker Time** precon (MOC, Gimbal, Gremlin
 //! Prodigy) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_gimbal.rs`.
+//! `tests/recent_a/cmdr_gimbal.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

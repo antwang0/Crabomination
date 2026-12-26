@@ -520,7 +520,7 @@ Residue (open):
 **"Up to one target" shipped as a required target** (CR 601.2c; oracle scan over seated cards, 37 rows).
 `OptionalTargets { min: 0 }` lets a seat name no target, and lets the bot's pickers decline a hostile slot with only
 its own side legal (`declines_own_side_pick`) or a fight it can't win (`fight_pick`). Wrapped: Kogla (test
-`recent_b::cmdr_frodo::kogla_declines_a_fight_it_would_lose`), Mischievous Pup,
+`recent_a::cmdr_frodo::kogla_declines_a_fight_it_would_lose`), Mischievous Pup,
 Stickytongue Sentinel, Nurturing Pixie, Meldweb Curator, Courier Bat, Earth Kingdom Jailer, Unctus's Retrofitter,
 Skyskipper Duo, Shimmerwing Chimera, Azure Beastbinder; then (nineteenth run) Bespoke Battlegarb, Blacksmith's
 Talent (slot 1), Bloodbat Summoner, Clement, Ifrit (Clive's chapter I fight), Ghostly Keybearer, Host of the Hereafter,

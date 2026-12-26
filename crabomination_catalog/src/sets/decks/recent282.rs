@@ -1,6 +1,6 @@
 //! LTR gap batch 3 — a scry-cantrip, an indestructible-granting Eagle, and a
 //! double-bounce with Ring tempt. All on existing primitives. Tests in
-//! `tests/recent_b/recent282.rs`.
+//! `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, Keyword, Predicate,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **The Hosts of Mordor** precon (LTC, Sauron, Lord
 //! of the Rings) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_sauron.rs`.
+//! `tests/recent_a/cmdr_sauron.rs`.
 
 use std::sync::Arc;
 

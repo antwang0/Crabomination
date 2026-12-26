@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — a Selesnya land Aura.
-//! Tests in `tests/recent_b/recent261.rs`.
+//! Tests in `tests/recent_a/recent_253_267.rs`.
 
 use crate::card::{
     CardDefinition, CardType, EnchantmentSubtype, ExileReturnZone, SelectionRequirement as R,

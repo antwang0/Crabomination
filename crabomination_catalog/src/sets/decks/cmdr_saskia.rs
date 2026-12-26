@@ -1,7 +1,7 @@
 //! Commander: the cards the **Open Hostility** precon (C16, Saskia the
 //! Unyielding) needed beyond what the catalog had (Dauntless Escort landed with
 //! Token Triumph first). Tests in
-//! `tests/recent_b/cmdr_saskia.rs`.
+//! `tests/recent_a/cmdr_saskia.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind,

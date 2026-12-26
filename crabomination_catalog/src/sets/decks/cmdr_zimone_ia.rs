@@ -1,6 +1,6 @@
 //! Commander: the cards the **Quandrix Unlimited** precon (SOC, Zimone,
 //! Infinite Analyst) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_zimone_ia.rs`.
+//! `tests/recent_a/cmdr_zimone_ia.rs`.
 
 use std::sync::Arc;
 

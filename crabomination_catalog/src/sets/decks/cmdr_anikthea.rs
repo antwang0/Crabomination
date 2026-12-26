@@ -1,7 +1,7 @@
 //! Commander: the cards the **Enduring Enchantments** precon (CMM, Anikthea,
 //! Hand of Erebos) needed beyond what the catalog had (Greater Tanuki is
 //! Raining Cats and Dogs', `cmdr_rinseri.rs`). Tests in
-//! `tests/recent_b/cmdr_fdc.rs` (the precon-batch module).
+//! `tests/recent_a/cmdr_fdc.rs` (the precon-batch module).
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

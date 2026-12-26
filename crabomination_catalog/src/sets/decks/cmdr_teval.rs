@@ -2,7 +2,7 @@
 //! lists alongside it (and a few from the Umbris, Fear Manifest page) that the
 //! catalog lacked. Graveyard churn: self-mill, "cards leave your graveyard"
 //! payoffs, land recursion, and the Sultai mana base. Tests in
-//! `tests/recent_b/cmdr_teval.rs`.
+//! `tests/recent_a/cmdr_teval.rs`.
 //!
 //! New primitives this batch added (engine side):
 //! * `Effect::ChooseUnchosenModeThisTurn` — "choose one that hasn't been chosen

@@ -7,7 +7,7 @@ use crate::effect::{Effect, ManaPayload, PlayerRef, Predicate, Selector, Value, 
 use crate::mana::{Color, ManaCost};
 
 /// "a [name] token", of a printed card a token can carry whole.
-pub(super) fn token_of(d: CardDefinition) -> TokenDefinition {
+pub fn token_of(d: CardDefinition) -> TokenDefinition {
     let mut colors: Vec<Color> = Color::ALL.into_iter().filter(|&c| d.cost.colors().contains(&c)).collect();
     colors.extend(d.color_indicator.iter().copied());
     TokenDefinition {
@@ -28,37 +28,37 @@ pub(super) fn token_of(d: CardDefinition) -> TokenDefinition {
     }
 }
 
-pub(super) fn draw(count: i32) -> Effect {
+pub fn draw(count: i32) -> Effect {
     draw_by(n(count))
 }
 
-pub(super) fn draw_by(amount: Value) -> Effect {
+pub fn draw_by(amount: Value) -> Effect {
     Effect::Draw { who: Selector::You, amount }
 }
 
-pub(super) fn add(pool: ManaPayload) -> Effect {
+pub fn add(pool: ManaPayload) -> Effect {
     Effect::AddMana { who: PlayerRef::You, pool }
 }
 
-pub(super) fn opponents() -> Selector {
+pub fn opponents() -> Selector {
     player(PlayerRef::EachOpponent)
 }
 
-pub(super) fn onto_yours(tapped: bool) -> ZoneDest {
+pub fn onto_yours(tapped: bool) -> ZoneDest {
     ZoneDest::Battlefield { controller: PlayerRef::You, tapped }
 }
 
 /// "Search your library for a [filter] card", put into `to`.
-pub(super) fn tutor(filter: R, to: ZoneDest) -> Effect {
+pub fn tutor(filter: R, to: ZoneDest) -> Effect {
     Effect::Search { who: PlayerRef::You, filter, to }
 }
 
-pub(super) fn tutor_to_hand(filter: R) -> Effect {
+pub fn tutor_to_hand(filter: R) -> Effect {
     tutor(filter, ZoneDest::Hand(PlayerRef::You))
 }
 
 /// "Choose one", on the resolving ability, of labelled options.
-pub(super) fn choose_among(options: Vec<(&str, Effect)>) -> Effect {
+pub fn choose_among(options: Vec<(&str, Effect)>) -> Effect {
     Effect::PlayerChoosesOne {
         who: PlayerRef::You,
         options: options.into_iter().map(|(label, e)| VoteOption::new(label, e)).collect(),
@@ -66,39 +66,39 @@ pub(super) fn choose_among(options: Vec<(&str, Effect)>) -> Effect {
 }
 
 /// "[mana], {T}, Sacrifice this [artifact]: You gain 3 life.", and `more`.
-pub(super) fn eat(mana: ManaCost, effect: Effect) -> ActivatedAbility {
+pub fn eat(mana: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility { tap_cost: true, sac_cost: true, mana_cost: mana, effect, ..Default::default() }
 }
 
 /// A permanent that is a `kind` too.
-pub(super) fn also(kind: CardType, mut d: CardDefinition) -> CardDefinition {
+pub fn also(kind: CardType, mut d: CardDefinition) -> CardDefinition {
     d.card_types.insert(0, kind);
     d
 }
 
-pub(super) fn both(a: Predicate, b: Predicate) -> Predicate {
+pub fn both(a: Predicate, b: Predicate) -> Predicate {
     Predicate::All(vec![a, b])
 }
 
 /// A sorcery or instant of one effect.
-pub(super) fn sorcery(name: &'static str, mana: ManaCost, effect: Effect) -> CardDefinition {
+pub fn sorcery(name: &'static str, mana: ManaCost, effect: Effect) -> CardDefinition {
     card(name, mana, CardType::Sorcery, effect)
 }
 
-pub(super) fn instant(name: &'static str, mana: ManaCost, effect: Effect) -> CardDefinition {
+pub fn instant(name: &'static str, mana: ManaCost, effect: Effect) -> CardDefinition {
     card(name, mana, CardType::Instant, effect)
 }
 
 /// "Choose one at random" of printed cards, as a filter.
-pub(super) fn one_of(names: &[&str]) -> R {
+pub fn one_of(names: &[&str]) -> R {
     names.iter().map(|k| named(k)).reduce(R::or).unwrap_or(R::Any)
 }
 
 /// "Assemble N Contraptions" (`game/contraptions.rs`).
-pub(super) fn assemble(count: i32) -> Effect {
+pub fn assemble(count: i32) -> Effect {
     assemble_by(n(count))
 }
 
-pub(super) fn assemble_by(amount: Value) -> Effect {
+pub fn assemble_by(amount: Value) -> Effect {
     Effect::AssembleContraptions { amount, settled: false }
 }

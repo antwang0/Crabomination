@@ -1,6 +1,6 @@
 //! Commander: the cards the **Witherbloom Witchcraft** precon (C21,
 //! Willowdusk, Essence Seer) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_willowdusk.rs`.
+//! `tests/recent_a/cmdr_willowdusk.rs`.
 
 use std::sync::Arc;
 

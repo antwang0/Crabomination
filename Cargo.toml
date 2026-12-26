@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crabomination_base", "crabomination_art", "crabomination_catalog", "crabomination_catalog/parts/core", "crabomination_catalog/parts/sets1", "crabomination_catalog/parts/sets2", "crabomination_catalog/parts/sets3", "crabomination_catalog/parts/decks1", "crabomination_catalog/parts/decks2", "crabomination_catalog/parts/decks3", "crabomination_catalog/parts/decks4", "crabomination_catalog/parts/stx", "crabomination", "crabomination_client", "crabomination_server", "crabomination_tests", "crabomination_nn", "crabomination_ml"]
+members = ["crabomination_base", "crabomination_art", "crabomination_catalog", "crabomination_catalog/parts/core", "crabomination_catalog/parts/sets1", "crabomination_catalog/parts/sets2", "crabomination_catalog/parts/sets3", "crabomination_catalog/parts/decks1", "crabomination_catalog/parts/decks2", "crabomination_catalog/parts/decks3", "crabomination_catalog/parts/decks4", "crabomination_catalog/parts/decks5", "crabomination_catalog/parts/decks6", "crabomination_catalog/parts/decks7", "crabomination_catalog/parts/decks8", "crabomination_catalog/parts/stx", "crabomination", "crabomination_client", "crabomination_server", "crabomination_tests", "crabomination_nn", "crabomination_ml"]
 # `vendor/` holds patched third-party crates (see `[patch.crates-io]` at the
 # end), never workspace members.
 exclude = ["vendor"]
@@ -244,6 +244,18 @@ debug-assertions = false
 opt-level = 3
 debug-assertions = false
 [profile.play.package.crabomination_catalog_decks4]
+opt-level = 3
+debug-assertions = false
+[profile.play.package.crabomination_catalog_decks5]
+opt-level = 3
+debug-assertions = false
+[profile.play.package.crabomination_catalog_decks6]
+opt-level = 3
+debug-assertions = false
+[profile.play.package.crabomination_catalog_decks7]
+opt-level = 3
+debug-assertions = false
+[profile.play.package.crabomination_catalog_decks8]
 opt-level = 3
 debug-assertions = false
 [profile.play.package.crabomination_catalog_stx]

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Stalwart Unity** precon (C16, Kynaios and Tiro
 //! of Meletis) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kynaios.rs`.
+//! `tests/recent_a/cmdr_kynaios.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

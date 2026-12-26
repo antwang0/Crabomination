@@ -1,6 +1,6 @@
 //! Commander: the cards the **Quantum Quandrix** precon (C21, Adrix and Nev,
 //! Twincasters) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_quandrix.rs`.
+//! `tests/recent_a/cmdr_quandrix.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Arcane Wizardry** precon (C17, Inalla,
 //! Archmage Ritualist) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_inalla.rs`.
+//! `tests/recent_a/cmdr_inalla.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,

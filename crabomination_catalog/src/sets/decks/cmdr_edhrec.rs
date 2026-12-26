@@ -1,7 +1,7 @@
 //! Commander: the cards that stood between a most-built commander's EDHREC
 //! average deck and a complete pod seat — one or two per deck, gathered here
 //! rather than beside a commander of their own. Tests in
-//! `tests/recent_b/cmdr_edhrec.rs`.
+//! `tests/recent_a/cmdr_edhrec.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CreatureType, EventKind,

@@ -1,6 +1,6 @@
 //! Commander: the cards the **Heads I Win, Tails You Lose** Secret Lair deck
 //! (Zndrsplt, Eye of Wisdom + Okaun, Eye of Chaos) needed beyond what the
-//! catalog had. Tests in `tests/recent_b/cmdr_zndrsplt.rs`.
+//! catalog had. Tests in `tests/recent_a/cmdr_zndrsplt.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,

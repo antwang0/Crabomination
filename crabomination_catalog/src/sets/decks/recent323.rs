@@ -1,5 +1,5 @@
 //! Fifth Dawn (5DN) gap batch 2 — the artifact-matters creatures, the scry
-//! commons and the mass-artifact spells. Tests in `recent_b/fdn5`.
+//! commons and the mass-artifact spells. Tests in `recent_a/fdn5`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

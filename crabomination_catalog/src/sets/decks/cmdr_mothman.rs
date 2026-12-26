@@ -1,6 +1,6 @@
 //! Commander: the cards the **Mutant Menace** precon (PIP, The Wise Mothman)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_mothman.rs`.
+//! `tests/recent_a/cmdr_mothman.rs`.
 
 use std::sync::Arc;
 

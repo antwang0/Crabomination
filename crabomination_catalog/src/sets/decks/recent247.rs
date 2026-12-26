@@ -1,5 +1,5 @@
 //! MKM (Murders at Karlov Manor) gap batch — lands, artifact value, and a
-//! wither commander. Tests in `tests/recent_b/recent247.rs`.
+//! wither commander. Tests in `tests/recent_a/recent_238_252.rs`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CreatureType, EventKind,

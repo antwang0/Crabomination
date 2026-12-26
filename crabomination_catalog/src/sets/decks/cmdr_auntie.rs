@@ -1,6 +1,6 @@
 //! Commander: the cards the **Blight Curse** precon (ECC, Auntie Ool,
 //! Cursewretch) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_auntie.rs`.
+//! `tests/recent_a/cmdr_auntie.rs`.
 
 use std::sync::Arc;
 

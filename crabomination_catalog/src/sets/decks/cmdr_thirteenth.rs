@@ -1,6 +1,6 @@
 //! Commander: the cards the **Paradox Power** precon (WHO, The Thirteenth
 //! Doctor + Yasmin Khan) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_thirteenth.rs`.
+//! `tests/recent_a/cmdr_thirteenth.rs`.
 
 use std::sync::Arc;
 

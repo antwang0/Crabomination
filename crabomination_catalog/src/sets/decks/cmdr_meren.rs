@@ -1,6 +1,6 @@
 //! Commander: the cards the **Plunder the Graves** precon (C15, Meren of Clan
 //! Nel Toth) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_meren.rs`.
+//! `tests/recent_a/cmdr_meren.rs`.
 //!
 //! No open residuals.
 

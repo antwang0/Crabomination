@@ -1,6 +1,6 @@
 //! Commander: the cards the **Tricky Terrain** precon (M3C, Omo, Queen of
 //! Vesuva) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_omo.rs`.
+//! `tests/recent_a/cmdr_omo.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EntersAsCopy, EventKind,

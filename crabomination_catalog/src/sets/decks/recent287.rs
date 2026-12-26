@@ -1,7 +1,7 @@
 //! OTJ/DFT gap batch — Miriam (turn-gated Mount/Vehicle hexproof via the new
 //! `StaticEffect::WhileYourTurn`), Vadmir (crime counters + counter-gated
 //! keywords), Skyserpent Seeker (`Effect::RevealUntilLandsToBattlefield` ramp).
-//! Tests in `recent_b/recent287`.
+//! Tests in `recent_a/recent_283_290`.
 
 use crate::card::{
     ActivatedAbility, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

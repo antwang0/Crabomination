@@ -1,6 +1,6 @@
 //! Commander: the cards the **Dance of the Elements** precon (ECC, Ashling,
 //! the Limitless) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_ashling.rs`.
+//! `tests/recent_a/cmdr_ashling.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

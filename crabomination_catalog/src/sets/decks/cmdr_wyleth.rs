@@ -1,6 +1,6 @@
 //! Commander: the cards the **Arm for Battle** precon (CMR, Wyleth, Soul of
 //! Steel) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_wyleth.rs`.
+//! `tests/recent_a/cmdr_wyleth.rs`.
 //!
 //! No residuals: Dawn Charm's counter mode reads a spell that targets *you*
 //! (`SpellTargetsMatching(Player & ControlledByYou)`), and Timely Ward's flash

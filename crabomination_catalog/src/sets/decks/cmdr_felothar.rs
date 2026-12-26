@@ -1,6 +1,6 @@
 //! Commander: the cards the **Abzan Armor** precon (TDC, Felothar the
 //! Steadfast) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_felothar.rs`.
+//! `tests/recent_a/cmdr_felothar.rs`.
 
 use std::sync::Arc;
 

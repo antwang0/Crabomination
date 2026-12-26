@@ -1,6 +1,6 @@
 //! Commander: the cards the **Endless Punishment** precon (DSC, Valgavoth,
 //! Harrower of Souls) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_valgavoth.rs`.
+//! `tests/recent_a/cmdr_valgavoth.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,

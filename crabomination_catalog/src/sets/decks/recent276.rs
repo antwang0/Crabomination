@@ -1,6 +1,6 @@
 //! MOM/BRO gap batch — an incubate body, graveyard hate, an Island-scaled
 //! Wall, a graveyard-return welder, and a convoke pump. All on existing
-//! primitives. Tests in `tests/recent_b/recent276.rs`.
+//! primitives. Tests in `tests/recent_a/recent_268_282.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, LandType, Predicate,

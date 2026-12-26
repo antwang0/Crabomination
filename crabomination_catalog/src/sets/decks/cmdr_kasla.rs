@@ -1,6 +1,6 @@
 //! Commander: the cards the **Divine Convocation** precon (MOC, Kasla, the
 //! Broken Halo) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_kasla.rs`.
+//! `tests/recent_a/cmdr_kasla.rs`.
 
 use crate::card::{
     ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec,

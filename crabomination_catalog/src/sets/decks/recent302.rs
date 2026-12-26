@@ -1,7 +1,7 @@
 //! Dissension gap batch: a dozen guild commons/uncommons on existing
 //! primitives (block restrictions, sac-fetch, all-colors, defender-drop, the
 //! "sacrifice unless {C} was spent" convoke-color rider). Tests in
-//! `recent_b/recent_302`.
+//! `recent_a/recent_302`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,

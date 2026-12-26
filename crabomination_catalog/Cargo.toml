@@ -14,6 +14,10 @@ crabomination_catalog_decks1 = { path = "parts/decks1" }
 crabomination_catalog_decks2 = { path = "parts/decks2" }
 crabomination_catalog_decks3 = { path = "parts/decks3" }
 crabomination_catalog_decks4 = { path = "parts/decks4" }
+crabomination_catalog_decks5 = { path = "parts/decks5" }
+crabomination_catalog_decks6 = { path = "parts/decks6" }
+crabomination_catalog_decks7 = { path = "parts/decks7" }
+crabomination_catalog_decks8 = { path = "parts/decks8" }
 crabomination_catalog_stx = { path = "parts/stx" }
 
 [lib]

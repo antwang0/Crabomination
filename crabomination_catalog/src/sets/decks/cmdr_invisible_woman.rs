@@ -1,6 +1,6 @@
 //! Commander: the cards **The Fantastic Four** precon (MSC, Invisible Woman)
 //! needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_invisible_woman.rs`.
+//! `tests/recent_a/cmdr_invisible_woman.rs`.
 
 use crate::card::{
     ActivatedAbility, AdditionalCastCost, ArtifactSubtype, CardDefinition, CardType, CounterType, CreatureType,

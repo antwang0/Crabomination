@@ -1,6 +1,6 @@
 //! Commander: the cards the **Entropic Uprising** precon (C16, Yidris,
 //! Maelstrom Wielder) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_yidris.rs`.
+//! `tests/recent_a/cmdr_yidris.rs`.
 //!
 
 use crate::card::{

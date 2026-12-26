@@ -1,6 +1,6 @@
 //! Commander: the cards the **Peer Through Time** precon (C14, Teferi,
 //! Temporal Archmage) needed beyond what the catalog had. Tests in
-//! `tests/recent_b/cmdr_teferi.rs`.
+//! `tests/recent_a/cmdr_teferi.rs`.
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype, EventKind,
