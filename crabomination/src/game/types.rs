@@ -1384,6 +1384,8 @@ pub enum DelayedKind {
     SourceDealsDamageThisTurn(crate::card::CardId),
     /// The card is dealt damage this turn, one combat step's as one event (Arcbond).
     WhenCardDealtDamageThisTurn(crate::card::CardId),
+    /// The same, of an attacking creature's damage only (Glyph of Life).
+    WhenCardDealtDamageByAttackerThisTurn(crate::card::CardId),
     /// "Until end of turn, whenever [the watched creature] deals combat damage
     /// to a player, [body]" (CR 603.4 — Captain Howler's pumped creature). The
     /// combat-and-player-scoped sibling of `SourceDealsDamageThisTurn`.
@@ -2877,6 +2879,8 @@ pub enum PreventionTarget {
     /// source of your choice would deal to you and/or permanents you control"
     /// (Refraction Trap). Matches the seat and everything it controls.
     PlayerAndPermanents(usize),
+    /// The same pool over the seat and its creatures only (Shadowbane).
+    PlayerAndCreatures(usize),
     /// Every creature `.0` controls, read per damage event so later gains
     /// are covered (Surge of Salvation).
     CreaturesOf(usize),

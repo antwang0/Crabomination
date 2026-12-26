@@ -884,14 +884,7 @@ pub fn quarum_trench_gnomes() -> CardDefinition {
 
 /// Juxtapose — swap the biggest creature, then the biggest artifact.
 pub fn juxtapose() -> CardDefinition {
-    let biggest = |who: PlayerRef, filter: R| Selector::GreatestManaValueControlledMatching {
-        who,
-        filter,
-    };
-    let swap = |filter: R| Effect::ExchangeControl {
-        a: biggest(PlayerRef::You, filter.clone()),
-        b: biggest(PlayerRef::Target(0), filter),
-    };
+    let swap = |filter: R| Effect::ExchangeGreatest { with: PlayerRef::Target(0), filter };
     CardDefinition {
         name: "Juxtapose",
         cost: cost(&[generic(3), u()]),

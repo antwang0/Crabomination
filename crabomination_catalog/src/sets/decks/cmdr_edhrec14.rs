@@ -1664,6 +1664,7 @@ pub fn arcbond() -> CardDefinition {
         cost(&[generic(2), r()]),
         CardType::Instant,
         Effect::WheneverDealtDamageThisTurn {
+            by_attacker: false,
             what: target_filtered(R::Creature),
             body: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {

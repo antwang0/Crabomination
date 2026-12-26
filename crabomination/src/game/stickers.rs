@@ -201,7 +201,7 @@ impl GameState {
         effect: &Effect,
     ) -> Option<u8> {
         let Some(card) = self.find_card_anywhere(obj) else { return Some(0) };
-        let base = card.copiable_definition().name;
+        let base = card.own_definition().name;
         let mut before: Vec<(StickerId, u8)> = card.stickers.clone();
         before.extend(picks.iter().filter(|(o, ..)| *o == obj).map(|(_, id, at)| (*id, *at)));
         before.retain(|(id, _)| sticker_kind(*id) == StickerKinds::NAME);

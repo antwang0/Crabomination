@@ -189,7 +189,7 @@ pub fn ib_halfheart_goblin_tactician() -> CardDefinition {
                         to: Selector::CreaturesBlockingTriggerSource,
                         amount: Value::Const(4),
                     },
-                    Effect::SacrificeSelected { what: Selector::TriggerSource },
+                    Effect::SacrificePermanent { what: Selector::TriggerSource },
                 ])),
                 else_: Box::new(Effect::Noop),
             },

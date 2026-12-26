@@ -9,7 +9,7 @@ use crate::card::{
     TriggeredAbility, WardCost,
 };
 use crate::effect::shortcut::{
-    choose_one_then, chosen_one, deal, drain, draw, etb, gain_life, on_attack, on_dies, target_any, target_filtered,
+    deal, drain, draw, etb, gain_life, on_attack, on_dies, target_any, target_filtered,
 };
 use crate::effect::{LookPick, Duration, Effect, PlayerRef, Selector, Value, ZoneDest};
 use crate::game::types::TurnStep;
@@ -7337,7 +7337,7 @@ pub fn expand_the_sphere() -> CardDefinition {
 }
 
 /// Goliath Hatchery — {4}{G}{G}. ETB: two 3/3 toxic Beasts. Corrupted — your
-/// upkeep draws cards equal to the total toxic value of a creature you choose.
+/// upkeep draws cards equal to a chosen creature's total toxic value.
 pub fn goliath_hatchery() -> CardDefinition {
     CardDefinition {
         name: "Goliath Hatchery",
@@ -7357,10 +7357,13 @@ pub fn goliath_hatchery() -> CardDefinition {
                 .with_filter(Predicate::CorruptedActive {
                     who: PlayerRef::You,
                 }),
-                effect: choose_one_then(
+                effect: crate::effect::shortcut::choose_one_then(
                     Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
                     PlayerRef::You,
-                    Effect::Draw { who: Selector::You, amount: Value::ToxicOf(std::sync::Arc::new(chosen_one())) },
+                    Effect::Draw {
+                        who: Selector::You,
+                        amount: Value::TotalToxicOf(std::sync::Arc::new(crate::effect::shortcut::chosen_one())),
+                    },
                 ),
             },
         ],

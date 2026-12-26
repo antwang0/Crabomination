@@ -68,7 +68,7 @@ fn borrow(what: Selector) -> Effect {
         Effect::DelayUntilWithCapture {
             kind: DelayedTriggerKind::WhenYouLoseSource,
             capture: Selector::LastMoved,
-            body: Box::new(Effect::SacrificeSelected {
+            body: Box::new(Effect::SacrificePermanent {
                 what: Selector::Target(0),
             }),
         },
@@ -1016,13 +1016,17 @@ pub fn thelons_chant() -> CardDefinition {
 /// Azra Bladeseeker — {2}{R} 3/2. When this creature enters, each player on your team may discard a card, then each
 /// player who discarded a card this way draws a card.
 pub fn azra_bladeseeker() -> CardDefinition {
+    let rummage = || Effect::MayDiscard {
+        description: "Discard a card to draw a card?".into(),
+        count: Value::ONE,
+        then: Box::new(draw(1)),
+        else_: None,
+    };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MayDiscard {
-            description: "Discard a card to draw a card?".into(),
-            count: Value::ONE,
-            then: Box::new(draw(1)),
-            else_: None,
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            rummage(),
+            Effect::EachPlayerDoes { who: PlayerRef::EachTeammate, body: Box::new(rummage()) },
+        ]))],
         ..creature(
             "Azra Bladeseeker",
             cost(&[generic(2), r()]),
@@ -1497,11 +1501,13 @@ pub fn aquamorph_entity() -> CardDefinition {
                 power: 5,
                 toughness: 1,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 1,
                 toughness: 5,
                 keywords: vec![], creature_types: vec![],
+                ..Default::default()
             },
         ]),
         as_turned_face_up: Some(Effect::PlayerChoosesOne {
@@ -1625,7 +1631,7 @@ pub fn mutagen_connoisseur() -> CardDefinition {
 pub fn oculus_whelp() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![filtered(on_dies(draw(1)), control(R::IsTransformed))],
+        triggered_abilities: vec![filtered(on_dies(draw(1)), Predicate::ControlledAsItLeft { filter: R::IsTransformed })],
         ..creature(
             "Oculus Whelp",
             cost(&[generic(3), u()]),

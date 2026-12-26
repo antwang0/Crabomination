@@ -416,7 +416,7 @@ pub fn last_voyage_of_the_blank() -> CardDefinition {
             ])),
             on_self(
                 EventKind::PermanentLeavesBattlefield,
-                Effect::SacrificeSelected { what: enchanted() },
+                Effect::SacrificePermanent { what: enchanted() },
             ),
         ],
         static_abilities: vec![stat(

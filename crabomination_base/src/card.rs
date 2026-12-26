@@ -1796,6 +1796,8 @@ pub enum MayPlayDuration {
     /// "...for as long as it remains exiled" — never sweeps; the
     /// permission dies with the card's zone change (Hostage Taker, Gonti).
     WhileExiled,
+    /// CR 702.185a — "then you may cast it from exile on a later turn" (warp).
+    WhileExiledFromALaterTurn,
     /// CR 702.94 — the Miracle window: cast it now or lose the chance.
     /// Cleared at the next step/phase transition (`advance_step`), so the
     /// reveal-on-draw offer can't be banked for a later phase with more
@@ -3974,6 +3976,8 @@ pub enum SelectionRequirement {
     /// The card has madness (CR 702.35), printed or granted (Anje
     /// Falkenrath's "if it has madness").
     HasMadness,
+    /// The card has warp (Blade of the Swarm's "exiled card with warp").
+    HasWarp,
     /// A permanent that was cast from its owner's hand on its way to the
     /// battlefield (Chainer's "if you didn't cast it from your hand").
     /// False for anything that entered without being cast.
@@ -4543,6 +4547,8 @@ pub enum SelectionRequirement {
     /// `GameState.entered_from_hand_this_turn` (The Lost and the Damned's
     /// "enters from anywhere other than your hand").
     EnteredFromHandThisTurn,
+    /// A hand card that is the last its owner drew this turn (Jandor's Ring's cost).
+    LastDrawnThisTurn,
     /// The candidate has an Aura attached (CR 303, "enchanted permanent"):
     /// battlefield-only, scans for an enchantment whose `attached_to` is the
     /// candidate (Kestia's "whenever an enchanted creature you control
@@ -7692,6 +7698,9 @@ pub struct EntersChoiceMode {
     /// Creature types gained in addition to its own (Primal Clay's Wall).
     #[serde(default)]
     pub creature_types: Vec<CreatureType>,
+    /// A coin picks, heads for the first of the two modes (Molten Sentry). Read off the first.
+    #[serde(default)]
+    pub by_coin: bool,
 }
 
 /// CR 614 — one arm of a `CardDefinition.enter_modes` persistent mode choice.
@@ -10370,6 +10379,17 @@ impl CardDefinition {
         d.static_abilities.extend(case.solved_static.iter().cloned());
         d
     }
+    /// [`Self::case_definition_solved`] undone: the "Solved —" abilities it appended, dropped.
+    pub fn case_definition_unsolved(&self) -> CardDefinition {
+        let mut d = self.clone();
+        if let Some(case) = self.case.as_deref() {
+            let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
+            t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
+            a.truncate(a.len().saturating_sub(case.solved_activated.len()));
+            s.truncate(s.len().saturating_sub(case.solved_static.len()));
+        }
+        d
+    }
     pub fn has_kicker(&self) -> Option<&ManaCost> {
         // Offspring (CR 702.175) is an optional additional cast cost that
         // reuses the Kicker pipeline (pay it → `SpellWasKicked` → ETB mints a
@@ -12617,7 +12637,25 @@ impl CardData {
     /// and without what [`Self::bake_grant`] wrote into it: a granted ability
     /// is an effect, not a copiable value (CR 707.2).
     pub fn copiable_definition(&self) -> Arc<CardDefinition> {
+        // CR 710.3 — flipped is a status: what is copied is the top half.
+        match self.unflipped_def.as_ref().filter(|_| self.flipped) {
+            Some(top) => top.copiable(),
+            // CR 719.3c — so is solved: a copy of a solved Case isn't.
+            None if self.case_solved => Arc::new(self.own_definition().case_definition_unsolved()),
+            None => self.own_definition(),
+        }
+    }
+
+    /// [`Self::copiable_definition`] with the face it shows, for what gives it back later.
+    pub fn own_definition(&self) -> Arc<CardDefinition> {
         self.pre_grant_definition.as_ref().unwrap_or(&self.definition.arc()).copiable()
+    }
+
+    /// CR 707.8a — a token copying a transformed permanent has both faces, and
+    /// `front` is the one it isn't showing.
+    pub fn copy_shows_back(&mut self, front: Arc<CardDefinition>) {
+        self.front_face = Some(front);
+        self.transformed = true;
     }
 
     /// [`Self::definition_make_mut`] for a grant that lasts as long as this
@@ -14002,17 +14040,8 @@ impl CardInstance {
     pub fn reset_case(&mut self) {
         if self.case_solved && self.definition.case.is_some() {
             self.case_solved = false;
-            // Rebuild from the case data on the current (solved) def by dropping
-            // the appended solved abilities: re-derive from the un-appended base.
-            // The base always-on abilities are those minus the solved set.
-            if let Some(case) = self.definition.case.clone() {
-                let mut d = (**self.definition).clone();
-                let (t, a, s) = (&mut d.triggered_abilities, &mut d.activated_abilities, &mut d.static_abilities);
-                t.truncate(t.len().saturating_sub(case.solved_triggered.len()));
-                a.truncate(a.len().saturating_sub(case.solved_activated.len()));
-                s.truncate(s.len().saturating_sub(case.solved_static.len()));
-                self.set_definition(Arc::new(d));
-            }
+            let unsolved = Arc::new(self.definition.case_definition_unsolved());
+            self.set_definition(unsolved);
         }
     }
 
@@ -14169,7 +14198,7 @@ impl CardInstance {
         if !self.has_stickers() {
             return;
         }
-        let base = self.copiable_definition();
+        let base = self.own_definition();
         self.stickers.clear();
         self.borrowed_stickers.clear();
         self.set_definition(base);

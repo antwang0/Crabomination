@@ -46,15 +46,21 @@ impl GameState {
     /// trigger for a combat step's damage, one for each other damage event.
     pub(crate) fn fire_dealt_damage_watches(&mut self, events: &[super::GameEvent]) {
         use super::types::DelayedKind as K;
-        if !self.delayed_triggers.iter().any(|dt| matches!(dt.kind, K::WhenCardDealtDamageThisTurn(_))) {
+        if !self.delayed_triggers.iter().any(|dt| matches!(dt.kind, K::WhenCardDealtDamageThisTurn(_) | K::WhenCardDealtDamageByAttackerThisTurn(_))) {
             return;
         }
         for dt in self.delayed_triggers.clone() {
-            let K::WhenCardDealtDamageThisTurn(id) = dt.kind else { continue };
+            let (id, by_attacker) = match dt.kind {
+                K::WhenCardDealtDamageThisTurn(id) => (id, false),
+                K::WhenCardDealtDamageByAttackerThisTurn(id) => (id, true),
+                _ => continue,
+            };
             let (mut at_once, mut hits) = (0, Vec::new());
             for e in events {
                 match e {
-                    super::GameEvent::DamageDealt { to_card: Some(c), amount, combat, .. } if *c == id && *amount > 0 => {
+                    super::GameEvent::DamageDealt { to_card: Some(c), amount, combat, from_card, .. }
+                        if *c == id && *amount > 0 && (!by_attacker || from_card.is_some_and(|a| self.is_or_was_attacking(a))) =>
+                    {
                         if *combat { at_once += amount } else { hits.push(*amount) }
                     }
                     _ => {}

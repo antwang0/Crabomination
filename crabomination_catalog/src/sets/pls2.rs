@@ -1603,7 +1603,7 @@ pub fn dralnus_pet() -> CardDefinition {
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
-                    amount: Value::LastDiscardedManaValue,
+                    amount: Value::CastDiscardedManaValue,
                 },
             ])),
             else_: Box::new(Effect::Noop),

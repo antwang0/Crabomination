@@ -209,7 +209,7 @@ pub fn nissa_natures_artisan() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::Const(2),
                     take: Some(Value::Const(2)),
-                    picked_lands_to_battlefield: true,
+                    picked_matching_to_battlefield: Some(R::Land),
                     ..Default::default()
                 })),
             ),

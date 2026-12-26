@@ -63,7 +63,7 @@ fn player_unhurt(state: &GameState, player: usize, seat: usize) -> bool {
     state.no_damage_reaches(player, seat)
         || !state.prevention_off()
             && state.turn.prevention_shields.iter().any(|s| {
-                matches!(s.target, PT::Player(p) | PT::PlayerAndPermanents(p) if p == player)
+                matches!(s.target, PT::Player(p) | PT::PlayerAndPermanents(p) | PT::PlayerAndCreatures(p) if p == player)
                     && s.remaining.is_none()
                     && !s.one_event
                     && !s.combat_only

@@ -267,9 +267,8 @@ pub fn nira_hellkite_duelist() -> CardDefinition {
 
 /// Buried Ogre — {1}{B}{B}{B} 6/4. You may begin the game with it in your graveyard, at the price of 1 life.
 pub fn buried_ogre() -> CardDefinition {
-    let bury = Effect::Move { what: Selector::This, to: ZoneDest::Graveyard };
     CardDefinition {
-        opening_hand: Some(OpeningHandEffect::ExileThen(seq(vec![bury, lose(Selector::You, 1)]))),
+        opening_hand: Some(OpeningHandEffect::StartInGraveyard(lose(Selector::You, 1))),
         ..creature("Buried Ogre", cost(&[generic(1), b(), b(), b()]), vec![C::Zombie, C::Ogre], 6, 4)
     }
 }

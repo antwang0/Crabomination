@@ -2205,7 +2205,7 @@ pub fn kor_castigator() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::CantBeBlockedBy(std::sync::Arc::new(
-            SelectionRequirement::HasCreatureType(CreatureType::Scion),
+            SelectionRequirement::HasCreatureType(CreatureType::Eldrazi).and(SelectionRequirement::HasCreatureType(CreatureType::Scion)),
         ))],
         ..Default::default()
     }

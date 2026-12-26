@@ -367,9 +367,14 @@ impl GameState {
         }
     }
 
-    /// Take one granted copy of `ability` off `perm`.
-    fn drop_activated_grant(&mut self, perm: crate::card::CardId, ability: &crate::effect::ActivatedAbility) {
-        if let Some(c) = self.battlefield_find_mut(perm)
+    /// Take one granted copy of `ability` off `perm`, phased out or not (CR 702.26f).
+    pub(crate) fn drop_activated_grant(&mut self, perm: crate::card::CardId, ability: &crate::effect::ActivatedAbility) {
+        let away = self.phased_out.iter().position(|c| c.id == perm);
+        let found = match away {
+            Some(i) => Some(&mut self.phased_out[i]),
+            None => self.battlefield_find_mut(perm),
+        };
+        if let Some(c) = found
             && let Some(i) = c.granted_activated_abilities.iter().position(|a| a == ability)
         {
             c.granted_activated_abilities.remove(i);

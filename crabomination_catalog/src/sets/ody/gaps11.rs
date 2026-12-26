@@ -201,23 +201,20 @@ pub fn traveling_plague() -> CardDefinition {
 /// Steam Vines — {1}{R}{R} Aura that blows up the land it sits on and hops
 /// to the next one.
 pub fn steam_vines() -> CardDefinition {
+    let land_s_controller = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::EnchantedBySource),
-            effect: Effect::If { cond: crate::effect::Predicate::SourceOnBattlefield, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
-                        Selector::attached_to(Selector::This),
-                    ))),
-                    amount: Value::ONE,
+            // The land and the damage don't need the Aura; the move does.
+            effect: Effect::Seq(vec![
+                Effect::Destroy { what: Selector::TriggerSource },
+                Effect::DealDamage { to: Selector::Player(land_s_controller()), amount: Value::ONE },
+                Effect::If {
+                    cond: crate::effect::Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::ReturnSelfAttachedToChoiceOf { chooser: land_s_controller(), filter: R::Land }),
+                    else_: Box::new(Effect::Noop),
                 },
-                Effect::Destroy { what: Selector::attached_to(Selector::This) },
-                // "That player attaches Steam Vines to a land of their choice."
-                Effect::ReturnSelfAttachedToChoiceOf {
-                    chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                    filter: R::Land,
-                },
-            ])) },
+            ]),
         }],
         ..aura("Steam Vines", cost(&[generic(1), r(), r()]), R::Land)
     }

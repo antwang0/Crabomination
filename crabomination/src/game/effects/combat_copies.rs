@@ -36,7 +36,9 @@ impl GameState {
             let Some(def) = self.battlefield_find(attacker).map(|c| c.copiable_definition()) else { continue };
             let n = if def.is_creature() { n_creature } else { n_other };
             // Every copy blocks.
-            for token in self.mint_tokens_exact(def, me, n, false, events) {
+            let minted = self.mint_tokens_exact(def, me, n, false, events);
+            self.copy_faces_of(attacker, &minted);
+            for token in minted {
                 // A copy that isn't a creature (an animated land's) stays out of combat.
                 if self.battlefield_find(token).is_some_and(|c| self.computed_is_creature(c)) {
                     self.add_block(token, attacker);
@@ -78,20 +80,21 @@ impl GameState {
             return Ok(());
         }
         let me = ctx.controller;
-        let Some(def) = self
+        let Some((src, def)) = self
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.source_choices(id))
-            .map(|c| c.copiable_definition())
+            .map(|c| (c.id, c.copiable_definition()))
         else {
             return Ok(());
         };
         // CR 111.1 — the multipliers apply; every copy attacks.
         let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.copy_faces_of(src, &minted);
         self.record_token_twins(&minted);
         let cleanup = if sacrifice {
-            AttackingTokenCleanup::SacrificeAtEndOfCombat
+            AttackingTokenCleanup::SacrificeByAtEndOfCombat(me as u8)
         } else {
             AttackingTokenCleanup::ExileAtEndOfCombat
         };
@@ -115,12 +118,12 @@ impl GameState {
             return Ok(());
         }
         let me = ctx.controller;
-        let Some(def) = self
+        let Some((src, def)) = self
             .resolve_selector(source, ctx)
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.source_choices(id))
-            .map(|c| c.copiable_definition())
+            .map(|c| (c.id, c.copiable_definition()))
         else {
             return Ok(());
         };
@@ -131,6 +134,7 @@ impl GameState {
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
         let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.copy_faces_of(src, &minted);
         self.record_token_twins(&minted);
         for token in minted {
             self.put_into_combat_attacking(token, target);

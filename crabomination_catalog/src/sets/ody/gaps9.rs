@@ -248,13 +248,13 @@ pub fn decaying_soil() -> CardDefinition {
                     filter: R::IsSource,
                     ability: Box::new(TriggeredAbility {
                         event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
-                            // CR 603.10a — threshold as it was before the creature landed there.
+                            // CR 603.10a — threshold as it was before the creatures landed there.
                             .with_filter(Predicate::All(vec![
                                 Predicate::EntityMatches {
                                     what: Selector::TriggerSource,
                                     filter: R::NotToken.and(R::OwnedByYou),
                                 },
-                                Predicate::ValueAtLeast(Value::GraveyardSizeOf(PlayerRef::You), Value::Const(8)),
+                                Predicate::ValueAtLeast(Value::GraveyardSizeBeforeDeaths(PlayerRef::You), Value::Const(7)),
                             ])),
                         effect: Effect::UnlessPlayerPays {
                             who: PlayerRef::You,

@@ -4472,12 +4472,33 @@ impl GameState {
                 let Some(me) = ctx.source.and_then(|s| self.battlefield_find(s)).map(height) else { return 0 };
                 self.battlefield.iter().filter(|c| self.computed_is_creature(c) && height(c) < me).count() as i32
             }
-            Value::ToxicOf(sel) => {
-                let ids: Vec<CardId> = self.resolve_selector(sel, ctx).iter().filter_map(|e| e.as_permanent_id()).collect();
-                ids.iter()
-                    .filter_map(|id| self.computed_permanent(*id))
-                    .flat_map(|c| c.keywords().iter().map(|k| if let crate::card::Keyword::Toxic(n) = k { *n as i32 } else { 0 }).collect::<Vec<_>>())
-                    .sum()
+            Value::GraveyardSizeBeforeDeaths(p) => {
+                let Some(p) = self.resolve_player(p, ctx) else { return 0 };
+                let landed = |c: &&CardInstance| {
+                    c.owner == p && !c.is_token && self.players[p].graveyard.iter().any(|g| g.id == c.id)
+                };
+                self.players[p].graveyard_card_count() as i32
+                    - self.died_card_snapshots.values().filter(landed).count() as i32
+            }
+            Value::TotalToxicOf(what) => {
+                self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()).map_or(0, |id| self.total_toxic(id))
+            }
+            Value::GreatestToxicAmongControlled(p) => {
+                let Some(p) = self.resolve_player(p, ctx) else { return 0 };
+                self.compute_battlefield()
+                    .iter()
+                    .filter(|c| c.controller == p)
+                    .map(|c| {
+                        c.keywords()
+                            .iter()
+                            .map(|k| match k {
+                                crate::card::Keyword::Toxic(n) => *n as i32,
+                                _ => 0,
+                            })
+                            .sum::<i32>()
+                    })
+                    .max()
+                    .unwrap_or(0)
             }
             Value::CreaturesDiedThisTurn(p) => self
                 .resolve_player(p, ctx)
@@ -6048,8 +6069,10 @@ impl GameState {
                 })
             }
             Predicate::CastSpellWasKicked => {
-                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
-                    return false;
+                // A spell asks it of its target (Ertai's Trickery).
+                let cid = match (ctx.trigger_source, ctx.targets.first()) {
+                    (Some(EntityRef::Card(c)), _) | (None, Some(&Target::Permanent(c))) => c,
+                    _ => return false,
                 };
                 self.stack.iter().any(|si| match si {
                     StackItem::Spell { card, .. } if card.id == cid => card.is_kicked_spell(),
@@ -6945,6 +6968,19 @@ impl GameState {
                         .iter()
                         .any(|id| Some(*id) != ctx.source)
                 }),
+            Predicate::ControlledAsItLeft { filter } => {
+                let me = ctx.controller;
+                self.battlefield.iter().any(|c| {
+                    c.controller == me
+                        && Some(c.id) != ctx.source
+                        && self.evaluate_requirement_static_on(filter, c, me, ctx.source)
+                }) || self.died_card_snapshots.values().any(|c| {
+                    c.controller == me && Some(c.id) != ctx.source && self.evaluate_requirement_on_card(filter, c, me)
+                })
+            }
+            Predicate::SourceFoughtThisCombat => ctx.source.is_some_and(|s| {
+                self.is_or_was_attacking(s) || self.combat_blocks().iter().any(|(b, _)| *b == s)
+            }),
             Predicate::TriggerSourceNameUniqueAmongYourCreatures => {
                 let Some(id) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return false };
                 let Some(name) = self.find_card_anywhere(id).map(|c| c.definition.name) else { return false };
@@ -8980,6 +9016,7 @@ impl GameState {
                     R::HasMadness => {
                         card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
                     }
+                    R::HasWarp => card.definition.alternative_cost.as_ref().is_some_and(|a| a.warp),
                     R::WasCastFromHand => !card.is_token && card.cast_from_hand,
                     R::WasCastFromLibrary => !card.is_token && card.cast_from_library,
                     R::EnteredFromLibrary => card.entered_from_library,
@@ -9237,6 +9274,7 @@ impl GameState {
                         self.entered_from_exile_this_turn.contains(cid)
                     }
                     R::EnteredFromHandThisTurn => self.entered_from_hand_this_turn.contains(cid),
+                    R::LastDrawnThisTurn => false,
                     // CR 303 — "enchanted" = an Aura is attached. Equipment also
                     // sets `attached_to`, so require the attachment be an
                     // enchantment to exclude it.
@@ -10414,6 +10452,7 @@ impl GameState {
             R::HasMadness => {
                 card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
             }
+            R::HasWarp => card.definition.alternative_cost.as_ref().is_some_and(|a| a.warp),
             R::WasCastFromHand => !card.is_token && card.cast_from_hand,
             R::WasCastFromLibrary => !card.is_token && card.cast_from_library,
             R::EnteredFromLibrary => card.entered_from_library,
@@ -10511,6 +10550,7 @@ impl GameState {
                 self.entered_from_exile_this_turn.contains(&card.id)
             }
             R::EnteredFromHandThisTurn => self.entered_from_hand_this_turn.contains(&card.id),
+            R::LastDrawnThisTurn => self.players[card.owner].last_drawn_card == Some(card.id),
             R::SameNameAsAPermanent => {
                 self.battlefield.iter().any(|p| p.definition.name == card.definition.name)
             }

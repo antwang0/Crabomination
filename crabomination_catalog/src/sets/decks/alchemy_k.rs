@@ -813,7 +813,7 @@ pub fn gixian_recycler() -> CardDefinition {
 /// Goblin Crash Pilot — {1}{R} 2/1. Crews a Vehicle: it gains haste and is sacrificed at the next end step, dealing damage
 /// equal to its power to any target.
 pub fn goblin_crash_pilot() -> CardDefinition {
-    let scrap = || Effect::SacrificeSelected { what: Selector::Target(0) };
+    let scrap = || Effect::SacrificePermanent { what: Selector::Target(0) };
     let wreck = Effect::WithX {
         x: Value::PowerOf(arc(Selector::Target(0))),
         body: Box::new(Effect::If {

@@ -294,18 +294,15 @@ pub fn bloodfire_infusion() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature.and(R::ControlledByYou)),
         },
-        equipped_bonus: Some(EquipBonus {
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[r()]),
-                sac_cost: true,
-                effect: Effect::DealDamage {
-                    to: Selector::EachPermanent(R::Creature),
-                    amount: Value::SacrificedPower,
-                },
-                ..Default::default()
-            }],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[r()]),
+            sac_other_filter: Some((R::IsHostOfSource, 1)),
+            effect: Effect::DealDamage {
+                to: Selector::EachPermanent(R::Creature),
+                amount: Value::SacrificedPower,
+            },
             ..Default::default()
-        }),
+        }],
         ..enchantment("Bloodfire Infusion", cost(&[generic(2), r()]))
     }
 }

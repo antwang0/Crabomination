@@ -1091,7 +1091,6 @@ pub fn defensive_formation() -> CardDefinition {
 }
 
 /// Temporal Aperture — {2}. Shuffle up and cast the new top card for free.
-/// The permission rides the card, so moving it off the top doesn't revoke it.
 pub fn temporal_aperture() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -1099,7 +1098,7 @@ pub fn temporal_aperture() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::ShuffleLibrary { who: PlayerRef::You },
-                Effect::RevealTopCard { who: PlayerRef::You },
+                Effect::RevealTopOfLibrary { who: PlayerRef::You },
                 Effect::GrantMayPlay {
                     what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
                     duration: MayPlayDuration::EndOfThisTurn,

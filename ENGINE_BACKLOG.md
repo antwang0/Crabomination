@@ -797,18 +797,34 @@ method, for the next look: list an enum's variants and grep the *client* for eac
   `ClientView::has_a_play` over the one `play_lists!`. A targeted back face was never reported castable.
 - ✅ **"Up to one target"**: Pass aims a spell, an ability or a loyalty ability at nothing; it could only be cancelled.
 - ✅ Impulse-drawn spells with targets couldn't be cast (the tile sent no target); nor cards lent from another player's graveyard.
-- ✅ INCOMPLETE rows: Sleep, Goliath Hatchery, Juxtapose, Green Sun's Twilight, Call from the Grave, Vision Charm, Nethergoyf's escape, Whims of the Fates, Etali and Eye of
+- ✅ INCOMPLETE rows: Sleep, Green Sun's Twilight, Vision Charm, Nethergoyf's escape, Whims of the Fates, Etali and Eye of
   the Storm (the caster's order), Dragon's Fire. Two un-set cards.
 - ⚠ **`seat_prompts` is true of bots** (`wants_ui`); a question only a person gets asks `poses_to_person`. ⚠ An arm that ranks for a person is one the audits
   (`audit_silent_pick`, `audit_unposed_choice`) can't see when it is a *cost*, or when the client fills the answer in.
 - `CRAB_POD_FUZZ` takes random `play_ways`.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine)
+## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents
 
-Unseated cards against their own rulings, ranks 660-3000 by rulings length (the two-hundred-forty-second's claim below, silent since 12:16); tests `recent_b::unseated_rulings_*`;
-pod seeds 35160-35219.
+Unseated cards against their own rulings, ranks 660-1355 (**one in fifty wrong, none of the last seventy; start at 1356**), eight open INCOMPLETE rows, then questions in words about permanents that changed
+hands, zones or faces (**one in ten wrong at first, one in twenty at the end; phasing, state triggers and this-turn logs paid best, stolen spells nothing**).
+Tests `recent_b::{unseated_rulings_a,judge_calls_{zf..zs}}`; pod seeds 35160-35219.
 
-## CLAIMED 2026-12-26 (`modern_decks` two-hundred-forty-second, `01WRuXc4yS` routine)
+- ✅ **CR 701.21a: you sacrifice only what you control.** `SacrificePermanent` = "sacrifice it"; `SacrificeSelected` = "its controller sacrifices it". ~27 cards moved to the right one.
+- ✅ **CR 603.8: a state trigger countered, or whose source was blinked, triggers again; one waiting isn't doubled** (`rearm_state_triggers`, `state_trigger_waits`).
+- ✅ **CR 702.26f: control that ends while its permanent is phased out moves as it phases in** (`TempControl::lapsed`), Control Magic survives a phasing, and a Sower or Tidebinder phased out
+  lets go (`end_effects_tracking`). An Aura or Equipment phased out alone comes back unattached if its host was blinked;
+  a temporary copy, a goad and a lent ability run out while it is away.
+- ✅ **CR 400.7: a blinked permanent has done nothing this turn**: `part_from_turn_logs` renames the old object in the damage logs (Sengir Vampire, Whirling Dervish, Reciprocate); its once-a-turn
+  permissions, taxes paid, lures, haunts, "when that creature attacks" watches and decay go too.
+- ✅ **CR 707: copies.** A flipped permanent is copied as its top half, a solved Case unsolved, a transformed token copy keeps both faces (populate and combat copies too), Molten Sentry as the body it is.
+- ✅ Warp waits for a later turn; blitz's haste and draw are the object's; endure with no permanent makes the Spirit; the Ring forgets a bearer that changed hands; a manifested land can't be paid up;
+  a shield counter covers all of a combat's damage; a card on top of the library with a permission is offered to seats and bots.
+- ✅ "Only once each turn" is one face's ability (`park_spent_abilities`: Wolfbitten Captive); a double-faced permanent isn't turned face down by Cyber Conversion (CR 712.16).
+- ✅ New: `Predicate::{ControlledAsItLeft, SourceFoughtThisCombat}`, `Value::{GraveyardSizeBeforeDeaths, TotalToxicOf}`, `Selector::RandomOfARandomGraveyard`, `Effect::ExchangeGreatest`,
+  `R::LastDrawnThisTurn`, `EntersChoiceMode::by_coin`.
+- ⚠ **An id kept outside `CardInstance` needs a line in `leave_registries.rs` or `new_object.rs`.** ⚠ **Off the battlefield by phasing, `battlefield_find` is `None` and the thing still exists.**
+
+## Open claim 2026-12-26 (`modern_decks` two-hundred-forty-second, `01WRuXc4yS` routine; taken over by the two-hundred-forty-fourth, above)
 
 **Unseated** cards (no pod deck, not frozen) against their own rulings, longest rulings first (`oracle_beside_def.py --unseated --rulings`); tests
 `recent_b::unseated_rulings_*`; pod seeds 35040-35099.

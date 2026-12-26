@@ -168,6 +168,7 @@ pub fn refraction_trap() -> crate::card::CardDefinition {
             },
         )),
         effect: Effect::PreventNextFromChosenSourceToTeam {
+            creatures_only: false,
             deals: true,
                     gain_life_colors: vec![],
             amount: Value::Const(3),

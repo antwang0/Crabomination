@@ -372,18 +372,18 @@ pub fn flotsam_jetsam() -> CardDefinition {
                         who: Selector::Player(PlayerRef::EachOpponent),
                         amount: Value::Const(3),
                     },
-                    Effect::CastAnyOrderWithoutPaying {
+                    Effect::ForEachOpponent { body: Box::new(Effect::CastAnyOrderWithoutPaying {
                         what: Selector::CardsInZone {
-                            who: PlayerRef::EachOpponent,
+                            who: PlayerRef::Triggerer,
                             zone: crate::card::Zone::Graveyard,
                             filter: R::Nonland,
                         },
                         source_zone: crate::card::Zone::Graveyard,
                         filter: None,
-                        cap: Some(Value::OpponentCount),
+                        cap: Some(Value::ONE),
                         total_mana_value: None,
                         exile_after: true,
-                    },
+                    }) },
                 ]),
             },
             fuse: false,

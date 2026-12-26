@@ -5863,7 +5863,7 @@ pub fn shape_anew() -> CardDefinition {
         cost(&[generic(3), u()]),
         CardType::Sorcery,
         Effect::Seq(vec![
-            Effect::SacrificePermanent { what: target_filtered(R::Artifact) },
+            Effect::SacrificeSelected { what: target_filtered(R::Artifact) },
             Effect::RevealUntilFind {
                 who: controller(),
                 find: R::Artifact,
@@ -9302,7 +9302,7 @@ pub fn nettlevine_blight() -> CardDefinition {
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
             },
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent { what: host() },
+                Effect::SacrificeSelected { what: host() },
                 Effect::ChooseOneAmong {
                     what: Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Creature.or(R::Land) },
                     chooser: PlayerRef::ActivePlayer,
@@ -9832,7 +9832,7 @@ pub fn nephalia_seakite() -> CardDefinition {
 /// becomes a 3/3, a 2/2 with flying, or a 1/6 with defender.
 pub fn primal_plasma() -> CardDefinition {
     use crate::card::EntersChoiceMode;
-    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, creature_types: vec![] };
+    let mode = |power, toughness, keywords| EntersChoiceMode { power, toughness, keywords, ..Default::default() };
     CardDefinition {
         enters_as_choice: Some(vec![
             mode(3, 3, vec![]),

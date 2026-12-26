@@ -33,7 +33,6 @@ mod played_this_way;
 mod artifact_subtypes;
 mod energy_sweep;
 mod among;
-mod exchange_ties;
 mod may_cost;
 mod may_pick;
 mod sacrifice_record;
@@ -3316,7 +3315,9 @@ impl GameState {
         }
         use crate::decision::{Decision, DecisionAnswer};
         let ctrl = self.battlefield.find_by_id(card_id).map(|c| c.controller);
-        let answer = if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
+        let answer = if let Some(seat) = ctrl.filter(|_| modes[0].by_coin) {
+            DecisionAnswer::Mode(usize::from(!self.flip_one_coin(seat)))
+        } else if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
             DecisionAnswer::Mode(self.entering_body_pick(seat, &modes))
         } else {
             self.decider.decide(&Decision::ChooseMode {
@@ -4921,14 +4922,7 @@ impl GameState {
                         events.push(GameEvent::PermanentPhasedIn { card_id: id });
                     }
                 }
-                for id in leaving {
-                    if let Some(pos) = self.battlefield.iter().position(|c| c.id == id) {
-                        self.remove_from_combat(id);
-                        let c = self.battlefield.remove(pos);
-                        self.phased_out.push(c);
-                        events.push(GameEvent::PermanentPhasedOut { card_id: id });
-                    }
-                }
+                self.phase_out_permanents(leaving.into_iter().collect(), None, events);
                 Ok(())
             }
 
@@ -21603,7 +21597,13 @@ impl GameState {
                 if amt == 0 { return Ok(()); }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let prompt = format!("Endure {amt}: create a {amt}/{amt} Spirit instead of {amt} +1/+1 counters?");
-                let make_token = if self.poses_choices(ctx.controller) {
+                // No permanent to put them on: the Spirit is all there is (ruling).
+                let gone = !self.resolve_selector(target, ctx).iter().any(|e| {
+                    e.as_permanent_id().is_some_and(|id| self.battlefield_find(id).is_some() && !self.counters_locked_on(id))
+                });
+                let make_token = if gone {
+                    true
+                } else if self.poses_choices(ctx.controller) {
                     let Some(b) = self.pose_bool(ctx.controller, prompt, source, OptionalKind::Neutral, effect) else {
                         return Ok(());
                     };
@@ -24795,15 +24795,13 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ExchangeGreatest { with, filter } => self.exchange_greatest(with, filter, ctx, effect),
+
             Effect::ExchangeControl { a, b } => {
                 // CR 701.12 — swap the controllers of the two resolved
                 // permanents simultaneously. No-op unless both still exist.
-                let mut cursor = 0;
-                let Some(ca) = self.ask_exchanged(&mut cursor, a, ctx, effect) else { return Ok(()) };
-                let Some(cb) = self.ask_exchanged(&mut cursor, b, ctx, effect) else { return Ok(()) };
-                if cursor > 0 {
-                    self.clear_answer_log();
-                }
+                let ca = self.resolve_selector(a, ctx).into_iter().find_map(|e| e.as_permanent_id());
+                let cb = self.resolve_selector(b, ctx).into_iter().find_map(|e| e.as_permanent_id());
                 if let (Some(ca), Some(cb)) = (ca, cb)
                     && ca != cb
                 {
@@ -25603,7 +25601,7 @@ impl GameState {
                 for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()) {
                     let Some(def) = self.random_card(filter, ctx.controller) else { return Ok(()) };
                     let Some(c) = self.battlefield_find_mut(id) else { continue };
-                    let own = c.copiable_definition();
+                    let own = c.own_definition();
                     let mut def = CardDefinition::clone(&def);
                     def.triggered_abilities.extend(own.triggered_abilities.iter().filter(|t| {
                         t.effect.any_nested(&|e| matches!(e, Effect::BecomeCopyOfRandomCard { .. }))
@@ -26128,6 +26126,7 @@ impl GameState {
                 if self.battlefield.len() >= crate::recommend::BOARD_GATE {
                     return Ok(());
                 }
+                let front = self.other_face_of(src_id);
                 // Source def: battlefield first, then graveyard / exile so an
                 // Embalm/Eternalize copy (CR 702.88/702.91) can be minted off
                 // the card after it's been exiled as the activation cost.
@@ -26232,6 +26231,7 @@ impl GameState {
                 for _ in 0..n {
                     let counters = enters_with_counters.as_ref().map(|(kind, v)| (*kind, v, ctx));
                     let id = self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
+                    self.give_other_face(id, front.as_ref());
                     if base == 1 && n > 1 {
                         twins.push(id);
                     }
@@ -26326,9 +26326,11 @@ impl GameState {
                 // reads them: no baked grant, no sticker.
                 let Some(def) = self.source_or_last_known(src_id).map(|c| c.copiable_definition())
                 else { return Ok(()); };
+                let front = self.other_face_of(src_id);
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 for _ in 0..n {
                     let tid = self.mint_token_onto_battlefield(def.clone(), p, false, events);
+                    self.give_other_face(tid, front.as_ref());
                     self.grant_keyword_eot(tid, Keyword::Haste);
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: p,
@@ -26406,6 +26408,7 @@ impl GameState {
                 let n = self.scaled_token_count(p, 1, true);
                 let minted: Vec<CardId> =
                     (0..n).map(|_| self.mint_token_onto_battlefield(def.clone(), p, false, events)).collect();
+                self.copy_faces_of(src_id, &minted);
                 self.record_token_twins(&minted);
                 Ok(())
             }
@@ -28044,7 +28047,9 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
-                let doomed = ids.into_iter().filter_map(|id| self.battlefield_find(id).map(|c| (id, c.controller))).collect();
+                // CR 701.21a — only what you control: a creature that changed hands stays.
+                let mine = |id: &CardId| self.battlefield_find(*id).is_some_and(|c| c.controller == ctx.controller);
+                let doomed = ids.into_iter().filter(mine).map(|id| (id, ctx.controller)).collect();
                 self.sacrifice_together(doomed, ctx, events);
                 Ok(())
             }
@@ -39252,12 +39257,16 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::WheneverDealtDamageThisTurn { what, body } => {
+            Effect::WheneverDealtDamageThisTurn { what, body, by_attacker } => {
                 for cid in self.permanents_of(what, ctx) {
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source: cid,
-                        kind: crate::game::types::DelayedKind::WhenCardDealtDamageThisTurn(cid),
+                        kind: if *by_attacker {
+                            crate::game::types::DelayedKind::WhenCardDealtDamageByAttackerThisTurn(cid)
+                        } else {
+                            crate::game::types::DelayedKind::WhenCardDealtDamageThisTurn(cid)
+                        },
                         effect: (**body).clone(),
                         target: None,
                         bound_token: None,
@@ -41358,7 +41367,7 @@ impl GameState {
                     let Some(c) = self.battlefield.find_by_id_mut(cid) else {
                         continue;
                     };
-                    let original = c.copiable_definition();
+                    let original = c.own_definition();
                     // CR 708.10 — a face-down permanent stays the 2/2 it is.
                     if c.face_down {
                         continue;
@@ -43774,7 +43783,7 @@ impl GameState {
 
             Effect::PreventAllButOneFromChosenSource { filter } => self.prevent_all_but_one_from_chosen_source(filter, ctx, effect),
 
-            Effect::PreventNextFromChosenSourceToTeam { amount, to, one_event, gain_life_colors, deals } => {
+            Effect::PreventNextFromChosenSourceToTeam { amount, to, one_event, gain_life_colors, deals, creatures_only } => {
                 // CR 615.7 — one shared "next N" pool around the controller and
                 // everything they control, restricted to a chosen source; the
                 // soaked damage is redirected to `to` (Refraction Trap).
@@ -43796,9 +43805,11 @@ impl GameState {
                 // damage" form (Shadowbane) — an unbudgeted one-event shield.
                 if n > 0 || *one_event {
                     self.turn.prevention_shields.push(crate::game::types::PreventionShield {
-                        target: crate::game::types::PreventionTarget::PlayerAndPermanents(
-                            ctx.controller,
-                        ),
+                        target: if *creatures_only {
+                            crate::game::types::PreventionTarget::PlayerAndCreatures(ctx.controller)
+                        } else {
+                            crate::game::types::PreventionTarget::PlayerAndPermanents(ctx.controller)
+                        },
                         remaining: (n > 0).then_some(n),
                         source: Some(chosen),
                         redirect_to: dst.filter(|_| !deals),
@@ -44985,6 +44996,12 @@ impl GameState {
                         ctx,
                         events,
                     );
+                    // Ordinary Pony asks who put it back this turn.
+                    if ctx.source != Some(cid)
+                        && let Some(c) = self.battlefield_find_mut(cid)
+                    {
+                        c.put_onto_battlefield_by = ctx.source;
+                    }
                 }
                 Ok(())
             }
@@ -46563,7 +46580,8 @@ impl GameState {
                     // (Teferi's Veil's attacker, Sawtooth Ogre's blocker).
                     bound_subject: ctx.trigger_source,
                     fires_once: true,
-                    expires_after_turn: Some(self.turn_number),
+                    // Spells say "at this turn's next end of combat"; an ability after combat waits for the next.
+                    expires_after_turn: ctx.source.is_some_and(|s| self.resolving_spell(s).is_some()).then_some(self.turn_number),
                 });
                 Ok(())
             }
@@ -49736,21 +49754,23 @@ impl GameState {
                     _ => None,
                 })
                 .collect(),
+            Selector::RandomOfARandomGraveyard(filter) => {
+                use rand::seq::{IndexedRandom, IteratorRandom};
+                let of = |p: usize| {
+                    let mine = self.players[p].graveyard.iter();
+                    mine.filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller)).map(|c| c.id)
+                };
+                let pick = (0..self.players.len()).filter(|&p| of(p).next().is_some()).choose(&mut self.rng.draw());
+                let ids: Vec<CardId> = pick.into_iter().flat_map(of).collect();
+                ids.choose(&mut self.rng.draw()).map(|id| EntityRef::Card(*id)).into_iter().collect()
+            }
             Selector::RandomOf(inner) => {
                 use rand::seq::IteratorRandom;
-                let mut among = self.resolve_selector_inner(inner, ctx);
-                // "A random creature from a random graveyard" (Call from the Grave):
-                // the graveyard first, however full each is.
-                if matches!(**inner, Selector::CardsInZone { who: PlayerRef::EachPlayer, zone: Zone::Graveyard, .. }) {
-                    let owner = |e: &EntityRef| e.as_card_id().and_then(|id| self.find_card_anywhere(id)).map(|c| c.owner);
-                    let mut seats: Vec<Option<usize>> = among.iter().map(owner).collect();
-                    seats.sort_unstable();
-                    seats.dedup();
-                    if let Some(seat) = seats.into_iter().choose(&mut self.rng.draw()) {
-                        among.retain(|e| owner(e) == seat);
-                    }
-                }
-                among.into_iter().choose(&mut self.rng.draw()).into_iter().collect()
+                self.resolve_selector_inner(inner, ctx)
+                    .into_iter()
+                    .choose(&mut self.rng.draw())
+                    .into_iter()
+                    .collect()
             }
             Selector::TriggerSource => ctx.trigger_source.into_iter().collect(),
             Selector::CostTappedPermanentOfSource => ctx

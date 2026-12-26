@@ -77,7 +77,7 @@ pub fn shaggy_camel() -> CardDefinition {
 /// Ordinary Pony — {2}{W} 2/3. Enters: you may blink target non-Horse creature of yours, once a turn each.
 pub fn ordinary_pony() -> CardDefinition {
     // "That wasn't put onto the battlefield with this ability this turn" stops the loop an augment would make of it.
-    let mark = yours(R::Creature).and(kind(C::Horse).negate()).and(R::EnteredThisTurn.negate());
+    let mark = yours(R::Creature).and(kind(C::Horse).negate()).and(R::EnteredThisTurn.and(R::PutOntoBattlefieldBySource).negate());
     let blink = Effect::ExileAndReturnToOwner { what: tgt(mark) };
     host("Ordinary Pony", cost(&[generic(2), w()]), vec![C::Horse], (2, 3), may("Exile it and return it?", blink))
 }
@@ -87,11 +87,16 @@ pub fn strutting_turkey() -> CardDefinition {
     let find = tgt(R::Creature.and(R::ManaValueAtMost(2)).from_your_graveyard());
     let raise = Effect::If {
         cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::HasKeyword(Keyword::Augment) },
-        then: Box::new(crate::effect::shortcut::choose_one_then(
-            each(yours(R::HasSupertype(Supertype::Host))),
-            PlayerRef::You,
-            Effect::CombineWithHost { card: Selector::Target(0), host: crate::effect::shortcut::chosen_one() },
-        )),
+        then: Box::new(Effect::If {
+            cond: Predicate::SelectorExists(each(yours(R::HasSupertype(Supertype::Host)))),
+            then: Box::new(crate::effect::shortcut::choose_one_then(
+                each(yours(R::HasSupertype(Supertype::Host))),
+                PlayerRef::You,
+                Effect::CombineWithHost { card: Selector::Target(0), host: crate::effect::shortcut::chosen_one() },
+            )),
+            // With no host it stays exiled (ruling).
+            else_: Box::new(Effect::Move { what: Selector::Target(0), to: crate::effect::ZoneDest::Exile }),
+        }),
         else_: Box::new(Effect::Move { what: Selector::Target(0), to: onto_yours(false) }),
     };
     host("Strutting Turkey", cost(&[generic(3), w()]), vec![C::Bird], (2, 2), seq(vec![put(find, CounterType::Study, 0), raise]))

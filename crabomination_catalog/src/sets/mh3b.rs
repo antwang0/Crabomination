@@ -1034,16 +1034,19 @@ pub fn corrupted_shapeshifter() -> CardDefinition {
                 power: 3,
                 toughness: 3,
                 keywords: vec![Keyword::Flying], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 2,
                 toughness: 5,
                 keywords: vec![Keyword::Vigilance], creature_types: vec![],
+                ..Default::default()
             },
             EntersChoiceMode {
                 power: 0,
                 toughness: 12,
                 keywords: vec![Keyword::Defender], creature_types: vec![],
+                ..Default::default()
             },
         ]),
         ..Default::default()

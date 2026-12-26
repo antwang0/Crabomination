@@ -7499,7 +7499,7 @@ pub fn blade_of_the_swarm() -> CardDefinition {
             },
             Effect::Move {
                 what: target_filtered(
-                    SelectionRequirement::Warped.and(SelectionRequirement::InExile),
+                    SelectionRequirement::HasWarp.and(SelectionRequirement::InExile),
                 ),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOfMoved,

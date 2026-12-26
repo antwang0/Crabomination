@@ -1322,7 +1322,7 @@ pub fn arcum_dagsson() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent { what: target_filtered(R::Artifact.and(R::Creature)) },
+                Effect::SacrificeSelected { what: target_filtered(R::Artifact.and(R::Creature)) },
                 Effect::MayDoBy { who: them(), description: "Search for a noncreature artifact card?".into(), body: Box::new(Effect::Search {
                     who: PlayerRef::You,
                     filter: R::Artifact.and(R::Not(std::sync::Arc::new(R::Creature))),

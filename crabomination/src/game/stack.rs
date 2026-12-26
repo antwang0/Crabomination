@@ -3665,31 +3665,17 @@ impl GameState {
                         });
                     }
 
-                    // Blitz (CR 702.152): the blitzed creature gains haste and
-                    // "When this creature dies, draw a card," and is sacrificed
-                    // at the beginning of the next end step. Grant haste on the
-                    // entering instance and arm the two delayed triggers.
-                    if self.battlefield.find_by_id(card_id).is_some_and(|c| c.blitzed)
-                        && let Some(dies) = self.dies_this_turn_watch(card_id)
-                    {
-                        self.grant_keyword_eot(card_id, Keyword::Haste);
-                        // CR 400.7 — the object's, not the card's: a blinked
-                        // blitzed creature has no "when this dies" (and the watch
-                        // lasts while the object does, CR 702.152a).
-                        self.delayed_triggers.push(crate::game::types::DelayedTrigger {
-                            controller: caster,
-                            source: card_id,
-                            kind: dies,
-                            effect: Effect::Draw {
-                                who: crate::effect::Selector::You,
-                                amount: crate::effect::Value::Const(1),
-                            },
-                            target: None,
-                            bound_token: None,
-                            bound_subject: None,
-                            fires_once: true,
-                            expires_after_turn: None,
-                        });
+                    // Blitz (CR 702.152a): for as long as it is this object it has
+                    // haste and "When this creature dies, draw a card" — its own
+                    // abilities, whoever controls it — and its caster sacrifices it
+                    // at the beginning of the next end step.
+                    if let Some(c) = self.battlefield.find_by_id_mut(card_id).filter(|c| c.blitzed) {
+                        let def = c.bake_grant();
+                        def.keywords.push(Keyword::Haste);
+                        def.triggered_abilities.push(crate::effect::shortcut::on_dies(Effect::Draw {
+                            who: crate::effect::Selector::You,
+                            amount: crate::effect::Value::Const(1),
+                        }));
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
@@ -3706,11 +3692,9 @@ impl GameState {
                     // Warp (EOE): a permanent cast for its warp cost is exiled
                     // at the beginning of the next end step and may be recast
                     // from exile later for its full cost. Arm a delayed
-                    // exile-then-grant-may-play; clear the flag once consumed.
-                    if let Some(c) = self.battlefield.find_by_id_mut(card_id)
-                        && c.warped
-                    {
-                        c.warped = false;
+                    // exile-then-grant-may-play. The flag stays: Full Bore asks
+                    // it of the permanent.
+                    if self.battlefield_find(card_id).is_some_and(|c| c.warped) {
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
@@ -3723,7 +3707,7 @@ impl GameState {
                                 },
                                 Effect::GrantMayPlay {
                                     what: crate::effect::Selector::LastMoved,
-                                    duration: crate::card::MayPlayDuration::WhileExiled,
+                                    duration: crate::card::MayPlayDuration::WhileExiledFromALaterTurn,
                                     to_owner: true,
                                     exile_after: false,
                                     pay_own_cost: true,
@@ -4165,12 +4149,14 @@ impl GameState {
         self.pending_permanent_deaths.clear();
         let mut events = Vec::new();
         while let Some(item) = self.stack.pop() {
-            if let StackItem::Spell { card, .. } = item
-                && !card.is_token
-            {
-                let cid = card.id;
-                self.exile.push(*card);
-                events.push(GameEvent::PermanentExiled { card_id: cid });
+            match item {
+                StackItem::Spell { card, .. } if !card.is_token => {
+                    let cid = card.id;
+                    self.exile.push(*card);
+                    events.push(GameEvent::PermanentExiled { card_id: cid });
+                }
+                StackItem::Trigger { source, activated: false, .. } => self.rearm_state_triggers(source),
+                _ => {}
             }
         }
         // CR 725.1b — remove all attackers and blockers from combat; a combat
@@ -4483,6 +4469,9 @@ impl GameState {
                 } else {
                     idx += 1;
                 }
+            }
+            for &id in &to_phase_out {
+                self.end_effects_tracking(id);
             }
         }
         // CR 702.26 — "when this phases in" triggers. Phasing in isn't an ETB,
@@ -5522,7 +5511,9 @@ impl GameState {
         // value: each is a `DerefMut` on a CoW `CardData`, i.e. a deep copy
         // of the permanent, and on a quiet board none of these flags is set.
         self.note_combat_history();
-        for card in self.battlefield.iter_mut() {
+        // The phased-out too: their time runs as well (CR 702.26f).
+        let away = if self.phased_out.is_empty() { None } else { Some(self.phased_out.iter_mut()) };
+        for card in self.battlefield.iter_mut().chain(away.into_iter().flatten()) {
             if card.cold_any(|k| k.goaded_by.iter().any(|&g| ends(g))) {
                 card.goaded_by.retain(|&g| !ends(g));
             }
@@ -6582,6 +6573,7 @@ impl GameState {
                         | crate::game::types::DelayedKind::MatchingCreatureBlocksThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsDamageThisTurn(_)
                         | crate::game::types::DelayedKind::WhenCardDealtDamageThisTurn(_)
+                        | crate::game::types::DelayedKind::WhenCardDealtDamageByAttackerThisTurn(_)
                         | crate::game::types::DelayedKind::SourceDealsCombatDamageToPlayerThisTurn(_)
                         | crate::game::types::DelayedKind::YouGainLifeThisTurn
                         | crate::game::types::DelayedKind::CombatDamageToYouPreventedThisTurn
@@ -6921,6 +6913,7 @@ impl GameState {
                     }
                     crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => next_team.has(seat),
                     crate::card::MayPlayDuration::WhileExiled
+                    | crate::card::MayPlayDuration::WhileExiledFromALaterTurn
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControls { .. }
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControlsPlaneswalker { .. }
                     | crate::card::MayPlayDuration::WhileExiledAfterAnotherSpell
@@ -8360,7 +8353,8 @@ impl GameState {
 
         // CR 603.8 — the general state trigger: "When [condition], [effect]."
         // Latched per permanent so it goes on the stack once while the
-        // condition holds and re-arms once it's false again.
+        // condition holds; re-armed once it's false with none waiting, and
+        // as one is countered (`rearm_state_triggers`).
         let state_triggers: Vec<(CardId, usize)> = if scan.state_trigger {
             self.battlefield
                 .iter()
@@ -8386,7 +8380,9 @@ impl GameState {
             };
             let ctx = crate::game::effects::EffectContext::for_ability(id, ctrl, None);
             if !self.evaluate_predicate(&st.condition, &ctx) {
-                self.state_trigger_armed.remove(&id);
+                if self.state_trigger_armed.contains(&id) && !self.state_trigger_waits(id, &st.effect) {
+                    self.state_trigger_armed.remove(&id);
+                }
                 continue;
             }
             if self.state_trigger_armed.insert(id) {
@@ -8500,6 +8496,8 @@ impl GameState {
             let all = std::mem::take(&mut self.temporary_control);
             let mut ended = Vec::with_capacity(all.len());
             for tc in &all {
+                // CR 702.26f — phased out, it ends what tracks it, not what tracks its thief.
+                let away = self.phased_out.iter().any(|c| c.id == tc.card);
                 let holds = (!tc.while_source_tapped
                     || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.tapped))
                     && (!tc.while_source_attached
@@ -8508,7 +8506,7 @@ impl GameState {
                         }))
                     && (!tc.while_you_control_source
                         || tc.source.and_then(|s| self.battlefield_find(s)).is_some_and(|src| {
-                            self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
+                            away || self.battlefield_find(tc.card).is_some_and(|c| c.controller == src.controller)
                         }))
                     && tc.while_counter.is_none_or(|k| {
                         self.battlefield_find(tc.card).is_some_and(|c| c.counter_count(k) > 0)
@@ -8638,11 +8636,7 @@ impl GameState {
                 .partition(|(_, s, _)| self.battlefield_find(*s).is_none());
             self.grants_while_source = kept;
             for (perm, _, ability) in ended {
-                if let Some(c) = self.battlefield_find_mut(perm)
-                    && let Some(i) = c.granted_activated_abilities.iter().position(|a| *a == ability)
-                {
-                    c.granted_activated_abilities.remove(i);
-                }
+                self.drop_activated_grant(perm, &ability);
             }
         }
 
@@ -8723,7 +8717,9 @@ impl GameState {
                     )
             });
             if !alone {
-                self.no_other_sacrifice_armed.remove(&id);
+                if self.no_other_sacrifice_armed.contains(&id) && !self.state_trigger_waits(id, &Effect::SacrificeSource) {
+                    self.no_other_sacrifice_armed.remove(&id);
+                }
             } else if self.no_other_sacrifice_armed.insert(id) {
                 self.push_pending_trigger(
                     crate::game::types::PendingTriggerPush {

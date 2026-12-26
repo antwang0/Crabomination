@@ -1498,10 +1498,8 @@ pub fn relic_vial() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             // Look-back (ruling): your last Cleric dying still triggers it.
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(Predicate::Any(vec![
-                Predicate::SelectorExists(Selector::EachPermanent(yours(R::HasCreatureType(CreatureType::Cleric)))),
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasCreatureType(CreatureType::Cleric) },
-            ])),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
+                .with_filter(Predicate::ControlledAsItLeft { filter: R::HasCreatureType(CreatureType::Cleric) }),
             effect: Effect::Seq(vec![
                 Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
                 gain(1),
@@ -2125,7 +2123,7 @@ pub fn last_light_of_durins_day() -> CardDefinition {
                         ),
                     ]),
                     then: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSelected { what: Selector::This },
+                        Effect::SacrificePermanent { what: Selector::This },
                         Effect::SearchZones {
                             who: PlayerRef::You,
                             zones: vec![crate::card::Zone::Hand, crate::card::Zone::Library],

@@ -219,10 +219,17 @@ pub fn unidentified_hovership() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 // For good; a token leaves no exiled card, so nobody manifests.
-                effect: Effect::ForEach {
-                    selector: Selector::CardExiledWithSource,
-                    body: Box::new(Effect::ManifestDread {
-                        who: PlayerRef::OwnerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                // Two cards of one player are one manifest.
+                effect: Effect::EachPlayerDoes {
+                    who: PlayerRef::EachPlayer,
+                    body: Box::new(Effect::If {
+                        cond: Predicate::SelectorExists(Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Exile,
+                            filter: R::ExiledWithSource,
+                        }),
+                        then: Box::new(Effect::ManifestDread { who: PlayerRef::You }),
+                        else_: Box::new(Effect::Noop),
                     }),
                 },
             },

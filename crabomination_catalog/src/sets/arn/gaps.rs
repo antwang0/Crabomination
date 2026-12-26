@@ -964,11 +964,8 @@ pub fn jandors_ring() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
-            condition: Some(Predicate::SelectorExists(Selector::LastCardYouDrew)),
-            effect: Effect::Seq(vec![
-                Effect::DiscardThese { what: Selector::LastCardYouDrew, exile: false },
-                Effect::Draw { who: Selector::You, amount: Value::ONE },
-            ]),
+            discard_cost: Some((R::LastDrawnThisTurn, 1)),
+            effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],
     )

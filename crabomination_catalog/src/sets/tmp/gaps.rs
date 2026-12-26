@@ -253,7 +253,7 @@ pub fn magmasaur() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Seq(vec![
-                    Effect::SacrificeSelected { what: Selector::This },
+                    Effect::SacrificePermanent { what: Selector::This },
                     Effect::DealDamage {
                         to: Selector::EachPermanent(
                             R::Creature.and(R::Not(std::sync::Arc::new(R::HasKeyword(Keyword::Flying)))),
@@ -1084,7 +1084,7 @@ pub fn duplicity() -> CardDefinition {
     fn bin_the_pile() -> Effect {
         Effect::Move {
             what: Selector::CardsInZone {
-                who: PlayerRef::You,
+                who: PlayerRef::EachPlayer,
                 zone: crate::card::Zone::Exile,
                 filter: R::ExiledWithSource,
             },

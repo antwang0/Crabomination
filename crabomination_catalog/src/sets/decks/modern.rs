@@ -38046,7 +38046,7 @@ pub fn kiki_jiki_mirror_breaker() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificeSelected {
+                    body: Box::new(Effect::SacrificePermanent {
                         what: Selector::LastCreatedToken,
                     }),
                 },
@@ -47884,7 +47884,7 @@ pub fn reflection_of_kiki_jiki() -> CardDefinition {
                 },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::SacrificeSelected {
+                    body: Box::new(Effect::SacrificePermanent {
                         what: Selector::LastCreatedToken,
                     }),
                 },

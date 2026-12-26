@@ -36,8 +36,18 @@ impl GameState {
         for ent in self.resolve_selector(what, ctx) {
             match ent {
                 EntityRef::Permanent(id) => {
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        c.turn_face_down_as_cyberman();
+                    if self.battlefield_find(id).is_some() {
+                        // CR 712.16 — not a double-faced one. "Until it is turned
+                        // face down" (Vesuvan Shapeshifter) ends first.
+                        self.revert_temporary_copies_where(|tc| {
+                            tc.card == id && tc.duration == crate::effect::Duration::UntilTurnedFaceDown
+                        });
+                        if let Some(c) = self.battlefield_find_mut(id)
+                            && !c.is_double_faced()
+                        {
+                            c.turn_face_down_as_cyberman();
+                            c.turn_up_by_morph_only = true;
+                        }
                     } else if reachable(self, id) {
                         // A selector can name an off-battlefield card as a
                         // permanent id (`Target(0)` of a graveyard slot).

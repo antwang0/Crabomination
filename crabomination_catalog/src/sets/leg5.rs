@@ -371,7 +371,7 @@ pub fn stangg() -> CardDefinition {
                 },
                 // "Sacrifice Stangg when that token leaves the battlefield."
                 Effect::WhenLastCreatedTokenLeaves {
-                    body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+                    body: Box::new(Effect::SacrificePermanent { what: Selector::This }),
                 }]),
             },
             TriggeredAbility {
@@ -561,7 +561,7 @@ pub fn rapid_fire() -> CardDefinition {
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: target(),
-                    filter: R::HasKeyword(Keyword::Rampage(2)),
+                    filter: (2..=4).fold(R::HasKeyword(Keyword::Rampage(1)), |r, n| r.or(R::HasKeyword(Keyword::Rampage(n)))),
                 },
                 then: Box::new(Effect::Noop),
                 else_: Box::new(Effect::GrantKeyword {

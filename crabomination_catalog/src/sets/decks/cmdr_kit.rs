@@ -337,6 +337,15 @@ pub fn next_upkeep(body: Effect) -> Effect {
     }
 }
 
+/// "At end of combat, if this creature attacked or blocked this combat, …".
+pub fn fought_this_combat(effect: Effect) -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::StepBegins(TurnStep::EndCombat), EventScope::AnyPlayer)
+            .with_filter(Predicate::SourceFoughtThisCombat),
+        effect,
+    }
+}
+
 pub fn end_of_combat(body: Effect) -> Effect {
     Effect::AtEndOfCombat {
         body: Box::new(body),

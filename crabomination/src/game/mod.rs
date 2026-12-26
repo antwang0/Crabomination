@@ -4896,6 +4896,9 @@ pub(crate) struct TempControl {
     /// that player's first cleanup after `installed.1`.
     #[serde(default)]
     pub(crate) installed: Option<(usize, u32)>,
+    /// CR 702.26f — ended while `card` was phased out: control moves as it phases in.
+    #[serde(default)]
+    pub(crate) lapsed: bool,
 }
 
 impl TempControl {
@@ -4914,6 +4917,7 @@ impl TempControl {
             while_matches: None,
             while_monarch: None,
             installed: None,
+            lapsed: false,
         }
     }
 }
@@ -5569,6 +5573,15 @@ impl GameState {
         });
     }
 
+    /// CR 701.54a — another player's, or another object, it is no one's Ring-bearer.
+    pub(crate) fn forget_ring_bearer(&mut self, id: CardId) {
+        for seat in 0..self.players.len() {
+            if self.players[seat].ring_bearer == Some(id) {
+                self.players[seat].ring_bearer = None;
+            }
+        }
+    }
+
     /// CR 701.54a/b — `player`'s current Ring-bearer, validated: the stored
     /// designation only counts while that creature is on the battlefield and
     /// still controlled by `player` (a control change clears the designation).
@@ -5725,8 +5738,29 @@ impl GameState {
                 }
             }
         }
+        self.park_spent_abilities(id);
         self.apply_as_transforms_effect(id, events);
         events.push(GameEvent::Transformed { card_id: id });
+    }
+
+    /// "Activate only once each turn" is one ability's: what was spent on the face just
+    /// turned away is parked past any index, and comes back with that face (Wolfbitten Captive).
+    fn park_spent_abilities(&mut self, id: CardId) {
+        const HIDDEN: usize = 1 << 32;
+        let swap = |i: usize| if i >= DONE_THIS_TURN_SLOT { i } else { i ^ HIDDEN };
+        if self.battlefield_find(id).is_some_and(|c| c.cold_any(|k| !k.once_per_turn_used.is_empty() || !k.exhausted_abilities.is_empty()))
+            && let Some(c) = self.battlefield_find_mut(id)
+        {
+            c.once_per_turn_used.iter_mut().for_each(|i| *i = swap(*i));
+            c.exhausted_abilities.iter_mut().for_each(|i| *i = swap(*i));
+        }
+        if self.triggered_once_per_turn_used.iter().any(|(c, _)| *c == id) {
+            let all: Vec<_> = self.triggered_once_per_turn_used.iter().copied().collect();
+            self.triggered_once_per_turn_used.clear();
+            for (c, i) in all {
+                self.triggered_once_per_turn_used.insert((c, if c == id { swap(i) } else { i }));
+            }
+        }
     }
 
     /// CR 310.12b — a battle whose last defense counter is removed is defeated.
@@ -20494,7 +20528,8 @@ impl GameState {
     /// mid-stack changes nothing on the board: the entry above inherits its
     /// `original_controller` (two Treasure Nabbers on one permanent unwind to the
     /// right seat). Only when the top ends does control move, to what the
-    /// highest survivor gives. Entries whose card left are dropped (CR 800.4).
+    /// highest survivor gives. Entries whose card left are dropped (CR 800.4); those of
+    /// one phased out lapse, and settle in `phase_in_card`.
     pub(crate) fn settle_temporary_control(&mut self, all: Vec<TempControl>, ended: &[bool]) -> Vec<TempControl> {
         let mut kept: Vec<Option<TempControl>> = vec![None; all.len()];
         let mut done: Vec<bool> = vec![false; all.len()];
@@ -20504,6 +20539,7 @@ impl GameState {
             }
             let card = all[start].card;
             let on_battlefield = self.battlefield.find_by_id(card).is_some();
+            let phased_out = !on_battlefield && self.phased_out.iter().any(|c| c.id == card);
             // The controller under the run of ended entries being walked.
             let mut below: Option<usize> = None;
             for i in start..all.len() {
@@ -20511,6 +20547,10 @@ impl GameState {
                     continue;
                 }
                 done[i] = true;
+                if phased_out {
+                    kept[i] = Some(TempControl { lapsed: all[i].lapsed || ended[i], ..all[i].clone() });
+                    continue;
+                }
                 if !on_battlefield {
                     continue; // card left play — nothing to revert
                 }
@@ -20672,7 +20712,9 @@ impl GameState {
         }
         let mut kept: Vec<TempCopy> = Vec::new();
         for mut tc in std::mem::take(&mut self.temporary_copies).into_iter().rev() {
-            if self.battlefield.find_by_id(tc.card).is_none() {
+            // CR 702.26f — a copy effect ends on a phased-out permanent too.
+            let away = self.phased_out.iter().position(|c| c.id == tc.card);
+            if away.is_none() && self.battlefield.find_by_id(tc.card).is_none() {
                 continue; // card left play — nothing to revert
             }
             if ends(&tc) {
@@ -20682,7 +20724,10 @@ impl GameState {
                     above.original = tc.original.take();
                     above.original_name = std::mem::take(&mut tc.original_name);
                 } else if let Some(def) = tc.original_def()
-                    && let Some(c) = self.battlefield.find_by_id_mut(tc.card)
+                    && let Some(c) = match away {
+                        Some(i) => Some(&mut self.phased_out[i]),
+                        None => self.battlefield.find_by_id_mut(tc.card),
+                    }
                 {
                     if tc.in_pile {
                         if let Some(part) = c.mutate_stack.iter_mut().find(|p| p.id == tc.card) {
@@ -23853,6 +23898,10 @@ impl GameState {
         // runs on every draw, for a list that is empty on almost every board.
         if self.library_tops_revealed.contains(&p) {
             retain_cold!(self.library_tops_revealed, |s| *s != p);
+            // "For as long as it remains on top, you may play it" (Temporal Aperture).
+            if let Some(top) = self.players[p].library.first_mut() {
+                top.forget_spell_choices();
+            }
         }
         // CR 121.2b — a per-turn draw cap applies to *individual* card draws,
         // so it gates every draw source, not just `Effect::Draw`'s count.
@@ -31039,7 +31088,12 @@ impl GameState {
         self.players[seat].library.shuffle(&mut self.rng.draw());
         // A one-shot top reveal (Aven Windreader) only covers the card that was
         // on top; a shuffle moves it.
-        retain_cold!(self.library_tops_revealed, |s| *s != seat);
+        if self.library_tops_revealed.contains(&seat) {
+            retain_cold!(self.library_tops_revealed, |s| *s != seat);
+            for card in self.players[seat].library.iter_mut() {
+                card.forget_spell_choices();
+            }
+        }
     }
 
     /// `viewer` sees `owner`'s hand (CR 701.20 reveal, or a look): the
@@ -32083,12 +32137,20 @@ impl GameState {
         let n = self.players.len();
         for p in 0..n {
             // Snapshot ids first so we can iterate without aliasing the hand.
-            let ids: Vec<crate::card::CardId> =
-                self.players[p].hand.iter().map(|c| c.id).collect();
+            let buried = |c: &&crate::card::CardInstance| {
+                matches!(c.definition.opening_hand, Some(crate::effect::OpeningHandEffect::StartInGraveyard(_)))
+            };
+            let ids: Vec<crate::card::CardId> = self.players[p]
+                .hand
+                .iter()
+                .chain(self.players[p].library.iter().filter(buried))
+                .map(|c| c.id)
+                .collect();
             for cid in ids {
                 let oh = self.players[p]
                     .hand
                     .iter()
+                    .chain(self.players[p].library.iter())
                     .find(|c| c.id == cid)
                     .and_then(|c| c.definition.opening_hand.clone());
                 let Some(oh) = oh else { continue };
@@ -32104,6 +32166,7 @@ impl GameState {
                 let name = self.find_card_anywhere(cid).map_or("", |c| c.definition.name);
                 let offer = match &oh {
                     Opening::StartInPlay { .. } => format!("Begin the game with {name} on the battlefield?"),
+                    Opening::StartInGraveyard(_) => format!("Begin the game with {name} in your graveyard?"),
                     Opening::ExileThen(_) => format!("Exile {name} from your opening hand?"),
                     _ => format!("Reveal {name} from your opening hand?"),
                 };
@@ -32145,6 +32208,26 @@ impl GameState {
                     crate::effect::OpeningHandEffect::ExileThen(body) => {
                         if let Some(card) = Self::take_card(&mut self.players[p].hand, cid) {
                             self.exile.push(card);
+                            let ctx = crate::game::effects::EffectContext::for_ability(cid, p, None);
+                            if let Ok(events) = self.resolve_effect_driven(&body, &ctx) {
+                                self.scratch.pending_cost_events.extend(events);
+                            }
+                        }
+                    }
+                    crate::effect::OpeningHandEffect::StartInGraveyard(body) => {
+                        // It was never in the deck to be drawn: the next card takes its place in hand.
+                        let pl = &mut self.players[p];
+                        let card = if let Some(card) = Self::take_card(&mut pl.hand, cid) {
+                            if !pl.library.is_empty() {
+                                let next = pl.library.remove(0);
+                                pl.hand.push(next);
+                            }
+                            Some(card)
+                        } else {
+                            Self::take_card(&mut pl.library, cid)
+                        };
+                        if let Some(card) = card {
+                            self.players[p].graveyard.push(card);
                             let ctx = crate::game::effects::EffectContext::for_ability(cid, p, None);
                             if let Ok(events) = self.resolve_effect_driven(&body, &ctx) {
                                 self.scratch.pending_cost_events.extend(events);
@@ -34977,6 +35060,7 @@ impl GameState {
             c.combat_defenders = None;
         }
         self.scratch.pending_control_changes.push((id, prev, new_ctrl));
+        self.forget_ring_bearer(id);
         // "For as long as you control this": over for good (Dungeon Geists' ruling).
         for i in 0..self.battlefield.len() {
             let c = &self.battlefield[i];

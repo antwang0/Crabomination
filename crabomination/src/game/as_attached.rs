@@ -146,7 +146,7 @@ impl GameState {
         // A re-attach to the same host replaces the earlier copy.
         self.revert_temporary_copies_where(|tc| tc.card == host && tc.source == Some(aura));
         let Some(h) = self.battlefield.find_by_id_mut(host) else { return };
-        let original = h.copiable_definition();
+        let original = h.own_definition();
         h.set_definition(model);
         self.temporary_copies.push(TempCopy { in_pile: false,
             card: host,

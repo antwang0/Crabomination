@@ -37,6 +37,11 @@ fn re_deals(s: &crate::game::types::PreventionShield) -> bool {
     s.redirect_to.is_some() || s.redirect_to_player.is_some() || s.reflect_by.is_some() || s.reflect
 }
 
+/// Does this shield replace damage rather than prevent it (CR 614.9)?
+fn replaces_damage(s: &crate::game::types::PreventionShield) -> bool {
+    s.destroy || s.redirect_to.is_some() || s.redirect_to_player.is_some()
+}
+
 /// Which of the damage-prevention funnel's battlefield statics exist right
 /// now, as a bit per family, gathered in one walk.
 ///
@@ -805,8 +810,16 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
-        if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
+        // Combat damage dealt together is one event: one counter, not one a source.
+        let shed = combat && self.scratch.combat_counter_shed.contains(&cid);
+        if !shed && self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
+        }
+        if shed {
+            return !self.damage_is_unpreventable_now_for(source, combat);
+        }
+        if combat {
+            self.scratch.combat_counter_shed.push(cid);
         }
         let Some(c) = self.battlefield_find_mut(cid) else { return false };
         c.remove_counters(CounterType::Shield, 1);
@@ -948,7 +961,12 @@ impl GameState {
                     });
                 }
             }
-            return amount;
+            // A redirection or "destroy it instead" prevents nothing, so it still applies.
+            return if self.turn.prevention_shields.iter().any(replaces_damage) {
+                self.apply_shields(ent, amount, source, events, combat, true)
+            } else {
+                amount
+            };
         }
         // Dark Sphere — "prevent half that damage, rounded down" from the next
         // source to hit you this turn. One shield, one damage event.
@@ -1553,6 +1571,21 @@ impl GameState {
         if self.turn.prevention_shields.is_empty() {
             return amount;
         }
+        self.apply_shields(ent, amount, source, events, combat, false)
+    }
+
+    /// The turn's shields over one damage event; `replacements_only` for damage
+    /// that can't be prevented (CR 615.12).
+    fn apply_shields(
+        &mut self,
+        ent: EntityRef,
+        amount: u32,
+        source: Option<crate::card::CardId>,
+        events: &mut Vec<GameEvent>,
+        combat: bool,
+        replacements_only: bool,
+    ) -> u32 {
+        use crate::game::types::PreventionTarget;
         let (to_player, to_card, key) = match ent {
             EntityRef::Player(p) => (Some(p), None, PreventionTarget::Player(p)),
             EntityRef::Permanent(c) => (None, Some(c), PreventionTarget::Permanent(c)),
@@ -1665,7 +1698,13 @@ impl GameState {
                 (s.target == key
                     || Some(s.target) == team_key
                     || Some(s.target) == creature_key
+                    || match (s.target, ent) {
+                        (PreventionTarget::PlayerAndCreatures(p), EntityRef::Player(q)) => p == q,
+                        (PreventionTarget::PlayerAndCreatures(p), _) => creature_key == Some(PreventionTarget::CreaturesOf(p)),
+                        _ => false,
+                    }
                     || s.target == PreventionTarget::Anything)
+                    && (!replacements_only || replaces_damage(s))
                     && (s.source.is_none() || s.source == source)
                     && (!s.from_creatures || src_creature)
                     && (!s.from_attackers || src_attacking)
@@ -1771,7 +1810,7 @@ impl GameState {
             idx += 1;
             !spent
         });
-        if prevented > 0 {
+        if prevented > 0 && !replacements_only {
             events.push(GameEvent::DamagePrevented { amount: prevented, to_player, to_card });
         }
         for (seat, by) in answered {
@@ -3526,6 +3565,9 @@ impl GameState {
                 // Prized Amalgam's gate — record gy→battlefield entries.
                 if matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
                     self.entered_from_graveyard_this_turn.insert(cid);
+                    if self.entered_from_hand_this_turn.contains(&cid) {
+                        self.entered_from_hand_this_turn.remove(&cid);
+                    }
                 }
                 // "When this card is put into your hand from your graveyard"
                 // (Golgari Brownscale). Emitted for any graveyard→hand return.
@@ -3567,6 +3609,9 @@ impl GameState {
                 // A blinked one entered from exile, wherever it came from before.
                 if self.entered_from_graveyard_this_turn.contains(&cid) {
                     self.entered_from_graveyard_this_turn.remove(&cid);
+                }
+                if self.entered_from_hand_this_turn.contains(&cid) {
+                    self.entered_from_hand_this_turn.remove(&cid);
                 }
             }
             self.place_card_in_dest(card, owner, &resolved_dest, events);

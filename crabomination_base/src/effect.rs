@@ -287,6 +287,8 @@ pub enum Selector {
     TargetsFrom(u8),
     /// "…a card at random from among them" — resolve the inner selector and
     /// keep one entity chosen uniformly at random (Volatile Chimera).
+    /// A random matching card of a random graveyard that has one (Call from the Grave).
+    RandomOfARandomGraveyard(crate::card::SelectionRequirement),
     RandomOf(std::sync::Arc<Selector>),
     /// The object that caused this trigger (attacker, dying creature, etc).
     TriggerSource,
@@ -1088,6 +1090,11 @@ pub enum Value {
     /// Number of cards in `who`'s library. Used by Body of Research's
     /// "for each card in your library" Fractal-token scaling.
     LibrarySizeOf(PlayerRef),
+    /// Cards in the graveyard, less those the creatures dying in this event put
+    /// there (CR 603.10a: threshold before a wrath, Decaying Soil).
+    GraveyardSizeBeforeDeaths(PlayerRef),
+    /// CR 702.164b — the sum of a creature's toxic values (Goliath Hatchery).
+    TotalToxicOf(std::sync::Arc<Selector>),
     /// The X value paid in the spell's cost.
     XFromCost,
     /// 1 while `pred` holds, else 0 — a predicate as a number ("if this
@@ -1625,9 +1632,9 @@ pub enum Value {
     PlayersWhoLostLifeThisTurn,
     /// Multicolored spells the player has cast this turn (Zenith Chronicler).
     MulticoloredSpellsCastThisTurn(PlayerRef),
-    /// The total toxic value of the selected permanents (Goliath Hatchery's
-    /// Corrupted draw; CR 702.180b sums instances).
-    ToxicOf(std::sync::Arc<Selector>),
+    /// The greatest total toxic value among creatures the player controls
+    /// (CR 702.180b sums instances).
+    GreatestToxicAmongControlled(PlayerRef),
     /// Creatures whose height, toughness plus mana value, is below the source's (The Judge of Height).
     CreaturesShorterThanSource,
     /// Two to the inner value, clamped at 30 to avoid overflow (SOS Mathemagics,
@@ -3026,6 +3033,13 @@ pub enum Predicate {
     /// Another creature entered under `who`'s control this turn — the
     /// self-excluding sibling of `CreatureEnteredThisTurn` (Bellowing Elk).
     AnotherCreatureEnteredThisTurn { who: PlayerRef },
+    /// CR 603.10a — a permanent of yours other than the source matches now, or
+    /// matched as it died beside this event ("as long as you control a Cleric,
+    /// this has 'Whenever …'": Relic Vial). Only for an `EventSpec.filter`.
+    ControlledAsItLeft { filter: crate::card::SelectionRequirement },
+    /// "If this creature attacked or blocked this combat", at end of combat
+    /// (Kjeldoran Home Guard).
+    SourceFoughtThisCombat,
     /// Guardian Project: no other creature you control and no creature card in
     /// your graveyard shares the trigger subject's name.
     TriggerSourceNameUniqueAmongYourCreatures,
@@ -5351,10 +5365,11 @@ pub enum Effect {
     /// lands and SBAs waiting for both (CR 120.3, 704.3). Not a fight (CR
     /// 701.14): Grim Contest uses toughness. No-op if either is missing.
     DealDamageToEachOther { first: Selector, second: Selector, first_amount: Value, second_amount: Value },
+    /// You and `with` exchange control of the `filter` permanent each controls
+    /// with the greatest mana value; ties are their controller's pick (Juxtapose).
+    ExchangeGreatest { with: PlayerRef, filter: crate::card::SelectionRequirement },
     /// CR 701.12 — exchange control of the two permanents at once (Switcheroo);
     /// no-op if either is missing.
-    /// Of a `GreatestManaValueControlledMatching` side a tie is its
-    /// controller's to break (Juxtapose).
     ExchangeControl { a: Selector, b: Selector },
     /// Perplexing Chimera: exchange control of `what` and the triggering spell.
     /// The card chains its own `ChooseNewTargetsForSpell`.
@@ -10722,9 +10737,9 @@ pub enum Effect {
     /// temporary tokens exiled at the next end step (Manaform Hellkite's
     /// Dragon Illusion, Kari Zev's Ragavan-style temps).
     ExileSource,
-    /// CR 701.21 — sacrifice the specific permanents `what` names (each by its
-    /// controller), unlike `Effect::Sacrifice`'s player choice: a delayed
-    /// end-step sacrifice (Footsteps of the Goryo).
+    /// CR 701.21a — you sacrifice the permanents `what` names, those of them you
+    /// control: "sacrifice it at the beginning of the next end step". For "its
+    /// controller sacrifices it", [`SacrificeSelected`](Self::SacrificeSelected).
     SacrificePermanent { what: Selector },
     /// "Sacrifice this unless you sacrifice [count] [filter]" (The Gitrog
     /// Monster): with too few, or a UI decline, the source goes. AutoDecider
@@ -11868,7 +11883,13 @@ pub enum Effect {
     /// CR 603.7 — "choose target creature. Whenever that creature is dealt damage this turn, it
     /// …": a delayed trigger whose source is that creature (Arcbond), so it outlasts the
     /// creature's abilities and is the caster's.
-    WheneverDealtDamageThisTurn { what: Selector, body: Box<Effect> },
+    /// `by_attacker`: only an attacking creature's damage (Glyph of Life).
+    WheneverDealtDamageThisTurn {
+        what: Selector,
+        body: Box<Effect>,
+        #[serde(default)]
+        by_attacker: bool,
+    },
     /// CR 603.4 — until end of turn, `body` per dying creature (anyone's) whose
     /// LKI matches `filter`; dead one = `TriggerSource`. Massacre Girl.
     WheneverCreatureDiesThisTurn {
@@ -12457,6 +12478,9 @@ pub enum Effect {
         /// non-empty list gates it on the damage source's colours.
         #[serde(default)]
         gain_life_colors: Vec<Color>,
+        /// "You and/or creatures you control", not every permanent (Shadowbane).
+        #[serde(default)]
+        creatures_only: bool,
     },
     /// CR 615.7 — prevent the next damage a chosen source would deal to any
     /// target this turn: the shield covers every recipient, unlike
@@ -13765,6 +13789,9 @@ pub enum DelayedTriggerKind {
 pub enum OpeningHandEffect {
     /// "If this card is in your opening hand, you may exile it. If you do, …" (Time Sidewalk).
     ExileThen(Effect),
+    /// "You may begin the game with this in your graveyard. If you do, …", from
+    /// the deck, wherever the shuffle put it (Buried Ogre).
+    StartInGraveyard(Effect),
     /// "If this is in your opening hand, you may begin the game with it on the
     /// battlefield", then `extra` (Gemstone Caverns' luck counter).
     StartInPlay {

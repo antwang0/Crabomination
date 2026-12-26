@@ -316,18 +316,10 @@ pub fn glyph_of_life() -> CardDefinition {
     glyph(
         "Glyph of Life",
         cost(&[w()]),
-        Effect::GrantTriggeredAbility {
+        Effect::WheneverDealtDamageThisTurn {
             what: target_filtered(R::Creature.and(R::HasCreatureType(CreatureType::Wall))),
-            trigger: Box::new(TriggeredAbility {
-                event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::LastDamagerOf(std::sync::Arc::new(Selector::This)),
-                        filter: R::IsAttacking,
-                    },
-                ),
-                effect: Effect::GainLife { who: you(), amount: Value::TriggerEventAmount },
-            }),
-            duration: Duration::EndOfTurn,
+            body: Box::new(Effect::GainLife { who: you(), amount: Value::TriggerEventAmount }),
+            by_attacker: true,
         },
     )
 }

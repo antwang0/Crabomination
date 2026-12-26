@@ -2420,7 +2420,7 @@ impl GameState {
             if decayed {
                 self.attacking_token_cleanup.push((
                     id,
-                    crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
+                    crate::effect::AttackingTokenCleanup::SacrificeByAtEndOfCombat(p as u8),
                 ));
             }
             // CR 702.86a — Annihilator N as an Attacks trigger, one an instance

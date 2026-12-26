@@ -262,6 +262,19 @@ fn jetsam_caps_the_free_cast_at_one_per_opponent() {
     assert!(g.exile.iter().any(|c| c.id == bolt), "exiled, not binned");
 }
 
+/// "A spell from each opponent's graveyard" is one a graveyard, not N of one.
+#[test]
+fn jetsam_takes_one_spell_a_graveyard() {
+    let mut g = GameState::new(vec![crabomination::player::Player::new(0, "A"), crabomination::player::Player::new(1, "B"), crabomination::player::Player::new(2, "C")]);
+    for _ in 0..2 {
+        g.add_card_to_graveyard(1, catalog::lightning_bolt());
+    }
+    let right = catalog::flotsam_jetsam().split.as_ref().unwrap().right.effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None);
+    g.resolve_effect(&right, &ctx).expect("Jetsam");
+    assert_eq!(g.stack.len(), 1, "both Bolts are in one graveyard");
+}
+
 /// Bustle pumps the team and flips a face-down creature up.
 #[test]
 fn bustle_pumps_and_unmasks() {

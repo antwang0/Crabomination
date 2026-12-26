@@ -835,9 +835,11 @@ pub fn arcanum_things() -> CardDefinition {
             Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
         ])
     });
+    let here = Predicate::EntityMatches { what: Selector::This, filter: R::OnBattlefield.and(R::OwnedByYou) };
     CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        activated_abilities: vec![act(cost(&[generic(2), w()]), swap)],
+        // CR 701.12a: all of the exchange or none of it.
+        activated_abilities: vec![act(cost(&[generic(2), w()]), when(here, swap))],
         ..equipment(
             "Arcanum Things",
             cost(&[generic(1), w()]),
