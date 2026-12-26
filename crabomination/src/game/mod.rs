@@ -33111,7 +33111,7 @@ impl GameState {
                 // CR 201.4a — a name outside the allowed namespace isn't a
                 // legal choice; treat it as naming nothing.
                 let legal = restrict_to.as_ref().is_none_or(|f| {
-                    crate::card_registry::lookup_by_name(name)
+                    crate::card_registry::lookup_face(name)
                         .is_some_and(|d| self.definition_matches_requirement(d, f, 0))
                 });
                 if !name.is_empty() && legal && (among.is_empty() || among.contains(name)) {

@@ -337,3 +337,35 @@ fn a_bot_plays_the_land_on_the_back() {
     let action = HeuristicBot::new().next_action(&g, 0);
     assert!(matches!(action, Some(GameAction::PlayLand(id)) if id == forest), "{action:?}");
 }
+
+#[test]
+fn cr_712_11_a_permission_covers_either_face() {
+    // "You may play that card": Valki off a Light Up the Stage is Tibalt for Tibalt's cost.
+    let mut g = pod(2);
+    let bala = on_top(&mut g, 0, catalog::bala_ged_recovery());
+    let valki = on_top(&mut g, 0, catalog::valki_god_of_lies());
+    cast(&mut g, catalog::light_up_the_stage(), &[]);
+    assert!(exiled(&g, valki) && exiled(&g, bala));
+    let back = GameAction::CastSpellBack { card_id: valki, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.empty();
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(g.perform_action(back.clone()).is_err(), "Valki's two mana don't buy Tibalt");
+    assert!(g.exile.iter().any(|c| c.id == valki && c.definition.name == "Valki, God of Lies"));
+    flood(&mut g, 0);
+    g.perform_action(back).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(name(&g, valki), "Tibalt, Cosmic Impostor");
+    g.perform_action(GameAction::PlayLandBack(bala)).unwrap();
+    assert_eq!(name(&g, bala), "Bala Ged Sanctuary");
+    // Off the top of the library, if the face is what may be cast from there.
+    for (seer, tibalt) in [(catalog::future_sight as fn() -> _, true), (catalog::vivien_champion_of_the_wilds, false), (catalog::garruks_horde, false)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, seer());
+        let valki = on_top(&mut g, 0, catalog::valki_god_of_lies());
+        flood(&mut g, 0);
+        let back = GameAction::CastSpellBack { card_id: valki, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(g.perform_action(back).is_ok(), tibalt, "{}", seer().name);
+    }
+}

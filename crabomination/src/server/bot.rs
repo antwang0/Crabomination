@@ -7919,6 +7919,19 @@ pub(super) fn casts_plain_permanent(state: &GameState, seat: usize, a: &GameActi
     })
 }
 
+/// `c` cast as the spell on its back, aimed; `None` for a land back or no legal target.
+fn back_cast(state: &GameState, seat: usize, c: &crate::card::CardInstance) -> Option<GameAction> {
+    let back = c.definition.back_face.as_deref().filter(|b| !b.is_land())?;
+    let (target, additional_targets) = if back.effect.requires_target() {
+        let (t, extras) = state.auto_targets_for_effect_all_slots(&back.effect, seat, None);
+        t.as_ref()?;
+        (t, extras)
+    } else {
+        (None, vec![])
+    };
+    Some(GameAction::CastSpellBack { card_id: c.id, target, additional_targets, mode: None, x_value: None })
+}
+
 /// A modal card to play as the land on its back (CR 712.11), for a seat short of lands
 /// with no other to play: the one whose front it is furthest from casting. Commander
 /// games only — the duel pools' nets were trained without it.
@@ -14707,30 +14720,13 @@ fn cast_candidates_all<'a>(
             .iter()
             .filter(|c| c.may_cast_back_from_graveyard),
     );
-    for c in back_sources {
-        let Some(back) = c.definition.back_face.as_deref() else { continue };
-        if back.is_land() {
-            continue;
-        }
-        let (target, additional_targets) = if back.effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(&back.effect, seat, None);
-            if t.is_none() {
-                continue;
-            }
-            (t, extras)
-        } else {
-            (None, vec![])
-        };
-        let action = GameAction::CastSpellBack {
-            card_id: c.id,
-            target,
-            additional_targets,
-            mode: None,
-            x_value: None,
-        };
-        castable.push((action, false));
-    }
+    castable.extend(back_sources.filter_map(|c| back_cast(state, seat, c)).map(|a| (a, false)));
     });
+    // CR 712.11 — "you may play that card" covers its other face.
+    if state.commander_game() {
+        let mine = |c: &&crate::card::CardInstance| c.cold_any(|k| k.may_play_until.is_some_and(|m| m.player == seat));
+        castable.extend(state.exile.iter().filter(mine).filter_map(|c| back_cast(state, seat, c)).map(|a| (a, false)));
+    }
 
     // Adventure creature (CR 716) and plotted cards (CR 702.170d): cast the
     // creature half / a plotted card from exile. `would_accept` enforces the

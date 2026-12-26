@@ -6719,7 +6719,7 @@ impl GameState {
                 }
                 return r;
             }
-            return Err(GameError::CardNotInHand(card_id));
+            return self.cast_back_face_elsewhere(card_id, target, additional_targets, mode, x_value);
         }
         let card = self.players[p].hand.iter_mut().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
         // CR 712.2 / 202.1a — a transforming DFC's back face prints no
@@ -6747,6 +6747,56 @@ impl GameState {
             c.revert_transform();
         }
         result
+    }
+
+    /// CR 712.11 — a permission to play a card in exile, or off the top of the library, covers
+    /// the spell on its back as well (2020-09-25).
+    fn cast_back_face_elsewhere(
+        &mut self,
+        card_id: CardId,
+        target: Option<Target>,
+        additional_targets: Vec<Target>,
+        mode: Option<usize>,
+        x_value: Option<u32>,
+    ) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let spell_back = |c: &crate::card::CardInstance| {
+            c.id == card_id
+                && c.definition.back_face.as_ref().is_some_and(|b| !b.is_land() && !b.cost.symbols.is_empty())
+        };
+        if self.players[p].library.first().is_some_and(spell_back) {
+            self.players[p].library[0].play_back_face();
+            let cast = self.cast_spell(card_id, target, additional_targets, mode, x_value);
+            if cast.is_err()
+                && let Some(c) = self.players[p].library.iter_mut().find(|c| c.id == card_id)
+            {
+                c.revert_transform();
+            }
+            return cast;
+        }
+        let i = self
+            .exile
+            .iter()
+            .position(|c| spell_back(c) && c.may_play_until.is_some_and(|m| m.player == p))
+            .ok_or(GameError::CardNotInHand(card_id))?;
+        let c = &mut self.exile[i];
+        let front = c.definition.cost.clone();
+        c.play_back_face();
+        // A grant that has you pay the card's cost asks for the cost of the face cast.
+        let own_cost = c.granted_alt_cast_cost_eot.as_ref() == Some(&front);
+        if own_cost {
+            c.granted_alt_cast_cost_eot = Some(c.definition.cost.clone());
+        }
+        let cast = self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value);
+        if cast.is_err()
+            && let Some(c) = self.exile.iter_mut().find(|c| c.id == card_id)
+        {
+            c.revert_transform();
+            if own_cost {
+                c.granted_alt_cast_cost_eot = Some(front);
+            }
+        }
+        cast
     }
 
     /// CR 702.160 — cast a Prototype artifact creature for its prototype
@@ -14664,6 +14714,17 @@ impl GameState {
         } else {
             triggers.into_iter().flat_map(|t| std::iter::repeat_n(t, 1 + extra)).collect()
         };
+        // What the cast paid, kept with the trigger: the spell may be countered under it (CR 608.2h).
+        let (mana_spent, converged_value) = self
+            .stack
+            .iter()
+            .find_map(|si| match si {
+                StackItem::Spell { card, mana_spent, converged_value, .. } if card.id == source => {
+                    Some((*mana_spent, *converged_value))
+                }
+                _ => None,
+            })
+            .unwrap_or((0, 0));
         for (filter, effect) in triggers {
             // Evaluate the trigger's filter (Infusion's
             // LifeGainedThisTurnAtLeast, etc.) before pushing. The ctx
@@ -14679,8 +14740,8 @@ impl GameState {
                     trigger_source: Some(crate::game::effects::EntityRef::Card(source)),
                     mode: 0,
                     x_value: cast_x,
-                    converged_value: 0,
-                    mana_spent: 0,
+                    converged_value,
+                    mana_spent,
                     mana_spent_by_color: Vec::new(),
                     source_name: None,
                     cast_from_hand: true,
@@ -14722,8 +14783,8 @@ impl GameState {
                     actor: None,
                     from_mana_ability: false,
                     x_value: cast_x,
-                    converged_value: 0,
-                    mana_spent: 0,
+                    converged_value,
+                    mana_spent,
                 });
                 continue;
             }
@@ -14744,6 +14805,8 @@ impl GameState {
                     .mode(mode)
                     .additional_targets(additional)
                     .x_value(cast_x)
+                    .mana_spent(mana_spent)
+                    .converged_value(converged_value)
                     // Self-cast trigger: carry the cast card's id so
                     // Effect::CopySpell can find it on the stack.
                     .trigger_source(Some(crate::game::effects::EntityRef::Card(source)))
