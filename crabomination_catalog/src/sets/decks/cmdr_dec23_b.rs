@@ -5524,7 +5524,10 @@ pub fn imperial_mask() -> CardDefinition {
                 what: Selector::This,
                 filter: R::NotToken,
             },
-            token_copy_of(PlayerRef::EachTeammate, n(1), Selector::This),
+            Effect::EachPlayerDoes {
+                who: PlayerRef::EachTeammate,
+                body: Box::new(token_copy_of(PlayerRef::You, n(1), Selector::This)),
+            },
         )],
         static_abilities: vec![stat(
             "You have hexproof.",

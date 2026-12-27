@@ -322,3 +322,13 @@ fn emberwilde_djinn_asks_the_same_player_twice() {
     assert_eq!(g.battlefield_find(djinn).unwrap().controller, 1);
     assert_eq!([0, 1].map(|s| g.players[s].life), [life[0], life[1] - 2]);
 }
+
+/// "Each of your teammates": all of them, and none for you.
+#[test]
+fn imperial_mask_reaches_every_teammate() {
+    let mut g = pod(4);
+    g.assign_teams(vec![vec![0, 1, 2], vec![3]]).unwrap();
+    enters(&mut g, 0, catalog::imperial_mask());
+    let masks = |s: usize| g.battlefield.iter().filter(|c| c.controller == s && c.definition.name == "Imperial Mask").count();
+    assert_eq!([0, 1, 2, 3].map(masks), [1, 1, 1, 0]);
+}

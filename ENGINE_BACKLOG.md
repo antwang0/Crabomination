@@ -241,7 +241,7 @@ does that its text doesn't say). **One card in two thousand was wrong; the seat'
   Necrogale's haste went to a token it never made. ✅ Takklemaggot with no host left; Torrent of Lava's ability, granted from the stack (`grant_scan` reads a waiting spell's statics, CR 113.6).
 - 🔧 **`CRAB_POD_VARIANT=planechase` and `archenemy` deal from every plane and scheme in the catalog, not fifteen and eight**: 28 of the first 30 audit seeds failed. Fixed: the bot's escape / unearth / convoke / blitz
   gates and the layer-5 gate read no plane; `gather_key` missed `shared_team_turns` (the team's attack is planned a member at a time); a combat-damage claim crowned a player who had left; an i32 size overflow.
-- ✅ **CR 802.4a: a teammate's creature blocked for you in every team variant**; only shared turns allow it (805.10d). `GameState::blocks_for`.
+- ✅ **CR 802.4a: a teammate's creature blocked for you in every team variant**; only shared turns allow it (805.10d). `GameState::blocks_for`. ✅ Imperial Mask copied itself for one teammate of several.
 - ✅ **"You may pay A or B" asked B of the ability's controller** once the seat parked between the two (Emberwilde Djinn took the wrong player's life and went to them): `MayPayBy`, `PlayerChoosesOne`, an ante branch, a
   theft-or-search and a copied spell's new targets run as the player through `run_as_player`, which re-wraps the tail.
 - 🔧 `RICH=1 meta_sweep told` runs on a board with something of every kind and a turn behind it; `EV=worn` puts an attachment on a 2/2; `told_rows.py --worn`, `--players`.
