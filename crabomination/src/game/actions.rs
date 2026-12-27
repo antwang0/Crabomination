@@ -5582,6 +5582,14 @@ fn effect_produced_colors_nested(effect: &Effect) -> crate::mana::ColorSet {
     }
 }
 
+/// CR 601.2c — how many different cards a spell must name before it can be cast: "two target creature cards" asks nobody for the
+/// first where there is only one. At least one, where slot 0 is asked for at all.
+fn cards_wanted(effect: &Effect, mode: Option<usize>, x: Option<u32>) -> usize {
+    let distinct = effect.distinct_target_range(mode).map_or(1, |(first, n)| if first == 0 { n } else { 1 });
+    let needed = effect.required_target_slots(mode, x.unwrap_or(0), false).unwrap_or(1);
+    usize::from(needed.min(distinct)).max(1)
+}
+
 impl GameState {
     // ── Play land ─────────────────────────────────────────────────────────────
 
@@ -7219,7 +7227,8 @@ impl GameState {
                     self.offboard_slot0_optional(&c.definition.effect, mode, x_value, card_id, &candidates)
                 });
                 if !skip {
-                    if candidates.is_empty() {
+                    let wanted = self.find_card_anywhere(card_id).map_or(1, |c| cards_wanted(&c.definition.effect, mode, x_value));
+                    if candidates.len() < wanted {
                         return Err(GameError::SelectionRequirementViolated);
                     }
                     self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
@@ -15461,7 +15470,7 @@ impl GameState {
         if skip {
             return Ok(false);
         }
-        if candidates.is_empty() {
+        if candidates.len() < self.find_card_anywhere(card_id).map_or(1, |c| cards_wanted(&c.definition.effect, mode, x_value)) {
             return Err(GameError::SelectionRequirementViolated);
         }
         self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {

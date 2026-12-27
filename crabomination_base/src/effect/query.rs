@@ -7520,7 +7520,7 @@ impl Effect {
             // `Seq[If { kicked, …, up to two }, tokens]`).
             Effect::Seq(steps)
                 if self.min_targets_in_mode(mode).is_none()
-                    || steps.iter().any(|e| matches!(e, Effect::SlotGroups(_))) =>
+                    || steps.iter().any(|e| matches!(e, Effect::SlotGroups(_) | Effect::TargetsExactlyX { .. })) =>
             {
                 steps
                     .iter()
