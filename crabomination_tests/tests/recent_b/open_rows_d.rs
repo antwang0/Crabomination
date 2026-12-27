@@ -187,3 +187,20 @@ fn an_uncalled_coin_is_not_won() {
     drain_stack(&mut g);
     assert_eq!(cards(&g, 0), held + 1, "one that is called");
 }
+
+/// CR 608.2d — "put it into your hand or graveyard", "one color word … or one basic land type": chosen as the spell resolves,
+/// so an opponent responds to neither.
+#[test]
+fn a_choice_the_text_leaves_to_resolution_is_made_there() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let guidance = catalog::commander_text(&catalog::dinas_guidance()).unwrap();
+    script(&mut g, [DecisionAnswer::Amount(1), DecisionAnswer::Search(Some(bear))]);
+    cast(&mut g, guidance, &[]);
+    assert!(in_graveyard(&g, 0, bear));
+    let bend = catalog::commander_text(&catalog::mind_bend()).unwrap();
+    for def in [bend, catalog::whim_of_volrath(), catalog::crystal_spray(), catalog::dream_cache()] {
+        let name = def.name;
+        assert!(!format!("{:?}", def.effect).contains("ChooseMode"), "{name} announces a mode");
+    }
+}

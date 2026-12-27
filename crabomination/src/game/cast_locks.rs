@@ -255,7 +255,8 @@ impl GameState {
         let Some(cond) = &card.definition.cast_condition else { return Ok(()) };
         // "You may cast this from your graveyard, but not from anywhere else" (Haakon).
         if card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast)
-            && self.players[p].graveyard.iter().any(|c| c.id == card.id)
+            && (self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard))
+                || self.players[p].graveyard.iter().any(|c| c.id == card.id))
         {
             return Ok(());
         }

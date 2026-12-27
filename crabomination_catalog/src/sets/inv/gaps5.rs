@@ -274,10 +274,7 @@ pub fn crystal_spray() -> CardDefinition {
         "Crystal Spray",
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
-            Effect::ChooseMode(vec![
-                Effect::ReplaceColorWord { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::EndOfTurn },
-                Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::EndOfTurn },
-            ]),
+            crate::sets::decks::cmdr_kit::reword(R::Permanent.or(R::IsSpellOnStack), Duration::EndOfTurn),
             draw(1),
         ]),
     )

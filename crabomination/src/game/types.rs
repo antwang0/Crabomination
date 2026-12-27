@@ -2368,7 +2368,7 @@ impl GameAction {
     }
 
     /// The X a cast or an activation leaves to be announced, to fill in.
-    pub(crate) fn x_slot(&mut self) -> Option<&mut Option<u32>> {
+    pub fn x_slot(&mut self) -> Option<&mut Option<u32>> {
         use GameAction as A;
         match self {
             A::CastSpell { x_value, .. }
@@ -2434,6 +2434,11 @@ impl GameAction {
             GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
             _ => None,
         )
+    }
+
+    /// Slots 1+ of [`Self::targets`], to add to.
+    pub fn later_targets(&mut self) -> Option<&mut Vec<Target>> {
+        with_targets!(self, |_target, more| Some(more), _ => None,)
     }
 }
 

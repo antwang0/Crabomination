@@ -581,9 +581,9 @@ pub fn dream_cache() -> CardDefinition {
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
             crate::effect::shortcut::draw(3),
-            Effect::ChooseMode(vec![
-                Effect::ChooseFromHandToTopOfLibrary { who: PlayerRef::You, count: Value::Const(2) },
-                Effect::PutCardsFromHandOnBottom { who: Selector::You, count: Value::Const(2) },
+            crate::effect::shortcut::your_choice_of([
+                ("Both on top", Effect::ChooseFromHandToTopOfLibrary { who: PlayerRef::You, count: Value::Const(2) }),
+                ("Both on the bottom", Effect::PutCardsFromHandOnBottom { who: Selector::You, count: Value::Const(2) }),
             ]),
         ]),
     )

@@ -107,9 +107,6 @@ fn pick_densest(table: &[(ManaColor, u32)], legal: &[ManaColor]) -> ManaColor {
 /// colors)`. Stamped onto the resolution scratch so the spell body can read
 /// `Value::Sacrificed*` and `Predicate::SacrificedWas*`.
 type SacrificeSnapshot = (CardId, u32, bool, i32, u32, bool, bool, Vec<ManaColor>);
-/// Rebuilds a suspended cast's action from its card, target, extra targets,
-/// mode and X (`pose_extra_cast_target`'s `replay`).
-type CastReplay = fn(CardId, Option<Target>, Vec<Target>, Option<usize>, Option<u32>) -> GameAction;
 
 /// CR 804.2 — the 2HG deploy-creatures option's grant, "{T}: Target teammate
 /// gains control of this creature. Activate only as a sorcery."
@@ -7250,9 +7247,7 @@ impl GameState {
         }
         // Multi-target spells: bind the next missing slot (see
         // `pose_extra_cast_target`).
-        if self.pose_extra_cast_target(card_id, &target, &additional_targets, mode, x_value, |card_id, target, additional_targets, mode, x_value| {
-            GameAction::CastSpell { card_id, target, additional_targets, mode, x_value }
-        }) {
+        if self.pose_own_later_target(GameAction::CastSpell { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value }) {
             return Ok(vec![]);
         }
         // Coram, the Undertaker — a card milled into ANY graveyard this turn.
@@ -8895,16 +8890,11 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         // Spell must have Conspire and at least one color (a colorless spell
-        // can never satisfy "shares a color" — CR 702.79b). It is cast from
-        // hand, or from exile off a may-play grant (Rassilon's conspire).
-        let in_hand = self.players[p].hand.iter().any(|c| c.id == card_id);
+        // can never satisfy "shares a color" — CR 702.79b).
         let spell_colors = self.players[p]
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .or_else(|| {
-                self.exile.iter().find(|c| c.id == card_id && c.may_play_until.is_some_and(|m| m.player == p))
-            })
             .filter(|c| self.spell_has_conspire(p, c))
             .map(|c| self.colors_here(c))
             .ok_or(GameError::CardNotInHand(card_id))?;
@@ -8924,11 +8914,7 @@ impl GameState {
         }
         // Tap both as the additional cost, then cast and copy once.
         self.tap_as_cost(&[c0, c1]);
-        let mut events = if in_hand {
-            self.cast_spell(card_id, target, additional_targets, mode, x_value)?
-        } else {
-            self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value)?
-        };
+        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         self.cast_copies(p, card_id, 1, None, &mut events);
         Ok(events)
     }
@@ -10418,7 +10404,8 @@ impl GameState {
             .find(|c| c.id == card_id)
             .and_then(|c| c.definition.has_split().cloned())
             .ok_or(GameError::CardNotInHand(card_id))?;
-        if fused && !split.fuse {
+        // CR 702.102a — from the hand, and nowhere else.
+        if fused && (!split.fuse || self.casting_hop.is_some_and(|(id, _)| id == card_id)) {
             return Err(GameError::NotFusable);
         }
         // CR 702.127a — an Aftermath half can be cast only from the graveyard
@@ -10448,6 +10435,15 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
+        // CR 702.102d — a fused spell's targets are the left half's, then the right's.
+        let left = self.players[p].hand.iter().find(|c| c.id == card_id).filter(|_| fused).map(|c| c.definition.effect.clone());
+        let announced = match left {
+            Some(left) => Effect::SlotGroups(vec![left, split.right.effect.clone()]),
+            None => split.right.effect.clone(),
+        };
+        if self.half_targets_violate(&announced, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // Build the cost: the right half's cost, plus the left half's cost
         // when fused (CR 702.102 — pay both costs).
         let mut cost = if fused { split.right.cost.clone() } else { self.half_cost_where_it_is(p, card_id, &split.right.cost) };
@@ -10476,7 +10472,7 @@ impl GameState {
             // CR 101.2 / 601.2c — the locks and the target gate read the face
             // being cast (fused: both halves' colours, CR 702.102c).
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), mode, false, x_value)?;
+            self.announced_required_target(&probe, &announced, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             kind = self.spell_kind_for(p, &probe);
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
@@ -10544,6 +10540,9 @@ impl GameState {
             !split.right.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
+        }
+        if self.half_targets_violate(&split.right.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
         }
         let mut cost = if split.right.cost.has_x() {
             split.right.cost.with_x_value(x_value.unwrap_or(0))
@@ -15141,16 +15140,13 @@ impl GameState {
     /// missing slot here — a `wants_ui` caster picks via `ChooseTarget`
     /// (suspend + clean replay; nothing paid yet), others auto-fill; no
     /// candidate leaves it empty ("up to one"). Shared by hand and flashback
-    /// casts (`replay` rebuilds the action). Returns `true` if it suspended.
-    fn pose_extra_cast_target(
-        &mut self,
-        card_id: CardId,
-        target: &Option<Target>,
-        additional_targets: &[Target],
-        mode: Option<usize>,
-        x_value: Option<u32>,
-        replay: CastReplay,
-    ) -> bool {
+    /// casts, and by the others off `game/next_target.rs`. `effect` is what `cast` announces.
+    /// Returns `true` if it suspended.
+    pub(crate) fn pose_extra_cast_target(&mut self, cast: &GameAction, effect: &Effect) -> bool {
+        let Some(card_id) = cast.cast_card_id() else { return false };
+        let (target, additional_targets) = cast.targets();
+        let (target, x_value) = (&target.cloned(), cast.announced_x());
+        let mode = cast.clone().mode_slot().and_then(|m| *m);
         let p = self.priority.player_with_priority;
         // A `DeclineTarget` answer stamps this cast's shape into the
         // suppress scratch — skip the prompt so declining ends target
@@ -15175,12 +15171,10 @@ impl GameState {
                 // Total: a slot count past `u8` is past every printed cap
                 // (an unbounded slot run once overflowed here).
                 let slot = u8::try_from(1 + additional_targets.len()).ok()?;
-                if self.past_cap(&card.definition.effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
+                if self.past_cap(effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
-                card.definition
-                    .effect
-                    .target_filter_for_slot_in_mode(slot, mode)
+                effect.target_filter_for_slot_in_mode(slot, mode)
                     .map(|f| {
                         (
                             f.resolve_x(x_value.unwrap_or(0)),
@@ -15191,16 +15185,14 @@ impl GameState {
                             // asks for a player to draw X and then for any
                             // target to take X, and both prompts read the
                             // same.
-                            card.definition
-                                .effect
-                                .target_slot_text(slot, mode)
+                            effect.target_slot_text(slot, mode)
                                 .unwrap_or_else(|| {
                                     crate::decision::EXTRA_CAST_TARGET_PROMPT.to_string()
                                 }),
                             // "Up to N targets" slots past the printed
                             // minimum may be declined.
-                            !card.definition.effect.targets_one_plus_kicks()
-                                && card.definition.effect.target_slot_optional_x(
+                            !effect.targets_one_plus_kicks()
+                                && effect.target_slot_optional_x(
                                     slot,
                                     mode,
                                     x_value.unwrap_or(0),
@@ -15209,9 +15201,7 @@ impl GameState {
                             // instance must name distinct objects.
                             // `Some(first)`: distinct from the picks at
                             // slots `first..`.
-                            card.definition
-                                .effect
-                                .distinct_target_range(mode)
+                            effect.distinct_target_range(mode)
                                 .filter(|&(first, n)| slot >= first && slot < first.saturating_add(n))
                                 .map(|(first, _)| usize::from(first)),
                         )
@@ -15223,9 +15213,7 @@ impl GameState {
         // CR 601.2c — one target per opponent (`ForEachOpponentTarget`):
         // no slot past the opponent count, and no candidate under a
         // controller already named.
-        let (per_opponent, per_player) = self.find_card_anywhere(card_id).map_or((false, false), |c| {
-            (c.definition.effect.per_opponent_targets(mode), c.definition.effect.per_player_targets(mode))
-        });
+        let (per_opponent, per_player) = (effect.per_opponent_targets(mode), effect.per_player_targets(mode));
         let seats = if per_player { self.living_seats().count() } else { self.opponents_of(p).len() };
         let slot_info = slot_info.filter(|_| !per_opponent || 1 + additional_targets.len() < seats);
         if let Some((filter, source_name, slot_text, optional, distinct)) = slot_info {
@@ -15271,7 +15259,7 @@ impl GameState {
                         },
                         resume: crate::game::types::ResumeContext::CastExtraTargetPick {
                             caster: p,
-                            action: Box::new(replay(card_id, target.clone(), additional_targets.to_vec(), mode, x_value)),
+                            action: Box::new(cast.clone()),
                         },
                     }));
                     return true;
@@ -15290,7 +15278,7 @@ impl GameState {
             // player with protection from its type (CR 702.16j), is a prompt
             // whose answer always fails, and a bot recast forever (Arc
             // Lightning at Kor Firewalker, 2026-10-27).
-            let spell = self.find_card_anywhere(card_id).cloned();
+            let spell = self.find_card_anywhere(card_id).map(|c| Self::other_face(c, cast).unwrap_or_else(|| c.clone()));
             // CR 601.2c — "another target" reads the slots already named, as
             // the cast's own check will: Common Goal offered its third slot the
             // creature in its second, and refused it.
@@ -15369,7 +15357,7 @@ impl GameState {
                     },
                     resume: crate::game::types::ResumeContext::CastExtraTargetPick {
                         caster: p,
-                        action: Box::new(replay(card_id, target.clone(), additional_targets.to_vec(), mode, x_value)),
+                        action: Box::new(cast.clone()),
                     },
                 }));
                 return true;
@@ -15659,9 +15647,7 @@ impl GameState {
         // CR 702.34a — a flashback cast is a cast: a multi-target spell
         // (Predictive Preparations' "one or two target creatures") asks for
         // its slots 1+ the way the hand cast does.
-        if self.pose_extra_cast_target(card_id, &target, &additional_targets, mode, x_value, |card_id, target, additional_targets, mode, x_value| {
-            GameAction::CastFlashback { card_id, target, additional_targets, mode, x_value }
-        }) {
+        if self.pose_own_later_target(GameAction::CastFlashback { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value }) {
             return Ok(vec![]);
         }
         // Validate target.
@@ -16612,6 +16598,7 @@ impl GameState {
         card.cast_from_exile = matches!(source_zone, Zone::Exile);
         card.cast_from_library = matches!(source_zone, Zone::Library);
         card.cast_from_graveyard = matches!(source_zone, Zone::Graveyard);
+        let face = self.take_off_face(&mut card);
         // Route to exile on resolve when the granting effect demands it
         // (Nita's "if would go to graveyard, exile instead").
         if exile_after {
@@ -16634,7 +16621,7 @@ impl GameState {
         events.push(GameEvent::SpellCast {
             player: p,
             card_id,
-            face: CastFace::Front,
+            face,
         });
         self.finalize_cast(
             p,

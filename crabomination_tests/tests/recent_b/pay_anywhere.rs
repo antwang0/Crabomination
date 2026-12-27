@@ -32,7 +32,6 @@ fn ways() -> Vec<(&'static str, fn() -> CardDefinition, Way)> {
         ("spree", catalog::final_showdown, |card_id, _| A::CastSpellSpree { card_id, spree_modes: vec![0], target: None, additional_targets: vec![], x_value: None }),
         ("bestow", catalog::boon_satyr, |card_id, b| A::CastBestow { card_id, target: Some(perm(b.mine[0])), additional_targets: vec![], mode: None, x_value: None }),
         ("prototype", catalog::phyrexian_fleshgorger, |card_id, _| A::CastPrototype { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
-        ("fuse", catalog::wear_tear, |card_id, b| A::CastSplitFused { card_id, target: Some(perm(b.rock)), additional_targets: vec![], mode: None, x_value: None }),
         ("door", catalog::bottomless_pool_locker_room, |card_id, _| A::CastRoomDoor { card_id, right: true }),
         ("morph", catalog::exalted_angel, |card_id, _| A::CastFaceDown { card_id }),
         ("mutate", catalog::gemrazer, |card_id, b| A::CastMutate { card_id, target: b.mine[0], on_top: true, x_value: None }),
@@ -181,4 +180,210 @@ fn a_lender_is_spent_by_a_kicked_spell_too() {
     let evoked = |card_id| A::CastSpellAlternative { card_id, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None };
     assert!(outcome(&mut g, evoked(first)).is_ok());
     assert!(outcome(&mut g, evoked(second)).is_err(), "one creature spell a turn");
+}
+
+/// CR 601.3e / 702.85a / 715.3a — a card cast for free is cast by any of its faces the effect allows.
+#[test]
+fn a_cascade_may_be_the_other_half() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    // Seat 0, a person, casts a Bloodbraid Elf (4) or discovers into `top`: what each question offered, answered `say`.
+    let run = |caster: fn() -> CardDefinition, top: CardDefinition, say: &str| {
+        let (mut g, _) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let id = g.add_card_to_library(0, top);
+        let next = g.add_card_to_library(0, catalog::forest());
+        g.players[0].library.retain(|c| c.id == id || c.id == next);
+        g.players[0].library.sort_by_key(|c| c.id != id);
+        flood(&mut g, 0);
+        let mut offered = Vec::new();
+        let card_id = hand(&mut g, 0, caster());
+        g.perform_action(A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        for _ in 0..40 {
+            let Some(p) = g.pending_decision.clone() else {
+                if g.stack.is_empty() {
+                    break;
+                }
+                g.perform_action(A::PassPriority).unwrap();
+                continue;
+            };
+            let answer = match &p.decision {
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+                Decision::ChooseOption { options, .. } => {
+                    offered = options.clone();
+                    DecisionAnswer::Amount(options.iter().position(|o| o == say).expect(say) as u32)
+                }
+                Decision::ChooseTarget { .. } => DecisionAnswer::Target(Target::Player(1)),
+                d => panic!("{d:?}"),
+            };
+            g.perform_action(A::SubmitDecision(answer)).unwrap();
+        }
+        (g, id, offered)
+    };
+    let name = |g: &GameState, id| g.battlefield_find(id).map(|c| c.definition.name.to_string());
+    // An Adventure: Stomp, and the Giant waits in exile.
+    let (g, giant, offered) = run(catalog::bloodbraid_elf, catalog::bonecrusher_giant(), "Stomp");
+    assert_eq!(offered, ["Bonecrusher Giant", "Stomp"]);
+    assert_eq!(g.players[1].life, 18);
+    assert!(g.exile.iter().any(|c| c.id == giant && c.on_adventure && c.definition.name == "Bonecrusher Giant"));
+    let (g, giant, _) = run(catalog::bloodbraid_elf, catalog::bonecrusher_giant(), "Bonecrusher Giant");
+    assert_eq!(name(&g, giant).as_deref(), Some("Bonecrusher Giant"));
+    // Tibalt costs seven: more than the Elf, and more than discover 5.
+    for caster in [catalog::bloodbraid_elf as fn() -> CardDefinition, catalog::trumpeting_carnosaur] {
+        let (g, valki, offered) = run(caster, catalog::valki_god_of_lies(), "");
+        assert!(offered.is_empty(), "{offered:?}");
+        assert_eq!(name(&g, valki).as_deref(), Some("Valki, God of Lies"));
+    }
+    // The Bridge is five: discover 5 may be it, and it is that permanent.
+    let (g, esika, _) = run(catalog::trumpeting_carnosaur, catalog::esika_god_of_the_tree(), "The Prismatic Bridge");
+    assert_eq!(name(&g, esika).as_deref(), Some("The Prismatic Bridge"));
+    // Either half of a split card, which is four in all (CR 709.4b).
+    let (g, fire, offered) = run(catalog::trumpeting_carnosaur, catalog::fire_ice(), "Ice");
+    assert_eq!(offered, ["Fire", "Ice"]);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == fire && c.definition.name == "Fire // Ice"));
+    // A bot settles each face and takes one.
+    let (mut g, _) = table();
+    let esika = g.add_card_to_library(0, catalog::esika_god_of_the_tree());
+    g.players[0].library.retain(|c| c.id == esika);
+    g.players[0].wants_ui = true;
+    announce(&mut g, 0, catalog::trumpeting_carnosaur(), &[]);
+    let mut bot = crabomination::server::bot::HeuristicBot::new();
+    for _ in 0..30 {
+        let act = g.pending_decision.is_some().then(|| crabomination::server::bot::Bot::next_action(&mut bot, &g, 0)).flatten();
+        g.perform_action(act.unwrap_or(A::PassPriority)).unwrap();
+        if g.battlefield_find(esika).is_some() {
+            break;
+        }
+    }
+    assert!(g.battlefield_find(esika).is_some());
+}
+
+/// CR 601.3e — what "you may cast any number of [spells] from among them" allows is asked of the face.
+#[test]
+fn a_free_cast_is_any_face_its_effect_names() {
+    use crabomination::card::{CardType, SelectionRequirement as R, Zone};
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let faces = |def: CardDefinition, filter: Option<R>| {
+        let (mut g, _) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let id = g.add_card_to_exile(0, def);
+        let source = ready(&mut g, 0, catalog::sol_ring());
+        let etali = Effect::CastAnyOrderWithoutPaying {
+            what: Selector::ExactObjects(vec![id]),
+            source_zone: Zone::Exile,
+            filter,
+            cap: None,
+            total_mana_value: None,
+            exile_after: false,
+        };
+        // On the stack, as the trigger it is: its questions park there.
+        g.push_stack(crabomination::game::types::TriggerPush::new(source, 0, etali).build());
+        g.perform_action(A::PassPriority).unwrap();
+        g.perform_action(A::PassPriority).unwrap();
+        match &g.pending_decision.as_ref().expect("which card").decision {
+            Decision::ChooseCards { .. } => {}
+            d => panic!("{d:?}"),
+        }
+        g.perform_action(A::SubmitDecision(DecisionAnswer::Cards(vec![id]))).unwrap();
+        match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+            Some(Decision::ChooseOption { options, .. }) => options,
+            _ => Vec::new(),
+        }
+    };
+    assert_eq!(faces(catalog::brazen_borrower(), None), ["Brazen Borrower", "Petty Theft"]);
+    assert!(faces(catalog::brazen_borrower(), Some(R::Creature)).is_empty(), "no instant");
+    assert!(faces(catalog::fire_ice(), Some(R::HasCardType(CardType::Instant))).len() == 2);
+}
+
+/// CR 601.2c — a person names one target at a time: whichever way a spell of two is cast, the second is asked for, and what
+/// was chosen for the cast is still so when it is. The client had sent slot 0 alone, and most of these went without.
+#[test]
+fn every_way_to_cast_asks_for_the_next_target() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::game::types::TurnStep;
+    let (target, more, mode, x_value) = (|b: &Board| Some(perm(b.mine[0])), Vec::new, None, None);
+    let prey = |g: &mut GameState| bury(g, 0, catalog::prey_upon());
+    type Setup<'a> = &'a dyn Fn(&mut GameState) -> CardId;
+    type Act<'a> = &'a dyn Fn(CardId, &Board) -> A;
+    let cast: Act = &|card_id, b| A::CastSpell { card_id, target: target(b), additional_targets: more(), mode, x_value };
+    let rows: [(&str, Setup, Act); 9] = [
+        ("the hand", &|g| hand(g, 0, catalog::prey_upon()), cast),
+        ("Kess", &|g| (ready(g, 0, catalog::kess_dissident_mage()), prey(g)).1, cast),
+        ("Future Sight", &|g| {
+            ready(g, 0, catalog::future_sight());
+            let id = g.add_card_to_library(0, catalog::prey_upon());
+            g.players[0].library.retain(|c| c.id == id);
+            id
+        }, cast),
+        ("a permission", &|g| lent(g, catalog::prey_upon(), true, false), cast),
+        ("Underworld Breach", &|g| {
+            ready(g, 0, catalog::underworld_breach());
+            (0..3).for_each(|_| _ = bury(g, 0, catalog::forest()));
+            prey(g)
+        }, &|card_id, b| A::CastEscape { card_id, target: target(b), additional_targets: more(), mode, x_value, exile_cards: vec![] }),
+        ("a free permission", &|g| lent(g, catalog::prey_upon(), false, false), &|card_id, b| {
+            A::CastFromZoneWithoutPaying { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("aftermath", &|g| bury(g, 0, catalog::prepare_fight()), &|card_id, b| {
+            A::CastAftermath { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("a split card's right half", &|g| hand(g, 0, catalog::flesh_blood()), &|card_id, b| {
+            A::CastSplitRight { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("fuse", &|g| hand(g, 0, catalog::armed_dangerous()), &|card_id, b| {
+            A::CastSplitFused { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+    ];
+    for (from, put, act) in rows {
+        let (mut g, b) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        g.step = TurnStep::PreCombatMain;
+        let id = put(&mut g);
+        flood(&mut g, 0);
+        g.perform_action(act(id, &b)).unwrap_or_else(|e| panic!("{from}: {e:?}"));
+        for _ in 0..6 {
+            let Some(p) = g.pending_decision.as_ref() else { break };
+            let answer = match &p.decision {
+                Decision::ChooseTarget { legal, .. } => {
+                    let at = if legal.contains(&perm(b.bear)) { perm(b.bear) } else { legal[0].clone() };
+                    DecisionAnswer::Target(at)
+                }
+                // What an escape exiles.
+                Decision::ChooseCards { candidates, min, .. } => {
+                    DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+                }
+                d => panic!("{from}: {d:?}"),
+            };
+            g.perform_action(A::SubmitDecision(answer)).unwrap_or_else(|e| panic!("{from}: {e:?}"));
+        }
+        let named = g.stack.iter().find_map(|i| match i {
+            crabomination::game::types::StackItem::Spell { target, additional_targets, .. } => {
+                Some((target.clone(), additional_targets.clone()))
+            }
+            _ => None,
+        });
+        assert_eq!(named, Some((target(&b), vec![perm(b.bear)])), "{from}");
+    }
+}
+
+/// CR 702.102 — fused, a split card is two spells' worth of targets, each fit for its own half; from the hand alone.
+#[test]
+fn fuse_is_for_the_hand() {
+    let (mut g, b) = table();
+    let ward = ready(&mut g, 1, catalog::underworld_breach());
+    let id = hand(&mut g, 0, catalog::wear_tear());
+    flood(&mut g, 0);
+    let both = |card_id, second| A::CastSplitFused { card_id, target: Some(perm(b.rock)), additional_targets: vec![perm(second)], mode: None, x_value: None };
+    assert!(g.perform_action(both(id, b.bear)).is_err(), "Tear's target is an enchantment");
+    g.perform_action(both(id, ward)).expect("Wear and Tear");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(b.rock).is_none() && g.battlefield_find(ward).is_none());
+    let (mut g, b) = table();
+    let ward = ready(&mut g, 1, catalog::underworld_breach());
+    let id = lent(&mut g, catalog::wear_tear(), true, false);
+    flood(&mut g, 0);
+    let both = A::CastSplitFused { card_id: id, target: Some(perm(b.rock)), additional_targets: vec![perm(ward)], mode: None, x_value: None };
+    assert!(g.perform_action(both).is_err());
 }

@@ -5,7 +5,7 @@
 
 use super::cast_aim::CastAim;
 use super::{EffectContext, EntityRef};
-use crate::card::{CardId, Zone};
+use crate::card::{CardId, SelectionRequirement, Zone};
 use crate::decision::OptionalKind;
 use crate::effect::{Effect, PlayerRef, Selector, UncastDest};
 use crate::game::GameState;
@@ -514,7 +514,7 @@ impl GameState {
     /// Whether an immediate cast by `seat` is theirs to accept and aim. A
     /// duel's bots prompt too, but were trained on the engine's pick, so there
     /// only a player tapping their own mana is asked.
-    pub(super) fn asks_immediate_cast(&self, seat: usize) -> bool {
+    pub(crate) fn asks_immediate_cast(&self, seat: usize) -> bool {
         self.poses_choices(seat) && !self.scratch.immediate_cast_unasked
     }
 
@@ -537,16 +537,19 @@ impl GameState {
 
     /// Cast `card`, which `ctx.controller` just picked, from `zone` for free.
     /// A prompting seat names its target; nobody is asked "cast it?" again.
+    /// `fits`: the spells the effect allows (`Effect::CastFreeNaming`).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn cast_picked_free(
         &mut self,
         card: CardId,
         zone: Zone,
         exile_after: bool,
+        fits: Option<SelectionRequirement>,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         if self.asks_immediate_cast(ctx.controller) {
-            let naming = Effect::CastFreeNaming { card, player: ctx.controller, zone, exile_after };
+            let naming = Effect::CastFreeNaming { card, player: ctx.controller, zone, exile_after, fits: fits.map(Box::new) };
             return self.run_effect(&naming, ctx, events);
         }
         self.run_effect(
@@ -571,6 +574,7 @@ impl GameState {
         player: usize,
         zone: Zone,
         exile_after: bool,
+        fits: Option<&SelectionRequirement>,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -579,20 +583,22 @@ impl GameState {
             return Ok(());
         }
         let Some(spell) = self.find_card_anywhere(card).cloned() else { return Ok(()) };
-        let blocked = zone != Zone::Hand && self.cast_from_zone_blocked(player, &spell.definition, zone);
+        let mut cursor = 0;
+        let Some(face) = self.ask_free_face(&mut cursor, &spell, player, zone, fits, effect) else { return Ok(()) };
+        let shown = face.as_ref().map_or(&spell, |f| &f.shown);
+        let blocked = zone != Zone::Hand && self.cast_from_zone_blocked(player, &shown.definition, zone);
         if blocked
-            || spell.definition.is_land()
-            || self.resolution_cast_locked(player, &spell)
+            || shown.definition.is_land()
+            || self.resolution_cast_locked(player, shown)
             || self.free_cast_overflows_stack(card, player)
         {
             self.clear_answer_log();
             return Ok(());
         }
-        let mut cursor = 0;
-        let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, player, 0, effect) else { return Ok(()) };
+        let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
         self.clear_answer_log();
         let Some(aim) = aim else { return Ok(()) };
-        events.extend(self.cast_card_aimed(player, card, zone, aim, None, exile_after)?);
+        events.extend(self.wearing(card, face, |g| g.cast_card_aimed(player, card, zone, aim, None, exile_after))?);
         if self.find_card_zone(card) != Some(zone) {
             self.scratch.cast_immediately_this_resolution = true;
         }
@@ -645,7 +651,7 @@ impl GameState {
     /// "Cast any number of [`offers`] free, in any order", a prompting seat's
     /// half of `Effect::CastAnyOrderWithoutPaying`: they pick one, name its
     /// target, and are offered the rest within `budget` spells and `mv_budget`
-    /// total mana value.
+    /// total mana value; `fits` is what each has to be.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cast_any_order_asking(
         &mut self,
@@ -654,6 +660,7 @@ impl GameState {
         budget: usize,
         mv_budget: u32,
         exile_after: bool,
+        fits: Option<SelectionRequirement>,
         ctx: &EffectContext,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
@@ -685,16 +692,19 @@ impl GameState {
         let Some(&(card, mv, _)) = picked.first().and_then(|p| castable.iter().find(|(id, ..)| id == p)) else {
             return Ok(());
         };
+        // The front's mana value is what the budget loses: no dearer face.
+        let within = SelectionRequirement::ManaValueAtMost(if mv_budget == u32::MAX { u32::MAX } else { mv });
         let rest = Effect::CastAnyOrderWithoutPaying {
             what: Selector::ExactObjects(castable.iter().map(|(id, ..)| *id).filter(|id| *id != card).collect()),
             source_zone: zone,
-            filter: None,
+            filter: fits.clone(),
             cap: (budget != usize::MAX).then(|| crate::effect::Value::Const(budget as i32 - 1)),
             total_mana_value: (mv_budget != u32::MAX).then(|| crate::effect::Value::Const((mv_budget - mv) as i32)),
             exile_after,
         };
+        let fits = fits.map_or(within.clone(), |f| within.and(f));
         self.run_effect(
-            &Effect::seq(vec![Effect::CastFreeNaming { card, player: me, zone, exile_after }, rest]),
+            &Effect::seq(vec![Effect::CastFreeNaming { card, player: me, zone, exile_after, fits: Some(Box::new(fits)) }, rest]),
             ctx,
             events,
         )

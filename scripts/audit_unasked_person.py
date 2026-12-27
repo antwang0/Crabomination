@@ -52,6 +52,7 @@ REVIEWED = {
     "settle_multimode_trigger": WAITS,
     "pick_trigger_mode": WAITS,
     "cleanup_discard_down": WAITS,
+    "pose_own_later_target": "`pose_extra_cast_target` asks",
     "next_modal_slot": WAITS,
     "choose_unchosen_mode_on_push": WAITS,
 }

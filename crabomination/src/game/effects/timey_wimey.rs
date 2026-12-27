@@ -340,7 +340,7 @@ impl GameState {
         if !self.pay_mana_cost_with_picks(me, &cost, None, events) {
             return Ok(());
         }
-        self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, None, ctx, events)
     }
 
     /// `Effect::AcquireAbilitiesOfExiledWithSource` — the activated and

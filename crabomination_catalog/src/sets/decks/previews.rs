@@ -51,12 +51,9 @@ pub fn hela_mistress_of_darkness() -> CardDefinition {
             ..token("Zombie", 2, 2, vec![Color::Black], vec![CreatureType::Zombie])
         }),
     };
+    let find = |to| Effect::Search { who: PlayerRef::You, filter: R::Any, to };
     let tutor = Effect::Seq(vec![
-        Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) },
-        your_choice_of([
-            ("Hand", Effect::Noop),
-            ("Graveyard", Effect::Move { what: Selector::LastMoved, to: ZoneDest::Graveyard }),
-        ]),
+        your_choice_of([("Hand", find(ZoneDest::Hand(PlayerRef::You))), ("Graveyard", find(ZoneDest::Graveyard))]),
         Effect::LoseLife { who: Selector::You, amount: n(3) },
     ]);
     CardDefinition {

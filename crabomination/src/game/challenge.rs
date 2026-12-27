@@ -274,6 +274,7 @@ impl GameState {
             player: ctx.controller,
             zone: Zone::Library,
             exile_after: false,
+            fits: Some(Box::new(crate::card::SelectionRequirement::Any)),
         });
         self.run_effect(&Effect::Seq(casts.collect()), ctx, events)
     }

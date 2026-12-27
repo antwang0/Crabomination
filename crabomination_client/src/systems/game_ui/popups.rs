@@ -1198,7 +1198,8 @@ pub struct SplitCastModal;
 #[derive(Component)]
 pub struct SplitCastButton {
     pub spell: CardId,
-    pub choice: crate::game::SplitCastChoice,
+    /// Both halves (CR 702.102): the `ClientView::play_ways` row.
+    pub fused: bool,
     pub needs_target: bool,
 }
 
@@ -1269,7 +1270,7 @@ pub fn spawn_split_cast_modal(
                 ));
                 let button = |panel: &mut ChildSpawnerCommands,
                                   label: String,
-                                  choice: crate::game::SplitCastChoice,
+                                  fused: bool,
                                   needs_target: bool| {
                     panel
                         .spawn((
@@ -1279,7 +1280,7 @@ pub fn spawn_split_cast_modal(
                                 ..default()
                             },
                             BackgroundColor(theme::BUTTON_INFO_BG),
-                            SplitCastButton { spell: spell_id, choice, needs_target },
+                            SplitCastButton { spell: spell_id, fused, needs_target },
                         ))
                         .with_children(|b| {
                             b.spawn((
@@ -1291,18 +1292,11 @@ pub fn spawn_split_cast_modal(
                 button(
                     panel,
                     format!("Cast right half ({})", known.split_right_cost_label),
-                    crate::game::SplitCastChoice::Right,
+                    false,
                     known.split_right_needs_target,
                 );
-                // Fused with targets needs two target picks — beyond the
-                // single-target cursor; offer Fused only when target-free.
-                if known.split_fusable && !known.split_fused_needs_target {
-                    button(
-                        panel,
-                        "Cast fused (both halves)".into(),
-                        crate::game::SplitCastChoice::Fused,
-                        false,
-                    );
+                if let Some(way) = fused_way(cv, spell_id) {
+                    button(panel, way.label.clone(), true, way.needs_target);
                 }
                 panel
                     .spawn((
@@ -1329,10 +1323,13 @@ pub fn spawn_split_cast_modal(
 
 /// Half-pick button → submit immediately (no target) or arm the targeting
 /// cursor with `pending_split` so the eventual pick routes through
-/// `CastSplitRight` / `CastSplitFused`.
+/// `CastSplitRight`. Fused is one of the engine's play ways; it asks for the
+/// second half's targets itself.
 pub fn handle_split_cast_buttons(
     mut state: ResMut<crate::game::SplitCastState>,
     mut targeting: ResMut<TargetingState>,
+    mut legal_targets: ResMut<crate::game::LegalTargets>,
+    view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     pick_q: Query<(&Interaction, &SplitCastButton), Changed<Interaction>>,
     cancel_q: Query<&Interaction, (Changed<Interaction>, With<SplitCastCancelButton>)>,
@@ -1346,26 +1343,33 @@ pub fn handle_split_cast_buttons(
             continue;
         }
         state.pending = None;
+        if btn.fused {
+            if let (Some(cv), Some(outbox)) = (view.0.as_ref(), &outbox)
+                && let Some(way) = fused_way(cv, btn.spell)
+            {
+                crate::systems::ui::take_way(way, Some(cv), &mut targeting, &mut legal_targets, outbox);
+            }
+            return;
+        }
         if btn.needs_target {
             targeting.active = true;
             targeting.pending_card_id = Some(btn.spell);
-            targeting.pending_split = Some(btn.choice);
+            targeting.pending_split = true;
             return;
         }
         let Some(outbox) = &outbox else { return };
-        let action = match btn.choice {
-            crate::game::SplitCastChoice::Right => GameAction::CastSplitRight {
-                card_id: btn.spell, target: None, additional_targets: vec![],
-                mode: None, x_value: None,
-            },
-            crate::game::SplitCastChoice::Fused => GameAction::CastSplitFused {
-                card_id: btn.spell, target: None, additional_targets: vec![],
-                mode: None, x_value: None,
-            },
+        let action = GameAction::CastSplitRight {
+            card_id: btn.spell, target: None, additional_targets: vec![],
+            mode: None, x_value: None,
         };
         outbox.submit(action);
         return;
     }
+}
+
+/// The engine's offer of `spell`, a split card in the viewer's hand, with both halves cast.
+fn fused_way(cv: &crabomination::net::ClientView, spell: CardId) -> Option<&crabomination::net::PlayWay> {
+    cv.play_ways.iter().find(|w| w.card == spell && matches!(w.action, GameAction::CastSplitFused { .. }))
 }
 
 // ── Spree / Tiered mode picker (CR 702.172) ─────────────────────────────────

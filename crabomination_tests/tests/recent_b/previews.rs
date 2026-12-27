@@ -56,7 +56,7 @@ fn hela_is_a_tutor_from_the_graveyard() {
         let card = g.players[0].graveyard.iter().find(|c| c.id == hela).unwrap();
         assert!(card.face_view(false).is_none(), "no combined characteristics");
         let want = g.add_card_to_library(0, catalog::black_lotus());
-        script(&mut g, [DecisionAnswer::Search(Some(want)), DecisionAnswer::Amount(u32::from(to_graveyard))]);
+        script(&mut g, [DecisionAnswer::Amount(u32::from(to_graveyard)), DecisionAnswer::Search(Some(want))]);
         flood(&mut g, 0);
         g.perform_action(dark_tutor(hela)).unwrap();
         let spell = g.stack.iter().find_map(|i| match i {

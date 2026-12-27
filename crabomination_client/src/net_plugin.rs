@@ -181,7 +181,7 @@ impl NetOutbox {
         if let Ok(mut last) = self.1.lock()
             && let Some(action) = last.as_mut()
             && cast_action_card_id(action) == card_id
-            && let Some(extra) = cast_action_additional_targets(action)
+            && let Some(extra) = action.later_targets()
         {
             extra.push(target);
         }
@@ -205,7 +205,7 @@ impl NetOutbox {
         if let Ok(mut last) = self.1.lock()
             && let Some(action) = last.as_mut()
             && cast_action_card_id(action) == card_id
-            && let Some(slot) = cast_action_target_mut(action)
+            && let Some(slot) = action.target_slot()
             && slot.is_none()
         {
             *slot = Some(target);
@@ -225,52 +225,10 @@ impl NetOutbox {
     }
 }
 
-/// Fill in an unset `x_value` on the cast variants the engine's `CastXPick`
-/// suspend replays (see `ResumeContext::CastXPick`).
+/// Fill in an X the engine's `CastXPick` suspend asked for (`ResumeContext::CastXPick`).
 pub fn patch_cast_x(action: &mut GameAction, x: u32) {
-    match action {
-        GameAction::CastSpell { x_value: x_value @ None, .. }
-        | GameAction::CastPrepareSpell { x_value: x_value @ None, .. }
-        | GameAction::CastFlashback { x_value: x_value @ None, .. } => {
-            *x_value = Some(x);
-        }
-        _ => {}
-    }
-}
-
-/// The `additional_targets` list of a cast action, for the cast variants
-/// that carry one. `None` for actions with no extra target slots (playing a
-/// land, activating an ability), which the engine never suspends for a
-/// `CastExtraTargetPick`.
-fn cast_action_additional_targets(
-    action: &mut GameAction,
-) -> Option<&mut Vec<crabomination::game::Target>> {
-    match action {
-        GameAction::CastSpell { additional_targets, .. }
-        | GameAction::CastSpellBack { additional_targets, .. }
-        | GameAction::CastPrepareSpell { additional_targets, .. }
-        | GameAction::CastFlashback { additional_targets, .. } => Some(additional_targets),
-        _ => None,
-    }
-}
-
-/// The slot-0 `target` of an action that carries one — the same set the
-/// engine's `CastSlot0TargetPick` resume writes back into.
-pub(crate) fn cast_action_target_mut(
-    action: &mut GameAction,
-) -> Option<&mut Option<crabomination::game::Target>> {
-    match action {
-        GameAction::CastSpell { target, .. }
-        | GameAction::CastSpellBack { target, .. }
-        | GameAction::CastPrepareSpell { target, .. }
-        | GameAction::CastFlashback { target, .. }
-        | GameAction::CastMayhem { target, .. }
-        | GameAction::CastHarmonize { target, .. }
-        | GameAction::CastRetrace { target, .. }
-        | GameAction::CastEscape { target, .. }
-        | GameAction::ActivateAbility { target, .. }
-        | GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
-        _ => None,
+    if let Some(slot @ None) = action.x_slot() {
+        *slot = Some(x);
     }
 }
 

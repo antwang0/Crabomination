@@ -10955,12 +10955,25 @@ pub enum Effect {
     /// Discover) for a prompting seat: on yes `player` casts `card`, target first
     /// (CR 601.2c). A card still exiled after the cast (a lock or an unreachable
     /// target forbade it) goes to its owner's hand if `to_hand` (discover),
-    /// else the library bottom (cascade). Engine-built only.
-    CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool },
-    /// Continuation of a free cast a prompting seat already said yes to:
-    /// `player` names `card`'s target (CR 601.2c) and casts it from `zone`.
+    /// else the library bottom (cascade). `fits` as in [`Self::CastFreeNaming`].
     /// Engine-built only.
-    CastFreeNaming { card: crate::card::CardId, player: usize, zone: crate::card::Zone, exile_after: bool },
+    CastExiledFreeAsking {
+        card: crate::card::CardId,
+        player: usize,
+        to_hand: bool,
+        fits: Option<Box<SelectionRequirement>>,
+    },
+    /// Continuation of a free cast a prompting seat already said yes to:
+    /// `player` names `card`'s target (CR 601.2c) and casts it from `zone`, by
+    /// whichever face `fits` allows (CR 601.3e); `None`, by its front.
+    /// Engine-built only.
+    CastFreeNaming {
+        card: crate::card::CardId,
+        player: usize,
+        zone: crate::card::Zone,
+        exile_after: bool,
+        fits: Option<Box<SelectionRequirement>>,
+    },
     /// "The rest": each of `cards` still in `zone` goes `to`, once the free
     /// casts offered from among them are over. Engine-built only.
     SettleUncast { cards: Vec<crate::card::CardId>, player: usize, zone: crate::card::Zone, to: UncastDest },

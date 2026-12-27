@@ -224,7 +224,7 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 
-About 160 judge questions on commons of play (nearly all answered right) and ten sweep relations (where the bugs were). Tests `recent_b::bench_calls_{a..f}`; pod seeds 37100-37124.
+About 160 judge questions on commons of play (nearly all answered right) and ten sweep relations (where the bugs were). Tests `recent_b::bench_calls_{a..f}`; pod seeds 37100-37148.
 
 - ✅ **CR 614.6 / 701.17c: discarded, milled, sacrificed or destroyed "this way" counts what a replacement exiled** (Rest in Peace, Leyline of the Void), and "put into a graveyard
   this way" or "died" doesn't. One door to mill, `mill_card`; `GameEvent::CardMilledAway` for a card that ended in exile; Eivor, Grub's Command, Sludge Titan, Terastodon,

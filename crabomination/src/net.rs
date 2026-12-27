@@ -2344,13 +2344,6 @@ pub struct KnownCard {
     /// True when the right half's effect carries a targeted slot.
     #[serde(default)]
     pub split_right_needs_target: bool,
-    /// CR 702.102 — the split card may be cast fused (both halves).
-    #[serde(default)]
-    pub split_fusable: bool,
-    /// True when either fused half carries a targeted slot (the client's
-    /// single-target cursor can't collect two; it greys the Fused button).
-    #[serde(default)]
-    pub split_fused_needs_target: bool,
     /// CR 702.165 — true if this card has Gift. Drives the client's right-click
     /// "Cast (promise gift)" affordance, which submits `GameAction::CastGift`.
     #[serde(default)]
