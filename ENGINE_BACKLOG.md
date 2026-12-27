@@ -198,10 +198,30 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell, and what a person could not activate
 
-Claimed: `Effect::CastWithoutPayingImmediate` for every face, optional additional costs (kicker, buyback, ...) on a cast made while an
-effect resolves; pod seeds 37300-37399; tests `recent_b::cast_midway_{a..}`; new `meta_sweep` relations in `meta_sweep_parts/midway.rs`.
+Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `meta_sweep_parts/{partly,carried}.rs`.
+
+- ✅ **CR 709.3a / 712.11b / 715.3a: "you may cast that card" is any face of it** (`CastWithoutPayingImmediate` and its kin, 125 cards: Stomp off a Torrential Gearhulk's cousins, Tibalt off a
+  named Valki), paid ones by that face's cost, a copy by a copy of the whole card. **"Cast a [..] spell from among them", "if it's a [..] spell"** is asked of the face:
+  `SelectionRequirement::CastAs`, written `shortcut::castable_as(what, fits)` in both the choice and the cast (18 cards). A headless seat casts fronts alone.
+- ✅ **CR 118.8 / 118.9d: a cast an effect makes may be kicked** (`game/midway.rs`): kicker, "and/or", multikicker, buyback, entwine, replicate, squad, offspring, action kickers, casualty,
+  bargain; on cascade, discover, suspend and "any number of them" too, and off a Bolas's Citadel. The dearest the mana allows leads, which is what a bot takes; what costs a permanent comes last.
+- ✅ **CR 707.12: a copy is made, and cast, where its card is** (exile, graveyard), not from the hand; "copy it, then you may cast the copy" (`CopyCardAndCastFree`, 17 files) and the two that
+  copy several ask their caster whether and at what.
+- ✅ **CR 601.2c: a kicked spell with a second target could not be cast by a person at all** (Jilt, Orim's Thunder, Magma Burst): the first was asked for, and the cast refused. **An entwined
+  one asks each mode's** and checks each against its own mode (`Effect::entwined`); the bots aim both.
+- ✅ **CR 602.2b: an ability of two targets was refused a person** (Brass Squire, Goblin Welder, Soul Conduit, some 45): the client sends the one clicked. An optional second was never offered.
+- ✅ **CR 606.4: an ultimate of several targets was lit at any loyalty,** and refused after it had asked (Sorin, Oko's -5, Jace).
+- ✅ **CR 601.2b: "target card with mana value X" in a graveyard** is asked for before X and names it (Lazav, Geth, Likeness Looter). The largest X beside a graveyard target was never paid for:
+  70 was offered on five mana (`settle_target_ask`).
+- ✅ **CR 601.2d: a division among one group of targets is announced** (Rhino, Terrible Trampler), and one whose total the cast decides (Shatterskull Smashing); a target gone took no share with it.
+  "Earthbend 3, then earthbend 3" put both on the land that was left (Cracked Earth Technique, Dai Li Agents).
+- 🔎 Dry: `stacked` (an ability activated twice in a row, 20 rows, all its discards and once-only text).
+- 💡 `meta_sweep carried` plays the client's part: it is the relation that found what no bot could. ⚠ Its rows for a modal spell sent without a mode, and an X named by a target on the
+  battlefield, are its own: the client asks for both itself.
+- Open: a midway cast's "Kicker—Sacrifice a land" gives up the engine's pick; casualty with the creature aimed at is refused (CR 601.2h lets it go);
+  Spellweaver Volute's copy is still cast for its controller.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — a permission is for every face and every payment, and a person is asked for the targets the client left out
 

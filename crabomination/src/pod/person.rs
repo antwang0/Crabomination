@@ -49,7 +49,9 @@ fn check_listed(g: &GameState, action: &GameAction) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");
         let kind = kind.split([' ', '(', '{']).next().unwrap_or_default();
-        eprintln!("unlisted: {kind} {name} in {:?}", g.find_card_zone(id));
+        let open = g.battlefield.iter().filter(|c| c.controller == seat && !c.tapped && c.definition.is_land()).count();
+        let floating = g.players[seat].mana_pool.floating();
+        eprintln!("unlisted: {kind} {name} in {:?}; {open} lands, {floating} floating, {:?}: {action:?}", g.find_card_zone(id), g.step);
     }
 }
 

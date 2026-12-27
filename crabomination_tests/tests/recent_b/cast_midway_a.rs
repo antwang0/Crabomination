@@ -407,3 +407,69 @@ fn a_buried_card_names_its_x() {
     drain_stack(&mut g);
     assert_eq!((pt(&g, lazav), g.players[0].mana_pool.floating()), ((3, 3), 1));
 }
+
+/// A card a permanent (or a spell this turn) lets a player cast from the graveyard is offered to a person there, whichever
+/// permission it is: what the engine takes, the client lights.
+#[test]
+fn every_lender_of_the_graveyard_is_offered() {
+    type Def = fn() -> CardDefinition;
+    let rows: [(&str, Def, Def); 12] = [
+        ("Kess", catalog::kess_dissident_mage, catalog::divination),
+        ("Karador", catalog::karador_ghost_chieftain, catalog::grizzly_bears),
+        ("Lurrus", catalog::lurrus_of_the_dream_den, catalog::grizzly_bears),
+        ("Muldrotha", catalog::muldrotha_the_gravetide, catalog::grizzly_bears),
+        ("Gisa and Geralf", catalog::gisa_and_geralf, catalog::diregraf_ghoul),
+        ("Serra Paragon", catalog::serra_paragon, catalog::grizzly_bears),
+        ("Rivaz", catalog::rivaz_of_the_claw, catalog::dragon_hatchling),
+        ("Underworld Breach", catalog::underworld_breach, catalog::divination),
+        ("Kotis", catalog::kotis_sibsig_champion, catalog::grizzly_bears),
+        ("Abandoned Sarcophagus", catalog::abandoned_sarcophagus, catalog::hieroglyphic_illumination),
+        ("Haakon", catalog::haakon_stromgald_scourge, catalog::white_knight),
+        ("Yawgmoth's Will", catalog::yawgmoths_will, catalog::divination),
+    ];
+    let mut wrong = Vec::new();
+    for (name, lender, card) in rows {
+        let mut g = pod(2);
+        for _ in 0..4 {
+            bury(&mut g, 0, catalog::ornithopter());
+        }
+        let id = bury(&mut g, 0, card());
+        if lender().is_permanent() {
+            ready(&mut g, 0, lender());
+        } else {
+            cast(&mut g, lender(), &[]);
+        }
+        flood(&mut g, 0);
+        let plain = |card_id| A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let takes = g.clone().perform_action(plain(id)).is_ok();
+        g.players[0].wants_ui = true;
+        let live = g.compute_hand_affordances(0);
+        let lit = live.castable_graveyard.contains(&id) || live.zone_plays.iter().any(|z| z.card == id) || live.play_ways.iter().any(|w| w.card == id);
+        if !lit {
+            wrong.push(format!("{name}: engine takes it plainly: {takes}, not offered"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// CR 601.2f — a spell is offered if it can be paid for at some target: one, of any number (strive), or one it costs less at.
+#[test]
+fn a_spell_is_offered_at_the_target_it_can_be_paid_for() {
+    let lit = |spell: fn() -> CardDefinition, mana: u32, bears: usize| {
+        let mut g = pod(2);
+        for _ in 0..bears {
+            ready(&mut g, 0, catalog::grizzly_bears());
+            ready(&mut g, 1, catalog::grizzly_bears());
+        }
+        let id = hand(&mut g, 0, spell());
+        g.players[0].mana_pool = Default::default();
+        for c in crabomination::mana::Color::ALL {
+            g.players[0].mana_pool.add(c, mana);
+        }
+        g.players[0].wants_ui = true;
+        g.compute_hand_affordances(0).castable.contains(&id)
+    };
+    // {2}{W}, and {1}{W} more for each target past the first.
+    assert!(lit(catalog::phalanx_formation, 1, 4));
+    assert!(!lit(catalog::phalanx_formation, 0, 4));
+}

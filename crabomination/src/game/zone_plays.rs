@@ -20,7 +20,14 @@ impl GameState {
         if lands && c.definition.is_land() {
             return self.zone_play(template, c, false, ZonePlayHow::Land, GameAction::PlayLandFromGraveyard(c.id));
         }
-        if self.graveyard_cast_type_available(seat, c.id).is_some()
+        // Whichever permission it is: a type of Muldrotha's, one spell of Kess's or Karador's, a creature of Chainer's.
+        use super::lent_cast::FaceGrant;
+        let lent = || {
+            let grant = self.buried_grant(seat, &super::play_ways::plainly(c)).map(|(_, grant)| grant);
+            matches!(grant, Some(FaceGrant::Type(_) | FaceGrant::Source { .. } | FaceGrant::Creature | FaceGrant::ThisTurn { .. }))
+        };
+        if !c.definition.is_land()
+            && (self.graveyard_cast_type_available(seat, c.id).is_some() || lent())
             && let Some(cast) = self.zone_cast(template, seat, c, false)
         {
             return Some(cast);

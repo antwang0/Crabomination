@@ -817,7 +817,7 @@ impl GameState {
 }
 
 /// A cast of `c` with something added to its cost: what a permission for the card itself covers.
-fn plainly(c: &CardInstance) -> GameAction {
+pub(crate) fn plainly(c: &CardInstance) -> GameAction {
     GameAction::CastSpellBuyback { card_id: c.id, target: None, additional_targets: Vec::new(), mode: None, x_value: None }
 }
 

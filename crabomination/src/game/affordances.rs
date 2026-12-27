@@ -538,7 +538,21 @@ impl GameState {
                             GameAction::CastSpell { card_id: *id, target, additional_targets: vec![], mode, x_value: Some(1) };
                         Self::accept_on(template, cast)
                     };
+                    // "Any number of target creatures" at one of them (strive), and whatever the spell costs least to aim at:
+                    // another target is another price ("{2} less if it targets a Hero", Icefall Regent).
+                    let cheaper = || {
+                        let eff = targeted_effect.as_ref()?;
+                        let (first, rest) = self.probe_targets(eff, caster, mode, false, None, None);
+                        let first = first?;
+                        let aims = [(!rest.is_empty()).then(|| first.clone()), self.cheapest_aim(*id, eff, mode, caster, &first)];
+                        aims.into_iter().flatten().find_map(|target| {
+                            let cast =
+                                GameAction::CastSpell { card_id: *id, target: Some(target), additional_targets: vec![], mode, x_value: None };
+                            Self::accept_on(template, cast)
+                        })
+                    };
                     let after = shape(None)
+                        .or_else(cheaper)
                         .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
                         .or_else(one_target)?;
                     Some(Self::sources_spent(template, &after, caster))
@@ -549,6 +563,23 @@ impl GameState {
             }
         }
         out
+    }
+
+    /// The target `card` in hand costs least at, where it isn't `auto` and costs less than there.
+    fn cheapest_aim(&self, card: CardId, effect: &Effect, mode: Option<usize>, caster: usize, auto: &Target) -> Option<Target> {
+        let spell = self.players[caster].hand.iter().find(|c| c.id == card)?;
+        let body = match (effect, mode) {
+            (Effect::ChooseMode(modes), Some(m)) => modes.get(m)?,
+            _ => effect,
+        };
+        let price = |t: &Target| {
+            let taxed = crate::game::actions::extra_cost_for_spell_targets(self, caster, spell, Some(t), &[]);
+            let less = crate::game::actions::cost_reduction_for_spell_full(self, caster, spell, Some(t), false, false);
+            i64::from(taxed) - i64::from(less)
+        };
+        let here = price(auto);
+        let legal = self.enumerate_legal_targets_with_source(body, caster, Some(card));
+        legal.into_iter().map(|t| (price(&t), t)).filter(|(n, _)| *n < here).min_by_key(|(n, _)| *n).map(|(_, t)| t)
     }
 
     /// The permanents `caster` controlled untapped in `before` that `after`
