@@ -12,9 +12,26 @@ use crate::game::GameState;
 use crate::game::types::{GameAction, Target, TurnStep};
 
 use super::bot::{
-    EvalWeights, ability_sink_bits, action_outcome_is_temporary, eval_material, evaluate_action_outcome, mana_upper_bound,
+    EvalWeights, ability_sink_bits, sink, action_outcome_is_temporary, eval_material, evaluate_action_outcome, mana_upper_bound,
 };
-use crate::effect::Effect;
+use crate::effect::{ActivatedAbility, Effect, Predicate};
+
+/// Cards left below which none is drawn for want of anything better.
+const MIN_LIBRARY: usize = 15;
+
+/// "Activate only during your turn, before attackers are declared."
+fn before_attackers_only(ab: &ActivatedAbility) -> bool {
+    fn steps(p: &Predicate) -> (bool, bool) {
+        match p {
+            Predicate::CurrentStepIs(s) => (*s == TurnStep::PreCombatMain, *s == TurnStep::PostCombatMain),
+            Predicate::All(v) | Predicate::Any(v) => {
+                v.iter().map(steps).fold((false, false), |(a, b), (x, y)| (a || x, b || y))
+            }
+            _ => (false, false),
+        }
+    }
+    ab.condition.as_ref().is_some_and(|c| steps(c) == (true, false))
+}
 
 /// The best-scoring uncovered activation `seat` can make in its main phase,
 /// if any beats doing nothing.
@@ -32,9 +49,20 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
         }
         _ => false,
     };
-    if (state.players.len() <= 2 && !state.players[seat].duel_sinks) || !state.stack.is_empty() || !window {
+    // And its own first main phase, for what may only be done "before attackers are declared" (Cao Cao).
+    let pod = !state.players[seat].commanders.is_empty();
+    let early = pod && state.step == TurnStep::PreCombatMain && state.on_active_team(seat);
+    if (state.players.len() <= 2 && !state.players[seat].duel_sinks) || !state.stack.is_empty() || !(window || early) {
         return None;
     }
+    // What its own generator turned down is asked about once more in a pod: the token maker passes over an exhaust
+    // ability (Camera Launcher), the energy one over most shapes. Sacrifices and X from counters stay with theirs.
+    let owned = if pod {
+        sink::AB_SAC | sink::AB_SAC_DESTROY | sink::AB_X_COUNTERS | sink::AB_GRANT_PLAY | sink::AB_ATTACH
+    } else {
+        !0
+    };
+    let owned = if state.players[seat].library.len() < MIN_LIBRARY { owned | sink::AB_DRAW } else { owned };
     let mut baseline: Option<i32> = None;
     let mut mana: Option<u32> = None;
     let mut best: Option<(i32, GameAction)> = None;
@@ -56,7 +84,10 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
             // A shape a generator above owns (they don't choose an X, so an
             // `{X}` or blight X one stays here), a mana ability, or one whose
             // tap it can't pay this turn.
-            if (ability_sink_bits(ab) != 0 && !ab.mana_cost.has_x() && !ab.blight_x)
+            let bits = ability_sink_bits(ab);
+            if (bits & owned != 0 && !ab.mana_cost.has_x() && !ab.blight_x)
+                || bits != 0 && ab.life_cost > 0
+                || early && !before_attackers_only(ab)
                 || crate::game::actions::is_mana_ability(&ab.effect)
                 || ab.remove_counter_x.is_some()
                 || ab.energy_x_cost
@@ -304,6 +335,51 @@ mod tests {
             "got {got:?}"
         );
         let _ = bears;
+    }
+
+    /// What its generator passes over is still asked about, and what must come before attackers comes then.
+    #[test]
+    fn a_pod_seat_uses_what_a_generator_turned_down() {
+        use crate::server::bot::{Bot, HeuristicBot};
+        for (def, step) in [
+            (crate::catalog::camera_launcher(), TurnStep::PostCombatMain),
+            (crate::catalog::cao_cao_lord_of_wei(), TurnStep::PreCombatMain),
+            (crate::catalog::birthing_pod(), TurnStep::PostCombatMain),
+        ] {
+            let name = def.name;
+            let mut g = crate::game::multi_player_game(3);
+            g.seat_commanders(0, vec![crate::catalog::kozilek_the_great_distortion()]);
+            g.active_player_idx = 0;
+            g.step = step;
+            g.priority.player_with_priority = 0;
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            for q in [1, 2] {
+                for _ in 0..3 {
+                    g.add_card_to_hand(q, crate::catalog::craw_wurm());
+                }
+            }
+            for _ in 0..20 {
+                g.add_card_to_library(0, crate::catalog::island());
+            }
+            g.players[0].mana_pool.add_colorless(3);
+            g.players[0].mana_pool.add(crate::mana::Color::Green, 1);
+            if name == "Birthing Pod" {
+                // The Memnite is the least of them, and leads nowhere.
+                for d in [crate::catalog::memnite(), crate::catalog::hill_giant()] {
+                    g.add_card_to_battlefield(0, d);
+                }
+                g.add_card_to_library(0, crate::catalog::serra_angel());
+            }
+            let act = HeuristicBot::new().next_action(&g, 0);
+            assert!(matches!(act, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == id), "{name}: {act:?}");
+            if name == "Birthing Pod" {
+                g.perform_action(act.unwrap()).unwrap();
+                crate::game::drain_stack(&mut g);
+                let named = |n: &str| g.battlefield.iter().any(|c| c.definition.name == n);
+                assert!(named("Serra Angel") && named("Memnite") && !named("Hill Giant"));
+            }
+        }
     }
 
     /// CR 601.2c — "{X}{X}{R}, {T}, sacrifice: destroy X target lands"

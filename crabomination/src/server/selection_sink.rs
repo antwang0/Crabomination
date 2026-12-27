@@ -11,7 +11,7 @@
 
 use crate::effect::{Effect, PlayerRef, Selector};
 use crate::game::GameState;
-use crate::game::types::GameAction;
+use crate::game::types::{GameAction, Target};
 
 /// Scry / surveil / rearrange for yourself, or a loot (draw then discard,
 /// both yours) — with counters on the source after it (Arcade Gannon's quest
@@ -38,6 +38,21 @@ fn is_selection(e: &Effect) -> bool {
                 [Effect::Draw { who: Selector::You, .. }, rest @ ..] if !rest.is_empty() && counters_on_this(rest)
             ) || matches!(v.first(), Some(Effect::Scry { who: PlayerRef::You, .. }))
         }
+        _ => false,
+    }
+}
+
+/// "Target player draws, then discards" (Cephalid Looter): the same loot, aimed at oneself.
+fn targeted_loot(e: &Effect) -> bool {
+    let aimed = |who: &Selector| {
+        matches!(who, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::Player(PlayerRef::Target(0)))
+    };
+    match e {
+        Effect::TargetPlayerThen { then, .. } => targeted_loot(then),
+        Effect::Seq(v) => matches!(
+            v.as_slice(),
+            [Effect::Draw { who: a, .. }, Effect::Discard { who: b, .. }] if aimed(a) && aimed(b)
+        ),
         _ => false,
     }
 }
@@ -74,10 +89,11 @@ pub(super) fn pick_selection_sink(state: &GameState, seat: usize) -> Option<Game
                 let repeats = !ab.tap_cost
                     && matches!(ab.effect, Effect::RearrangeTop { .. })
                     && state.players[seat].artifact_ability_activated_this_turn;
-                (costs_only_mana && !repeats && is_selection(&ab.effect)).then_some(GameAction::ActivateAbility {
+                let aimed = targeted_loot(&ab.effect);
+                (costs_only_mana && !repeats && (aimed || is_selection(&ab.effect))).then_some(GameAction::ActivateAbility {
                     card_id: c.id,
                     ability_index: i,
-                    target: None,
+                    target: aimed.then_some(Target::Player(seat)),
                     additional_targets: Vec::new(),
                     x_value: None,
                     mode: None,
@@ -163,6 +179,22 @@ mod tests {
         let sphinx = g.add_card_to_battlefield(0, crate::catalog::sphinx_of_magosi());
         g.players[0].mana_pool.add(Color::Blue, 3);
         assert!(matches!(pick_selection_sink(&g, 0), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == sphinx));
+    }
+
+    /// CR 115.1: "target player" loots for whoever holds it.
+    #[test]
+    fn cephalid_looter_loots_for_itself() {
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 1;
+        g.step = TurnStep::End;
+        g.priority.player_with_priority = 0;
+        g.seat_commanders(0, vec![crate::catalog::llanowar_elves()]);
+        let id = g.add_card_to_battlefield(0, crate::catalog::cephalid_looter());
+        g.clear_sickness(id);
+        assert!(matches!(
+            pick_selection_sink(&g, 0),
+            Some(GameAction::ActivateAbility { card_id, target: Some(Target::Player(0)), .. }) if card_id == id
+        ));
     }
 
     /// Doom Whisperer's "pay 2 life: surveil 2" is spent while life stays

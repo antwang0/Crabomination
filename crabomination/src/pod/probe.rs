@@ -70,8 +70,7 @@ fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
             g.add_card_to_library(s, d);
         }
         for l in &lands {
-            put(&mut g, s, l());
-            if s == 0 && seed != 1 {
+            for _ in 0..if s == 0 && seed != 1 { 3 } else { 1 } {
                 put(&mut g, s, l());
             }
         }
@@ -95,14 +94,43 @@ fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
     }
     put(&mut g, 1, catalog::air_elemental());
     put(&mut g, 2, catalog::sol_ring());
+    supply(&mut g, def);
     let id = put(&mut g, 0, def.clone());
     // One that enters with X counters has some.
     if g.battlefield_find(id).is_some_and(|c| c.definition.enters_with_counters.is_some() && c.counter_sum() == 0) {
         let kind = def.enters_with_counters.as_ref().map_or(CounterType::PlusOnePlusOne, |(k, _)| *k);
         g.battlefield_find_mut(id).unwrap().add_counters(kind, 3);
     }
+    for (kind, n) in def.activated_abilities.iter().filter_map(|a| a.remove_counter_cost) {
+        g.battlefield_find_mut(id).unwrap().add_counters(kind, n * 2);
+    }
     g.step = TurnStep::Upkeep;
     (g, id)
+}
+
+/// What `def`'s abilities ask for that no ordinary board has: energy, a tribe, things to search for.
+fn supply(g: &mut GameState, def: &CardDefinition) {
+    let text = format!("{:?}", def.activated_abilities);
+    g.players[0].energy = 12;
+    if text.contains("CreatureType(") {
+        for _ in 0..5 {
+            put(g, 0, catalog::universal_automaton());
+            g.add_card_to_library(0, catalog::universal_automaton());
+        }
+    }
+    if text.contains("Graveyard") || text.contains("Move") {
+        for d in [catalog::mind_stone(), catalog::sword_of_fire_and_ice(), catalog::oblivion_ring(), catalog::universal_automaton(), catalog::isamaru_hound_of_konda()] {
+            g.add_card_to_graveyard(0, d);
+        }
+    }
+    if text.contains("Search") {
+        for d in [
+            catalog::sword_of_fire_and_ice(), catalog::shivan_dragon(), catalog::akroma_angel_of_wrath(), catalog::wurmcoil_engine(),
+            catalog::oblivion_ring(), catalog::solemn_simulacrum(), catalog::llanowar_elves(), catalog::isamaru_hound_of_konda(),
+        ] {
+            g.add_card_to_library(0, d);
+        }
+    }
 }
 
 fn play(def: &CardDefinition, seed: u64, seen: &mut BTreeMap<String, u32>) -> u32 {

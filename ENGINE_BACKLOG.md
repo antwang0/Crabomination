@@ -809,10 +809,24 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
 - ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
 - **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
   By Elspeth's Command's headless pick may take an empty mode.
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine)
+## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine) — what a pod bot does with the abilities it owns
 
-What bots never activate (`unplayed_census.py --dead`), the last Mystery Booster 2 cards that need one small rule, first plays of names `a`..`r`
-(longest text first), the two-hundred-forty-seventh's OPEN rows. Pod seeds 35500-35599.
+`unplayed_census.py --dead` names cards whose abilities no bot ever used; `bot_ladder --probe NAMES|@FILE|seated` (`pod/probe.rs`) says which of them are holes:
+three bots, a full board, the card out, and each ability counted by the step it was used in. Of 4,750 abilities 1,560 were never used; most of what is left wants a board the probe has not got.
+Every rule below is for Commander seats only, so duels, nets and `--bench` are unchanged. ~160 first plays (tests `recent_b::{first_plays_x..z,graveyard_doors,odds_and_ends}`).
+
+- ✅ **CR 400.7: "return / exile that creature at the next end step" is not the card in the graveyard** (Alora, Postmortem Lunge): `delayed.rs` `taken_from_battlefield`.
+- ✅ CR 616.1: a person with two umbra armors says which goes. Diligent Farmhand counts as Muscle Burst.
+- ✅ **`server/seal.rs`: every removal rule aimed at creatures.** Seal of Cleansing, Qasali Pridemage and Strip Mine sat 39 turns beside a Sol Ring. A permanent that isn't a creature has a price now (`nuisance`).
+- ✅ **`answer_ability.rs`: removal is answered from the battlefield**: countered, turned aside, stepped out of, or paid for with the creature that is lost anyway (`GameState::stack_victim`).
+- ✅ `combat_ability.rs`: an ability is worth what the simulated combat says; a creature in combat may sacrifice itself (Bottle Gnomes). `extra_combat.rs`: a second combat is bought for creatures that attacked.
+- ✅ `idle_value.rs`: what no score sees, bought with idle mana (venture, earthbend, a tutor to the top, life, energy, a guard untapped, Vilis, Mindslaver, "deals combat damage" for an attacker that got through).
+- ✅ `graveyard_grant.rs`: a way back given to a graveyard card (Araumi, Cursecloth Wrappings, Confession Dial) is taken when the bot's next play is that card.
+- ✅ `end_step_ping.rs`: a chip of any size, read off the outcome, and one paid in what untaps at once (Sif's Spearmaster, Shao Jun). `put_from_hand.rs`: lands and non-creatures (Sakura-Tribe Scout, Stoneforge
+  Mystic). `land_ramp.rs`: fetches with a rider or to hand. `evasion.rs`: "can't be blocked except by". `generic_sink.rs` asks again about what an ability's own generator turned down.
+- ✅ A walker makes its body after combat when that leaves it alive (`loyalty_pick::wasted_after_combat`: Elspeth, Nissa), and counts only the worst single opponent as the threat to it. Birthing Pod eats what has a next step.
+- **OPEN:** CR 510.2: a shield that depends on your life total is read again after lifelink in the same damage step (Caduceus at 29). Bots never use: Scroll Rack, Memory Jar, Goblin Welder, Rowan, Scion of War, The Chain
+  Veil, group draws (Temple Bell, Kwain).
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine) — statics behind a gate, the mana a card asks after, and whose Equipment it is
 

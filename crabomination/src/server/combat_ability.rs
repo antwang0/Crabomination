@@ -43,13 +43,14 @@ fn matters(e: &Effect) -> bool {
     })
 }
 
-/// Paid with mana, a tap, energy or a counter it can run out of, and nothing else.
-fn cheap(ab: &ActivatedAbility) -> bool {
-    let limited = ab.tap_cost || ab.once_per_turn || ab.exhaust || ab.energy_cost > 0 || ab.remove_counter_cost.is_some();
+/// Paid with mana, a tap, energy or a counter it can run out of; or with its source, when that is in the combat and may
+/// be lost anyway (Bottle Gnomes, blocking).
+fn cheap(ab: &ActivatedAbility, fights: bool) -> bool {
+    let limited = ab.tap_cost || ab.once_per_turn || ab.exhaust || ab.energy_cost > 0 || ab.remove_counter_cost.is_some() || ab.sac_cost;
     (limited || ab.mana_cost.cmc() > 0)
         && !ab.mana_cost.has_x()
         && !ab.sorcery_speed
-        && !ab.sac_cost
+        && (!ab.sac_cost || fights)
         && ab.sac_other_filter.is_none()
         && ab.sac_any_number_filter.is_none()
         && ab.discard_cost.is_none()
@@ -78,7 +79,7 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
     let mut seen: Vec<(&str, usize)> = Vec::new();
     for c in state.battlefield.iter().filter(|c| c.controller == seat && !c.face_down) {
         for (ability_index, ab) in c.definition.activated_abilities.iter().enumerate() {
-            if ab.tap_cost && c.tapped || !cheap(ab) || !matters(&ab.effect) {
+            if ab.tap_cost && c.tapped || !cheap(ab, ours.contains(&c.id)) || !(ab.sac_cost || matters(&ab.effect)) {
                 continue;
             }
             // Mana the second main phase wants is left alone.
@@ -104,7 +105,7 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
                 seen.push((c.definition.name, ability_index));
                 let aims: Vec<CardId> = theirs.iter().chain(&ours).copied().collect();
                 candidates.extend(aims.into_iter().map(|t| activation(Some(Target::Permanent(t)))));
-            } else if !ours.is_empty() || ability_effect_label(&ab.effect).starts_with("Prevent") {
+            } else if ab.sac_cost || !ours.is_empty() || ability_effect_label(&ab.effect).starts_with("Prevent") {
                 candidates.push(activation(None));
             }
         }
@@ -121,7 +122,12 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
         Some(eval_material(g, seat, w))
     };
     let pass = settle(&mut sim_start_state(state, seat, w, 0))?;
-    let bar = pass.saturating_add(w.unit);
+    // What gives its source up can't be used for a trifle twice: any gain will do.
+    let gives_up = |a: &GameAction| {
+        let GameAction::ActivateAbility { card_id, ability_index, .. } = a else { return false };
+        state.battlefield_find(*card_id).is_some_and(|c| c.definition.activated_abilities[*ability_index].sac_cost)
+    };
+    let bar = |a: &GameAction| if gives_up(a) { pass } else { pass.saturating_add(w.unit) };
     candidates
         .into_iter()
         .filter_map(|a| {
@@ -129,8 +135,8 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
             dry_run(&mut g, a.clone()).ok()?;
             Some((settle(&mut g)?, a))
         })
-        .filter(|&(v, _)| v > bar)
-        .max_by_key(|&(v, _)| v)
+        .filter(|(v, a)| *v > bar(a))
+        .max_by_key(|(v, _)| *v)
         .map(|(_, a)| a)
 }
 
@@ -191,6 +197,22 @@ mod tests {
             let mine = if name == "Crossbow Infantry" { catalog::grizzly_bears() } else { catalog::hill_giant() };
             assert!(fight(helper(), mine, catalog::hill_giant(), attacks), "{name}");
         }
+        // Gnomes that block a Wurm are lost; three life isn't.
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::kozilek_the_great_distortion()]);
+        let (gnomes, wurm) = (g.add_card_to_battlefield(0, catalog::bottle_gnomes()), g.add_card_to_battlefield(1, catalog::craw_wurm()));
+        g.clear_sickness(wurm);
+        g.active_player_idx = 1;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: wurm, target: AttackTarget::Player(0) }])).unwrap();
+        while g.step != TurnStep::DeclareBlockers {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        g.perform_action(GameAction::DeclareBlockers(vec![(gnomes, wurm)])).unwrap();
+        g.priority.player_with_priority = 0;
+        let act = pick_combat_ability(&g, 0, &EvalWeights::default());
+        assert!(matches!(act, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == gnomes), "{act:?}");
         assert!(!fight(catalog::advance_scout(), catalog::hill_giant(), catalog::craw_wurm(), false));
     }
 }

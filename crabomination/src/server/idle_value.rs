@@ -120,6 +120,15 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
                 }
                 act(c, i, None, None)
             }
+            // Mindslaver, on whoever has the most to throw away.
+            Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) } => {
+                let power = |q: usize| {
+                    let theirs = state.battlefield.iter().filter(|c| c.controller == q && c.definition.is_creature());
+                    theirs.map(|c| c.power().max(0)).sum::<i32>()
+                };
+                let foes = (0..state.players.len()).filter(|&q| !state.same_team(q, seat) && state.players[q].is_alive());
+                act(c, i, Some(Target::Player(foes.max_by_key(|&q| (power(q), std::cmp::Reverse(q)))?)), None)
+            }
             // Energy keeps; the tap doesn't.
             Effect::AddEnergy(_) if ab.tap_cost && !after_combat && !costs_a_card(ab) && ab.energy_cost == 0 => act(c, i, None, None),
             // A library nearly gone is a player nearly out.
@@ -131,6 +140,15 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
                     .min_by_key(|&q| state.players[q].library.len())
                     .filter(|&q| state.players[q].library.len() <= THIN_LIBRARY)?;
                 act(c, i, Some(Target::Player(thin)), None)
+            }
+            // Life for spare mana, which the score stops counting well short of a Commander total (Kenrith, Senate Guildmage).
+            Effect::GainLife { who, .. } if !after_combat && super::end_step_ping::costs_only_mana(ab) => {
+                let target = match who {
+                    Selector::You | Selector::Player(PlayerRef::You) => None,
+                    Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::Player(PlayerRef::Target(0)) => Some(Target::Player(seat)),
+                    _ => return None,
+                };
+                act(c, i, target, None)
             }
             _ if ab.life_cost > 0 && draws_off_life_loss(state, seat) && !costs_a_card(ab) => {
                 if state.players[seat].life - (ab.life_cost as i32) < SAFE_LIFE {
@@ -326,6 +344,18 @@ mod tests {
         assert!(!uses(&g, id), "one card isn't worth a tap");
         put(&mut g, 0, catalog::memnite());
         assert!(uses(&g, id), "Glacian");
+        for def in [catalog::senate_guildmage(), catalog::kenrith_the_returned_king()] {
+            let name = def.name;
+            let mut g = pod(TurnStep::End);
+            let id = put(&mut g, 0, def);
+            assert!(uses(&g, id), "{name}");
+        }
+        let mut g = pod(TurnStep::PostCombatMain);
+        let id = put(&mut g, 0, catalog::mindslaver());
+        put(&mut g, 2, catalog::craw_wurm());
+        let act = HeuristicBot::new().next_action(&g, 0);
+        let theirs = matches!(act, Some(GameAction::ActivateAbility { card_id, target: Some(Target::Player(2)), .. }) if card_id == id);
+        assert!(theirs, "Mindslaver: {act:?}");
         for def in [catalog::cryogen_relic(), catalog::vilis_broker_of_blood(), catalog::mystic_forge()] {
             let name = def.name;
             let mut g = pod(TurnStep::End);
