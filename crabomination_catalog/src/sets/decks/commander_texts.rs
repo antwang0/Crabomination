@@ -187,6 +187,18 @@ fn back_is(d: &mut CardDefinition, color: Color) {
 /// Every corrected card. Sorted by name.
 pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
     &[
+        // "… attacking that player or a planeswalker they control": your pick.
+        ("Adeline, Resplendent Cathar", |d| {
+            let Effect::ForEachOpponent { body } = &mut d.triggered_abilities[0].effect else { return };
+            let Effect::CreateTokenAttacking { definition, .. } = &**body else { return };
+            let make = Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: definition.clone() };
+            let join = Effect::JoinCombatAttackingPlayer {
+                what: Selector::LastCreatedTokens,
+                defender: PlayerRef::Triggerer,
+                or_walker: true,
+            };
+            **body = Effect::Seq(vec![make, join]);
+        }),
         ("Aether Figment", |d| {
             let etb = d.triggered_abilities.remove(0);
             d.as_enters_effect = Some(etb.effect);

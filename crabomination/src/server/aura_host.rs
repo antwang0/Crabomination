@@ -56,8 +56,9 @@ pub(super) fn redirect_aura_host(state: &GameState, seat: usize, aura: &CardInst
     host.map(|c| Target::Permanent(c.id))
 }
 
-/// The host for an Aura that copies its host: a legal creature with no token
-/// multiplier, ours first, most valuable; `None` skips the cast. Endless Evil
+/// The host for an Aura that copies its host: what it may enchant (Mechanized Production's
+/// artifact) with no token multiplier, ours first, one whose copy the legend rule won't take,
+/// most valuable; `None` skips the cast. Endless Evil
 /// on Adrix and Nev, Twincasters made 920 Adrixes, a board cap (4-seat pod
 /// 31983 game 613). `def` is the face being cast (a disturbed Mirrorhall
 /// Mimic's Ghastly Mimicry).
@@ -69,17 +70,21 @@ pub(super) fn copying_aura_host(
     w: &super::bot::EvalWeights,
 ) -> Option<Target> {
     let filter = def.effect.primary_target_filter();
+    let sheds_legend = def.triggered_abilities.iter().any(|t| {
+        t.effect.any_nested(&|e| matches!(e, crate::effect::Effect::CreateTokenCopyOf { non_legendary: true, .. }))
+    });
+    let lasts = |c: &CardInstance| sheds_legend || !c.definition.supertypes.contains(&crate::card::Supertype::Legendary);
     state
         .battlefield
         .iter()
         .filter(|c| {
-            state.computed_is_creature(c)
+            (filter.is_some() || state.computed_is_creature(c))
                 && !GameState::multiplies_tokens(c)
                 && filter
                     .as_ref()
                     .is_none_or(|f| state.evaluate_requirement_static(f, &Target::Permanent(c.id), seat, Some(aura)))
         })
-        .max_by_key(|c| (c.controller == seat, super::bot::permanent_value(state, c.id, w), std::cmp::Reverse(c.id)))
+        .max_by_key(|c| (c.controller == seat, lasts(c), super::bot::permanent_value(state, c.id, w), std::cmp::Reverse(c.id)))
         .map(|c| Target::Permanent(c.id))
 }
 

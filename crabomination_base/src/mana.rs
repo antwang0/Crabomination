@@ -289,11 +289,16 @@ pub struct AskedMana {
     pub colorless: u8,
     /// "For each {S} spent" (CR 107.4h).
     pub snow: bool,
+    /// "Unless two or more colors of mana were spent".
+    pub few_colors: bool,
 }
 
 impl ManaCost {
     /// This cost with `n` of its generic mana demanded as `pip`s.
     pub fn with_generic_as(&self, pip: ManaSymbol, n: u32) -> Option<ManaCost> {
+        if n == 0 {
+            return Some(self.clone());
+        }
         let mut symbols = self.symbols.clone();
         let generic = symbols.iter_mut().find_map(|s| match s {
             ManaSymbol::Generic(g) if *g >= n => Some(g),
