@@ -1668,6 +1668,10 @@ pub enum Value {
     /// The largest group of the controller's creatures sharing a creature type;
     /// changelings count for every type. White Lotus Tile.
     GreatestSharedCreatureTypeCount,
+    /// The most counters on one permanent the controller has (Cat Café).
+    MostCountersOnOneOfYours,
+    /// How often the planar die was rolled this turn, whoever rolled it (Jace's Capenna).
+    PlanarDieRollsThisTurn,
     /// Creatures the evaluating player controls that share a creature type
     /// with `.0` (Mana Echoes). Changelings share with everything.
     CreaturesSharingTypeWith(std::sync::Arc<Selector>),

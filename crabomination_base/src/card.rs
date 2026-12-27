@@ -328,6 +328,8 @@ pub enum CreatureType {
     Reflection,
     // Ikoria Brushwagg (Almighty Brushwagg).
     Brushwagg,
+    // New Coopenna's tokens.
+    Pigeon,
     // Warhammer 40,000 Tyranids (Ravenous — CR 702.156).
     Tyranid,
     // Final Fantasy Job Select Hero token (CR 702.182).
@@ -843,6 +845,8 @@ impl CounterType {
             CounterType::Dread => "Dread",
             CounterType::Skewer => "Skewer",
             CounterType::Odor => "Odor",
+            CounterType::Shy => "Shy",
+            CounterType::Glass => "Glass",
             CounterType::Music => "Music",
             CounterType::Collection => "Collection",
             CounterType::Intel => "Intel",
@@ -1518,6 +1522,10 @@ pub enum CounterType {
     Skewer,
     /// Olinda the Oblivious's odor counters.
     Odor,
+    /// Shy Town's shy counters.
+    Shy,
+    /// Sky Deck's glass counters.
+    Glass,
     /// Musician's music counters (the granted upkeep toll reads them).
     Music,
     /// Evelyn, the Covetous's collection counters, on the cards she exiles.

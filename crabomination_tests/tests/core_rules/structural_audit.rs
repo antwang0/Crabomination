@@ -950,6 +950,49 @@ fn a_trigger_batch_binder_is_the_root_of_its_trigger() {
     assert!(flagged.is_empty(), "trigger-batch binder below a trigger's root (its batch stays empty): {flagged:#?}");
 }
 
+/// Every object in the tree of a definition's JSON, for `hit` to judge.
+fn json_objects(v: &serde_json::Value, hit: &mut impl FnMut(&serde_json::Map<String, serde_json::Value>)) {
+    match v {
+        serde_json::Value::Object(m) => {
+            hit(m);
+            m.values().for_each(|x| json_objects(x, hit));
+        }
+        serde_json::Value::Array(a) => a.iter().for_each(|x| json_objects(x, hit)),
+        _ => {}
+    }
+}
+
+/// Two shapes that compile, resolve and do nothing. "Choose one of them", and
+/// then a body that never names the one chosen (`Selector::SeparatedPile`):
+/// Minamo's chaos moved the trigger's source. And "that player" of a beginning
+/// of step read as the event's player, which a step has not: it is
+/// `PlayerRef::ActivePlayer` (Collapsing Borders).
+#[test]
+fn a_choice_is_used_and_a_step_has_no_event_player() {
+    let mut flagged: HashSet<String> = HashSet::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        json_objects(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut |m| {
+            for kind in ["ChooseOneAmong", "ChooseSomeAmong"] {
+                if let Some(choice) = m.get(kind)
+                    && !format!("{}{}", choice["chosen"], choice["other"]).contains("SeparatedPile")
+                {
+                    flagged.insert(format!("{}: {kind}", def.name));
+                }
+            }
+            if let (Some(event), Some(effect)) = (m.get("event"), m.get("effect"))
+                && event.to_string().contains("StepBegins")
+                && effect.to_string().contains("TriggerEventPlayer")
+            {
+                flagged.insert(format!("{}: a step's event player", def.name));
+            }
+        });
+    }
+    let mut flagged: Vec<String> = flagged.into_iter().collect();
+    flagged.sort();
+    assert!(flagged.is_empty(), "{flagged:#?}");
+}
+
 /// CR 202.1b / 601.3e — a card that prints NO mana cost can't be cast by
 /// paying one, and the engine enforces that off `CardDefinition.no_mana_cost`.
 /// Seven shipped cards were missing the flag and four of them had no `cost:`

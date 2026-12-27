@@ -428,6 +428,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PlayerCount
         | V::TimesDescendedThisTurn
         | V::GreatestSharedCreatureTypeCount
+        | V::MostCountersOnOneOfYours
+        | V::PlanarDieRollsThisTurn
         | V::TriggerEventAmount
         | V::TriggerManaProduced
         | V::AurasYouControlledOnDyingSubject
@@ -4568,7 +4570,7 @@ impl Effect {
                     None => modes.iter().find_map(|e| e.slot_owner(slot, None)),
                 }
             }
-            Effect::ChooseMode(modes) | Effect::ChooseN { modes, .. } => match mode {
+            Effect::ChooseMode(modes) | Effect::ChooseN { modes, .. } | Effect::ChooseModesCast { modes, .. } => match mode {
                 Some(m) => modes.get(m).and_then(|e| e.slot_owner(slot, None)),
                 None => modes.iter().find_map(|e| e.slot_owner(slot, None)),
             },
@@ -4687,7 +4689,13 @@ impl Effect {
     pub fn player_slot_is_hostile(&self, slot: u8, mode: Option<usize>) -> bool {
         /// What it takes from the player's board rather than their hand or face.
         fn whole_side(sel: &Selector) -> bool {
-            matches!(sel, Selector::ControlledBy { who: PlayerRef::Target(_), .. } | Selector::EachMatching { .. } | Selector::CardsInZone { .. })
+            matches!(
+                sel,
+                Selector::ControlledBy { who: PlayerRef::Target(_), .. }
+                    | Selector::OwnedBy { who: PlayerRef::Target(_), .. }
+                    | Selector::EachMatching { .. }
+                    | Selector::CardsInZone { .. }
+            )
         }
         /// Says nothing of whose side it is for; its neighbours do.
         fn neutral(e: &Effect) -> bool {
@@ -4696,6 +4704,10 @@ impl Effect {
                 Effect::BecomeColor { .. }
                     | Effect::BecomeCreatureType { .. }
                     | Effect::RevealHand { .. }
+                    | Effect::RevealRandomFromHand { .. }
+                    | Effect::EachPlayerNamesCard { .. }
+                    | Effect::ExileIfWouldDieThisTurn { .. }
+                    | Effect::CantBeRegeneratedThisTurn { .. }
                     | Effect::ReturnResolvingSpellToHand
                     | Effect::ReturnLinkedExilesToHand { .. }
                     | Effect::DelayUntil { .. }
@@ -4720,7 +4732,40 @@ impl Effect {
                 | Effect::LoseUnspentMana { .. }
                 | Effect::DrainPower { .. }
                 | Effect::AddPoison { .. }
+                | Effect::MillHalf { .. }
+                | Effect::MillThenDrawPerType { .. }
+                | Effect::MillUntilLands { .. }
+                | Effect::MillUntilMatching { .. }
+                | Effect::MillTwoRepeatSharing { .. }
+                | Effect::RevealTopChooseToGraveyard { .. }
+                | Effect::RevealHandDiscardMatchingUnlessPayLife { .. }
+                | Effect::RevealUntilNonlandDamage { .. }
+                | Effect::RevealUntilNonlandDamageToHand { .. }
+                | Effect::RevealUntilLandDamage { .. }
+                | Effect::ExchangeGreatest { .. }
+                | Effect::ExchangeLifeTotals { a: Selector::You, .. }
+                | Effect::DealDamageDividedEvenly { .. }
+                | Effect::LandsDontUntapNextUntapStep { .. }
+                | Effect::CreaturesDontUntapNextUntapStep { .. }
+                | Effect::LureCreaturesToSourceNextTurn { .. }
                 | Effect::DestroyEachMatchingWithManaValue { .. } => true,
+                // What you hand over goes to somebody else (Donate).
+                Effect::GainControl { to: Some(PlayerRef::Target(_)), .. } => true,
+                Effect::Move { what: Selector::TopOfLibrary { .. } | Selector::BottomOfLibrary { .. }, to: ZoneDest::Graveyard | ZoneDest::Exile } => true,
+                Effect::DamageToStands { body: Some(body), .. }
+                | Effect::RevealUntilNonlandThen { then: body, .. }
+                | Effect::ChooseCreatureTypeThen { then: body, .. }
+                // A rider on what was paid (Land's Edge, Incinerator of the Guilty, Reno and Rude), or on what
+                // nobody would take (Book Burning).
+                | Effect::IfDiscardedForCost { then: body, .. }
+                | Effect::CollectEvidenceX { then: body, .. }
+                | Effect::MaySacrifice { then: body, .. }
+                | Effect::MayPickFromHand { body, .. }
+                | Effect::RevealTopNamedToHandElse { miss: body, .. }
+                | Effect::AnyPlayerMayAccept { otherwise: body, .. } => hostile(body),
+                Effect::ExileTopAndGrantMayPlay { who: PlayerRef::Target(_), .. } | Effect::MatchingCantBlockThisTurn { .. } => true,
+                Effect::FlipCoin { on_heads, .. } if on_heads.requires_target() => hostile(on_heads),
+                Effect::ChooseModesCast { modes, .. } => modes.iter().find(|m| m.requires_target()).is_some_and(hostile),
                 // "Each player other than target player creates …" (Death by Dragons).
                 Effect::CreateToken { who: PlayerRef::EachPlayerExceptControllerOf(_), .. } => true,
                 Effect::LoseAllAbilities { what, .. }
@@ -4731,7 +4776,7 @@ impl Effect {
                 | Effect::ExileReturnToOwnerNextEndStep { what, .. } => whole_side(what),
                 // Their board or hand to anywhere but the battlefield; their
                 // graveyard to their hand is a gift.
-                Effect::Move { what: what @ Selector::ControlledBy { .. }, to } => {
+                Effect::Move { what: what @ (Selector::ControlledBy { .. } | Selector::OwnedBy { .. }), to } => {
                     whole_side(what) && !matches!(to, ZoneDest::Battlefield { .. })
                 }
                 Effect::AsPlayer { who: PlayerRef::Target(_), body } if matches!(&**body, Effect::Seq(v)
@@ -4831,7 +4876,9 @@ impl Effect {
                 // top card, then damage that player" — Soulfire Eruption); a
                 // mixed body ("draws two and loses 2 life") stays friendly.
                 Effect::Seq(v) => {
-                    let mut aimed = v.iter().filter(|e| e.requires_target() && !neutral(e)).peekable();
+                    // (Vexing Arcanix names its player, and declares no slot.)
+                    let names_player = |e: &Effect| matches!(e, Effect::RevealTopNamedToHandElse { who: PlayerRef::Target(_), .. });
+                    let mut aimed = v.iter().filter(|e| (e.requires_target() || names_player(e)) && !neutral(e)).peekable();
                     aimed.peek().is_some() && aimed.all(hostile)
                 }
                 Effect::If { then, else_, .. } => match (then.requires_target(), else_.requires_target()) {
@@ -4860,10 +4907,26 @@ impl Effect {
                 return true;
             }
         }
+        if self.deals_on_to_slot(slot) {
+            return true;
+        }
         !self.slot_draws_for_its_price(slot) && self.slot_owner(slot, mode).is_some_and(|e| {
             // "Target player reveals their hand, then discards …": the reveal
             // declares the slot, the rest says what it is for.
             hostile(if neutral(e) && matches!(self, Effect::Seq(_)) { self } else { e })
+        })
+    }
+
+    /// Damage meant for its holder is dealt to target `slot` instead (Harm's Way, Shining Shoal, Acolyte's Reward).
+    fn deals_on_to_slot(&self, slot: u8) -> bool {
+        let there = |to: &Selector| matches!(to, Selector::Target(n) | Selector::TargetFiltered { slot: n, .. } if *n == slot);
+        self.any_nested(&|e| match e {
+            Effect::PreventNextFromChosenSourceToTeam { to, .. }
+            | Effect::ShieldTeamDealing { to, .. }
+            | Effect::PreventNextDamageAndDeal { to, .. }
+            | Effect::RedirectNextDamage { to, .. }
+            | Effect::RedirectNextDamageTo { to, .. } => there(to),
+            _ => false,
         })
     }
 
@@ -5036,6 +5099,18 @@ impl Effect {
                     | CounterType::Shield
                     | CounterType::Charge
                     | CounterType::Loyalty
+                    // Each keeps, frees or arms what has it (Daring Fiendbonder, Bant, That Which Was Taken, the Book
+                    // of Exalted Deeds, Skycoach Waypoint, Kaya the Inexorable, Omo, Fungal Bloom, Oblivion Stone).
+                    | CounterType::Indestructible
+                    | CounterType::Divinity
+                    | CounterType::Enlightened
+                    | CounterType::Prepared
+                    | CounterType::Ghostform
+                    | CounterType::Everything
+                    | CounterType::Spore
+                    | CounterType::Matrix
+                    | CounterType::Training
+                    | CounterType::Fate
             ),
             // "Your choice of" is judged by the first option that has the target (Orcish Medicine,
             // Éowyn, Lady of Rohan armed an opponent's creature).
@@ -5153,6 +5228,10 @@ impl Effect {
                 .filter_map(|&i| modes.get(i as usize))
                 .find(|m| m.requires_target())
                 .is_some_and(|m| m.prefers_friendly_target()),
+            // Verdant Confluence, Silverquill Command: the first mode that aims.
+            Effect::ChooseModesCast { modes, .. } => {
+                modes.iter().find(|m| m.requires_target()).is_some_and(|m| m.prefers_friendly_target())
+            }
             Effect::Process { then, .. } => then.prefers_friendly_target(),
             // Reanimate-style spells move target → caster's hand or battlefield.
             // Without this, `auto_target_for_effect` picks an opp's battlefield
@@ -5166,6 +5245,38 @@ impl Effect {
                     }
                     | ZoneDest::BattlefieldAttached { .. }
             ),
+            // Counters brought to a creature, doubled on it or added to those it has are its own to
+            // keep (modular, Simic Fluxmage, Vorel); counters taken off it for this are the giver's loss.
+            Effect::MoveCounter { from, to, kind, .. } | Effect::MoveCounters { from, to, counter: kind, .. } => {
+                Self::brings_to_target(from, to) && !matches!(kind, CounterType::MinusOneMinusOne | CounterType::Stun)
+            }
+            Effect::MoveAllCounters { from, to } | Effect::PutCountersOf { from, to } | Effect::MoveAnyNumberOfCounters { from, to, .. } => {
+                Self::brings_to_target(from, to)
+            }
+            Effect::ModularCounters { .. }
+            | Effect::DoubleAllCountersOn { .. }
+            | Effect::DoubleCountersOnEach { .. }
+            | Effect::AddCounterOfPresentKind { .. }
+            | Effect::AddCounterOfEachKindOn { .. }
+            | Effect::AddCounterOfTriggerKind { .. }
+            | Effect::RemoveCounter { kind: CounterType::MinusOneMinusOne | CounterType::Stun, .. } => true,
+            // A shield whose holder is the target, however it is worded.
+            Effect::PreventNextDamageFromChosenSource { to: Some(to), .. } => sel_has_target(to),
+            Effect::PreventNextFromChosenSourceTo { what, .. } => sel_has_target(what),
+            Effect::PreventNextDamageAndDeal { target, .. } | Effect::PreventNextDamageAndGainLife { target, .. } => sel_has_target(target),
+            Effect::PreventNextDamageDivided { .. } | Effect::HealInsteadOfDestroyedThisTurn { .. } => true,
+            Effect::GrantHexproofAndEvasionFromChosenColor { .. }
+            | Effect::Explore { .. }
+            | Effect::SetSaddled { .. }
+            | Effect::AdaptAsThoughNoCounters { .. }
+            | Effect::TakeExtraTurn { .. }
+            | Effect::ReturnDyingSubjectAttachmentsTo { .. } => true,
+            // Whoever hits, what it brings is yours (Azra Oddsmaker, Spiritualize).
+            Effect::WhenTargetDealsCombatDamageToPlayerThisTurn { .. }
+            | Effect::GainLifeWhenTargetDealsDamageThisTurn { .. }
+            | Effect::WhenTargetAttacksOpponentThisTurn { .. }
+            | Effect::PreventNextDamageByTargetMintMites => true,
+            Effect::OnYourNextSpellCastThisTurn { body } => body.prefers_friendly_target(),
             // Untapping a land or creature is mana or a blocker back (Garruk
             // Wildspeaker, Tezzeret the Seeker).
             Effect::Untap { .. } => true,
@@ -5177,6 +5288,11 @@ impl Effect {
             Effect::RollDie { results, .. } => results.iter().find(|(_, _, e)| e.requires_target()).is_some_and(|(_, _, e)| e.prefers_friendly_target()),
             e => e.paid_body().is_some_and(|b| b.prefers_friendly_target()),
         }
+    }
+
+    /// From something that isn't a target to one that is.
+    fn brings_to_target(from: &Selector, to: &Selector) -> bool {
+        !sel_has_target(from) && sel_has_target(to)
     }
 
     /// This effect's primary target is meant to be a card in some graveyard:

@@ -648,11 +648,11 @@ pub fn collapsing_borders() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::Upkeep), EventScope::AnyPlayer),
             effect: Effect::Seq(vec![
                 Effect::GainLife {
-                    who: Selector::Player(PlayerRef::TriggerEventPlayer),
-                    amount: Value::DomainCount(PlayerRef::TriggerEventPlayer),
+                    who: Selector::Player(PlayerRef::ActivePlayer),
+                    amount: Value::DomainCount(PlayerRef::ActivePlayer),
                 },
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::TriggerEventPlayer),
+                    to: Selector::Player(PlayerRef::ActivePlayer),
                     amount: Value::Const(3),
                 },
             ]),

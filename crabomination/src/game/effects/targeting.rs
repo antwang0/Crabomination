@@ -261,7 +261,7 @@ impl GameState {
         if let Some((fighter, _)) = self.fight_pair_pick(eff, controller, avoid.first().copied(), None) {
             return fighter;
         }
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return picks.first().cloned();
         }
         if let Some(pick) = self.counter_kinds_pick(eff, controller, avoid) {
@@ -352,7 +352,7 @@ impl GameState {
             return None;
         };
         let (eff, source, controller) = (&pending.effect, pending.source, pending.controller);
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return Some(picks.get(picked.len()).cloned());
         }
         match picked.first() {
@@ -624,6 +624,12 @@ impl GameState {
                 && !self.counter_player_skip(aim, t, controller)
         };
         if accepts_player && !gathers {
+            // One more poison counter on them before one more energy for you.
+            if aim == CounterAim::AddPresent
+                && let Some(t) = self.opponents_in_turn_order(controller).map(Target::Player).find(|t| player_ok(t))
+            {
+                return Some(t);
+            }
             let player_primary = Target::Player(primary_player);
             if player_ok(&player_primary) { return Some(player_primary); }
             // An optional gift slot ("any number of target players each
@@ -785,6 +791,10 @@ impl GameState {
                 )
             }
         };
+        // Nothing would happen to it (`game/idle_aim.rs`).
+        let idle = |cid: CardId| self.battlefield.find_by_id(cid).is_some_and(|c| self.aim_is_idle(eff, c, controller));
+        // A hostile pick that floods the board or does nothing tries elsewhere first.
+        let wasted = |cid: CardId| self.removal_floods_board(controller, eff, cid) || idle(cid);
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
             // Sort by descending power so the strongest creature wins — except
@@ -811,6 +821,7 @@ impl GameState {
                 (
                     legend_copy(c.0),
                     already_untapped(c.0),
+                    idle(c.0),
                     !fans_out(c.0),
                     std::cmp::Reverse(counters(c.0)),
                     std::cmp::Reverse(c.1),
@@ -833,7 +844,7 @@ impl GameState {
             primary_candidates.sort_by_cached_key(|c| {
                 (
                     legend_copy(c.0),
-                    self.removal_floods_board(controller, eff, c.0),
+                    wasted(c.0),
                     hostile_ward(c.0),
                     bare(c.0),
                     clears.is_some() && self.no_blocker(c.0),
@@ -841,11 +852,9 @@ impl GameState {
                 )
             });
         }
-        // A hostile pick that floods the board (`removal_floods_board`) tries
-        // the other opponents first.
         let mut flooding = None;
         if let Some(&(cid, _)) = primary_candidates.first() {
-            if prefer_friendly || !self.removal_floods_board(controller, eff, cid) {
+            if prefer_friendly || !wasted(cid) {
                 return Some(Target::Permanent(cid));
             }
             flooding = Some(Target::Permanent(cid));
@@ -861,10 +870,10 @@ impl GameState {
                 .flat_map(collect_legal_on_player)
                 .collect();
             others.sort_by_cached_key(|c| {
-                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
+                (legend_copy(c.0), wasted(c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
             });
             if let Some(&(cid, _)) = others.first()
-                && (flooding.is_none() || !self.removal_floods_board(controller, eff, cid))
+                && (flooding.is_none() || !wasted(cid))
             {
                 return Some(Target::Permanent(cid));
             }
@@ -1339,7 +1348,7 @@ impl GameState {
         if let Some(pick) = self.fight_pair_pick(eff, controller, source, None) {
             return pick;
         }
-        if let Some(mut picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(mut picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             let first = picks.remove(0);
             return (Some(first), picks);
         }
@@ -1827,7 +1836,12 @@ impl GameState {
         (self.players[controller].hostile_player_targets
             || self.players.len() > 2
             || self.players.iter().any(|p| !p.commanders.is_empty()))
-            && eff.player_slot_is_hostile(slot, mode)
+            && (eff.player_slot_is_hostile(slot, mode) || self.sets_life_below(controller, eff))
+    }
+
+    /// "Target player's life total becomes 20" is a gift to whoever has less (Blessed Wind).
+    fn sets_life_below(&self, seat: usize, eff: &crate::effect::Effect) -> bool {
+        matches!(eff, crate::effect::Effect::SetLifeTotal { amount: crate::effect::Value::Const(n), .. } if *n < self.players[seat].life)
     }
 }
 
@@ -1844,7 +1858,7 @@ enum CounterAim {
 fn counter_aim(eff: &Effect) -> CounterAim {
     if eff.any_nested(&|e| matches!(e, Effect::RemoveCountersUpTo { .. } | Effect::RemoveAnyCounter { .. })) {
         CounterAim::Strip
-    } else if eff.any_nested(&|e| matches!(e, Effect::AddCounterOfPresentKind { .. })) {
+    } else if eff.any_nested(&|e| matches!(e, Effect::AddCounterOfPresentKind { .. } | Effect::AddCounterOfEachKindOn { .. })) {
         CounterAim::AddPresent
     } else {
         CounterAim::None

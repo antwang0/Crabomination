@@ -949,7 +949,7 @@ pub fn minamo() -> CardDefinition {
                         },
                         PlayerRef::You,
                         Effect::Move {
-                            what: Selector::TriggerSource,
+                            what: Selector::SeparatedPile { chosen: true },
                             to: ZoneDest::Hand(PlayerRef::You),
                         },
                     )),

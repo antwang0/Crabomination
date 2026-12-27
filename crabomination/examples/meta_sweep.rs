@@ -116,6 +116,8 @@
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
 //!   meta_sweep told     what the card did, in words: `scripts/told_rows.py` reads it beside the text
+//!                       (`RICH=1`: on a full board, in a turn where much has happened; `EV=worn`: an
+//!                       Aura or Equipment, before and after it is on a 2/2)
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
@@ -372,7 +374,9 @@ fn fire(b: &mut Board, ev: &str) -> Option<Option<CardId>> {
                 g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel")?.id
             } else if g.battlefield_find(b.src)?.definition.is_creature() { b.src } else { g.battlefield_find(b.src)?.attached_to? };
             g.step = TurnStep::DeclareAttackers;
-            g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: body, target: AttackTarget::Player(foe) }])).ok()?;
+            let mut all = vec![body];
+            if told::rich() { all.extend(g.battlefield.iter().filter(|c| c.controller == me && c.id != body && !c.tapped && matches!(c.definition.name, "Avian Changeling" | "Universal Automaton")).map(|c| c.id)); }
+            g.perform_action(GameAction::DeclareAttackers(all.into_iter().map(|attacker| Attack { attacker, target: AttackTarget::Player(foe) }).collect())).ok()?;
             if ev == "damage" {
                 if !drain(g) { return None; }
                 for _ in 0..40 { if g.step == TurnStep::CombatDamage || g.step == TurnStep::PostCombatMain { break; } pass(g)?; }

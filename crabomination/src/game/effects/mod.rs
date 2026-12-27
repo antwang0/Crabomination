@@ -4243,7 +4243,7 @@ impl GameState {
     /// Auto-pick `count` permanents for `player` to sacrifice from `candidates`
     /// (the AutoDecider heuristic used for bots / tests / multi-sacrifice):
     /// non-source first (honours "another"), then tokens, then by mana value,
-    /// then by power. With `greatest`, the mana-value (or `by_power`) key is
+    /// then by power; in a pod, first what it is losing anyway. With `greatest`, the mana-value (or `by_power`) key is
     /// reversed to pick the *largest* match (Soul Shatter / Crackling Doom).
     pub(crate) fn auto_pick_sacrifices(
         &self,
@@ -4257,7 +4257,18 @@ impl GameState {
             .iter()
             .filter_map(|id| self.battlefield_find(*id))
             .collect();
-        cands.sort_by_key(|c| {
+        // Lost anyway, or worth little: borrowed for the turn, or under an
+        // opponent's Aura. Pods; a duel keeps its order.
+        let pod = !greatest && (self.players.len() > 2 || self.commander_game());
+        let going = |c: &CardInstance| {
+            pod && (self.temporary_control.iter().any(|t| {
+                t.card == c.id && t.original_controller != c.controller && t.duration == crate::effect::Duration::EndOfTurn
+            }) || self
+                .battlefield
+                .iter()
+                .any(|a| a.attached_to == Some(c.id) && a.definition.is_aura() && !self.same_team(a.controller, c.controller)))
+        };
+        cands.sort_by_cached_key(|c| {
             let mv = c.definition.cost.cmc() as i64;
             // "The greatest power" is the computed one (CR 613); the cheapest pick is a guess.
             let pw = if by_power { self.effective_power_on(c) } else { c.power() } as i64;
@@ -4274,7 +4285,8 @@ impl GameState {
             // (`Sacrifice`) heuristic — the greatest-pick (`SacrificeGreatestMV`)
             // never used it, so keep it constant there to preserve ordering.
             let token_key = if greatest { false } else { !c.is_token };
-            (Some(c.id) == source, token_key, primary, pw)
+            let going = going(c);
+            (Some(c.id) == source && !going, !going, token_key, primary, pw)
         });
         cands.into_iter().take(count).map(|c| c.id).collect()
     }

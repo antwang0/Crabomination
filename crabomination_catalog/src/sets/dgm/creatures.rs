@@ -306,7 +306,7 @@ pub fn haunter_of_nightveil() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures your opponents control get -1/-0.",
             effect: StaticEffect::AnthemForFilter {
-                filter: R::Creature.and(R::ControlledByOpponent),
+                filter: R::Creature,
                 power: -1,
                 toughness: 0,
                 keywords: vec![],

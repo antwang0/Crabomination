@@ -4614,6 +4614,10 @@ impl GameState {
                         .count() as i32
                 })
                 .unwrap_or(0),
+            Value::MostCountersOnOneOfYours => {
+                self.battlefield.iter().filter(|c| c.controller == ctx.controller).map(|c| c.counter_sum() as i32).max().unwrap_or(0)
+            }
+            Value::PlanarDieRollsThisTurn => self.players.iter().map(|p| p.planar_die_rolls_this_turn as i32).sum(),
             Value::GreatestSharedCreatureTypeCount => {
                 self.greatest_shared_type_count(ctx.controller) as i32
             }

@@ -787,10 +787,27 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine)
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine) — what a headless seat aims at, two shapes that did nothing, and 28 planes
 
-`meta_sweep told` read by eye: triggered events (upkeep, attack, dies, cast ..) that did nothing or something else than the text, and the
-clauses `told_rows.py` calls loose; first plays of what it names. Tests `recent_b::told_by_eye_*`. Pod seeds 36200-36259.
+`meta_sweep told` read by eye and by numbers: every trigger of the turn (~5,000 rows), every static on the board (~1,250), every Aura and Equipment on a 2/2 (1,100), and the reverse (what a card
+does that its text doesn't say). **One card in two thousand was wrong; the seat's aims were wrong in one of sixty.** The words are dry; what a bot does with them isn't.
+
+- ✅ **CR 602.2b: an ability that says "target" nowhere took whatever target was sent with it.** A Shivan Dragon's breath killed a Skulking Ghost, was warded against, and fizzled when the stray target left. A
+  spell refused one; an ability now drops it (`stray` in `activate_ability_inner`).
+- ✅ **A gift class (`prefers_friendly_target`)**: modular (23 Arcbound cards), counters moved, doubled or added to (Simic Fluxmage, The Ozolith, Vorel), "remove a -1/-1 counter", shields from a chosen source, divided
+  prevention, "choose N" spells (Verdant Confluence), counters that keep what has them (Divinity, Indestructible, Fate ..) went to an opponent's creature.
+- ✅ **A harm class (`player_slot_is_hostile`)**: Disintegrate, Lava Burst, Explosive Revelation, Angrath's Rampage, half-mills, Ignite Memories, Sirocco, redirected damage (Harm's Way, `deals_on_to_slot`), Fireball's later
+  slots and some twenty more were aimed at the caster. "Life total becomes 20" goes by who has more; exchanged life totals name the seat and whoever has the most (`life_swap_pick`).
+- ✅ **An aim that would do nothing ranks last** (`game/idle_aim.rs`, pods): flying for what flies, haste for what could attack, a tap for what is tapped, "destroy" for the indestructible, "if it has mana value 3 or
+  less" for a five-drop. Past an opponent with nothing else, the next one's creature.
+- ✅ A pod seat sacrifices first what it is losing anyway: borrowed for the turn, or under an opponent's Aura (Inevitable End took the Angel and left its host). Returning your own permanent is a cost inside a `Seq` too.
+- ✅ **Two shapes that resolve and do nothing**: a step trigger's "that player" read as `TriggerEventPlayer` (Collapsing Borders never gained or dealt), and "choose one" whose body names `TriggerSource`, not
+  `SeparatedPile` (Minamo's chaos returned nothing). Gate: `structural_audit::a_choice_is_used_and_a_step_has_no_event_player`. ✅ Haunter of Nightveil's anthem asked for opponents twice and matched nobody.
+- ✅ **28 "Unknown Planechase" planes and phenomena** (`sets/planes_unk.rs`, tests `recent_b::planes_unk`); cycling granted by a plane; `Value::{MostCountersOnOneOfYours, PlanarDieRollsThisTurn}`.
+- 🔧 `RICH=1 meta_sweep told` runs on a board with something of every kind and a turn behind it; `EV=worn` puts an attachment on a 2/2; `told_rows.py --worn`, `--players`.
+- 💡 **An arm missing from a side check reads "hostile" (a permanent) or "mine" (a player).** To find them: dump each effect whose slot names a player and whose tree harms `Target(slot)` while
+  `player_slot_is_hostile` says no; 48 rows, 7 of them wrong.
+- Tests `recent_b::told_by_eye_a`.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-ninth, `01WRuXc2om` routine) — whose side an aim is on, what the menus say, and cards nobody had played
 

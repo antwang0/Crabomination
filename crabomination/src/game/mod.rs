@@ -203,6 +203,7 @@ mod loss_exile;
 mod chosen_player_loss;
 mod mystic_barrier;
 mod attack_lock;
+mod idle_aim;
 mod draw_skip_shield;
 mod loyalty_copy;
 mod gate_mana;
@@ -23626,11 +23627,16 @@ impl GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
+        // "Cards in each player's hand have cycling {2}": a plane's (Bicycle Rack).
+        let everyones = |c: &crate::card::CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EachPlayerHasThese))
+        };
         self.battlefield
             .iter()
             .filter(|src| src.controller == seat)
-            .flat_map(|src| self.live_statics(src).iter())
-            .filter_map(|sa| match &sa.effect {
+            .flat_map(|src| self.live_statics(src).iter().map(|sa| &sa.effect))
+            .chain(self.plane_statics().filter(|(c, _)| c.controller == seat || everyones(c)).map(|(_, e)| e))
+            .filter_map(|e| match e {
                 crate::effect::StaticEffect::GrantCyclingToYourHandCards { filter, cost } => {
                     crate::game::layers::requirement_matches_card(filter, card, seat).then(|| cost.clone())
                 }
@@ -30141,7 +30147,7 @@ impl GameState {
         {
             return rest;
         }
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return picks.into_iter().skip(1).collect();
         }
         // Peel the transparent wrappers a multi-target body sits under — a
