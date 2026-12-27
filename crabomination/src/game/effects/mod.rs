@@ -5045,15 +5045,15 @@ impl GameState {
                     answers.push((seat, anted));
                 }
                 self.clear_answer_log();
+                let mut then_each = Vec::new();
                 for (seat, anted) in answers {
                     let moved = anted && self.ante_top_card(seat);
-                    let branch = if moved { then } else { else_ };
-                    if let Some(inner) = branch {
-                        self.run_as_player(&PlayerRef::Seat(seat), inner, ctx, events)?;
+                    if let Some(inner) = if moved { then } else { else_ } {
+                        then_each.push(Effect::AsPlayer { who: PlayerRef::Seat(seat), body: inner.clone() });
                     }
                 }
                 self.clear_answer_log();
-                Ok(())
+                self.run_effect(&Effect::seq(then_each), ctx, events)
             }
 
             // CR 407.4 — put the resolved cards into their owners' ante zones.

@@ -29945,7 +29945,8 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         // These terms are raw card stats; `permanent_value` below is on the
         // profile's scale, so lift them into the same units or a scaled
         // profile would drown the cast's own merits in the target's value.
-        score += 2 * (def.cost.cmc() as i32 + extra_mana as i32) * w.unit;
+        // X off a doubled pool runs past an i32 (Grand Melee audit pod, seed 36610).
+        score += 2 * (def.cost.cmc() as i32 + extra_mana.min(10_000) as i32) * w.unit;
         if w.player_target_arms {
             let mode = match action {
                 GameAction::CastSpell { mode, .. } => *mode,

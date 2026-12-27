@@ -526,6 +526,10 @@ impl GameState {
 
     /// CR 614.1a — the counters `untap`s were replaced with.
     pub(in crate::game) fn put_untap_counters(&mut self, n: u32, ids: Vec<CardId>, events: &mut Vec<GameEvent>) {
+        // The untap step has no sweep of its own: the upkeep's cancels them against -1/-1 (CR 704.3, 704.5q).
+        if !ids.is_empty() && !self.scratch.phased_since_sweep {
+            self.scratch.phased_since_sweep = true;
+        }
         for card_id in ids {
             let count = self.place_counters(card_id, CounterType::PlusOnePlusOne, n);
             events.push(GameEvent::CounterAdded { card_id, counter_type: CounterType::PlusOnePlusOne, count, placer: None });
