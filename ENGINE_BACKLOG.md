@@ -800,7 +800,8 @@ The classes paid far better than the cards (tests `recent_b::behind_a_gate`). Po
 - ✅ **A pod bot passed through its own combats.** The active seat's declare-blockers arm answers for the whole window, so `pick_lethal_pump` (and Eiganjo's channel), one chain below, had **never been
   asked**: its unit test called the picker. With a spell on the stack, an attacker's seat and a blocker's passed: no pod bot ever countered a spell cast in combat. Both fixed for Commander seats
   (`answering`; the lethal pump for duels under `duel_pumps` too, which means that flag's 50.1 / 50.2 gate measured nothing: re-gate it). ⚠ **A picker's test drives `HeuristicBot::next_action`
-  through the step, not the picker.** `server/idle_pump.rs`: firebreathing short of lethal, Kessig Wolf Run, Castle Embereth, Mirror Entity, when nothing in hand or in play wants the mana.
+  through the step, not the picker.** `server/idle_pump.rs`: firebreathing short of lethal, Kessig Wolf Run, Castle Embereth, Mirror Entity, when nothing in hand or in play wants the mana. ⚠ **A lookahead settles with `settle_to_quiescence`, never `drain_stack`** (a test helper that unwraps):
+  a trigger asking mid-probe panicked seeds 35439, 35443, 35446.
 - ✅ A copying Aura's host is what it may enchant (`copying_aura_host` wanted a creature: Mechanized Production was never cast); a bot sees a lit station band's permission (Exploration Broodship).
 - 💡 `scripts/unplayed_census.py BIN SEED 90 24 --dead` names both: its list is what to work next (Aggravated Assault, Oran-Rief, Timberwatch Elf, Academy Ruins, Thespian's Stage, Stoneforge Mystic). Probe a
   card by playing whole turns with one bot against seats that pass, never by setting `g.step`.
