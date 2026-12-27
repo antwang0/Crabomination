@@ -6,17 +6,12 @@ from the graveyard but isn't). Distinct from *blank* cards (gated by
 `core_rules::structural_audit::no_shipped_card_is_a_blank_stub`, formerly the
 `audit_stubs` binary) — these look done.
 
-## Reading key — most of the tables here are history, not a worklist
+## Reading key
 
-⚠ A "cube-frozen exact fix" row below is corrected in Commander games since 2026-12-23 when `decks/commander_texts.rs` names the card; the duel
-definition waits for the net retrain.
-
-An audit pass lands as a narrative plus a `| Card | Was | Printed |` table of
-what it **fixed**, so a card named in one of those rows is fixed, not open:
-the "Was" column is the old code. Only these are open work — 🟡 rows, a
-"Residue" list under a fixed table, and the numbered `### N. No … primitive`
-sections. Checked 2026-09-20 by matching the ten pod decks' 410 card names
-against this file: 48 mentions, every substantive one a fixed-table row.
+🟡 rows, a "Residue" list and the numbered `### N. No … primitive` sections are open work; a `| Card | Was | Printed |` table that is
+still here is what a pass **fixed**. Closed rows were taken out on 2026-12-27 (`git show 6736ea3b:INCOMPLETE_CARDS.md` has them). A
+"cube-frozen" row is corrected in Commander games when `decks/commander_texts.rs` names the card; the duel definition waits for the net
+retrain. ⚠ Read the code before believing a row.
 
 ## How this file was produced / how to regenerate
 
@@ -521,9 +516,6 @@ Iteration bottomed an unseen card). Whole catalog: 841 → 795 rows.
 
 Open 🟡 rows (each card plays; the clause named is approximated):
 
-| Card | Gap |
-| --- | --- |
-
 ## Commander additions of session `01NkAE5B` (2026-10-20) — the approximations named
 
 Open 🟡 rows (each card plays; the clause named is approximated):
@@ -674,9 +666,6 @@ plain missing fan-out:
 Two residuals the CR 603.2c batch ratchet
 (`catalog_registration::every_batched_damage_trigger_fires_once_a_batch`) signs
 off by name rather than fixes, both filed here:
-
-| Card | Residual |
-| --- | --- |
 
 ## Cultural Exchange's two player slots (2026-09-20)
 
@@ -1059,7 +1048,6 @@ a script now (`scripts/audit_*.py`, gated by `every_audit_gate_holds`); the ~250
 
 For the full machine-generated list, run the auditor (`--comments-only`).
 
-
 ## Search filters (2026-09-28, `scripts/audit_search_filters.py --gate`, 0)
 
 Fixed: Farseek (any basic → Plains/Island/Swamp/Mountain, nonbasics too), Gift of
@@ -1218,23 +1206,14 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 
 `decks::trek_singles3` (seats 6141-6162). Open 🟡 rows (each card plays; the clause named is approximated):
 
-| Card | Printed | Approximation |
-|---|---|---|
-
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)
 
 `decks::trek_singles4` .. `trek_singles7` (seats 6163-6188). Open 🟡 rows (each card plays; the clause named is
 approximated):
 
-| Card | Printed | Approximation |
-|---|---|---|
-
 ## EDHREC closers, eighth batch (2026-11-26, `01WRuXc3U3`)
 
 `decks::trek_singles8` (seats 6189-6205). Open 🟡 rows (each card plays; the clause named is approximated):
-
-| Card | Printed | Approximation |
-|---|---|---|
 
 ## EDHREC singles short only their commander (2026-11-26, `01WRuXc5Gy`)
 
@@ -1267,15 +1246,11 @@ approximated):
 
 `sets::drk2` (2026-11-30, `modern_decks` twelfth — read while wiring its combat half):
 
-| Card | Printed | Approximation |
-|---|---|---|
-
 ## Stack-target census residue (2026-12-15, `modern_decks` hundred-eighteenth)
 
 ~~**Silver Wyvern**~~ (fixed hundred-twentieth: `ChangeSpellCreatureTarget` with an ability arm; Quicksilver Dragon
 now creature-only too; the bot's `auto_target_for_ability` asks again with the source, so Torchling's redirect finds
 a target).
-
 
 ## Printed qualifier censuses (2026-12-17, `modern_decks` hundred-thirty-third)
 
@@ -1283,9 +1258,6 @@ Target qualifiers (nonland / nonbasic / tapped / attacking / legendary / colour 
 scopes, token specs (2,102 printed "create a N/M colour Type token with ..." against the minted `TokenDefinition`:
 P/T, colours, keywords) and front-face type line / P/T / loyalty against the built definitions: no wrong encoding
 bar one row.
-
-| Card | Gap | Blocker |
-|---|---|---|
 
 ## Admitted approximations still open (2026-12-23, `modern_decks` two-hundred-eleventh, `01WRuXc4Ls`)
 

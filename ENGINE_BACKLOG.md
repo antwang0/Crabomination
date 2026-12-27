@@ -212,7 +212,9 @@ Druid of the Emerald Grove, Warping Wurm); abilities no bot uses (Scroll Rack, M
 - ✅ 13 "Unknown Event" cards; the last open rulings, about 35 (tests `recent_b::last_rulings_a`); 9 more frozen cards put right in Commander games; Codie no longer discovers; Wormfang Drake may be let go; Nathan Drake's mana.
 - ✅ **17 cards kept another counter than the one they print** (Helix Pinnacle's "charge", Ominous Seas' "tide"): 12 new kinds, and `audit_counter_kinds.py --gate`.
 - ✅ A pod bot proliferates what is good for it and not what is good for an opponent (tower, quest and verse counters grew on both sides).
-- ✅ **Words for some 365 effects that showed their name in the code** (`effect/words_rare.rs`; `recent_b::spoken_words` counts what is left).
+- ✅ **A `{T}: create tokens` creature really stays home** (`tap_maker.rs`): the question was asked in the declare attackers step, where nobody may act (CR 508.1), so the answer was always no, and
+  the stages after it sent the creature in anyway. Krenko attacked for 3 every turn. ✅ `{X}{X}` is priced twice by the generic sink (Death Kiss): the three dearest X tried were none it could pay.
+- ✅ **Words for some 700 effects that showed their name in the code** (`effect/words_rare.rs`; `recent_b::spoken_words` counts what is left).
 - 🔧 **Trackers**: INCOMPLETE_CARDS 307 KB -> 93 KB (every leftover row of the rulings passes read against the code: four of ~170 were still true), ENGINE_BACKLOG 2.3 MB -> 0.6 MB, FEATURE_ROADMAP's stale rows. The old text is `git show 6736ea3b:FILE`.
 - 💡 **An open row more than a few weeks old is probably fixed; a "🟡" in a card's own doc is probably not** (that is where the Phoenix was).
 
