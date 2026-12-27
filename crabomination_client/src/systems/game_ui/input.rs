@@ -293,16 +293,14 @@ pub fn handle_game_input(
                     // Before anything else: your own Siege is a target too.
                     if let Some(target) = attackable_permanent(cv, game_id.0) {
                         consumed = attacking.set_target_for_last_added(target);
-                    } else if cv.may_declare_attacker(your_seat, controller.0) {
-                        if attack_all(cv).any(|id| id == game_id.0) {
-                            if attacking.contains(game_id.0) {
-                                attacking.remove(game_id.0);
-                            } else {
-                                attacking.plan.push((game_id.0, default_attack_target(cv)));
-                                attacking.last_added = Some(game_id.0);
-                            }
-                            consumed = true;
+                    } else if cv.may_declare_attacker(your_seat, controller.0) && attack_all(cv).any(|id| id == game_id.0) {
+                        if attacking.contains(game_id.0) {
+                            attacking.remove(game_id.0);
+                        } else {
+                            attacking.plan.push((game_id.0, default_attack_target(cv)));
+                            attacking.last_added = Some(game_id.0);
                         }
+                        consumed = true;
                     }
                 }
                 if !consumed
