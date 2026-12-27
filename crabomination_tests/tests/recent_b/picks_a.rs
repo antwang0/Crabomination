@@ -27,3 +27,16 @@ fn a_lock_names_what_it_would_lock() {
     }
     assert_eq!(named(catalog::gideons_intervention), "Prodigal Sorcerer");
 }
+
+/// CR 712.8a — a modal card played as its back is its front again in the graveyard, through a save as well.
+#[test]
+fn a_land_played_as_a_back_face_is_saved_as_one() {
+    let mut g = pod(2);
+    let id = ready(&mut g, 0, catalog::hydroelectric_specimen());
+    g.battlefield_find_mut(id).unwrap().play_back_face();
+    let mut back: crabomination::game::GameState = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+    assert_eq!(back.battlefield_find(id).unwrap().definition.name, "Hydroelectric Laboratory");
+    destroy(&mut back, id);
+    let card = back.players[0].graveyard.iter().find(|c| c.id == id).expect("in the graveyard");
+    assert_eq!(card.definition.name, "Hydroelectric Specimen");
+}
