@@ -26096,21 +26096,40 @@ fn dies_at_x0(def: &CardDefinition) -> bool {
 /// keeps the X=0 cast on the menu.
 fn x_zero_is_noop(e: &Effect) -> bool {
     use crate::effect::Value;
-    let is_x = |v: &Value| matches!(v, Value::XFromCost);
+    fn zero(v: &Value) -> bool {
+        match v {
+            Value::XFromCost | Value::Const(0) => true,
+            Value::Negate(v) | Value::NonNeg(v) => zero(v),
+            Value::Times(a, b) => zero(a) || zero(b),
+            Value::Sum(parts) => parts.iter().all(zero),
+            _ => false,
+        }
+    }
     match e {
+        Effect::Noop => true,
         Effect::Seq(v) => !v.is_empty() && v.iter().all(x_zero_is_noop),
-        Effect::MoveChosen { count, .. } => is_x(count),
+        Effect::MoveChosen { count, .. } => zero(count),
         Effect::Draw { amount, .. }
         | Effect::DealDamage { amount, .. }
+        | Effect::DealDamageDivided { total: amount, .. }
+        | Effect::DealDamageDividedEvenly { total: amount, .. }
+        | Effect::DistributeCounters { total: amount, .. }
+        | Effect::Drain { amount, .. }
+        | Effect::DrainLifeLost { amount, .. }
         | Effect::Discard { amount, .. }
         | Effect::GainLife { amount, .. }
         | Effect::LoseLife { amount, .. }
         | Effect::Mill { amount, .. }
-        | Effect::AddCounter { amount, .. } => is_x(amount),
-        Effect::CreateToken { count, .. } => is_x(count),
-        Effect::Investigate { body } | Effect::OneSearch { body, .. } => x_zero_is_noop(body),
+        | Effect::Scry { amount, .. }
+        | Effect::Surveil { amount, .. }
+        | Effect::AddCounter { amount, .. } => zero(amount),
+        Effect::PumpPT { power, toughness, .. } => zero(power) && zero(toughness),
+        Effect::CreateToken { count, .. } => zero(count),
+        Effect::Repeat { count, body } => zero(count) || x_zero_is_noop(body),
+        Effect::Investigate { body } | Effect::OneSearch { body, .. } | Effect::ForEach { body, .. } => x_zero_is_noop(body),
         Effect::ApplyToTargets { effect, .. } => x_zero_is_noop(effect),
         Effect::MayDo { body, .. } => x_zero_is_noop(body),
+        Effect::ChooseMode(modes) => !modes.is_empty() && modes.iter().all(x_zero_is_noop),
         _ => false,
     }
 }
@@ -37318,6 +37337,9 @@ mod tests {
         g.players[0].mana_pool.add(crate::mana::Color::Blue, 2);
         assert!(offered(&g, &EvalWeights::skip_noop_x0_on()), "X=1 is a real cast");
         assert!(!x_zero_is_noop(&catalog::traumatic_critique().effect), "a loot rider keeps the X=0 cast");
+        for def in [catalog::rolling_earthquake(), catalog::earthquake(), catalog::hurricane(), catalog::exsanguinate()] {
+            assert!(x_zero_is_noop(&def.effect), "{} does nothing for 0", def.name);
+        }
     }
 
     /// `trick_modes_combat_only`: Quandrix Charm's base-5/5 mode is not a
