@@ -362,8 +362,11 @@ mod tests {
         g.clear_sickness(arcum);
         let mine = g.add_card_to_battlefield(0, catalog::memnite());
         g.add_card_to_battlefield(1, catalog::memnite());
-        for _ in 0..20 {
-            g.add_card_to_library(0, catalog::island());
+        for s in 0..3 {
+            g.players[s].wants_ui = true;
+            for _ in 0..20 {
+                g.add_card_to_library(s, catalog::island());
+            }
         }
         g.add_card_to_library(0, catalog::gilded_lotus());
         let taken = pick_generic_ability(&g, 0, &EvalWeights::default());
