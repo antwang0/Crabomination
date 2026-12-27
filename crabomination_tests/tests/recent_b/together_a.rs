@@ -567,3 +567,30 @@ fn sabotage_hits_the_whole_raid() {
     g.perform_action(GameAction::PassPriority).unwrap();
     assert_eq!([raid[0], raid[1], other].map(|id| g.computed_permanent(id).unwrap().power), [2, 2, 3]);
 }
+
+/// CR 702.140e — a merged pile has the abilities of the cards beneath, those too that aren't in an ability list: soulbond, a
+/// state trigger, a characteristic-defining size.
+#[test]
+fn what_lies_beneath_a_mutation() {
+    let over = |g: &mut GameState, host| {
+        let id = g.add_card_to_hand(0, catalog::gemrazer());
+        let i = g.players[0].hand.iter().position(|c| c.id == id).unwrap();
+        let card = g.players[0].hand.remove(i);
+        g.battlefield_find_mut(host).unwrap().apply_mutate(card, true);
+    };
+    let size = |g: &GameState, id| { let c = g.computed_permanent(id).unwrap(); (c.power, c.toughness) };
+    // Seat 0's three Swamps count under a Gemrazer (4/4) as they did alone.
+    let mut g = pod(2);
+    let host = ready(&mut g, 0, catalog::nightmare());
+    for _ in 0..3 { ready(&mut g, 0, catalog::swamp()); }
+    over(&mut g, host);
+    assert_eq!(size(&g, host), (3, 3));
+    // The Silverheart beneath still pairs.
+    let mut g = pod(2);
+    let host = ready(&mut g, 0, catalog::wolfir_silverheart());
+    over(&mut g, host);
+    let bear = enters(&mut g, 0, catalog::grizzly_bears());
+    g.decider = Box::new(Yes);
+    settle(&mut g);
+    assert_eq!((size(&g, host), size(&g, bear)), ((8, 8), (6, 6)));
+}

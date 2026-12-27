@@ -144,6 +144,7 @@
 //!   meta_sweep flashed  under a Vedalken Orrery, cast on the next seat's turn as on its controller's
 //!   meta_sweep legion   how often it triggers off one attacker, hit or block, and off two at once (`scripts/pair_rows.py`; CR 603.2c)
 //!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
+//!   meta_sweep wild     whatever legal answers a person gives, the engine takes them, no card is lost, and the questions end
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
@@ -195,6 +196,8 @@ mod told;
 mod subject;
 #[path = "meta_sweep_parts/together.rs"]
 mod together;
+#[path = "meta_sweep_parts/wild.rs"]
+mod wild;
 #[path = "meta_sweep_parts/other_ways.rs"]
 mod other_ways;
 
@@ -274,6 +277,7 @@ fn answer(g: &mut GameState) -> Option<()> {
         }
         let aimed = |id: &CardId| AIMS.with_borrow(|a| a.contains(&Target::Permanent(*id)));
         let a = match &d {
+            d if wild::answering() => wild::answer_of(d),
             Decision::ChooseTarget { legal, .. } => {
                 match AIMS.with_borrow_mut(|a| a.iter().position(|t| legal.contains(t)).map(|i| a.remove(i))) {
                     Some(t) => DecisionAnswer::Target(t),
@@ -1407,7 +1411,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "enslaved" | "coined" | "flashed") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "enslaved" | "coined" | "flashed" | "wild") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1477,6 +1481,7 @@ fn main() {
                     "merged" | "beneath" => other_ways::merged(&def, ev, mode == "beneath"),
                     "coined" => if ev == "etb" { other_ways::coined(&def) } else { None },
                     "flashed" => if ev == "etb" { other_ways::flashed(&def) } else { None },
+                    "wild" => wild::wild(&def, ev),
                     "legion" => together::legion(&def, ev),
                     "twice" => together::twice(&def, ev),
                     "fallen" => together::fallen(&def, ev),
