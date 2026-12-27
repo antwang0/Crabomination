@@ -20,7 +20,9 @@ fn noun_of(req: &R) -> (String, String) {
         R::HasSupertype(Supertype::Legendary) => return ("legendary".into(), String::new()),
         _ => req.target_noun().or_else(|| req.clone().and(R::Permanent).target_noun()).unwrap_or_default(),
     }
-    .replace(" you control", "");
+    .replace(" you control", "")
+    .replace(" in your graveyard", "")
+    .replace(" in a graveyard", "");
     // "Wizard creature" is a Wizard.
     let said = match said.split_once(" creature") {
         Some((kind, rest)) if rest.is_empty() && kind.rsplit(' ').next().is_some_and(|w| w.starts_with(char::is_uppercase)) => kind.to_string(),
@@ -360,7 +362,8 @@ fn many(sel: &Selector, n: u32) -> Option<String> {
             crate::card::Zone::Exile => "in exile",
             _ => return None,
         };
-        return Some(format!("{} {place}", at_least(n, |k| cards(filter, k))));
+        let verb = if n > 1 { "are" } else { "is" };
+        return Some(format!("{} {verb} {place}", at_least(n, |k| cards(filter, k))));
     }
     // A filter only half in words would say the wrong thing.
     if !filter.is_fully_named() {
@@ -420,7 +423,7 @@ fn bounded(value: &Value, bound: &Value, least: bool) -> Option<String> {
             format!("you played {} this turn", or("land", "lands"))
         }
         Value::CardsInGraveyardMatching { who: PlayerRef::You, filter } if least && filter.is_fully_named() => {
-            format!("{} in your graveyard", at_least(n, |k| cards(filter, k)))
+            format!("{} {} in your graveyard", at_least(n, |k| cards(filter, k)), if n > 1 { "are" } else { "is" })
         }
         Value::CardsInHandMatching { who: PlayerRef::You, filter } if least && filter.is_fully_named() => {
             format!("you have {} in hand", at_least(n, |k| cards(filter, k)))

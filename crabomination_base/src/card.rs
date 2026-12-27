@@ -756,7 +756,7 @@ impl CounterType {
     pub fn counted(self, n: u32) -> String {
         let label = self.label().to_lowercase();
         match n {
-            1 if label.starts_with(['a', 'e', 'i', 'o', 'u']) => format!("an {label} counter"),
+            1 if label.starts_with(['a', 'e', 'i', 'o', 'u']) || label == "hour" => format!("an {label} counter"),
             1 => format!("a {label} counter"),
             n => format!("{n} {label} counters"),
         }

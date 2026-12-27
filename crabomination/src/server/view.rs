@@ -4220,7 +4220,7 @@ mod tests {
         let griffin = state.add_card_to_battlefield(0, catalog::griffin_protector());
         let view = project(&state, 0);
         let vp = view.battlefield.iter().find(|p| p.id == vamp).unwrap();
-        assert!(vp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever a creature you control dies,")),
+        assert!(vp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever another creature you control dies,")),
             "death-of-ally trigger labelled: {:?}", vp.triggered_ability_labels);
         let gp = view.battlefield.iter().find(|p| p.id == griffin).unwrap();
         assert!(gp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever another creature you control enters,")),

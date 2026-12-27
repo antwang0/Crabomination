@@ -2,11 +2,22 @@
 
 use super::*;
 
+/// What kind of card a filter asks for: "creature", "" for any. Where it is goes unsaid.
+pub fn card_kind(filter: &SelectionRequirement) -> String {
+    let mut said = filter.target_noun().unwrap_or_default();
+    for more in [" permanent", " in your graveyard", " in a graveyard", " in an opponent's graveyard"] {
+        said = said.replace(more, "");
+    }
+    said
+}
+
 /// "a creature card", "an artifact card", "a card", of a filter's noun.
 fn a_card(noun: &str) -> String {
     let noun = noun.trim_end_matches("card").trim_end();
     let an = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-    if noun.is_empty() { "a card".into() } else { format!("{an} {noun} card") }
+    // "a creature card with power 2 or less".
+    let at = [" with ", " named ", " that "].iter().filter_map(|tail| noun.find(tail)).min().unwrap_or(noun.len());
+    if noun.is_empty() { "a card".into() } else { format!("{an} {} card{}", &noun[..at], &noun[at..]) }
 }
 
 /// "target creature gains flying until end of turn"; "can't block" isn't gained.
@@ -66,7 +77,9 @@ fn card_noun(req: &SelectionRequirement) -> Option<String> {
     };
     let at = [" with ", " named ", " in ", " that "].iter().filter_map(|tail| said.find(tail)).min().unwrap_or(said.len());
     let kind = said[..at].replace(" permanent", "").replace("permanent", "").replace(" spell", "");
-    Some(format!("{} card{}", kind.trim(), &said[at..]).trim_start().to_string())
+    let kind = kind.trim();
+    let card = if kind.ends_with("card") { "" } else { " card" };
+    Some(format!("{kind}{card}{}", &said[at..]).trim_start().to_string())
 }
 
 /// A player as the subject of what is done; `None` is you, spoken to.
@@ -119,7 +132,7 @@ fn equal_to(value: &Value) -> Option<String> {
             Selector::EachPermanent(f) => count(f)?,
             Selector::ControlledBy { who: PlayerRef::You, filter } => count(filter)?.replace(" you control", "") + " you control",
             Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("the number of {} in your graveyard", format!("{noun} cards").trim())
             }
             _ => return None,
@@ -212,7 +225,7 @@ fn toll(cost: &crate::card::WardCost) -> String {
         W::DiscardRandom(1) => "discard a card at random".into(),
         W::DiscardRandom(n) => format!("discard {n} cards at random"),
         W::DiscardMatching(filter, 1) => {
-            format!("discard {}", a_card(&filter.target_noun().unwrap_or_default().replace(" permanent", "")))
+            format!("discard {}", a_card(&card_kind(filter)))
         }
         W::DiscardHand => "discard your hand".into(),
         _ => "pay its price".into(),
@@ -228,7 +241,12 @@ fn at_later(when: &str, body: &Effect) -> String {
 /// What a selector that targets nothing names: "each creature", "this", "each opponent".
 fn selector_words(what: &Selector) -> Option<String> {
     Some(match what {
-        Selector::EachPermanent(req) => format!("each {}", req.target_noun().unwrap_or_else(|| "matching permanent".into())),
+        Selector::EachPermanent(req) => format!(
+            "each {}",
+            req.target_noun()
+                .or_else(|| SelectionRequirement::Permanent.and(req.clone()).target_noun())
+                .unwrap_or_else(|| "matching permanent".into())
+        ),
         Selector::ControlledBy { who, filter } => {
             let whose = match who {
                 PlayerRef::You => "you control",
@@ -394,6 +412,7 @@ impl Effect {
             | Effect::SetBasePower { what, .. }
             | Effect::SetBaseToughness { what, .. }
             | Effect::SacrificeAtNextEndStep { what }
+            | Effect::SacrificeAtEndOfCombat { what }
             | Effect::ExileAndReturnToOwner { what }
             | Effect::DoubleCountersOnEach { what, .. }
             | Effect::DoubleAllCountersOn { what }
@@ -667,7 +686,7 @@ impl Effect {
                 let count_word = if n <= 1 {
                     "a".to_string()
                 } else {
-                    n.to_string()
+                    ["two", "three", "four", "five", "six"].get(n as usize - 2).map_or_else(|| n.to_string(), |w| (*w).to_string())
                 };
                 let pt = if definition
                     .card_types
@@ -744,7 +763,7 @@ impl Effect {
                 format!("opponents' spells cost {{{amount}}} more until your next turn")
             }
             Effect::Discard { who, amount, random } => {
-                let many = if matches!(amount, Value::Const(n) if *n >= 20) { "their hand".into() } else { many(amount, "a card", "cards") };
+                let many = if matches!(amount, Value::Const(n) if *n >= 20) || matches!(amount, Value::HandSizeOf(_)) { "their hand".into() } else { many(amount, "a card", "cards") };
                 let what = if self.subject(who).is_none() { many.replace("their", "your") } else { many };
                 does(self.subject(who), "discard", &format!("{what}{}", if *random { " at random" } else { "" }))
             }
@@ -867,7 +886,7 @@ impl Effect {
                 format!("create a {} token attached to {}", definition.name, self.target_phrase())
             }
             Effect::SearchUpToN { count, filter, to, .. } => {
-                let kind = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let kind = card_kind(filter);
                 let cards = match count {
                     Value::Const(1) => a_card(&kind),
                     n => format!("up to {} {}", outright(n).unwrap_or_else(|| "X".into()), format!("{kind} cards").trim()),
@@ -905,7 +924,7 @@ impl Effect {
             Effect::MayTap { filter, count, then, .. } => if_you(&format!("tap {}", counted(filter, count)), then),
             Effect::MayDiscard { count, then, .. } => if_you(&format!("discard {}", many(count, "a card", "cards")), then),
             Effect::MayDiscardMatching { filter, then, .. } => {
-                if_you(&format!("discard {}", a_card(&filter.target_noun().unwrap_or_default().replace(" permanent", ""))), then)
+                if_you(&format!("discard {}", a_card(&card_kind(filter))), then)
             }
             Effect::MayExileSelfThen { body } => if_you("exile this", body),
             Effect::PayEnergy { amount, then } => if_you(&format!("pay {}", "{E}".repeat(*amount as usize)), then),
@@ -933,7 +952,7 @@ impl Effect {
             // Library tutor / dig — surfaced so modal pickers (Glimpse the Core,
             // the Confluence cycle) render a real label instead of a blank row.
             Effect::Search { filter, to, .. } => {
-                let kind = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let kind = card_kind(filter);
                 format!("search your library for {}{}", a_card(&kind), put_where(to))
             }
             Effect::SearchZones { zones, .. } => {
@@ -1048,11 +1067,11 @@ impl Effect {
             Effect::DiscardAnyNumber { who, .. } => does(self.subject(who), "discard", "any number of cards"),
             Effect::JoinCombatAttackingChosen { .. } => "it joins combat attacking".into(),
             Effect::RevealTopTakeMatchingToHand { count, filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("reveal the top {}; put the {} into your hand", many(count, "card", "cards"), format!("{noun} cards").trim())
             }
             Effect::MillThenToHand { amount, filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("mill {}, then put {} among them into your hand", many(amount, "a card", "cards"), a_card(&noun))
             }
             Effect::MoveAllCounters { .. } => "move all counters".into(),
@@ -1070,7 +1089,7 @@ impl Effect {
                 Some(who) => format!("{who} loses the game"),
             },
             Effect::LookTopPutMatchingOntoBattlefield { count, filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("look at the top {}; put {} among them onto the battlefield", many(count, "card", "cards"), a_card(&noun))
             }
             Effect::Endure { n, .. } => format!("endure {}", outright(n).unwrap_or_else(|| "X".into())),
@@ -1110,7 +1129,7 @@ impl Effect {
             Effect::ExileLinked { .. } => format!("exile {}", self.target_phrase()),
             Effect::SupportCounters { max_targets, .. } => format!("support {max_targets}"),
             Effect::ReturnGraveyardCardsToHand { filter, max } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 let cards = many(max, &a_card(&noun), &format!("{noun} cards"));
                 format!("return {} from your graveyard to your hand", cards.trim())
             }
@@ -1118,7 +1137,7 @@ impl Effect {
             Effect::Enlist => "enlist".into(),
             Effect::MarkDoneThisTurn | Effect::ClearLastMoved => String::new(),
             Effect::TokenOfRandomCard { filter } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("create a token copy of a random {}", format!("{noun} card").trim())
             }
             Effect::Transform { .. } => format!("transform {}", self.target_phrase()),
@@ -1147,6 +1166,10 @@ impl Effect {
             Effect::SacrificeAtNextEndStep { .. } => match self.target_phrase() {
                 t if t == "target" => "sacrifice it at the next end step".into(),
                 t => format!("sacrifice {t} at the next end step"),
+            },
+            Effect::SacrificeAtEndOfCombat { .. } => match self.target_phrase() {
+                t if t == "target" => "sacrifice it at end of combat".into(),
+                t => format!("sacrifice {t} at end of combat"),
             },
             Effect::SacrificeLastCreatedTokensAtNextEndStep => "sacrifice the token at the next end step".into(),
             Effect::ExileLastCreatedTokensAtNextEndStep => "exile the token at the next end step".into(),
@@ -1205,7 +1228,7 @@ impl Effect {
             }),
             Effect::RevealUntilFind { find, .. } => format!(
                 "reveal cards from the top of your library until {}",
-                a_card(&find.target_noun().unwrap_or_default().replace(" permanent", ""))
+                a_card(&card_kind(find))
             ),
             Effect::PlayLandAmongNow { .. } => "play it if it's a land".into(),
             Effect::CastWithoutPayingImmediate { .. } => "cast it without paying its mana cost".into(),
@@ -1273,7 +1296,7 @@ impl Effect {
             }
             Effect::GainTickets { amount, .. } => format!("get {}", "{TK}".repeat(*amount as usize)),
             Effect::SearchAnyNumber { filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_default().replace(" permanent", "");
+                let noun = card_kind(filter);
                 format!("search your library for any number of {}", format!("{noun} cards").trim())
             }
             Effect::TurnFaceUpFree { .. } => format!("turn {} face up", self.target_phrase()),
