@@ -17598,6 +17598,20 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
         }
+        // The slots after the first, no target twice, a Flagbearer if there is one.
+        if (target.is_some() || !additional_targets.is_empty())
+            && !card.kicked_options.contains(&crate::card::ALT_COST_KICK_OPTION)
+        {
+            let effect = alt.effect_override.clone().unwrap_or_else(|| card.definition.effect.clone());
+            let unsaid = mode.is_none() && crate::game::required_target::has_mode_choice(&effect);
+            if !unsaid
+                && !crate::game::spree_targets::is_cast_modal(&effect)
+                && self.half_targets_violate(&effect, target.as_ref(), &additional_targets, mode, x_value, p, card.id)
+            {
+                self.return_from_alt_cast(p, zone, card);
+                return Err(GameError::SelectionRequirementViolated);
+            }
+        }
         // Alt-cost-specific target filter (e.g. Mystical Dispute's "target
         // must be a blue spell"). Applied on top of the spell's regular
         // target filter, only on the alternative-cast path.
@@ -18027,6 +18041,15 @@ impl GameState {
     ) -> bool {
         if crate::game::cast_target_fit::names_a_target_twice(effect, target, additional_targets, mode, &[]) {
             return true;
+        }
+        // An opponent's Flagbearer is chosen if it can be, whatever zone the spell is cast from and whatever it costs.
+        if !self.flagbearer_candidates(p).is_empty() {
+            let chosen: Vec<Target> = target.into_iter().chain(additional_targets).cloned().collect();
+            let slots: Vec<_> =
+                (0..chosen.len()).map(|i| effect.target_filter_for_slot_in_mode_kicked(i as u8, mode, false).cloned()).collect();
+            if self.flagbearer_violation(p, &chosen, &slots) {
+                return true;
+            }
         }
         self.target_slots_scratch =
             std::iter::once(target.cloned()).chain(additional_targets.iter().cloned().map(Some)).collect();

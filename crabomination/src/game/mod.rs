@@ -25660,19 +25660,27 @@ impl GameState {
         // equipped it (FRA census, 2026-11-22).
         let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
         let equip_cost = self.with_nonmana_activation_tax(p, equipment, &equip_cost);
-        let mut events = match self.pay_action_mana(p, equipment, &equip_cost) {
-            Ok(evs) => evs,
-            // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
-            // is atomic on failure, so the card pays instead (cheapest first).
-            Err(_) if or_discard && !self.players[p].hand.is_empty() => {
-                let pick = self.players[p].hand.iter().min_by_key(|c| (c.definition.cost.cmc(), c.id)).map(|c| c.id);
-                let mut evs = Vec::new();
-                if let Some(id) = pick {
-                    self.discard_card_not_effect(p, id, &mut evs);
-                }
+        // CR 118.3 / 602.2b — "Pay {3} or discard a card": a person says which, none being the mana; else the card pays only what the
+        // mana can't, cheapest first. A tax on activating is owed either way.
+        let mut hand: Vec<(u32, CardId)> =
+            if or_discard { self.players[p].hand.iter().map(|c| (c.definition.cost.cmc(), c.id)).collect() } else { Vec::new() };
+        hand.sort_unstable();
+        let ids: Vec<CardId> = hand.iter().map(|c| c.1).collect();
+        let prompt = "Discard a card rather than pay the equip cost?";
+        let asked = self.person_picks(p, Some(equipment), prompt, &ids, (0, 1), crate::decision::PickValue::Cost);
+        let paid = if asked.as_ref().is_some_and(|v| !v.is_empty()) {
+            Err(GameError::SelectionRequirementViolated)
+        } else {
+            self.pay_action_mana(p, equipment, &equip_cost)
+        };
+        let mut events = match (paid, asked.unwrap_or(ids).first().copied()) {
+            (Ok(evs), _) => evs,
+            (Err(_), Some(id)) => {
+                let mut evs = self.pay_nonmana_activation_tax(p, equipment)?;
+                self.discard_card_not_effect(p, id, &mut evs);
                 evs
             }
-            Err(e) => return Err(e),
+            (Err(e), None) => return Err(e),
         };
         if hojo_first {
             self.players[p].own_creature_ability_this_turn = true;

@@ -18,6 +18,13 @@ const WAYS: &[(&str, &[&str])] = &[
     ("die", &["destroy", "wither", "damage", "sacrifice", "legend", "cost"]),
     ("enter", &["hand", "graveyard", "library", "exile", "token", "cast"]),
     ("land", &["play", "hand", "graveyard", "library"]),
+    ("spell", &["hand", "exile", "free"]),
+    ("bolt", &["hand", "exile", "free", "flashback"]),
+    ("activate", &["ability", "equip", "crew", "reconfigure", "saddle", "cycle", "landcycle", "reinforce", "graveyard"]),
+    ("leave", &["exile", "hand", "enter", "library", "cost", "flashback"]),
+    ("bin", &["discard", "mill", "die", "spell", "countered", "surveil"]),
+    ("target", &["spell", "ability", "trigger"]),
+    ("strike", &["deal", "fight"]),
 ];
 
 /// `thing:way` and `o-thing:way` for every way but the first.
@@ -42,8 +49,184 @@ fn altar(effect: Effect, cost: &str) -> CardDefinition {
     CardDefinition { name: "Altar", card_types: vec![CardType::Artifact], activated_abilities: vec![a], ..Default::default() }
 }
 
+/// A card of no color for `act`'s other half.
+fn prop(name: &'static str, card_types: Vec<CardType>) -> CardDefinition {
+    CardDefinition { name, card_types, power: 1, toughness: 1, ..Default::default() }
+}
+
+/// The ways that are more than an effect or its cost: a spell cast out of a zone, an ability by its keyword, a card gone from a graveyard.
+fn more(b: &mut Board, seat: usize, thing: &str, way: &str) -> Option<Vec<CardId>> {
+    let src = b.src;
+    let foe = if seat == b.me { b.seat[1] } else { b.me };
+    let g = &mut b.g;
+    g.active_player_idx = seat;
+    g.priority.player_with_priority = seat;
+    let you = || Selector::Player(PlayerRef::You);
+    let run = |g: &mut GameState, by: usize, effect: Effect, target: Option<Target>| {
+        let e = g.resolve_effect(&effect, &EffectContext::for_spell(by, target, 0, 0)).ok()?;
+        g.dispatch_triggers_for_events(&e);
+        Some(())
+    };
+    let none = crabomination::mana::ManaCost::default;
+    match thing {
+        "spell" | "bolt" => {
+            let id = g.add_card_to_hand(seat, if thing == "bolt" { catalog::lightning_bolt() } else { catalog::craw_wurm() });
+            let target = (thing == "bolt").then_some(Target::Player(b.seat[2]));
+            let pay = |g: &mut GameState| for c in crabomination::mana::Color::ALL { g.players[seat].mana_pool.add(c, 8); };
+            let what = || Selector::ExactObjects(vec![id]);
+            let away = |g: &mut GameState, to| { let _ = g.resolve_effect(&Effect::Move { what: what(), to }, &EffectContext::for_spell(seat, None, 0, 0)); };
+            match way {
+                "hand" => { pay(g); g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None }).ok()?; }
+                "exile" => {
+                    away(g, ZoneDest::Exile);
+                    let may = Effect::GrantMayPlay { what: what(), duration: crabomination::card::MayPlayDuration::EndOfThisTurn, to_owner: false, exile_after: false, pay_own_cost: true, any_color: false };
+                    g.resolve_effect(&may, &EffectContext::for_spell(seat, None, 0, 0)).ok()?;
+                    pay(g);
+                    g.perform_action(GameAction::CastFromZoneWithoutPaying { card_id: id, target, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                }
+                "free" => {
+                    away(g, ZoneDest::Exile);
+                    let zone = crabomination::card::Zone::Exile;
+                    run(g, seat, Effect::CastWithoutPayingImmediate { what: what(), source_zone: zone, exile_after: false, copy: false, reduce_generic: 0, pay_own_cost: false }, None)?;
+                }
+                _ => {
+                    away(g, ZoneDest::Graveyard);
+                    g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &EffectContext::for_spell(seat, None, 0, 0)).ok()?;
+                    pay(g);
+                    g.perform_action(GameAction::CastFlashback { card_id: id, target, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                }
+            }
+            for p in &mut g.players { p.mana_pool = Default::default(); }
+            Some(vec![id])
+        }
+        "activate" => {
+            let mut d = prop("Gadget", vec![CardType::Artifact]);
+            let helper = g.add_card_to_battlefield(seat, prop("Hand", vec![CardType::Creature]));
+            g.clear_sickness(helper);
+            let ability = |d: &mut CardDefinition, from_graveyard| d.activated_abilities.push(ActivatedAbility { effect: Effect::Noop, from_graveyard, ..Default::default() });
+            use crabomination::card::Keyword;
+            match way {
+                "ability" => ability(&mut d, false),
+                "graveyard" => ability(&mut d, true),
+                "equip" => { d.keywords.push(Keyword::Equip(none())); d.subtypes.artifact_subtypes.push(crabomination::card::ArtifactSubtype::Equipment); }
+                "reconfigure" => {
+                    d.card_types.push(CardType::Creature);
+                    d.keywords.push(Keyword::Reconfigure(none()));
+                    d.subtypes.artifact_subtypes.push(crabomination::card::ArtifactSubtype::Equipment);
+                }
+                "crew" => { d.keywords.push(Keyword::Crew(1)); d.subtypes.artifact_subtypes.push(crabomination::card::ArtifactSubtype::Vehicle); }
+                "saddle" => { d.card_types.push(CardType::Creature); d.keywords.push(Keyword::Saddle(1)); }
+                "cycle" => d.keywords.push(Keyword::Cycling(none())),
+                "landcycle" => d.keywords.push(Keyword::Landcycling(none(), crabomination::card::LandType::Forest)),
+                _ => d.keywords.push(Keyword::Reinforce(1, none())),
+            }
+            let id = match way {
+                "cycle" | "landcycle" | "reinforce" => g.add_card_to_hand(seat, d),
+                "graveyard" => g.add_card_to_graveyard(seat, d),
+                _ => g.add_card_to_battlefield(seat, d),
+            };
+            g.clear_sickness(id);
+            g.perform_action(match way {
+                "ability" | "graveyard" => GameAction::ActivateAbility { card_id: id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None },
+                "equip" => GameAction::Equip { equipment: id, target: helper },
+                "reconfigure" => GameAction::Reconfigure { equipment: id, target: Some(helper) },
+                "crew" => GameAction::Crew { vehicle: id, crew_creatures: vec![helper] },
+                "saddle" => GameAction::Saddle { mount: id, creatures: vec![helper] },
+                "cycle" => GameAction::Cycle { card_id: id, x_value: None },
+                "landcycle" => GameAction::Landcycle { card_id: id },
+                _ => GameAction::Reinforce { card_id: id, target: Target::Permanent(helper) },
+            }).ok()?;
+            Some(vec![id, helper])
+        }
+        "leave" => {
+            let id = g.add_card_to_graveyard(seat, if way == "flashback" { catalog::lightning_bolt() } else { catalog::craw_wurm() });
+            let what = Selector::ExactObjects(vec![id]);
+            match way {
+                "exile" => run(g, seat, Effect::Exile { what }, None)?,
+                "hand" => run(g, seat, Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }, None)?,
+                "enter" => run(g, seat, Effect::Move { what, to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } }, None)?,
+                "library" => run(g, seat, Effect::Move { what, to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crabomination::effect::LibraryPosition::Bottom } }, None)?,
+                "cost" => {
+                    let a = g.add_card_to_battlefield(seat, altar(Effect::Noop, "exhume"));
+                    g.perform_action(GameAction::ActivateAbility { card_id: a, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None }).ok()?;
+                    return Some(vec![id, a]);
+                }
+                _ => {
+                    g.resolve_effect(&Effect::GrantFlashbackThisTurn { what }, &EffectContext::for_spell(seat, None, 0, 0)).ok()?;
+                    g.players[seat].mana_pool.add(crabomination::mana::Color::Red, 1);
+                    g.perform_action(GameAction::CastFlashback { card_id: id, target: Some(Target::Player(b.seat[2])), additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                }
+            }
+            Some(vec![id])
+        }
+        "bin" => {
+            let id = match way {
+                "die" => g.add_card_to_battlefield(seat, catalog::craw_wurm()),
+                "mill" | "surveil" => {
+                    let id = g.add_card_to_library(seat, catalog::craw_wurm());
+                    let lib = &mut g.players[seat].library;
+                    if let Some(i) = lib.iter().position(|c| c.id == id) { let c = lib.remove(i); lib.insert(0, c); }
+                    id
+                }
+                "discard" => { g.players[seat].hand.clear(); g.add_card_to_hand(seat, catalog::craw_wurm()) }
+                "spell" => g.add_card_to_hand(seat, CardDefinition { effect: Effect::Noop, ..prop("Craw Wurm", vec![CardType::Sorcery]) }),
+                _ => g.add_card_to_hand(seat, catalog::craw_wurm()),
+            };
+            g.players[seat].hand.retain(|c| c.id == id);
+            match way {
+                "die" => run(g, seat, Effect::Destroy { what: Selector::ExactObjects(vec![id]) }, None)?,
+                "mill" => run(g, seat, Effect::Mill { who: you(), amount: Value::ONE }, None)?,
+                "surveil" => run(g, seat, Effect::Move { what: Selector::ExactObjects(vec![id]), to: ZoneDest::Graveyard }, None)?,
+                "discard" => run(g, seat, Effect::Discard { who: you(), amount: Value::ONE, random: false }, None)?,
+                _ => {
+                    for c in crabomination::mana::Color::ALL { g.players[seat].mana_pool.add(c, 8); }
+                    g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                    g.players[seat].mana_pool = Default::default();
+                    if way == "countered" {
+                        run(g, seat, Effect::CounterSpell { what: Selector::Target(0) }, Some(Target::Permanent(id)))?;
+                    }
+                }
+            }
+            Some(vec![id])
+        }
+        "target" => {
+            g.battlefield_find(src).filter(|c| c.definition.is_creature())?;
+            let touch = || Effect::PumpPT { what: Selector::TargetFiltered { slot: 0, filter: R::Creature }, power: Value::ONE, toughness: Value::ONE, duration: Duration::EndOfTurn };
+            let target = Some(Target::Permanent(src));
+            Some(vec![match way {
+                "spell" => {
+                    let id = g.add_card_to_hand(seat, CardDefinition { effect: touch(), ..prop("Touch", vec![CardType::Instant]) });
+                    g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                    id
+                }
+                "ability" => {
+                    let id = g.add_card_to_battlefield(seat, altar(touch(), ""));
+                    g.perform_action(GameAction::ActivateAbility { card_id: id, ability_index: 0, target, additional_targets: vec![], x_value: None, mode: None }).ok()?;
+                    id
+                }
+                _ => {
+                    let id = g.add_card_to_battlefield(seat, prop("Altar", vec![CardType::Artifact]));
+                    g.push_stack(TriggerPush::new(id, seat, touch()).target(target).build());
+                    id
+                }
+            }])
+        }
+        "strike" => {
+            if foe == b.me { return None; }
+            let power = g.computed_permanent(src)?.power;
+            g.battlefield_find(src).filter(|c| c.definition.is_creature())?;
+            let wall = g.add_card_to_battlefield(foe, CardDefinition { power: 0, toughness: 60, ..prop("Wall", vec![CardType::Creature]) });
+            let (a, w) = (Selector::ExactObjects(vec![src]), Selector::ExactObjects(vec![wall]));
+            run(g, seat, if way == "fight" { Effect::Fight { attacker: a, defender: w } } else { Effect::DealDamageFrom { source: a, to: w, amount: Value::Const(power) } }, None)?;
+            Some(vec![wall])
+        }
+        _ => None,
+    }
+}
+
 /// `seat` does `thing` in this `way`, and what it set off waits on the stack.
 fn act(b: &mut Board, seat: usize, thing: &str, way: &str) -> Option<Vec<CardId>> {
+    if matches!(thing, "spell" | "bolt" | "activate" | "leave" | "bin" | "target" | "strike") { return more(b, seat, thing, way); }
     let g = &mut b.g;
     g.active_player_idx = seat;
     g.priority.player_with_priority = seat;

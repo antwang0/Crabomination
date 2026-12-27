@@ -91,6 +91,7 @@
 //!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
 //!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
 //!   meta_sweep shut     no ability of it can be activated past a Null Rod, a Pithing Needle, split second .. (CR 602.5a)
+//!   meta_sweep fees     what makes activated abilities dearer, or cheaper, is asked of equip, crew and cycling too (CR 118.7)
 //!   meta_sweep ways     what is done as a cost, by a state-based action or out of another zone is heard all the same (CR 118.12)
 //!   meta_sweep minus    power below 0 counts as 0 (CR 107.1b)
 //!   meta_sweep snuffed  a triggered ability that was countered did nothing (CR 701.6a)
@@ -1388,6 +1389,7 @@ const EVERY_CARD: &[&str] = &[
     "enslaved",
     "faded",
     "fizzle",
+    "fees",
     "flashback",
     "flashed",
     "free",
@@ -1511,7 +1513,7 @@ fn main() {
                 "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "ways" => ways::events(),
-                "shut" => vec!["upkeep", "etb", "die"],
+                "shut" | "fees" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
@@ -1572,6 +1574,7 @@ fn main() {
                     "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
                     "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },
                     "shut" => states::shut(&def, ev),
+                    "fees" => states::fees(&def, ev),
                     "ways" => ways::ways(&def, ev),
                     "minus" => states::minus(&def, ev),
                     "snuffed" => states::snuffed(&def, ev),

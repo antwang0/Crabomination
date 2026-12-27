@@ -3,7 +3,6 @@
 
 use super::*;
 use crabomination::card::{CardType, SelectionRequirement as R, StaticAbility, StaticEffect};
-use crabomination::effect::Duration;
 
 /// A double-faced permanent that transformed is one printed as its back is (CR 712.8d); `returned`, turned twice, as its front.
 pub fn turned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
@@ -95,36 +94,21 @@ pub fn minus(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(sorted(run(0)?), sorted(run(-5)?))
 }
 
-/// Seat 0's ability or trigger is countered: it did nothing, but for its cost (CR 701.6a), and it can be used or trigger again as before.
+/// Seat 0's triggers are countered: they did nothing (CR 701.6a). Held to the same event with a card that prints none of them.
 pub fn snuffed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
-    if ev == "self" || ev == "etb" { return None; }
-    let run = |held: bool| {
+    if ev == "self" || ev == "etb" || ev.starts_with("act") { return None; }
+    let run = |def: &CardDefinition| {
         let mut b = with(def, ev);
-        let was = b.g.clone();
         fire(&mut b, ev)?;
-        let n = on_the_stack(&b.g, b.src);
-        if n == 0 { return None; }
-        b.g.battlefield_find(b.src)?;
-        let src = b.src;
-        if held {
-            for _ in 0..n {
-                let i = b.g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src))?;
-                b.g.stack.remove(i);
-            }
-        }
-        Some((was, b))
+        let (n, src) = (on_the_stack(&b.g, b.src), b.src);
+        while let Some(i) = b.g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src)) { b.g.stack.remove(i); }
+        drain(&mut b.g).then_some((n, b))
     };
-    let (_, mut b) = run(true)?;
-    if !drain(&mut b.g) { return None; }
-    // The same event with a card that has none of its triggered or activated abilities.
     let mut mute = def.clone();
-    if ev.starts_with("act") { return None; }
     mute.triggered_abilities.clear();
-    let mut m = with(&mute, ev);
-    fire(&mut m, ev)?;
-    if !drain(&mut m.g) { return None; }
-    let _ = Duration::Permanent;
-    diff(seen_all(&m), seen_all(&b))
+    let (n, held) = run(def)?;
+    if n == 0 { return None; }
+    diff(seen_all(&run(&mute)?.1), seen_all(&held))
 }
 
 fn seen_all(b: &Board) -> Vec<String> {
@@ -208,6 +192,48 @@ pub fn shut(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     g.perform_action(GameAction::CastSpell { card_id: shock, target: Some(Target::Player(b.seat[1])), additional_targets: vec![], mode: None, x_value: None }).ok()?;
     for (what, a) in &open {
         if !what.starts_with("mana") && g.clone().perform_action(a.clone()).is_ok() { out.push(format!("split second: {what}")); }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// What activating an ability costs more, or less, is asked of equip, crew, cycling and loyalty too (CR 118.7, 602.2b): with nothing to
+/// pay it, a Suppression Field stops what was free; Zirda takes {2} off what costs three or more.
+pub fn fees(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "die" { "etb" } else { ev });
+    let (me, src) = (b.me, b.src);
+    if ev == "die" {
+        let i = b.g.players[me].hand.iter().position(|c| c.id == src)?;
+        let c = b.g.players[me].hand.remove(i);
+        b.g.players[me].graveyard.push(c);
+    }
+    if ev == "upkeep" { b.g.battlefield_find_mut(src)?.attached_to = None; }
+    // Nothing else makes mana.
+    b.g.battlefield.retain(|c| c.id == src || c.definition.is_creature());
+    let ways: Vec<(String, GameAction)> = activations(&b.g, me, src, def).into_iter().filter(|(n, _)| !n.starts_with("mana")).collect();
+    let mut out = vec![];
+    let beside = |g: &GameState, lock: CardDefinition, seat: usize| {
+        let mut g = g.clone();
+        let id = g.add_card_to_battlefield(seat, lock);
+        g.clear_sickness(id);
+        g
+    };
+    let field = beside(&b.g, catalog::suppression_field(), b.seat[1]);
+    for (what, a) in &ways {
+        if b.g.clone().perform_action(a.clone()).is_ok() && field.clone().perform_action(a.clone()).is_ok() { out.push(format!("untaxed: {what}")); }
+    }
+    let mut rich = b.g.clone();
+    for c in crabomination::mana::Color::ALL { rich.players[me].mana_pool.add(c, 9); }
+    rich.players[me].mana_pool.add_colorless(20);
+    let spent = |g: &GameState, a: &GameAction| {
+        let mut g = g.clone();
+        let had = g.players[me].mana_pool.total();
+        g.perform_action(a.clone()).ok()?;
+        had.checked_sub(g.players[me].mana_pool.total())
+    };
+    // Zirda sets {1} as the least there is.
+    let zirda = beside(&rich, catalog::zirda_the_dawnwaker(), me);
+    for (what, a) in &ways {
+        if let (Some(n), Some(m)) = (spent(&rich, a), spent(&zirda, a)) && n >= 3 && m == n { out.push(format!("undiscounted: {what} {n}")); }
     }
     (!out.is_empty()).then_some(out)
 }

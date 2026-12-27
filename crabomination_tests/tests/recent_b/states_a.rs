@@ -2,6 +2,7 @@
 
 use crabomination::card::CounterType;
 use crabomination::catalog;
+use crabomination::decision::DecisionAnswer;
 use crabomination::effect::{Duration, Effect, Perpetual, Selector, Value};
 use crabomination::game::{GameAction, GameState, drain_stack};
 use crabomination::mana::{Color, ManaPool};
@@ -112,4 +113,66 @@ fn a_god_eternal_exiled_from_a_graveyard_stays_there() {
     resolve(&mut g, &all, stone, 1);
     drain_stack(&mut g);
     assert!(exiled(&g, kefnet));
+}
+
+/// CR 118.7 / 602.2b: "Equip—Pay {3} or discard a card" owes a Suppression Field its {2} whichever way it is paid; a person says which.
+#[test]
+fn a_flail_equipped_by_a_discard_pays_the_tax() {
+    let set = |field: bool, mana: u32| {
+        let mut g = pod(2);
+        g.players[0].hand.clear();
+        if field { ready(&mut g, 1, catalog::suppression_field()); }
+        let (flail, bear) = (ready(&mut g, 0, catalog::bloodthorn_flail()), ready(&mut g, 0, catalog::grizzly_bears()));
+        let (cheap, dear) = (hand(&mut g, 0, catalog::ornithopter()), hand(&mut g, 0, catalog::craw_wurm()));
+        g.players[0].mana_pool = ManaPool::default();
+        g.players[0].mana_pool.add(Color::Red, mana);
+        (g, GameAction::Equip { equipment: flail, target: bear }, cheap, dear)
+    };
+    for (field, mana, ok, left) in [(false, 0, true, 0), (true, 1, false, 1), (true, 2, true, 0)] {
+        let (mut g, equip, cheap, _) = set(field, mana);
+        assert_eq!(g.perform_action(equip).is_ok(), ok, "field {field}, {mana} mana");
+        assert_eq!((in_graveyard(&g, 0, cheap), g.players[0].mana_pool.total()), (ok, left));
+    }
+    let (mut g, equip, cheap, dear) = set(false, 3);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.perform_action(equip).unwrap();
+    g.submit_decision(DecisionAnswer::Cards(vec![dear])).unwrap();
+    assert!(in_graveyard(&g, 0, dear) && in_hand(&g, 0, cheap));
+    assert_eq!(g.players[0].mana_pool.total(), 3);
+}
+
+/// CR 601.2c: an opponent's Flagbearer is a target if it can be, whatever zone a spell is cast from and whatever it costs; and a spell cast
+/// for an alternative cost checks every target, not the first alone.
+#[test]
+fn a_flagbearer_is_chosen_whatever_the_cast() {
+    use crabomination::game::types::Target;
+    // A Lava Dart flashed back, a Snuff Out for 4 life: at the Bear with a Flagbearer beside it, and at the Flagbearer.
+    for at_bearer in [false, true] {
+        let mut g = pod(2);
+        let (bear, bearer) = (ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 1, catalog::standard_bearer()));
+        let at = if at_bearer { bearer } else { bear };
+        ready(&mut g, 0, catalog::mountain());
+        let bolt = bury(&mut g, 0, catalog::firebolt());
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 8); }
+        let back = GameAction::CastFlashback { card_id: bolt, target: Some(perm(at)), additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(g.perform_action(back).is_ok(), at_bearer);
+        let mut g = pod(2);
+        let (bear, bearer) = (ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 1, catalog::standard_bearer()));
+        ready(&mut g, 0, catalog::swamp());
+        let snuff = hand(&mut g, 0, catalog::snuff_out());
+        let at = if at_bearer { bearer } else { bear };
+        let free = GameAction::CastSpellAlternative { card_id: snuff, pitch_card: None, target: Some(perm(at)), additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(g.perform_action(free).is_ok(), at_bearer);
+    }
+    // Force of Vigor, pitched on an opponent's turn: a creature is no second target.
+    let mut g = pod(2);
+    let (ring, stone, bear) = (ready(&mut g, 1, catalog::sol_ring()), ready(&mut g, 1, catalog::mind_stone()), ready(&mut g, 1, catalog::grizzly_bears()));
+    let force = hand(&mut g, 0, catalog::force_of_vigor());
+    let pitch = hand(&mut g, 0, catalog::craw_wurm());
+    (g.active_player_idx, g.priority.player_with_priority) = (1, 0);
+    let aimed = |second: Target| {
+        let cast = GameAction::CastSpellAlternative { card_id: force, pitch_card: Some(pitch), target: Some(perm(ring)), additional_targets: vec![second], mode: None, x_value: None };
+        g.clone().perform_action(cast).is_ok()
+    };
+    assert_eq!([perm(bear), perm(stone)].map(aimed), [false, true]);
 }
