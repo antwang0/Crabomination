@@ -70,7 +70,7 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
             .battlefield
             .iter()
             .map(|p| p.id)
-            .filter(|&id| crate::systems::game_ui::input::attackable_permanent(cv, id).is_some());
+            .filter(|&id| crate::systems::game_ui::attackable_permanent(cv, id).is_some());
         return Some(cv.legal_attackers.iter().copied().chain(aimed_at).collect());
     }
     // Picking blockers: the creatures that may block, and the attackers.

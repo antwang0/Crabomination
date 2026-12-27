@@ -16,6 +16,7 @@ use crate::catalog;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::game::types::{GameEvent, PendingTriggerPush, StackItem};
 use crate::game::GameState;
+use crate::variant::Difficulty;
 
 /// Which deck plays itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,12 +54,22 @@ impl ChallengeKind {
         }
     }
 
-    /// What of the deck is on the battlefield as the game begins, by name: the normal difficulty's.
-    fn vanguard(self) -> &'static [(&'static str, usize)] {
+    /// What of the deck is on the battlefield as the game begins, by name.
+    fn vanguard(self, difficulty: Difficulty) -> Vec<(&'static str, usize)> {
+        let more = difficulty as usize;
         match self {
-            Self::Hydra => &[("Hydra Head", 3)],
-            Self::Horde => &[],
-            Self::Xenagos => &[("Xenagos Ascended", 1), ("Rollicking Throng", 2)],
+            Self::Hydra => vec![("Hydra Head", 2 + more)],
+            Self::Horde => vec![],
+            Self::Xenagos => vec![("Xenagos Ascended", 1), ("Rollicking Throng", 1 + more)],
+        }
+    }
+
+    /// What the heroes call it.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Hydra => "The Hydra",
+            Self::Horde => "The Horde",
+            Self::Xenagos => "Xenagos",
         }
     }
 
@@ -70,8 +81,8 @@ impl ChallengeKind {
 
 impl GameState {
     /// Make `seat` the challenge deck's, whatever it held, and the others its heroes, before opening hands are dealt. The
-    /// heroes go first, `seat` last; the Horde's first turn comes after three of theirs.
-    pub fn seat_challenge(&mut self, kind: ChallengeKind, seat: usize) {
+    /// heroes go first, `seat` last; the Horde's first turn comes after some of theirs.
+    pub fn seat_challenge(&mut self, kind: ChallengeKind, difficulty: Difficulty, seat: usize) {
         let heroes: Vec<usize> = (0..self.players.len()).filter(|&p| p != seat).collect();
         let me = &mut self.players[seat];
         me.library.clear();
@@ -80,9 +91,10 @@ impl GameState {
         me.commanders.clear();
         me.commander_identity = Default::default();
         me.sideboard.clear();
+        me.name = kind.name().into();
         let mut deck = kind.deck();
         let mut out = Vec::new();
-        for &(name, copies) in kind.vanguard() {
+        for (name, copies) in kind.vanguard(difficulty) {
             for _ in 0..copies {
                 let i = deck.iter().position(|d| d.name == name).expect("a card of the deck");
                 out.push(deck.swap_remove(i));
@@ -108,7 +120,7 @@ impl GameState {
         }
         self.set_starting_player(first_hero);
         if kind == ChallengeKind::Horde {
-            self.players[seat].skip_turns = 2;
+            self.players[seat].skip_turns = 3 - difficulty as u32;
         }
         self.challenge = Some(Challenge { kind, seat, cards, life: 0 });
         self.settle_challenge(&mut Vec::new());

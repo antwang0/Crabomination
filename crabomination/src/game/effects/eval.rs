@@ -10208,8 +10208,12 @@ impl GameState {
                                     .or_else(|| self.died_card_snapshots.get(&sid))
                                     .or_else(|| self.leaves_bf_lki.get(&sid))
                             })
-                            .and_then(|src| src.attached_to)
-                            .and_then(|host| self.battlefield_find(host).or_else(|| self.leaves_bf_lki.get(&host)))
+                            .and_then(|src| src.attached_to.or(self.scratch.host_then))
+                            .and_then(|host| {
+                                self.battlefield_find(host)
+                                    .or_else(|| self.leaves_bf_lki.get(&host))
+                                    .or_else(|| self.died_card_snapshots.get(&host))
+                            })
                             .is_some_and(|host| {
                                 if by_color {
                                     let recolored = self.card_color_change_unscoped();

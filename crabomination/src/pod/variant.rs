@@ -150,7 +150,7 @@ impl Variant {
                 }
             }
             Variant::Challenge(kind) => {
-                g.seat_challenge(kind, n - 1);
+                g.seat_challenge(kind, crate::variant::Difficulty::Normal, n - 1);
                 let heroes = crate::variant::draw_heroes(kind, n - 1, n, &mut g.rng.draw());
                 for (seat, def) in heroes {
                     g.seat_hero(seat, def);

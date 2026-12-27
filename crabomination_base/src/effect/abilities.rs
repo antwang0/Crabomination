@@ -1157,6 +1157,9 @@ pub enum StaticEffect {
     ControllerCantLoseGame,
     /// "[This] can't leave the battlefield as long as a [filter] is on the battlefield" (Xenagos Ascended).
     CantLeaveWhile { filter: SelectionRequirement },
+    /// A `Keyword::Ward` standing in for "whenever this becomes the target of a *spell* an opponent controls, counter that
+    /// spell unless ..." (Reality Smasher).
+    WardHearsOnlySpells,
     /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
     ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat

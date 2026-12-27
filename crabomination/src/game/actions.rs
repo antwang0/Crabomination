@@ -10423,7 +10423,7 @@ impl GameState {
         }
         // Build the cost: the right half's cost, plus the left half's cost
         // when fused (CR 702.102 — pay both costs).
-        let mut cost = split.right.cost.clone();
+        let mut cost = if fused { split.right.cost.clone() } else { self.half_cost_where_it_is(p, card_id, &split.right.cost) };
         if fused {
             let left_cost = self.players[p]
                 .hand
@@ -14712,8 +14712,15 @@ impl GameState {
                             _ => None,
                         })
                         .collect();
+                    let by_spell = || {
+                        self.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.id == target_for_trigger))
+                    };
+                    let spells_only = c.definition.static_abilities.iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::WardHearsOnlySpells)
+                    });
                     // Nowhere to Run.
                     if costs.is_empty()
+                        || spells_only && !by_spell()
                         || self.battlefield.iter().any(|s| {
                             self.live_statics(s).iter().any(|sa| {
                                 matches!(sa.effect, crate::effect::StaticEffect::OpponentsCreaturesWardDoesntTrigger)

@@ -8,12 +8,13 @@ use crabomination::decision::DecisionAnswer;
 use crabomination::game::challenge::ChallengeKind;
 use crabomination::game::types::{AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
+use crabomination::variant::{Difficulty, Variant};
 
 /// The deck sits in the last of `n` seats; nothing in its library but `top`, first card first.
 fn against(kind: ChallengeKind, n: usize, top: Vec<CardDefinition>) -> (GameState, usize) {
     let mut g = pod(n);
     let boss = n - 1;
-    g.seat_challenge(kind, boss);
+    g.seat_challenge(kind, Difficulty::Normal, boss);
     g.step = TurnStep::PreCombatMain;
     g.players[boss].library.clear();
     for def in top {
@@ -70,7 +71,7 @@ fn the_decks_are_sixty_cards() {
 #[test]
 fn a_hydra_is_seated_with_its_heads() {
     let mut g = pod(3);
-    g.seat_challenge(ChallengeKind::Hydra, 2);
+    g.seat_challenge(ChallengeKind::Hydra, Difficulty::Normal, 2);
     assert_eq!((named(&g, "Hydra Head"), g.players[2].library.len()), (3, 57));
     assert!(g.same_team(0, 1) && !g.same_team(0, 2));
     assert_eq!((g.active_player_idx, g.starting_hand_size(2), life(&g, 2)), (0, 0, 9));
@@ -78,6 +79,21 @@ fn a_hydra_is_seated_with_its_heads() {
     let before = g.players[2].library.len();
     super::judge_kit::draws(&mut g, 2, 2);
     assert_eq!((cards(&g, 2), g.players[2].library.len()), (0, before), "it draws nothing");
+}
+
+/// "Easy: 2 Heads. Normal: 3. Hard: 4"; four, three or two turns before the Horde's; one, two or three Throngs.
+#[test]
+fn each_playmat_has_three_difficulties() {
+    for (i, difficulty) in Difficulty::ALL.into_iter().enumerate() {
+        let table = |kind| {
+            let mut g = pod(2);
+            g.seat_challenge(kind, difficulty, 1);
+            g
+        };
+        assert_eq!(named(&table(ChallengeKind::Hydra), "Hydra Head"), 2 + i);
+        assert_eq!(table(ChallengeKind::Horde).players[1].skip_turns, 3 - i as u32);
+        assert_eq!(named(&table(ChallengeKind::Xenagos), "Rollicking Throng"), 1 + i);
+    }
 }
 
 /// "At the start of its turn, untap Heads; it casts its top card; then 1 damage for each untapped Head and 2 for each elite."
@@ -175,7 +191,7 @@ fn the_horde_waits_and_grows_with_the_heroes() {
 #[test]
 fn xenagos_is_rooted_by_his_revelers() {
     let mut g = pod(2);
-    g.seat_challenge(ChallengeKind::Xenagos, 1);
+    g.seat_challenge(ChallengeKind::Xenagos, Difficulty::Normal, 1);
     let god = of_name(&g, "Xenagos Ascended")[0];
     assert_eq!((named(&g, "Rollicking Throng"), g.players[1].library.len()), (2, 57), "the Throngs' triggers are silent");
     cast(&mut g, catalog::swords_to_plowshares(), &[perm(god)]);
@@ -577,10 +593,9 @@ fn hero_gear() {
 /// The table is laid out for any seat, its Hero cards dealt (`Variant::set_up`), and saves and loads.
 #[test]
 fn a_variant_deals_the_heroes() {
-    use crabomination::variant::Variant;
     for (variant, cards) in [(Variant::Hydra, 2), (Variant::Horde, 3), (Variant::Xenagos, 3)] {
         let mut g = pod(3);
-        variant.set_up(&mut g, 1);
+        variant.set_up(&mut g, 1, Difficulty::Normal);
         assert_eq!((g.challenge_seat(), g.active_player_idx), (Some(1), 2));
         for seat in [0, 2] {
             let heroes = g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_hero());

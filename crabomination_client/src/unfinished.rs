@@ -20,7 +20,7 @@ use crabomination::game::{GameEvent, GameState};
 use crabomination::net::{BotKind, TableSettings, wire_events};
 use crabomination::server::game_record::{self, Journal, Restored, SeatRecord, TableRecord};
 use crabomination::server::{ENGINE_STACK_BYTES, MatchOutcome};
-use crabomination::variant::Variant;
+use crabomination::variant::{Difficulty, Variant};
 use serde::{Deserialize, Serialize};
 
 use crate::dealing::{Decks, Lead};
@@ -52,6 +52,8 @@ struct Note {
     bots: BotStrength,
     variant: Variant,
     lead: Lead,
+    #[serde(default)]
+    difficulty: Difficulty,
     pod_size: usize,
     pod_decks: Decks,
     duel_decks: Decks,
@@ -93,6 +95,7 @@ impl Note {
             bots: fields.bots,
             variant: fields.variant,
             lead: fields.lead,
+            difficulty: fields.difficulty,
             pod_size: fields.pod_size,
             pod_decks: fields.pod_decks,
             duel_decks: fields.duel_decks,
@@ -127,6 +130,7 @@ impl Note {
         fields.bots = self.bots;
         fields.variant = self.variant;
         fields.lead = self.lead;
+        fields.difficulty = self.difficulty;
         fields.pod_size = self.pod_size;
         fields.pod_decks = self.pod_decks.clone();
         fields.duel_decks = self.duel_decks.clone();

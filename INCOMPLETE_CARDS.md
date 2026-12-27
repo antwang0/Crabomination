@@ -364,8 +364,6 @@ rounded off; no row here.
 
 916 frozen cards that had rulings of their own; ~70 wrong, 66 put right (`commander_texts.rs`, tests `core_rules::frozen_rulings`). Open:
 
-- 🟡 **Reality Smasher**: ward that hears abilities too. Wants a trigger whose effect can name the spell that targeted it.
-- 🟡 **Adeline, Resplendent Cathar**: the token attacks the opponent, never a planeswalker of theirs.
 - 🟡 **Sylvan Library**: "drawn this turn" is the last cards of the hand, not the cards drawn.
 - 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
 
@@ -397,7 +395,7 @@ rounded off; no row here.
 
 - 🟡 **A choice nobody is asked for**: Vault 21, Shadrix's
   modes, Quina-type riders per event.
-- 🟡 **Missing primitive**: Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
+- 🟡 **Missing primitive**: Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
 - 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Court of Locthwain; Mysterious Stranger may name fewer;
@@ -1289,7 +1287,7 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
-- 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
+- 🟡 Shoreline Scout: forgets an Island that entered this turn and left.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
@@ -1306,14 +1304,14 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Counted or read too late: Show of Confidence (copies).
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II.
 - 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld.
-- 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Conjurer's Mantle (a wearer that left), Curie's copy, Dancer's Chakrams: a ruling's corner each.
+- 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Curie's copy, Dancer's Chakrams: a ruling's corner each.
 - 🟡 Necrotic Plague: its target isn't announced.
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
 - 🟡 Damping Engine: may be paid twice, with an activated ability.
 - 🟡 Goblin Flectomancer: may change only some targets.
 - 🟡 Rod of Absorption: a static, not a trigger.
 - 🟡 Abstruse Appropriation: any mana pays. Fortune's Favor: both piles are seen.
-- 🟡 Adeline (frozen): */4 is a 7c bonus. Jester's Scepter: the exiled card is no cost.
+- 🟡 Adeline (frozen): */4 is a 7c bonus (what her token attacks is right in Commander games). Jester's Scepter: the exiled card is no cost.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
 

@@ -18,7 +18,7 @@ use crabomination::fra_mode::SealedSet;
 use crabomination::invite::{self, JoinTarget};
 use crabomination::net::{ClientMsg, DraftStage, LobbyFormat, LobbyInfo, TableSettings};
 use crabomination::server::lobby::HOLD_SEAT_FOR;
-use crabomination::variant::Variant;
+use crabomination::variant::{Difficulty, Variant};
 
 use crate::deck_builder::{ToBuild, begun, unbuilt_pool};
 use crate::menu::{AppState, Arrival, LobbyConnect, MatchFormat, MenuFields, PendingLobbyServer};
@@ -617,6 +617,8 @@ enum Act {
     SetVariant(Variant),
     /// The seat of the archenemy or an emperor, from 1, or 0 for any.
     SetLead(u8),
+    /// Of a challenge deck.
+    SetDifficulty(Difficulty),
     TogglePrivate,
     ToggleMatch,
     ToggleDraft,
@@ -731,6 +733,7 @@ fn act(
         | Act::SetCards(_)
         | Act::SetVariant(_)
         | Act::SetLead(_)
+        | Act::SetDifficulty(_)
         | Act::TogglePrivate
         | Act::ToggleMatch
         | Act::ToggleDraft
@@ -750,6 +753,7 @@ fn act(
                 // Who leads was about the other one.
                 Act::SetVariant(variant) => TableSettings { variant, lead: 0, ..settings },
                 Act::SetLead(lead) => TableSettings { lead, ..settings },
+                Act::SetDifficulty(difficulty) => TableSettings { difficulty, ..settings },
                 Act::ToggleMatch => TableSettings { best_of_three: !settings.best_of_three, ..settings },
                 Act::ToggleDraft => TableSettings { draft: !settings.draft, ..settings },
                 _ => TableSettings { private: !settings.private, ..settings },

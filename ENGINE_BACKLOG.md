@@ -209,7 +209,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 💡 **Challenge decks (Face the Hydra, Battle the Horde, Defeat a God) and the Hero's Path cards: 48 cards and three modes missing** (sets `tfth tbth tdag thp1-3`; some thirty creatures more are listed as tokens). Rules read at mtgpl.readthedocs.io
   (`THS_hydra`, `BNG_horde`, `JOU_god`): the Hydra casts its top card a turn and takes damage on a Head of the attacker's choice, two cards are turned up when a Head leaves, no Heads at end of turn wins; the Horde has no life, damage mills it, it casts two a turn
   and one more for each artifact; Xenagos casts two and can't leave while a Reveler is out. **Missing: how many of each card a deck has** (mtg.wiki refuses).
-- **OPEN:** an escape or an Adventure on Underworld Breach's and Bolas's Citadel's odd cards; Warping Wurm; Volrath. Pods: seeds 36700-36799 used.
+- **OPEN:** an escape on Underworld Breach's odd cards; Warping Wurm; Volrath. Pods: seeds 36700-36799 used.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-second, `01WRuXc2D8` routine) — attachments that remember their host, text changed on the stack, words for the rare effects, and 2 MB of trackers retired
 
@@ -519,7 +519,7 @@ Tests `recent_b::judge_calls_{k..z,za..ze}`, `core_rules::free_cast_asks` over `
 - ✅ The client's "game you left" could offer an older one: two names given in one second sorted 9 after 10 (`game_record::new_name`).
 - **⚠** A test that puts a permanent straight into a Commander game (`resolve_effect`) hears its entry only at the next `check_state_based_actions`:
   `judge_kit::enters` settles. A duel sweeps mid-resolution, so ask a rules question in `judge_kit::pod`.
-- **OPEN:** an escape given to a split or modal card (Underworld Breach) casts the front only; an Adventure off a Bolas's Citadel (life for mana) is refused.
+- **OPEN:** an escape given to a split or modal card (Underworld Breach) casts the front only.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 

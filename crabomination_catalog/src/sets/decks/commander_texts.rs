@@ -1115,6 +1115,12 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Ranging Raptors", may_search),
         ("Rapid Hybridization", removal_first),
         ("Reality Shift", removal_first),
+        ("Reality Smasher", |d| {
+            d.static_abilities.push(StaticAbility {
+                description: "Only a spell sets it off.",
+                effect: StaticEffect::WardHearsOnlySpells,
+            });
+        }),
         ("Reckless Spite", |d| {
             if let Effect::Seq(steps) = &mut d.effect
                 && let Effect::Destroy { what: Selector::TargetFiltered { filter, .. } } = &mut steps[1]

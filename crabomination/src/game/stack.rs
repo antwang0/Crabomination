@@ -4050,8 +4050,16 @@ impl GameState {
                 opponent_picks,
                 host,
             } => {
+                if self.scratch.host_then.is_some() {
+                    self.scratch.host_then = None;
+                }
                 let effect = match host {
-                    Some(host) => self.about_its_host_then(source, host, effect),
+                    Some(host) => {
+                        if self.source_or_last_known(source).is_some_and(|c| c.attached_to.is_none()) {
+                            self.scratch.host_then = Some(host.0);
+                        }
+                        self.about_its_host_then(source, host, effect)
+                    }
                     None => effect,
                 };
                 self.note_resolving_division(division);

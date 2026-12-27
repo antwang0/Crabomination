@@ -824,9 +824,7 @@ pub fn noble_banneret() -> CardDefinition {
 }
 
 /// Regicide — {B} instant that kills anything wearing one of the three colors
-/// chosen as you drafted it. (The color check is a resolution-time gate rather
-/// than a targeting restriction: the notes are keyed by the spell's name,
-/// which isn't reachable during cast-time target validation.)
+/// chosen as you drafted it, and can't target anything else (its rulings).
 pub fn regicide() -> CardDefinition {
     CardDefinition {
         name: "Regicide",
@@ -835,15 +833,8 @@ pub fn regicide() -> CardDefinition {
         effect: Effect::ApplyToTargets {
             max_targets: 1,
             min_targets: 1,
-            filter: R::Creature,
-            effect: Box::new(Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::Target(0),
-                    filter: R::HasDraftNotedColorOfSource,
-                },
-                then: Box::new(Effect::Destroy { what: Selector::Target(0) }),
-                else_: Box::new(Effect::Noop),
-            }),
+            filter: R::Creature.and(R::HasDraftNotedColorOfSource),
+            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
         },
         ..Default::default()
     }

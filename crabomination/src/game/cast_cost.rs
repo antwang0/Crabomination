@@ -75,6 +75,10 @@ impl GameState {
     /// The cost of a half that prints `cost`, cast from where the card is: a hop out of exile
     /// goes by its permission.
     pub(crate) fn half_cost_where_it_is(&self, p: usize, card_id: crate::card::CardId, cost: &ManaCost) -> ManaCost {
+        // Off Bolas's Citadel it is life, paid in `cast_face_off_the_top`.
+        if self.scratch.face_for_life && self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop)) {
+            return ManaCost::default();
+        }
         if self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
             return cost.clone();
         }
@@ -83,8 +87,13 @@ impl GameState {
     }
 
     /// The top card of `p`'s library, when `action` casts another face of it — an Adventure, an
-    /// Omen, a right half, a modal back — that a plain "from the top of your library" covers.
-    pub(crate) fn library_top_face_cast(&self, p: usize, action: &super::types::GameAction) -> Option<crate::card::CardId> {
+    /// Omen, a right half, a modal back — that a "from the top of your library" covers; the life it costs where that is
+    /// paid "rather than pay its mana cost" (Bolas's Citadel).
+    pub(crate) fn library_top_face_cast(
+        &self,
+        p: usize,
+        action: &super::types::GameAction,
+    ) -> Option<(crate::card::CardId, Option<u32>)> {
         use super::types::GameAction as A;
         use crate::effect::StaticEffect;
         let (A::CastAdventure { card_id, .. }
@@ -119,7 +128,21 @@ impl GameState {
                     }
                 })
             });
-        covers.then_some(*card_id)
+        if covers {
+            return Some((*card_id, None));
+        }
+        let for_life = self.players[p].play_from_top_pay_life_this_turn
+            || self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
+                c.definition.static_abilities.iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|eff| {
+                    matches!(eff, StaticEffect::PlayFromLibraryTopPayLife { filter } if self.library_top_grant_covers(filter, c, &face, p))
+                })
+            });
+        // CR 202.3b — a modal back's mana value is its own; the probe carries the front's cost.
+        let mana_value = match action {
+            A::CastSpellBack { .. } => d.back_face.as_ref()?.cost.cmc(),
+            _ => face.definition.cost.cmc(),
+        };
+        for_life.then_some((*card_id, Some(mana_value)))
     }
 
     /// Cast [`library_top_face_cast`](Self::library_top_face_cast)'s card through the hand
@@ -127,18 +150,62 @@ impl GameState {
     pub(crate) fn cast_face_off_the_top(
         &mut self,
         p: usize,
-        id: crate::card::CardId,
+        (id, life): (crate::card::CardId, Option<u32>),
         action: super::types::GameAction,
     ) -> Result<Vec<super::types::GameEvent>, super::types::GameError> {
+        if life.is_some_and(|n| !self.cost_life_payable(p, n)) {
+            return Err(super::types::GameError::InsufficientLife);
+        }
         let card = self.players[p].library.remove(0);
         self.players[p].hand.push(card);
         self.casting_hop = Some((id, crate::game::HopFrom::LibraryTop));
-        let cast = self.perform_action_dispatch(action);
+        let cast = match (life, action) {
+            (Some(_), super::types::GameAction::CastSpellBack { target, additional_targets, mode, x_value, .. }) => {
+                self.cast_modal_back_free(p, id, target, additional_targets, mode, x_value)
+            }
+            (life, action) => {
+                self.scratch.face_for_life = life.is_some();
+                let cast = self.perform_action_dispatch(action);
+                if life.is_some() {
+                    self.scratch.face_for_life = false;
+                }
+                cast
+            }
+        };
         self.casting_hop = None;
+        if let Some(n) = life.filter(|_| cast.is_ok() && !self.players[p].has_in_hand(id)) {
+            self.pay_life_cost(p, n);
+        }
         if let Some(card) = self.players[p].remove_from_hand(id) {
             self.players[p].library.insert(0, card);
         }
         cast
+    }
+
+    /// `id`, in hand, cast as its modal back without paying its mana cost.
+    fn cast_modal_back_free(
+        &mut self,
+        p: usize,
+        id: crate::card::CardId,
+        target: Option<Target>,
+        more: Vec<Target>,
+        mode: Option<usize>,
+        x_value: Option<u32>,
+    ) -> Result<Vec<super::types::GameEvent>, super::types::GameError> {
+        let turn = |g: &mut Self, back: bool| {
+            if let Some(c) = g.players[p].hand.iter_mut().find(|c| c.id == id) {
+                if back { c.play_back_face() } else { c.revert_transform() }
+            }
+        };
+        turn(self, true);
+        let aim = super::effects::cast_aim::CastAim { mode, picks: Vec::new(), target, more };
+        let cast = self.cast_card_aimed(p, id, crate::card::Zone::Hand, aim, x_value, false);
+        // Refused, or `Ok` with the card still in hand (a lock, no legal target): the front again.
+        turn(self, false);
+        match cast {
+            Ok(_) if self.players[p].has_in_hand(id) => Err(super::types::GameError::TargetRequired),
+            cast => cast,
+        }
     }
 
     /// The right half of a split card in the graveyard, by a flashback something gave it

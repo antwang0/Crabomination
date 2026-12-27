@@ -23,7 +23,7 @@ use crate::game::{GameAction, GameEvent, Target, TurnStep};
 use crate::look::Look;
 use crate::mana::{Color, ManaCost, ManaPool};
 use crate::series::Standing;
-use crate::variant::Variant;
+use crate::variant::{Difficulty, Variant};
 
 /// Sentinel `your_seat` for a read-only spectator. Real seats are
 /// `0..players.len()`, so it never collides; the client keys "am I
@@ -83,7 +83,9 @@ pub const SPECTATOR_SEAT: usize = usize::MAX;
 ///
 /// 11: the players' portraits, playmats and card backs
 /// ([`ClientMsg::SetLook`]). An older client shows the usual ones.
-pub const PROTOCOL: u32 = 11;
+///
+/// 12: the challenge decks ([`Variant::challenge`], [`TableSettings::difficulty`]). An older client isn't told of such a table.
+pub const PROTOCOL: u32 = 12;
 
 /// The oldest protocol this build can still play with. Raise it to
 /// [`PROTOCOL`] when a change makes older peers misread the game.
@@ -439,6 +441,9 @@ pub struct TableSettings {
     /// from 1. `0`: an archenemy who is drawn as the game starts.
     #[serde(default)]
     pub lead: u8,
+    /// Of a challenge deck ([`Variant::challenge`]).
+    #[serde(default)]
+    pub difficulty: Difficulty,
 }
 
 /// A cube of the players' own at a table ([`ClientMsg::SetCube`]).
@@ -520,6 +525,13 @@ pub struct LobbyInfo {
     /// Cube: the one of the host's own that it plays with, if any.
     #[serde(default)]
     pub cube: Option<CubeInfo>,
+}
+
+impl LobbyInfo {
+    /// The oldest protocol that can read it.
+    pub fn since(&self) -> u32 {
+        self.format.since().max(self.settings.variant.since())
+    }
 }
 
 /// How likely each deck at a table is to win ([`crate::deck_odds`]), as far as
@@ -897,9 +909,10 @@ impl ServerMsg {
     /// is: a list without the games such a peer can't read.
     pub fn cut_for(&self, protocol: u32) -> Option<ServerMsg> {
         let known = |format: LobbyFormat| format.since() <= protocol;
+        let open = |l: &&LobbyInfo| l.since() <= protocol;
         match self {
-            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| known(l.format)) => {
-                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(|l| known(l.format)).cloned().collect() })
+            ServerMsg::LobbyList { lobbies } if !lobbies.iter().all(|l| open(&l)) => {
+                Some(ServerMsg::LobbyList { lobbies: lobbies.iter().filter(open).cloned().collect() })
             }
             ServerMsg::SpectatableList { matches } if !matches.iter().all(|m| known(m.format)) => {
                 Some(ServerMsg::SpectatableList { matches: matches.iter().filter(|m| known(m.format)).cloned().collect() })

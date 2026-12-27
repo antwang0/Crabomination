@@ -2392,7 +2392,7 @@ impl LobbyManager {
             });
             return out;
         };
-        if self.older.get(&conn).is_some_and(|protocol| *protocol < lobby.format.since()) {
+        if self.older.get(&conn).is_some_and(|protocol| *protocol < lobby.format.since().max(lobby.settings.variant.since())) {
             let format = lobby.format.label();
             let message = format!("they play {format}, which your version of the game doesn't have: update it to join them");
             out.send(conn, ServerMsg::LobbyError { message });
@@ -2504,7 +2504,7 @@ impl LobbyManager {
             0 => rand::RngExt::random_range(&mut rand::rng(), 0..state.players.len()),
             seat => seat - 1,
         };
-        settings.variant.set_up(&mut state, lead);
+        settings.variant.set_up(&mut state, lead, settings.difficulty);
         table.draft = built.map(TableDraft::Built);
         // The dealt state names its seats "Player N" (`demo::deal_pod`); the
         // HUD, the log and chat read these, so the lobby's names go in.

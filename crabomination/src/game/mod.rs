@@ -2850,6 +2850,12 @@ pub struct ResolutionScratch {
     /// A run of damage steps is being dealt: no sweep yet (`damage_run.rs`).
     #[serde(skip)]
     pub(crate) damage_run: bool,
+    /// The face being cast off the top of the library costs life, not mana (`cast_face_off_the_top`).
+    #[serde(skip)]
+    pub(crate) face_for_life: bool,
+    /// The host an attachment's resolving trigger is about, once the attachment is on nothing (CR 608.2h).
+    #[serde(skip)]
+    pub(crate) host_then: Option<CardId>,
     /// The permanents one effect destroys, none indestructible as it began.
     #[serde(skip)]
     pub(crate) doomed: Vec<CardId>,
@@ -22450,8 +22456,8 @@ impl GameState {
         {
             return self.cast_hopped_from_exile(self.priority.player_with_priority, id, |g| g.perform_action_dispatch(action));
         }
-        if let Some(id) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
-            return self.cast_face_off_the_top(self.priority.player_with_priority, id, action);
+        if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
+            return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
         }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
@@ -38806,6 +38812,7 @@ fn static_effect_to_effects(
             | StaticEffect::ControllerCantLoseGame
             | StaticEffect::ControllerCantLose
             | StaticEffect::CantLeaveWhile { .. }
+            | StaticEffect::WardHearsOnlySpells
             | StaticEffect::ControllerCantWinGame
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)

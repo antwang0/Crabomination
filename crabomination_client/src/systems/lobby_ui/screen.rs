@@ -10,7 +10,7 @@ use crabomination::fra_mode::SealedSet;
 use crabomination::net::{
     BotKind, CubeInfo, DraftStage, HeldSeat, LobbyBotInfo, LobbyFormat, LobbyInfo, Odds, SeriesInfo, TableSettings,
 };
-use crabomination::variant::Variant;
+use crabomination::variant::{Difficulty, Variant};
 
 use super::own_deck::{OwnDeck, face_of, own_decks};
 use super::{Act, Stage, View, Visit};
@@ -519,6 +519,10 @@ fn rule_switches(
         ui::choice(p, f, "Variant", variants);
         if rules.variant != Variant::None {
             p.spawn(note(f, rules.variant.about()));
+        }
+        if rules.variant.challenge().is_some() {
+            let levels = Difficulty::ALL.map(|d| (d.label().to_string(), d == rules.difficulty, Act::SetDifficulty(d)));
+            ui::choice(p, f, "Difficulty", levels);
         }
         if let Some((info, me)) = table {
             let seats = seats(info, me);

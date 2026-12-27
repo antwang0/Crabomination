@@ -92,7 +92,8 @@ joining games.
 - **Cards** says what a 60-card deck may have: Standard, Pioneer, Modern, Legacy,
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
-  against all the others (**Archenemy**), or two teams of three (**Emperor**).
+  against all the others (**Archenemy**), two teams of three (**Emperor**), or everyone against
+  a deck that plays itself: **Face the Hydra**, **Battle the Horde** and **Defeat a God**, each easy, normal or hard.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">

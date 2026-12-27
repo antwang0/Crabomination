@@ -301,11 +301,14 @@ pub fn shoreline_scout() -> CardDefinition {
         static_abilities: vec![stat(
             "As long as another Merfolk or an Island entered under your control this turn, this gets +1/+0.",
             super::cmdr_kit::self_if(
-                control(
-                    R::EnteredThisTurn.and(
-                        kind(C::Merfolk).and(R::OtherThanSource).or(R::HasLandType(LandType::Island)),
-                    ),
-                ),
+                // The Merfolk counts though it has left since.
+                Predicate::Any(vec![
+                    Predicate::CreatureEnteredThisTurnMatching {
+                        who: PlayerRef::You,
+                        filter: kind(C::Merfolk).and(R::OtherThanSource),
+                    },
+                    control(R::EnteredThisTurn.and(R::HasLandType(LandType::Island))),
+                ]),
                 1,
                 0,
                 vec![],

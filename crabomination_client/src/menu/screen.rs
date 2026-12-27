@@ -193,6 +193,7 @@ enum Setting {
     Online(bool),
     Variant(Variant),
     Lead(Lead),
+    Difficulty(Difficulty),
 }
 
 /// A row of settings, shown while this holds.
@@ -484,8 +485,14 @@ fn game_settings(d: &mut ChildSpawnerCommands, f: &UiFonts) {
     let variants = Variant::ALL.map(|variant| (variant.label(), Setting::Variant(variant)));
     settings("Variant", |_| true, &variants);
     let leads = [("You", Setting::Lead(Lead::You)), ("A Bot", Setting::Lead(Lead::Bot)), ("Anyone", Setting::Lead(Lead::Anyone))];
-    let has_lead = |fields: &MenuFields| fields.variant_in(fields.format).side(0, 0).is_some();
+    // A challenge deck plays itself, so there is nobody to pick for it.
+    fn challenge(fields: &MenuFields) -> bool {
+        fields.variant_in(fields.format).challenge().is_some()
+    }
+    let has_lead = |fields: &MenuFields| fields.variant_in(fields.format).side(0, 0).is_some() && !challenge(fields);
     settings("Leader", has_lead, &leads);
+    let levels = Difficulty::ALL.map(|level| (level.label(), Setting::Difficulty(level)));
+    settings("Difficulty", challenge, &levels);
     line("Decks", |fields| DeckKind::of(fields.format).is_some(), &mut |r| {
         ui::button_with(r, f, "", Look::Plain, DecksButton, DecksLabel);
     });
@@ -918,6 +925,7 @@ impl Setting {
             Setting::Online(on) => fields.host_online == on,
             Setting::Variant(variant) => fields.variant_in(fields.format) == variant,
             Setting::Lead(lead) => fields.lead == lead,
+            Setting::Difficulty(difficulty) => fields.difficulty == difficulty,
         }
     }
 
@@ -930,6 +938,7 @@ impl Setting {
             Setting::Online(on) => fields.host_online = on,
             Setting::Variant(variant) => fields.variant = variant,
             Setting::Lead(lead) => fields.lead = lead,
+            Setting::Difficulty(difficulty) => fields.difficulty = difficulty,
         }
     }
 
