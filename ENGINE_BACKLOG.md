@@ -787,6 +787,12 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine)
+
+The OPEN rows of the runs before (Caduceus, Breath of Fury, Breach's split cards, Citadel's Adventures, Animate Dead aimed on cast, granted Modular / Cascade,
+Druid of the Emerald Grove, Warping Wurm); abilities no bot uses (Scroll Rack, Memory Jar, Goblin Welder, Rowan, The Chain Veil, group draws); the playtest and un-set cards
+`preview_gaps.py --all` still lists (`decks/playtest_{q..}`). Pod seeds 36700-36999.
+
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine) — what a headless seat aims at, shapes that did nothing, and 34 planes
 
 `meta_sweep told` read by eye and by numbers: every trigger of the turn (~5,000 rows), every static on the board (~1,250), every Aura and Equipment on a 2/2 (1,100), and the reverse (what a card
