@@ -279,3 +279,19 @@ fn steel_exemplar_is_paid_in_one_color() {
     let (g, id) = off_lands(&[catalog::island, catalog::mountain, catalog::forest, w, w], catalog::steel_exemplar(), None);
     assert_eq!(pt(&g, id), (4, 4));
 }
+/// An Aura that copies what it enchants goes on what it may enchant, not only on creatures.
+#[test]
+fn a_bot_enchants_an_artifact_with_mechanized_production() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = pod(4);
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    for _ in 0..5 {
+        ready(&mut g, 0, catalog::island());
+    }
+    let aura = hand(&mut g, 0, catalog::mechanized_production());
+    g.step = TurnStep::PostCombatMain;
+    g.priority.player_with_priority = 0;
+    let act = HeuristicBot::new().next_action(&g, 0);
+    assert!(matches!(&act, Some(GameAction::CastSpell { card_id, target: Some(t), .. }) if *card_id == aura && *t == perm(ring)), "{act:?}");
+}
