@@ -40,6 +40,9 @@ pub(super) fn hold_tap_token_makers(
     if lethal {
         return attacks;
     }
+    // Asked of the main phase after: nobody acts before attackers are declared (CR 508.1).
+    let mut after = state.clone();
+    after.step = crate::game::types::TurnStep::PostCombatMain;
     let makes_tokens = |id| {
         let Some(card) = state.battlefield_find(id) else { return false };
         card.definition.activated_abilities.iter().enumerate().any(|(idx, ab)| {
@@ -49,7 +52,7 @@ pub(super) fn hold_tap_token_makers(
                 && !sink_sacrifice_cost(ab, w)
                 && !ab.effect.requires_target()
                 && ability_makes_token(&ab.effect)
-                && state.would_accept(GameAction::ActivateAbility {
+                && after.would_accept(GameAction::ActivateAbility {
                     card_id: id,
                     ability_index: idx,
                     target: None,

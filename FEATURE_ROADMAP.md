@@ -519,16 +519,17 @@ Each unblocks a large swath of cards.
 - 🟡 **Face-down permanents** (708) — `face_up_def` stashes the real card; Manifest
   / ManifestDread + `TurnFaceUp`; Morph/Megamorph cast-face-down ✅. Remaining:
   Disguise/Cloak edge cases (both core paths ship — see Tier 4).
-- 🟡 **Ante / conspiracy / sticker / attraction** zones. Ante ✅ (CR 407 — see
+- ✅ **Ante / conspiracy / sticker / attraction** zones. Ante ✅ (CR 407 — see
   "Recently closed"); dungeons ✅ (CR 309); **attractions ✅** (CR 717 — the
   command-zone Attraction deck + junkyard, `Effect::OpenAnAttraction`, the
   precombat-main roll-to-visit turn-based action, and Visit triggers keyed to
   each card's lit-up numbers). Stickers ✅ (CR 123 — all four kinds and ticket
-  costs: `crabomination_base::sticker`, `game/stickers.rs`). Remaining: conspiracy.
+  costs: `crabomination_base::sticker`, `game/stickers.rs`). Conspiracies ✅ (`GameAction::RevealConspiracy`).
 - ✅ **Emblems** as command-zone objects — `Player.emblems` + `CreateEmblem`,
   carrying both triggered and **static (anthem) abilities** (Vivien Reid's −8;
   synthesized into continuous effects in `gather_continuous_effects`).
-- ⏳ **Sideboard zone** + "from outside the game" (wishes, companions).
+- ✅ **Sideboard zone** + "from outside the game": `Player.sideboard`, wishes (`Effect::WishToHand`), companions
+  (`GameAction::CompanionToHand`). Commander has none (CR 903.11).
 
 ## Tier 4 — Keyword & ability mechanics (the long tail)
 
@@ -736,7 +737,7 @@ Each a small targeted feature; sweep batch by batch.
   Oppressive Rays; charged to the attacker's/blocker's own controller from the
   Propaganda tax pool). Open: granted must-attack with future-turn duration,
   multiplayer goad-target clause.
-- ⏳ **Planeswalker / Battle as attack targets** UI + redirection.
+- ✅ **Planeswalkers and battles as attack targets**, in the client too.
 - ✅ **Goad**, **Lure**, **Provoke**, **Ninjutsu swap**.
 - ✅ **Multiplayer attack options** (CR 802 / 803) — `GameState.attack_option`
   picks between "every opponent is a defending player" (the Free-for-All
@@ -768,7 +769,7 @@ Each a small targeted feature; sweep batch by batch.
    layer-aware, with planeswalker-target rows; the client HUD flags a projected
    life total ≤ 0 with a "☠ LETHAL" tag. Remaining: multi-blocker damage-order
    nuance.
-4. ⏳ **Undo / mana-tap rollback** — undo un-committed taps before a spell locks in.
+4. ✅ **Undo** — take-backs (`server/undo.rs`, `systems/takeback.rs`), asked of the table in a game with people.
 5. ✅ **Targeting arrows on the stack** — `draw_stack_arrows` (primary +
    additional-target slots; counter magic points at its spell).
 6. ✅ **Hold-priority toggle** — `H` / "Auto-pass" flips
@@ -792,7 +793,7 @@ Each a small targeted feature; sweep batch by batch.
 - ✅ Browsable **graveyard / exile** zones (`V` toggles exile, with source
   annotations); library shows a count chip only.
 - ✅ **Search / Scry / Surveil / Mulligan** picker UIs (top/bottom toggles, reorder
-  buttons). Drag-and-drop reorder ⏳.
+  buttons, or by dragging: `decision_ui/order.rs`).
 - ✅ **London mulligan** bottoming; Serum Powder gets its own button.
 - ✅ **Floating life deltas**; per-turn life-history sparkline (`I` toggles a
   per-seat, one-column-per-turn panel — `game_ui::life_graph`).
@@ -800,18 +801,17 @@ Each a small targeted feature; sweep batch by batch.
   amber→red near loss.
 - ✅ **P/T + loyalty badges** — modified creatures get a floating `P/T` badge;
   planeswalkers always carry a `◆loyalty` badge (`systems/pt_label`).
-- ⏳ **Hand sorting / auto-tap prefs / "play tapped land" prompt**.
+- ✅ **Hand sorting** (`gameplay.sort_hand`). ⏳ A "play tapped land" prompt.
 - ✅ **Squad / Replicate pay-N stepper**; impending countdown badge; NameCard
   picker.
 - ✅ **Reminder text & rules tooltips** — hover info panel from the catalog
   (type line, P/T, keyword reminders, oracle-ish ability panel).
-- 🟡 **Hotkey legend** ✅ (F1 / `?`); remappable keys ⏳.
+- ✅ **Hotkey legend** (F1 / `?`), keys remappable with clashes shown (`keybinds.rs`, `systems/keymap_panel.rs`).
 - 🟡 **Highlight legal plays** — `ClientView` carries castable/pitchable/kickable/spliceable
   hand, activatable permanents, legal attackers/blockers (step-aware). Remaining:
   per-target hint layers.
-- ⏳ **Animations & SFX** polish; board-state pings/alerts.
-- ✅ **Settings menu** (window/resolution/quality/gameplay, persisted);
-  audio/accessibility tabs ⏳.
+- ✅ **Animations, sound and alerts** (`systems/{animate,impact,sound,attention}.rs`, `log_links::BoardPing`).
+- ✅ **Settings menu** (window, resolution, quality, gameplay, sound, colors; persisted).
 - ✅ **Battlefield organization** — identical tokens pile with ×N badges.
 
 ## Tier 9 — Multiplayer & social

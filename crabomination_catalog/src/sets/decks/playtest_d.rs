@@ -82,12 +82,12 @@ pub fn necropolis_of_azar() -> CardDefinition {
         spawn.keywords = vec![Keyword::Landwalk(LandType::Swamp)];
         mint(n(1), spawn)
     };
-    let mut died = on(EventKind::CreatureDied, EventScope::AnyPlayer, put(Selector::This, CounterType::Death, 1));
+    let mut died = on(EventKind::CreatureDied, EventScope::AnyPlayer, put(Selector::This, CounterType::Husk, 1));
     died.event = died.event.with_filter(subject(color(Color::Black).negate()));
     CardDefinition {
         triggered_abilities: vec![died],
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Death, 1)),
+            remove_counter_cost: Some((CounterType::Husk, 1)),
             ..act(cost(&[generic(5)]), at_random((1..=3).flat_map(|p| (1..=3).map(move |t| (p, t))), spawn))
         }],
         ..card("Necropolis of Azar", cost(&[generic(2), b(), b()]), CardType::Enchantment, Effect::Noop)

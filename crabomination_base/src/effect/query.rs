@@ -253,6 +253,7 @@ fn selector_parts(s: &Selector) -> SelectorParts<'_> {
         | S::GreatestPowerControlledMatching(_)
         | S::GreatestToughnessYouControl
         | S::AttachmentGranting
+        | S::HostAsTriggered
         | S::RandomOfARandomGraveyard(_)
         | S::ChosenCardInHand(_)
         | S::RandomAmong(_)
@@ -3072,6 +3073,7 @@ impl Effect {
             }
             Effect::DoubleTokensThisTurn { who } => player_has_target(who),
             Effect::BecomeBasicLand { what, .. }
+            | Effect::LoseLandTypesAndAbilities { what, .. }
             | Effect::LandsBecomeChosenBasicType { what, .. }
             | Effect::GainAllBasicLandTypes { what, .. }
             | Effect::GainLandType { what, .. }
@@ -3321,7 +3323,7 @@ impl Effect {
             Effect::PayLifeRevealExileFromHand { opp } => player_has_target(opp),
             Effect::RevealUntilCreatureBecomeCopy { who } => player_has_target(who),
             Effect::ReturnCommandersToCommandZone { who } => player_has_target(who),
-            Effect::PowerUpLockedDuringExtraTurn { who } => player_has_target(who),
+            Effect::PowerUpLockedDuringExtraTurn { who } | Effect::NoSchemesDuringExtraTurn { who } => player_has_target(who),
             Effect::TakeExtraTurn { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
@@ -3683,6 +3685,7 @@ impl Effect {
             Effect::DealDamageFrom { source, to, .. } => sel_filter(to).or_else(|| sel_filter(source)),
             // Land hosing targets the land slot (Tide Shaper's kicked mode).
             Effect::BecomeBasicLand { what, .. }
+            | Effect::LoseLandTypesAndAbilities { what, .. }
             | Effect::GainLandType { what, .. }
             | Effect::GainChosenBasicLandType { what, .. } => sel_filter(what),
             // The chosen creature (`source`) is the targeted object; the
@@ -4047,6 +4050,7 @@ impl Effect {
             | Effect::LookTopExileOneFaceDownMayPlay { who, .. }
             | Effect::TakeExtraTurn { who, .. }
             | Effect::PowerUpLockedDuringExtraTurn { who }
+            | Effect::NoSchemesDuringExtraTurn { who }
             | Effect::RevealUntilCreatureBecomeCopy { who }
             | Effect::LoseGame { who }
             | Effect::RevealHand { who }
@@ -5761,6 +5765,7 @@ impl Effect {
             | Effect::GrantKeywords { .. }
             | Effect::ResetCreature { .. }
             | Effect::BecomeBasicLand { .. }
+            | Effect::LoseLandTypesAndAbilities { .. }
             | Effect::GainLandType { .. }
             | Effect::GainChosenBasicLandType { .. }
             | Effect::Attach { .. }
@@ -6079,6 +6084,7 @@ impl Effect {
                 | Effect::LookTopExileOneFaceDownMayPlay { who, .. }
                 | Effect::TakeExtraTurn { who, .. }
                 | Effect::PowerUpLockedDuringExtraTurn { who }
+                | Effect::NoSchemesDuringExtraTurn { who }
                 | Effect::RevealUntilCreatureBecomeCopy { who }
                 | Effect::RevealHand { who }
                 | Effect::RevealTopOfLibrary { who }
@@ -6739,8 +6745,9 @@ impl Effect {
                 | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),
                 Effect::UnlessPlayerPays { then, .. } => eff_find(then, slot, mode, kicked),
                 // Whirlpool Whelm's clash-won branch carries its target.
-                Effect::ClashWithOpponent { on_win, on_lose, .. } => eff_find(on_win, slot, mode, kicked)
-                    .or_else(|| on_lose.as_ref().and_then(|e| eff_find(e, slot, mode, kicked))),
+                Effect::ClashWithOpponent { on_win, on_lose, with } => eff_find(on_win, slot, mode, kicked)
+                    .or_else(|| on_lose.as_ref().and_then(|e| eff_find(e, slot, mode, kicked)))
+                    .or_else(|| with.as_ref().and_then(|p| implicit_player_for_ref_slot(p, slot))),
                 Effect::ExilePlayerGraveyard { who, .. }
                 | Effect::ExileLibraryCardsNamedLikeExiledThisResolution { who, .. }
                 | Effect::ExileHand { who }
@@ -6889,6 +6896,7 @@ impl Effect {
                 | Effect::RemoveKeywordCounter { what, .. }
                 | Effect::AddRandomMissingCounter { what, .. } => sel_find(what, slot),
                 Effect::BecomeBasicLand { what, .. }
+                | Effect::LoseLandTypesAndAbilities { what, .. }
                 | Effect::LandsBecomeChosenBasicType { what, .. }
                 | Effect::GainLandType { what, .. }
                 | Effect::GainChosenBasicLandType { what, .. }
@@ -7805,7 +7813,7 @@ fn pred_has_target(p: &Predicate) -> bool {
         Predicate::ValueAtLeast(a, b)
         | Predicate::ValueAtMost(a, b)
         | Predicate::ValueEquals(a, b) => value_has_target(a) || value_has_target(b),
-        Predicate::IsTurnOf(p) | Predicate::CanPlayLandNow(p) => player_has_target(p),
+        Predicate::IsTurnOf(p) | Predicate::CanPlayLandNow(p) | Predicate::OnEventTeam { who: p, .. } => player_has_target(p),
         Predicate::EntityMatches { what, .. } => sel_has_target(what),
         _ => false,
     }

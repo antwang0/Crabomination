@@ -26,26 +26,6 @@ fn two_numbers(least: u32, most: u32, prompt: &str, then: Effect) -> Effect {
     ])
 }
 
-/// Power Level Analyzer — {3} 0/0. You and an opponent each name a number from 1 to 10: a +1/+1 counter for each between them,
-/// or seven for the same one.
-pub fn power_level_analyzer() -> CardDefinition {
-    let (yours, theirs) = (|| Value::ChosenNumberOfSource, || Value::ChosenNumber);
-    let apart = || Value::Max(arc(Value::Diff(arc(yours()), arc(theirs()))), arc(Value::Diff(arc(theirs()), arc(yours()))));
-    let plus = |amount| Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount };
-    let rate = Effect::If {
-        cond: Predicate::ValueEquals(yours(), theirs()),
-        then: Box::new(plus(n(7))),
-        else_: Box::new(plus(apart())),
-    };
-    also(
-        CardType::Artifact,
-        CardDefinition {
-            as_enters_effect: Some(two_numbers(1, 10, "How strong is this deck, from 1 to 10?", rate)),
-            ..creature("Power Level Analyzer", cost(&[generic(3)]), vec![C::Construct], 0, 0)
-        },
-    )
-}
-
 /// Six-y Beast — {3}{R} 0/0 with up to six +1/+1 counters of your choice; an opponent who guesses how many has it sacrificed.
 pub fn six_y_beast() -> CardDefinition {
     let guessed = seq(vec![

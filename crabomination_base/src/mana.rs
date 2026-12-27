@@ -878,7 +878,6 @@ pub enum SpendRestriction {
     /// "Spend this mana only to activate abilities." (Omen Hawker.) Funds
     /// any ability activation regardless of the source's card type.
     AbilitiesOnly,
-    /// "Spend this mana only to cast Lesson spells." (Hermitic Herbalist.)
     /// "Spend this mana only to cast your commander" (Queen's Diamond):
     /// `SpellKind::commander`, spells only.
     CommanderSpellsOnly,
@@ -886,6 +885,7 @@ pub enum SpendRestriction {
     FlashbackSpellFromGraveyard,
     /// "Only to cast the last card exiled with this" (Ice Cauldron): `SpellKind::card`.
     OnlyCard(u32),
+    /// "Spend this mana only to cast Lesson spells." (Hermitic Herbalist.)
     LessonSpellsOnly,
     /// "Spend this mana only to cast a Lesson or Shrine spell" (White Lotus
     /// Hideout).

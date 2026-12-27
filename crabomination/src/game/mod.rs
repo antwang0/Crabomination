@@ -168,6 +168,7 @@ mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
 mod or_pay;
 mod pay_now;
+mod stack_borne;
 mod play_ways;
 pub(crate) mod aims;
 mod zone_plays;
@@ -1691,6 +1692,14 @@ pub struct TurnRegistries {
     /// turn"). Cleared at the turn boundary.
     #[serde(default)]
     pub(crate) damage_by_source_this_turn: Vec<(CardId, u32)>,
+    /// What dealt combat damage to a creature this turn (`R::CombatDamagedACreatureThisTurn`).
+    #[serde(default)]
+    pub(crate) combat_damaged_a_creature_this_turn: Vec<CardId>,
+    /// Spells made another color, or reworded, until end of turn (`effects/reword.rs`).
+    #[serde(default)]
+    pub(crate) recolored_spells: Vec<CardId>,
+    #[serde(default)]
+    pub(crate) reworded_spells: Vec<CardId>,
     /// Permanents sacrificed this turn (`R::SacrificedThisTurn`).
     #[serde(default)]
     pub(crate) sacrificed_this_turn: Vec<CardId>,
@@ -2622,12 +2631,6 @@ pub struct ColdState {
     /// `do_cleanup`; transient.
     #[serde(default, with = "serde_pairs")]
     pub(crate) auras_at_death: HashMap<CardId, Vec<(CardId, usize)>>,
-    /// Permanents whose `StaticEffect::CounterAmplifierOncePerTurn` extra
-    /// +1/+1 counter has already been added this turn (Cursed Wombat). The
-    /// granted ability "triggers only once each turn" per permanent; cleared at
-    /// cleanup. `#[serde(default)]` for snapshot back-compat.
-    #[serde(default)]
-    pub(crate) permanents_amplified_counter_this_turn: crate::game::types::IdSet<CardId>,
     /// How many times each source's escalating ability has resolved this turn
     /// (CR 603.3-style "if this is the first/second/third time …" — Vito,
     /// Fanatic of Aclazotz). Keyed by source `CardId`; cleared at cleanup.
@@ -5307,6 +5310,9 @@ pub(crate) struct ResolvingSpell {
     pub cost_tapped: Option<CardId>,
     /// CR 707.10 — the decisions a copy of it inherits (`spell_copy`).
     pub cast_choices: crate::game::spell_copy::CastChoices,
+    /// The counters it had on the stack (Lightning Storm).
+    #[serde(default)]
+    pub counters: Vec<(crate::card::CounterType, u32)>,
 }
 
 impl GameState {
@@ -8855,11 +8861,33 @@ impl GameState {
         self.scaled_token_count(seat, base, false)
     }
 
+    /// Whose token one created under `ctrl` is: Crafty Cutpurse's, for an opponent. The first such seat in turn order
+    /// from the active player; CR 614.5 — each applies once, so two of them can send it back.
+    pub(crate) fn token_seat(&self, mut ctrl: usize) -> usize {
+        if !self.players.iter().any(|p| p.steals_opponent_tokens_this_turn) {
+            return ctrl;
+        }
+        let n = self.players.len();
+        let mut applied = vec![false; n];
+        while let Some(q) = (0..n).map(|i| (self.active_player_idx + i) % n).find(|&q| {
+            !applied[q]
+                && self.players[q].steals_opponent_tokens_this_turn
+                && self.players[q].is_alive()
+                && !self.same_team(q, ctrl)
+        }) {
+            applied[q] = true;
+            ctrl = q;
+        }
+        ctrl
+    }
+
     /// `doubled_token_count`, then ×3 for each `TripleCreatureTokens`
     /// permanent `seat` controls when the batch is creature tokens (Ojer
     /// Taq). CR 616.1 lets the affected player order the replacements; the
     /// product is the same either way.
     pub(crate) fn scaled_token_count(&self, seat: usize, base: u32, creature: bool) -> u32 {
+        // Whose token it is comes first (Crafty Cutpurse's ruling), then what that player does with it.
+        let seat = self.token_seat(seat);
         let cap = crate::recommend::MAX_BATTLEFIELD as u32 + 1;
         let mut n = base.min(cap);
         for _ in 0..self.token_doublers_for(seat) {
@@ -9214,48 +9242,6 @@ impl GameState {
                 return None;
             }
             eff = inner;
-        }
-    }
-
-    /// Cursed Wombat — if `cid`'s controller has a
-    /// `StaticEffect::CounterAmplifierOncePerTurn` and this permanent hasn't
-    /// been amplified yet this turn, add one extra +1/+1 counter (subject to the
-    /// controller's counter doublers) and mark it. The extra placement does not
-    /// re-trigger the amplifier ("only once each turn").
-    pub(crate) fn amplify_counter_once_per_turn(
-        &mut self,
-        cid: crate::card::CardId,
-        events: &mut Vec<GameEvent>,
-    ) {
-        use crate::card::CounterType;
-        use crate::effect::StaticEffect;
-        if self.permanents_amplified_counter_this_turn.contains(&cid) {
-            return;
-        }
-        let Some(ctrl) = self.battlefield_find(cid).map(|c| c.controller) else { return };
-        // One counter a Wombat, each placed on its own.
-        let wombats = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == ctrl)
-            .flat_map(|c| self.live_statics(c).iter())
-            .filter(|sa| matches!(sa.effect, StaticEffect::CounterAmplifierOncePerTurn))
-            .count() as u32;
-        if wombats == 0 {
-            return;
-        }
-        self.permanents_amplified_counter_this_turn.insert(cid);
-        let n = self.scaled_counter_count_on(cid, CounterType::PlusOnePlusOne, 1).saturating_mul(wombats);
-        if n == 0 {
-            return;
-        }
-        if let Some(c) = self.battlefield_find_mut(cid) {
-            c.add_counters(CounterType::PlusOnePlusOne, n);
-            events.push(GameEvent::CounterAdded {
-                card_id: cid,
-                counter_type: CounterType::PlusOnePlusOne,
-                count: n, placer: self.resolution_causer,
-            });
         }
     }
 
@@ -12371,25 +12357,7 @@ impl GameState {
         // CR 111.2 — a token's owner is the player under whose control it
         // actually entered, so a stolen mint belongs to the thief.
         let ctrl = self.apply_etb_control_replacement(&inst, controller);
-        // Crafty Cutpurse — an opponent's token is created under the thief's
-        // control; the first such seat in turn order from the active player.
-        let ctrl = if self.players.iter().any(|p| p.steals_opponent_tokens_this_turn) {
-            let n = self.players.len();
-            let (mut ctrl, mut applied) = (ctrl, vec![false; n]);
-            // CR 614.5 — each applies once: two of them can send it back.
-            while let Some(q) = (0..n).map(|i| (self.active_player_idx + i) % n).find(|&q| {
-                !applied[q]
-                    && self.players[q].steals_opponent_tokens_this_turn
-                    && self.players[q].is_alive()
-                    && !self.same_team(q, ctrl)
-            }) {
-                applied[q] = true;
-                ctrl = q;
-            }
-            ctrl
-        } else {
-            ctrl
-        };
+        let ctrl = self.token_seat(ctrl);
         // Fisher's Talent — a named token becomes another (CR 614.1a).
         if let Some(repl) = self.named_token_replacement(ctrl, &inst.definition) {
             inst = crate::card::CardInstance::new_token(id, repl, ctrl);
@@ -13301,6 +13269,7 @@ impl GameState {
                     }
                     StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => kind.creature,
                     StaticEffect::MaySpendManaAsAnyColorForCaseSpells => kind.case,
+                    StaticEffect::MaySpendManaAsAnyColorForUnowned => kind.not_owned,
                     StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => kind.planeswalker,
                     _ => false,
                 })
@@ -13324,6 +13293,7 @@ impl GameState {
                 }
                 StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine && kind.creature,
                 StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine && kind.case,
+                StaticEffect::MaySpendManaAsAnyColorForUnowned => mine && kind.not_owned,
                 StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => mine && kind.planeswalker,
                 _ => false,
             })
@@ -13373,7 +13343,8 @@ impl GameState {
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
-            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine,
+            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
+            | StaticEffect::MaySpendManaAsAnyColorForUnowned => mine,
             _ => false,
         })
     }
@@ -14291,10 +14262,9 @@ impl GameState {
     /// (Turn to Frog, Mercurial Transformation, treasure/land animations), an
     /// attached `equipped_bonus.remove_abilities` (Heliod's Punishment),
     /// `NoncreatureArtifactsLoseAbilities` (Titania's Song),
-    /// `NamedLandsNeutralized` (Alpine Moon), `BlightedLandsNeutralized`
-    /// (Ultima), and the two `push_static_ability_effects` arms
+    /// `NamedLandsNeutralized` (Alpine Moon), and the two `push_static_ability_effects` arms
     /// (`CreaturesLoseAllAbilities`, a replacing `LandTypeChanger`). The last
-    /// five are folded into [`card_can_strip_abilities`], which the emitting
+    /// four are folded into [`card_can_strip_abilities`], which the emitting
     /// blocks `debug_assert!` against; `permanents_with_abilities_removed`
     /// re-runs the gather in debug whenever this says `false`.
     fn ability_strip_off_battlefield(&self) -> bool {
@@ -15789,6 +15759,8 @@ impl GameState {
                     self.battlefield.find_by_id(target).map_or(0, |h| {
                         i32::try_from(h.total_counters()).unwrap_or(i32::MAX)
                     })
+                } else if scale.count_all_self_counters {
+                    i32::try_from(card.total_counters()).unwrap_or(i32::MAX)
                 } else if let Some(att_filter) = &scale.count_host_attachments {
                     // "+1/+0 for each Equipment attached to it" (Golem-Skin
                     // Gauntlets) — count the host's own attachments.
@@ -16957,51 +16929,6 @@ impl GameState {
             }
         }
         sa_audit(sa_mask, gs::NAMED_LANDS_NEUTRALIZED, before, all_effects.len());
-        // Ultima — lands with a blight counter lose all land types and
-        // abilities (the "{T}: Add {C}" half rides a `GrantActivatedAbility`
-        // over `WithCounter(Blight)` lands).
-        let before = all_effects.len();
-        if sa_open(sa_mask, gs::BLIGHTED_LANDS_NEUTRALIZED) {
-            for &(card, bits) in &sa_cards {
-                if !sa_open(bits, gs::BLIGHTED_LANDS_NEUTRALIZED) {
-                    continue;
-                }
-                let has = card.definition.static_abilities.iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::BlightedLandsNeutralized)
-                });
-                if !has {
-                    continue;
-                }
-                debug_assert!(card_can_strip_abilities(card), "strip gate: Ultima");
-                let hit: crate::game::layers::AffectedIds = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.definition.is_land()
-                            && c.counter_count(crate::card::CounterType::Blight) > 0
-                    })
-                    .map(|c| c.id)
-                    .collect();
-                if hit.is_empty() {
-                    continue;
-                }
-                for (layer, modification) in [
-                    (Layer::L4Type, Modification::SetLandTypes(vec![])),
-                    (Layer::L6Ability, Modification::RemoveAllAbilities),
-                ] {
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::Specific(hit.clone()),
-                        layer,
-                        sublayer: None,
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification,
-                    });
-                }
-            }
-        }
-        sa_audit(sa_mask, gs::BLIGHTED_LANDS_NEUTRALIZED, before, all_effects.len());
         // "This creature gets +X/+Y for each [filter] you control."
         // (`StaticEffect::PumpSelfByControlledPermanents`) — count the
         // controller's matching battlefield permanents live and emit a
@@ -37726,6 +37653,7 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
             | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
+            | StaticEffect::MaySpendManaAsAnyColorForUnowned
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::SpellsTargetingThisCostMore { .. }
             | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
@@ -37863,6 +37791,7 @@ fn static_effect_to_effects(
             | StaticEffect::BorrowsAbilityStickers { .. }
             | StaticEffect::CreatureSpellsHaveStickerKicker { .. }
             | StaticEffect::CastSelfFromGraveyardWithCost(_)
+            | StaticEffect::BestowAlsoCosts { .. }
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
             | StaticEffect::LandsProduceColorInstead(_)
@@ -38243,7 +38172,6 @@ fn static_effect_to_effects(
             // NamedLandsNeutralized — live-resolved in
             // `gather_continuous_effects_inner` (needs the source's named_card).
             | StaticEffect::NamedLandsNeutralized
-            | StaticEffect::BlightedLandsNeutralized
             // GainKeywordsOfCards — live-resolved in
             // `gather_continuous_effects_inner` (reads the exile zone).
             | StaticEffect::GainKeywordsOfCards { .. }
@@ -38750,9 +38678,6 @@ fn static_effect_to_effects(
             | StaticEffect::SharedFate
             // Uba Mask — consulted by `draw_one`; no layer effect.
             | StaticEffect::PlayersDrawExiledPlayable
-            // CounterAmplifierOncePerTurn (Cursed Wombat) — consulted in the
-            // `Effect::AddCounter` +1/+1 path; no layer effect.
-            | StaticEffect::CounterAmplifierOncePerTurn
             // ExileDyingOpponentCreatures (Valentin) — consulted in
             // `remove_from_battlefield_to_graveyard_raw`; no layer effect.
             | StaticEffect::ExileDyingOpponentCreatures { .. }

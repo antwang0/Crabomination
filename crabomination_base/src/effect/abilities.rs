@@ -1657,6 +1657,9 @@ pub enum StaticEffect {
     MaySpendManaAsAnyColorForCreatureSpells,
     /// The same for Case spells (Case File Auditor).
     MaySpendManaAsAnyColorForCaseSpells,
+    /// "You may spend mana as though it were mana of any color to cast spells you don't
+    /// own or to activate abilities of permanents you control but don't own" (Nathan Drake).
+    MaySpendManaAsAnyColorForUnowned,
     /// The planeswalker-spell half of the same (Oath of Nissa).
     MaySpendManaAsAnyColorForPlaneswalkerSpells,
     /// "As long as this is on the stack, spells that target it cost {N} more
@@ -3816,11 +3819,6 @@ pub enum StaticEffect {
     /// types and abilities. Pair with a `GrantActivatedAbility` over
     /// `NamedBySource` lands for the "{T}: Add one mana of any color" half.
     NamedLandsNeutralized,
-    /// Ultima, Origin of Oblivion — every land carrying a blight counter
-    /// loses all land types and abilities while this source remains. Pair
-    /// with a `GrantActivatedAbility` over `WithCounter(Blight)` lands for
-    /// the "{T}: Add {C}" half.
-    BlightedLandsNeutralized,
     /// Quina, Qu Gourmet — "If one or more tokens would be created under your
     /// control, those tokens plus a [definition] token are created instead."
     /// Applied once per resolution that minted 1+ tokens for the controller
@@ -4473,8 +4471,8 @@ pub enum StaticEffect {
     /// CR 602.5a summoning-sickness gate on {T}/{Q} costs (Tyvar, Jubilant
     /// Brawler; Thousand-Year Elixir kin).
     ControllerCreatureAbilitiesAsThoughHaste,
-    /// CR 122.1 — Solemnity-style lock: "Counters can't be put on permanents
-    /// or players." While any instance is on the battlefield, every placement
+    /// CR 122.1 — Solemnity: "Players can't get counters. Counters can't be put on
+    /// artifacts, creatures, enchantments, or lands." While any instance is on the battlefield, every placement
     /// site (`Effect::AddCounter`, `Effect::Proliferate`, enters-with-counters)
     /// drops the counters.
     CountersCantBePlaced,
@@ -4722,13 +4720,6 @@ pub enum StaticEffect {
     /// is equal to its mana cost" (Herigast, Erupting Nullkite): from any zone
     /// it's cast from; a printed alternative cost wins.
     GrantEmergeToSpells { filter: SelectionRequirement },
-    /// "Permanents you control have: whenever one or more +1/+1 counters are put
-    /// on this permanent, put an additional +1/+1 counter on it. This ability
-    /// triggers only once each turn." Cursed Wombat. Consulted in the
-    /// `Effect::AddCounter` +1/+1 path: after counters land on a permanent whose
-    /// controller has this static, one extra is added the first time each turn
-    /// (guarded by `permanents_amplified_counter_this_turn`).
-    CounterAmplifierOncePerTurn,
     /// CR 614 — "If a nontoken creature an opponent controls would die, exile
     /// it instead." Consulted in `remove_from_battlefield_to_graveyard`: an
     /// opponent's nontoken creature bound for a graveyard from the battlefield
@@ -4949,6 +4940,10 @@ pub enum StaticEffect {
     /// from among creatures you control"): `CastSelfFromGraveyard` whose
     /// graveyard cast also pays `cost`.
     CastSelfFromGraveyardWithCost(crate::card::AdditionalCastCost),
+    /// "Bestow—[mana], [`cost`]" (CR 702.103a): what the bestow cost asks beside its
+    /// mana; `from_graveyard`: "you may cast this card from your graveyard using its
+    /// bestow ability" (Detective's Phoenix).
+    BestowAlsoCosts { cost: crate::card::AdditionalCastCost, from_graveyard: bool },
     /// "You may cast this card from your graveyard if you pay {1} more for each …"
     /// (Risen Executioner): `extra` generic, counted as it is cast.
     CastSelfFromGraveyardForMore { extra: Value },

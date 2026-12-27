@@ -267,16 +267,16 @@ pub fn chaotic_strike() -> CardDefinition {
     }
 }
 
-/// Crystal Spray — swap a color word or a basic land type on a permanent, and
-/// cantrip. (A spell's text can't be aimed at.)
+/// Crystal Spray — swap a color word or a basic land type on a spell or
+/// permanent, and cantrip.
 pub fn crystal_spray() -> CardDefinition {
     instant(
         "Crystal Spray",
         cost(&[generic(2), u()]),
         Effect::Seq(vec![
             Effect::ChooseMode(vec![
-                Effect::ReplaceColorWord { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
-                Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent), duration: Duration::EndOfTurn },
+                Effect::ReplaceColorWord { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::EndOfTurn },
+                Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::EndOfTurn },
             ]),
             draw(1),
         ]),

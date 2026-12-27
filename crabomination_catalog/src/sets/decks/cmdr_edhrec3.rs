@@ -2251,15 +2251,20 @@ pub fn world_at_war() -> CardDefinition {
         cost: cost(&[generic(3), r(), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Rebound],
-        effect: Effect::Seq(vec![
-            Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
-            Effect::AtTheAddedCombat {
-                body: Box::new(Effect::Untap {
-                    what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
-                    up_to: None,
-                }),
-            },
-        ]),
+        // Cast in a third main phase, it adds nothing (its ruling): the second is over.
+        effect: Effect::If {
+            cond: Predicate::IsFirstCombatPhaseThisTurn,
+            then: Box::new(Effect::Seq(vec![
+                Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
+                Effect::AtTheAddedCombat {
+                    body: Box::new(Effect::Untap {
+                        what: Selector::EachPermanent(R::Creature.and(R::AttackedThisTurn)),
+                        up_to: None,
+                    }),
+                },
+            ])),
+            else_: Box::new(Effect::Noop),
+        },
         ..Default::default()
     }
 }

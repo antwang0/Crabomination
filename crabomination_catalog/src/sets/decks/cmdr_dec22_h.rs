@@ -512,7 +512,7 @@ pub fn muck_drubb() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Madness(cost(&[generic(2), b()]))],
         triggered_abilities: vec![etb(Effect::RedirectSpellTargetToSelf {
-            what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget).and(R::SpellTargetsCreature)),
+            what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsOnlyOneCreature)),
         })],
         ..creature("Muck Drubb", cost(&[generic(3), b(), b()]), vec![CreatureType::Beast], 3, 3)
     }

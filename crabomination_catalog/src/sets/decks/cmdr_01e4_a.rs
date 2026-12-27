@@ -3722,7 +3722,7 @@ pub fn spiteful_motives() -> CardDefinition {
 
 /// Midnight Scavengers — {4}{B} 3/3 Human Rogue. When it enters, you may
 /// return target creature card with mana value 3 or less from your graveyard
-/// to your hand. (Its meld with Graf Rats is not modelled: no seat runs both.)
+/// to your hand. It melds with Graf Rats, whose ability asks for it.
 pub fn midnight_scavengers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
@@ -9935,33 +9935,21 @@ pub fn utility_knife() -> CardDefinition {
 
 /// Thirsting Axe — {3} Equipment. +4/+0. At the beginning of your end step,
 /// if equipped creature didn't deal combat damage to a creature this turn,
-/// sacrifice it. Equip {2}. The Axe remembers the damage, not the creature:
-/// one that hit a creature unequipped and was equipped after still loses it.
+/// sacrifice it. Equip {2}.
 pub fn thirsting_axe() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(Predicate::All(
-                vec![
-                    Predicate::SelectorExists(host()),
-                    Predicate::Not(Box::new(Predicate::SourceMarkedThisTurn)),
-                ],
-            )),
-            effect: Effect::SacrificePermanent { what: host() },
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
+                Predicate::EntityMatches { what: host(), filter: R::Creature.and(R::CombatDamagedACreatureThisTurn.negate()) },
+            ),
+            effect: Effect::SacrificePermanent { what: Selector::HostAsTriggered },
         }],
         ..equipment(
             "Thirsting Axe",
             cost(&[generic(3)]),
             cost(&[generic(2)]),
-            EquipBonus {
-                power: 4,
-                triggered_abilities: vec![TriggeredAbility {
-                    event: EventSpec::new(EventKind::DealsCombatDamageToCreature, EventScope::SelfSource),
-                    effect: Effect::MarkSourceThisTurn,
-                }],
-                triggers_on_equipment: true,
-                ..Default::default()
-            },
+            EquipBonus { power: 4, ..Default::default() },
         )
     }
 }

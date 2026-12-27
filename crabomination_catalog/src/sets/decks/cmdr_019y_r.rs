@@ -109,7 +109,8 @@ pub fn fishing_pole() -> CardDefinition {
                 tap_cost: true,
                 tap_others_cost: Some((this_pole(), 1)),
                 effect: Effect::AddCounter {
-                    what: Selector::EachPermanent(this_pole()),
+                    // The one that lends the ability, of two on one creature.
+                    what: Selector::AttachmentGranting,
                     kind: CounterType::Bait,
                     amount: crate::card::Value::ONE,
                 },

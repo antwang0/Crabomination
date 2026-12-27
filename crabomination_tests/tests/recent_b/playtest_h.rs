@@ -208,7 +208,7 @@ fn spaghetti_junction_wakes_atlantakul() {
     assert!(activate(&mut g, junction, 1, &[]));
     let car = tokens(&g, 0)[0];
     assert_eq!(pt(&g, car), (3, 2));
-    put(&mut g, junction, CounterType::Charge, 7);
+    put(&mut g, junction, CounterType::Traffic, 7);
     let driver = ready(&mut g, 0, catalog::grizzly_bears());
     g.clear_sickness(car);
     g.perform_action(GameAction::Crew { vehicle: car, crew_creatures: vec![driver] }).unwrap();

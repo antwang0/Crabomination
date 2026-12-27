@@ -120,6 +120,9 @@ pub use playtest_o::*;
 #[path = "../../../src/sets/decks/unknown_event_g.rs"]
 mod unknown_event_g;
 pub use unknown_event_g::*;
+#[path = "../../../src/sets/decks/unknown_event_h.rs"]
+mod unknown_event_h;
+pub use unknown_event_h::*;
 #[path = "../../../src/sets/decks/playtest_p.rs"]
 mod playtest_p;
 pub use playtest_p::*;

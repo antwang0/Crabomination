@@ -2629,6 +2629,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. } => "Choose modes",
         Effect::ResetCreature { .. } => "Reset creature",
         Effect::BecomeBasicLand { .. } => "Become basic land",
+        Effect::LoseLandTypesAndAbilities { .. } => "Blight a land",
         Effect::Attach { .. } | Effect::KeywordAttach { .. } => "Attach",
         Effect::GrantSorceriesAsFlash { .. } => "Sorceries as flash",
         Effect::NameCreatureType { .. }

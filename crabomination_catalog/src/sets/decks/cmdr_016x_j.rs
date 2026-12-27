@@ -96,13 +96,13 @@ pub fn phantasmal_terrain() -> CardDefinition {
 }
 
 /// Magical Hack — {U} instant. Rewrite one basic land type to another in
-/// target permanent's text, indefinitely (a spell target isn't offered).
+/// target spell or permanent's text, indefinitely.
 pub fn magical_hack() -> CardDefinition {
     CardDefinition {
         name: "Magical Hack",
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent), duration: Duration::Permanent },
+        effect: Effect::ReplaceBasicLandType { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::Permanent },
         ..Default::default()
     }
 }

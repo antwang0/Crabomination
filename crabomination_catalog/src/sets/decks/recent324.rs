@@ -930,7 +930,7 @@ pub fn reversal_of_fortune() -> CardDefinition {
     }
 }
 
-/// Spectral Shift — rewrite a basic land type or a colour word, or both.
+/// Spectral Shift — rewrite a basic land type or a colour word, or both, of a spell or permanent.
 pub fn spectral_shift() -> CardDefinition {
     CardDefinition {
         name: "Spectral Shift",
@@ -939,11 +939,11 @@ pub fn spectral_shift() -> CardDefinition {
         keywords: vec![Keyword::Entwine(cost(&[generic(2)]))],
         effect: Effect::ChooseMode(vec![
             Effect::ReplaceBasicLandType {
-                what: target_filtered(R::Permanent),
+                what: target_filtered(R::Permanent.or(R::IsSpellOnStack)),
                 duration: Duration::Permanent,
             },
             Effect::ReplaceColorWord {
-                what: target_filtered(R::Permanent),
+                what: target_filtered(R::Permanent.or(R::IsSpellOnStack)),
                 duration: Duration::Permanent,
             },
         ]),

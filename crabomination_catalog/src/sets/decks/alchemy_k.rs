@@ -17,7 +17,7 @@ use crate::effect::shortcut::{
     etb, intervening_if, investigate, landfall, on_attack, on_dies, repartee, target_any, unearth,
 };
 use crate::effect::{
-    Conjure, Conjured, DelayedTriggerKind, Duration, Effect, LibraryPosition, Perpetual, PlayerRef, Selector, StaticEffect,
+    Conjure, Conjured, DelayedTriggerKind, Duration, Effect, FirstBatchKind, LibraryPosition, Perpetual, PlayerRef, Selector, StaticEffect,
     Value, ZoneDest,
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w, x};
@@ -564,10 +564,13 @@ pub fn dragonsoul_prodigy() -> CardDefinition {
         },
     ]);
     CardDefinition {
-        triggered_abilities: vec![once_each_turn(filtered(
+        triggered_abilities: vec![filtered(
             on(EventKind::SpellCast, EventScope::YourControl, summon),
-            Predicate::CastSpellIsOmen,
-        ))],
+            Predicate::All(vec![
+                Predicate::CastSpellIsOmen,
+                Predicate::FirstBatchThisTurn { who: PlayerRef::You, kind: FirstBatchKind::OmenCast },
+            ]),
+        )],
         ..creature("Dragonsoul Prodigy", cost(&[generic(2), r()]), vec![C::Human, C::Monk], 2, 2)
     }
 }

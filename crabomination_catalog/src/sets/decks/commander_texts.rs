@@ -9,15 +9,15 @@
 
 use super::cmdr_kit::{arc, dmg, each, etb_if, kind, tgt, yours};
 use crate::card::{
-    CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
+    AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility, Zone,
 };
 use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any, tribute, tribute_as_it_enters, your_choice_of};
 use crate::effect::{
-    CounteredSpellZone, Duration, Effect, ExtraManaKind, LookPick, PlayerRef, Predicate, Selector, Value, ZoneDest,
+    CounteredSpellZone, Duration, Effect, ExtraManaKind, LookPick, ManaPayload, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
 use crate::game::types::TurnStep;
-use crate::mana::{Color, cost, generic, u};
+use crate::mana::{Color, SpendRestriction, cost, generic, r, u};
 
 type Fix = fn(&mut CardDefinition);
 
@@ -31,6 +31,13 @@ pub fn commander_text(d: &CardDefinition) -> Option<CardDefinition> {
 
 fn to_play() -> ZoneDest {
     ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }
+}
+
+/// The printed counter where the duel definition puts a charge counter.
+fn not_charge(d: &mut CardDefinition, kind: CounterType) {
+    if let Some(printed) = crabomination_base::textrewrite::rename_counter(d, CounterType::Charge, kind) {
+        *d = printed;
+    }
 }
 
 fn one_damage(to: Selector) -> Effect {
@@ -502,6 +509,19 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 });
             }
         }),
+        ("Detective's Phoenix", |d| {
+            // Bestow—{R}, Collect evidence 6, from the graveyard too.
+            d.bestow = Some(cost(&[r()]));
+            d.equipped_bonus =
+                Some(EquipBonus { power: 2, toughness: 2, keywords: vec![Keyword::Flying, Keyword::Haste], ..Default::default() });
+            d.static_abilities.push(StaticAbility {
+                description: "Bestowing also collects evidence 6. You may cast this card from your graveyard using its bestow ability.",
+                effect: StaticEffect::BestowAlsoCosts {
+                    cost: AdditionalCastCost::CollectEvidence { amount: 6, optional: false },
+                    from_graveyard: true,
+                },
+            });
+        }),
         ("Divergent Equation", |d| {
             // "Up to X target instant and/or sorcery cards from your graveyard."
             let card = R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
@@ -563,6 +583,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     filter: kinds.clone().and(R::HasGreatestManaValueAmongControlled(arc(kinds))),
                 }),
             };
+        }),
+        ("Endurance", |d| {
+            // On the bottom in a random order, not shuffled in.
+            if let Effect::OptionalTargets { body, .. } = &mut d.triggered_abilities[0].effect {
+                **body = Effect::BottomInRandomOrder {
+                    what: Selector::CardsInZone { who: PlayerRef::Target(0), zone: Zone::Graveyard, filter: R::Any },
+                };
+            }
         }),
         ("Enlisted Wurm", |d| d.triggered_abilities[0] = cascade(6)),
         ("Erode", may_search),
@@ -637,6 +665,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 };
             }
         }),
+        ("Gemstone Mine", |d| not_charge(d, CounterType::Mining)),
         ("Generous Gift", removal_first),
         ("Glint-Nest Crane", may_look),
         ("Goblin Chainwhirler", |d| {
@@ -712,6 +741,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Hydroblast", |d| if_it_is(d, Color::Red)),
+        ("Icatian Javelineers", |d| not_charge(d, CounterType::Javelin)),
         ("Ichorid", |d| {
             d.triggered_abilities.push(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
@@ -723,6 +753,23 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             if let Effect::Seq(steps) = &mut d.effect {
                 steps.remove(0);
                 steps.push(Effect::CantBeRegeneratedThisTurn { what: Selector::DamagedThisResolution { filter: R::Creature } });
+            }
+        }),
+        ("Jadzi, Steward of Fate", |d| {
+            // The counters go on each Fractal you control, the new ones among them.
+            let Some(spell) = &mut d.prepare_spell else { return };
+            let spell = std::sync::Arc::make_mut(spell);
+            if let Effect::CreateToken { definition, .. } = &mut spell.effect {
+                let mut bare = (**definition).clone();
+                bare.enters_with_counters = Default::default();
+                *definition = arc(bare);
+                let mint = std::mem::take(&mut spell.effect);
+                let grow = Effect::AddCounter {
+                    what: each(yours(kind(CreatureType::Fractal))),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::XFromCost,
+                };
+                spell.effect = Effect::Seq(vec![mint, grow]);
             }
         }),
         ("Kaldra Compleat", |d| {
@@ -845,6 +892,18 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Metamorphosis Fanatic", |d| {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
+        }),
+        ("Mind Roots", |d| {
+            // Which land is chosen, and none may be.
+            if let Effect::Seq(steps) = &mut d.effect {
+                steps[1] = Effect::MoveChosen {
+                    from: Selector::DiscardedThisResolution { filter: R::Land },
+                    filter: None,
+                    count: Value::ONE,
+                    up_to: true,
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                };
+            }
         }),
         ("Mondronen Shaman", |d| back_is(d, Color::Red)),
         ("Mourning Patrol", |d| back_is(d, Color::White)),
@@ -1031,6 +1090,13 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             }
         }),
         ("Ral Zarek, Guest Lecturer", |d| {
+            // "Any number of target players each discard a card."
+            d.loyalty_abilities[1].effect = Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::Player,
+                effect: Box::new(Effect::Discard { who: Selector::Target(0), amount: Value::ONE, random: false }),
+            };
             // "Flip five coins. Target opponent skips …": the target is announced, not picked by the engine.
             d.loyalty_abilities[3].effect = Effect::TargetPlayerThen {
                 filter: R::OpponentPlayer,
@@ -1322,6 +1388,12 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 reflexively(body);
             }
         }),
+        ("The Mightstone and Weakstone", |d| {
+            // Abilities may be paid with it.
+            if let Effect::AddMana { pool: ManaPayload::Restricted(_, only), .. } = &mut d.activated_abilities[0].effect {
+                *only = SpendRestriction::NoNonartifactSpells;
+            }
+        }),
         ("Thespian's Stage", |d| {
             // It keeps this ability, not "{T}: Add {C}."
             if let Effect::BecomeCopyOf { keep_own_activated, .. } = &mut d.activated_abilities[1].effect {
@@ -1342,6 +1414,10 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                     creature_types: vec![],
                 },
             ]);
+        }),
+        ("Thieving Magpie", |d| {
+            // "To an opponent", as a turned-around Magpie's own controller isn't.
+            d.triggered_abilities[0].event.filter = Some(Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer });
         }),
         ("Thing in the Ice", |d| back_is(d, Color::Blue)),
         ("Thopter Foundry", |d| d.activated_abilities[0].sac_other_may_be_source = true),

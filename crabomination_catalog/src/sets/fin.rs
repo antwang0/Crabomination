@@ -9650,35 +9650,27 @@ pub fn ultima_origin_of_oblivion() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: target_filtered(SelectionRequirement::Land),
-                kind: CounterType::Blight,
-                amount: Value::ONE,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: target_filtered(SelectionRequirement::Land),
+                    kind: CounterType::Blight,
+                    amount: Value::ONE,
+                },
+                Effect::LoseLandTypesAndAbilities {
+                    what: Selector::Target(0),
+                    duration: Duration::WhileHasCounter(CounterType::Blight),
+                },
+                Effect::GainActivatedAbility {
+                    what: Selector::Target(0),
+                    ability: Box::new(ActivatedAbility {
+                        condition: Some(Predicate::SourceHasCountersAtLeast { counter: CounterType::Blight, n: 1 }),
+                        ..crate::sets::tap_add_colorless()
+                    }),
+                    duration: Duration::WhileHasCounter(CounterType::Blight),
+                },
+            ]),
         }],
         static_abilities: vec![
-            StaticAbility {
-                description: "A land with a blight counter on it loses all land types and abilities and has \"{T}: Add {C}.\"",
-                effect: StaticEffect::BlightedLandsNeutralized,
-            },
-            StaticAbility {
-                description: "A land with a blight counter on it has \"{T}: Add {C}.\"",
-                effect: StaticEffect::GrantActivatedAbility {
-                    applies_to: Selector::EachPermanent(
-                        SelectionRequirement::Land
-                            .and(SelectionRequirement::WithCounter(CounterType::Blight)),
-                    ),
-                    ability: ActivatedAbility {
-                        tap_cost: true,
-                        effect: Effect::AddMana {
-                            who: PlayerRef::You,
-                            pool: ManaPayload::Colorless(Value::ONE),
-                        },
-                        ..Default::default()
-                    },
-                    condition: None,
-                },
-            },
             StaticAbility {
                 description: "Whenever you tap a land for {C}, add an additional {C}.",
                 effect: StaticEffect::ExtraManaOnLandTap {

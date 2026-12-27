@@ -451,7 +451,7 @@ pub fn luxior_ignited() -> CardDefinition {
             scale: Some(crate::card::EquipScale {
                 per_power: 1,
                 per_toughness: 1,
-                count_self_counters: Some(CounterType::Loyalty),
+                count_all_self_counters: true,
                 ..Default::default()
             }),
             ..Default::default()

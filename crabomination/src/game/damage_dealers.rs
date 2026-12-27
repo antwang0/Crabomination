@@ -87,6 +87,12 @@ impl GameState {
                 Some((_, n)) => *n = n.saturating_add(amount),
                 None => self.turn.damage_by_source_this_turn.push((src, amount)),
             }
+            if let Some(hit) = to_card
+                && !self.turn.combat_damaged_a_creature_this_turn.contains(&src)
+                && self.source_or_last_known(hit).is_some_and(|c| self.computed_is_creature(c))
+            {
+                self.turn.combat_damaged_a_creature_this_turn.push(src);
+            }
             if let Some(victim) = to_player
                 && self.source_is_artifact(src)
             {

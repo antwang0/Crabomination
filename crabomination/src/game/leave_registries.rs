@@ -45,6 +45,11 @@ impl GameState {
         if self.turn.permanents_gained_counter_this_turn.contains(&id) {
             self.turn.permanents_gained_counter_this_turn.remove(&id);
         }
+        // "Until end of turn" of the spell it was (`effects/reword.rs`).
+        if self.turn.recolored_spells.contains(&id) || self.turn.reworded_spells.contains(&id) {
+            self.turn.recolored_spells.retain(|c| *c != id);
+            self.turn.reworded_spells.retain(|c| *c != id);
+        }
         // A redirect from it or onto it (Karona's Zealot, Soltari Guerrillas).
         let names = |from: CardId, to: Option<CardId>| from == id || to == Some(id);
         if self.turn.turn_damage_redirect.iter().any(|(c, to)| names(*c, to.as_permanent_id())) {
@@ -113,7 +118,7 @@ impl GameState {
         drop_ids!(all_damage_prevented_by_this_turn assigns_no_combat_damage_this_turn attack_despite_defender_this_turn
             doubled_damage_sources_this_turn combat_damage_prevented_creatures combat_damage_prevented_to_this_turn
             combat_damage_prevented_by_this_turn damage_exiles_victim_eot healed_instead_of_destroyed_eot damage_denies_regen_eot
-            permanents_amplified_counter_this_turn sources_marked_this_turn targeting_damage_prevented_this_turn);
+            sources_marked_this_turn targeting_damage_prevented_this_turn);
         macro_rules! drop_pairs {
             ($($f:ident)*) => {$(
                 if self.$f.iter().any(|(c, _)| *c == id) {

@@ -274,7 +274,7 @@ mod recent179 {
         .expect("activate sac-to-draw");
         drain_stack(&mut g);
         let counters =
-            *g.battlefield_find(amulet).unwrap().counters.get(&CounterType::Charge).unwrap_or(&0);
+            *g.battlefield_find(amulet).unwrap().counters.get(&CounterType::Soul).unwrap_or(&0);
         assert_eq!(counters, 1, "stored a soul counter");
         // Untap (a fresh turn) then sac the amulet → opponent loses 1 (one counter).
         g.battlefield_find_mut(amulet).unwrap().tapped = false;

@@ -495,6 +495,9 @@ pub enum Selector {
     /// lines that name their granter (Hankyu). Two granters on one host are
     /// indistinguishable, so all of them match.
     AttachmentGranting,
+    /// What the source Aura or Equipment was attached to as this trigger went on the stack ("that creature" once the
+    /// attachment has moved). Pinned on push (`game/lender.rs`); unpinned it reads as `AttachedTo(This)`.
+    HostAsTriggered,
     /// A `filter` card from the controller's hand ("reveal a [card] in your
     /// hand" — Assembly Hall): the first match in hand order, since selectors
     /// have no decision hook. Nothing on no match.
@@ -1873,6 +1876,8 @@ pub enum FirstBatchKind {
     NonlandDiscarded,
     /// A spell cast with mana from a Treasure (Rain of Riches).
     TreasureSpellCast,
+    /// An Omen spell cast (Dragonsoul Prodigy).
+    OmenCast,
 }
 
 /// A boolean game-state condition (for `Effect::If` / cast-time checks).
@@ -1969,6 +1974,9 @@ pub enum Predicate {
     ChoseModesAtLeast(u8),
     /// It's `who`'s turn.
     IsTurnOf(PlayerRef),
+    /// The Unknown Event's players are on one of two teams (Mirran or Phyrexian, Cloudspire or Speed Demons). Seats
+    /// take turns: the odd ones are on the `second`.
+    OnEventTeam { who: PlayerRef, second: bool },
     /// CR 305.2 / 305.3 — it's `who`'s turn and they have a land play left
     /// (an effect that says "play" a land during its resolution).
     CanPlayLandNow(PlayerRef),
@@ -3264,6 +3272,8 @@ pub enum RevealMissDest {
     /// Misses go on the bottom of the controller's library in revealed order —
     /// no RNG hook here, and nothing reads the bottom before the next shuffle.
     BottomRandom,
+    /// Misses go on the bottom in the order their owner picks (Recross the Paths).
+    BottomAnyOrder,
     /// Misses are shuffled into the controller's library after the find
     /// resolves (Transmogrify, Indomitable Creativity).
     ShuffleIntoLibrary,
@@ -8773,7 +8783,7 @@ pub enum Effect {
     /// [on_match], else [on_miss]" (Expert-Level Safe). A prompting seat names its
     /// number (`ask_seat_option`), any other picks uniformly — the equilibrium.
     /// `on_miss` reads the opponent's guess as `Value::TriggerEventAmount` (The
-    /// Toymaker's Trap). `fresh`: only numbers the source hasn't chosen
+    /// Toymaker's Trap), and how far apart the two were as its X (Power Level Analyzer). `fresh`: only numbers the source hasn't chosen
     /// (`CardCold::chosen_numbers`); none left, nothing happens.
     SecretNumbersMatch {
         opponent: PlayerRef,
@@ -10110,6 +10120,8 @@ pub enum Effect {
     },
     /// Target becomes a basic land of `land_type` (losing other types/abilities).
     BecomeBasicLand { what: Selector, land_type: LandType, duration: Duration },
+    /// A land loses all land types and abilities (Ultima, Origin of Oblivion).
+    LoseLandTypesAndAbilities { what: Selector, duration: Duration },
     /// "Target land becomes the basic land type of your choice in addition to
     /// its other types" (Navigator's Compass): the additive sibling of
     /// `LandsBecomeChosenBasicType` — one layer-4 `AddLandType` per land.
@@ -12164,8 +12176,15 @@ pub enum Effect {
     GrantSorceriesAsFlash { who: PlayerRef },
 
     /// Old Stickfingers: reveal until `count` `find` cards, put them into `to`,
-    /// bottom the rest at random. One reveal, so it stops at the library's end.
-    RevealUntilNFound { who: PlayerRef, find: SelectionRequirement, count: Value, to: ZoneDest },
+    /// bottom the rest at random, or in `any_order` you like (Fathom Trawl). One reveal, so it stops at the library's end.
+    RevealUntilNFound {
+        who: PlayerRef,
+        find: SelectionRequirement,
+        count: Value,
+        to: ZoneDest,
+        #[serde(default)]
+        any_order: bool,
+    },
     /// Vivid (Sanar, Innovative First-Year): reveal until `count` nonland cards;
     /// per color among your permanents, may exile one of that color; shuffle;
     /// cast the exiled cards this turn at cost.
@@ -12374,6 +12393,8 @@ pub enum Effect {
     /// "During that turn, power-up abilities can't be activated" (Kang the
     /// Conqueror): marks `who`'s newest banked extra turn (CR 500.7).
     PowerUpLockedDuringExtraTurn { who: PlayerRef },
+    /// "Schemes can't be set in motion that turn" of the extra turn just banked (All in Good Time).
+    NoSchemesDuringExtraTurn { who: PlayerRef },
     /// Proteus Staff: bottom the target creature; its controller reveals until a
     /// creature card, deploys it, bottoms the rest.
     BottomThenRevealUntilCreature { what: Selector },
@@ -13992,7 +14013,7 @@ impl Default for Effect {
 
 mod query;
 pub mod words;
-mod rare_words;
+mod words_rare;
 
 /// Serde default for `Effect::RollDie.modifier` — a zero (no-op) die-roll
 /// modifier, so snapshots written before CR 706.2 modifiers existed still
@@ -14239,14 +14260,13 @@ pub fn static_effect_changes_card_types(effect: &StaticEffect) -> bool {
 ///
 /// The list is exhaustive against the emitters in
 /// `gather_continuous_effects_inner` and `static_effect_to_effects` (Alpine
-/// Moon and Ultima count: they blank land types on the way to stripping).
+/// Moon counts: it blanks land types on the way to stripping).
 /// `LandsYouControlAreChosenType` is a no-op until its ETB stamps
 /// `chosen_land_type`, but the gate over-approximates: the static is the tell.
 pub fn static_effect_changes_land_types(effect: &StaticEffect) -> bool {
     use StaticEffect as SE;
     match effect {
         SE::NamedLandsNeutralized
-        | SE::BlightedLandsNeutralized
         | SE::GrantAllBasicLandTypes { .. }
         | SE::LandTypeChanger { .. }
         | SE::LandTypeChangerWhileCounters { .. }
@@ -14308,15 +14328,14 @@ pub fn static_effect_changes_creature_types(effect: &StaticEffect) -> bool {
 pub fn static_effect_strips_abilities(effect: &StaticEffect) -> bool {
     use StaticEffect as SE;
     match effect {
-        // Dress Down; Titania's Song; Alpine Moon; Ultima.
+        // Dress Down; Titania's Song; Alpine Moon.
         SE::CreaturesLoseAllAbilities
         | SE::ChosenBasicsAreSecondType
         | SE::LoyalPlaneswalkersAreCreatures
         | SE::MatchingLoseAllAbilities { .. }
         | SE::LandsLoseNonManaAbilities
         | SE::NoncreatureArtifactsLoseAbilities
-        | SE::NamedLandsNeutralized
-        | SE::BlightedLandsNeutralized => true,
+        | SE::NamedLandsNeutralized => true,
         // Blood Moon replaces; Urborg only adds.
         SE::LandTypeChanger { replace, .. }
         | SE::LandTypeChangerWhileCounters { replace, .. }

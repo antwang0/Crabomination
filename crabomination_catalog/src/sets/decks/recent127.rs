@@ -550,7 +550,7 @@ pub fn bandits_haul() -> CardDefinition {
                 .once_per_turn(),
             effect: Effect::AddCounter {
                 what: Selector::This,
-                kind: CounterType::Charge,
+                kind: CounterType::Loot,
                 amount: Value::ONE,
             },
         }],
@@ -559,7 +559,7 @@ pub fn bandits_haul() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
                 tap_cost: true,
-                remove_counter_cost: Some((CounterType::Charge, 2)),
+                remove_counter_cost: Some((CounterType::Loot, 2)),
                 effect: Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,

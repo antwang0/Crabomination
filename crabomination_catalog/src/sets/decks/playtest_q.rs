@@ -277,42 +277,6 @@ pub fn higher_level_zone_monster() -> CardDefinition {
     }
 }
 
-/// Bin Chicken — {3}{B}{B} 3/2. Your Foods are Junk too, and your Junk Foods. Enters: a Food, or amass Birds for each Food.
-/// {3}{B}{B} and an artifact card out of your graveyard: it comes back.
-pub fn bin_chicken() -> CardDefinition {
-    use crabomination_base::tokens::{food_token, junk_token};
-    let of = |s| R::HasArtifactSubtype(s).and(R::IsToken).and(R::ControlledByYou);
-    let both_ways = |from: ArtifactSubtype, to: ArtifactSubtype, ability: ActivatedAbility| {
-        [
-            stat(
-                "Your Food tokens are Junk too, and your Junk tokens Foods.",
-                StaticEffect::AddCardTypeToMatching { applies_to: each(of(from)), card_type: CardType::Artifact, artifact_subtype: Some(to) },
-            ),
-            stat("And they have each other's ability.", StaticEffect::GrantActivatedAbility { applies_to: each(of(from)), ability, condition: None }),
-        ]
-    };
-    let eats = |t: crate::card::TokenDefinition| t.activated_abilities.into_iter().next().expect("a token with an ability");
-    let amass = Effect::Amass {
-        who: PlayerRef::You,
-        count: how_many(yours(R::HasArtifactSubtype(ArtifactSubtype::Food))),
-        extra_type: Some(C::Bird),
-    };
-    let food = Effect::CreateToken { who: PlayerRef::You, count: n(1), definition: arc(food_token()) };
-    CardDefinition {
-        static_abilities: both_ways(ArtifactSubtype::Food, ArtifactSubtype::Junk, eats(junk_token()))
-            .into_iter()
-            .chain(both_ways(ArtifactSubtype::Junk, ArtifactSubtype::Food, eats(food_token())))
-            .collect(),
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![food, amass]))],
-        activated_abilities: vec![ActivatedAbility {
-            from_graveyard: true,
-            exile_other_filter: Some((R::Artifact, 1)),
-            ..act(cost(&[generic(3), b(), b()]), Effect::Move { what: Selector::This, to: onto_yours(false) })
-        }],
-        ..creature("Bin Chicken", cost(&[generic(3), b(), b()]), vec![C::Bird, C::Pest], 3, 2)
-    }
-}
-
 /// Two target creature cards out of graveyards, as one creature of yours.
 fn mash_up() -> Effect {
     let buried = |slot| Selector::TargetFiltered {

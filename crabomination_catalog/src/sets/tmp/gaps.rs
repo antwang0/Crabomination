@@ -377,36 +377,30 @@ pub fn phyrexian_grimoire() -> CardDefinition {
     }
 }
 
-/// Reap — {1}{G} Instant. Slot 0 is the opponent; slots 1-4 are graveyard
-/// cards, each returned only if the opponent's black permanent count reaches
-/// that far.
-///
-/// The graveyard slots carry `InYourGraveyard` because the card says "from
-/// your graveyard": a bare `Selector::Target(n)` declares no filter, so
-/// `target_filter_for_slot` never surfaced the slot and the four returns
-/// picked nothing at all.
+/// Reap — {1}{G} Instant. Slot 0 is the opponent, the rest graveyard cards, as many as that opponent's black permanents
+/// as it is cast.
 pub fn reap() -> CardDefinition {
     use crate::mana::g;
     let blacks = Value::CountOf(std::sync::Arc::new(Selector::ControlledBy {
         who: PlayerRef::Target(0),
         filter: R::HasColor(crate::mana::Color::Black),
     }));
-    let take = |slot: u8| Effect::If {
-        cond: Predicate::ValueAtLeast(blacks.clone(), Value::Const(slot as i32)),
-        then: Box::new(Effect::Move {
-            what: Selector::TargetFiltered { slot, filter: R::InYourGraveyard },
-            to: ZoneDest::Hand(PlayerRef::You),
-        }),
-        else_: Box::new(Effect::Noop),
-    };
     CardDefinition {
         name: "Reap",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::OptionalTargets {
-            min: 1,
-            body: Box::new(Effect::Seq(std::iter::once(crate::effect::shortcut::declare_target_opponent()).chain((1..=15).map(take)).collect())),
-        },
+        x_as_cast: Some(blacks),
+        effect: Effect::SlotGroups(vec![
+            crate::effect::shortcut::declare_target_opponent(),
+            Effect::CapTargetsAtX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: R::InYourGraveyard,
+                    effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
+                }),
+            },
+        ]),
         ..Default::default()
     }
 }

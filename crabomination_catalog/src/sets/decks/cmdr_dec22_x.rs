@@ -1417,6 +1417,7 @@ pub fn fathom_trawl() -> CardDefinition {
             find: R::Nonland,
             count: Value::Const(3),
             to: ZoneDest::Hand(PlayerRef::You),
+            any_order: true,
         },
     )
 }

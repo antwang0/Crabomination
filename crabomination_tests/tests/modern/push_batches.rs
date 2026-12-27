@@ -3331,33 +3331,6 @@ fn glaring_fleshraker_spawns_on_colorless_cast_and_pings_on_colorless_etb() {
         "each colorless creature entering deals 1 to each opponent");
 }
 
-// The two `detectives_phoenix_*` tests are deleted with the invented
-// "dies → return to hand at the next end step if you control a Detective"
-// trigger they exercised — a clause the printed card does not have (found by
-// `scripts/audit_synthesised_name.py`). What it does print is Bestow—{R},
-// Collect evidence 6, which has no primitive; the card is 🟡 in
-// `INCOMPLETE_CARDS.md` and its remaining body (2/2 Enchantment Creature with
-// flying and haste) has no behaviour a test could assert that
-// `core_rules` does not already own.
-
-
-#[test]
-fn detectives_phoenix_stays_in_graveyard_without_a_detective() {
-    let mut g = two_player_game();
-    let phoenix = g.add_card_to_battlefield(0, catalog::detectives_phoenix());
-    g.clear_sickness(phoenix);
-    g.remove_to_graveyard_with_triggers(phoenix);
-    drain_stack(&mut g);
-    // Walk through a full end step; stop if the game ends.
-    for _ in 0..40 {
-        if g.perform_action(GameAction::PassPriority).is_err() { break; }
-        if g.players[0].hand.iter().any(|c| c.id == phoenix) { break; }
-    }
-    assert!(g.players[0].graveyard.iter().any(|c| c.id == phoenix),
-        "Phoenix stays in the graveyard with no Detective to satisfy the gate");
-    assert!(!g.players[0].hand.iter().any(|c| c.id == phoenix));
-}
-
 /// Lonis, Genetics Expert — "whenever one or more +1/+1 counters are put on
 /// Lonis, investigate that many times". The body carried **Lonis,
 /// Cryptozoologist's** abilities instead: a Clue on every creature's entry
@@ -3715,7 +3688,7 @@ fn helix_pinnacle_x_activation_adds_charge_counters() {
     }).expect("Helix Pinnacle X=5 activation");
     drain_stack(&mut g);
     let c = g.battlefield_find(hp).expect("on bf");
-    assert_eq!(c.counter_count(CounterType::Charge), 5,
+    assert_eq!(c.counter_count(CounterType::Tower), 5,
         "5 charge counters from X=5 activation");
 }
 
@@ -3735,7 +3708,7 @@ fn helix_pinnacle_has_no_counter_cap() {
     }).expect("Helix Pinnacle X=150 activation");
     drain_stack(&mut g);
     let c = g.battlefield_find(hp).expect("on bf");
-    assert_eq!(c.counter_count(CounterType::Charge), 150, "no printed cap");
+    assert_eq!(c.counter_count(CounterType::Tower), 150, "no printed cap");
 }
 
 #[test]
@@ -3746,7 +3719,7 @@ fn helix_pinnacle_wins_at_upkeep_with_one_hundred_counters() {
     // the upkeep-win test).
     {
         let c = g.battlefield_find_mut(hp).expect("on bf");
-        c.add_counters(CounterType::Charge, 100);
+        c.add_counters(CounterType::Tower, 100);
     }
     use crabomination::game::types::TurnStep;
     // Walk to next upkeep (active player == 0, step == Upkeep, turn >= 2).

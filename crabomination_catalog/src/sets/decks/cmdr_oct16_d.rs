@@ -714,11 +714,11 @@ pub fn indigo_faerie() -> CardDefinition {
 }
 
 fn color_word_swap() -> Effect {
-    Effect::ReplaceColorWord { what: target_filtered(R::Permanent), duration: Duration::Permanent }
+    Effect::ReplaceColorWord { what: target_filtered(R::Permanent.or(R::IsSpellOnStack)), duration: Duration::Permanent }
 }
 
-/// Glamerdye — {1}{U} instant, retrace. Change the text of target permanent by
-/// replacing one color word with another (a spell can't be targeted here).
+/// Glamerdye — {1}{U} instant, retrace. Change the text of target spell or
+/// permanent by replacing one color word with another.
 pub fn glamerdye() -> CardDefinition {
     CardDefinition { keywords: vec![Keyword::Retrace], ..spell("Glamerdye", cost(&[generic(1), u()]), true, color_word_swap()) }
 }

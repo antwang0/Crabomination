@@ -873,7 +873,7 @@ pub fn infinite_authority() -> CardDefinition {
         // Toughness is read now; "destroy that creature at end of combat".
         effect: Effect::ForEach {
             selector: Selector::MatchingAmong {
-                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
+                inner: std::sync::Arc::new(Selector::CreaturesInCombatWith(std::sync::Arc::new(Selector::HostAsTriggered))),
                 filter: R::Creature.and(R::ToughnessAtMost(3)),
             },
             body: Box::new(Effect::DelayUntilWithCapture {
@@ -887,7 +887,7 @@ pub fn infinite_authority() -> CardDefinition {
                         then: Box::new(Effect::DelayUntil {
                             kind: crate::effect::DelayedTriggerKind::NextEndStep,
                             body: Box::new(Effect::AddCounter {
-                                what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
+                                what: Selector::HostAsTriggered,
                                 kind: CounterType::PlusOnePlusOne,
                                 amount: Value::ONE,
                             }),

@@ -1326,6 +1326,7 @@ fn cr_608_2b_trigger_with_illegal_target_fizzles() {
         target_bound: false,
         division: vec![],
         opponent_picks: 0,
+        host: None,
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -7555,7 +7556,7 @@ fn cr_614_16_winding_constrictor_boosts_a_noncreature_artifact() {
         card_id: arrows, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Serrated Arrows");
     drain_stack(&mut g);
-    assert_eq!(charge(&g, arrows), 4, "enters with three plus one");
+    assert_eq!(g.battlefield_find(arrows).unwrap().counter_count(CounterType::Arrowhead), 4, "enters with three plus one");
 }
 
 // ── CR 115 — an activated ability can target a spell on the stack ──────────────

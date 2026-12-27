@@ -8,16 +8,6 @@ use crabomination::game::{GameAction, GameState, TurnStep, drain_stack};
 use super::cmdr_kit::*;
 
 #[test]
-fn an_analyzer_measures_the_disagreement() {
-    for (mine, theirs, size) in [(9, 4, 5), (2, 8, 6), (7, 7, 7)] {
-        let mut g = pod(2);
-        script(&mut g, [DecisionAnswer::Amount(mine), DecisionAnswer::Amount(theirs)]);
-        let id = cast(&mut g, catalog::power_level_analyzer(), &[]);
-        assert_eq!(pt(&g, id), (size, size), "{mine} against {theirs}");
-    }
-}
-
-#[test]
 fn a_beast_nobody_can_count() {
     for (guess, lives) in [(6, false), (3, true)] {
         let mut g = pod(2);

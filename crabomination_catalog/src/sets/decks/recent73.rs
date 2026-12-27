@@ -43,7 +43,7 @@ pub fn serrated_arrows() -> CardDefinition {
         name: "Serrated Arrows",
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
-        enters_with_counters: Some((CounterType::Charge, Value::Const(3))),
+        enters_with_counters: Some((CounterType::Arrowhead, Value::Const(3))),
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
@@ -53,7 +53,7 @@ pub fn serrated_arrows() -> CardDefinition {
                 cond: Predicate::ValueAtMost(
                     Value::CountersOn {
                         what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Charge,
+                        kind: CounterType::Arrowhead,
                     },
                     Value::Const(0),
                 ),
@@ -65,7 +65,7 @@ pub fn serrated_arrows() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            remove_counter_cost: Some((CounterType::Charge, 1)),
+            remove_counter_cost: Some((CounterType::Arrowhead, 1)),
             effect: Effect::AddCounter {
                 what: target_filtered(R::Creature),
                 kind: CounterType::MinusOneMinusOne,

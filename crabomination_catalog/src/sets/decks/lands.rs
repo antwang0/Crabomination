@@ -211,13 +211,7 @@ pub fn undercity_sewers() -> CardDefinition {
 /// any color. If there are no mining counters on Gemstone Mine, sacrifice
 /// it."
 ///
-/// Modeled with a self-source ETB trigger that adds 3 charge counters
-/// (engine has no `Mining` counter, so `Charge` stands in — gameplay-
-/// equivalent for any non-proliferate interactions). The activated ability
-/// folds the "remove a counter" cost into the resolved effect: remove → add
-/// mana of any color → if no counters left, sacrifice. With the natural
-/// progression (3 → 2 → 1 → 0 + sac), this taps the land for three mana
-/// total before it dies.
+/// Demo-frozen with charge counters; `commander_texts.rs` has the mining ones.
 pub fn gemstone_mine() -> CardDefinition {
     use crate::card::CounterType;
     CardDefinition {

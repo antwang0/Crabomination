@@ -45,9 +45,9 @@ pub fn critter_behind_the_camera() -> CardDefinition {
     };
     let film = seq(vec![
         Effect::Exile { what: tgt(R::Any.and(R::InGraveyard).and(R::ControlledByTriggerPlayer)) },
-        put(Selector::Target(0), CounterType::Study, 1),
+        put(Selector::Target(0), CounterType::Recording, 1),
     ]);
-    let filmed = Selector::EachMatching { zone: ZoneRef::Exile, filter: R::WithCounter(CounterType::Study) };
+    let filmed = Selector::EachMatching { zone: ZoneRef::Exile, filter: R::WithCounter(CounterType::Recording) };
     let screening = choose_one_then(filmed, PlayerRef::You, Effect::CastExiledFree { what: chosen_one() });
     CardDefinition {
         triggered_abilities: vec![

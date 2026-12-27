@@ -416,42 +416,28 @@ pub fn serendib_sorcerer() -> CardDefinition {
 
 /// Shifting Shadow — enchanted creature has haste; at its controller's upkeep
 /// it's destroyed, and the Aura moves to the next creature card revealed off
-/// the top (the rest go to the bottom at random). The trigger sits on the
-/// Aura, so "this creature" is what it enchants, and the reveal runs as the
-/// enchanted creature's controller (`AsPlayer`: "your library" is theirs, and
-/// the new creature enters under them). The old host is destroyed first; the
-/// unattached Aura waits out the resolution (CR 704.3) and moves.
+/// the top (the rest go to the bottom at random). The creature has the trigger,
+/// so it dies and its controller reveals even with the Aura gone in response.
+/// The unattached Aura waits out the resolution (CR 704.3) and moves.
 pub fn shifting_shadow() -> CardDefinition {
-    let host = || Selector::AttachedTo(std::sync::Arc::new(Selector::This));
     CardDefinition {
         name: "Shifting Shadow",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Enchantment],
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::Haste], ..Default::default() }),
-        triggered_abilities: vec![TriggeredAbility {
-            event: upkeep(EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
-                what: host(),
-                filter: R::ControlledByActivePlayer,
-            }),
-            // The old host is bound as `TriggerSource`.
-            effect: Effect::ForEach {
-                selector: host(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Destroy { what: Selector::TriggerSource },
-                    Effect::AsPlayer {
-                        who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                        body: Box::new(Effect::RevealUntilOneToBattlefieldRestBottom {
-                            filter: R::Creature,
-                            damage_controller: false,
-                            may: false,
-                        }),
-                    },
-                    Effect::Attach { what: Selector::This, to: Selector::LastMoved },
-                ])),
-            },
-        }],
+        equipped_bonus: Some(EquipBonus {
+            keywords: vec![Keyword::Haste],
+            triggered_abilities: vec![TriggeredAbility {
+                event: upkeep(EventScope::YourControl),
+                effect: Effect::Seq(vec![
+                    Effect::Destroy { what: Selector::This },
+                    Effect::RevealUntilOneToBattlefieldRestBottom { filter: R::Creature, damage_controller: false, may: false },
+                    Effect::Attach { what: Selector::AttachmentGranting, to: Selector::LastMoved },
+                ]),
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }

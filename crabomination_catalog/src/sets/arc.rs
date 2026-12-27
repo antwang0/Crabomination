@@ -179,7 +179,10 @@ pub fn kneel_before_my_legions() -> CardDefinition {
 pub fn all_in_good_time() -> CardDefinition {
     scheme(
         "All in Good Time",
-        Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+        Effect::Seq(vec![
+            Effect::TakeExtraTurn { who: PlayerRef::You, count: Value::ONE },
+            Effect::NoSchemesDuringExtraTurn { who: PlayerRef::You },
+        ]),
     )
 }
 

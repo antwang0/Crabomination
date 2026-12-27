@@ -238,21 +238,6 @@ fn a_higher_level_copy() {
 }
 
 #[test]
-fn a_bin_chicken_mixes_food_and_junk() {
-    let mut g = pod(2);
-    let bird = cast(&mut g, catalog::bin_chicken(), &[]);
-    let [food] = tokens(&g, 0)[..] else { panic!("{:?}", tokens(&g, 0)) };
-    let cp = g.computed_permanent(food).unwrap();
-    assert!([ArtifactSubtype::Food, ArtifactSubtype::Junk].iter().all(|t| cp.subtypes().artifact_subtypes.contains(t)));
-    // Back out of the graveyard for an artifact card.
-    destroy(&mut g, bird);
-    assert!(!activate(&mut g, bird, 0, &[]), "nothing to exile");
-    bury(&mut g, 0, catalog::sol_ring());
-    assert!(activate(&mut g, bird, 0, &[]));
-    assert!(on_board(&g, bird));
-}
-
-#[test]
 fn two_monsters_are_mashed_into_one() {
     let mut g = pod(2);
     let (angel, wurm) = (bury(&mut g, 1, catalog::serra_angel()), bury(&mut g, 0, catalog::craw_wurm()));

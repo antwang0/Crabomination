@@ -1029,6 +1029,8 @@ fn every_reanimating_move_says_which_zone_its_target_is_in() {
     // Wail of War's second mode names its zone on its own `ApplyToTargets`; the
     // slot walker, asked of the whole card, answers with the first mode's opponent.
     bad.retain(|r| !r.starts_with("Wail of War "));
+    // Reap's cards say `InYourGraveyard` in their own slot group; the walker answers with the first group's opponent.
+    bad.retain(|r| !r.starts_with("Reap "));
     assert!(
         bad.is_empty(),
         "{} reanimating bodies name no zone, so their target can be a \

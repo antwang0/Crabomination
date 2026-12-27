@@ -811,10 +811,10 @@ pub struct PlayerData {
     /// (`FirstBatchKind::LifeLost`).
     #[serde(default)]
     pub life_loss_batches_this_turn: u8,
-    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, and spells
-    /// cast with Treasure mana (the last three `FirstBatchKind`s, in order).
+    /// Batches this turn of lands put into this graveyard, of nonland cards discarded, of spells
+    /// cast with Treasure mana and of Omen spells (the last four `FirstBatchKind`s, in order).
     #[serde(default)]
-    pub first_batches_this_turn: [u8; 3],
+    pub first_batches_this_turn: [u8; 4],
     /// Cards drawn this turn, reset in `do_untap`. Powers Quandrix scaling
     /// (Fractal Anomaly); surfaced in `PlayerView` for UI previews.
     #[serde(default)]
@@ -1710,6 +1710,11 @@ pub struct PlayerData {
     /// ability can be activated during it, by anyone.
     #[serde(default)]
     pub power_up_locked_turn: Option<u32>,
+    /// As `power_up_locked_extra` / `_turn`, for "schemes can't be set in motion that turn" (All in Good Time).
+    #[serde(default)]
+    pub schemes_locked_extra: u32,
+    #[serde(default)]
+    pub schemes_locked_turn: Option<u32>,
     /// Turns this player has begun this game after the first, bumped by
     /// `advance_turn` as it hands them the turn (`Value::TurnsBegunBy`, which
     /// adds the game's first turn back for the starting seat).
@@ -2058,7 +2063,7 @@ impl Player {
             life_gain_events_this_turn: 0,
             token_batches_this_turn: 0,
             life_loss_batches_this_turn: 0,
-            first_batches_this_turn: [0; 3],
+            first_batches_this_turn: [0; 4],
             surveil_batches_this_turn: 0,
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
@@ -2288,6 +2293,8 @@ impl Player {
             starting_deck_size: 0,
             power_up_locked_extra: 0,
             power_up_locked_turn: None,
+            schemes_locked_extra: 0,
+            schemes_locked_turn: None,
             turns_begun: 0,
             cannot_gain_life: false,
             wants_ui: false,
