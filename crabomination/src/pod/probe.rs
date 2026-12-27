@@ -15,13 +15,11 @@ use crate::server::bot::{Bot, HeuristicBot};
 /// The turns each game runs for (three rounds of the table).
 const LAST_TURN: u32 = 12;
 
-/// Uses by ability and step over `seeds` games.
-pub fn uses(def: &CardDefinition, seeds: u64) -> BTreeMap<String, u32> {
+/// Uses by ability and step over `seeds` games, and the turns the card was there for.
+pub fn uses(def: &CardDefinition, seeds: u64) -> (BTreeMap<String, u32>, u32) {
     let mut all = BTreeMap::new();
-    for seed in 0..seeds {
-        play(def, seed, &mut all);
-    }
-    all
+    let turns = (0..seeds).map(|seed| play(def, seed, &mut all)).sum();
+    (all, turns)
 }
 
 /// The permanents among `cards` with an activated ability that isn't a mana ability, by name.
@@ -50,7 +48,7 @@ fn put(g: &mut GameState, seat: usize, def: CardDefinition) -> CardId {
     id
 }
 
-/// Seat 0 has two of each basic, a few creatures and one of most things a cost asks for; the others a bit less.
+/// Every third game the opponents have removal. Seat 0 has two of each basic, a few creatures and one of most things a cost asks for; the others a bit less.
 fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
     let mut g = crate::game::multi_player_game(3);
     g.rng.reseed(seed);
@@ -61,10 +59,14 @@ fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
     let lands: [fn() -> CardDefinition; 5] =
         [catalog::plains, catalog::island, catalog::swamp, catalog::mountain, catalog::forest];
     for s in 0..3 {
+        let deal = |k: usize| match k {
+            4 | 7 if s > 0 && seed % 3 != 2 => catalog::hill_giant(),
+            k => spells[k](),
+        };
         g.seat_commanders(s, vec![catalog::isamaru_hound_of_konda()]);
         for i in 0..50 {
             let k = (i * 7 + s * 3 + seed as usize) % 17;
-            let d = if k < 7 { lands[(i + s + seed as usize) % 5]() } else { spells[k - 7]() };
+            let d = if k < 7 { lands[(i + s + seed as usize) % 5]() } else { deal(k - 7) };
             g.add_card_to_library(s, d);
         }
         for l in &lands {
@@ -79,7 +81,7 @@ fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
             g.add_card_to_graveyard(s, d);
         }
         for i in 0..3 {
-            g.add_card_to_hand(s, spells[(i * 3 + s + seed as usize) % 10]());
+            g.add_card_to_hand(s, deal((i * 3 + s + seed as usize) % 10));
         }
         g.players[s].life = 40;
     }
@@ -103,15 +105,15 @@ fn board(def: &CardDefinition, seed: u64) -> (GameState, CardId) {
     (g, id)
 }
 
-fn play(def: &CardDefinition, seed: u64, seen: &mut BTreeMap<String, u32>) {
+fn play(def: &CardDefinition, seed: u64, seen: &mut BTreeMap<String, u32>) -> u32 {
     let (mut g, id) = board(def, seed);
     let log = std::env::var_os("CRAB_PROBE_LOG").is_some() && seed == 0;
     let mut bots = [HeuristicBot::new(), HeuristicBot::new(), HeuristicBot::new()];
     for _ in 0..3000 {
-        if g.is_game_over() || g.turn_number > LAST_TURN {
-            return;
+        if g.is_game_over() || g.turn_number > LAST_TURN || g.battlefield_find(id).is_none() {
+            break;
         }
-        let Some((seat, action)) = (0..3).find_map(|s| bots[s].next_action(&g, s).map(|a| (s, a))) else { return };
+        let Some((seat, action)) = (0..3).find_map(|s| bots[s].next_action(&g, s).map(|a| (s, a))) else { break };
         if log && !matches!(action, GameAction::PassPriority) {
             eprintln!("turn {} {:?} seat {seat}: {action:?}", g.turn_number, g.step);
         }
@@ -129,12 +131,13 @@ fn play(def: &CardDefinition, seed: u64, seen: &mut BTreeMap<String, u32>) {
             *seen.entry(k).or_default() += 1;
         }
         if g.perform_action(action).is_err() && g.perform_action(GameAction::PassPriority).is_err() {
-            return;
+            break;
         }
     }
+    g.turn_number
 }
 
-/// One line a card, over `threads`; `NAMES` are printed names with `;` between them.
+/// One line an ability: the card, which one, what it does, the turns the card saw, and each step it was used in.
 pub fn report(names: &[String], seeds: u64, threads: usize) {
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
@@ -145,7 +148,7 @@ pub fn report(names: &[String], seeds: u64, threads: usize) {
                         println!("{name}\t?");
                         continue;
                     };
-                    let seen = uses(&def, seeds);
+                    let (seen, turns) = uses(&def, seeds);
                     let row = |i: usize, tag: &str| {
                         let hits: Vec<String> =
                             seen.iter().filter(|(k, _)| k.starts_with(&format!("{tag}{i} ")) || **k == format!("{tag}{i}")).map(|(k, n)| format!("{k} x{n}")).collect();
@@ -153,11 +156,11 @@ pub fn report(names: &[String], seeds: u64, threads: usize) {
                     };
                     for (i, ab) in def.activated_abilities.iter().enumerate() {
                         if !crate::game::actions::is_mana_ability(&ab.effect) && !ab.from_hand && !ab.from_graveyard {
-                            println!("{name}\t#{i}\t{}\t{}", crate::server::view::ability_effect_label(&ab.effect), row(i, "#"));
+                            println!("{name}\t#{i}\t{}\t{turns}\t{}", crate::server::view::ability_effect_label(&ab.effect), row(i, "#"));
                         }
                     }
                     for (i, ab) in def.loyalty_abilities.iter().enumerate() {
-                        println!("{name}\tloyalty #{i}\t{}\t{}", ab.loyalty_cost, row(i, "loyalty #"));
+                        println!("{name}\tloyalty #{i}\t{}\t{turns}\t{}", ab.loyalty_cost, row(i, "loyalty #"));
                     }
                 }
             };

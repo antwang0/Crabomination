@@ -837,13 +837,13 @@ pub fn essence_filter() -> CardDefinition {
         "Essence Filter",
         cost(&[generic(1), g(), g()]),
         CardType::Sorcery,
-        Effect::ChooseMode(vec![
-            Effect::Destroy {
+        crate::effect::shortcut::your_choice_of([
+            ("All enchantments", Effect::Destroy {
                 what: each(R::Enchantment),
-            },
-            Effect::Destroy {
+            }),
+            ("Nonwhite enchantments", Effect::Destroy {
                 what: each(R::Enchantment.and(R::HasColor(Color::White).negate())),
-            },
+            }),
         ]),
     )
 }

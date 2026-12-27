@@ -11,6 +11,9 @@ use super::*;
 /// `BecomeCreature` deliberately targets non-creatures and is excluded.)
 static IMPLICIT_CREATURE_TARGET: SelectionRequirement = SelectionRequirement::Creature;
 
+/// Chef's Kiss, a variant of its own: "target spell that targets only a single permanent or player".
+static SINGLE_TARGET_SPELL: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
+
 /// Earthbend (CR 701.66a) targets "a land you control" — surfaced for the
 /// auto-targeter / cast-time legality. Built lazily since `.and()` boxes.
 static EARTHBEND_TARGET: std::sync::LazyLock<SelectionRequirement> =
@@ -754,24 +757,6 @@ static IMPLICIT_ANY_TARGET: std::sync::LazyLock<SelectionRequirement> =
 /// [`implicit_creature_if_bare_target`] for the pump family.
 fn implicit_any_target_if_bare(what: &Selector) -> Option<&'static SelectionRequirement> {
     matches!(what, Selector::Target(_)).then_some(&*IMPLICIT_ANY_TARGET)
-}
-
-/// "a creature card", "an artifact card", "a card", of a filter's noun.
-fn a_card(noun: &str) -> String {
-    let noun = noun.trim_end_matches("card").trim_end();
-    let an = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-    if noun.is_empty() { "a card".into() } else { format!("{an} {noun} card") }
-}
-
-/// "target creature gains flying until end of turn"; "can't block" isn't gained.
-fn gains(who: &str, keywords: &[crate::card::Keyword], until: &str) -> String {
-    let words: Vec<String> = keywords.iter().map(|k| k.words()).collect();
-    match words.as_slice() {
-        [one] if one == "unblockable" => format!("{who} can't be blocked{}", until.replace(" until end of turn", " this turn")),
-        [one] if one.starts_with("cant ") => format!("{who} can't {}{}", &one[5..], until.replace(" until end of turn", " this turn")),
-        [one] if one.starts_with("must ") || one.starts_with("can't ") => format!("{who} {one}{until}"),
-        _ => format!("{who} gains {}{until}", words.join(", ")),
-    }
 }
 
 impl Effect {
@@ -3871,10 +3856,7 @@ impl Effect {
             // "target Equipment") or the host (`to`: Maul's "attach this to
             // target creature"). Prefer whichever sub-selector carries slot 0.
             // Chef's Kiss targets a spell on the stack.
-            Effect::ChefsKiss => {
-                const F: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
-                Some(&F)
-            }
+            Effect::ChefsKiss => Some(&SINGLE_TARGET_SPELL),
             Effect::Attach { what, to }
             | Effect::AttachAnyNumberTo { what, to }
             | Effect::AttachDistinctToEach { what, to } => sel_filter(what).or_else(|| sel_filter(to)),
@@ -4478,6 +4460,17 @@ impl Effect {
         if children.iter().any(any_copy) {
             return Some(true);
         }
+        // Blinked and back with a counter: yours (Planar Incision, Spaceshift).
+        let back = |e: &Effect| {
+            matches!(e, Effect::ExileAndReturnToOwner { .. } | Effect::Move { what: Selector::Target(0), to: ZoneDest::Battlefield { .. } })
+        };
+        let grows = |e: &Effect| {
+            matches!(e, Effect::AddCounter { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, .. }
+                | Effect::SpellEntersWithCounters { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, .. })
+        };
+        if children.iter().any(back) && children.iter().any(grows) {
+            return Some(true);
+        }
         let paid_for = |e: &Effect| {
             matches!(e, Effect::CreateToken { who: PlayerRef::OwnerOf(s), .. } if matches!(**s, Selector::Target(0)))
         };
@@ -4919,9 +4912,16 @@ impl Effect {
                     !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))
                 }
                 Effect::AddCounter { kind, .. } => matches!(kind, CounterType::MinusOneMinusOne | CounterType::Stun),
+                // "Can't attack or block" (Boros Battleshaper), "has base power and toughness 1/1" (Storvald).
+                Effect::GrantKeyword { keyword, .. } => !Effect::keyword_is_friendly(keyword),
+                Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. } => *p <= 1 && *t <= 1,
                 Effect::PlayersMayAccept { on_accept, otherwise, .. } => hostile(on_accept) || hostile(otherwise),
                 Effect::ApplyToTargets { effect, .. } => hostile(effect),
-                Effect::Seq(v) => v.iter().any(hostile),
+                // Shrunk so it can't be blocked is still for your own (Atomic Microsizer).
+                Effect::Seq(v) => {
+                    let gift = v.iter().any(|e| matches!(e, Effect::GrantKeyword { keyword, .. } if Effect::keyword_is_friendly(keyword)));
+                    v.iter().any(|e| hostile(e) && !(gift && matches!(e, Effect::SetBasePT { .. })))
+                }
                 Effect::If { then, else_, .. } => hostile(then) || hostile(else_),
                 _ => false,
             }
@@ -4980,7 +4980,7 @@ impl Effect {
             Effect::AnimateAsCreature { .. } => true,
             // "Base power becomes equal to …" is a self-pump (Belligerent Yearling).
             // "Has base power 0" isn't (Island of Wak-Wak).
-            Effect::SetBasePower { power: Value::Const(p), .. } => *p > 1,
+            Effect::SetBasePower { power: Value::Const(p), .. } | Effect::SetBaseToughness { toughness: Value::Const(p), .. } => *p > 1,
             Effect::SetBasePower { .. } | Effect::SetBaseToughness { .. } => true,
             Effect::DoublePower { .. } | Effect::SearchSameNameAs { .. } => true,
             Effect::AddKeywordCounter { keyword, .. } => Self::keyword_is_friendly(keyword),
@@ -5024,9 +5024,29 @@ impl Effect {
             }
             // A shield counter is a creature's to keep, a charge counter an
             // artifact's to spend (Boon of Safety, Coretapper).
-            Effect::AddCounter { kind, .. } => {
-                matches!(kind, CounterType::PlusOnePlusOne | CounterType::Shield | CounterType::Charge | CounterType::Loyalty)
+            Effect::AddCounter { kind, .. } => matches!(
+                kind,
+                CounterType::PlusOnePlusOne
+                    | CounterType::PlusOnePlusZero
+                    | CounterType::PlusZeroPlusOne
+                    | CounterType::PlusTwoPlusZero
+                    | CounterType::PlusZeroPlusTwo
+                    | CounterType::PlusTwoPlusTwo
+                    | CounterType::PlusOnePlusTwo
+                    | CounterType::Shield
+                    | CounterType::Charge
+                    | CounterType::Loyalty
+            ),
+            // "Your choice of" is judged by the first option that has the target (Orcish Medicine,
+            // Éowyn, Lady of Rohan armed an opponent's creature).
+            Effect::PlayerChoosesOne { who: PlayerRef::You, options } => {
+                options.iter().map(|o| &o.effect).find(|e| e.requires_target()).is_some_and(|e| e.prefers_friendly_target())
             }
+            // As whoever: what is done to the target is the same (Wishmonger).
+            Effect::AsPlayer { body, .. } => body.prefers_friendly_target(),
+            Effect::LicidAttach { gift, .. } => *gift,
+            // An Aura or a Role that adds something is yours to wear (Questing Cosplayer).
+            Effect::CreateTokenAttachedTo { definition, .. } => definition.equipped_bonus.as_ref().is_some_and(|b| b.is_a_gift()),
             // Saving a creature is for your own (Death Ward, Samite Pilgrim,
             // Indestructible Aura): each went to an opponent's.
             Effect::Regenerate { .. }
@@ -5414,673 +5434,6 @@ impl Effect {
         }
     }
 
-    /// The slot-0 target phrase for label text — "target creature",
-    /// "any target", or a plain "target" when the slot-0 filter has no clean
-    /// noun (complex `Or`/`Not`/stat gates) or there is no slot-0 target.
-    /// Lets `effect_short_text` surface a target's restriction so a modal like
-    /// Abrade reads "destroy target artifact" rather than "destroy target".
-    pub fn target_phrase(&self) -> String {
-        match self.target_filter_for_slot(0) {
-            Some(crate::card::SelectionRequirement::Any) => "any target".to_string(),
-            Some(req) => match req.target_noun() {
-                Some(noun) => match noun.strip_prefix("other ") {
-                    Some(noun) => format!("another target {noun}"),
-                    None => format!("target {noun}"),
-                },
-                None => "target".to_string(),
-            },
-            None => self.untargeted_phrase().unwrap_or_else(|| "target".to_string()),
-        }
-    }
-
-    /// What an effect that targets nothing acts on: "each creature", "this", "each opponent".
-    fn untargeted_phrase(&self) -> Option<String> {
-        let what = match self {
-            Effect::Destroy { what, .. }
-            | Effect::DestroyNoRegen { what, .. }
-            | Effect::Exile { what, .. }
-            | Effect::Tap { what, .. }
-            | Effect::Untap { what, .. }
-            | Effect::Move { what, .. }
-            | Effect::AddCounter { what, .. }
-            | Effect::RemoveCounter { what, .. }
-            | Effect::AddKeywordCounter { what, .. }
-            | Effect::PumpPT { what, .. }
-            | Effect::GrantKeyword { what, .. }
-            | Effect::GrantKeywords { what, .. }
-            | Effect::LoseAllAbilities { what, .. }
-            | Effect::SetBasePT { what, .. }
-            | Effect::Regenerate { what }
-            | Effect::DealDamage { to: what, .. } => what,
-            _ => return None,
-        };
-        Some(match what {
-            Selector::EachPermanent(req) => format!("each {}", req.target_noun().unwrap_or_else(|| "matching permanent".into())),
-            Selector::This => "this".into(),
-            Selector::TriggerSource => "it".into(),
-            Selector::You | Selector::Player(PlayerRef::You) => "you".into(),
-            Selector::Player(PlayerRef::EachOpponent) => "each opponent".into(),
-            Selector::Player(PlayerRef::EachPlayer) => "each player".into(),
-            _ => return None,
-        })
-    }
-
-    /// [`target_phrase`](Self::target_phrase) for the counter family, whose
-    /// slot is always a spell even when its filter names no noun ("target"
-    /// alone reads as a missing word in "counter target unless …").
-    fn spell_target_phrase(&self) -> String {
-        let phrase = self.target_phrase();
-        if phrase == "target" { "target spell".to_string() } else { phrase }
-    }
-
-    /// Human-readable text for one slot, for a multi-target spell's per-slot
-    /// prompt. [`effect_short_text`](Self::effect_short_text) describes the
-    /// whole effect and reports a `Seq`'s first informative child, so both
-    /// halves of Together as One read as the draw; this describes the child
-    /// that declares `slot`. `None` when no child does or it has no useful
-    /// phrasing; callers fall back to a generic prompt.
-    pub fn target_slot_text(&self, slot: u8, mode: Option<usize>) -> Option<String> {
-        // A child that declares the slot is a better answer than `self`, so
-        // recurse first and only describe `self` as the leaf case.
-        let children: &[Effect] = match self {
-            Effect::Seq(v) => v,
-            Effect::SlotGroups(v) => {
-                return Self::slot_group_owner(v, slot).and_then(|(m, rel)| m.target_slot_text(rel, None));
-            }
-            Effect::ChooseMode(modes) => match mode.and_then(|m| modes.get(m)) {
-                Some(m) => return m.target_slot_text(slot, mode),
-                // No mode chosen yet: any mode declaring the slot will do.
-                None => modes,
-            },
-            Effect::If { then, else_, .. } => {
-                return then
-                    .target_slot_text(slot, mode)
-                    .or_else(|| else_.target_slot_text(slot, mode));
-            }
-            Effect::MayDo { body, .. }
-            | Effect::MayDoBy { body, .. }
-            | Effect::OptionalTargets { body, .. }
-            | Effect::CollectEvidence { then: body, .. }
-            | Effect::CollectEvidenceX { then: body } => return body.target_slot_text(slot, mode),
-            Effect::TargetPlayerThen { then, .. } if slot > 0 => return then.target_slot_text(slot, mode),
-            _ => &[],
-        };
-        for child in children {
-            if let Some(text) = child.target_slot_text(slot, mode) {
-                return Some(text);
-            }
-        }
-        if children.is_empty()
-            && self.target_filter_for_slot_in_mode(slot, mode).is_some()
-        {
-            let text = self.effect_short_text();
-            if !text.is_empty() {
-                return Some(text);
-            }
-        }
-        None
-    }
-
-    /// [`effect_short_text`](Self::effect_short_text), or for a shape it has no words for the choice itself ("choose target
-    /// creature"): what a person is asked is never a blank line.
-    pub fn prompt_text(&self) -> String {
-        let said = self.effect_short_text();
-        if said.trim().is_empty() { format!("choose {}", self.target_phrase()) } else { said }
-    }
-
-    /// Short human-readable summary of this effect's target shape, used
-    /// in trigger prompts ("<source name> — exile target card from a
-    /// graveyard"). Covers the common cases (Move-to-zone, Destroy,
-    /// Exile, AddCounter, DealDamage, PumpPT); returns an empty string
-    /// for effect shapes that aren't worth phrasing. Walks into Seq /
-    /// If / MayDo / ForEach to find the first informative inner effect.
-    pub fn effect_short_text(&self) -> String {
-        match self {
-            Effect::Move { to, .. } => {
-                // The slot is the player whose card it is (Cellar Door).
-                let t = match self.target_phrase() {
-                    t if matches!(t.as_str(), "target player" | "target opponent") => format!("a card of {t}'s"),
-                    t => t,
-                };
-                match to {
-                    ZoneDest::Exile => format!("exile {t}"),
-                    ZoneDest::ExilePlotted => format!("exile {t}; it becomes plotted"),
-                    ZoneDest::ExileWithSourceStamp => format!("exile {t}"),
-                    ZoneDest::Hand(_) => format!("return {t} to its owner's hand"),
-                    ZoneDest::Graveyard => format!("put {t} into its owner's graveyard"),
-                    ZoneDest::Battlefield { .. } => format!("put {t} onto the battlefield"),
-                    ZoneDest::BattlefieldAttached { .. } => format!("put {t} onto the battlefield attached"),
-                    ZoneDest::Library { .. } => format!("put {t} into its owner's library"),
-                    ZoneDest::Ante => format!("ante {t}"),
-                    ZoneDest::Command => format!("put {t} into the command zone"),
-                    ZoneDest::IfCard { .. } => format!("move {t}"),
-                }
-            }
-            Effect::Destroy { .. } | Effect::DestroyAndRemember { .. } => {
-                format!("destroy {}", self.target_phrase())
-            }
-            // The counter family had no arm at all, so every "counter target
-            // spell" mode of a charm rendered blank — and the client's mode
-            // picker showed the index ("Mode 1") instead of the text.
-            Effect::CounterUnlessPaid { mana_cost, .. } => format!(
-                "counter {} unless its controller pays {}",
-                self.spell_target_phrase(),
-                mana_cost.summary(),
-            ),
-            Effect::CounterUnless { .. } => {
-                format!("counter {} unless its cost is paid", self.spell_target_phrase())
-            }
-            Effect::CounterAbility { .. } => {
-                "counter target activated or triggered ability".to_string()
-            }
-            Effect::CounterSpellOrAbility { .. } => {
-                format!("counter {} or ability", self.spell_target_phrase())
-            }
-            Effect::DestroyLandOfEachBasicType => {
-                "choose a land of each basic land type, then destroy those lands".into()
-            }
-            Effect::ExilePlayerGraveyard { who, .. } => match who {
-                crate::effect::PlayerRef::EachOpponent => "exile each opponent's graveyard".into(),
-                crate::effect::PlayerRef::You => "exile your graveyard".into(),
-                _ => "exile target player's graveyard".into(),
-            },
-            Effect::Spree { .. } => "spree (choose one or more additional costs)".into(),
-            Effect::Tiered { .. } => "tiered (choose one additional cost)".into(),
-            Effect::ChooseModesCast { min, max, .. } => {
-                format!("choose {min}-{max} modes")
-            }
-            Effect::ChooseModesByPoints { budget, .. } => {
-                format!("choose up to {budget} points of modes")
-            }
-            Effect::DestroyNoRegen { .. } => {
-                format!("destroy {} (can't be regenerated)", self.target_phrase())
-            }
-            Effect::Exile { .. } => format!("exile {}", self.target_phrase()),
-            Effect::ExileUntilSourceLeaves { .. } => {
-                format!(
-                    "exile {} until this leaves the battlefield",
-                    self.target_phrase()
-                )
-            }
-            Effect::ExileUntilAnchorLeaves { .. } => {
-                format!("exile {} until another target leaves the battlefield", self.target_phrase())
-            }
-            Effect::ExileUntilOpponentMonarch { .. } => {
-                format!(
-                    "exile {} until an opponent becomes the monarch",
-                    self.target_phrase()
-                )
-            }
-            Effect::DealDamage { amount, .. } => {
-                let t = self.target_phrase();
-                match amount {
-                    Value::Const(n) => format!("deal {n} damage to {t}"),
-                    _ => format!("deal damage to {t}"),
-                }
-            }
-            Effect::DealDamageExcessToController { amount, .. } => {
-                let t = self.target_phrase();
-                match amount {
-                    Value::Const(n) => {
-                        format!("deal {n} damage to {t}; excess is dealt to its controller")
-                    }
-                    _ => format!("deal damage to {t}; excess is dealt to its controller"),
-                }
-            }
-            Effect::PreventNextDamageDivided { total, .. }
-            | Effect::DealDamageDivided { total, .. } => match total {
-                Value::Const(n) => format!("deal {n} damage divided among targets"),
-                _ => "deal damage divided among targets".into(),
-            },
-            Effect::DealDamageDividedEvenly { total, .. } => match total {
-                Value::Const(n) => format!("deal {n} damage divided evenly among targets"),
-                _ => "deal damage divided evenly among targets".into(),
-            },
-            Effect::DistributeCounters { total, counter, .. } => match total {
-                Value::Const(n) => format!("distribute {} among targets", counter.counted(*n as u32)),
-                _ => "distribute counters among targets".into(),
-            },
-            Effect::ApplyToTargets { effect, max_targets, min_targets, filter } => {
-                let done = effect.effect_short_text();
-                let what = filter.target_noun().map_or_else(|| "target".into(), |noun| format!("target {noun}"));
-                let many = match (min_targets, max_targets) {
-                    (1, 1) => String::new(),
-                    (lo, hi) if lo == hi => format!(" ({hi} targets)"),
-                    (0, 1) => " (up to one)".into(),
-                    (_, hi) if *hi >= 20 => " (any number)".into(),
-                    (_, hi) => format!(" (up to {hi})"),
-                };
-                if done.is_empty() { format!("choose {what}{many}") } else { format!("{done}{many}") }
-            }
-            Effect::AddCounter { kind, amount, .. } => {
-                let t = self.target_phrase();
-                match amount {
-                    Value::Const(n) => format!("put {} on {t}", kind.counted((*n).max(0) as u32)),
-                    _ => format!("put {} counters on {t}", kind.label().to_lowercase()),
-                }
-            }
-            Effect::PumpPT { power, toughness, duration, .. } => {
-                let (t, end) = (self.target_phrase(), duration.words());
-                match (power, toughness) {
-                    (Value::Const(p), Value::Const(tn)) => {
-                        format!("{t} gets {p:+}/{tn:+}{end}")
-                    }
-                    _ => format!("pump {t}{end}"),
-                }
-            }
-            Effect::Tap { .. }
-            | Effect::TapAndUntapLock { .. }
-            | Effect::TapAndLockWhileSourcePresent { .. }
-            | Effect::TapBlockedByAndSkipUntap { .. } => format!("tap {}", self.target_phrase()),
-            Effect::PhaseOut { .. } => format!("phase out {}", self.target_phrase()),
-            Effect::PhaseOutUntilYourNextTurnEnds { .. } => format!("phase out {} until the end of your next turn", self.target_phrase()),
-            Effect::UntargetableByYourOpponentsThisTurn { .. } => format!("{} can't be the target of spells or abilities your opponents control this turn", self.target_phrase()),
-            Effect::RemoveFromCombat { .. } => {
-                format!("remove {} from combat", self.target_phrase())
-            }
-            Effect::Untap { .. } => format!("untap {}", self.target_phrase()),
-            Effect::CounterSpell { .. }
-            | Effect::CounterSpellDrawIfUnderpaid { .. }
-            | Effect::CounterSpellToZone { .. }
-            | Effect::CounterSpellExileNameLock { .. } => "counter target spell".into(),
-            Effect::MoveSpellToZone { .. } => "move target spell".into(),
-            Effect::Fight { .. } => "fight".into(),
-            Effect::DealDamageEqualToPower { .. } => "deal damage equal to power".into(),
-            Effect::DealDamageFrom { .. } | Effect::EachDealsDamage { .. } | Effect::DealDamageToEachOther { .. } => {
-                "deal damage".into()
-            }
-            Effect::DealDamageEqualToPowerToEach { .. }
-            | Effect::EachDealsDamageEqualToPower { .. } => {
-                "deal damage equal to power to each".into()
-            }
-            Effect::ExchangeControl { .. }
-            | Effect::ExchangeControlChoosing { .. }
-            | Effect::ExchangeGreatest { .. }
-            | Effect::ExchangeCreaturesBetween { .. } => {
-                "exchange control".into()
-            }
-            Effect::CreateToken {
-                count, definition, ..
-            } => {
-                let n = match count {
-                    Value::Const(n) => *n,
-                    _ => 1,
-                };
-                let count_word = if n <= 1 {
-                    "a".to_string()
-                } else {
-                    n.to_string()
-                };
-                let pt = if definition
-                    .card_types
-                    .contains(&crate::card::CardType::Creature)
-                {
-                    format!(" {}/{}", definition.power, definition.toughness)
-                } else {
-                    String::new()
-                };
-                let kw = if definition.keywords.is_empty() {
-                    String::new()
-                } else {
-                    let words: Vec<String> = definition
-                        .keywords
-                        .iter()
-                        .map(crate::card::Keyword::words)
-                        .collect();
-                    format!(" with {}", words.join(", "))
-                };
-                let pluralised = if n > 1 && !definition.name.ends_with('s') {
-                    format!("{} tokens", definition.name)
-                } else {
-                    definition.name.clone()
-                };
-                format!("create {count_word}{pt} {pluralised}{kw}")
-            }
-            Effect::GrantKeyword { keyword, duration, .. } => {
-                gains(&self.target_phrase(), std::slice::from_ref(keyword), duration.words())
-            }
-            Effect::GrantKeywordThroughControllersNextCombat { keyword, .. } => {
-                format!("grant {}", keyword.words())
-            }
-            Effect::GrantKeywords { keywords, duration, .. } => gains(&self.target_phrase(), keywords, duration.words()),
-            Effect::Draw { amount, .. } => match amount {
-                Value::Const(n) => {
-                    if *n == 1 {
-                        "draw a card".into()
-                    } else {
-                        format!("draw {n} cards")
-                    }
-                }
-                _ => "draw cards".into(),
-            },
-            Effect::GainLife { amount, .. } => match amount {
-                Value::Const(n) => format!("gain {n} life"),
-                _ => "gain life".into(),
-            },
-            Effect::LoseLife { amount, .. } => match amount {
-                Value::Const(n) => format!("lose {n} life"),
-                _ => "lose life".into(),
-            },
-            Effect::DrainLifeLost { amount, .. } => match amount {
-                Value::Const(n) => format!("each opponent loses {n} life, you gain the life lost"),
-                _ => "drain life".into(),
-            },
-            Effect::Drain { amount, .. } => match amount {
-                Value::Const(n) => format!("each opponent loses {n} life, you gain {n} life"),
-                _ => "drain life".into(),
-            },
-            Effect::DoubleLife { .. } => "double target player's life total".into(),
-            Effect::ShuffleSelfIntoLibrary => "shuffle this card into its owner's library".into(),
-            Effect::ShuffleSelfRevealUntilSameNameToBattlefield => {
-                "shuffle this into its owner's library, then reveal until a card with its name and put it onto the battlefield".into()
-            }
-            Effect::Scry { amount, .. } => match amount {
-                Value::Const(n) => format!("scry {n}"),
-                _ => "scry".into(),
-            },
-            Effect::Surveil { amount, .. } => match amount {
-                Value::Const(n) => format!("surveil {n}"),
-                _ => "surveil".into(),
-            },
-            Effect::Mill { amount, .. } => match amount {
-                Value::Const(n) => format!("mill {n}"),
-                _ => "mill".into(),
-            },
-            Effect::MillUntilLands { .. } => "mill until lands".into(),
-            Effect::MillUntilMatching { .. } => "mill until a match".into(),
-            Effect::MillTwoRepeatSharing { .. } => "mill two, maybe repeat".into(),
-            Effect::ExileTopOfLibrary { amount, .. } => match amount {
-                Value::Const(n) => format!("exile top {n} of library"),
-                _ => "exile top of library".into(),
-            },
-            Effect::ExileTopMintPerChosenColor { .. } => {
-                "exile top of library; a token per chosen-color card".into()
-            }
-            Effect::DestroyTargets { .. } => "destroy the chosen targets".into(),
-            Effect::Champion { .. } => "champion a permanent".into(),
-            Effect::SoulbondPair => "pair two creatures".into(),
-            Effect::ExileUpToNFromGraveyards { .. } => "exile cards from graveyards".into(),
-            Effect::SpellTaxUntilYourNextTurn { amount, .. } => {
-                format!("opponents' spells cost {{{amount}}} more until your next turn")
-            }
-            Effect::Discard { amount, .. } => match amount {
-                Value::Const(1) => "discard a card".into(),
-                Value::Const(n) => format!("discard {n} cards"),
-                _ => "discard".into(),
-            },
-            Effect::Sacrifice { .. } => "sacrifice".into(),
-            Effect::SacrificeSource => "sacrifice this".into(),
-            Effect::ExileSource => "exile this".into(),
-            Effect::Explore { .. } | Effect::ExploreAfterScry { .. } => "explore".into(),
-            Effect::Investigate { .. } => "investigate".into(),
-            Effect::Goad { .. } | Effect::GoadForTheGame { .. } | Effect::GoadWhile { .. } => {
-                "goad target creature".into()
-            }
-            Effect::Ungoad { .. } => "end goad".into(),
-            Effect::Suspect { .. } => "suspect target creature".into(),
-            Effect::ReplaceCreatureTypeText { .. } => {
-                "change all instances of one creature type to another".into()
-            }
-            Effect::Discover { .. } => "discover".into(),
-            Effect::ExileTopUntilNonlandMayPlay { free, .. } => {
-                if *free {
-                    "exile from the top of your library until a nonland card; you may cast it"
-                        .into()
-                } else {
-                    "exile from the top of your library until a nonland card; you may play it this turn".into()
-                }
-            }
-            // Walk every child and concatenate the non-empty pieces. The
-            // earlier "first non-empty wins" version produced a misleading
-            // summary for cards like Artistic Process mode 2 — Seq([
-            // CreateToken, GrantKeyword]) returned the GrantKeyword text
-            // alone (CreateToken had no arm), dropping the headline create
-            // action.
-            Effect::NamePlayLockForAll => {
-                "nobody can play cards with the named name until your next turn".into()
-            }
-            Effect::NameOpponentCastLock => {
-                "opponents can't cast the named card until your next turn".into()
-            }
-            Effect::ResetCreature {
-                power,
-                toughness,
-                creature_types,
-                ..
-            } => {
-                let ty = creature_types
-                    .first()
-                    .map(|t| format!("{t:?}").to_lowercase())
-                    .unwrap_or_else(|| "creature".into());
-                match (power, toughness) {
-                    (Value::Const(p), Value::Const(tn)) => {
-                        format!("{} becomes a {p}/{tn} {ty}", self.target_phrase())
-                    }
-                    _ => format!("{} becomes a {ty}", self.target_phrase()),
-                }
-            }
-            Effect::BecomeColor { colors, .. } => {
-                let words: Vec<String> = colors
-                    .iter()
-                    .map(|c| format!("{c:?}").to_lowercase())
-                    .collect();
-                format!("{} becomes {}", self.target_phrase(), words.join(" and "))
-            }
-            Effect::BecomeCreatureType { creature_types, .. }
-            | Effect::AddCreatureTypes { creature_types, .. } => {
-                let words: Vec<String> = creature_types.iter().map(|t| format!("{t:?}")).collect();
-                format!("{} becomes a {}", self.target_phrase(), words.join(" "))
-            }
-            Effect::GainAllCreatureTypes { .. } => format!("{} gains all creature types", self.target_phrase()),
-            Effect::LoseCreatureType { creature_type, .. } => {
-                format!("{} isn't a {creature_type:?}", self.target_phrase())
-            }
-            Effect::LoseAllAbilities { .. } => {
-                format!("{} loses all abilities", self.target_phrase())
-            }
-            Effect::SetBasePT {
-                power, toughness, ..
-            }
-            | Effect::SetBasePtLive {
-                power, toughness, ..
-            } => {
-                let t = self.target_phrase();
-                match (power, toughness) {
-                    (Value::Const(p), Value::Const(tn)) => {
-                        format!("{t} has base power and toughness {p}/{tn}")
-                    }
-                    _ => format!("{t} has a new base power and toughness"),
-                }
-            }
-            Effect::SourceEntersTapped => "it enters tapped".into(),
-            Effect::AddKeywordCounter { keyword, .. } => {
-                format!("put a {} counter on {}", keyword.words(), self.target_phrase())
-            }
-            Effect::RemoveCounter { kind, amount: Value::Const(n), .. } => {
-                format!("remove {} from {}", kind.counted((*n).max(1) as u32), self.target_phrase())
-            }
-            Effect::BecomeBasicLand { land_type, .. } => format!("{} becomes a {land_type:?}", self.target_phrase()),
-            Effect::PreventNextDamage { amount: Value::Const(n), .. } => {
-                format!("prevent the next {n} damage to {}", self.target_phrase())
-            }
-            Effect::DiscardChosen { filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_else(|| "card".into());
-                format!("look at their hand and choose {} to be discarded", a_card(&noun.replace(" permanent", "")))
-            }
-            Effect::ExileReturnToOwnerNextEndStep { .. } => {
-                format!("exile {}, and return it at the next end step", self.target_phrase())
-            }
-            Effect::PutFromHandOntoBattlefield { filter, .. } => {
-                let noun = filter.target_noun().unwrap_or_else(|| "permanent".into());
-                format!("put {} from your hand onto the battlefield", a_card(&noun))
-            }
-            Effect::Regenerate { .. } => format!("regenerate {}", self.target_phrase()),
-            Effect::GainControl { .. } => format!("gain control of {}", self.target_phrase()),
-            Effect::TapOrUntap { .. } => format!("tap or untap {}", self.target_phrase()),
-            Effect::Proliferate => "proliferate".into(),
-            Effect::CreateTokenAttacking { definition, .. } => format!("create {} tokens, attacking", definition.name),
-            Effect::CreateTokenAttachedTo { definition, .. } => {
-                format!("create a {} token attached to {}", definition.name, self.target_phrase())
-            }
-            Effect::SearchUpToN { count: Value::Const(n), .. } => format!("search your library for up to {n} cards"),
-            Effect::ExileTopAndGrantMayPlay { count: Value::Const(n), .. } => {
-                format!("exile the top {} of your library; you may play {}", if *n == 1 { "card".into() } else { format!("{n} cards") }, if *n == 1 { "it" } else { "them" })
-            }
-            Effect::TargetPlayerThen { then, .. } => then.effect_short_text(),
-            Effect::OptionalTargets { body, .. } => body.effect_short_text(),
-            Effect::EachPlayerDoes { body, .. } => said_of("each player", body),
-            Effect::ForEachOpponent { body } => said_of("for each opponent", body),
-            Effect::Seq(v) | Effect::SlotGroups(v) => {
-                let parts: Vec<String> = v
-                    .iter()
-                    .map(|e| e.effect_short_text())
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                parts.join(", then ")
-            }
-            Effect::If { then, else_, .. } => {
-                let t = then.effect_short_text();
-                if !t.is_empty() {
-                    t
-                } else {
-                    else_.effect_short_text()
-                }
-            }
-            Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
-            | Effect::CapTargetsAtX { body }
-            | Effect::TargetsExactlyX { body }
-            | Effect::RepeatWhileMay { body, .. }
-            | Effect::OneSearch { body, .. }
-            | Effect::CapTargetsAt { body, .. }
-            | Effect::DamageThisWayExiles { body }
-            | Effect::ForEachOpponentTarget { body }
-            | Effect::ForEachPlayerTarget { body }
-            | Effect::BindTargetSlot { body, .. }
-            | Effect::BindTargetObjects { body, .. }
-            | Effect::BindScratch { body, .. }
-            | Effect::PickLetterThen { then: body, .. }
-            | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
-            | Effect::MayPayLife { body, .. }
-            | Effect::DelayUntilWithCapture { body, .. }
-            | Effect::DelayUntil { body, .. }
-            | Effect::Repeat { body, .. }
-            | Effect::Reflexive { body }
-            | Effect::MaySacrifice { then: body, .. }
-            | Effect::MaySacrificeSource { then: body, .. }
-            | Effect::MayTap { then: body, .. }
-            | Effect::MayDiscard { then: body, .. }
-            | Effect::MayDiscardMatching { then: body, .. }
-            | Effect::ForEach { body, .. } => body.effect_short_text(),
-            Effect::Process { then, .. } => then.effect_short_text(),
-            // Library tutor / dig — surfaced so modal pickers (Glimpse the Core,
-            // the Confluence cycle) render a real label instead of a blank row.
-            Effect::Search { to, .. } => {
-                use crate::effect::ZoneDest;
-                match to {
-                    ZoneDest::Battlefield { .. } => {
-                        "search your library for a card and put it onto the battlefield".into()
-                    }
-                    ZoneDest::Hand(_) => {
-                        "search your library for a card and put it into your hand".into()
-                    }
-                    _ => "search your library for a card".into(),
-                }
-            }
-            Effect::SearchZones { zones, .. } => {
-                let names: Vec<&str> = zones
-                    .iter()
-                    .map(|z| match z {
-                        crate::card::Zone::Library => "library",
-                        crate::card::Zone::Graveyard => "graveyard",
-                        crate::card::Zone::Hand => "hand",
-                        _ => "zone",
-                    })
-                    .collect();
-                format!("search your {} for a card", names.join(" and/or "))
-            }
-            Effect::AddManaEqualToPermanentCost { .. } => {
-                "add mana equal to the enchanted permanent's mana cost".into()
-            }
-            Effect::NameCardExileMatchingAllZones => {
-                "name a card; exile every copy from that player's hand, graveyard, and library"
-                    .into()
-            }
-            Effect::ChooseTypeRevealTopPartition { count } => match count {
-                Value::Const(n) => format!(
-                    "choose a card type, then reveal the top {n}; keep that type, bin the rest"
-                ),
-                _ => "choose a card type, then reveal cards; keep that type, bin the rest".into(),
-            },
-            Effect::FertileImagination { per } => match per {
-                Value::Const(n) => format!(
-                    "choose a card type; make {n} Saprolings per matching card in target hand"
-                ),
-                _ => "choose a card type; make Saprolings per matching card in target hand".into(),
-            },
-            Effect::GuildFeud => {
-                "each side reveals three, deploys a creature; the two deployed creatures fight"
-                    .into()
-            }
-            Effect::IgnorantBliss => {
-                "exile your hand face down; return it and draw at the next end step".into()
-            }
-            Effect::Dovescape => {
-                "counter that noncreature spell; its caster makes a Bird per mana value".into()
-            }
-            Effect::ReflectNextSpellDamage => {
-                "the next instant or sorcery damage to you this turn hits its controller instead".into()
-            }
-            Effect::IsperiaReveal => {
-                "name a card; if the defender reveals it, tutor a flying creature".into()
-            }
-            Effect::GraveBetrayalRegister => {
-                "reanimate that creature under your control at the next end step".into()
-            }
-            Effect::GraveBetrayalReanimate => "reanimate the fallen creature".into(),
-            Effect::KindleTheCarnage => {
-                "discard at random → deal its mana value to each creature, repeatable".into()
-            }
-            Effect::Seek { count: Value::Const(1), .. } => "seek a card".into(),
-            Effect::Seek { .. } => "seek cards".into(),
-            Effect::Conjure(c) => {
-                use crate::effect::Conjured as C;
-                match &c.what {
-                    C::Named(names) => format!("conjure {}", names.join(" and ")),
-                    C::Draft(_) => "draft a card from a spellbook".into(),
-                    C::ChosenFrom(_) | C::RandomFrom(_) => "conjure a card from a spellbook".into(),
-                    C::RandomMatching(_) | C::RandomPerManaValueUpToX(_) => "conjure a random card".into(),
-                    C::RandomFromMatching(..) => "conjure a random card from a spellbook".into(),
-                    C::FromOutsideTheGame(_) => "conjure a card you own from outside the game".into(),
-                    C::DuplicateOf(_) => format!("conjure a duplicate of {}", self.target_phrase()),
-                }
-            }
-            Effect::Perpetually { change, .. } => change.short_text(),
-            Effect::Specialize { into, quiet: false } => format!("specialize into {into}"),
-            Effect::Specialize { .. } => "unspecialize".into(),
-            Effect::Heist { .. } => "heist a library".into(),
-            Effect::SeekAmongTop { depth, .. } => format!("seek among your top {depth} cards"),
-            Effect::ExchangeBasePowerPerpetually { .. } => "perpetually exchange base power".into(),
-            Effect::ForgePlaneswalker { .. } => "make it a planeswalker".into(),
-            Effect::LoseNonManaAbilities { .. } => format!("{} loses its other abilities", self.target_phrase()),
-            Effect::NextSpellCosts { .. } => "the next such spell costs less or more".into(),
-            Effect::SeekPrevalentType => "seek a creature card of your most common type".into(),
-            Effect::GetBoon { .. } | Effect::GetBoonNoting { .. } => "get a boon".into(),
-            Effect::ChooseTwoColorsForSource => "choose two colors".into(),
-            Effect::GainLifePerChosenColorOfCast => {
-                "gain 1 life per chosen color the cast spell is".into()
-            }
-            Effect::AethermagesTouch { count } => match count {
-                Value::Const(n) => format!(
-                    "reveal the top {n}; put a creature onto the battlefield until your end step, bottom the rest"
-                ),
-                _ => "reveal cards; deploy a creature until your end step, bottom the rest".into(),
-            },
-            _ => String::new(),
-        }
-    }
-
     /// True if a `Target::Player(_)` is a meaningful primary target: body
     /// classification or a player-only slot-0 filter. The fold is the point:
     /// [`accepts_player_target_by_body`] calls `Move` / `Attach` / `PumpPT`
@@ -6432,6 +5785,10 @@ impl Effect {
                 | Keyword::CantActivateTapAbilities
                 | Keyword::CantBlockMatching(_)
                 | Keyword::CantAttackOwner
+                | Keyword::CantAttackUnlessPay(_)
+                | Keyword::CantAttackOrBlockUnlessPay(_)
+                // Whipgrass Entangler taxed its own side.
+                | Keyword::CantAttackOrBlockUnlessPayPerPermanent(_)
                 | Keyword::CumulativeUpkeep(_)
                 | Keyword::Fading(_)
         )
@@ -6637,7 +5994,13 @@ impl Effect {
                 }
                 Effect::DamageTargetPlayerMayRedirect { .. } if slot == 0 => Some(&IMPLICIT_PLAYER_OR_PLANESWALKER),
                 // CR 115.4 — damage to a bare slot is "any target".
-                Effect::DealDamage { to: Selector::Target(n), .. } if *n == slot => Some(&*IMPLICIT_ANY_TARGET),
+                Effect::DealDamage { to: Selector::Target(n), .. } | Effect::RevealUntilLandDamage { to: Selector::Target(n), .. }
+                    if *n == slot =>
+                {
+                    Some(&*IMPLICIT_ANY_TARGET)
+                }
+                Effect::CreateTokenBlocking { filter, .. } if slot == 0 => Some(filter),
+                Effect::ExileUntilOpponentMonarch { what } => sel_find(what, slot),
                 Effect::Seq(v) => v.iter().find_map(|x| eff_find(x, slot, mode, kicked)),
                 Effect::SlotGroups(v) => {
                     Effect::slot_group_owner(v, slot).and_then(|(m, rel)| eff_find(m, rel, None, kicked))
@@ -7314,6 +6677,7 @@ impl Effect {
                 | Effect::LookAtTop { who, amount } => pref_find(who, slot).or_else(|| val_find(amount, slot)),
                 // CR 701.66a — earthbend targets a land you control; the
                 // `primary_target_filter` arm's filter, so the two agree.
+                Effect::ChefsKiss if slot == 0 => Some(&SINGLE_TARGET_SPELL),
                 Effect::Earthbend { .. } if slot == 0 => Some(&EARTHBEND_TARGET),
                 Effect::WaiveShroudForPlayerThisTurn { player } => {
                     pref_find(player, slot)
@@ -7360,12 +6724,7 @@ impl Effect {
                 Effect::AnimateAsCreature { what, .. } => sel_find(what, slot),
                 Effect::SetBaseToughness { what, toughness: power, .. }
                 | Effect::SetBasePower { what, power, .. } => {
-                    sel_find(what, slot).or_else(|| match power {
-                        Value::CountOf(s) | Value::PowerOf(s) | Value::ToughnessOf(s) => {
-                            sel_find(s, slot)
-                        }
-                        _ => None,
-                    })
+                    sel_find(what, slot).or_else(|| val_find(power, slot))
                 }
                 Effect::GrantKeyword { what, .. }
                 | Effect::GrantKeywordThroughControllersNextCombat { what, .. }
@@ -8335,10 +7694,4 @@ impl crate::effect::TriggeredAbility {
             && self.event.scope == EventScope::SelfSource
             && self.effect.is_backup()
     }
-}
-
-/// "`who`: `body`", or nothing for a body with no words.
-fn said_of(who: &str, body: &Effect) -> String {
-    let said = body.effect_short_text();
-    if said.is_empty() { said } else { format!("{who}: {said}") }
 }

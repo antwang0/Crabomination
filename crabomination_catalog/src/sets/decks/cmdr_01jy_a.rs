@@ -1366,7 +1366,10 @@ pub fn endling() -> CardDefinition {
             self_grant(cost(&[b()]), Keyword::Undying),
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
-                effect: Effect::ChooseMode(vec![pump_each(Selector::This, 1, -1), pump_each(Selector::This, -1, 1)]),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("+1/-1", pump_each(Selector::This, 1, -1)),
+                    ("-1/+1", pump_each(Selector::This, -1, 1)),
+                ]),
                 ..Default::default()
             },
         ],

@@ -5323,10 +5323,12 @@ impl GameState {
             }
 
             Effect::MatchingCantBlockThisTurn { filter, live: true } => {
-                let seat_of = |n: u8| match ctx.targets.get(n as usize)? {
+                let seat_of = |n: u8| if n == u8::MAX {
+                    self.resolve_player(&PlayerRef::Triggerer, ctx).map(|p| p as u8)
+                } else { match ctx.targets.get(n as usize)? {
                     Target::Player(p) => Some(*p as u8),
                     Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller as u8),
-                };
+                } };
                 let card_of = |n: u8| match ctx.targets.get(n as usize)? {
                     Target::Permanent(id) => Some(*id),
                     Target::Player(_) => None,
@@ -10191,6 +10193,8 @@ impl GameState {
                         // battlefield permanents — so an inner Move can relocate
                         // a targeted graveyard/exile card (Monastery Messenger's
                         // "put a card from your graveyard on top of your library").
+                        // An ability on the stack is no card at all (Katara's Reversal).
+                        Target::Permanent(id) if crate::game::types::is_stack_ability_id(*id) => true,
                         Target::Permanent(id) => {
                             self.find_card_in_zones(*id).is_some()
                                 && (!offboard
@@ -20879,7 +20883,12 @@ impl GameState {
                         continue;
                     }
                     for kw in keywords {
-                        self.spell_keyword_grants.push((cid, kw.clone()));
+                        // Read as the spell leaves the stack, past the grants (Taigam, Ojutai Master).
+                        if *kw == crate::card::Keyword::Rebound {
+                            self.rebound_granted_spells.push(cid);
+                        } else {
+                            self.spell_keyword_grants.push((cid, kw.clone()));
+                        }
                     }
                 }
                 Ok(())
@@ -28455,9 +28464,9 @@ impl GameState {
                     let Some(i) = self.ask_seat_option(
                         &mut cursor,
                         p,
-                        "Villainous choice — the first or the second option?".into(),
+                        "Villainous choice".into(),
                         source,
-                        vec!["First option".into(), "Second option".into()],
+                        villainous_labels(option_a, option_b),
                         effect,
                     ) else {
                         return Ok(());
@@ -44948,7 +44957,15 @@ impl GameState {
                     return Ok(());
                 };
                 let guess = n.max(1);
-                let color = self.best_color_for_hand(ctx.controller);
+                let color = if !self.poses_to_person(ctx.controller) && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                    self.best_color_for_hand(ctx.controller)
+                } else {
+                    let names = Color::ALL.iter().map(|c| format!("{c:?}")).collect();
+                    let Some(i) = self.ask_seat_option(&mut cursor, ctx.controller, "Choose a color".into(), src, names, effect) else {
+                        return Ok(());
+                    };
+                    Color::ALL[i.min(4)]
+                };
                 self.clear_answer_log();
                 self.note_pile_or_guess();
                 self.note_hand_seen(ctx.controller, victim);
@@ -51716,7 +51733,7 @@ fn target_to_entity(t: &Target) -> EntityRef {
 }
 
 /// UI noun for an `Effect::DistributeCounters` division (Jugan → "+1/+1
-/// counter"). Falls back to the debug name for exotic counter kinds.
+/// counter"); an exotic kind is a bare "counter".
 pub(crate) fn counter_noun(counter: CounterType) -> &'static str {
     match counter {
         CounterType::PlusOnePlusOne => "+1/+1 counter",
@@ -51724,6 +51741,16 @@ pub(crate) fn counter_noun(counter: CounterType) -> &'static str {
         CounterType::Loyalty => "loyalty counter",
         _ => "counter",
     }
+}
+
+/// A villainous choice's two buttons, in words where the option has any.
+fn villainous_labels(a: &Effect, b: &Effect) -> Vec<String> {
+    let said = |e: &Effect, bare: &str| {
+        let text = crate::server::view::mode_description(e);
+        if text.trim().is_empty() { bare.to_string() } else { text }
+    };
+    let (a, b) = (said(a, "First option"), said(b, "Second option"));
+    if a == b { vec!["First option".into(), "Second option".into()] } else { vec![a, b] }
 }
 
 /// True if a requirement tree contains `OtherThanSource` anywhere. Used to

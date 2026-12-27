@@ -1178,12 +1178,13 @@ fn flowstone_sculpture_buys_keywords() {
     g.step = TurnStep::PreCombatMain;
     g.players[0].mana_pool.add_colorless(2);
     g.priority.player_with_priority = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
     g.perform_action(GameAction::ActivateAbility {
         card_id: sculpt,
         ability_index: 0,
         target: None,
         additional_targets: vec![],
-        mode: Some(2),
+        mode: None,
         x_value: None,
     })
     .expect("activate");

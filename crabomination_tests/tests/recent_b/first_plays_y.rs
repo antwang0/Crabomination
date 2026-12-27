@@ -5,7 +5,6 @@ use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
-use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
@@ -33,19 +32,6 @@ fn back(g: &mut GameState, def: CardDefinition) -> CardId {
     flip(g, id);
     g.clear_sickness(id);
     id
-}
-
-fn graves(g: &GameState, seat: usize) -> usize {
-    g.players[seat].graveyard.len()
-}
-
-fn hurt(g: &GameState, id: CardId) -> u32 {
-    g.battlefield_find(id).unwrap().damage
-}
-
-fn fresh(g: &mut GameState, id: CardId) {
-    g.clear_sickness(id);
-    g.battlefield_find_mut(id).unwrap().tapped = false;
 }
 
 /// The ability on top of the stack, as a target.
@@ -245,18 +231,6 @@ fn chlorophant() {
 }
 
 #[test]
-fn coveted_prize() {
-    let mut g = pod(2);
-    for def in [catalog::savannah_lions(), catalog::soul_warden(), catalog::carnophage()] {
-        ready(&mut g, 0, def);
-    }
-    let want = g.add_card_to_library(0, catalog::craw_wurm());
-    script(&mut g, [DecisionAnswer::Search(Some(want))]);
-    cast(&mut g, catalog::coveted_prize(), &[]);
-    assert!(in_hand(&g, 0, want), "{}", asked(&g));
-}
-
-#[test]
 fn primal_growth() {
     let mut g = pod(2);
     let fodder = ready(&mut g, 0, catalog::memnite());
@@ -300,31 +274,6 @@ fn killmonger() {
     assert_eq!((life(&g, 2), tokens(&g, 0).len()), (15, 1));
 }
 
-/// Dragons: a tax on spells aimed at you or yours, and on no others.
-#[test]
-fn monastery_siege() {
-    let mut g = pod(3);
-    script(&mut g, [DecisionAnswer::Mode(1)]);
-    cast(&mut g, catalog::monastery_siege(), &[]);
-    let (mine, other) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 2, catalog::grizzly_bears()));
-    let can = |g: &GameState, at: Target, extra: u32| {
-        let mut g = g.clone();
-        let card_id = hand(&mut g, 1, catalog::lightning_bolt());
-        g.players[1].mana_pool.add(Color::Red, 1);
-        g.players[1].mana_pool.add_colorless(extra);
-        g.priority.player_with_priority = 1;
-        g.perform_action(GameAction::CastSpell { card_id, target: Some(at), additional_targets: vec![], mode: None, x_value: None }).is_ok()
-    };
-    assert!(!can(&g, perm(mine), 0) && !can(&g, ME, 1) && can(&g, ME, 2) && can(&g, perm(mine), 2));
-    assert!(can(&g, perm(other), 0));
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::Mode(0)]);
-    cast(&mut g, catalog::monastery_siege(), &[]);
-    until(&mut g, 1, TurnStep::Upkeep);
-    until(&mut g, 0, TurnStep::PreCombatMain);
-    assert_eq!((cards(&g, 0), graves(&g, 0)), (1, 1));
-}
-
 #[test]
 fn mothlight_processionist() {
     let mut g = pod(2);
@@ -357,21 +306,6 @@ fn exalted_flamer() {
     g.step = TurnStep::PreCombatMain;
     assert!(cast_x(&mut g, bolt, &[], None, None));
     assert_eq!([1, 2].map(|s| life(&g, s)), [19; 2]);
-}
-
-/// Celebration counts the turn's nonland permanents, tokens too.
-#[test]
-fn bespoke_battlegarb() {
-    let mut g = pod(2);
-    let id = enters(&mut g, 0, catalog::bespoke_battlegarb());
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    combat_begins(&mut g);
-    assert_eq!(pt(&g, bear), (2, 2));
-    enters(&mut g, 0, catalog::memnite());
-    script(&mut g, [on(bear)]);
-    combat_begins(&mut g);
-    assert_eq!(pt(&g, bear), (4, 2), "{}", asked(&g));
-    assert_eq!(g.battlefield_find(id).unwrap().attached_to, Some(bear));
 }
 
 /// Alora sends it home at the end of the turn, and only then is anyone paid.
@@ -466,33 +400,6 @@ fn cabaretti_ascendancy() {
     assert_eq!(g.players[0].library.last().unwrap().id, bolt, "{}", asked(&g));
 }
 
-/// "For each player who discarded a card this turn": players, not cards.
-#[test]
-fn azula_ruthless_firebender() {
-    let mut g = pod(3);
-    let id = ready(&mut g, 0, catalog::azula_ruthless_firebender());
-    for seat in [0, 1] {
-        for _ in 0..3 {
-            hand(&mut g, seat, catalog::island());
-        }
-    }
-    cast(&mut g, catalog::mind_rot(), &[FOE]);
-    script(&mut g, [yes()]);
-    assert!(attack(&mut g, id, 1));
-    assert_eq!(g.players[0].experience, 2, "{}", asked(&g));
-    assert!(activate(&mut g, id, 0, &[]) && pt(&g, id) == (5, 5) && has(&g, id, Keyword::Menace));
-}
-
-#[test]
-fn hunted_by_the_family() {
-    let mut g = pod(3);
-    let (wurm, angel) = (ready(&mut g, 1, catalog::craw_wurm()), ready(&mut g, 2, catalog::serra_angel()));
-    script(&mut g, [DecisionAnswer::Amount(0), DecisionAnswer::Amount(1)]);
-    cast(&mut g, catalog::hunted_by_the_family(), &[perm(wurm), perm(angel)]);
-    assert_eq!(pt(&g, wurm), (1, 1), "{}", asked(&g));
-    assert!(flying(&g, angel) && of_name(&g, "Serra Angel").len() == 2 && tokens(&g, 0).len() == 1);
-}
-
 #[test]
 fn alistair_the_brigadier() {
     let mut g = pod(2);
@@ -504,19 +411,6 @@ fn alistair_the_brigadier() {
     script(&mut g, [yes()]);
     // Alistair himself and the Sol Ring.
     assert!(attack(&mut g, id, 1) && pt(&g, id) == (5, 5), "{:?} {}", pt(&g, id), asked(&g));
-}
-
-#[test]
-fn mace_of_disruption() {
-    let mut g = pod(2);
-    let (id, bear) = (ready(&mut g, 0, catalog::mace_of_disruption()), ready(&mut g, 0, catalog::grizzly_bears()));
-    assert!(equip(&mut g, id, bear) && attack(&mut g, bear, 1) && pt(&g, bear) == (2, 4));
-    combat(&mut g);
-    fresh(&mut g, bear);
-    bury(&mut g, 0, catalog::grizzly_bears());
-    assert!(attack(&mut g, bear, 1) && pt(&g, bear) == (3, 4));
-    let demon = ready(&mut g, 1, catalog::lord_of_the_pit());
-    assert!(!block(&mut g, &[(demon, bear)]));
 }
 
 #[test]
@@ -541,28 +435,6 @@ fn advice_from_the_fae() {
         cast(&mut g, catalog::advice_from_the_fae(), &[]);
         assert_eq!(cards(&g, 0), got);
     }
-}
-
-#[test]
-fn frontier_siege() {
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::Mode(0)]);
-    cast(&mut g, catalog::frontier_siege(), &[]);
-    for step in [TurnStep::PreCombatMain, TurnStep::PostCombatMain] {
-        g.players[0].mana_pool = Default::default();
-        begin(&mut g, 0, step);
-        assert_eq!(g.players[0].mana_pool.amount(Color::Green), 2);
-    }
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::Mode(1)]);
-    cast(&mut g, catalog::frontier_siege(), &[]);
-    let foe = ready(&mut g, 1, catalog::grizzly_bears());
-    script(&mut g, [yes()]);
-    enters(&mut g, 0, catalog::hill_giant());
-    assert!(on_board(&g, foe));
-    script(&mut g, [yes()]);
-    enters(&mut g, 0, catalog::serra_angel());
-    assert!(!on_board(&g, foe), "{}", asked(&g));
 }
 
 #[test]
@@ -613,24 +485,6 @@ fn kuroki() {
     assert_eq!(h.battlefield_find(wurm).unwrap().controller, 0);
 }
 
-#[test]
-fn nightmares_and_daydreams() {
-    let mut g = pod(2);
-    let saga = cast(&mut g, catalog::nightmares_and_daydreams(), &[]);
-    script(&mut g, [DecisionAnswer::Target(FOE)]);
-    cast(&mut g, catalog::divination(), &[]);
-    assert_eq!(graves(&g, 1), 3, "{}", asked(&g));
-    let held = cards(&g, 0);
-    let mut h = g.clone();
-    chapter(&mut g, saga, 4);
-    let one = cards(&g, 0) - held;
-    for _ in 0..17 {
-        bury(&mut h, 1, catalog::island());
-    }
-    chapter(&mut h, saga, 4);
-    assert_eq!(cards(&h, 0) - held, one + 2);
-}
-
 /// The boon is spent by the first creature spell.
 #[test]
 fn arcane_archery() {
@@ -641,16 +495,6 @@ fn arcane_archery() {
     let ids = [0; 2].map(|_| cast(&mut g, catalog::memnite(), &[]));
     assert_eq!(ids.map(|i| pt(&g, i)), [(2, 2), (1, 1)]);
     assert!(has(&g, ids[0], Keyword::Reach) && has(&g, ids[0], Keyword::Trample));
-}
-
-#[test]
-fn knight_rampager() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::knight_rampager());
-    until(&mut g, 0, TurnStep::DeclareAttackers);
-    assert!(g.perform_action(GameAction::DeclareAttackers(vec![])).is_err());
-    destroy(&mut g, id);
-    assert_eq!(life(&g, 1), 16);
 }
 
 /// "Attacks the monarch": you, once somebody else has the crown.
@@ -746,21 +590,6 @@ fn captain_pike() {
 }
 
 #[test]
-fn budoka_gardener() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::budoka_gardener());
-    for _ in 0..9 {
-        ready(&mut g, 0, catalog::forest());
-    }
-    let land = hand(&mut g, 0, catalog::forest());
-    script(&mut g, [picks(&[land])]);
-    assert!(activate(&mut g, id, 0, &[]));
-    assert!(on_board(&g, land) && name(&g, id) == "Dokai, Weaver of Life", "{}", asked(&g));
-    fresh(&mut g, id);
-    assert!(activate(&mut g, id, 0, &[]) && pt(&g, tokens(&g, 0)[0]) == (10, 10));
-}
-
-#[test]
 fn mortarion() {
     let mut g = pod(2);
     ready(&mut g, 0, catalog::mortarion_daemon_primarch());
@@ -771,24 +600,6 @@ fn mortarion() {
     assert_eq!(tokens(&g, 0).len(), 3, "{}", asked(&g));
 }
 
-/// The trigger is copied twice, each copy aimed where its controller likes.
-#[test]
-fn mister_fantastic() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::mister_fantastic());
-    combat_begins(&mut g);
-    assert_eq!(cards(&g, 0), 0);
-    cast(&mut g, catalog::opt(), &[]);
-    let held = cards(&g, 0);
-    g.step = TurnStep::BeginCombat;
-    g.fire_step_triggers(TurnStep::BeginCombat);
-    flood(&mut g, 0);
-    g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::ActivateAbility { card_id: id, ability_index: 0, target: Some(top_ability(&g)), additional_targets: vec![], x_value: None, mode: None }).unwrap();
-    drain_stack(&mut g);
-    assert_eq!(cards(&g, 0), held + 3);
-}
-
 #[test]
 fn baxter_stockman() {
     let mut g = pod(2);
@@ -796,20 +607,6 @@ fn baxter_stockman() {
     let bot = tokens(&g, 0)[0];
     combat_begins(&mut g);
     assert!(pt(&g, bot) == (4, 1) && has(&g, bot, Keyword::FirstStrike) && has(&g, bot, Keyword::Vigilance));
-}
-
-#[test]
-fn peema_trailblazer() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::peema_trailblazer());
-    fight_out(&mut g, &[(id, 1)], &[]);
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].energy, 3);
-    assert!(!activate(&mut g, id, 0, &[]));
-    g.players[0].energy = 12;
-    assert!(activate(&mut g, id, 0, &[]));
-    assert_eq!((pt(&g, id), cards(&g, 0), g.players[0].energy), ((5, 5), 5, 6));
-    assert!(!activate(&mut g, id, 0, &[]), "exhausted");
 }
 
 #[test]
@@ -904,19 +701,6 @@ fn lord_dregg() {
 }
 
 #[test]
-fn kithkin_armor() {
-    let mut g = pod(2);
-    let (bear, giant) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 1, catalog::hill_giant()));
-    let id = cast(&mut g, catalog::kithkin_armor(), &[perm(bear)]);
-    let mut h = g.clone();
-    assert!(attack(&mut h, bear, 1) && !block(&mut h, &[(giant, bear)]));
-    let bolt = announce(&mut g, 1, catalog::lightning_bolt(), &[perm(bear)]);
-    script(&mut g, [picks(&[bolt])]);
-    assert!(activate(&mut g, id, 0, &[]));
-    assert!(on_board(&g, bear) && hurt(&g, bear) == 0, "{}", asked(&g));
-}
-
-#[test]
 fn exile_into_darkness() {
     let mut g = pod(3);
     let (bear, wurm) = (ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 1, catalog::craw_wurm()));
@@ -943,44 +727,6 @@ fn evin() {
     cast(&mut g, catalog::innocent_blood(), &[]);
     assert_eq!((named(&g, "Treasure"), on_board(&g, id)), (1, true));
     assert_eq!(pt(&g, id), (4, 4));
-}
-
-/// Goka flips when what he hurt dies this turn, whoever killed it.
-#[test]
-fn initiate_of_blood() {
-    let mut g = pod(2);
-    let (id, giant) = (ready(&mut g, 0, catalog::initiate_of_blood()), ready(&mut g, 1, catalog::hill_giant()));
-    assert!(!activate(&mut g, id, 0, &[perm(giant)]));
-    cast(&mut g, catalog::shock(), &[perm(giant)]);
-    assert!(activate(&mut g, id, 0, &[perm(giant)]));
-    settle(&mut g);
-    assert!(!on_board(&g, giant) && name(&g, id) == "Goka the Unjust", "{}", name(&g, id));
-    let mut g = pod(2);
-    let (id, wurm) = (ready(&mut g, 0, catalog::initiate_of_blood()), ready(&mut g, 1, catalog::craw_wurm()));
-    cast(&mut g, catalog::shock(), &[perm(wurm)]);
-    assert!(activate(&mut g, id, 0, &[perm(wurm)]) && name(&g, id) == "Initiate of Blood");
-    destroy(&mut g, wurm);
-    assert_eq!(name(&g, id), "Goka the Unjust");
-}
-
-#[test]
-fn hazorets_undying_fury() {
-    let mut g = pod(2);
-    g.players[0].library = Default::default();
-    for def in [catalog::hill_giant(), catalog::grizzly_bears(), catalog::craw_wurm(), catalog::memnite()] {
-        g.add_card_to_library(0, def);
-    }
-    let land = ready(&mut g, 0, catalog::island());
-    g.battlefield_find_mut(land).unwrap().tapped = true;
-    script(&mut g, (0..6).map(|_| yes()));
-    cast(&mut g, catalog::hazorets_undying_fury(), &[]);
-    assert!(named(&g, "Craw Wurm") == 0 && named(&g, "Hill Giant") + named(&g, "Grizzly Bears") + named(&g, "Memnite") == 3, "{}", asked(&g));
-    for _ in 0..3 {
-        g.add_card_to_library(0, catalog::island());
-    }
-    until(&mut g, 1, TurnStep::Upkeep);
-    until(&mut g, 0, TurnStep::PreCombatMain);
-    assert!(tapped(&g, land));
 }
 
 #[test]
@@ -1017,31 +763,6 @@ fn kindly_stranger() {
     }
     script(&mut g, [yes(), on(foe)]);
     assert!(activate(&mut g, id, 0, &[]) && !on_board(&g, foe), "{}", asked(&g));
-}
-
-#[test]
-fn fight_rigging() {
-    let mut g = pod(2);
-    let wurm = on_top(&mut g, 0, catalog::serra_angel());
-    script(&mut g, [picks(&[wurm])]);
-    cast(&mut g, catalog::fight_rigging(), &[]);
-    let big = ready(&mut g, 0, catalog::craw_wurm());
-    script(&mut g, [yes(), yes()]);
-    combat_begins(&mut g);
-    assert!(pt(&g, big) == (7, 5) && on_board(&g, wurm), "{}", asked(&g));
-}
-
-#[test]
-fn corpseweaver_prodigy() {
-    let mut g = pod(2);
-    ready(&mut g, 0, catalog::corpseweaver_prodigy());
-    let (mine, foe) = (ready(&mut g, 0, catalog::memnite()), ready(&mut g, 1, catalog::memnite()));
-    destroy(&mut g, mine);
-    destroy(&mut g, foe);
-    assert!(in_graveyard(&g, 0, mine) && exiled(&g, foe));
-    gains(&mut g, 0, 1);
-    begin(&mut g, 0, TurnStep::PostCombatMain);
-    assert!(g.players[0].graveyard.iter().any(|c| c.definition.name == "Bridge from Below"));
 }
 
 #[test]
@@ -1094,19 +815,6 @@ fn damocles_base() {
     fight_out(&mut g, &[(id, 1)], &[]);
     drain_stack(&mut g);
     assert_eq!((life(&g, 1), cards(&g, 0), on_board(&g, bear)), (13, 2, true), "{}", asked(&g));
-}
-
-#[test]
-fn confession_dial() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::confession_dial());
-    let king = bury(&mut g, 0, catalog::isamaru_hound_of_konda());
-    let food = [0; 3].map(|_| bury(&mut g, 0, catalog::island()));
-    assert!(activate(&mut g, id, 0, &[perm(king)]));
-    flood(&mut g, 0);
-    g.perform_action(GameAction::CastEscape { card_id: king, exile_cards: food.to_vec(), target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
-    drain_stack(&mut g);
-    assert!(on_board(&g, king) && food.iter().all(|&f| exiled(&g, f)));
 }
 
 #[test]

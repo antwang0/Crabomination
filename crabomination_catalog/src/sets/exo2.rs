@@ -1373,7 +1373,7 @@ fn licid(
             mana_cost: attach,
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::LicidAttach { host: target_filtered(R::Creature), end_cost: end },
+                Effect::LicidAttach { host: target_filtered(R::Creature), end_cost: end, gift: matches!(extra, Effect::Noop) },
                 extra,
             ]),
             ..Default::default()

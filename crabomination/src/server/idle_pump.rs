@@ -42,7 +42,7 @@ fn getting_through(state: &GameState, seat: usize) -> (i64, Vec<CardId>) {
 }
 
 /// Something in hand or in play could use `budget` for more than a turn's size.
-fn wanted_elsewhere(state: &GameState, seat: usize, budget: u32) -> bool {
+pub(super) fn wanted_elsewhere(state: &GameState, seat: usize, budget: u32) -> bool {
     state.players[seat].hand.iter().any(|c| !c.definition.is_land() && c.definition.cost.cmc() <= budget)
         || state.battlefield.iter().filter(|c| c.controller == seat && !c.definition.is_land()).any(|c| {
             c.definition.activated_abilities.iter().any(|ab| {

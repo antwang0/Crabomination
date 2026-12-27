@@ -1254,7 +1254,22 @@ fn the_primary_target_filter_agrees_with_the_slot_walker_on_slot_zero() {
             bodies.push(("loyalty", &l.effect));
         }
         for (kind, body) in bodies {
-            let Some(slot0) = body.target_filter_for_slot(0) else { continue };
+            let Some(slot0) = body.target_filter_for_slot(0) else {
+                // The cast checks the slot walker alone: Chef's Kiss took a creature for its target spell,
+                // Flash Foliage any creature at all. (A kicked branch has its filter kicked; a slot past 0
+                // is the primary walker's when 0 is bound; a trigger's target is picked off the primary one.)
+                let kicked = body.target_filter_for_slot_in_mode_kicked(0, None, true).is_some();
+                if kind != "triggered"
+                    && !kicked
+                    && body.requires_target()
+                    && let Some(p) = body.primary_target_filter()
+                    && body.target_filter_for_slot(1) != Some(p)
+                    && !matches!(def.name, "Lorehold Revival" | "Lorehold Searing Wisdom")
+                {
+                    bad.push(format!("{} ({kind}) — slot 0 has no filter but the primary walker says {p:?}", def.name));
+                }
+                continue;
+            };
             covered += 1;
             match body.primary_target_filter() {
                 None => bad.push(format!("{} ({kind}) — slot 0 is {slot0:?}", def.name)),

@@ -155,12 +155,12 @@ pub fn mystic_compass() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             tap_cost: true,
-            effect: Effect::ChooseMode(vec![
-                mode(LandType::Plains),
-                mode(LandType::Island),
-                mode(LandType::Swamp),
-                mode(LandType::Mountain),
-                mode(LandType::Forest),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Plains", mode(LandType::Plains)),
+                ("Island", mode(LandType::Island)),
+                ("Swamp", mode(LandType::Swamp)),
+                ("Mountain", mode(LandType::Mountain)),
+                ("Forest", mode(LandType::Forest)),
             ]),
             ..Default::default()
         }],

@@ -787,7 +787,7 @@ fn every_aim_offered_is_taken_and_every_other_refused() {
 #[test]
 fn a_menu_row_says_what_the_ability_does() {
     let row = |d: CardDefinition, i: usize| crabomination::server::view::ability_row_text(&d.activated_abilities[i].effect);
-    assert_eq!(row(catalog::walking_ballista(), 0), "Deal 1 damage to target");
+    assert_eq!(row(catalog::walking_ballista(), 0), "Deal 1 damage to any target");
     assert_eq!(row(catalog::flying_carpet(), 0), "Target creature gains flying until end of turn");
     assert_eq!(row(catalog::fifty_feet_of_rope(), 0), "Target Wall creature can't block this turn");
     assert_eq!(row(catalog::zombie_assassin(), 0), "Destroy target nonblack creature (can't be regenerated)");

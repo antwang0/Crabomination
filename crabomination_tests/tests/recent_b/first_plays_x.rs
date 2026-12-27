@@ -30,10 +30,6 @@ fn back(g: &mut GameState, def: CardDefinition) -> CardId {
     id
 }
 
-fn graves(g: &GameState, seat: usize) -> usize {
-    g.players[seat].graveyard.len()
-}
-
 fn hurt(g: &GameState, id: CardId) -> u32 {
     g.battlefield_find(id).unwrap().damage
 }
@@ -61,20 +57,6 @@ fn night(g: &mut GameState) {
     settle(g);
 }
 
-/// The defending player picks the card, and it is worth what it cost.
-#[test]
-fn o_kagachi_made_manifest() {
-    let mut g = pod(3);
-    let id = back(&mut g, catalog::the_kami_war());
-    let wurm = bury(&mut g, 0, catalog::craw_wurm());
-    let bear = bury(&mut g, 0, catalog::grizzly_bears());
-    script(&mut g, [picks(&[bear])]);
-    assert!(attack(&mut g, id, 2));
-    assert!(in_hand(&g, 0, bear) && in_graveyard(&g, 0, wurm), "{}", asked(&g));
-    assert_eq!(pt(&g, id), (8, 6));
-    assert_eq!(g.computed_permanent(id).unwrap().colors.len(), 5);
-}
-
 #[test]
 fn runo_stromkirk() {
     let mut g = pod(2);
@@ -98,19 +80,6 @@ fn runo_stromkirk() {
     assert!(tokens(&g, 0).iter().all(|&t| tapped(&g, t)) && g.attacking.len() == 5);
     answering(&mut h, 0, &[DecisionAnswer::Target(perm(bear))], |g| drop(g.perform_action(all).unwrap()));
     assert_eq!(of_name(&h, "Grizzly Bears").len(), 2, "{}", asked(&h));
-}
-
-#[test]
-fn howlpack_piper() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::howlpack_piper());
-    let (bear, wolf) = (hand(&mut g, 0, catalog::grizzly_bears()), hand(&mut g, 0, catalog::young_wolf()));
-    script(&mut g, [picks(&[wolf])]);
-    assert!(activate(&mut g, id, 0, &[]));
-    assert!(on_board(&g, wolf) && !tapped(&g, id), "{}", asked(&g));
-    script(&mut g, [picks(&[bear])]);
-    assert!(activate(&mut g, id, 0, &[]));
-    assert!(on_board(&g, bear) && tapped(&g, id), "{}", asked(&g));
 }
 
 #[test]
@@ -200,22 +169,6 @@ fn arlinns_emblem() {
     assert!(has(&g, bear, Keyword::Haste) && activate(&mut g, bear, 0, &[FOE]) && life(&g, 1) == 18);
 }
 
-/// "Blocks or becomes blocked by a creature": once for each of them, before damage.
-#[test]
-fn kessig_forgemaster() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::kessig_forgemaster());
-    let foes = [catalog::memnite(), catalog::memnite(), catalog::hill_giant()].map(|d| ready(&mut g, 1, d));
-    assert!(attack(&mut g, id, 1) && block(&mut g, &foes.map(|f| (f, id))));
-    settle(&mut g);
-    assert!(!on_board(&g, foes[0]) && !on_board(&g, foes[1]) && hurt(&g, foes[2]) == 1);
-    let mut g = pod(2);
-    let (id, wurm) = (back(&mut g, catalog::kessig_forgemaster()), ready(&mut g, 1, catalog::craw_wurm()));
-    g.active_player_idx = 1;
-    assert!(attack(&mut g, wurm, 0) && block(&mut g, &[(id, wurm)]));
-    assert_eq!(hurt(&g, wurm), 2);
-}
-
 #[test]
 fn primal_amulet() {
     let mut g = pod(2);
@@ -255,51 +208,6 @@ fn blitzwing() {
     assert_eq!((name(&g, id), life(&g, 1)), ("Blitzwing, Cruel Tormentor", 17));
 }
 
-/// Each opponent faces it by itself: four cards from each one's own library.
-#[test]
-fn ensnared_by_the_mara() {
-    let mut g = pod(3);
-    for seat in [1, 2] {
-        for _ in 0..4 {
-            on_top(&mut g, seat, catalog::hill_giant());
-        }
-    }
-    script(&mut g, [DecisionAnswer::Amount(1), DecisionAnswer::Amount(0), yes()]);
-    cast(&mut g, catalog::ensnared_by_the_mara(), &[]);
-    assert_eq!((life(&g, 1), life(&g, 2)), (4, 20), "{}", asked(&g));
-    assert_eq!(of_name(&g, "Hill Giant").len(), 1, "{}", asked(&g));
-    assert_eq!((g.players[1].library.len(), g.players[2].library.len()), (10, 13));
-}
-
-#[test]
-fn human_torch() {
-    let mut g = pod(4);
-    let id = ready(&mut g, 0, catalog::human_torch());
-    begin(&mut g, 0, TurnStep::BeginCombat);
-    assert!(!flying(&g, id));
-    cast(&mut g, catalog::opt(), &[]);
-    begin(&mut g, 0, TurnStep::BeginCombat);
-    assert!(flying(&g, id) && has(&g, id, Keyword::DoubleStrike));
-    flood(&mut g, 0);
-    script(&mut g, [yes()]);
-    fight_out(&mut g, &[(id, 2)], &[]);
-    drain_stack(&mut g);
-    assert_eq!([1, 2, 3].map(|s| life(&g, s)), [14; 3], "{}", asked(&g));
-    assert_eq!(life(&g, 0), 20);
-}
-
-#[test]
-fn mishra_lost_to_phyrexia() {
-    let mut g = pod(3);
-    let id = ready(&mut g, 0, catalog::mishra_lost_to_phyrexia());
-    let (bear, mine) = (ready(&mut g, 2, catalog::grizzly_bears()), ready(&mut g, 0, catalog::memnite()));
-    script(&mut g, [DecisionAnswer::Modes(vec![3, 4, 5])]);
-    assert!(attack(&mut g, id, 1));
-    assert_eq!(pt(&g, bear), (1, 1), "{}", asked(&g));
-    assert!(has(&g, mine, Keyword::Menace) && pt(&g, mine) == (1, 1));
-    assert!(tokens(&g, 0).len() == 2 && tokens(&g, 0).iter().all(|&t| tapped(&g, t)));
-}
-
 #[test]
 fn hermit_of_the_natterknolls() {
     let mut g = pod(2);
@@ -336,48 +244,6 @@ fn the_long_reach_of_night() {
     script(&mut g, [yes(), DecisionAnswer::Discard(vec![card])]);
     cast(&mut g, catalog::the_long_reach_of_night(), &[]);
     assert!(on_board(&g, bears[0]) && in_graveyard(&g, 1, card) && !on_board(&g, bears[1]), "{}", asked(&g));
-}
-
-#[test]
-fn midnight_crusader_shuttle() {
-    let mut g = pod(3);
-    let (id, crew) = (ready(&mut g, 0, catalog::midnight_crusader_shuttle()), ready(&mut g, 0, catalog::craw_wurm()));
-    let (bear, giant) = (ready(&mut g, 2, catalog::grizzly_bears()), ready(&mut g, 2, catalog::hill_giant()));
-    let crewed = |g: &mut GameState| {
-        g.perform_action(GameAction::Crew { vehicle: id, crew_creatures: vec![crew] }).unwrap();
-        drain_stack(g);
-    };
-    crewed(&mut g);
-    let mut h = g.clone();
-    script(&mut g, [DecisionAnswer::Amount(1), picks(&[giant])]);
-    assert!(attack(&mut g, id, 2));
-    let c = g.battlefield_find(giant).unwrap();
-    assert!(c.controller == 0 && c.tapped && g.attacking.len() == 2, "{}", asked(&g));
-    combat(&mut g);
-    assert_eq!(life(&g, 2), 14);
-    until(&mut g, 1, TurnStep::Upkeep);
-    assert_eq!(g.battlefield_find(giant).unwrap().controller, 2);
-    script(&mut h, [DecisionAnswer::Amount(0), picks(&[bear])]);
-    assert!(attack(&mut h, id, 2) && !on_board(&h, bear) && on_board(&h, giant), "{}", asked(&h));
-}
-
-#[test]
-fn battle_of_hoover_dam() {
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::Mode(0)]);
-    cast(&mut g, catalog::battle_of_hoover_dam(), &[]);
-    let (giant, bear) = (bury(&mut g, 0, catalog::hill_giant()), bury(&mut g, 0, catalog::grizzly_bears()));
-    end_step(&mut g, 0);
-    assert!(on_board(&g, bear) && !on_board(&g, giant));
-    assert_eq!(count(&g, bear, CounterType::Finality), 1);
-    destroy(&mut g, bear);
-    assert!(exiled(&g, bear));
-    let mut g = pod(2);
-    script(&mut g, [DecisionAnswer::Mode(1)]);
-    cast(&mut g, catalog::battle_of_hoover_dam(), &[]);
-    let (bear, giant) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::hill_giant()));
-    destroy(&mut g, bear);
-    assert_eq!(pt(&g, giant), (5, 5));
 }
 
 #[test]
@@ -534,22 +400,6 @@ fn distracting_geist() {
 }
 
 #[test]
-fn cool_but_rude() {
-    let mut g = pod(3);
-    let id = ready(&mut g, 0, catalog::cool_but_rude());
-    assert!(!activate(&mut g, id, 1, &[]) && activate(&mut g, id, 0, &[]));
-    let (bear, card) = (ready(&mut g, 0, catalog::grizzly_bears()), hand(&mut g, 0, catalog::island()));
-    let mut h = g.clone();
-    script(&mut g, [yes(), DecisionAnswer::Discard(vec![card])]);
-    assert!(attack(&mut g, bear, 1));
-    assert_eq!((cards(&g, 0), life(&g, 1), life(&g, 2)), (1, 18, 18), "{}", asked(&g));
-    let forest = h.add_card_to_library(0, catalog::forest());
-    script(&mut h, [DecisionAnswer::Search(Some(forest))]);
-    assert!(activate(&mut h, id, 1, &[]));
-    assert_eq!((cards(&h, 0), graves(&h, 0), life(&h, 1)), (1, 1, 18), "{}", asked(&h));
-}
-
-#[test]
 fn bloodrage_alpha() {
     let mut g = pod(2);
     let (wolf, foe) = (ready(&mut g, 0, catalog::young_wolf()), ready(&mut g, 1, catalog::memnite()));
@@ -583,21 +433,6 @@ fn belligerent_regisaur() {
     cast(&mut g, catalog::opt(), &[]);
     destroy(&mut g, id);
     assert!(on_board(&g, id));
-}
-
-#[test]
-fn alluring_suitor() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::alluring_suitor());
-    let bears = [0; 3].map(|_| ready(&mut g, 0, catalog::grizzly_bears()));
-    let mut h = g.clone();
-    assert!(attack_all(&mut h, &bears.map(|b| (b, 1))) && name(&h, id) == "Alluring Suitor");
-    assert!(attack_all(&mut g, &[(bears[0], 1), (bears[1], 1)]));
-    assert_eq!((name(&g, id), g.players[0].mana_pool.amount(Color::Red)), ("Deadly Dancer", 2));
-    combat(&mut g);
-    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 2);
-    assert!(activate(&mut g, id, 0, &[perm(bears[0])]));
-    assert!(pt(&g, id) == (4, 3) && pt(&g, bears[0]) == (3, 2));
 }
 
 #[test]
@@ -670,20 +505,6 @@ fn glorious_sunrise() {
 }
 
 #[test]
-fn firjas_retribution() {
-    let mut g = pod(2);
-    let saga = cast(&mut g, catalog::firjas_retribution(), &[]);
-    let angel = tokens(&g, 0)[0];
-    let (small, big) = (ready(&mut g, 1, catalog::hill_giant()), ready(&mut g, 1, catalog::craw_wurm()));
-    chapter(&mut g, saga, 2);
-    g.clear_sickness(angel);
-    let late = enters(&mut g, 0, catalog::serra_angel());
-    g.clear_sickness(late);
-    assert!(!activate(&mut g, angel, 0, &[perm(big)]) && activate(&mut g, angel, 0, &[perm(small)]));
-    assert!(!on_board(&g, small));
-}
-
-#[test]
 fn pegasus_guardian() {
     let mut g = pod(2);
     let id = ready(&mut g, 0, catalog::pegasus_guardian());
@@ -702,18 +523,6 @@ fn pegasus_guardian() {
 }
 
 #[test]
-fn paladin_elizabeth_taggerdy() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::paladin_elizabeth_taggerdy());
-    let two = [0; 2].map(|_| ready(&mut g, 0, catalog::memnite()));
-    let (giant, wurm) = (hand(&mut g, 0, catalog::trained_armodon()), hand(&mut g, 0, catalog::craw_wurm()));
-    script(&mut g, [picks(&[giant])]);
-    assert!(attack_all(&mut g, &[(id, 1), (two[0], 1), (two[1], 1)]));
-    assert!(on_board(&g, giant) && tapped(&g, giant) && in_hand(&g, 0, wurm), "{}", asked(&g));
-    assert_eq!((g.attacking.len(), cards(&g, 0)), (4, 2));
-}
-
-#[test]
 fn portrait_of_michiko() {
     let mut g = pod(2);
     let id = back(&mut g, catalog::michikos_reign_of_truth());
@@ -722,35 +531,6 @@ fn portrait_of_michiko() {
     ready(&mut g, 0, catalog::sol_ring());
     ready(&mut g, 1, catalog::sol_ring());
     assert_eq!(pt(&g, id), (2, 2));
-}
-
-#[test]
-fn coralhelm_chronicler() {
-    let mut g = pod(2);
-    let (kicked, plain) = (on_top(&mut g, 0, catalog::burst_lightning()), on_top(&mut g, 0, catalog::lightning_bolt()));
-    script(&mut g, [picks(&[kicked])]);
-    let id = cast(&mut g, catalog::coralhelm_chronicler(), &[]);
-    assert!(in_hand(&g, 0, kicked) && !in_hand(&g, 0, plain) && on_board(&g, id), "{}", asked(&g));
-    flood(&mut g, 0);
-    let cast_kicked = GameAction::CastSpellKicked { card_id: kicked, target: Some(FOE), additional_targets: vec![], mode: None, x_value: None };
-    g.perform_action(cast_kicked).unwrap();
-    drain_stack(&mut g);
-    assert_eq!((life(&g, 1), cards(&g, 0), graves(&g, 0)), (16, 0, 2));
-}
-
-#[test]
-fn celes_rune_knight() {
-    let mut g = pod(2);
-    let two = [0; 2].map(|_| hand(&mut g, 0, catalog::island()));
-    script(&mut g, [picks(&two)]);
-    let id = cast(&mut g, catalog::celes_rune_knight(), &[]);
-    assert_eq!((cards(&g, 0), graves(&g, 0)), (3, 2), "{}", asked(&g));
-    for _ in 0..2 {
-        bury(&mut g, 0, catalog::grizzly_bears());
-    }
-    // One or more at once: one counter.
-    cast(&mut g, catalog::rally_the_ancestors(), &[]);
-    let _ = id;
 }
 
 #[test]

@@ -513,7 +513,10 @@ pub fn linvala_shield_of_sea_gate() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::ChooseMode(vec![team(Keyword::Hexproof), team(Keyword::Indestructible)]),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("Hexproof", team(Keyword::Hexproof)),
+                ("Indestructible", team(Keyword::Indestructible)),
+            ]),
             ..Default::default()
         }],
         ..legend(

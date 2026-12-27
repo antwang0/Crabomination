@@ -646,9 +646,9 @@ pub fn shield_flying_car() -> CardDefinition {
 /// equal to its mana value. IV: draw a card, three if a graveyard has twenty
 /// or more cards.
 pub fn nightmares_and_daydreams() -> CardDefinition {
-    let mill = || Effect::GrantTriggeredAbility {
-        what: Selector::This,
-        trigger: Box::new(TriggeredAbility {
+    // Yours, not the Saga's: it goes on once the Saga is gone (CR 611.2b).
+    let mill = || Effect::TriggersUntilYourNextTurn {
+        triggered: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
@@ -657,8 +657,7 @@ pub fn nightmares_and_daydreams() -> CardDefinition {
                 who: target_filtered(R::Player),
                 amount: Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)),
             },
-        }),
-        duration: Duration::UntilNextTurn,
+        }],
     };
     CardDefinition {
         name: "Nightmares and Daydreams",

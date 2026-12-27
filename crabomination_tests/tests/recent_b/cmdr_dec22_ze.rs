@@ -964,11 +964,12 @@ fn spells_that_pump_or_make() {
         );
         let id = hand(&mut g, 0, catalog::essence_filter());
         flood(&mut g, 0);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(mode as u32)]));
         let cast = GameAction::CastSpell {
             card_id: id,
             target: None,
             additional_targets: vec![],
-            mode: Some(mode),
+            mode: None,
             x_value: None,
         };
         g.perform_action(cast).unwrap();

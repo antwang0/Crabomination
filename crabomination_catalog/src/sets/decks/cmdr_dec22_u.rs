@@ -1214,7 +1214,10 @@ pub fn brightling() -> CardDefinition {
             act(cost(&[w()]), to_hand(Selector::This)),
             act(
                 cost(&[generic(1)]),
-                Effect::ChooseMode(vec![pump(Selector::This, 1, -1), pump(Selector::This, -1, 1)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("+1/-1", pump(Selector::This, 1, -1)),
+                    ("-1/+1", pump(Selector::This, -1, 1)),
+                ]),
             ),
         ],
         ..creature("Brightling", cost(&[generic(1), w(), w()]), vec![CreatureType::Shapeshifter], 3, 3)

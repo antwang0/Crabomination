@@ -280,7 +280,8 @@ fn winding_way_takes_lands() {
     let ww = g.add_card_to_hand(0, catalog::winding_way());
     let h = g.players[0].hand.len() - 1;
     flood(&mut g, 0);
-    g.perform_action(GameAction::CastSpell { card_id: ww, target: None, additional_targets: vec![], mode: Some(1), x_value: None })
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    g.perform_action(GameAction::CastSpell { card_id: ww, target: None, additional_targets: vec![], mode: None, x_value: None })
         .expect("cast");
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), h + 2);

@@ -1478,7 +1478,11 @@ pub fn diviner_of_fates() -> CardDefinition {
             once_each_turn(on(
                 EventKind::CardDiscarded,
                 EventScope::YourControl,
-                Effect::SeekByCardType { with: Selector::TriggerSource, count: n(1), shares: true },
+                // "One of the discarded cards": any of the batch.
+                Effect::WithTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::SeekByCardType { with: Selector::BoundTriggerBatch, count: n(1), shares: true }),
+                },
             )),
         ],
         ..creature("Diviner of Fates", cost(&[w(), u(), b()]), vec![C::Octopus, C::Wizard], 2, 3)
@@ -1679,9 +1683,9 @@ pub fn vodalian_tide_mage() -> CardDefinition {
 pub fn jukai_liberator() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(1), g()]))],
-        triggered_abilities: vec![on_combat_damage(Effect::ChooseMode(vec![
-            seek(R::Nonland.and(R::PermanentCard)),
-            seek(R::Land),
+        triggered_abilities: vec![on_combat_damage(crate::effect::shortcut::your_choice_of([
+            ("Nonland", seek(R::Nonland.and(R::PermanentCard))),
+            ("Land", seek(R::Land)),
         ]))],
         ..creature("Jukai Liberator", cost(&[generic(2), g()]), vec![C::Snake, C::Ninja], 3, 3)
     }

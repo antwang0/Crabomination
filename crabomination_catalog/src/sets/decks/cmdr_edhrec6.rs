@@ -918,12 +918,7 @@ pub fn six_sided_die() -> CardDefinition {
                     (
                         1,
                         1,
-                        Effect::SetBasePT {
-                            what: it(),
-                            power: Value::BasePowerOf(std::sync::Arc::new(it())),
-                            toughness: Value::ONE,
-                            duration: Duration::EndOfTurn,
-                        },
+                        Effect::SetBaseToughness { what: it(), toughness: Value::ONE, duration: Duration::EndOfTurn },
                     ),
                     (2, 2, Effect::AddCounter { what: it(), kind: CounterType::MinusOneMinusOne, amount: Value::Const(2) }),
                     (

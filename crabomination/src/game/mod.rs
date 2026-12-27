@@ -5812,7 +5812,8 @@ impl GameState {
     /// "Activate only once each turn" is one ability's: what was spent on the face just
     /// turned away is parked past any index, and comes back with that face (Wolfbitten Captive).
     fn park_spent_abilities(&mut self, id: CardId) {
-        const HIDDEN: usize = 1 << 32;
+        // In 32 bits too: the browser's `usize`.
+        const HIDDEN: usize = 1 << 30;
         let swap = |i: usize| if i >= DONE_THIS_TURN_SLOT { i } else { i ^ HIDDEN };
         if self.battlefield_find(id).is_some_and(|c| c.cold_any(|k| !k.once_per_turn_used.is_empty() || !k.exhausted_abilities.is_empty()))
             && let Some(c) = self.battlefield_find_mut(id)
@@ -30452,6 +30453,7 @@ impl GameState {
         if opps.is_empty() {
             opps.push((controller + 1) % self.players.len());
         }
+        let pod = self.players.len() > 2 || self.commander_game();
         let mut avoid: Vec<CardId> = vec![source];
         if let Some(Target::Permanent(c)) = primary {
             avoid.push(c);
@@ -30508,6 +30510,10 @@ impl GameState {
             // in `auto_targets_for_effect_all_slots_kicked`.
             let hostile = self.hostile_player_slot(controller, eff, slot, None);
             let opp_targets = opps.iter().map(|&q| Target::Player(q));
+            // Blue Dragon, Boros Battleshaper and Sword of Sinew and Steel turned
+            // their second target on their own side: a duel's still do.
+            let theirs_first = pod && !req.mentions_controlled_by_you() && eff.permanent_slot_is_hostile(slot, None);
+            let later_optional = slot >= optional_from || eff.target_slot_optional(slot, None);
             // An optional hostile slot ("and up to two other targets" —
             // Drakuseth) never falls back onto the caster's own face or board:
             // at a two-player endgame it aimed 3 damage at itself and drew. A
@@ -30546,7 +30552,19 @@ impl GameState {
                             || matches!(e, Effect::DoubleCountersOnEach { .. } | Effect::DoubleAllCountersOn { .. })
                     })
                 });
-            if pick.is_none() && hostile {
+            if pick.is_none() && theirs_first {
+                // A pod's later slot takes the biggest of theirs, as slot 0 does.
+                pick = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| !avoid.contains(&c.id) && !self.same_team(c.controller, controller))
+                    .filter(|c| is_legal(&Target::Permanent(c.id)))
+                    .max_by_key(|c| (self.computed_permanent(c.id).map_or(0, |p| p.power), std::cmp::Reverse(c.id)))
+                    .map(|c| Target::Permanent(c.id));
+            }
+            if pick.is_none() && theirs_first && later_optional {
+                // An "up to one" that finds nothing of theirs stays empty.
+            } else if pick.is_none() && hostile {
                 // A hostile slot looks at the other side first, its own only
                 // when the slot is mandatory.
                 pick = self

@@ -474,7 +474,7 @@ fn build_tooltip_body(p: &crabomination::net::PermanentView) -> Option<String> {
 
     // Triggered abilities — short event-prefixed labels exposed by the
     // server via `PermanentView.triggered_ability_labels`. Lets players
-    // see "ETB: Draw a card", "Magecraft: Drain 1", "Dies: Mill 2"
+    // see "When this enters: draw a card"
     // without round-tripping through the card-text panel.
     if !p.triggered_ability_labels.is_empty() {
         if !lines.is_empty() {

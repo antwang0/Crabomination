@@ -418,13 +418,21 @@ pub(super) fn pick_team_counter_spread(state: &GameState, seat: usize) -> Option
             if !ab.tap_cost || ab.sac_cost || ab.exhaust {
                 continue;
             }
+            // A land's tap is mana first (Oran-Rief, the Vastwood); once nothing wants it, one counter is enough.
+            let land = card.definition.is_land();
+            if land
+                && (state.step != TurnStep::PostCombatMain
+                    || super::idle_pump::wanted_elsewhere(state, seat, super::bot::mana_upper_bound(state, seat)))
+            {
+                continue;
+            }
             let reached = state
                 .battlefield
                 .iter()
                 .filter(|c| c.id != card.id && c.controller == seat && state.computed_is_creature(c))
                 .filter(|c| state.evaluate_requirement_static(filter, &Target::Permanent(c.id), seat, Some(card.id)))
                 .count();
-            if reached < MIN_SPREAD {
+            if reached < if land { 1 } else { MIN_SPREAD } {
                 continue;
             }
             let action = GameAction::ActivateAbility {

@@ -530,7 +530,10 @@ pub fn shorecrasher_elemental() -> CardDefinition {
             ),
             act(
                 cost(&[generic(1)]),
-                Effect::ChooseMode(vec![pump(Selector::This, 1, -1), pump(Selector::This, -1, 1)]),
+                crate::effect::shortcut::your_choice_of([
+                    ("+1/-1", pump(Selector::This, 1, -1)),
+                    ("-1/+1", pump(Selector::This, -1, 1)),
+                ]),
             ),
         ],
         ..creature(

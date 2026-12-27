@@ -863,8 +863,8 @@ pub fn reign_of_terror() -> CardDefinition {
     sorcery(
         "Reign of Terror",
         cost(&[generic(3), b(), b()]),
-        Effect::ChooseMode(vec![
-            Effect::Seq(vec![
+        crate::effect::shortcut::your_choice_of([
+            ("Green creatures", Effect::Seq(vec![
                 Effect::DestroyNoRegen {
                     what: Selector::EachPermanent(R::Creature.and(R::HasColor(Color::Green))),
                 },
@@ -875,8 +875,8 @@ pub fn reign_of_terror() -> CardDefinition {
                         std::sync::Arc::new(Value::CreaturesDiedThisResolution),
                     ),
                 },
-            ]),
-            Effect::Seq(vec![
+            ])),
+            ("White creatures", Effect::Seq(vec![
                 Effect::DestroyNoRegen {
                     what: Selector::EachPermanent(R::Creature.and(R::HasColor(Color::White))),
                 },
@@ -887,7 +887,7 @@ pub fn reign_of_terror() -> CardDefinition {
                         std::sync::Arc::new(Value::CreaturesDiedThisResolution),
                     ),
                 },
-            ]),
+            ])),
         ]),
     )
 }

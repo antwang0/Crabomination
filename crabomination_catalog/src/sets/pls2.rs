@@ -1120,7 +1120,7 @@ pub fn riths_charm() -> CardDefinition {
                 count: Value::Const(3),
                 definition: std::sync::Arc::new(saproling()),
             },
-            Effect::PreventAllDamageFromChosenSourceThisTurn { filter: R::Permanent, gain_life_from_colors: vec![] },
+            Effect::PreventAllDamageFromChosenSourceThisTurn { filter: R::Any, gain_life_from_colors: vec![] },
         ]),
     )
 }

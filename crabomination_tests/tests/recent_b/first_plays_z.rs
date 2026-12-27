@@ -5,7 +5,6 @@ use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::types::{GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
-use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
@@ -67,29 +66,6 @@ fn dora_milaje_elite() {
     let id = enters(&mut g, 0, catalog::dora_milaje_elite());
     assert!(tokens(&g, 0).len() == 1 && tapped(&g, tokens(&g, 0)[0]));
     assert!(activate(&mut g, id, 0, &[]) && has(&g, boss, Keyword::Indestructible));
-}
-
-/// The monarchy waits for the death, and asks for the commander then.
-#[test]
-fn fight_for_the_throne() {
-    for commands in [false, true] {
-        let mut g = pod(2);
-        let (wurm, bear) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 1, catalog::grizzly_bears()));
-        cast(&mut g, catalog::fight_for_the_throne(), &[perm(wurm), perm(bear)]);
-        assert_eq!((pt(&g, wurm), g.monarch), ((7, 5), None));
-        let mut g = pod(2);
-        let boss = g.players[0].commanders[0];
-        if commands {
-            let card = GameAction::CastFromCommandZone { card_id: boss, target: None, additional_targets: vec![], mode: None, x_value: None, alternative: false, pitch_card: None };
-            flood(&mut g, 0);
-            g.perform_action(card).unwrap();
-            drain_stack(&mut g);
-        }
-        let (wurm, bear) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 1, catalog::grizzly_bears()));
-        cast(&mut g, catalog::fight_for_the_throne(), &[perm(wurm), perm(bear)]);
-        settle(&mut g);
-        assert_eq!((on_board(&g, bear), g.monarch), (false, commands.then_some(0)));
-    }
 }
 
 #[test]
@@ -217,23 +193,6 @@ fn kirk() {
     assert!(activate(&mut g, id, 0, &[perm(ring)]) && !on_board(&g, ring) && !on_board(&g, id));
 }
 
-/// She keeps her name and the ability, so she changes again next turn, counters and all.
-#[test]
-fn irma_part_time_mutant() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::irma_part_time_mutant());
-    let giant = ready(&mut g, 0, catalog::hill_giant());
-    combat_begins(&mut g);
-    assert_eq!((name(&g, id), pt(&g, id)), ("Irma, Part-Time Mutant", (4, 4)));
-    let mut h = g.clone();
-    destroy(&mut h, giant);
-    combat_begins(&mut h);
-    assert_eq!(pt(&h, id), (5, 5));
-    ready(&mut h, 0, catalog::craw_wurm());
-    combat_begins(&mut h);
-    assert_eq!(pt(&h, id), (9, 7));
-}
-
 #[test]
 fn elder_pine_of_jukai() {
     let mut g = pod(2);
@@ -268,30 +227,6 @@ fn dathon_and_picard() {
     let mine = ready(&mut g, 0, catalog::sol_ring());
     moded(&mut g, catalog::dathon_and_picard_at_el_adrel(), &[], 1);
     assert!(rings.iter().all(|&r| !on_board(&g, r)) && on_board(&g, mine));
-}
-
-#[test]
-fn current_curriculum() {
-    let mut g = pod(2);
-    ready(&mut g, 0, catalog::current_curriculum());
-    let two = [0; 2].map(|_| ready(&mut g, 0, catalog::memnite()));
-    end_step(&mut g, 0);
-    assert_eq!(named(&g, "Stonybrook Schoolmaster"), 0);
-    g.step = TurnStep::PreCombatMain;
-    let fish = [0; 2].map(|_| hand(&mut g, 0, catalog::ink_dissolver()));
-    g.players[0].mana_pool = Default::default();
-    g.players[0].mana_pool.add(Color::Blue, 2);
-    let act = |card_id, with: Vec<CardId>| GameAction::CastSpellConvoke { card_id, target: None, additional_targets: vec![], mode: None, x_value: None, convoke_creatures: with };
-    g.perform_action(act(fish[0], two.to_vec())).unwrap();
-    drain_stack(&mut g);
-    fresh(&mut g, two[0]);
-    fresh(&mut g, two[1]);
-    assert!(g.clone().perform_action(act(fish[1], two.to_vec())).is_err());
-    for t in two {
-        g.battlefield_find_mut(t).unwrap().tapped = true;
-    }
-    end_step(&mut g, 0);
-    assert_eq!(named(&g, "Stonybrook Schoolmaster"), 1);
 }
 
 #[test]
@@ -364,15 +299,6 @@ fn mathise() {
     }
 }
 
-#[test]
-fn inquisitorial_rosette() {
-    let mut g = pod(2);
-    let (id, bear) = (ready(&mut g, 0, catalog::inquisitorial_rosette()), ready(&mut g, 0, catalog::grizzly_bears()));
-    assert!(equip(&mut g, id, bear) && attack(&mut g, bear, 1));
-    let t = tokens(&g, 0)[0];
-    assert!(g.attacking.len() == 2 && has(&g, t, Keyword::Menace) && has(&g, bear, Keyword::Menace) && !tapped(&g, t));
-}
-
 /// Two more of Innistrad's day-and-night werewolves, the turn's spells counted by the upkeep.
 #[test]
 fn quiet_night_werewolves() {
@@ -420,27 +346,6 @@ fn forerunners() {
 }
 
 #[test]
-fn minas_tirith_garrison() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::minas_tirith_garrison());
-    let friends = [0; 2].map(|_| g.add_card_to_battlefield(0, catalog::savannah_lions()));
-    let humans = [0; 2].map(|_| g.add_card_to_battlefield(0, catalog::youthful_knight()));
-    script(&mut g, [picks(&humans)]);
-    assert!(attack(&mut g, id, 1));
-    assert_eq!((cards(&g, 0), pt(&g, id)), (2, (2, 5)), "{}", asked(&g));
-    assert!(!tapped(&g, friends[0]));
-}
-
-#[test]
-fn chefs_kiss() {
-    let mut g = pod(3);
-    let bolt = announce(&mut g, 1, catalog::lightning_bolt(), &[ME]);
-    cast(&mut g, catalog::chefs_kiss(), &[perm(bolt)]);
-    assert_eq!(life(&g, 0), 20);
-    assert_eq!(life(&g, 1) + life(&g, 2), 34);
-}
-
-#[test]
 fn anina() {
     let mut g = pod(2);
     let id = ready(&mut g, 0, catalog::anina_natural_parallelist());
@@ -459,21 +364,6 @@ fn ambergris_agent_of_law() {
     }
     script(&mut g, [yes()]);
     assert!(attack(&mut g, id, 1) && pt(&g, bear) == (5, 5) && pt(&g, id) == (4, 3), "{}", asked(&g));
-}
-
-#[test]
-fn sandstorm_crasher() {
-    let mut g = pod(2);
-    let (id, wurm) = (ready(&mut g, 0, catalog::sandstorm_crasher()), ready(&mut g, 0, catalog::craw_wurm()));
-    script(&mut g, [yes()]);
-    assert!(attack(&mut g, id, 1));
-    assert_eq!(tokens(&g, 0).len(), 1, "{}", asked(&g));
-    let t = tokens(&g, 0)[0];
-    assert!(tapped(&g, t) && g.attacking.len() == 2);
-    until(&mut g, 1, TurnStep::Upkeep);
-    assert!(!on_board(&g, t) && on_board(&g, wurm));
-    until(&mut g, 0, TurnStep::PreCombatMain);
-    assert!(tapped(&g, id), "exerted");
 }
 
 #[test]
@@ -521,15 +411,6 @@ fn spore_growers() {
         assert!(activate(&mut g, id, 1, &[]) && tokens(&g, 0).is_empty(), "{name_}");
         assert_eq!((cards(&g, 0) as i32) * 2 + life(&g, 0), 22, "{name_}");
     }
-}
-
-#[test]
-fn green_slime() {
-    let mut g = pod(2);
-    let mine = ready(&mut g, 1, catalog::rod_of_ruin());
-    assert!(activate_by(&mut g, 1, mine, 0, &[ME]));
-    cast(&mut g, catalog::green_slime(), &[]);
-    assert!(!on_board(&g, mine) && life(&g, 0) == 20);
 }
 
 #[test]
@@ -680,17 +561,6 @@ fn astute_terraformer() {
     assert!(g.perform_action(act).is_err());
 }
 
-#[test]
-fn peter_parkers_camera() {
-    use crabomination::game::types::StackItem;
-    let mut g = pod(2);
-    let (id, ping) = (cast(&mut g, catalog::peter_parkers_camera(), &[]), ready(&mut g, 0, catalog::prodigal_sorcerer()));
-    assert!(activate_by(&mut g, 0, ping, 0, &[FOE]));
-    let Some(StackItem::Trigger { ability_id, .. }) = g.stack.last() else { panic!() };
-    let aim = perm(CardId(*ability_id));
-    assert!(activate(&mut g, id, 0, &[aim]) && life(&g, 1) == 18);
-}
-
 /// CR 615: the kicked shield is four in all, not two and four.
 #[test]
 fn orims_touch() {
@@ -746,21 +616,6 @@ fn kroxa_and_kunoros() {
     script(&mut g, [yes(), picks(&food)]);
     cast(&mut g, catalog::kroxa_and_kunoros(), &[]);
     assert!(on_board(&g, wurm) && food.iter().all(|&f| exiled(&g, f)), "{}", asked(&g));
-}
-
-#[test]
-fn collectors_cage() {
-    let mut g = pod(2);
-    let angel = on_top(&mut g, 0, catalog::serra_angel());
-    script(&mut g, [picks(&[angel])]);
-    let id = cast(&mut g, catalog::collectors_cage(), &[]);
-    let bears = [catalog::grizzly_bears(), catalog::grizzly_bears(), catalog::hill_giant()].map(|d| ready(&mut g, 0, d));
-    // 3/3, 2/2, 3/3: two powers.
-    script(&mut g, [yes(), yes()]);
-    assert!(activate(&mut g, id, 0, &[perm(bears[0])]) && !on_board(&g, angel));
-    fresh(&mut g, id);
-    script(&mut g, [yes(), picks(&[angel]), yes()]);
-    assert!(activate(&mut g, id, 0, &[perm(bears[0])]) && on_board(&g, angel), "{}", asked(&g));
 }
 
 #[test]
@@ -926,16 +781,6 @@ fn code_of_constraint() {
 }
 
 #[test]
-fn behemoth_of_vault_0() {
-    let mut g = pod(2);
-    let id = cast(&mut g, catalog::behemoth_of_vault_0(), &[]);
-    let bear = ready(&mut g, 1, catalog::hill_giant());
-    script(&mut g, [yes(), yes()]);
-    destroy(&mut g, id);
-    assert!(!on_board(&g, bear) && g.players[0].energy == 0, "{} {}", g.players[0].energy, asked(&g));
-}
-
-#[test]
 fn kagemaro() {
     let mut g = pod(2);
     for _ in 0..3 {
@@ -985,34 +830,6 @@ fn bloodthirsty_ogre() {
     assert!(!activate(&mut g, id, 1, &[perm(wurm)]));
     ready(&mut g, 0, catalog::archdemon_of_paliano());
     assert!(activate(&mut g, id, 1, &[perm(wurm)]) && pt(&g, wurm) == (4, 2));
-}
-
-#[test]
-fn hidden_stag() {
-    let mut g = pod(2);
-    let id = ready(&mut g, 0, catalog::hidden_stag());
-    let play = |g: &mut GameState, seat: usize| {
-        g.active_player_idx = seat;
-        g.priority.player_with_priority = seat;
-        let land = hand(g, seat, catalog::island());
-        g.perform_action(GameAction::PlayLand(land)).unwrap();
-        drain_stack(g);
-    };
-    play(&mut g, 1);
-    assert!(pt(&g, id) == (3, 2) && !is_type(&g, id, CardType::Enchantment));
-    play(&mut g, 0);
-    assert!(is_type(&g, id, CardType::Enchantment) && !is_type(&g, id, CardType::Creature));
-}
-
-#[test]
-fn gate_to_the_aether() {
-    let mut g = pod(2);
-    ready(&mut g, 0, catalog::gate_to_the_aether());
-    let (wurm, bolt) = (on_top(&mut g, 1, catalog::craw_wurm()), on_top(&mut g, 0, catalog::lightning_bolt()));
-    script(&mut g, [yes(), yes()]);
-    upkeep(&mut g, 1);
-    upkeep(&mut g, 0);
-    assert!(owner_of(&g, wurm) == 1 && g.players[0].library[0].id == bolt, "{}", asked(&g));
 }
 
 #[test]

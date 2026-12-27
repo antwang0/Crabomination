@@ -444,7 +444,10 @@ pub fn winding_way() -> CardDefinition {
         name: "Winding Way",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ChooseMode(vec![take(R::Creature), take(R::Land)]),
+        effect: crate::effect::shortcut::your_choice_of([
+            ("Creature", take(R::Creature)),
+            ("Land", take(R::Land)),
+        ]),
         ..Default::default()
     }
 }

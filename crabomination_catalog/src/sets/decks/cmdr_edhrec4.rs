@@ -1064,7 +1064,10 @@ pub fn dwarven_armorer() -> CardDefinition {
             mana_cost: cost(&[r()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::ChooseMode(vec![counter(CounterType::PlusZeroPlusOne), counter(CounterType::PlusOnePlusZero)]),
+            effect: crate::effect::shortcut::your_choice_of([
+                ("A +0/+1 counter", counter(CounterType::PlusZeroPlusOne)),
+                ("A +1/+0 counter", counter(CounterType::PlusOnePlusZero)),
+            ]),
             ..Default::default()
         }],
         ..creature("Dwarven Armorer", cost(&[r()]), vec![CreatureType::Dwarf], 0, 2)
@@ -2261,7 +2264,11 @@ pub fn transmutation_font() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
-                effect: Effect::ChooseMode(vec![make(blood_token()), make(clue_token()), make(food_token())]),
+                effect: crate::effect::shortcut::your_choice_of([
+                    ("A Blood token", make(blood_token())),
+                    ("A Clue token", make(clue_token())),
+                    ("A Food token", make(food_token())),
+                ]),
                 ..Default::default()
             },
             ActivatedAbility {

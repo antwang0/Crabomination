@@ -119,6 +119,7 @@ impl GameState {
         if Self::targets_at_random(eff) {
             return self.draw_random_target(eff, controller, source);
         }
+        let first_avoid = avoid;
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
         let mut skip = 0u64;
         loop {
@@ -138,7 +139,7 @@ impl GameState {
                     avoid.push(*id);
                     return self.auto_target_for_trigger_xc(eff, controller, &avoid, x, converge, source).or(Some(t));
                 }
-                return Some(t);
+                return Some(self.own_before_theirs(eff, controller, first_avoid, x, source).filter(|_| self.is_theirs(&t, controller)).unwrap_or(t));
             }
             // A protected player is passed over like a protected permanent
             // (Words of War at a pro-red opponent hits their creature).
@@ -148,6 +149,39 @@ impl GameState {
                 _ => return None,
             }
         }
+    }
+
+    fn is_theirs(&self, t: &Target, seat: usize) -> bool {
+        matches!(t, Target::Permanent(id) if self.battlefield_find(*id).is_some_and(|c| !self.same_team(c.controller, seat)))
+    }
+
+    /// A gift with nobody new to give it to: one of the `avoided` permanents of `seat`'s own, the
+    /// source of the trigger among them, before an opponent's (a lone backup creature; Conclave
+    /// Sledge-Captain's third counter). A duel keeps its pick.
+    fn own_before_theirs(&self, eff: &Effect, seat: usize, avoided: &[CardId], x: u32, source: CardId) -> Option<Target> {
+        let pod = self.players.len() > 2 || self.commander_game();
+        if !pod || avoided.is_empty() || !eff.prefers_friendly_target() {
+            return None;
+        }
+        // One for each player goes to each player (Nils).
+        if eff.any_nested(&|e| matches!(e, Effect::ForEachPlayerTarget { .. } | Effect::ForEachOpponentTarget { .. })) {
+            return None;
+        }
+        // Copying the copier again and again is no gift.
+        if eff.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. } | Effect::CreateTokenCopiesHasteSac { .. })) {
+            return None;
+        }
+        let filter = eff.primary_target_filter().or_else(|| eff.target_filter_for_slot(0))?.resolve_x(x);
+        avoided
+            .iter()
+            .filter(|id| self.battlefield_find(**id).is_some_and(|c| c.controller == seat))
+            .map(|&id| Target::Permanent(id))
+            .filter(|t| {
+                self.evaluate_requirement_static(&filter, t, seat, Some(source))
+                    && self.check_target_legality(t, seat).is_ok()
+                    && !self.ability_target_has_protection(t, source)
+            })
+            .max_by_key(|t| self.slot_power(t))
     }
 
     /// Whether `controller` may choose the mode `m`: a person may take an "up to one target" mode for nothing,

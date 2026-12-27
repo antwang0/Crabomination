@@ -218,7 +218,7 @@ pub fn empty_the_laboratory() -> CardDefinition {
         "Empty the Laboratory",
         cost(&[x(), u(), u()]),
         Effect::Seq(vec![
-            Effect::Sacrifice { who: Selector::You, count: Value::XFromCost, filter: R::Creature.and(zombie()) },
+            Effect::Sacrifice { who: Selector::You, count: Value::XFromCost, filter: zombie() },
             Effect::RevealUntilMatchingToBattlefield {
                 filter: R::Creature.and(zombie()),
                 count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() },

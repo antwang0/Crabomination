@@ -280,7 +280,7 @@ pub fn flanking_licid() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![tap_act(
             cost(&[r()]),
-            Effect::LicidAttach { host: tgt(R::Creature), end_cost: cost(&[r()]) },
+            Effect::LicidAttach { host: tgt(R::Creature), end_cost: cost(&[r()]), gift: true },
         )],
         equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::Flanking], ..Default::default() }),
         ..creature("Flanking Licid", cost(&[generic(1), r()]), vec![C::Licid], 1, 1)

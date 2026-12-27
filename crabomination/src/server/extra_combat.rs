@@ -25,13 +25,14 @@ fn adds_combat(e: &Effect) -> bool {
     })
 }
 
-/// The damage `seat`'s ready attackers do to opponent `q` past a blocker for each of the biggest.
+/// The damage this turn's attackers, readied again, do to opponent `q` past a blocker for each of the biggest. A team
+/// that stayed home had its reasons.
 fn unblocked_damage(state: &GameState, seat: usize, q: usize) -> i32 {
     let ready = |c: &&CardInstance, s: usize| c.controller == s && !c.tapped && state.computed_is_creature(c);
     let mut powers: Vec<i32> = state
         .battlefield
         .iter()
-        .filter(|c| ready(c, seat))
+        .filter(|c| ready(c, seat) && c.attacked_this_turn)
         .filter(|c| !c.summoning_sick || c.has_keyword(&Keyword::Haste))
         .filter(|c| !c.has_keyword(&Keyword::Defender))
         .map(|c| state.computed_permanent(c.id).map_or(0, |cp| cp.power))
@@ -103,7 +104,8 @@ mod tests {
     fn swung(g: &mut GameState, def: crate::card::CardDefinition) -> crate::card::CardId {
         let id = g.add_card_to_battlefield(0, def);
         g.clear_sickness(id);
-        g.battlefield_find_mut(id).unwrap().tapped = true;
+        let c = g.battlefield_find_mut(id).unwrap();
+        (c.attacked_this_turn, c.tapped) = (true, true);
         id
     }
 
@@ -115,6 +117,9 @@ mod tests {
         g.players[0].mana_pool.add(crate::mana::Color::Red, 5);
         let mut bot = HeuristicBot::default();
         assert!(!matches!(bot.next_action(&g, 0), Some(GameAction::ActivateAbility { .. })), "nothing to swing with");
+        let home = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
+        g.clear_sickness(home);
+        assert!(pick_extra_combat(&g, 0, &EvalWeights::default()).is_none(), "a team that stayed home");
         swung(&mut g, crate::catalog::craw_wurm());
         assert!(matches!(bot.next_action(&g, 0), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == assault));
         for q in [1, 2] {
