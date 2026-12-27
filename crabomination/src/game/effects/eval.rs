@@ -4393,6 +4393,14 @@ impl GameState {
                 .filter_map(|e| self.entity_name(e))
                 .map(|name| super::names::letters(name, self.last_die_roll) as i32)
                 .sum(),
+            Value::ChosenLetterInNameOf(s) => {
+                let Some(letter) = ctx.source.and_then(|id| self.source_choices(id)).and_then(|c| c.chosen_number) else { return 0 };
+                self.resolve_selector(s, ctx)
+                    .into_iter()
+                    .filter_map(|e| self.entity_name(e))
+                    .map(|name| super::names::letters(name, letter as u8 + 1) as i32)
+                    .sum()
+            }
             Value::LastRollSpread => {
                 let faces = &self.last_roll_naturals;
                 i32::from(faces.iter().max().copied().unwrap_or(0)) - i32::from(faces.iter().min().copied().unwrap_or(0))
@@ -9002,6 +9010,7 @@ impl GameState {
                     R::HasCyclingAbility => card.definition.has_cycling_ability(),
                     R::HasAffinity => card.definition.has_affinity(),
                     R::IsHarnessed => card.harnessed,
+                    R::IsCombined => card.is_combined(),
                     R::HasKickerAbility => card.definition.has_kicker_ability(),
                     R::HasActivatedAbility => card.definition.has_activated_ability(),
                     // Printed or granted (Cryptolith Rite), unless it has lost them.
@@ -10443,6 +10452,7 @@ impl GameState {
             R::HasCyclingAbility => card.definition.has_cycling_ability(),
             R::HasAffinity => card.definition.has_affinity(),
             R::IsHarnessed => card.harnessed,
+            R::IsCombined => card.is_combined(),
             R::HasKickerAbility => card.definition.has_kicker_ability(),
             R::HasActivatedAbility => card.definition.has_activated_ability(),
             R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),

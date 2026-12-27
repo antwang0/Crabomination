@@ -95,6 +95,9 @@ fn hurts(state: &GameState, seat: usize, action: &GameAction, w: &EvalWeights) -
 /// The first accepted chip at an opponent, lowest life first, at an
 /// opponent's end step; in its controller's main phase if it can wait for no other.
 pub(super) fn pick_end_step_ping(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty() || !state.stack.is_empty() {
         return None;
     }

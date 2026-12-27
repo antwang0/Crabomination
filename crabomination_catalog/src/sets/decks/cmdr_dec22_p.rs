@@ -1991,6 +1991,7 @@ pub fn phantom_wurm() -> CardDefinition {
                 single: true,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         ),
         ..creature("Phantom Wurm", cost(&[generic(4), g(), g()]), vec![CreatureType::Wurm, CreatureType::Spirit], 2, 0)

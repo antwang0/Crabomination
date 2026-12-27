@@ -44,6 +44,9 @@ fn unblocked_damage(state: &GameState, seat: usize, q: usize) -> i32 {
 }
 
 pub(super) fn pick_extra_combat(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players.len() <= 2
         || !state.on_active_team(seat)
         || !state.stack.is_empty()

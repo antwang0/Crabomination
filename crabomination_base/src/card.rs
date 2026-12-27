@@ -597,10 +597,11 @@ pub enum SpellSubtype {
     Adventure, Lesson, Trap, Arcane, Chorus,
 }
 
-/// Battle subtypes (CR 310.4). Siege is the only printed one.
+/// Battle subtypes (CR 310.4). Siege is the only one the rules know; a playtest Control Point goes to whoever defeats it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BattleSubtype {
     Siege,
+    ControlPoint,
 }
 
 /// Declares [`PlaneswalkerSubtype`] and its [`PlaneswalkerSubtype::ALL`] list
@@ -786,6 +787,14 @@ impl CounterType {
             CounterType::Gravy => "Gravy",
             CounterType::Rebuilding => "Rebuilding",
             CounterType::Milk => "Milk",
+            CounterType::Arm => "Arm",
+            CounterType::Leg => "Leg",
+            CounterType::Globe => "Globe",
+            CounterType::Primeval => "Primeval",
+            CounterType::Eyestalk => "Eyestalk",
+            CounterType::Manabond => "Manabond",
+            CounterType::Hole => "Hole",
+            CounterType::Stall => "Stall",
             CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
@@ -1591,6 +1600,21 @@ pub enum CounterType {
     Rebuilding,
     /// Dairy Cow.
     Milk,
+    /// The Fallen Apart.
+    Arm,
+    Leg,
+    /// Snow Mercy.
+    Globe,
+    /// Muraganda Eldrazi.
+    Primeval,
+    /// Underdark Beholder.
+    Eyestalk,
+    /// Wrath of Sod.
+    Manabond,
+    /// Impressive Rat.
+    Hole,
+    /// Vamping Vampire.
+    Stall,
 }
 
 /// Every zone a card can occupy.
@@ -3939,6 +3963,8 @@ pub enum SelectionRequirement {
     HasAffinity,
     /// Has shared its feelings (The Sad Creaturez): the harnessed mark.
     IsHarnessed,
+    /// One creature of two cards: a host with its augment, or two mashed together (Grusilda).
+    IsCombined,
     /// CR 702.33 — the card has a kicker ability (any kicker, a "kicker and/or"
     /// pair, or a non-mana kicker cost). Murasa Sproutling's return.
     HasKickerAbility,
@@ -9452,6 +9478,51 @@ impl CardDefinition {
         def
     }
 
+    /// Two creature cards as one (Monster Mash-Up): total power and toughness, and both cards' names, costs, types and
+    /// text.
+    pub fn mashed_with(&self, other: &CardDefinition) -> CardDefinition {
+        fn union<T: Clone + PartialEq>(to: &mut Vec<T>, from: &[T]) {
+            for t in from {
+                if !to.contains(t) {
+                    to.push(t.clone());
+                }
+            }
+        }
+        let mut def = self.clone();
+        def.name = crate::static_str_serde::intern(format!("{} and {}", self.name, other.name));
+        def.power += other.power;
+        def.toughness += other.toughness;
+        def.cost.symbols.extend(other.cost.symbols.iter().cloned());
+        for t in &other.card_types {
+            if !def.card_types.contains(t) {
+                def.card_types.push(t.clone());
+            }
+        }
+        for s in &other.supertypes {
+            if !def.supertypes.contains(s) {
+                def.supertypes.push(*s);
+            }
+        }
+        union(&mut def.subtypes.creature_types, &other.subtypes.creature_types);
+        union(&mut def.subtypes.artifact_subtypes, &other.subtypes.artifact_subtypes);
+        for c in &other.color_indicator {
+            if !def.color_indicator.contains(c) {
+                def.color_indicator.push(*c);
+            }
+        }
+        for kw in &other.keywords {
+            if !def.keywords.contains(kw) {
+                def.keywords.push(kw.clone());
+            }
+        }
+        def.triggered_abilities.extend(other.triggered_abilities.iter().cloned());
+        def.activated_abilities.extend(other.activated_abilities.iter().cloned());
+        def.static_abilities.extend(other.static_abilities.iter().cloned());
+        def.enters_with_counters = def.enters_with_counters.or_else(|| other.enters_with_counters.clone());
+        def.dynamic_pt = def.dynamic_pt.or_else(|| other.dynamic_pt.clone());
+        def
+    }
+
     /// A card of a Contraption deck: a Contraption with no mana cost.
     #[inline] pub fn is_contraption_card(&self) -> bool {
         self.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Contraption) && self.cost.symbols.is_empty()
@@ -9459,6 +9530,8 @@ impl CardDefinition {
     #[inline] pub fn is_enchantment(&self) -> bool { self.card_types.contains(&CardType::Enchantment) }
     #[inline] pub fn is_planeswalker(&self) -> bool { self.card_types.contains(&CardType::Planeswalker) }
     #[inline] pub fn is_battle(&self) -> bool { self.card_types.contains(&CardType::Battle) }
+    /// A battle its own controller protects.
+    pub fn is_control_point(&self) -> bool { self.subtypes.battle_subtypes.contains(&BattleSubtype::ControlPoint) }
     pub fn is_vanguard(&self) -> bool { self.card_types.contains(&CardType::Vanguard) }
     pub fn is_conspiracy(&self) -> bool { self.card_types.contains(&CardType::Conspiracy) }
     /// CR 314.1 — a scheme card.
@@ -12625,6 +12698,8 @@ pub struct CardData {
     pub sector: Option<Sector>,
     /// The sprocket (1-3) this Contraption is on; 0 for everything else.
     pub sprocket: u8,
+    /// Half of two creature cards made one (Monster Mash-Up): both show (`CardDefinition::mashed_with`).
+    pub mashed: bool,
     /// CR 702.112 — true once this creature has become renowned. Persistent;
     /// gates the once-only Renown counter add.
     pub renowned: bool,
@@ -13728,6 +13803,7 @@ impl CardInstance {
             monstrous: false,
             sector: None,
             sprocket: 0,
+            mashed: false,
             renowned: false,
             harnessed: false,
             suspected: false,
@@ -14539,6 +14615,16 @@ impl CardInstance {
         self.apply_mutate(augment, false);
     }
 
+    pub fn is_combined(&self) -> bool {
+        self.mutate_stack.iter().skip(1).any(|c| c.mashed || c.definition.is_augment_card())
+    }
+
+    /// Make this and `other` one creature that shows both cards.
+    pub fn mash(&mut self, mut other: CardInstance) {
+        other.mashed = true;
+        self.apply_mutate(other, false);
+    }
+
     /// Recompute the merged permanent's live `definition`: the top card's
     /// characteristics with every component card's abilities unioned in.
     pub fn rebuild_mutate_definition(&mut self) {
@@ -14547,6 +14633,10 @@ impl CardInstance {
         for comp in self.mutate_stack.iter().skip(1) {
             if comp.definition.is_augment_card() {
                 def = def.augmented(&comp.definition);
+                continue;
+            }
+            if comp.mashed {
+                def = def.mashed_with(&comp.definition);
                 continue;
             }
             def.triggered_abilities

@@ -27,6 +27,7 @@ def get(url):
 
 
 def plain(name):
+    name = re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m[1], 16)), name)
     return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().replace('"', "")
 
 

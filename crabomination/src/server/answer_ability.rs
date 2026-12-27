@@ -55,6 +55,9 @@ fn eats_one(ab: &ActivatedAbility) -> bool {
 }
 
 pub(super) fn pick_answer_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty() {
         return None;
     }

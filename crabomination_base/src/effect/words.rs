@@ -986,6 +986,8 @@ impl Effect {
                 ),
                 _ => "choose a card type; make Saprolings per matching card in target hand".into(),
             },
+            Effect::GainTextBoxOf { .. } => "it has that card's text box in addition to its own".into(),
+            Effect::MashTogether { .. } => "put two target creature cards from graveyards onto the battlefield as one creature".into(),
             Effect::GuildFeud => {
                 "each side reveals three, deploys a creature; the two deployed creatures fight"
                     .into()
@@ -1328,7 +1330,7 @@ impl Effect {
                 t if t == "target" => "create a token copy of it".into(),
                 t => format!("create a token copy of {t}"),
             },
-            _ => String::new(),
+            _ => self.rare_short_text(),
         }
     }
 }

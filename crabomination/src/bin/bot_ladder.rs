@@ -472,6 +472,16 @@ fn parse_profile(name: &str) -> Option<Pilot> {
             Pilot::Uniform => return None,
         });
     }
+    // `<profile>+noidle`: a pod seat without the rules for what no score sees.
+    if let Some(base) = name.strip_suffix("+noidle") {
+        let off = |w: EvalWeights| EvalWeights { rating_fixes: w.rating_fixes | crabomination::server::bot::RF_NO_IDLE, ..w };
+        return Some(match parse_profile(base)? {
+            Pilot::Scored(w) => Pilot::Scored(off(w)),
+            Pilot::Policy(w) => Pilot::Policy(off(w)),
+            Pilot::Mcts(c) => Pilot::Mcts(MctsConfig { weights: off(c.weights), ..c }),
+            Pilot::Uniform => return None,
+        });
+    }
     if let Some(base) = name.strip_suffix("+cfix") {
         return Some(match parse_profile(base)? {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { color_fixing: true, ..w }),

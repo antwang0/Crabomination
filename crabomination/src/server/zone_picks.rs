@@ -144,6 +144,34 @@ fn lands_on_the_battlefield(state: &GameState) -> bool {
     })
 }
 
+/// A Commander seat is naming permanents to remove or steal, not to tap or shrink: what the card is worth decides,
+/// not its power, and a tapped one is as good.
+pub(super) fn takes_off_the_board(state: &GameState) -> bool {
+    use crate::effect::{Effect, ZoneDest};
+    use crate::game::types::ResumeContext;
+    if !state.commander_game() {
+        return false;
+    }
+    let effect = match state.pending_decision.as_ref().map(|d| &d.resume) {
+        Some(ResumeContext::Spell { remaining, .. } | ResumeContext::Trigger { remaining, .. }) => remaining,
+        _ => match asking_effect(state) {
+            Some((e, _)) => e,
+            None => return false,
+        },
+    };
+    !effect.any_nested(&|e| matches!(e, Effect::Tap { .. }))
+        && effect.any_nested(&|e| {
+            matches!(
+                e,
+                Effect::Destroy { .. }
+                    | Effect::Exile { .. }
+                    | Effect::GainControl { .. }
+                    | Effect::SacrificePermanent { .. }
+                    | Effect::Move { to: ZoneDest::Exile | ZoneDest::Graveyard | ZoneDest::Hand(_) | ZoneDest::Library { .. }, .. }
+            )
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +217,32 @@ mod tests {
         assert_eq!(ask(&mut g, catalog::reanimate()), DecisionAnswer::Cards(vec![hydra]));
     }
     use crate::catalog;
+
+    /// "Choose a nonland permanent an opponent controls. Exile it": the planeswalker, tapped or not, before a bear.
+    #[test]
+    fn a_removal_pick_goes_by_worth() {
+        use crate::effect::{Effect, PlayerRef, Selector, ZoneDest, shortcut};
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::sigarda_host_of_herons()]);
+        g.players[0].wants_ui = true;
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let walker = g.add_card_to_battlefield(2, catalog::jace_the_mind_sculptor());
+        let pool = Selector::EachPermanent(crate::card::SelectionRequirement::Nonland);
+        let exile = Effect::Move { what: shortcut::chosen_one(), to: ZoneDest::Exile };
+        let mut spell = catalog::lightning_bolt();
+        spell.effect = shortcut::choose_one_then(pool, PlayerRef::You, exile);
+        let id = g.add_card_to_hand(0, spell);
+        g.players[0].mana_pool.add(crate::mana::Color::Red, 1);
+        g.priority.player_with_priority = 0;
+        let cast = crate::game::types::GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).expect("cast");
+        while g.pending_decision.is_none() {
+            g.perform_action(crate::game::types::GameAction::PassPriority).expect("pass");
+        }
+        let d = g.pending_decision.as_ref().expect("the pick").decision.clone();
+        let w = super::super::bot::EvalWeights::default();
+        assert_eq!(super::super::bot::decide_pending_policy(&g, 0, &w, &d, true), DecisionAnswer::Cards(vec![walker]));
+    }
 
     /// A free pick from exile takes the biggest card, not nothing.
     #[test]

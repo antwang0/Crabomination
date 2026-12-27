@@ -66,6 +66,40 @@ fn caduceus_shields_its_bearer_at_thirty() {
     }
 }
 
+/// CR 510.2: all of a combat's damage is dealt at once, so lifelink out of it doesn't raise the shield in time.
+#[test]
+fn cr_510_2_a_shield_is_judged_before_the_lifelink() {
+    let mut g = pod(2);
+    let (wurm, giant) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 1, catalog::hill_giant()));
+    let staff = ready(&mut g, 0, catalog::caduceus_staff_of_hermes());
+    assert!(equip(&mut g, staff, wurm));
+    g.players[0].life = 29;
+    g.players[1].life = 40;
+    assert!(attack(&mut g, wurm, 1) && block(&mut g, &[(giant, wurm)]));
+    while g.step != TurnStep::EndCombat {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert!(g.players[0].life > 30, "the lifelink came");
+    assert_eq!(g.battlefield_find(wurm).unwrap().damage, 3, "at 29 as the damage was dealt");
+}
+
+/// CR 608.2h: Breath of Fury destroyed in response still has its creature sacrificed; nothing is attached, so no more.
+#[test]
+fn a_breath_of_fury_that_is_gone_still_costs_its_creature() {
+    let mut g = pod(2);
+    let (host, spare) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::hill_giant()));
+    let aura = ready(&mut g, 0, catalog::breath_of_fury());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+    assert!(attack(&mut g, host, 1));
+    while g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    destroy(&mut g, aura);
+    settle(&mut g);
+    assert!(!on_board(&g, host) && on_board(&g, spare));
+    assert_eq!(g.additional_combat_phases, 0);
+}
+
 /// Prowess an effect gave a spell is prowess on the battlefield (CR 702.108a).
 #[test]
 fn prowess_lent_to_a_spell_triggers() {

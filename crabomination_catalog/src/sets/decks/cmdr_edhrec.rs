@@ -433,6 +433,7 @@ pub fn protean_hydra() -> CardDefinition {
                 single: false,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
@@ -6631,6 +6632,7 @@ pub fn realms_uncharted() -> CardDefinition {
             filter: Some(R::Land),
             exact: false,
             any_names: false,
+            unlike: false,
         },
         ..Default::default()
     }

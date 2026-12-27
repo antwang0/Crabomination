@@ -450,6 +450,7 @@ pub fn unbreathing_horde() -> CardDefinition {
                 single: true,
                 even_without: true,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..creature("Unbreathing Horde", cost(&[generic(2), b()]), vec![CreatureType::Zombie], 0, 0)

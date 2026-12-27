@@ -862,6 +862,22 @@ impl GameState {
             next = TurnStep::Upkeep;
         }
 
+        // CR 500.8 — "after this phase, there is an additional upkeep step".
+        if !self.steps_after_phase.is_empty() || self.after_those_steps.is_some() {
+            if self.after_those_steps.is_none() && matches!(self.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
+                self.after_those_steps = Some(next);
+            }
+            if let Some(then) = self.after_those_steps {
+                next = if self.steps_after_phase.is_empty() {
+                    self.after_those_steps = None;
+                    then
+                } else {
+                    self.steps_after_phase.remove(0)
+                };
+                self.in_additional_beginning_phase = next == TurnStep::Untap;
+            }
+        }
+
         // CR 511.2 — "Effects that last 'until end of combat' expire at the
         // end of the combat phase." Sweep `UntilEndOfCombat` continuous
         // effects whenever we leave EndCombat — including into an additional
@@ -3269,8 +3285,9 @@ impl GameState {
                         && c.definition.is_battle()
                         && c.protected_by.is_none()
                     {
-                        let ctrl = c.controller;
-                        let protector = self.name_opponent(ctrl, card_id, "Choose the Siege's protector");
+                        let (ctrl, own) = (c.controller, c.definition.is_control_point());
+                        let protector =
+                            if own { Some(ctrl) } else { self.name_opponent(ctrl, card_id, "Choose the Siege's protector") };
                         if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
                             c.protected_by = protector;
                         }
@@ -6461,7 +6478,11 @@ impl GameState {
             || self.in_additional_beginning_phase
             || self.additional_beginning_phases_after_combat != 0
             || self.additional_beginning_returns_to_main
+            || !self.steps_after_phase.is_empty()
+            || self.after_those_steps.is_some()
         {
+            self.steps_after_phase.clear();
+            self.after_those_steps = None;
             self.additional_beginning_phases = 0;
             self.in_additional_beginning_phase = false;
             self.additional_beginning_phases_after_combat = 0;
@@ -9503,7 +9524,9 @@ impl GameState {
         };
         let any_defeated = !defeated_battles.is_empty();
         for id in defeated_battles {
-            if self.commander_game() {
+            if self.battlefield_find(id).is_some_and(|c| c.definition.is_control_point()) {
+                self.control_point_taken(id, events);
+            } else if self.commander_game() {
                 self.siege_defeated(id, events);
             } else {
                 self.defeat_battle(id, events);

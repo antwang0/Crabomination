@@ -65,6 +65,11 @@ pub fn choose_among(options: Vec<(&str, Effect)>) -> Effect {
     }
 }
 
+/// "An opponent" of your choice, `PlayerRef::ChosenPlayerOfSource` inside `then`.
+pub fn an_opponent(then: Effect) -> Effect {
+    Effect::ChooseOpponentLedBy { lead: PlayerRef::HostileOpponent, then: Box::new(then) }
+}
+
 /// "[mana], {T}, Sacrifice this [artifact]: You gain 3 life.", and `more`.
 pub fn eat(mana: ManaCost, effect: Effect) -> ActivatedAbility {
     ActivatedAbility { tap_cost: true, sac_cost: true, mana_cost: mana, effect, ..Default::default() }

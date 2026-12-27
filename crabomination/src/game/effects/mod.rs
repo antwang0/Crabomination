@@ -5830,29 +5830,29 @@ impl GameState {
             Effect::ScrollRack => {
                 let p = ctx.controller;
                 let source = ctx.source.unwrap_or(CardId(0));
-                let hand: Vec<(CardId, String)> = self.players[p]
-                    .hand
-                    .iter()
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
+                let hand: Vec<(CardId, String)> =
+                    self.players[p].hand.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
                 // Exiling is the mechanism, not the price: every card exiled
                 // is one more card seen off the top, and the picks come back
-                // on top of the library in the order they were named. A
-                // `Cost` here would decline at `min: 0` and the activation
-                // would do nothing.
-                let picks = match self.ask_seat_cards(
+                // on top of the library in the order they were named.
+                let most = hand.len() as u32;
+                let spare = crate::server::table_rocks::dead_in_hand(self, p);
+                let mut cursor = 0;
+                let Some(picks) = self.ask_seat_cards_logged(
+                    &mut cursor,
                     p,
                     "Exile any number of cards from your hand".into(),
                     source,
                     hand,
                     0,
-                    self.players[p].hand.len() as u32,
+                    most,
                     PickValue::Gain,
                     effect,
-                ) {
-                    Some(v) => v,
-                    None => return Ok(()),
+                    spare,
+                ) else {
+                    return Ok(());
                 };
+                self.clear_answer_log();
                 let mut stashed = Vec::new();
                 for id in &picks {
                     if let Some(i) = self.players[p].hand.iter().position(|c| c.id == *id) {
@@ -8928,6 +8928,7 @@ impl GameState {
                     };
                     p.commanders.retain(|c| *c != id);
                     self.scratch.unseated_commanders.push(id);
+                    self.drop_commander_redirects(&[id]);
                 }
                 Ok(())
             }
@@ -24225,11 +24226,17 @@ impl GameState {
                 // Breath of Fury. "If you do" gates the untap + extra combat on
                 // the Aura finding a new host.
                 let Some(src) = ctx.source else { return Ok(()) };
-                let Some(host) = self.battlefield_find(src).and_then(|c| c.attached_to) else {
+                // CR 608.2h — the Aura gone in response still owes the creature it was on.
+                let Some(host) = self.source_or_last_known(src).and_then(|c| c.attached_to) else {
                     return Ok(());
                 };
                 let seat = ctx.controller;
-                self.sacrifice_by(ctx, host, seat, events);
+                if self.battlefield_find(host).is_some_and(|c| c.controller == seat) {
+                    self.sacrifice_by(ctx, host, seat, events);
+                }
+                if self.battlefield_find(src).is_none() {
+                    return Ok(());
+                }
                 // "Attach this Aura to a creature you control": the
                 // controller's pick among the hosts its enchant allows.
                 let cands: Vec<(CardId, String)> = self
@@ -30712,7 +30719,7 @@ impl GameState {
             }
 
             Effect::SearchSplitOpponentChooses {
-                opponent, count, opponent_picks, chosen_to, rest_to, filter, exact, any_names,
+                opponent, count, opponent_picks, chosen_to, rest_to, filter, exact, any_names, unlike,
             } => {
                 let p = ctx.controller;
                 let mut cursor = 0;
@@ -30748,14 +30755,14 @@ impl GameState {
                 // dedup below enforces distinctness either way). UI /
                 // scripted picks authoritative.
                 let auto_default: Vec<crate::card::CardId> = {
-                    let mut seen: Vec<&str> = Vec::new();
+                    let mut seen: Vec<(crate::card::CardId, &str)> = Vec::new();
                     candidates
                         .iter()
-                        .filter(|(_, name)| {
-                            if !any_names && seen.contains(&name.as_str()) {
+                        .filter(|(id, name)| {
+                            if !any_names && seen.iter().any(|s| s.1 == name) || *unlike && seen.iter().any(|s| self.library_cards_alike(p, s.0, *id)) {
                                 false
                             } else {
-                                seen.push(name.as_str());
+                                seen.push((*id, name.as_str()));
                                 true
                             }
                         })
@@ -30789,7 +30796,8 @@ impl GameState {
                         let Some((_, name)) = candidates.iter().find(|(c, _)| *c == id) else {
                             continue;
                         };
-                        if picked.contains(&id) || (!any_names && seen_names.contains(name)) || picked.len() >= *count as usize {
+                        let twin = *unlike && picked.iter().any(|&q| self.library_cards_alike(p, q, id));
+                        if twin || picked.contains(&id) || (!any_names && seen_names.contains(name)) || picked.len() >= *count as usize {
                             continue;
                         }
                         seen_names.push(name.clone());
@@ -33899,6 +33907,30 @@ impl GameState {
             Effect::ReassembleContraption { what } => self.reassemble_contraption(what, ctx, events, effect),
             Effect::CombineWithHost { card, host } => {
                 self.combine_with_host(card, host, ctx);
+                Ok(())
+            }
+            Effect::GainTextBoxOf { what, of } => {
+                let lent: Vec<_> = self
+                    .resolve_selector(of, ctx)
+                    .into_iter()
+                    .filter_map(|e| e.as_card_id())
+                    .filter_map(|id| self.find_card_anywhere(id).map(|c| c.definition.arc()))
+                    .collect();
+                for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()) {
+                    if let Some(c) = self.battlefield_find_mut(id).filter(|_| !lent.is_empty()) {
+                        let def = c.bake_grant();
+                        for d in &lent {
+                            def.keywords.extend(d.keywords.iter().cloned());
+                            def.triggered_abilities.extend(d.triggered_abilities.iter().cloned());
+                            def.activated_abilities.extend(d.activated_abilities.iter().cloned());
+                            def.static_abilities.extend(d.static_abilities.iter().cloned());
+                        }
+                    }
+                }
+                Ok(())
+            }
+            Effect::MashTogether { a, b } => {
+                self.mash_together(a, b, ctx, events);
                 Ok(())
             }
             Effect::HostsAbility => Ok(()),
@@ -42420,7 +42452,9 @@ impl GameState {
                             .any(|a| a.effect.any_nested(&|e| matches!(e, Effect::NameCard { .. })))
                     });
                 let pool: Vec<&crate::card::CardInstance> =
-                    if !digs && self.battlefield.find_by_id(target_id).is_some() {
+                    if let Some(locks) = self.names_to_lock(target_id, ctx.controller) {
+                        locks
+                    } else if !digs && self.battlefield.find_by_id(target_id).is_some() {
                         self.battlefield
                             .iter()
                             .filter(|c| {
@@ -48038,7 +48072,7 @@ impl GameState {
                 let p = ctx.controller;
                 while let Some(top) = self.players[p].library.first() {
                     let cid = top.id;
-                    let hit = crate::game::layers::requirement_matches_card(filter, top, p);
+                    let hit = self.evaluate_requirement_static(filter, &Target::Permanent(cid), p, ctx.source);
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
                     if !self.scratch.exiled_card_ids_this_resolution.contains(&cid) {
                         self.scratch.exiled_card_ids_this_resolution.push(cid);
@@ -49346,6 +49380,23 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::AdditionalStepAfterPhase { step } => {
+                self.steps_after_phase.push(*step);
+                Ok(())
+            }
+            Effect::RetireCommanders => {
+                let seat = ctx.controller;
+                let retired = std::mem::take(&mut self.players[seat].commanders);
+                self.drop_commander_redirects(&retired);
+                let deck = crate::effect::ZoneDest::Library { who: PlayerRef::You, pos: crate::effect::LibraryPosition::Shuffled };
+                for id in retired {
+                    // Only its own move takes a card out of the command zone.
+                    let own = EffectContext { source: Some(id), source_gone: false, ..ctx.clone() };
+                    self.move_card_to(id, &deck, &own, events);
+                }
+                self.shuffle_library(seat, events);
+                Ok(())
+            }
             Effect::AdditionalUpkeepStep { count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 self.additional_upkeep_steps = self.additional_upkeep_steps.saturating_add(n);

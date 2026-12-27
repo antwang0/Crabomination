@@ -333,14 +333,17 @@ fn kagemaro_first_to_suffer() {
     assert_eq!(pt(&g, wurm), (3, 1));
 }
 
-/// "20+" is a raised roll too (CR 706.2).
+/// "20+" is a raised roll too (CR 706.2). The lands are found before the die is rolled.
 #[test]
 fn druid_of_the_emerald_grove() {
     for (roll, lands) in [(5, 0), (12, 1), (20, 2)] {
         let mut g = pod(2);
-        script(&mut g, [DecisionAnswer::DieRoll(roll)]);
+        let find = |i: usize| DecisionAnswer::Search(Some(g.players[0].library[i].id));
+        let answers = [find(3), find(4), DecisionAnswer::DieRoll(roll)];
+        script(&mut g, answers);
         enters(&mut g, 0, catalog::druid_of_the_emerald_grove());
         assert_eq!((of_name(&g, "Island").len(), held(&g, 0)), (lands, 2 - lands), "{roll} {}", asked(&g));
+        assert_eq!(g.players[0].library.len(), 8);
     }
 }
 

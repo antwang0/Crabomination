@@ -57,6 +57,9 @@ fn price(state: &GameState, src: &CardInstance, ab: &ActivatedAbility) -> u32 {
 
 /// In its own main phase after combat, or the end step before its turn.
 pub(super) fn pick_seal(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty() || !state.stack.is_empty() {
         return None;
     }

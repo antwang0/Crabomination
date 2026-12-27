@@ -130,6 +130,7 @@ rest! {
     damage_prevention_off_eot: bool,
     sector: Option<Sector>,
     sprocket: u8,
+    mashed: bool,
     spree_modes: Vec<u8>,
     cast_division: Vec<u32>,
     stored_die_results: Vec<u8>,

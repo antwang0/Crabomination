@@ -2039,6 +2039,12 @@ pub struct ColdState {
     /// step leads into the postcombat main rather than the end phase.
     #[serde(default)]
     pub additional_beginning_returns_to_main: bool,
+    /// CR 500.8 — untap, upkeep and draw steps banked to follow the main phase they were made in (Untap, Upkeep, Draw),
+    /// and, while one runs, the step the turn goes on with. Reset at cleanup.
+    #[serde(default)]
+    pub steps_after_phase: Vec<TurnStep>,
+    #[serde(default)]
+    pub after_those_steps: Option<TurnStep>,
     /// The permanent the last activation exiled for its
     /// `exile_permanent_cost` — `Selector::ExiledForCost` (Curie).
     #[serde(default)]
@@ -2871,6 +2877,10 @@ pub struct ResolutionScratch {
     /// ("The damage can't be prevented", Volcano Hellion); written only there.
     #[serde(default)]
     pub(crate) damage_unpreventable_in_effect: bool,
+    /// CR 510.2 — the creatures a conditional attached shield covers as a combat
+    /// damage step begins: lifelink out of that step can't turn one on or off.
+    #[serde(default)]
+    pub(crate) combat_seals: Option<Vec<CardId>>,
     /// Set while combat damage a replacement rerouted (Treacherous Link,
     /// Goblin Psychopath, Jade Monolith) runs through `deal_damage_to_from`:
     /// it stays combat damage (CR 614.9). Written only on a reroute.
@@ -5873,6 +5883,18 @@ impl GameState {
         );
     }
 
+    /// A Control Point out of defense is exiled and comes back under the control of whoever took it: the controller of the
+    /// last source to damage it, else the player whose turn it is.
+    pub(crate) fn control_point_taken(&mut self, id: CardId, events: &mut Vec<GameEvent>) {
+        use crate::effect::{PlayerRef, Selector, ZoneDest};
+        let Some(owner) = self.battlefield_find(id).map(|c| c.controller) else { return };
+        let ctx = crate::game::effects::EffectContext::for_ability(id, owner, None);
+        let last = PlayerRef::LastDamagerControllerOf(std::sync::Arc::new(Selector::This));
+        let taker = self.resolve_player(&last, &ctx).unwrap_or(self.active_player_idx);
+        self.move_card_to(id, &ZoneDest::Exile, &ctx, events);
+        self.move_card_to(id, &ZoneDest::Battlefield { controller: PlayerRef::Seat(taker), tapped: false }, &ctx, events);
+    }
+
     /// CR 310.12b — a defeated Siege whose back face is an instant or sorcery
     /// (Invasion of Alara // Awaken the Maelstrom): exiled, then its
     /// controller may cast it transformed without paying its mana cost. A
@@ -8247,14 +8269,19 @@ impl GameState {
     /// `from: None` matches any origin.
     /// `id` is `owner`'s only commander now: the redirect is its own, and what was one before has none.
     pub(crate) fn replace_commander_redirect(&mut self, owner: usize, id: crate::card::CardId) {
-        use crate::replacement::ReplacementSource;
-        let gone: Vec<_> =
+        let mut gone: Vec<_> =
             self.scratch.unseated_commanders.iter().copied().filter(|c| self.find_card_owner(*c) == Some(owner)).collect();
-        self.replacement_effects.retain(|r| {
-            r.redirect_to != crate::card::Zone::Command
-                || !matches!(r.source, ReplacementSource::Card(c) if c == id || gone.contains(&c))
-        });
+        gone.push(id);
+        self.drop_commander_redirects(&gone);
         self.register_commander_redirect(id);
+    }
+
+    /// CR 903.9b is a commander's: `ids` no longer are.
+    pub(crate) fn drop_commander_redirects(&mut self, ids: &[crate::card::CardId]) {
+        use crate::replacement::ReplacementSource;
+        self.replacement_effects.retain(|r| {
+            r.redirect_to != crate::card::Zone::Command || !matches!(r.source, ReplacementSource::Card(c) if ids.contains(&c))
+        });
     }
 
     fn register_commander_redirect(&mut self, id: crate::card::CardId) {
@@ -10681,12 +10708,40 @@ impl GameState {
                         || matches!(&sa.effect, StaticEffect::WhileCondition { condition, inner }
                             if incoming
                                 && matches!(**inner, StaticEffect::PreventAllDamageToEnchanted)
-                                && self.evaluate_predicate(
-                                    condition,
-                                    &crate::game::effects::EffectContext::for_ability(src.id, src.controller, None),
-                                ))
+                                && match &self.scratch.combat_seals {
+                                    Some(held) => held.contains(&who),
+                                    None => self.evaluate_predicate(
+                                        condition,
+                                        &crate::game::effects::EffectContext::for_ability(src.id, src.controller, None),
+                                    ),
+                                })
                 })
         })
+    }
+
+    /// Fill `combat_seals` when an attached conditional shield is about; true if it did.
+    pub(crate) fn hold_conditional_seals(&mut self) -> bool {
+        use crate::effect::StaticEffect as SE;
+        if !self.battlefield.has_incoming_damage_prevention(card_can_prevent_incoming_damage) {
+            return false;
+        }
+        let hosts: Vec<CardId> = self
+            .battlefield
+            .iter()
+            .filter(|src| {
+                src.attached_to.is_some()
+                    && self.live_statics(src).iter().any(|sa| {
+                        matches!(&sa.effect, SE::WhileCondition { inner, .. } if matches!(**inner, SE::PreventAllDamageToEnchanted))
+                    })
+            })
+            .filter_map(|src| src.attached_to)
+            .collect();
+        if hosts.is_empty() {
+            return false;
+        }
+        let held = hosts.into_iter().filter(|&id| self.damage_sealed_by_aura(id, true)).collect();
+        self.scratch.combat_seals = Some(held);
+        true
     }
 
     /// CR 615 — true when `tgt` prevents combat damage from creatures blocking
@@ -10802,6 +10857,11 @@ impl GameState {
         self.battlefield.iter().any(|s| {
             if s.attached_to == Some(tgt)
                 && self.live_statics(s).iter().any(|sa| {
+                    if let (Some(held), SE::WhileCondition { inner, .. }) = (&self.scratch.combat_seals, &sa.effect)
+                        && matches!(**inner, SE::PreventAllDamageToEnchanted)
+                    {
+                        return held.contains(&tgt);
+                    }
                     self.static_active_is(&sa.effect, s, |e| matches!(
                         e,
                         // General's Kabuto, and the three aura seals that
@@ -12102,6 +12162,13 @@ impl GameState {
             Some(alt) if alt.sneak => Some(alt.clone()),
             _ => Some(crate::effect::shortcut::sneak(cost)),
         }
+    }
+
+    /// "Spells you cast with jump-start aren't exiled" (Jiffy, Vehicle Repairer).
+    pub(crate) fn jump_start_doesnt_exile(&self, p: usize) -> bool {
+        self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::JumpStartDoesntExile))
+        })
     }
 
     /// CR 702.133 — `card` in `p`'s graveyard has jump-start: printed, granted
@@ -37844,6 +37911,7 @@ fn static_effect_to_effects(
             | StaticEffect::GrantStaticAbility { .. }
             | StaticEffect::ControlEnchanted
             | StaticEffect::CreatureSpellsGainOffspring { .. }
+            | StaticEffect::SpellsHaveSquad { .. }
             | StaticEffect::GrantImproviseToSpells { .. }
             | StaticEffect::DoubleDamageToOpponents
             | StaticEffect::DoubleYourSourcesDamageToOpponents
@@ -38324,6 +38392,7 @@ fn static_effect_to_effects(
             | StaticEffect::GraveyardPermanentsHaveRetraceDuringYourTurn
             | StaticEffect::GraveyardCardsHaveRetrace { .. }
             | StaticEffect::GraveyardCardsHaveJumpStart { .. }
+            | StaticEffect::JumpStartDoesntExile
             | StaticEffect::GraveyardCreaturesHaveSneak { .. }
             | StaticEffect::YourGraveyardLandsHaveDredge(_)
             | StaticEffect::OpponentsCantActivateArtifactAbilities
@@ -39039,6 +39108,7 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::HasChosenPlaneswalkerTypeOfSource
         | R::NameChosenForSource
         | R::IsHarnessed
+        | R::IsCombined
         // CR 205.4 — snow is a supertype the decomposition below has no arm
         // for; unrouted, Narfi's "other snow and Zombie creatures" pump was
         // dropped whole.

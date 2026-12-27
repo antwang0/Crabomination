@@ -356,6 +356,7 @@ pub fn intuition() -> CardDefinition {
             filter: None,
             exact: false,
             any_names: true,
+            unlike: false,
         }),
     )
 }

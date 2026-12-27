@@ -13,6 +13,10 @@ impl GameState {
         for ev in events {
             let GameEvent::PermanentEntered { card_id } = *ev else { continue };
             let Some(c) = self.battlefield_find(card_id) else { continue };
+            if c.squad_count > 0 && c.definition.squad_cost().is_none() && !self.stripped_now(card_id) {
+                self.push_granted_squad(card_id);
+                continue;
+            }
             // A granted offspring rides the `kicked` stamp, so a multikicked
             // or non-creature permanent (Marshal's Anthem) is not one.
             let granted = c.paid_granted_offspring()
@@ -24,6 +28,7 @@ impl GameState {
             // A printed and a granted offspring both paid are two triggers.
             let n = usize::from(c.definition.has_offspring().is_some()) + usize::from(granted);
             let controller = c.controller;
+            let plain = granted && self.offspring_is_not_legendary(controller);
             // An enters trigger: Torpor Orb stops it, Panharmonicon doubles it.
             let n = n * super::actions::etb_trigger_multiplier(self, controller, Some(card_id));
             for _ in 0..n {
@@ -40,7 +45,7 @@ impl GameState {
                             override_pt: Some((1, 1)),
                             override_colors: None,
                             enters_tapped: false,
-                            non_legendary: false,
+                            non_legendary: plain,
                             legendary: false,
                             extra_keywords: vec![],
                             no_mana_cost: false,
@@ -51,6 +56,27 @@ impl GameState {
                     .build(),
                 );
             }
+        }
+    }
+
+    /// "Tokens created this way aren't legendary" (Proud Parent).
+    fn offspring_is_not_legendary(&self, seat: usize) -> bool {
+        self.battlefield.iter().filter(|c| c.controller == seat).any(|c| {
+            self.live_statics(c)
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CreatureSpellsGainOffspring { commanders: true, .. }))
+        })
+    }
+
+    /// CR 702.157a — squad given by a static (Robby, Another Dwarf): a copy for each time it was paid, none legendary.
+    fn push_granted_squad(&mut self, card_id: crate::card::CardId) {
+        let Some(controller) = self.battlefield_find(card_id).map(|c| c.controller) else { return };
+        let mut trigger = crate::effect::shortcut::squad_etb().effect;
+        if let Effect::CreateTokenCopyOf { non_legendary, .. } = &mut trigger {
+            *non_legendary = true;
+        }
+        for _ in 0..super::actions::etb_trigger_multiplier(self, controller, Some(card_id)) {
+            self.push_stack(TriggerPush::new(card_id, controller, trigger.clone()).build());
         }
     }
 }

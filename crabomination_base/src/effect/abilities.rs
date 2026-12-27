@@ -2705,6 +2705,8 @@ pub enum StaticEffect {
     /// CR 702.133 — "each [filter] card in your graveyard has jump-start"
     /// (Niv-Mizzet, Supreme), read by `GameState::effective_jump_start`.
     GraveyardCardsHaveJumpStart { filter: SelectionRequirement },
+    /// "Spells you cast with jump-start aren't exiled" (Jiffy, Vehicle Repairer).
+    JumpStartDoesntExile,
     /// CR 702.190 — "Creature cards in your graveyard have sneak [cost]. You
     /// may cast creature spells from your graveyard using their sneak
     /// abilities" (Ninja Teen's level 3): a printed sneak is used as printed,
@@ -4408,6 +4410,9 @@ pub enum StaticEffect {
         /// reflexive trigger off this prevention only, not any removal.
         #[serde(default)]
         deal_removed: bool,
+        /// "If you can't, sacrifice it" (Underdark Beholder): fewer counters than damage.
+        #[serde(default)]
+        or_sacrifice: bool,
     },
     /// Mindsplice Apparatus — "[filter] spells you cast cost {1} less to
     /// cast for each [kind] counter on this artifact."
@@ -4877,7 +4882,11 @@ pub enum StaticEffect {
     /// (`GameState::granted_offspring_cost`) for a creature spell with no
     /// kicker or offspring of its own; the copy is made by the granting
     /// permanent's trigger over `SelectionRequirement::PaidGrantedOffspring`.
-    CreatureSpellsGainOffspring { cost: crate::mana::ManaCost },
+    /// `commanders`: only commander spells do, and the copy isn't legendary (Proud Parent).
+    CreatureSpellsGainOffspring { cost: crate::mana::ManaCost, commanders: bool },
+    /// "[filter] spells you cast have squad {cost}. Tokens created this way aren't legendary" (CR 702.157 — Robby, Another
+    /// Dwarf). Read by `GameState::squad_cost_for`; the trigger is `game/offspring.rs`'s.
+    SpellsHaveSquad { filter: SelectionRequirement, cost: crate::mana::ManaCost },
     /// "[filter] spells you cast have improvise" (CR 702.126 — Inspiring
     /// Statuary). Rides the convoke grant's cast gate and helper paths.
     GrantImproviseToSpells { filter: SelectionRequirement },

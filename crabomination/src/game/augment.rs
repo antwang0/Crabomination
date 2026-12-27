@@ -42,6 +42,41 @@ impl GameState {
         }
     }
 
+    /// `Effect::MashTogether`: the second card goes under the first, and they enter as one. One gone, the other enters alone.
+    pub(crate) fn mash_together(&mut self, a: &Selector, b: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        let mut cards: Vec<CardId> = Vec::new();
+        for slot in [a, b] {
+            let id = self.resolve_selector(slot, ctx).into_iter().find_map(|e| match e {
+                EntityRef::Card(c) | EntityRef::Permanent(c) => Some(c),
+                EntityRef::Player(_) => None,
+            });
+            cards.extend(id.filter(|id| {
+                !cards.contains(id) && self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *id && !c.is_token))
+            }));
+        }
+        let Some(&first) = cards.first() else { return };
+        let locked = self.find_card_anywhere(first).map(|c| c.definition.arc()).is_none_or(|def| {
+            self.battlefield_entry_from_zone_blocked(&def, crate::card::Zone::Graveyard)
+        });
+        if locked {
+            return;
+        }
+        if let Some(&second) = cards.get(1)
+            && let Some(home) = self.players.iter().position(|p| p.graveyard.iter().any(|c| c.id == second))
+            && let Some(part) = Self::take_card(&mut self.players[home].graveyard, second)
+        {
+            events.push(GameEvent::CardLeftGraveyard { player: home, card_id: second });
+            for p in &mut self.players {
+                if let Some(at) = p.graveyard.iter().position(|c| c.id == first) {
+                    p.graveyard[at].mash(part);
+                    break;
+                }
+            }
+        }
+        let onto = crate::effect::ZoneDest::Battlefield { controller: crate::effect::PlayerRef::You, tapped: false };
+        self.move_card_to(first, &onto, ctx, events);
+    }
+
     /// `Effect::SearchCombine`: the card with augment is picked out of `ctx`'s
     /// controller's library, and graveyard when that is searched too.
     pub(crate) fn search_combine(

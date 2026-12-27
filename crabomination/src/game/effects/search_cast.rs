@@ -29,6 +29,16 @@ impl GameState {
         !self.no_search_this_turn && !self.search_lock_against(searcher, true)
     }
 
+    /// Two cards of `seat`'s library share a mana value, power, toughness or card type (The Karst, Enchanted).
+    pub(crate) fn library_cards_alike(&self, seat: usize, a: CardId, b: CardId) -> bool {
+        let of = |id| self.players[seat].library.iter().find(|c| c.id == id).map(|c| &c.definition);
+        let (Some(a), Some(b)) = (of(a), of(b)) else { return false };
+        let sized = |d: &crate::card::CardDefinition| d.is_creature() || d.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Vehicle);
+        a.cost.cmc() == b.cost.cmc()
+            || a.card_types.iter().any(|t| b.card_types.contains(t))
+            || sized(a) && sized(b) && (a.power == b.power || a.toughness == b.toughness)
+    }
+
     /// How deep `p`'s search reaches: Aven Mindcensor's "the top four cards
     /// instead" (`usize::MAX`: the whole library).
     pub(crate) fn library_search_window(&self, p: usize) -> usize {

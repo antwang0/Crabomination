@@ -38,6 +38,9 @@ fn plays(action: &GameAction, id: CardId) -> bool {
 }
 
 pub(super) fn pick_graveyard_grant(state: &GameState, seat: usize, scored: bool, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty()
         || !state.stack.is_empty()
         || !state.on_active_team(seat)

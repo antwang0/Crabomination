@@ -6588,6 +6588,7 @@ pub fn magma_pummeler() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: true,
+                or_sacrifice: false,
             },
         }],
         ..creature("Magma Pummeler", cost(&[x(), r(), r()]), vec![CreatureType::Elemental], 0, 0)

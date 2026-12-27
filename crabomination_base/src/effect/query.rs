@@ -496,6 +496,7 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::MostWordsInNameAmong(s0)
         | V::UniqueVowelsInNameOf(s0)
         | V::PickedLettersInNameOf(s0)
+        | V::ChosenLetterInNameOf(s0)
         | V::ManaSymbolsIn { what: s0, .. }
         | V::HighestManaValueAmong(s0)
         | V::ColorCountOf(s0)
@@ -2236,6 +2237,7 @@ impl Effect {
             Effect::SwitchBlockers { first, second } => sel_has_target(first) || sel_has_target(second),
             Effect::SearchCombine { host, .. } => sel_has_target(host),
             Effect::CombineWithHost { card, host } => sel_has_target(card) || sel_has_target(host),
+            Effect::MashTogether { a, b } | Effect::GainTextBoxOf { what: a, of: b } => sel_has_target(a) || sel_has_target(b),
             Effect::RollToVisitAttractions | Effect::ClaimThePrize => false,
             Effect::NextRollExtraDieThisTurn { who } => player_has_target(who),
             Effect::RemoveCountersFromAmongDrawAndLoseLife => false,
@@ -2699,7 +2701,7 @@ impl Effect {
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
             Effect::ShuffleLibrary { who } | Effect::ExchangeGreatest { with: who, .. } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
-            Effect::ResetCommanderTax | Effect::EndMonarchy => false,
+            Effect::ResetCommanderTax | Effect::EndMonarchy | Effect::RetireCommanders | Effect::AdditionalStepAfterPhase { .. } => false,
             Effect::BecomeCopyOfRandomCard { what, .. }
             | Effect::SpellBecomesCopyOf { what, .. }
             | Effect::CopyChapterOf { what, .. } => sel_has_target(what),
@@ -3663,6 +3665,7 @@ impl Effect {
             // already-on-bf source/target.
             Effect::Fight { defender, .. } => sel_filter(defender),
             Effect::CombineWithHost { host, .. } | Effect::SearchCombine { host, .. } => sel_filter(host),
+            Effect::MashTogether { a, .. } | Effect::GainTextBoxOf { what: a, .. } => sel_filter(a),
             Effect::DealDamageToEachOther { first, second, .. } => sel_filter(first).or_else(|| sel_filter(second)),
             Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_filter(target),
             // Either slot can be the target: Feral Contest picks the attacker,
@@ -6467,6 +6470,7 @@ impl Effect {
                 Effect::SwitchBlockers { first, second } => sel_find(first, slot).or_else(|| sel_find(second, slot)),
                 Effect::SearchCombine { host, .. } => sel_find(host, slot),
                 Effect::CombineWithHost { card, host } => sel_find(card, slot).or_else(|| sel_find(host, slot)),
+                Effect::MashTogether { a, b } | Effect::GainTextBoxOf { what: a, of: b } => sel_find(a, slot).or_else(|| sel_find(b, slot)),
                 Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_find(target, slot),
                 Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_find(what, slot),
                 Effect::MustBlockTarget { blocker, attacker } => {

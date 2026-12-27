@@ -126,3 +126,12 @@ pub use playtest_p::*;
 #[path = "../../../src/sets/decks/unsets_a.rs"]
 mod unsets_a;
 pub use unsets_a::*;
+#[path = "../../../src/sets/decks/playtest_q.rs"]
+mod playtest_q;
+pub use playtest_q::*;
+#[path = "../../../src/sets/decks/unsets_b.rs"]
+mod unsets_b;
+pub use unsets_b::*;
+#[path = "../../../src/sets/decks/playtest_r.rs"]
+mod playtest_r;
+pub use playtest_r::*;

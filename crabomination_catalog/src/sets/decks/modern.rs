@@ -56883,6 +56883,7 @@ pub fn gifts_ungiven() -> CardDefinition {
             filter: None,
             exact: false,
             any_names: false,
+            unlike: false,
         },
         ..Default::default()
     }

@@ -717,6 +717,7 @@ pub fn emergent_ultimatum() -> CardDefinition {
                 filter: Some(R::Monocolored),
                 exact: false,
                 any_names: false,
+                unlike: false,
             },
             Effect::CastAnyOrderWithoutPaying {
                 what: Selector::CardExiledWithSource,
@@ -1214,6 +1215,7 @@ pub fn burning_rune_demon() -> CardDefinition {
                 filter: Some(R::Not(std::sync::Arc::new(R::HasName("Burning-Rune Demon".into())))),
                 exact: true,
                 any_names: false,
+                unlike: false,
             }),
         })],
         ..creature(

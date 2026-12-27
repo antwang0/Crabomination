@@ -199,6 +199,7 @@ pub fn vuzzle_spaceship() -> CardDefinition {
                         single: false,
                         even_without: true,
                         deal_removed: false,
+                        or_sacrifice: false,
                     },
                 ),
                 stat("Thrusters [6] \u{2192} Flying", StaticEffect::SelfHasKeywordIf { keyword: Keyword::Flying, condition: hull(6) }),

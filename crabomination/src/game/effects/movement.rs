@@ -1417,15 +1417,16 @@ impl GameState {
         if statics & prevent_static::REMOVE_COUNTERS != 0
             && let EntityRef::Permanent(cid) = ent
             && amount > 0
-            && let Some((kind, single, deal_removed)) = self.battlefield_find(cid).and_then(|c| {
+            && let Some((kind, single, deal_removed, or_sacrifice)) = self.battlefield_find(cid).and_then(|c| {
                 self.live_statics(c).iter().find_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::PreventDamageByRemovingCounters {
                         kind,
                         single,
                         even_without,
                         deal_removed,
+                        or_sacrifice,
                     } => (even_without || c.counter_count(kind) > 0 || combat && self.scratch.combat_counter_shed.contains(&cid))
-                        .then_some((kind, single, deal_removed)),
+                        .then_some((kind, single, deal_removed, or_sacrifice)),
                     _ => None,
                 })
             })
@@ -1456,6 +1457,10 @@ impl GameState {
                     if deal_removed {
                         self.queue_prevention_reflexive_damage(cid, controller, removed, false);
                     }
+                }
+                // Underdark Beholder: "If you can't, sacrifice it."
+                if or_sacrifice && removed < amount {
+                    self.sacrifice_by(&EffectContext::for_ability(cid, controller, None), cid, controller, events);
                 }
             }
             return 0;

@@ -29,6 +29,8 @@ KINDS = {"+1/+1": "PlusOnePlusOne", "-1/-1": "MinusOneMinusOne", "+1/+0": "PlusO
 # isolation / arrowhead counter by name, so only proliferate-style "a kind of
 # counter" reads could tell).
 REVIEWED = {
+    "Togglodyte": "\"enters turned on\": the switch rides Charge",
+    "The Fallen Apart": "\"enters with two arms and two legs\"",
     "Icatian Javelineers": "javelin counter rides Charge",
     "Wishclaw Talisman": "wish counter rides Charge",
     "Prism Array": "crystal counter rides Charge",

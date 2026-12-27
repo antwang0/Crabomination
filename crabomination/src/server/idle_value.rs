@@ -75,6 +75,9 @@ fn first_ability(
 
 /// After combat, or in the end step before `seat`'s turn.
 pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty() || !state.stack.is_empty() {
         return None;
     }
@@ -239,6 +242,9 @@ fn pick_guard_untap(state: &GameState, seat: usize) -> Option<GameAction> {
 
 /// Once blocks are in.
 pub(super) fn pick_through_damage(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty()
         || !state.stack.is_empty()
         || state.step != TurnStep::DeclareBlockers

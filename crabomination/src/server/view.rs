@@ -947,20 +947,13 @@ fn project_player(
         },
         commanders: player.commanders.clone(),
         // Tax tally per commander (CR 903.8). Resolve each id to a name the
-        // same way `commander_damage_taken` does: any tracked zone first,
-        // then the command zones (which `find_card_anywhere` skips).
+        // same way `commander_damage_taken` does, wherever the card is.
         commander_casts: player
             .commanders
             .iter()
             .map(|id| {
                 let name = state
                     .find_card_anywhere(*id)
-                    .or_else(|| {
-                        state
-                            .players
-                            .iter()
-                            .find_map(|p| p.command.iter().find(|c| c.id == *id))
-                    })
                     .map(|c| c.definition.name.to_string())
                     .unwrap_or_else(|| "Commander".to_string());
                 (name, state.commander_cast_count.get(id).copied().unwrap_or(0))

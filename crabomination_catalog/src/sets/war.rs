@@ -3144,6 +3144,7 @@ pub fn ugins_conjurant() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         ..Default::default()

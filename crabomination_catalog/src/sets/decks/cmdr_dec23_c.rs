@@ -1754,6 +1754,7 @@ pub fn rock_hydra() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         )],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),

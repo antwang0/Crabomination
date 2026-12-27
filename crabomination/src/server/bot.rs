@@ -457,6 +457,9 @@ pub const RF_SPLASH: u64 = 1 << 24;
 /// ladder's `-nd` arm; blunder set v7 (2026-12-09). Not in
 /// [`RATING_FIX_NAMES`]: `rf:all` must not turn the guards off.
 pub const RF_NO_DECKING: u64 = 1 << 25;
+/// Inverted, as [`RF_NO_DECKING`]: a pod seat without the rules for what no score sees (`idle_value`, `table_rocks`, `seal`,
+/// `end_step_ping`, `idle_pump`, `combat_ability`, `answer_ability`, `graveyard_grant`, `extra_combat`): `+noidle`.
+pub const RF_NO_IDLE: u64 = 1 << 54;
 /// [`EvalWeights::rating_fixes`] bit: in a duel, crack a free land fetch
 /// (Evolving Wilds) for a colour the hand is missing
 /// ([`land_ramp::pick_land_fix`](super::land_ramp::pick_land_fix); needs
@@ -5436,6 +5439,7 @@ impl HeuristicBot {
                         .or_else(|| super::library_top::pick_library_top(state, seat))
                         .or_else(|| super::seal::pick_seal(state, seat, &self.weights))
                         .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
+                        .or_else(|| super::table_rocks::pick_table_rock(state, seat, &self.weights))
                         .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::planar_die::pick_paid_roll(state, seat))
@@ -5465,6 +5469,7 @@ impl HeuristicBot {
                         .or_else(|| super::library_top::pick_library_top(state, seat))
                         .or_else(|| super::seal::pick_seal(state, seat, &self.weights))
                         .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
+                        .or_else(|| super::table_rocks::pick_table_rock(state, seat, &self.weights))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
                         .or_else(|| super::selection_sink::pick_selection_sink(state, seat))
                         .or_else(|| super::counter_sink::pick_self_counter_sink(state, seat))
@@ -6057,16 +6062,21 @@ fn decide_pending_policy_inner(
             let wanted = if w.fixes(play_fixes::SURVEIL) { play_fixes::lands_wanted(state, seat) } else { 5 };
             decide_scry_with(state, seat, cards, *mode, wanted, w.rating_fixes)
         }
-        // Prismatic Strands names the color hitting the bot hardest. The ask
+        // Prismatic Strands and Avacyn name the color hitting the bot hardest,
+        // else the opponents' densest: never what its own hand wants. The ask
         // comes while it resolves, off every zone: the paused resume holds it
         // (`optional_trigger_def`), or the inline snapshot.
         crate::decision::Decision::ChooseColor { source, legal }
-            if optional_trigger_def(state, *source)
-                .or_else(|| state.resolving_spell_def(*source))
-                .is_some_and(|d| matches!(d.effect, Effect::PreventAllDamageFromChosenColorGlobally))
-                && super::fog::fog_color(state, seat).is_some_and(|c| legal.contains(&c)) =>
+            if state.commander_game()
+                && !legal.is_empty()
+                && optional_trigger_def(state, *source)
+                    .or_else(|| state.resolving_spell_def(*source))
+                    .is_some_and(|d| d.chosen_color_aimed_at_opponents()) =>
         {
-            crate::decision::DecisionAnswer::Color(super::fog::fog_color(state, seat).unwrap_or(legal[0]))
+            let color = super::fog::fog_color(state, seat)
+                .filter(|c| legal.contains(c))
+                .unwrap_or_else(|| state.densest_color_among_opponents_of(seat, legal));
+            crate::decision::DecisionAnswer::Color(color)
         }
         // AutoDecider takes the first legal color (usually White). Pick
         // the color the bot's HAND actually demands — the most colored
@@ -10930,10 +10940,14 @@ fn decide_choose_cards(
                 ranked.into_iter().take(max as usize).map(|(id, ..)| id).collect();
             return fill_to_min(chosen);
         }
+        let removal = super::zone_picks::takes_off_the_board(state);
         let mut ranked: Vec<(crate::card::CardId, i32)> = candidates
             .iter()
             .filter_map(|(id, _)| {
                 let c = state.battlefield.iter().find(|c| c.id == *id)?;
+                if removal {
+                    return (!state.same_team(c.controller, seat)).then(|| (*id, permanent_value(state, *id, w)));
+                }
                 // Only enemy creatures; prefer untapped (tapping a tapped
                 // creature is wasted) and higher power.
                 (!state.same_team(c.controller, seat))
@@ -12264,6 +12278,8 @@ struct BoardFacts {
     /// A `CreatureSpellsGainOffspring` static is on the board (Zinnia), so a
     /// hand creature with no kicker of its own has one to pay.
     grants_offspring: bool,
+    /// A `SpellsHaveSquad` static is on the board (Robby).
+    grants_squad: bool,
     grants_sticker_kicker: bool,
     /// A `GrantConspireToSpells` static is on the board (Wort).
     grants_conspire: bool,
@@ -12301,6 +12317,7 @@ impl BoardFacts {
             grants_delve: false,
             prepared: false,
             grants_offspring: false,
+            grants_squad: false,
             grants_sticker_kicker: false,
             grants_conspire: false,
             grants_escape: false,
@@ -12342,6 +12359,7 @@ impl BoardFacts {
                         f.grants_convoke = true
                     }
                     SE::CreatureSpellsGainOffspring { .. } => f.grants_offspring = true,
+                    SE::SpellsHaveSquad { .. } => f.grants_squad = true,
                     SE::CreatureSpellsHaveStickerKicker { .. } => f.grants_sticker_kicker = true,
                     SE::SpellsYouCastHaveDelve => f.grants_delve = true,
                     SE::GrantConspireToSpells { .. } => f.grants_conspire = true,
@@ -12435,6 +12453,9 @@ fn hand_specialties(state: &GameState, seat: usize, facts: &BoardFacts) -> u32 {
         }
         if facts.grants_offspring && def.is_creature() {
             m |= spec::KICKER;
+        }
+        if facts.grants_squad && def.is_permanent() && !def.is_land() {
+            m |= spec::SQUAD;
         }
         if facts.grants_sticker_kicker && def.is_creature() {
             m |= spec::KICKERS;
@@ -13704,7 +13725,7 @@ fn cast_candidates_all<'a>(
         .filter(|c| {
             c.definition.has_kicker().is_some()
                 || (facts.grants_offspring
-                    && state.granted_offspring_cost(seat, &c.definition).is_some())
+                    && state.granted_offspring_cost(seat, c).is_some())
         })
     {
         let effect = &c.definition.effect;
@@ -13746,7 +13767,7 @@ fn cast_candidates_all<'a>(
         // or offspring (Agate Instigator under Zinnia) is pure upside too.
         let both = (facts.grants_offspring
             && c.definition.kicker_options.is_empty()
-            && state.granted_offspring_beside_own(seat, &c.definition).is_some())
+            && state.granted_offspring_beside_own(seat, c).is_some())
         .then(|| GameAction::CastSpellKickers {
             card_id: c.id,
             kickers: vec![crate::card::GRANTED_OFFSPRING_OPTION],
@@ -13797,7 +13818,7 @@ fn cast_candidates_all<'a>(
             (None, vec![])
         };
         let mut opts: Vec<u8> = (0..c.definition.kicker_options.len() as u8).collect();
-        if facts.grants_offspring && state.granted_offspring_beside_own(seat, &c.definition).is_some() {
+        if facts.grants_offspring && state.granted_offspring_beside_own(seat, c).is_some() {
             opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
         }
         if facts.grants_sticker_kicker && c.definition.is_creature() {
@@ -13940,7 +13961,7 @@ fn cast_candidates_all<'a>(
     for c in state.players[seat].hand.iter() {
         let def = &c.definition;
         let entwine = def.has_entwine().is_some();
-        let squad = def.squad_cost().is_some();
+        let squad = state.squad_cost_for(seat, c).is_some();
         let fuse = def.split.as_deref().is_some_and(|s| s.fuse);
         if !(entwine || squad || fuse) {
             continue;

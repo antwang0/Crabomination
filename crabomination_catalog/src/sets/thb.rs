@@ -315,6 +315,7 @@ pub fn polukranos_unchained() -> CardDefinition {
                 single: false,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

@@ -2497,15 +2497,19 @@ pub fn invasion_of_karsus() -> CardDefinition {
 /// the battlefield tapped, the other to hand; 20 both onto the battlefield
 /// tapped.
 pub fn druid_of_the_emerald_grove() -> CardDefinition {
-    use crate::effect::ZoneDest;
-    let basic = || R::Land.and(R::IsBasicLand);
-    let to_hand = || Effect::Search { who: PlayerRef::You, filter: basic(), to: ZoneDest::Hand(PlayerRef::You) };
-    let to_bf = || Effect::Search {
-        who: PlayerRef::You,
-        filter: basic(),
-        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+    use crate::effect::{LibraryPosition, ZoneDest};
+    // The search comes before the roll: the cards wait on top of the library, and it is shuffled again after.
+    let top = ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top };
+    let land = || ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true };
+    let hand = || ZoneDest::Hand(PlayerRef::You);
+    let all = |to| Effect::Move { what: Selector::LastMoved, to };
+    let one = |chosen, to| Box::new(Effect::Move { what: Selector::SeparatedPile { chosen }, to });
+    let split = Effect::ChooseOneAmong {
+        what: Selector::LastMoved,
+        chooser: PlayerRef::You,
+        chosen: one(true, land()),
+        other: one(false, hand()),
     };
-    let one_search = |a, b| Effect::OneSearch { body: Box::new(Effect::Seq(vec![a, b])), may: false };
     CardDefinition {
         name: "Druid of the Emerald Grove",
         cost: cost(&[generic(3), g()]),
@@ -2513,19 +2517,19 @@ pub fn druid_of_the_emerald_grove() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Dwarf, CreatureType::Druid], ..Default::default() },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::RollDie {
-            sides: 20,
-            count: Value::ONE,
-            modifier: Value::ZERO,
-            reroll_at_most: 0,
-            ignore_lowest: 0,
-            results: vec![
-                (0, 9, one_search(to_hand(), to_hand())),
-                (10, 19, one_search(to_bf(), to_hand())),
-                (20, u8::MAX, one_search(to_bf(), to_bf())),
-            ],
-            on_doubles: None,
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::SearchUpToN { who: PlayerRef::You, filter: R::Land.and(R::IsBasicLand), to: top, count: Value::Const(2) },
+            Effect::RollDie {
+                sides: 20,
+                count: Value::ONE,
+                modifier: Value::ZERO,
+                reroll_at_most: 0,
+                ignore_lowest: 0,
+                results: vec![(0, 9, all(hand())), (10, 19, split), (20, u8::MAX, all(land()))],
+                on_doubles: None,
+            },
+            Effect::ShuffleLibrary { who: PlayerRef::You },
+        ]))],
         ..Default::default()
     }
 }

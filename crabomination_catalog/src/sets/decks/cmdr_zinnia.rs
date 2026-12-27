@@ -71,7 +71,7 @@ pub fn zinnia_valleys_voice() -> CardDefinition {
             },
             StaticAbility {
                 description: "Creature spells you cast gain offspring {2} as you cast them.",
-                effect: StaticEffect::CreatureSpellsGainOffspring { cost: cost(&[generic(2)]) },
+                effect: StaticEffect::CreatureSpellsGainOffspring { cost: cost(&[generic(2)]), commanders: false },
             },
         ],
         ..creature("Zinnia, Valley's Voice", cost(&[u(), r(), w()]), vec![CreatureType::Bird, CreatureType::Bard], 1, 3)

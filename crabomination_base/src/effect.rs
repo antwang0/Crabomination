@@ -1726,6 +1726,8 @@ pub enum Value {
     /// How often the letter an `Effect::PickLetterThen` chose appears in those
     /// names (When Fluffy Bunnies Attack).
     PickedLettersInNameOf(std::sync::Arc<Selector>),
+    /// How often the letter the source chose as it entered appears in those names (Staff of the Letter Magus).
+    ChosenLetterInNameOf(std::sync::Arc<Selector>),
     /// How many dice the latest roll was ("your third die each turn" within a
     /// roll of several — Resolute Veggiesaur). Ignored dice don't count.
     LastRollDice,
@@ -7556,6 +7558,11 @@ pub enum Effect {
     /// Unstable — combine `card` (one with augment, off the battlefield) with
     /// the host `host`; its controller keeps it.
     CombineWithHost { card: Selector, host: Selector },
+    /// "This creature has the text box of each card exiled with it" (Do-It-Yourself Seraph): `what` gains the keywords and
+    /// abilities of the cards `of` names, until it leaves.
+    GainTextBoxOf { what: Selector, of: Selector },
+    /// Two creature cards in graveyards enter under your control as one creature (Monster Mash-Up, Grusilda).
+    MashTogether { a: Selector, b: Selector },
     /// "Search your library [and/or graveyard] for a card with augment and
     /// combine it with [host]", then shuffle.
     SearchCombine { host: Selector, graveyard: bool },
@@ -7614,6 +7621,9 @@ pub enum Effect {
         /// Names may repeat ("search for three cards" — Intuition).
         #[serde(default)]
         any_names: bool,
+        /// No two share a mana value, power, toughness or card type (The Karst, Enchanted).
+        #[serde(default)]
+        unlike: bool,
     },
     /// The Beacon cycle's "shuffle this card into its owner's library": moves the
     /// resolving spell from the stack to the library, before it would reach the
@@ -12721,6 +12731,10 @@ pub enum Effect {
     /// `count` extra upkeep steps; when the active player leaves the Upkeep
     /// with one banked, the turn loops back to another Upkeep (Paradox Haze).
     AdditionalUpkeepStep { count: Value },
+    /// CR 500.8 — "after this phase, there is an additional [untap, upkeep or draw] step" (Untap, Upkeep, Draw).
+    AdditionalStepAfterPhase { step: crate::turn_step::TurnStep },
+    /// Each of your commanders stops being one and is shuffled into your library (The Highland Runner).
+    RetireCommanders,
     /// CR 500.8 — "there is an additional beginning phase after this phase"
     /// (Sphinx of the Second Sun), banked on the game.
     AdditionalBeginningPhase { count: Value },
@@ -13978,6 +13992,7 @@ impl Default for Effect {
 
 mod query;
 pub mod words;
+mod rare_words;
 
 /// Serde default for `Effect::RollDie.modifier` — a zero (no-op) die-roll
 /// modifier, so snapshots written before CR 706.2 modifiers existed still

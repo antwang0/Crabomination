@@ -4148,7 +4148,12 @@ impl GameState {
             self.first_strikers_this_combat = striking;
         }
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, fs_or_ds, events)?;
+        let held = self.hold_conditional_seals();
+        let dealt = self.resolve_combat_damage_with_filter(&computed, fs_or_ds, events);
+        if held {
+            self.scratch.combat_seals = None;
+        }
+        dealt?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
         self.spend_next_combat_damage(&computed, fs_or_ds);
@@ -4194,7 +4199,12 @@ impl GameState {
                 || if struck.is_empty() { !kws.has_kw(&Keyword::FirstStrike) } else { !struck.contains(&id) }
         };
         let mark = events.len();
-        self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events)?;
+        let held = self.hold_conditional_seals();
+        let dealt = self.resolve_combat_damage_with_filter(&computed, regular_or_ds, events);
+        if held {
+            self.scratch.combat_seals = None;
+        }
+        dealt?;
         self.log_combat_damage_sources(&events[mark..]);
         self.consume_combat_damage_doubles(&events[mark..]);
         self.spend_next_combat_damage(&computed, regular_or_ds);

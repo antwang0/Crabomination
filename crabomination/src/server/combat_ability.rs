@@ -63,6 +63,9 @@ fn cheap(ab: &ActivatedAbility, fights: bool) -> bool {
 }
 
 pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if w.rating_fixes & super::bot::RF_NO_IDLE != 0 {
+        return None;
+    }
     if state.players[seat].commanders.is_empty()
         || state.step != TurnStep::DeclareBlockers
         || !state.stack.is_empty()

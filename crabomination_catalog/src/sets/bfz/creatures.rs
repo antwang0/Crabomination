@@ -197,6 +197,7 @@ pub fn undergrowth_champion() -> CardDefinition {
                 single: true,
                 even_without: false,
                 deal_removed: false,
+                or_sacrifice: false,
             },
         }],
         triggered_abilities: vec![landfall(Effect::AddCounter {

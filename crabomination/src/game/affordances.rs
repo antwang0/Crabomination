@@ -1034,7 +1034,7 @@ impl GameState {
             .filter(|c| {
                 c.definition.has_kicker().is_some()
                     || c.definition.kicker_action_cost.is_some()
-                    || (grants_offspring && self.granted_offspring_cost(caster, &c.definition).is_some())
+                    || (grants_offspring && self.granted_offspring_cost(caster, c).is_some())
             })
             .map(|c| {
                 let needs_target = c.definition.effect.requires_target();
@@ -1083,7 +1083,7 @@ impl GameState {
             .iter()
             .filter_map(|c| {
                 let mut opts: Vec<u8> = (0..c.definition.kicker_options.len() as u8).collect();
-                if self.granted_offspring_beside_own(caster, &c.definition).is_some() {
+                if self.granted_offspring_beside_own(caster, c).is_some() {
                     opts.push(crate::card::GRANTED_OFFSPRING_OPTION);
                 }
                 if self.granted_sticker_kicker(caster, &c.definition).is_some() {
@@ -1301,7 +1301,7 @@ impl GameState {
         let hand: Vec<(CardId, bool, Option<_>)> = self.players[caster]
             .hand
             .iter()
-            .filter(|c| c.definition.squad_cost().is_some())
+            .filter(|c| self.squad_cost_for(caster, c).is_some())
             .map(|c| {
                 let needs_target = c.definition.effect.requires_target();
                 (c.id, needs_target, needs_target.then(|| c.definition.effect.clone()))

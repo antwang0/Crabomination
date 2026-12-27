@@ -137,6 +137,7 @@ mod keyword_shield;
 mod answer_ability;
 mod idle_pump;
 mod idle_value;
+pub(crate) mod table_rocks;
 mod lethal_pump;
 mod defensive_ability;
 mod team_combat;

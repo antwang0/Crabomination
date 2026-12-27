@@ -8626,7 +8626,7 @@ impl GameState {
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .and_then(|c| c.definition.squad_cost().cloned())
+            .and_then(|c| self.squad_cost_for(p, c))
             .ok_or(GameError::CardNotInHand(card_id))?;
         // The squad cost is part of the total cost, `times` times (CR 601.2f).
         let extra = self
@@ -10958,12 +10958,12 @@ impl GameState {
     pub fn granted_offspring_cost(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if Self::has_own_optional_cost(def) {
+        if Self::has_own_optional_cost(&card.definition) {
             return None;
         }
-        self.granted_offspring_static_cost(p, def)
+        self.granted_offspring_static_cost(p, card)
     }
 
     /// A kicker, action kicker or "and/or" kicker of the card's own.
@@ -10977,26 +10977,46 @@ impl GameState {
     pub fn granted_offspring_beside_own(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if !Self::has_own_optional_cost(def) {
+        if !Self::has_own_optional_cost(&card.definition) {
             return None;
         }
-        self.granted_offspring_static_cost(p, def)
+        self.granted_offspring_static_cost(p, card)
     }
 
     fn granted_offspring_static_cost(
         &self,
         p: usize,
-        def: &crate::card::CardDefinition,
+        card: &CardInstance,
     ) -> Option<crate::mana::ManaCost> {
-        if !def.is_creature() {
+        if !card.definition.is_creature() {
+            return None;
+        }
+        // By identity: the card may be in no zone while it is being cast.
+        let commander = self.players[p].commanders.contains(&card.id);
+        self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
+                crate::effect::StaticEffect::CreatureSpellsGainOffspring { cost, commanders } => {
+                    (!commanders || commander).then(|| cost.clone())
+                }
+                _ => None,
+            })
+        })
+    }
+
+    /// CR 702.157 — the squad cost of a card `p` would cast: its own, or one a static gives it.
+    pub fn squad_cost_for(&self, p: usize, card: &CardInstance) -> Option<crate::mana::ManaCost> {
+        if let Some(own) = card.definition.squad_cost() {
+            return Some(own.clone());
+        }
+        if !card.definition.is_permanent() || card.definition.is_land() {
             return None;
         }
         self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
-                crate::effect::StaticEffect::CreatureSpellsGainOffspring { cost } => {
-                    Some(cost.clone())
+            self.live_statics(c).iter().find_map(|sa| match self.active_static(&sa.effect, c)? {
+                crate::effect::StaticEffect::SpellsHaveSquad { filter, cost } => {
+                    self.evaluate_requirement_on_card(filter, card, p).then(|| cost.clone())
                 }
                 _ => None,
             })
@@ -11644,7 +11664,7 @@ impl GameState {
         let kicker_options: Vec<u8> = if self.cast_kicker_options.is_empty() {
             Vec::new()
         } else {
-            let beside = self.granted_offspring_beside_own(p, &card.definition).is_some();
+            let beside = self.granted_offspring_beside_own(p, &card).is_some();
             let sticker = self.granted_sticker_kicker(p, &card.definition).is_some();
             // CR 702.33b — each is paid at most once.
             let mut seen = 0u64;
@@ -11667,7 +11687,7 @@ impl GameState {
             && (card.definition.has_kicker().is_some()
                 || card.definition.kicker_action_cost.is_some()
                 || !kicker_options.is_empty()
-                || self.granted_offspring_cost(p, &card.definition).is_some());
+                || self.granted_offspring_cost(p, &card).is_some());
         card.kicked = kicked;
         // CR 702.33 — a spell kicked with its one kicker cost was kicked once:
         // `Value::TimesKicked` reads 1, not multikicker's unset 0.
@@ -12313,7 +12333,7 @@ impl GameState {
         if kicked && let Some(kick) = card.definition.has_kicker() {
             // CR 107.3a — "Kicker {X}": the X announced is the X paid.
             cost.symbols.extend(kick.with_x_value(x_value.unwrap_or(0)).symbols);
-        } else if kicked && let Some(off) = self.granted_offspring_cost(p, &card.definition) {
+        } else if kicked && let Some(off) = self.granted_offspring_cost(p, &card) {
             // CR 702.175 — a granted offspring cost (Zinnia).
             cost.symbols.extend(off.symbols);
         }
@@ -12324,7 +12344,7 @@ impl GameState {
         }
         // …or one paid beside the card's own kicker / offspring.
         if card.kicked_options.contains(&crate::card::GRANTED_OFFSPRING_OPTION)
-            && let Some(off) = self.granted_offspring_beside_own(p, &card.definition)
+            && let Some(off) = self.granted_offspring_beside_own(p, &card)
         {
             cost.symbols.extend(off.symbols);
         }
@@ -15710,7 +15730,7 @@ impl GameState {
             x_value.unwrap_or(0).max(sac_x.unwrap_or(0)),
             spent,
             mayhem,
-            gy_cast,
+            gy_cast || jumpstart && self.jump_start_doesnt_exile(p),
         )?;
         // Sacrifice/discard events precede the cast events in the log.
         cost_events.append(&mut events);
