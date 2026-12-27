@@ -629,3 +629,20 @@ fn a_variant_deals_the_heroes() {
         drain_stack(&mut g);
     }
 }
+
+/// "If the Horde would lose life, put that many cards … into its graveyard" *instead* (CR 614.6): nobody has lost life, so
+/// Vito and Bloodthirsty Conqueror don't feed each other for ever (3-seat pod, seed 36905 game 11).
+#[test]
+fn a_deck_that_would_lose_life_has_lost_none() {
+    for (kind, taken) in [(ChallengeKind::Horde, 1), (ChallengeKind::Hydra, 0), (ChallengeKind::Xenagos, 0)] {
+        let (mut g, boss) = against(kind, 2, filler(9));
+        ready(&mut g, 0, catalog::vito_thorn_of_the_dusk_rose());
+        ready(&mut g, 0, catalog::bloodthirsty_conqueror());
+        let was = life(&g, 0);
+        resolve(&mut g, &crabomination::effect::shortcut::gain_life(1), CardId(0), 0);
+        settle(&mut g);
+        assert!(g.game_over.is_none(), "{kind:?}");
+        assert_eq!((life(&g, 0) - was, g.players[boss].graveyard.len()), (1, taken), "{kind:?}");
+        assert_eq!(g.players[boss].life_lost_this_turn, 0, "{kind:?}");
+    }
+}

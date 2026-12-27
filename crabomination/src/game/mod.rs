@@ -7937,6 +7937,10 @@ impl GameState {
             p.life = p.life.saturating_add(delta);
             p.life
         };
+        // A challenge deck has no life to gain or lose: cards or damage come instead (`challenge.rs`).
+        if self.challenge_seat() == Some(seat) {
+            return new_total;
+        }
 
         if delta > 0 {
             self.players[seat].life_gained_this_turn =
@@ -7984,6 +7988,9 @@ impl GameState {
     pub fn adjust_life_applied(&mut self, seat: usize, delta: i32) -> i32 {
         let before = self.effective_life(seat);
         let after = self.adjust_life(seat, delta);
+        if self.challenge_seat() == Some(seat) {
+            return 0;
+        }
         after.saturating_sub(before)
     }
 
