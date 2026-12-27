@@ -823,3 +823,30 @@ fn cr_400_7_a_second_return_it_trigger_does_nothing() {
     );
     assert!(g.battlefield_find(bear).is_some());
 }
+
+/// CR 704.3 — "for as long as this remains tapped" ends in the untap step, where nobody has priority: what
+/// that kills is settled before the upkeep's first player acts (Endoskeleton; four-seat salted pod, seed
+/// 35287 game 55). A headless seat leaves tapped what holds its own creature up.
+#[test]
+fn cr_704_3_what_untapping_ends_is_settled_before_the_upkeep() {
+    for mine in [false, true] {
+        let mut g = two_player_game();
+        for seat in [0, 0, 1, 1] {
+            g.add_card_to_library(seat, catalog::island());
+        }
+        let brace = g.add_card_to_battlefield(0, catalog::endoskeleton());
+        let bear = g.add_card_to_battlefield(usize::from(!mine), catalog::grizzly_bears());
+        g.players[0].mana_pool.add_colorless(2);
+        let go = GameAction::ActivateAbility {
+            card_id: brace, ability_index: 0, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+        };
+        g.perform_action(go).expect("activate");
+        drain_stack(&mut g);
+        g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::MinusOneMinusOne, 2);
+        while !(g.turn_number == 3 && g.step == TurnStep::Upkeep) {
+            assert!(g.battlefield_find(bear).is_some());
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!((g.battlefield_find(brace).unwrap().tapped, g.battlefield_find(bear).is_some()), (mine, mine));
+    }
+}

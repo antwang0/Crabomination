@@ -534,6 +534,30 @@ fn phantom_steeds_land_goes() {
     assert!(!on_board(&g, token));
 }
 
+/// CR 508.4 — a prompting seat picks what the copy attacks, and then it does (the step was dropped with the
+/// question; five-seat pod with people, seed 35293 game 34).
+#[test]
+fn phantom_steeds_copy_goes_where_it_is_sent() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let steed = cast(&mut g, catalog::phantom_steed(), &[]);
+    assert!(exiled(&g, bear));
+    g.clear_sickness(steed);
+    g.players[0].wants_ui = true;
+    g.step = TurnStep::DeclareAttackers;
+    let at = |attacker, seat| crabomination::game::types::Attack { attacker, target: crabomination::game::types::AttackTarget::Player(seat) };
+    g.perform_action(GameAction::DeclareAttackers(vec![at(steed, 1)])).unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Player(2)))).unwrap();
+    drain_stack(&mut g);
+    let token = tokens(&g, 0)[0];
+    assert!(tapped(&g, token) && g.computed_permanent(token).unwrap().subtypes().creature_types.contains(&crabomination::card::CreatureType::Illusion));
+    let sent = g.attacking.iter().find(|a| a.attacker == token).unwrap();
+    assert_eq!(sent.target, crabomination::game::types::AttackTarget::Player(2));
+}
+
 /// CR 305.7-like corner of Prototype Portal: nothing exiled, nothing to activate.
 #[test]
 fn prototype_portal_wants_an_imprint() {
