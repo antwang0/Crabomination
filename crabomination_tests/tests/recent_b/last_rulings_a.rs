@@ -504,3 +504,19 @@ fn cr_113_6_lightning_storm_is_fed_from_the_stack() {
     assert_eq!((life(&g, 0), life(&g, 1)), (had.0 - 5, had.1), "turned on its caster, two counters up");
     assert!(feed(&mut g, 1).is_err(), "gone from the stack");
 }
+
+/// CR 400.7 — a recolored spell's permanent that left and came back this turn is another object: its color stays its own.
+#[test]
+fn a_blink_ends_the_spells_new_color() {
+    let mut g = pod(2);
+    let seer = ready(&mut g, 0, catalog::blind_seer());
+    let bear = announce(&mut g, 0, catalog::grizzly_bears(), &[]);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Black)]));
+    assert!(activate(&mut g, seer, 0, &[perm(bear)]));
+    drain_stack(&mut g);
+    cast(&mut g, catalog::cloudshift(), &[perm(bear)]);
+    assert_eq!(g.computed_permanent(bear).unwrap().colors.to_vec(), [Color::Green]);
+    cast(&mut g, catalog::thoughtlace(), &[perm(bear)]);
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert_eq!(g.computed_permanent(bear).unwrap().colors.to_vec(), [Color::Blue]);
+}

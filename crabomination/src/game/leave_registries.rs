@@ -45,6 +45,11 @@ impl GameState {
         if self.turn.permanents_gained_counter_this_turn.contains(&id) {
             self.turn.permanents_gained_counter_this_turn.remove(&id);
         }
+        // "Until end of turn" of the spell it was (`effects/reword.rs`).
+        if self.turn.recolored_spells.contains(&id) || self.turn.reworded_spells.contains(&id) {
+            self.turn.recolored_spells.retain(|c| *c != id);
+            self.turn.reworded_spells.retain(|c| *c != id);
+        }
         // A redirect from it or onto it (Karona's Zealot, Soltari Guerrillas).
         let names = |from: CardId, to: Option<CardId>| from == id || to == Some(id);
         if self.turn.turn_damage_redirect.iter().any(|(c, to)| names(*c, to.as_permanent_id())) {
