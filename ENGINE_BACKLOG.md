@@ -201,11 +201,19 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Pod seeds 37000-37099; card files `decks::playtest_{t,u}`; tests `recent_b::{playtest_t,open_rows_d}`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — INCOMPLETE_CARDS' 🟡 rows from "Duel-pool cards" down, the last playtest and un-set cards
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — nine playtest cards, and a loop that drained nobody
 
-Pod seeds 36900-36959. ⚠ **For that session:** its challenge decks (`a5bd3946`: `hero_path.rs`, `Variant::Challenge`, `server/challenge.rs`) met the two-hundred-fifty-fourth's finished ones below at the merge, and those were
-kept: they had difficulties, a lobby protocol, the rulings' tests and 400 pods behind them. Kept from `a5bd3946`: the nine playtest cards, mana burn's treasure, inverted boosts, the starting-player hand card, "Attack
-All" and a drag aiming at a Head, and Heroes kept out of the deck builder. Work on `game/challenge.rs` as it is now, not on `ChallengeKind::God`.
+A short run: its challenge decks were written at the same hour as the two-hundred-fifty-fourth's (below), whose are the ones kept. Pod seeds 36900-36923.
+
+- ✅ **CR 614.6: a challenge deck that would lose life has lost none.** Cards or damage come instead, but the loss was still announced and tallied: Vito and Bloodthirsty Conqueror
+  fed each other to a draw against Xenagos (3 seats, seed 36905 game 11, now decided on turn 16). `adjust_life_applied` is 0 for that seat.
+- ✅ Nine cards, `decks/playtest_s.rs`: Tinfoil Helm, The River Warlock, Felothar, Ral, Infernal Spawn of Evil, Surprise, Nerd! (`inverted_boosts.rs`), Impatient Iguana
+  (`OpeningHandEffect::BecomeStartingPlayer`), Memory Bank, Mana Max (`mana_burn.rs`).
+- Stale rows: Sunscourge Champion's discard (`commander_texts.rs`), Battle for Bretagard's "nor a decline" (asked in the `ForEach` arm, beside its runaway guard).
+- ⚠ **Claim what you turn to, not only what you started with:** the claim here named cards, the work became the challenge decks, and two sessions wrote them.
+- ⚠ `preview_gaps.py` prints a card's faces one a line: a "Sorcery — Adventure" is half of a card (Coronation of the Wilds is Keeper of the Crown's).
+- Pods with debug assertions and strict answers, on the merged challenge decks: 252 games of 2-4 seats, some salted, fuzzed or conceding, 0 panics, the one draw above.
+- **Not done:** the 🟡 rows it claimed, "Duel-pool cards" down, are as they were but for the stale ones; free to claim.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fourth, `01WRuXc3c4` routine) — the Theros challenge decks, words for every effect, what a person can attack
 
