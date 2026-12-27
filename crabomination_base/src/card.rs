@@ -793,8 +793,6 @@ impl CounterType {
             CounterType::Primeval => "Primeval",
             CounterType::Eyestalk => "Eyestalk",
             CounterType::Manabond => "Manabond",
-            CounterType::Hole => "Hole",
-            CounterType::Stall => "Stall",
             CounterType::Loot => "Loot",
             CounterType::Recording => "Recording",
             CounterType::Mining => "Mining",
@@ -1620,10 +1618,6 @@ pub enum CounterType {
     Eyestalk,
     /// Wrath of Sod.
     Manabond,
-    /// Impressive Rat.
-    Hole,
-    /// Vamping Vampire.
-    Stall,
     /// Bandit's Haul.
     Loot,
     /// Critter, Behind the Camera.
