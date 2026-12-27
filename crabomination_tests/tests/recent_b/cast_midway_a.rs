@@ -505,3 +505,80 @@ fn a_kicker_paid_midway_takes_the_land_its_caster_names() {
     assert!(asked);
     assert!(g.battlefield_find(lands[0]).is_some() && g.battlefield_find(lands[1]).is_none() && g.battlefield_find(lands[2]).is_none());
 }
+
+/// CR 601.2c, 601.2h / 602.2b — targets are chosen before costs are paid: what is sacrificed may be what is aimed at. Casualty's
+/// copy is then free to be aimed elsewhere (702.153a).
+#[test]
+fn what_is_aimed_at_may_be_sacrificed() {
+    let at = |id| Some(perm(id));
+    let buried = |g: &GameState, id| g.players[0].graveyard.iter().any(|c| c.id == id);
+    type Build = fn(CardId, CardId, Option<Target>) -> A;
+    let plain: Build = |card_id, _, target| A::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    let kicked: Build = |card_id, _, target| A::CastSpellKicked { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    let casualty: Build =
+        |card_id, sacrifice, target| A::CastSpellCasualty { card_id, sacrifice, target, additional_targets: vec![], mode: None, x_value: None };
+    let bargain: Build =
+        |card_id, sac, target| A::CastSpellBargain { card_id, sacrifice: Some(sac), target, additional_targets: vec![], mode: None, x_value: None };
+    for (def, cast) in [
+        (catalog::bone_splinters(), plain),
+        (catalog::vicious_offering(), kicked),
+        (catalog::light_em_up(), casualty),
+        (catalog::torch_the_tower(), bargain),
+    ] {
+        let mut g = pod(2);
+        flood(&mut g, 0);
+        let name = def.name;
+        let id = hand(&mut g, 0, def);
+        let golem = ready(&mut g, 0, catalog::stone_golem());
+        g.perform_action(cast(id, golem, at(golem))).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(buried(&g, golem) && g.stack.len() == 1 + usize::from(name == "Light 'Em Up"), "{name}");
+        drain_stack(&mut g);
+        assert!(buried(&g, id), "{name}");
+    }
+    let mut g = pod(2);
+    flood(&mut g, 0);
+    let (from, golem) = (ready(&mut g, 0, catalog::attrition()), ready(&mut g, 0, catalog::stone_golem()));
+    assert!(activate_by(&mut g, 0, from, 0, &[perm(golem)]));
+    assert!(buried(&g, golem));
+}
+
+/// Spellweaver Volute's copy is cast by its controller, who names the target and then the card the Aura moves to.
+#[test]
+fn spellweaver_volute_casts_as_its_controller() {
+    for declined in [false, true] {
+        let mut g = table();
+        let bolt = bury(&mut g, 1, catalog::lightning_bolt());
+        let volute = hand(&mut g, 0, catalog::spellweaver_volute());
+        g.perform_action(A::CastSpell { card_id: volute, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        let next = [catalog::shock(), catalog::cancel()].map(|d| {
+            while !g.stack.is_empty() || g.pending_decision.is_some() {
+                match g.pending_decision.clone() {
+                    Some(p) => g.submit_decision(AutoDecider.decide(&p.decision)).map(|_| ()).unwrap(),
+                    None => g.perform_action(A::PassPriority).map(|_| ()).unwrap(),
+                }
+            }
+            bury(&mut g, 0, d)
+        });
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let sorcery = hand(&mut g, 0, catalog::lava_axe());
+        g.perform_action(A::CastSpell { card_id: sorcery, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        for _ in 0..30 {
+            let Some(p) = g.pending_decision.clone() else {
+                if g.stack.is_empty() { break; }
+                g.perform_action(A::PassPriority).unwrap();
+                continue;
+            };
+            let answer = match &p.decision {
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(!declined),
+                Decision::ChooseTarget { .. } => DecisionAnswer::Target(perm(bear)),
+                Decision::ChooseCards { .. } => DecisionAnswer::Cards(vec![next[0]]),
+                d => AutoDecider.decide(d),
+            };
+            g.submit_decision(answer).unwrap();
+        }
+        assert_eq!(g.battlefield_find(bear).is_none(), !declined);
+        assert_eq!(g.exile.iter().any(|c| c.id == bolt), !declined);
+        let linked = g.battlefield_find(volute).and_then(|c| c.chosen_permanent);
+        assert_eq!(linked, Some(if declined { bolt } else { next[0] }));
+    }
+}

@@ -3,7 +3,7 @@
 
 use crate::card::CardId;
 use crate::decision::PickValue;
-use crate::effect::{Effect, ZoneDest};
+use crate::effect::{Effect, Predicate, Selector, ZoneDest};
 use crate::game::effects::EffectContext;
 use crate::game::types::GameEvent;
 use crate::game::{GameError, GameState};
@@ -45,6 +45,23 @@ impl GameState {
         if !attach && current.is_none() {
             self.move_card_to(src, &ZoneDest::Graveyard, ctx, events);
             return Ok(());
+        }
+        // Cast by the seat itself, then "if you do": exiled, and the Aura asks where next.
+        if let Some(card) = current.filter(|_| !attach && self.asks_immediate_cast(ctx.controller)) {
+            let the_card = || Selector::ExactObjects(vec![card]);
+            let moves = Effect::seq(vec![
+                Effect::Move { what: the_card(), to: ZoneDest::Exile },
+                Effect::SpellweaverVolute { attach: true },
+            ]);
+            let cast = Effect::seq(vec![
+                Effect::CopyCardAndCastFree { what: the_card() },
+                Effect::If {
+                    cond: Predicate::CastImmediatelyThisResolution,
+                    then: Box::new(moves),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]);
+            return self.run_effect(&cast, ctx, events);
         }
         let cands = self.graveyard_instants(current);
         let pick = if cands.is_empty() {

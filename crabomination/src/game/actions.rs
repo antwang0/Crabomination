@@ -89,6 +89,11 @@ pub mod cast_census {
     }
 }
 
+/// Is `id` among a cast's targets?
+fn aims_at(id: CardId, target: &Option<Target>, more: &[Target]) -> bool {
+    target.iter().chain(more).any(|t| *t == Target::Permanent(id))
+}
+
 /// The heaviest colour in a `color_weights`-shaped table, restricted to
 /// `legal`. Ties break toward the first colour (WUBRG), so a board with no
 /// information answers White as before (`max_by_key` would answer Green).
@@ -8546,6 +8551,15 @@ impl GameState {
         out
     }
 
+    /// CR 601.2c before 601.2h — targets are chosen before costs are paid, so the
+    /// permanent sacrificed may be one the spell is aimed at: it goes once cast.
+    fn sacrifice_aimed_at(&mut self, id: CardId, who: usize, events: &mut Vec<GameEvent>) -> Result<(), GameError> {
+        // Spent on the way (a mana ability), it can't pay twice.
+        self.battlefield_find(id).filter(|c| c.controller == who).ok_or(GameError::InvalidTarget)?;
+        self.sacrifice_as_cost(id, who, events);
+        Ok(())
+    }
+
     /// CR 702.153 — cast a spell paying its optional Casualty cost. The named
     /// creature (controlled by the caster, power ≥ the casualty number) is
     /// sacrificed as an additional cost before the spell is put on the stack;
@@ -8606,20 +8620,17 @@ impl GameState {
         // Pay the casualty cost (CR 601.2b additional cost): sacrifice now; its
         // own death triggers are parked and go on the stack above the spell
         // (CR 603.3).
-        if let Some(c) = self.dying_snapshot(sacrifice) {
-            self.died_card_snapshots.insert(sacrifice, c);
-            self.scratch.death_snapshot_hold = true;
+        let mut events = Vec::new();
+        let aimed_at = aims_at(sacrifice, &target, &additional_targets);
+        if !aimed_at {
+            self.sacrifice_as_cost(sacrifice, p, &mut events);
         }
-        let mut events = vec![
-            GameEvent::CreatureSacrificed { card_id: sacrifice, who: p },
-            GameEvent::CreatureDied { card_id: sacrifice },
-            GameEvent::PermanentSacrificed { card_id: sacrifice, who: p },
-        ];
-        let mut die = self.remove_to_graveyard_as_cost(sacrifice);
-        events.append(&mut die);
         // Cast the spell normally, then copy it on the stack (CR 702.153a).
         let mut cast_events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         events.append(&mut cast_events);
+        if aimed_at {
+            self.sacrifice_aimed_at(sacrifice, p, &mut events)?;
+        }
         self.cast_copies(p, card_id, 1, rewrite.then_some(sac_power), &mut events);
         Ok(events)
     }
@@ -9199,6 +9210,7 @@ impl GameState {
             return Err(GameError::CardNotInHand(card_id));
         }
         let mut events = Vec::new();
+        let aimed_at = sacrifice.is_some_and(|sac| aims_at(sac, &target, &additional_targets));
         // Pay the optional Bargain cost: sacrifice one artifact / enchantment /
         // token the caster controls.
         if let Some(sac) = sacrifice {
@@ -9213,7 +9225,9 @@ impl GameState {
             if !ok {
                 return Err(GameError::InvalidTarget);
             }
-            self.sacrifice_as_cost(sac, p, &mut events);
+            if !aimed_at {
+                self.sacrifice_as_cost(sac, p, &mut events);
+            }
             if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == card_id) {
                 c.bargained = true;
             }
@@ -9235,6 +9249,9 @@ impl GameState {
         self.extra_cast_reduction = 0;
         let mut cast = cast?;
         events.append(&mut cast);
+        if let Some(sac) = sacrifice.filter(|_| aimed_at) {
+            self.sacrifice_aimed_at(sac, p, &mut events)?;
+        }
         Ok(events)
     }
 

@@ -14080,6 +14080,10 @@ fn cast_candidates_all<'a>(
         } else {
             (None, vec![])
         };
+        // Not the token it aims at: the spell would have no target left.
+        if target.iter().chain(&additional_targets).any(|t| *t == Target::Permanent(fodder)) {
+            continue;
+        }
         let action = if casualty.is_some() {
             GameAction::CastSpellCasualty {
                 card_id: c.id,
