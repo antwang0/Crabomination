@@ -39,7 +39,7 @@ fn check_listed(g: &GameState, action: &GameAction) {
         return;
     }
     let mut g = g.clone();
-    g.players[seat].wants_ui = true;
+    (g.players[seat].wants_ui, g.players[seat].manual_mana) = (true, true);
     let begun = std::time::Instant::now();
     let view = crate::server::view::project(&g, seat);
     if begun.elapsed().as_millis() > 100 {

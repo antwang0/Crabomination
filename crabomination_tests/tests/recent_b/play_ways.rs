@@ -1079,3 +1079,29 @@ fn a_spell_is_castable_at_the_aim_it_can_afford() {
     let command = hand(&mut g, 0, catalog::mishras_command());
     assert!(g.compute_hand_affordances(0).castable.contains(&command));
 }
+
+/// CR 903.8 — a commander whose alternative cost is all its owner can pay is offered for it.
+#[test]
+fn a_commander_is_offered_for_its_other_cost() {
+    let mut g = pod(2);
+    g.seat_commanders(0, vec![catalog::blitzwing_cruel_tormentor()]);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    (0..4).for_each(|_| _ = ready(&mut g, 0, catalog::swamp()));
+    g.players[0].mana_pool.empty();
+    let id = g.players[0].command.iter().find(|c| c.definition.name.starts_with("Blitzwing")).unwrap().id;
+    assert!(ways(&g, id).iter().any(|w| w.label.starts_with("Cast for") && w.zone == WayZone::Command), "{:?}", ways(&g, id));
+}
+
+/// CR 601.2c — "X target creature cards" is that many: the second is not one to decline.
+#[test]
+fn exactly_x_targets_are_all_asked_for() {
+    let mut g = person(2);
+    let dead: Vec<CardId> = (0..3).map(|_| bury(&mut g, 0, catalog::grizzly_bears())).collect();
+    let crypt = hand(&mut g, 0, catalog::shattered_crypt());
+    let cast = GameAction::CastSpell { card_id: crypt, target: Some(perm(dead[0])), additional_targets: vec![], mode: None, x_value: Some(2) };
+    g.perform_action(cast).unwrap();
+    assert_eq!(asked(&g), (dead[1..].to_vec(), 1, 1));
+    pick(&mut g, &dead[2..]);
+    drain_stack(&mut g);
+    assert!(g.players[0].has_in_hand(dead[0]) && g.players[0].has_in_hand(dead[2]));
+}

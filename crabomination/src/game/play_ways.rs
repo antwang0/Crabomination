@@ -259,7 +259,7 @@ impl GameState {
     }
 
     /// The ways to cast a card out of the hand that aren't its plain cost: another face, kicked, bestowed, face down, with
-    /// convoke or delve; for a commander (CR 903.8, whose alternative cost is `CastFromCommandZone`'s own), and for a card
+    /// convoke or delve; for a commander (CR 903.8), and for a card
     /// a permission lets `seat` cast (`lent_cast.rs`).
     fn payment_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
         let (card_id, def) = (c.id, &c.definition);
@@ -271,6 +271,18 @@ impl GameState {
         }
         if zone != WayZone::Command {
             self.lent_payment_ways(template, seat, c, zone, out);
+        } else if let Some(alt) = def.alternative_cost.as_ref().filter(|a| a.exile_filter.is_none() && !a.mana_cost.symbols.is_empty()) {
+            // Affordable when the printed cost may not be (More Than Meets the Eye).
+            let act = GameAction::CastFromCommandZone {
+                card_id,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+                alternative: true,
+                pitch_card: None,
+            };
+            self.offer(template, c, zone, format!("Cast for {} instead", alt.mana_cost.summary()), false, act.clone(), act, out);
         }
         if let Some(cost) = def.has_kicker() {
             let label = format!("Cast kicked {}", cost.summary());
