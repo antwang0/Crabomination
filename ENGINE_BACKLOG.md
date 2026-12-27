@@ -203,6 +203,10 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Pod seeds 37000-37099; card files `decks::playtest_{t,u}`; tests `recent_b::{playtest_t,open_rows_d}`.
 
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — sweeps for what happens at once, off turn, after the source is gone, and whose damage it is; "put counters on it. If you do" under a Solemnity; the three new cards (Temple of Khonshu, Heroes of Bloomburrow, Feldon's Candy Cane)
+
+Pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::together_{a..}`.
+
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 
 About 160 judge questions on commons of play (nearly all answered right) and ten sweep relations (where the bugs were). Tests `recent_b::bench_calls_{a..f}`; pod seeds 37100-37148.
