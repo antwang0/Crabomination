@@ -141,6 +141,7 @@
 //!   meta_sweep enslaved  its controller's turn is another player's to play, and they are "you" all the same (CR 724)
 //!   meta_sweep merged, beneath  a blank creature mutated under it, or over it, and the pile does what it does (CR 730.2a)
 //!   meta_sweep coined   a permanent spell and its copy do what two casts do, but for "if you cast it" (CR 707.10f)
+//!   meta_sweep stacked  its ability activated twice at once does what it does twice in a row: each has its own X and its own costs
 //!   meta_sweep flashed  under a Vedalken Orrery, cast on the next seat's turn as on its controller's
 //!   meta_sweep legion   how often it triggers off one attacker, hit or block, and off two at once (`scripts/pair_rows.py`; CR 603.2c)
 //!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
@@ -1390,6 +1391,7 @@ fn main() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
+                "stacked" => vec!["act0", "act1", "act2"],
                 "swept" => together::SWEEPS.to_vec(),
                 "lastbreath" => vec!["die"],
                 "batched" => [together::AT_ONCE, together::TWO_OF].concat(),
@@ -1481,6 +1483,7 @@ fn main() {
                     "merged" | "beneath" => other_ways::merged(&def, ev, mode == "beneath"),
                     "coined" => if ev == "etb" { other_ways::coined(&def) } else { None },
                     "flashed" => if ev == "etb" { other_ways::flashed(&def) } else { None },
+                    "stacked" => other_ways::stacked(&def, ev),
                     "wild" => wild::wild(&def, ev),
                     "legion" => together::legion(&def, ev),
                     "twice" => together::twice(&def, ev),
