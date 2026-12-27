@@ -23,7 +23,7 @@ const WAYS: &[(&str, &[&str])] = &[
     ("activate", &["ability", "equip", "crew", "reconfigure", "saddle", "cycle", "landcycle", "reinforce", "graveyard"]),
     ("leave", &["exile", "hand", "enter", "library", "cost", "flashback"]),
     ("bin", &["discard", "mill", "die", "spell", "countered", "surveil"]),
-    ("target", &["spell", "ability", "trigger"]),
+    ("target", &["spell", "ability"]),
     ("strike", &["deal", "fight"]),
 ];
 

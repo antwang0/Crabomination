@@ -142,6 +142,11 @@ pub fn carried(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
 
 pub const ZONES: [&str; 4] = ["hand", "grave", "exiled", "command"];
 
+thread_local! {
+    /// How often the Swiftspear beside it heard the last cast.
+    static HEARD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// `barred`: whichever way a card is cast, a rule about casting is asked: its name forbidden (Meddling Mage), one spell a turn (Rule of
 /// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere). A row is a way round one (CR 601.2a, 601.2f, 601.3).
 pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
@@ -166,6 +171,7 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
             }
         }
     }
+    b.g.add_card_to_battlefield(me, catalog::monastery_swiftspear());
     // Mana is what floats, and there is something to aim at.
     b.g.battlefield.retain(|c| c.controller != me || c.definition.is_creature() || c.definition.name == "Glorious Anthem");
     let p = &mut b.g.players[me];
@@ -191,6 +197,7 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
             let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else { break };
             g.submit_decision(say(&d, false)).ok()?;
         }
+        HEARD.set(g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if g.battlefield_find(*source).is_some_and(|c| c.definition.name == "Monastery Swiftspear"))).count());
         let name = g.stack.iter().find_map(|i| match i { StackItem::Spell { card, .. } if card.id == id => Some(if card.face_down { "" } else { card.definition.name }), _ => None })?;
         Some((name, had.saturating_sub(g.players[me].mana_pool.total())))
     };
@@ -198,6 +205,12 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
     for (what, action) in list {
         if what.starts_with("ability") || what.starts_with("loyalty") { continue; }
         let Some((name, n)) = cast(None, &action) else { continue };
+        // Prowess and Thalia agree on what a noncreature spell is.
+        let noncreature = HEARD.get() > 0;
+        match cast(Some((catalog::thalia_guardian_of_thraben(), None)), &action) {
+            Some((_, m)) if m == n + u32::from(noncreature) => {}
+            m => out.push(format!("{what}: {n}, noncreature {noncreature}, under Thalia {:?}", m.map(|m| m.1))),
+        }
         // An Adventure is cast by the name of that half: one of the card's names stops it.
         let mut names = vec![name, def.name];
         names.extend(def.has_adventure().map(|a| a.name));

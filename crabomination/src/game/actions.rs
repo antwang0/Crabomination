@@ -20166,6 +20166,21 @@ impl GameState {
         {
             return paid;
         }
+        // Under a Trinisphere life saves no mana that three wouldn't take: as many as can be are paid with mana.
+        if !kind.activating_ability && spell_cost_floor(self) > 0 {
+            let mut last = GameError::InsufficientLife;
+            for mana in (0..=phyrexian).rev() {
+                let mut trial = self.clone();
+                match trial.pay_phyrexian(payer, cost, (phyrexian, mana), &snapshot, forced_only, kind, spend_float) {
+                    Ok(r) if self.payment_life_payable(payer, kind, r.side_effects.life_lost) => {
+                        return self.pay_phyrexian(payer, cost, (phyrexian, mana), &snapshot, forced_only, kind, spend_float);
+                    }
+                    Ok(_) => {}
+                    Err(e) => last = e,
+                }
+            }
+            return Err(last);
+        }
         let original = snapshot.clone();
         let pre = self.snapshot_payment_state(payer);
         // Converting pips to mana only makes the cost harder, so a first
@@ -20221,6 +20236,47 @@ impl GameState {
         Err(last_err.unwrap_or(GameError::InsufficientLife))
     }
 
+    /// Pays `cost`, `mana` of its `pips` Phyrexian symbols as colors and the rest as life. A spell's symbols are settled before its total
+    /// cost is (CR 601.2b, 601.2f): what is paid in life isn't among a Trinisphere's three mana.
+    #[allow(clippy::too_many_arguments)]
+    fn pay_phyrexian(
+        &mut self,
+        payer: usize,
+        cost: &crate::mana::ManaCost,
+        (pips, mana): (usize, usize),
+        snapshot: &PaymentSnapshot,
+        forced_only: bool,
+        kind: &crate::mana::SpellKind,
+        spend_float: Option<bool>,
+    ) -> Result<PaymentReceipt, GameError> {
+        use crate::mana::ManaSymbol as S;
+        let mut left = mana;
+        let symbols = cost
+            .symbols
+            .iter()
+            .filter_map(|s| match *s {
+                S::Phyrexian(_) | S::PhyrexianHybrid(_, _) if left == 0 => None,
+                S::Phyrexian(c) => {
+                    left -= 1;
+                    Some(S::Colored(c))
+                }
+                S::PhyrexianHybrid(a, b) => {
+                    left -= 1;
+                    Some(S::Hybrid(a, b))
+                }
+                other => Some(other),
+            })
+            .collect();
+        let life = 2 * (pips - mana) as u32;
+        let mut paid = crate::mana::ManaCost { symbols };
+        if !kind.activating_ability {
+            apply_spell_cost_floor(self, &mut paid);
+        }
+        let mut receipt = self.try_pay_after_snapshot_mode_any_life(payer, &paid, snapshot.clone(), forced_only, kind, spend_float)?;
+        receipt.side_effects.life_lost += life;
+        Ok(receipt)
+    }
+
     /// CR 107.4f / 601.2b — a person says how many of `cost`'s `pips` Phyrexian symbols they pay with
     /// life. `None` with only one way to pay.
     #[allow(clippy::too_many_arguments)]
@@ -20234,32 +20290,7 @@ impl GameState {
         kind: &crate::mana::SpellKind,
         spend_float: Option<bool>,
     ) -> Option<Result<PaymentReceipt, GameError>> {
-        use crate::mana::ManaSymbol as S;
-        // The first `mana` symbols as colors, the rest as life.
-        let pay = |g: &mut Self, mana: usize| {
-            let mut left = mana;
-            let symbols = cost
-                .symbols
-                .iter()
-                .filter_map(|s| match *s {
-                    S::Phyrexian(_) | S::PhyrexianHybrid(_, _) if left == 0 => None,
-                    S::Phyrexian(c) => {
-                        left -= 1;
-                        Some(S::Colored(c))
-                    }
-                    S::PhyrexianHybrid(a, b) => {
-                        left -= 1;
-                        Some(S::Hybrid(a, b))
-                    }
-                    other => Some(other),
-                })
-                .collect();
-            let life = 2 * (pips - mana) as u32;
-            let paid = crate::mana::ManaCost { symbols };
-            let mut receipt = g.try_pay_after_snapshot_mode_any_life(payer, &paid, snapshot.clone(), forced_only, kind, spend_float)?;
-            receipt.side_effects.life_lost += life;
-            Ok::<_, GameError>(receipt)
-        };
+        let pay = |g: &mut Self, mana: usize| g.pay_phyrexian(payer, cost, (pips, mana), snapshot, forced_only, kind, spend_float);
         let ways: Vec<usize> = (0..=pips)
             .filter(|&mana| {
                 let mut trial = self.clone();

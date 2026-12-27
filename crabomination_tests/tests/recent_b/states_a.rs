@@ -216,3 +216,26 @@ fn a_name_forbidden_is_forbidden_from_exile() {
         assert_eq!(g.perform_action(cast).is_ok(), !named);
     }
 }
+
+/// CR 601.2b / 601.2f: how a Phyrexian symbol is paid is settled before the total cost is. Dismember for 4 life is {1}, and under a
+/// Trinisphere {3}, whoever casts it.
+#[test]
+fn a_trinisphere_counts_no_life() {
+    for (sphere, person) in [(false, false), (true, false), (false, true), (true, true)] {
+        let cast = |mana: u32| {
+            let mut g = pod(2);
+            if sphere { ready(&mut g, 1, catalog::trinisphere()); }
+            let bear = ready(&mut g, 1, catalog::grizzly_bears());
+            let dismember = hand(&mut g, 0, catalog::dismember());
+            g.players[0].mana_pool = ManaPool::default();
+            g.players[0].mana_pool.add(Color::Red, mana);
+            (g.players[0].wants_ui, g.players[0].manual_mana) = (person, person);
+            let was = life(&g, 0);
+            let cast = GameAction::CastSpell { card_id: dismember, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None };
+            g.perform_action(cast).ok()?;
+            if g.pending_decision.is_some() { g.submit_decision(DecisionAnswer::Amount(0)).ok()?; }
+            Some((was - life(&g, 0), g.players[0].mana_pool.total()))
+        };
+        assert_eq!((cast(1), cast(3)), if sphere { (None, Some((4, 0))) } else { (Some((4, 0)), Some((4, 2))) }, "{sphere} {person}");
+    }
+}
