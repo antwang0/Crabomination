@@ -30841,7 +30841,11 @@ impl GameState {
                 let decision = if take > 1 {
                     Decision::ChooseCards {
                         source: ctx.source.unwrap_or(crate::card::CardId(0)),
-                        prompt: format!("Put up to {take} cards into your hand"),
+                        prompt: if one_each.is_empty() {
+                            format!("Put up to {take} cards into your hand")
+                        } else {
+                            format!("Put up to {take} cards into your hand, one of each kind")
+                        },
                         candidates,
                         // "You may reveal UP TO N" — an optional multi-pick
                         // accepts anywhere from zero to N.

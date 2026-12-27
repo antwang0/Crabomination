@@ -1590,7 +1590,9 @@ impl GameState {
                     // 0 = wanted side, un-warded; 1 = wanted side, warded;
                     // 2 = the other side (a last resort, see `optional`).
                     let rank = |id: CardId, ctrl: usize| -> u8 {
-                        let wanted = side_fixed || (ctrl == controller) == prefer_friendly;
+                        // A teammate's is no victim, nor "yours" (CR 102.3).
+                        let wanted = (side_fixed || (ctrl == controller) == prefer_friendly)
+                            && (prefer_friendly || ctrl == controller || !self.same_team(ctrl, controller));
                         match (wanted, self.has_hostile_ward(id, controller)) {
                             (true, false) => 0,
                             (true, true) => 1,
@@ -1726,7 +1728,7 @@ fn best_graveyard_card(
     let n = state.players.len();
     let others = (1..n)
         .map(|k| (controller + k) % n)
-        .filter(|&s| s != opp && state.players[s].is_alive());
+        .filter(|&s| s != opp && state.players[s].is_alive() && (friendly || !state.same_team(s, controller)));
     let head = if friendly { [Some(controller), Some(opp)] } else { [Some(opp), None] };
     // An optional unfriendly slot that could name an opponent's card ("exile
     // up to two target cards from a single graveyard") is declined rather

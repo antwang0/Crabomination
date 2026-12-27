@@ -4748,6 +4748,8 @@ impl Effect {
                 | Effect::MillUntilLands { .. }
                 | Effect::MillUntilMatching { .. }
                 | Effect::MillTwoRepeatSharing { .. }
+                | Effect::SacrificeGreatestMV { .. }
+                | Effect::Punisher { .. }
                 | Effect::RevealTopChooseToGraveyard { .. }
                 | Effect::RevealHandDiscardMatchingUnlessPayLife { .. }
                 | Effect::RevealUntilNonlandDamage { .. }

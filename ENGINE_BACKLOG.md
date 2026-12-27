@@ -292,9 +292,14 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
 - ✅ "As though it had flash if you pay {2} more" owes nothing under a Vedalken Orrery (`owes_for_flash`).
 - ✅ **CR 702.140e: a mutated pile kept only the abilities in the four lists of the card beneath**: soulbond, state triggers, loyalty abilities, `*` sizes and "exile it instead" are abilities too
   (`take_abilities_beneath`). ⏳ "Gets +1/+1 for each" modelled as `DynamicPt` is still lost beneath, and a double-faced card beneath doesn't transform.
-- 💡 `TEXTS=1 meta_sweep MODE` runs a relation on the 250 cards `commander_texts.rs` rewords, in a second or two: no sweep had read them before (it found Soulherder). `ASK=1` seats a person.
+- ✅ **Laelia hears each card of a cascade or discover** (ruling 2024-06-07): "exile cards from the top of your library until" takes them one at a time (`exile_from::ALONE`, nine effects).
+- ✅ Feather brings back a spell cast with flashback (CR 616.1, ruling 2021-03-19).
+- ✅ **CR 102.3: a bot's second and later targets were its teammate's creatures too** (Reckless Spite, Homesickness, Done); it aimed Consume and Tergrid's Lantern at itself (`player_slot_is_hostile`).
+- ✅ **CR 601.2c: "two target creature cards" asks nobody for the first where there is only one** (`cards_wanted`); "X target cards" offers no way out short of X beside a rider.
+- 💡 `TEXTS=1 meta_sweep MODE` runs a relation on the 250 cards `commander_texts.rs` rewords, `FACES=1` on the backs, Adventures, Omens and right halves, in seconds each: no sweep had read either before
+  (they found Soulherder, Consume and Tergrid's Lantern). All 144 relations were run on both, the first dozen rows of each read. `ASK=1` seats a person.
 - 🔎 `meta_sweep` relations, new: `batched`, `paired`, `swept`, `lastbreath`, `fallen`, `apnap`, `rested` found the above; `tokened`, `offturn`, `infected`, `warded`,
-  `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged` and `legion` (`scripts/pair_rows.py`) are dry.
+  `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged`, `legion` (`scripts/pair_rows.py`) and `wild` (a person who answers no, last or at random: the whole catalog, 30 slices of a minute) are dry.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 
