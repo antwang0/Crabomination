@@ -2343,6 +2343,21 @@ reading eight of the 185 found the first three, and reading three of the
 fourteen in one file found the fourth. **Read the file with the most hits
 first: a filter's false positives cluster, because they share a helper.**
 
+## Build time — Cranelift refuted, and what turning incremental off costs, measured 2026-12-27
+
+`scripts/fast.sh test -p crabomination_tests --test recent_b --no-run`, four cores, one body edited in
+`game/stack_ability.rs`, one settled run each:
+
+```text
+                              cold / first    engine edit
+LLVM, CARGO_INCREMENTAL=0                     135 s
+Cranelift (nightly), =0       218 s           136 s     recent_b passes 10,214 / 0 on it
+LLVM, incremental             272 s            41 s     target/debug/incremental 5.0 GB
+```
+
+Code generation is not the bottleneck of an engine edit; the front end is. **Leave incremental on while iterating**, and
+clear its directory only when the disk asks for it.
+
 ## Build time and suite time — the test programs evened out, and the suite in two halves, measured 2026-12-25
 
 **`recent_b` was the last thing to finish in every rebuild.** It had 275 k

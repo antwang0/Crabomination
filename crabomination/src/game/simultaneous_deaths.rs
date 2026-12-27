@@ -30,6 +30,18 @@ fn death_step(events: &[GameEvent], id: CardId) -> Option<usize> {
     None
 }
 
+/// CR 603.2d — `ev` is a creature dying, however the ability words it ("a creature or planeswalker dies", "a Food is put into a
+/// graveyard"): Teysa Karlov doubles what it sets off. A sacrifice causes the death, and isn't it (ruling 2019-01-25).
+pub(super) fn is_a_creatures_death(ev: &GameEvent, events: &[GameEvent]) -> bool {
+    match ev {
+        GameEvent::CreatureDied { .. } | GameEvent::PermanentDied { is_creature: true, .. } => true,
+        GameEvent::CardPutIntoGraveyard { card_id, .. } => {
+            events.iter().any(|e| matches!(e, GameEvent::CreatureDied { card_id: dead } if dead == card_id))
+        }
+        _ => false,
+    }
+}
+
 /// Can `e` make a trigger that a permanent leaving caused trigger again?
 fn doubles_departures(e: &crate::effect::StaticEffect) -> bool {
     use crate::effect::StaticEffect as SE;
@@ -307,7 +319,7 @@ impl GameState {
                         event_amount,
                         triggered_by_leave: crate::game::leave_subject(ev),
                         triggered_by_etb: false,
-                        triggered_by_death: true,
+                        triggered_by_death: is_a_creatures_death(ev, events),
                         triggered_by_attack: false,
                         triggered_by_land_entry: false,
                         triggered_by_face_up: false,
@@ -564,9 +576,16 @@ fn left_or_sacrificed(ev: &GameEvent) -> Option<CardId> {
     }
 }
 
-/// See [`GameState::end_death_step`].
+/// See [`GameState::end_death_step`]; a card put into a graveyard or exile from elsewhere is a step of its own too.
 fn mark_death_step(events: &mut Vec<GameEvent>, before: usize) {
-    if events[before.min(events.len())..].iter().any(|e| leave_departure(e).is_some()) {
+    let moved = |e: &GameEvent| {
+        leave_departure(e).is_some()
+            || matches!(
+                e,
+                GameEvent::PermanentExiled { .. } | GameEvent::CardExiledFrom { .. } | GameEvent::CardPutIntoGraveyard { .. } | GameEvent::CardMilled { .. }
+            )
+    };
+    if events[before.min(events.len())..].iter().any(moved) {
         events.push(GameEvent::DeathStepEnded);
     }
 }

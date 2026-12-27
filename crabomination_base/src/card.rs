@@ -9611,6 +9611,27 @@ impl CardDefinition {
         def
     }
 
+    /// CR 702.140e — the abilities of a component `below` in a merged pile that are fields of their own here, where the pile
+    /// shows none of its kind yet.
+    fn take_abilities_beneath(&mut self, below: &CardDefinition) {
+        macro_rules! first {
+            ($($f:ident),*) => { $(if self.$f.is_none() { self.$f.clone_from(&below.$f); })* };
+        }
+        macro_rules! any {
+            ($($f:ident),*) => { $(self.$f |= below.$f;)* };
+        }
+        first!(
+            soulbond_bonus, state_trigger, sacrifice_when_you_control_no_other, sacrifice_and_burn_when_stolen, exile_countdown,
+            opponent_discard_deploys, as_turned_face_up, max_counters_of_kind
+        );
+        any!(shuffles_into_library_instead, dies_to_exile, dies_to_library_bottom, legend_pair_exempt);
+        self.loyalty_abilities.extend(below.loyalty_abilities.iter().cloned());
+        // A `*` is an ability that sets the pile's size (CR 604.3, 613.4a); "gets +1/+1 for each" is told by its printed size.
+        if self.dynamic_pt.is_none() && (below.power == 0 || below.toughness == 0) {
+            self.dynamic_pt.clone_from(&below.dynamic_pt);
+        }
+    }
+
     /// A card of a Contraption deck: a Contraption with no mana cost.
     #[inline] pub fn is_contraption_card(&self) -> bool {
         self.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Contraption) && self.cost.symbols.is_empty()
@@ -14739,6 +14760,7 @@ impl CardInstance {
                     def.keywords.push(kw.clone());
                 }
             }
+            def.take_abilities_beneath(&comp.definition);
         }
         // CR 731.2d — the merged permanent is a token only if its *topmost*
         // component is one.

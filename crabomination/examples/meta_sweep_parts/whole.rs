@@ -31,7 +31,7 @@ fn everywhere(g: &GameState) -> Vec<Placed<'_>> {
 }
 
 /// The board with some of its permanents under the control of the player across from their owner.
-fn crossed(def: &CardDefinition, ev: &str) -> Board {
+pub fn crossed(def: &CardDefinition, ev: &str) -> Board {
     let mut b = with(def, if ev == "self" { "etb" } else { ev });
     let (me, foe) = (b.seat[0], b.seat[1]);
     for (name, from, to) in [("Serra Angel", foe, me), ("Sol Ring", foe, me), ("Forest", foe, me), ("Grizzly Bears", me, foe), ("Glorious Anthem", me, foe)] {
@@ -42,34 +42,45 @@ fn crossed(def: &CardDefinition, ev: &str) -> Board {
     b
 }
 
-fn go(b: &mut Board, ev: &str) -> Option<()> {
+pub fn go(b: &mut Board, ev: &str) -> Option<()> {
     if ev == "self" { cast_me(b)?; } else { fire(b, ev)?; }
     drain(&mut b.g).then_some(())
+}
+
+/// Each card's name, and whether it is a token's.
+pub fn names(g: &GameState) -> HashMap<CardId, (&'static str, bool)> {
+    everywhere(g).iter().map(|(id, _, _, c)| (*id, (c.definition.name, c.is_token))).collect()
 }
 
 /// Each card is in one place, its owner's if the zone is a player's (CR 400.3).
 pub fn whole(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     let mut b = crossed(def, ev);
-    let names: HashMap<CardId, (&'static str, bool)> = everywhere(&b.g).iter().map(|(id, _, _, c)| (*id, (c.definition.name, c.is_token))).collect();
+    let names = names(&b.g);
     go(&mut b, ev)?;
     // A player who left took everything along (CR 800.4a).
     if b.g.players.iter().any(|p| !p.is_alive()) { return None; }
+    let out = misplaced(&b.g, &names);
+    (!out.is_empty()).then_some(out)
+}
+
+/// What is in two places, the wrong one, or none, of `names` and what came since.
+pub fn misplaced(g: &GameState, names: &HashMap<CardId, (&'static str, bool)>) -> Vec<String> {
     let mut out = vec![];
-    let now = everywhere(&b.g);
+    let now = everywhere(g);
     let mut seen: HashMap<CardId, &'static str> = HashMap::new();
     for (id, zone, seat, c) in &now {
         if let Some(other) = seen.insert(*id, zone) { out.push(format!("{} twice: {other}, {zone}", c.definition.name)); }
         if let Some(s) = seat && c.owner != *s { out.push(format!("{} of p{} in p{s}'s {zone}", c.definition.name, c.owner)); }
         if c.is_token && !matches!(*zone, "battlefield" | "phased" | "stack") { out.push(format!("token {} in {zone}", c.definition.name)); }
     }
-    for (id, (name, token)) in &names {
+    for (id, (name, token)) in names {
         if !token && !seen.contains_key(id) { out.push(format!("{name} is gone")); }
     }
-    for c in b.g.battlefield.iter() {
-        if let Some(host) = c.attached_to && b.g.battlefield_find(host).is_none() { out.push(format!("{} attached to nothing", c.definition.name)); }
+    for c in g.battlefield.iter() {
+        if let Some(host) = c.attached_to && g.battlefield_find(host).is_none() { out.push(format!("{} attached to nothing", c.definition.name)); }
     }
     out.sort();
-    (!out.is_empty()).then_some(out)
+    out
 }
 
 /// Nothing is left for a second look at the state-based actions (CR 704.3).

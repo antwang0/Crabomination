@@ -28910,7 +28910,7 @@ pub fn rogues_gloves() -> CardDefinition {
 /// Specter's Shroud — {2} Equipment. Equipped creature gets +1/+0. Whenever it
 /// deals combat damage to a player, that player discards a card. Equip {1}.
 pub fn specters_shroud() -> CardDefinition {
-    combat_damage_equipment(
+    let mut d = combat_damage_equipment(
         "Specter's Shroud",
         cost(&[generic(2)]),
         cost(&[generic(1)]),
@@ -28921,7 +28921,10 @@ pub fn specters_shroud() -> CardDefinition {
             amount: Value::Const(1),
             random: false,
         },
-    )
+    );
+    // "Whenever equipped creature deals combat damage": the Equipment's own (CR 603.3a).
+    d.equipped_bonus.as_mut().unwrap().triggers_on_equipment = true;
+    d
 }
 
 /// Mask of Memory — {2} Equipment. Whenever equipped creature deals combat

@@ -90,7 +90,6 @@ pub fn outpace_oblivion() -> CardDefinition {
 /// Sabotage Strategist — {2}{U}{U} 2/2 Vedalken Ranger. Flying, vigilance.
 /// Whenever one or more creatures attack you, those creatures get -1/-0 until
 /// end of turn. Exhaust — {5}{U}{U}: put three +1/+1 counters on this.
-/// (Attacks on a planeswalker you control also fire it — a slight over-fire.)
 pub fn sabotage_strategist() -> CardDefinition {
     CardDefinition {
         name: "Sabotage Strategist",
@@ -104,9 +103,9 @@ pub fn sabotage_strategist() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Flying, Keyword::Vigilance],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent),
+            event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedDirectlyByOpponent).once_per_batch(),
             effect: Effect::PumpPT {
-                what: Selector::TriggerSource,
+                what: Selector::EachPermanent(R::Creature.and(R::IsAttackingYou)),
                 power: Value::Const(-1),
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,

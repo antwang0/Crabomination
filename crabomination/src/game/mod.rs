@@ -28041,11 +28041,7 @@ impl GameState {
                         event_amount,
                         triggered_by_leave: crate::game::leave_subject(ev),
                         triggered_by_etb: matches!(ev, GameEvent::PermanentEntered { .. }),
-                        triggered_by_death: matches!(
-                            ev,
-                            GameEvent::CreatureDied { .. }
-                                | GameEvent::CreatureSacrificed { .. }
-                        ),
+                        triggered_by_death: simultaneous_deaths::is_a_creatures_death(ev, all_events),
                         triggered_by_attack: matches!(ev, GameEvent::AttackerDeclared(_)),
                         triggered_by_land_entry: matches!(ev, GameEvent::LandPlayed { .. }),
                         triggered_by_face_up: matches!(ev, GameEvent::TurnedFaceUp { .. }),
@@ -28467,11 +28463,7 @@ impl GameState {
                             event_amount: self.event_amount_in(ev, events),
                             triggered_by_leave: crate::game::leave_subject(ev),
                             triggered_by_etb: matches!(ev, GameEvent::PermanentEntered { .. }),
-                            triggered_by_death: matches!(
-                                ev,
-                                GameEvent::CreatureDied { .. }
-                                    | GameEvent::CreatureSacrificed { .. }
-                            ),
+                            triggered_by_death: simultaneous_deaths::is_a_creatures_death(ev, all_events),
                             triggered_by_attack: matches!(ev, GameEvent::AttackerDeclared(_)),
                             triggered_by_land_entry: false,
                             triggered_by_face_up: false,
@@ -28564,11 +28556,7 @@ impl GameState {
                                 event_amount: self.event_amount_in(ev, events),
                                 triggered_by_leave: crate::game::leave_subject(ev),
                                 triggered_by_etb: matches!(ev, GameEvent::PermanentEntered { .. }),
-                                triggered_by_death: matches!(
-                                    ev,
-                                    GameEvent::CreatureDied { .. }
-                                        | GameEvent::CreatureSacrificed { .. }
-                                ),
+                                triggered_by_death: simultaneous_deaths::is_a_creatures_death(ev, all_events),
                                 triggered_by_attack: matches!(ev, GameEvent::AttackerDeclared(_)),
                                 triggered_by_land_entry: false,
                                 triggered_by_face_up: false,
@@ -34551,7 +34539,8 @@ impl GameState {
         // `cast_flashback` sets `cast_via_flashback = true`; the
         // resolver consults that flag (it used to overload `kicked`,
         // which collided with cards that have both Kicker and Flashback).
-        if card.cast_via_flashback {
+        // Feather's exile goes first: its controller would have the card back (CR 616.1; ruling 2021-03-19).
+        if card.cast_via_flashback && !card.feather_exile_return {
             self.exile_off_stack(card);
             return Ok(events);
         }
