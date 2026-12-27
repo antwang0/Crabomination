@@ -1050,3 +1050,32 @@ fn a_spree_spell_is_offered_for_its_later_modes() {
     let raid = hand(&mut g, 0, catalog::requisition_raid());
     assert!(g.compute_hand_affordances(0).spreeable.contains(&raid));
 }
+
+/// A spell is castable if any aim of it is: past the creature whose targeting costs more, and a strive spell at one target.
+#[test]
+fn a_spell_is_castable_at_the_aim_it_can_afford() {
+    let castable = |def: CardDefinition, lands: usize, board: &[(usize, CardDefinition)]| {
+        let mut g = pod(2);
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+        for (seat, def) in board {
+            ready(&mut g, *seat, def.clone());
+        }
+        (0..lands).for_each(|_| _ = ready(&mut g, 0, catalog::island()));
+        let id = hand(&mut g, 0, def);
+        g.priority.player_with_priority = 0;
+        g.compute_hand_affordances(0).castable.contains(&id)
+    };
+    let mine = [(0, catalog::grizzly_bears()), (0, catalog::hill_giant()), (1, catalog::serra_angel())];
+    assert!(castable(catalog::polymorphous_rush(), 3, &mine), "at one of the two");
+    assert!(!castable(catalog::polymorphous_rush(), 2, &mine));
+    let taxed = [(1, catalog::icefall_regent()), (0, catalog::grizzly_bears())];
+    assert!(castable(catalog::claustrophobia(), 3, &taxed), "the Bears cost nothing more");
+    // "Choose two" is asked as it is cast.
+    assert!(castable(catalog::cryptic_command(), 4, &mine));
+    let mut g = pod(2);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    (0..3).for_each(|_| _ = ready(&mut g, 0, catalog::mountain()));
+    ready(&mut g, 1, catalog::serra_angel());
+    let command = hand(&mut g, 0, catalog::mishras_command());
+    assert!(g.compute_hand_affordances(0).castable.contains(&command));
+}

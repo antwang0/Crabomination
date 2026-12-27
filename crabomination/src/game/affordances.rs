@@ -538,7 +538,8 @@ impl GameState {
                     };
                     let after = shape(None)
                         .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
-                        .or_else(one_target)?;
+                        .or_else(one_target)
+                        .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
             };
@@ -547,6 +548,50 @@ impl GameState {
             }
         }
         out
+    }
+
+    /// The picked aim was refused: one that costs less, or that nothing keeps the spell from, may do. A strive spell at one
+    /// target; an Aura at the creature its controller isn't taxed for (Icefall Regent).
+    fn castable_at_another_aim(
+        &self,
+        template: &GameState,
+        card_id: CardId,
+        effect: &Effect,
+        caster: usize,
+        mode: Option<usize>,
+    ) -> Option<GameState> {
+        /// How many of a board's targets are worth a dry run each.
+        const TRIED: usize = 12;
+        let at = |target: Option<crate::game::Target>, additional_targets: Vec<crate::game::Target>| GameAction::CastSpell {
+            card_id,
+            target,
+            additional_targets,
+            mode,
+            x_value: None,
+        };
+        let (picked, more) = self.cast_probe_targets(effect, caster, mode, false);
+        picked.as_ref()?;
+        // Too little mana is the common refusal, and another aim costs as much, unless the aim is what costs.
+        let priced_by_aim = !more.is_empty()
+            || self.battlefield.iter().any(|c| {
+                !c.definition.static_abilities.is_empty()
+                    && self.live_statics(c).iter().any(|sa| crate::effect::static_affects_spell_cost(&sa.effect))
+            });
+        if !priced_by_aim {
+            let mut dry = template.clone();
+            dry.players[caster].let_the_engine_pay();
+            if matches!(dry.perform_action_inner(at(picked.clone(), more.clone())), Err(crate::game::GameError::Mana(_))) {
+                return None;
+            }
+        }
+        let body = match (effect, mode) {
+            (Effect::ChooseMode(modes), Some(m)) => modes.get(m).unwrap_or(effect),
+            _ => effect,
+        };
+        self.enumerate_legal_targets_with_source(body, caster, Some(card_id))
+            .into_iter()
+            .take(TRIED)
+            .find_map(|t| Self::accept_on(template, at(Some(t), Vec::new())))
     }
 
     /// The permanents `caster` controlled untapped in `before` that `after`

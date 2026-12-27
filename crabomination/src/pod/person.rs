@@ -75,7 +75,8 @@ fn way_listed(v: &crate::net::ClientView, id: crate::card::CardId, action: &Game
         A::CastPrototype { .. } => &v.prototypable_hand,
         A::CastSplitRight { .. } => &v.splittable_right_hand,
         A::CastRoomDoor { .. } => return v.room_castable_hand.iter().any(|(c, _)| *c == id),
-        A::CastSpellSpree { .. } => &v.spreeable_hand,
+        // "Choose two" is a plain cast, whose modes are asked.
+        A::CastSpellSpree { .. } => return v.spreeable_hand.contains(&id) || v.castable_hand.contains(&id),
         A::CastSpellBargain { .. } => &v.bargainable_hand,
         A::CastSpellConspire { .. } => &v.conspirable_hand,
         A::CastSpellSpliced { .. } => return v.spliceable_hand.iter().any(|(c, _)| *c == id),
@@ -142,7 +143,8 @@ fn check_bare(g: &GameState, action: &GameAction, people: usize) {
     if let Some(e) = run(bare.clone())
         && run(action.clone()).is_none()
     {
-        eprintln!("bare: {e:?} for {bare:?}, whole {:?}", action.targets());
+        let name = action.cast_card_id().and_then(|id| g.find_card_anywhere(id)).map_or("?", |c| c.definition.name);
+        eprintln!("bare: {name}: {e:?} for {bare:?}, whole {:?}", action.targets());
     }
 }
 
