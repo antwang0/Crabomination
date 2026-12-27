@@ -4,7 +4,8 @@
 //! remote bot, a crash export and a debug load all play on from a reloaded
 //! `GameState`, so a `#[serde(skip)]` field still live between two actions is
 //! a different game. The played copy is never the reloaded one: a probed run
-//! is the run it always was.
+//! is the run it always was. `CRAB_POD_RELOAD_DUMP=<dir>` writes both results
+//! of the first difference there, to read side by side.
 
 use serde_json::Value;
 
@@ -54,6 +55,11 @@ impl Reloaded {
         };
         let mut out = Vec::new();
         diff("", &a, &b, &mut out);
+        if let (false, Ok(dir)) = (out.is_empty(), std::env::var("CRAB_POD_RELOAD_DUMP")) {
+            for (name, v) in [("played", &a), ("reloaded", &b)] {
+                let _ = std::fs::write(format!("{dir}/{name}.json"), v.to_string());
+            }
+        }
         if played.rng.position() != self.state.rng.position() {
             out.push("rng position".into());
         }
