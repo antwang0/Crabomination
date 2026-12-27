@@ -55,7 +55,7 @@ pub(crate) fn attackable_permanent(
 }
 
 /// Where a freshly added attacker goes: [`default_attack_target_seat`], or the first permanent there is to attack where no
-/// player can be (a Hydra's Heads).
+/// player can be.
 pub(crate) fn default_attack_target(cv: &crabomination::net::ClientView) -> crabomination::game::AttackTarget {
     cv.attackable_permanents
         .first()
@@ -1681,8 +1681,7 @@ mod attack_all_tests {
         );
     }
 
-    /// CR 508.4: a click aims an attacker at a battle somebody else protects, as at a planeswalker; and at a Hydra's Head, where
-    /// every attack starts out, there being no player to attack.
+    /// CR 508.4: a click aims an attacker at a battle somebody else protects, as at a planeswalker, and at a Hydra's Head.
     #[test]
     fn an_attack_is_aimed_at_a_battle_or_a_head() {
         use crabomination::game::AttackTarget;
@@ -1706,9 +1705,9 @@ mod attack_all_tests {
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.clear_sickness(bear);
         let cv = view(&mut g);
-        let batch = attack_all_batch(&cv);
-        let at = batch.iter().find(|a| a.attacker == bear).map(|a| a.target);
-        assert!(matches!(at, Some(AttackTarget::Planeswalker(head)) if g.battlefield_find(head).unwrap().controller == 1), "{at:?}");
+        let head = g.battlefield.iter().find(|c| c.controller == 1 && c.definition.is_creature()).unwrap().id;
+        assert_eq!(aim(&cv, head), Some(AttackTarget::Planeswalker(head)));
+        assert!(attack_all_batch(&cv).iter().any(|a| a.attacker == bear && a.target == AttackTarget::Player(1)), "the Hydra: a Head is chosen as it is hurt");
         assert!(g.perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok());
     }
 
