@@ -5229,6 +5229,9 @@ impl HeuristicBot {
                     {
                         return Some(BotStep::plain(a));
                     }
+                    if let Some(a) = super::combat_ability::pick_combat_ability(state, seat, &self.weights) {
+                        return Some(BotStep::plain(a));
+                    }
                     // Post-block priority: a held pump trick that flips a
                     // fight one of our blockers is losing. `pick_combat_trick`
                     // dry-runs the trick to gate it, so `Probed` carries the
@@ -5271,6 +5274,7 @@ impl HeuristicBot {
                     return Some(trick.into_step());
                 }
                 let last = super::channel::pick_channel(state, seat, &self.weights)
+                    .or_else(|| super::combat_ability::pick_combat_ability(state, seat, &self.weights))
                     .or_else(|| super::idle_value::pick_through_damage(state, seat, &self.weights))
                     .or_else(|| super::idle_pump::pick_idle_pump(state, seat, &self.weights));
                 Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
@@ -5422,6 +5426,7 @@ impl HeuristicBot {
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
                         .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
+                        .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::planar_die::pick_paid_roll(state, seat))
                 {
@@ -21367,7 +21372,7 @@ fn simulate_attack_outcome_from(
 /// not free twice over: it also shares every CoW zone, so the simulation's
 /// next write deep-copies one. Use this wherever an `Err` ends the dry run.
 #[inline]
-fn dry_run(
+pub(super) fn dry_run(
     g: &mut GameState,
     action: GameAction,
 ) -> Result<Vec<crate::game::GameEvent>, crate::game::GameError> {
@@ -23236,7 +23241,7 @@ pub(crate) fn hand_belief(g: &GameState, seat: usize, w: &EvalWeights) -> Option
 /// The state a simulation should start from: the real one, or a redeal of
 /// its hidden zones. `k` indexes the redeal so an averaging caller gets
 /// different hands each time.
-fn sim_start_state(state: &GameState, seat: usize, w: &EvalWeights, k: u8) -> GameState {
+pub(super) fn sim_start_state(state: &GameState, seat: usize, w: &EvalWeights, k: u8) -> GameState {
     let mut g = state.clone();
     if w.determinize > 0 {
         redeal_hidden(&mut g, seat, 0x5EED_0000 ^ k as u64, w);
@@ -27893,6 +27898,10 @@ fn improves_this_turn(
             None => return true,
         };
     }
+    // Something in play gives it haste (Lightning Greaves aside: Akki Drillmaster, Flamekin Village).
+    if super::evasion::pick_haste_grant(&g, seat).is_some() {
+        return true;
+    }
     if w.combat_aware {
         let mut combat_fuel = 256u32;
         // A torn simulation can't answer the question; don't hold on it.
@@ -28905,7 +28914,7 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
 /// action or out of fuel. The block sim's loop with the block declaration
 /// folded in, so a pre-block cast (removal) and a post-block cast (a trick)
 /// are priced by the same walk.
-fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<i32> {
+pub(super) fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<i32> {
     let turn = g.turn_number;
     let mut fuel = 240u32;
     let mut blocks_submitted = false;
@@ -28953,7 +28962,7 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
 
 /// Own creatures in this combat (attacking, or blocking) and opposing ones
 /// (attacking us, or blocking ours), for the trick picker's target sets.
-fn combat_creatures(state: &GameState, seat: usize) -> (Vec<CardId>, Vec<CardId>) {
+pub(super) fn combat_creatures(state: &GameState, seat: usize) -> (Vec<CardId>, Vec<CardId>) {
     let mut ours = Vec::new();
     let mut theirs = Vec::new();
     for a in state.attacking() {

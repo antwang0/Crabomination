@@ -7,7 +7,7 @@
 //! at each opponent (Blisterspit Gremlin, four apiece under Ojer Axonil) is
 //! spent the same way. Commander games only, so two-player play is unchanged.
 
-use crate::effect::{Effect, PlayerRef, Selector, Value};
+use crate::effect::{Effect, PlayerRef, Predicate, Selector, Value};
 use crate::game::GameState;
 use crate::game::types::{GameAction, Target};
 
@@ -51,10 +51,22 @@ pub(super) fn costs_only_mana(ab: &crate::effect::ActivatedAbility) -> bool {
         && (ab.tap_cost || ab.mana_cost.cmc() > 0)
 }
 
+/// Kept to its controller's own turn (Apprentice Sorcerer, a sorcery-speed chip).
+fn own_turn_only(ab: &crate::effect::ActivatedAbility) -> bool {
+    fn mine(p: &Predicate) -> bool {
+        match p {
+            Predicate::IsTurnOf(PlayerRef::You) => true,
+            Predicate::All(v) => v.iter().any(mine),
+            _ => false,
+        }
+    }
+    ab.sorcery_speed || ab.condition.as_ref().is_some_and(mine)
+}
+
 /// The first accepted chip at an opponent, lowest life first, at an
-/// opponent's end step.
+/// opponent's end step; in its controller's main phase if it can wait for no other.
 pub(super) fn pick_end_step_ping(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty() || state.on_active_team(seat) || !state.stack.is_empty() {
+    if state.players[seat].commanders.is_empty() || !state.stack.is_empty() {
         return None;
     }
     let mut opps: Vec<usize> =
@@ -62,7 +74,7 @@ pub(super) fn pick_end_step_ping(state: &GameState, seat: usize) -> Option<GameA
     opps.sort_by_key(|&q| (state.effective_life(q), q));
     for c in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (i, ab) in c.definition.activated_abilities.iter().enumerate() {
-            if !costs_only_mana(ab) {
+            if !costs_only_mana(ab) || state.on_active_team(seat) && !own_turn_only(ab) {
                 continue;
             }
             if chips_each_opponent(&ab.effect) {
@@ -105,6 +117,20 @@ mod tests {
     use super::*;
     use crate::game::types::TurnStep;
     use crate::mana::Color;
+
+    /// Apprentice Sorcerer, who may only act before attackers in its own turn, does.
+    #[test]
+    fn an_own_turn_ping_is_taken_there() {
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![crate::catalog::kozilek_the_great_distortion()]);
+        let id = g.add_card_to_battlefield(0, crate::catalog::apprentice_sorcerer());
+        g.clear_sickness(id);
+        g.step = TurnStep::PreCombatMain;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let act = crate::server::bot::Bot::next_action(&mut crate::server::bot::HeuristicBot::new(), &g, 0);
+        assert!(matches!(act, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == id), "{act:?}");
+    }
 
     /// Theater of Horrors pings the lowest-life opponent at an opponent's end
     /// step with the mana spare, not on its controller's turn.

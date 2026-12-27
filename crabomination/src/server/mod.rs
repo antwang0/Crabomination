@@ -89,6 +89,7 @@ pub(crate) mod land_return_gate;
 mod lethal_swing;
 mod may_gate;
 mod sim_answer;
+mod combat_ability;
 mod combat_only;
 mod sneak_pick;
 mod suspend;

@@ -1,11 +1,11 @@
 //! Pods: what a permanent already in play can do about removal on top of the stack aimed at one of ours: counter it
-//! (Siren Stormtamer), turn it on itself (Spellskite), or be paid for with the creature that is lost anyway (High Market,
+//! (Siren Stormtamer), turn it on itself (Spellskite), take its target out of the way (Aetherling), or be paid for with the creature that is lost anyway (High Market,
 //! Sakura-Tribe Elder). A `--card-census` of 60 four-seat groups never saw one of them.
 //!
 //! Commander games only, so two-player play is unchanged.
 
 use crate::card::{CardId, CardInstance};
-use crate::effect::{ActivatedAbility, Effect};
+use crate::effect::{ActivatedAbility, Effect, Selector, ZoneDest};
 use crate::game::GameState;
 use crate::game::types::{GameAction, StackItem, Target};
 
@@ -25,6 +25,25 @@ fn counters(e: &Effect) -> bool {
             | Effect::CounterSpellOrAbility { .. }
             | Effect::CounterUnlessPaid { .. }
     )
+}
+
+/// Takes its source, or its target, out of the way and back (Aetherling, Abuelo) or home to its owner (Blinking Spirit);
+/// whether it is a target.
+fn escapes(e: &Effect) -> Option<bool> {
+    let what = match e {
+        Effect::ExileReturnToOwnerNextEndStep { what, .. }
+        | Effect::ExileAndReturnToOwner { what }
+        | Effect::ExileAndReturnUnderYourControl { what }
+        | Effect::PhaseOut { what, .. }
+        | Effect::Move { what, to: ZoneDest::Hand(_) } => what,
+        Effect::Seq(v) => return v.first().and_then(escapes),
+        _ => return None,
+    };
+    match what {
+        Selector::This => Some(false),
+        Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } => Some(true),
+        _ => None,
+    }
 }
 
 /// Paid for by giving up one creature or permanent: another's, or its own.
@@ -63,6 +82,23 @@ pub(super) fn pick_answer_ability(state: &GameState, seat: usize, w: &EvalWeight
             continue;
         }
         let act = action(c, i, Some(Target::Permanent(answered)));
+        if state.would_accept(act.clone()) {
+            return Some(act);
+        }
+    }
+    // Out of its way. A token bounced is a token lost.
+    let token = state.battlefield_find(victim).is_some_and(|c| c.is_token);
+    for (c, i, ab) in abilities() {
+        let Some(aimed) = escapes(&ab.effect) else { continue };
+        if token && !matches!(ab.effect, Effect::PhaseOut { .. })
+            || !aimed && c.id != victim
+            || ab.sac_cost
+            || ab.sac_other_filter.is_some()
+            || ab.life_cost > 0
+        {
+            continue;
+        }
+        let act = action(c, i, aimed.then_some(Target::Permanent(victim)));
         if state.would_accept(act.clone()) {
             return Some(act);
         }
@@ -107,6 +143,7 @@ mod tests {
         let wurm = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
         g.add_card_to_library(0, crate::catalog::forest());
         g.players[0].mana_pool.add(Color::Blue, 1);
+        g.players[0].mana_pool.add(Color::White, 5);
         let murder = g.add_card_to_hand(1, crate::catalog::murder());
         g.players[1].mana_pool.add(Color::Black, 3);
         g.priority.player_with_priority = 1;
@@ -131,6 +168,14 @@ mod tests {
             assert!(matches!(act, Some(GameAction::ActivateAbility { .. })), "{name}: {act:?}");
             assert!(g.battlefield_find(wurm).is_some(), "{name}");
         }
+    }
+
+    /// CR 608.2b: with its target gone, Murder does nothing.
+    #[test]
+    fn a_target_steps_out_of_the_way() {
+        let (act, wurm, g) = answer(crate::catalog::aegis_automaton());
+        assert!(matches!(act, Some(GameAction::ActivateAbility { .. })), "{act:?}");
+        assert!(g.players[0].hand.iter().any(|c| c.id == wurm));
     }
 
     /// CR 701.21a: the creature Murder is about to take is the one fed to High Market, not the Memnite.

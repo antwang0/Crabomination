@@ -4,7 +4,8 @@
 //!   an attacker back on guard (Thousand-Year Elixir, Minamo, Saryth);
 //! - there and in the end step before the seat's turn: a look at as many cards as it has artifacts to tap (Glacian),
 //!   Mystic Forge's exile of a top card it can't play, life paid under "whenever you lose life, draw" (Vilis), a permanent
-//!   that draws as it leaves and does nothing by staying (Cryogen Relic);
+//!   that draws as it leaves and does nothing by staying (Cryogen Relic); in that end step energy (Bespoke Battlewagon) and
+//!   the milling of a library that is nearly gone (Ambassador Laquatus);
 //! - once blocks are in: "when this deals combat damage to a player" for an attacker that got through (Vorpal Sword, Herd
 //!   Heirloom), and what may be activated only while attacking (Glint-Horn Buccaneer).
 //!
@@ -19,6 +20,8 @@ use super::bot::{EvalWeights, mana_upper_bound, settle_to_quiescence};
 
 /// Life below which none is paid for cards.
 const SAFE_LIFE: i32 = 15;
+/// A library worth emptying.
+const THIN_LIBRARY: usize = 30;
 /// Lands to have before one is made a creature.
 const LANDS_TO_BEND: usize = 5;
 
@@ -116,6 +119,18 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
                     return None;
                 }
                 act(c, i, None, None)
+            }
+            // Energy keeps; the tap doesn't.
+            Effect::AddEnergy(_) if ab.tap_cost && !after_combat && !costs_a_card(ab) && ab.energy_cost == 0 => act(c, i, None, None),
+            // A library nearly gone is a player nearly out.
+            Effect::Mill { who: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::Player(PlayerRef::Target(0)), .. }
+                if !after_combat && !costs_a_card(ab) && ab.life_cost == 0 && (ab.tap_cost || ab.mana_cost.cmc() > 0) =>
+            {
+                let thin = (0..state.players.len())
+                    .filter(|&q| !state.same_team(q, seat) && state.players[q].is_alive())
+                    .min_by_key(|&q| state.players[q].library.len())
+                    .filter(|&q| state.players[q].library.len() <= THIN_LIBRARY)?;
+                act(c, i, Some(Target::Player(thin)), None)
             }
             _ if ab.life_cost > 0 && draws_off_life_loss(state, seat) && !costs_a_card(ab) => {
                 if state.players[seat].life - (ab.life_cost as i32) < SAFE_LIFE {
