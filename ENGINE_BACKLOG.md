@@ -229,7 +229,7 @@ Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `m
   battlefield, are its own: the client asks for both itself.
 - ✅ **CR 601.2c before 601.2h: casualty and bargain may sacrifice what the spell is aimed at** (it was refused); a kicker's sacrifice paid midway
   is the caster's pick; Spellweaver Volute's copy is cast by its controller, who then says where the Aura goes.
-- Gates: rules half 31,646 card tests + 4,825/4,825 (strict); pods 37300-37383 (2-6 seats, person / listed / fuzz), 0 panics; `release-fast` typecheck.
+- Gates: rules half 31,670 card tests + 4,825/4,825 (strict); pods 37300-37383 (2-6 seats, person / listed / fuzz), 0 panics; `release-fast` typecheck.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — a permission is for every face and every payment, and a person is asked for the targets the client left out
 
