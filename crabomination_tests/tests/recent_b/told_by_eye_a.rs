@@ -59,9 +59,9 @@ fn aims_at(g: &GameState, def: &CardDefinition) -> CardId {
     let eff = std::iter::once(&def.effect)
         .chain(def.activated_abilities.iter().map(|a| &a.effect))
         .chain(def.triggered_abilities.iter().map(|t| &t.effect))
-        .find(|e| e.requires_target())
-        .unwrap_or_else(|| panic!("{} aims nothing", def.name));
-    match g.auto_target_for_effect(eff, 0) {
+        .find(|e| e.requires_target());
+    // A spell whose modes are chosen as it is cast declares its targets then.
+    match eff.map_or_else(|| g.auto_targets_for_effect_all_slots(&def.effect, 0, None).0, |e| g.auto_target_for_effect(e, 0)) {
         Some(Target::Permanent(id)) => id,
         t => panic!("{}: {t:?}", def.name),
     }
@@ -97,6 +97,13 @@ fn counters_and_shields_go_to_your_own() {
         catalog::spiritualize,
         catalog::ride_the_avalanche,
         catalog::cass_hand_of_vengeance,
+        catalog::verdant_confluence,
+        catalog::rootcast_apprenticeship,
+        catalog::inscription_of_abundance,
+        catalog::daring_fiendbonder,
+        catalog::that_which_was_taken,
+        catalog::life_matrix,
+        catalog::norns_dominion,
     ] {
         let def = def();
         assert_eq!(aims_at(&g, &def), mine, "{}", def.name);
@@ -175,4 +182,45 @@ fn an_exchange_of_life_totals_is_with_whoever_has_the_most() {
     g.players[0].life = 40;
     let (first, rest) = g.auto_targets_for_effect_all_slots(&swap, 0, None);
     assert_eq!((first, rest), (Some(Target::Player(1)), vec![Target::Player(2)]));
+}
+
+/// "Creatures your opponents control get -1/-0": its filter asked twice, and matched nobody.
+#[test]
+fn haunter_of_nightveil() {
+    let mut g = pod(3);
+    let [mine, a, b] = [0, 1, 2].map(|s| ready(&mut g, s, catalog::grizzly_bears()));
+    ready(&mut g, 0, catalog::haunter_of_nightveil());
+    assert_eq!([mine, a, b].map(|id| pt(&g, id)), [(2, 2), (1, 2), (1, 2)]);
+}
+
+/// Seat 1 casts an Aura in its own turn; it is seat 0's again after.
+fn cursed(g: &mut GameState, aura: CardDefinition, host: CardId) {
+    g.active_player_idx = 1;
+    cast_by(g, 1, aura, &[perm(host)]);
+    g.active_player_idx = 0;
+}
+
+/// Of several to sacrifice: the one borrowed for the turn, then the one under an opponent's Aura.
+#[test]
+fn a_seat_gives_up_what_it_is_losing_anyway() {
+    let mut g = pod(2);
+    let (elf, wurm) = (ready(&mut g, 0, catalog::llanowar_elves()), ready(&mut g, 0, catalog::craw_wurm()));
+    cursed(&mut g, catalog::pacifism(), wurm);
+    let angel = ready(&mut g, 1, catalog::serra_angel());
+    cast(&mut g, catalog::act_of_treason(), &[perm(angel)]);
+    cast_by(&mut g, 1, catalog::diabolic_edict(), &[Target::Player(0)]);
+    assert!(!on_board(&g, angel) && on_board(&g, wurm) && on_board(&g, elf));
+    cast_by(&mut g, 1, catalog::diabolic_edict(), &[Target::Player(0)]);
+    assert!(!on_board(&g, wurm) && on_board(&g, elf));
+}
+
+/// The cursed creature itself goes to Inevitable End.
+#[test]
+fn inevitable_end_takes_its_host() {
+    let mut g = pod(2);
+    let (bear, angel) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::serra_angel()));
+    cursed(&mut g, catalog::inevitable_end(), bear);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    assert!(!on_board(&g, bear) && on_board(&g, angel));
 }

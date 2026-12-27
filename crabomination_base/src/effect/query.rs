@@ -4570,7 +4570,7 @@ impl Effect {
                     None => modes.iter().find_map(|e| e.slot_owner(slot, None)),
                 }
             }
-            Effect::ChooseMode(modes) | Effect::ChooseN { modes, .. } => match mode {
+            Effect::ChooseMode(modes) | Effect::ChooseN { modes, .. } | Effect::ChooseModesCast { modes, .. } => match mode {
                 Some(m) => modes.get(m).and_then(|e| e.slot_owner(slot, None)),
                 None => modes.iter().find_map(|e| e.slot_owner(slot, None)),
             },
@@ -5087,6 +5087,18 @@ impl Effect {
                     | CounterType::Shield
                     | CounterType::Charge
                     | CounterType::Loyalty
+                    // Each keeps, frees or arms what has it (Daring Fiendbonder, Bant, That Which Was Taken, the Book
+                    // of Exalted Deeds, Skycoach Waypoint, Kaya the Inexorable, Omo, Fungal Bloom, Oblivion Stone).
+                    | CounterType::Indestructible
+                    | CounterType::Divinity
+                    | CounterType::Enlightened
+                    | CounterType::Prepared
+                    | CounterType::Ghostform
+                    | CounterType::Everything
+                    | CounterType::Spore
+                    | CounterType::Matrix
+                    | CounterType::Training
+                    | CounterType::Fate
             ),
             // "Your choice of" is judged by the first option that has the target (Orcish Medicine,
             // Éowyn, Lady of Rohan armed an opponent's creature).
@@ -5204,6 +5216,10 @@ impl Effect {
                 .filter_map(|&i| modes.get(i as usize))
                 .find(|m| m.requires_target())
                 .is_some_and(|m| m.prefers_friendly_target()),
+            // Verdant Confluence, Silverquill Command: the first mode that aims.
+            Effect::ChooseModesCast { modes, .. } => {
+                modes.iter().find(|m| m.requires_target()).is_some_and(|m| m.prefers_friendly_target())
+            }
             Effect::Process { then, .. } => then.prefers_friendly_target(),
             // Reanimate-style spells move target → caster's hand or battlefield.
             // Without this, `auto_target_for_effect` picks an opp's battlefield

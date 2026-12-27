@@ -101,11 +101,19 @@ fn enrich(b: &mut Board) {
 
 pub fn told(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     if ev == "self" && def.is_permanent() { return None; }
+    // `worn`: what an Aura or Equipment does to a plain creature it is put on.
+    let worn = ev == "worn";
+    if worn && !def.is_aura() && def.equipped_bonus.is_none() { return None; }
     let mut b = with(def, if ev == "self" { "etb" } else { ev });
+    if worn { b.g.battlefield_find_mut(b.src)?.attached_to = None; }
     for p in &mut b.g.players { p.poison_counters = 0; }
     if rich() { enrich(&mut b); }
     let was = b.g.clone();
-    let aims = if ev == "self" { cast_me(&mut b)?; stack_aims(&b.g) } else { fire(&mut b, ev)?; stack_aims(&b.g) };
+    let aims = if worn {
+        let host = b.g.battlefield.iter().find(|c| c.controller == b.me && c.definition.name == "Grizzly Bears")?.id;
+        b.g.battlefield_find_mut(b.src)?.attached_to = Some(host);
+        String::new()
+    } else if ev == "self" { cast_me(&mut b)?; stack_aims(&b.g) } else { fire(&mut b, ev)?; stack_aims(&b.g) };
     if !drain(&mut b.g) { return None; }
     let g = &b.g;
     let mut out = vec![];
