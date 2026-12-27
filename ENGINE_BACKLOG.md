@@ -214,10 +214,21 @@ effect resolves; pod seeds 37300-37399; tests `recent_b::cast_midway_{a..}`; new
 - ✅ **CR 702.102: fuse** — a person was never offered a fused spell with targets; each half's targets are checked against that half; from the hand only.
 - ✅ `GameAction::{target_slot, add_target, x_slot}` replace the client's lists of casts by hand; each list lacked some (a right half off `PlayWay::aimed`, X of a kicked spell).
 - ✅ **`CRAB_POD_LISTED=1` asks whether that way of playing the card is listed**, not only the card: spree cards were offered by their cheapest mode alone (Requisition Raid with no artifact in play), cleave by the uncleaved target.
+- ✅ **A person was never offered the plain graveyard cast under Kess, Karador, Lurrus, Chainer or Noctis** (`game/zone_plays.rs` read Muldrotha's list alone), nor a creature spell payable through Castle Garenbrig or Secluded
+  Courtyard (the hand-tapping payment said "not enough mana"; it says to tap now), nor a commander for its other cost alone, a "choose one or both" by its second mode, a strive at one target, a spell whose picked aim is taxed.
+- ✅ **CR 702.42a: entwine** gives each mode as many targets as it names (Blinding Beam). ✅ "X target cards" can't be declined short of X (Shattered Crypt).
+- ✅ **Illusionary Mask did nothing for one who was asked**: the colors an activation was paid in were lost at its first question (`ResumeContext::Trigger::mana_spent_by_color`).
+- 🔧 **Two pod modes that play as the client does**: `CRAB_POD_BARE=1` tries a person's casts with the targets the client leaves out, `CRAB_POD_LISTED=1` asks a person's own view for that way of playing the card from that zone,
+  and says why not. Pair them with `CRAB_POD_PERSON=5 CRAB_POD_SALT=95`: every row above came from them, and the last 440 games have none.
+- ✅ **A person was never offered the plain graveyard cast under Kess, Karador, Lurrus, Chainer or Noctis** (`game/zone_plays.rs` read Muldrotha's list alone), nor a creature spell payable through Castle Garenbrig or Secluded
+  Courtyard (the hand-tapping payment said "not enough mana"; it says to tap now), nor a commander for its other cost alone, a "choose one or both" by its second mode, a strive at one target, a spell whose picked aim is taxed.
+- ✅ **CR 702.42a: entwine** gives each mode as many targets as it names (Blinding Beam). ✅ "X target cards" can't be declined short of X (Shattered Crypt).
+- ✅ **Illusionary Mask did nothing for one who was asked**: the colors an activation was paid in were lost at its first question (`ResumeContext::Trigger::mana_spent_by_color`).
+- 🔧 **Two pod modes that play as the client does**: `CRAB_POD_BARE=1` tries a person's casts with the targets the client leaves out, `CRAB_POD_LISTED=1` asks a person's own view for that way of playing the card from that zone,
+  and says why not. Pair them with `CRAB_POD_PERSON=5 CRAB_POD_SALT=95`: every row above came from them, and the last 440 games have none.
 - ✅ Confusion in the Ranks and Necrotic Plague target; Secret Arcade's and Biotransference's spells change type for everyone; uncalled coins; Fortune's saddler; Panglacial Wurm offered to a person and a pod bot; Dina's Guidance,
   Mind Bend, Whim of Volrath, Crystal Spray, Dream Cache and Dark Tutor choose as they resolve (CR 608.2d).
 - ✅ The open "reload mismatch" (seed 36739) was the probe's: it answered fewer questions than the game had asked. `CRAB_POD_RELOAD_DUMP` writes both sides of a difference.
-- 💡 `CastWithoutPayingImmediate` (some 90 cards: Galvanoth, Discover the Impossible) still casts the front only: it can't say which spells it allows. `Effect::CastFreeNaming { fits }` can.
 - 💡 A lent spell with both convoke and delve is offered with one of them at a time. Bolas's Citadel takes no kicker. A permission's kicked or overloaded casts aren't among a bot's candidates.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — what happens at once, and costs paid too late
