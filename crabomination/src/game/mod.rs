@@ -307,6 +307,7 @@ mod granted_entry;
 mod first_each_turn;
 // CR 702.138 — escape's "exile a permanent you control".
 mod escape_extra;
+mod escape_faces;
 // CR 500.8 — "at the beginning of that combat" (an added one).
 mod added_combat;
 // CR 508.1 — "can't attack you … during their next turn".
@@ -3265,6 +3266,9 @@ pub struct ResolutionScratch {
     /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
     #[serde(default)]
     pub(crate) pending_cast_forage: Option<Vec<CardId>>,
+    /// The cards a person exiles to escape another face than the front (`escape_faces.rs`). Never snapshots.
+    #[serde(default)]
+    pub(crate) pending_escape_cards: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
     /// of counters from among creatures you control" (Hierophant Bio-Titan):
     /// the count a manual-mana caster chose, then one creature per counter as
@@ -22476,6 +22480,7 @@ impl GameState {
         if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
             return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
         }
+        let escaping = self.escaping_face(self.priority.player_with_priority, &action).is_some();
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
             GameAction::PlayLandBack(id) => self.play_land_with_face(id, true),
@@ -22548,6 +22553,13 @@ impl GameState {
                 additional_targets,
                 mode,
                 x_value,
+            } if escaping => self.cast_face_by_escape(card_id, |g| g.cast_adventure(card_id, target, additional_targets, mode, x_value)),
+            GameAction::CastAdventure {
+                card_id,
+                target,
+                additional_targets,
+                mode,
+                x_value,
             } => self.cast_adventure(card_id, target, additional_targets, mode, x_value),
             GameAction::CastOmen {
                 card_id,
@@ -22580,6 +22592,9 @@ impl GameState {
                 mode,
                 x_value,
             } => match self.players[self.priority.player_with_priority].graveyard.iter().position(|c| c.id == card_id) {
+                Some(_) if escaping => {
+                    self.cast_face_by_escape(card_id, |g| g.cast_split_half(card_id, target, additional_targets, mode, x_value, false))
+                }
                 Some(at) => self.cast_buried_half(at, target, additional_targets, mode, x_value),
                 None => self.cast_split_half(card_id, target, additional_targets, mode, x_value, false),
             },
@@ -22831,6 +22846,15 @@ impl GameState {
                 x_value,
                 ..
             } => self.cast_from_command_zone(card_id, target, additional_targets, mode, x_value),
+            GameAction::CastSpellBack {
+                card_id,
+                target,
+                additional_targets,
+                mode,
+                x_value,
+            } if escaping => {
+                self.cast_face_by_escape(card_id, |g| g.cast_spell_back_face(card_id, target, additional_targets, mode, x_value))
+            }
             GameAction::CastSpellBack {
                 card_id,
                 target,
@@ -31457,6 +31481,7 @@ impl GameState {
             || self.scratch.pending_cast_sacrifices.is_some()
             || self.scratch.pending_cast_discards.is_some()
             || self.scratch.pending_cast_forage.is_some()
+            || self.scratch.pending_escape_cards.is_some()
             || self.scratch.pending_cast_counter_plan.is_some()
             || self.scratch.pending_spree_modes.is_some()
             || self.scratch.pending_ability_exile_other.is_some()
@@ -31472,6 +31497,7 @@ impl GameState {
             ("pending_cast_sacrifices", self.scratch.pending_cast_sacrifices.is_some()),
             ("pending_cast_discards", self.scratch.pending_cast_discards.is_some()),
             ("pending_cast_forage", self.scratch.pending_cast_forage.is_some()),
+            ("pending_escape_cards", self.scratch.pending_escape_cards.is_some()),
             ("pending_cast_counter_plan", self.scratch.pending_cast_counter_plan.is_some()),
             ("pending_spree_modes", self.scratch.pending_spree_modes.is_some()),
             ("pending_ability_exile_other", self.scratch.pending_ability_exile_other.is_some()),

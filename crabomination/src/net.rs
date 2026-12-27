@@ -1453,6 +1453,7 @@ impl PlayWay {
         | A::CastSpellBack { target, .. }
         | A::CastFromZoneWithoutPaying { target, .. }
         | A::CastAdventure { target, .. }
+        | A::CastSplitRight { target, .. }
         | A::CastOmen { target, .. }
         | A::CastSpellKicked { target, .. }
         | A::CastSpellKickers { target, .. }

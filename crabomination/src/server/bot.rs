@@ -14655,6 +14655,7 @@ fn cast_candidates_all<'a>(
     // other recastable card; `would_accept` enforces cost, timing and count.
     gated_block!(mask, spec::GY_ESCAPE, castable, {
     let gy = &state.players[seat].graveyard;
+    let commander = state.commander_game();
     for c in gy.iter() {
         let Some((cost, n, _)) = state.effective_escape_grant(c, seat) else { continue };
         if !colors_coverable(&cost, have_mana.get()) {
@@ -14672,7 +14673,14 @@ fn cast_candidates_all<'a>(
             let Some(cards) = state.auto_escape_cards(seat, c, n) else { continue };
             cards
         } else if fodder.len() < n as usize {
-            continue;
+            // Everything there may escape (Underworld Breach): the cheapest go, for a card worth more than any of them.
+            let given = commander && c.definition.has_escape().is_none();
+            let Some(cards) = given.then(|| state.least_escape_cards(seat, c, n)).flatten() else { continue };
+            let mv = |id: &CardId| gy.iter().find(|o| o.id == *id).map_or(0, |o| o.definition.cost.cmc());
+            if cards.iter().any(|id| mv(id) >= c.definition.cost.cmc().max(1)) {
+                continue;
+            }
+            cards
         } else {
             fodder.sort_by_key(|o| (!o.definition.is_land(), o.definition.cost.cmc(), o.id));
             fodder.iter().take(n as usize).map(|o| o.id).collect()
@@ -14691,6 +14699,36 @@ fn cast_candidates_all<'a>(
             card_id: c.id, exile_cards, target, additional_targets, mode: None, x_value: None,
         };
         castable.push((action, false));
+    }
+    // … and by another of its faces, for an escape it was given.
+    for c in gy.iter().filter(|_| commander) {
+        if state.face_escape(seat, c).is_none() {
+            continue;
+        }
+        let d = &c.definition;
+        let split = d.has_split().filter(|s| !s.aftermath).map(|s| (&s.right.cost, &s.right.effect, 0));
+        let tale = d.has_adventure().map(|a| (&a.cost, &a.effect, 1));
+        let back = d.back_face.as_deref().filter(|b| !b.is_land() && !b.cost.symbols.is_empty()).map(|b| (&b.cost, &b.effect, 2));
+        for (cost, effect, face) in [split, tale, back].into_iter().flatten() {
+            if !colors_coverable(cost, have_mana.get()) {
+                continue;
+            }
+            let (target, additional_targets) = if effect.requires_target() {
+                state.auto_targets_for_effect_all_slots(effect, seat, None)
+            } else {
+                (None, vec![])
+            };
+            if effect.requires_target() && target.is_none() {
+                continue;
+            }
+            let (card_id, mode, x_value) = (c.id, None, None);
+            let action = match face {
+                0 => GameAction::CastSplitRight { card_id, target, additional_targets, mode, x_value },
+                1 => GameAction::CastAdventure { card_id, target, additional_targets, mode, x_value },
+                _ => GameAction::CastSpellBack { card_id, target, additional_targets, mode, x_value },
+            };
+            castable.push((action, false));
+        }
     }
     });
 

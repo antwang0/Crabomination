@@ -9,6 +9,8 @@
 
 use serde_json::Value;
 
+use crate::decision::DecisionAnswer;
+use crate::game::types::ResumeContext;
 use crate::game::{GameAction, GameState};
 
 thread_local! {
@@ -49,6 +51,14 @@ impl Reloaded {
     pub(crate) fn differences(mut self, played: &GameState) -> Vec<String> {
         if let Err(e) = self.state.perform_action(self.action) {
             return vec![format!("the reloaded copy refuses the action: {e:?}")];
+        }
+        // The played copy may be the bot's own dry run, which takes no further targets without being asked.
+        while played.pending_decision.is_none()
+            && matches!(self.state.pending_decision.as_ref().map(|p| &p.resume), Some(ResumeContext::CastExtraTargetPick { .. }))
+        {
+            if let Err(e) = self.state.submit_decision(DecisionAnswer::DeclineTarget) {
+                return vec![format!("the reloaded copy wants another target: {e:?}")];
+            }
         }
         let (Ok(a), Ok(b)) = (serde_json::to_value(played), serde_json::to_value(&self.state)) else {
             return vec!["the result does not serialize".into()];
