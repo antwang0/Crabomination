@@ -156,6 +156,8 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::CardSurveiledIntoGraveyard { .. } | E::CardRevealedIntoGraveyard { .. } => bits!(K::CardMilled),
         E::CardPutIntoHandFromGraveyard { .. } => bits!(K::PutIntoHandFromGraveyard),
         E::PermanentExiled { .. } => bits!(K::CardExiled),
+        // From no zone it names: `game/exile_watch.rs`.
+        E::CardExiledFrom { from: 0, .. } => bits!(K::CardExiled),
         E::CardExiledFrom { .. } => bits!(K::CardExiledFrom(0)),
         E::BecameTarget { .. } | E::PlayerBecameTarget { .. } => bits!(K::BecameTarget),
         E::ChoseTargets { .. } => bits!(K::ChoseTargets),
@@ -509,6 +511,8 @@ fn reference_event_kind_matches(
         (EventKind::PutIntoGraveyard, GameEvent::CardMilled { .. }) => true,
         (EventKind::PutIntoHandFromGraveyard, GameEvent::CardPutIntoHandFromGraveyard { .. }) => true,
         (EventKind::CardExiled, GameEvent::PermanentExiled { .. }) => true,
+        // "When this is put into exile" says from where; a watcher needn't.
+        (EventKind::CardExiled, GameEvent::CardExiledFrom { from: 0, .. }) => spec.scope != EventScope::SelfSource,
         (
             EventKind::CardExiledFrom(mask),
             GameEvent::CardExiledFrom { from, .. },

@@ -1153,6 +1153,14 @@ fn known_card(card: &CardInstance) -> KnownCard {
 }
 
 fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) -> KnownCard {
+    // Fluctuator — the label must show what the player will actually pay, typecycling too.
+    let discounted = |mut c: crate::mana::ManaCost| {
+        let discount = state.map_or(0, |st| st.cycling_cost_reduction(card.controller));
+        if discount > 0 {
+            c.reduce_generic(discount);
+        }
+        c
+    };
     let cycling_cost = card
         .definition
         .keywords
@@ -1162,16 +1170,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         })
         // Rhet-Tomb Mystic — a granted cycling cost shows too.
         .or_else(|| state.and_then(|st| st.granted_cycling_for(card.owner, card)))
-        // Fluctuator — the label must show what the player will actually pay.
-        .map(|mut c| {
-            if let Some(st) = state {
-                let discount = st.cycling_cost_reduction(card.controller);
-                if discount > 0 {
-                    c.reduce_generic(discount);
-                }
-            }
-            c
-        });
+        .map(discounted);
     let cycling_life = card.definition.keywords.iter().find_map(|kw| {
         if let crate::card::Keyword::CyclingLife(n) = kw { Some(*n) } else { None }
     });
@@ -1188,7 +1187,8 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             }
         })
         // Battlefield-granted typecycling (Homing Sliver's slivercycling).
-        .or_else(|| state.and_then(|st| st.granted_typecycling_for(card)).map(|(c, _)| c));
+        .or_else(|| state.and_then(|st| st.granted_typecycling_for(card)).map(|(c, _)| c))
+        .map(discounted);
     let (modal_descriptions, modal_needs_target, modal_target_optional) =
         match modal_modes_of(&card.definition.effect) {
             Some(modes) => (

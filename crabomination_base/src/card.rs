@@ -9428,6 +9428,17 @@ fn back_face_with_mana_value(front: &CardDefinition) -> Option<Arc<CardDefinitio
 }
 
 impl CardDefinition {
+    /// What its perpetual "gets +X/+Y"s come to: they are in the printed size already, and over any base size set since.
+    /// None on a characteristic-defining size, where each is a static of its own.
+    pub fn perpetual_pump(&self) -> (i32, i32) {
+        if self.dynamic_pt.is_some() {
+            return (0, 0);
+        }
+        let fixed = |v: &crate::effect::Value| if let crate::effect::Value::Const(n) = v { *n } else { 0 };
+        let pumps = self.perpetual_changes.iter().filter_map(|c| c.pump.as_ref());
+        pumps.fold((0, 0), |(p, t), (dp, dt)| (p + fixed(dp), t + fixed(dt)))
+    }
+
     /// CR 202.3b-c — this costless face with the mana value its other faces
     /// give it (a melded permanent's two fronts'); a copy of it has none.
     pub fn with_mana_value(self: Arc<Self>, mana_value: u32) -> Arc<Self> {

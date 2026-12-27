@@ -142,6 +142,7 @@ mod exile_cast;
 mod additional_costs;
 mod enchanted_control;
 mod damage_dealers;
+mod exile_watch;
 mod hand_watch;
 mod goad;
 mod ascend;
@@ -2756,6 +2757,9 @@ pub struct ColdState {
     /// card reached a hand (`game/hand_watch.rs`).
     #[serde(default)]
     pub(crate) hand_watch: Option<Box<hand_watch::HandWatch>>,
+    /// Exile, the graveyards and the libraries as the last action ended, while a permanent hears cards put into exile (`game/exile_watch.rs`).
+    #[serde(default)]
+    pub(crate) exile_watch: Option<Box<exile_watch::ExileWatch>>,
     /// CR 123.6e — the unique vowels on the name sticker the most recent
     /// `Effect::PutSticker` put on something (0 when it put none), read
     /// by `Value::NameStickerUniqueVowels`. Here rather than on `GameState`
@@ -22373,6 +22377,9 @@ impl GameState {
                 late = true;
             }
         }
+        if self.exile_watch.is_some() && self.pending_decision.is_none() && result.is_ok() {
+            self.hear_untold_exiles();
+        }
         // CR 117.3c — a special action leaves its player holding priority, and
         // the passes before it no longer count toward "all players passed".
         if special && result.is_ok() {
@@ -23512,6 +23519,48 @@ impl GameState {
         Ok(receipt.auto_events)
     }
 
+    /// CR 702.29 — Stabilizer: nobody cycles, typecycling included (CR 702.29e).
+    pub(crate) fn cycling_is_shut_off(&self) -> bool {
+        self.battlefield.iter().any(|c| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::PlayersCantCycle))
+        })
+    }
+
+    /// The mana half of a cycling cost, paid: {0} where that may be paid instead, else {X} filled in, Fluctuator's discount off and the
+    /// activation tax on.
+    fn pay_cycling_mana(&mut self, seat: usize, card_id: CardId, cost: &crate::mana::ManaCost, x: u32) -> Result<Vec<GameEvent>, GameError> {
+        if self.cycling_is_free(seat) {
+            return self.pay_nonmana_activation_tax(seat, card_id);
+        }
+        let mut mc = if cost.has_x() { cost.with_x_value(x) } else { cost.clone() };
+        let discount = self.cycling_cost_reduction(seat);
+        if discount > 0 {
+            mc.reduce_generic(discount);
+        }
+        let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
+        self.pay_action_mana(seat, card_id, &mc)
+    }
+
+    /// The discard that is a cycling cost, and what it is besides a discard (CR 702.29c, 701.9).
+    fn discard_to_cycle(&mut self, seat: usize, card_id: CardId, x: u32, events: &mut Vec<GameEvent>) {
+        // Only a card that reads its own cycle tally (Yidaro) records one.
+        let cycled_name = self.find_card_anywhere(card_id).filter(|c| {
+            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, crate::effect::Effect::CycleRecurFromGraveyard { .. }))
+        }).map(|c| c.definition.name);
+        self.players[seat].cycling_card = Some(card_id);
+        let discarded = self.discard_card_not_effect(seat, card_id, events);
+        self.players[seat].cycling_card = None;
+        if discarded {
+            self.players[seat].cards_cycled_this_turn += 1;
+            if let Some(name) = cycled_name {
+                *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
+            }
+            // "When you cycle this card" tells a cycle from any other discard; the "one or more cards" batch hears it too.
+            events.push(GameEvent::CardCycled { player: seat, card_id, x });
+            events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
+        }
+    }
+
     fn cycle_card(
         &mut self,
         card_id: crate::card::CardId,
@@ -23519,12 +23568,7 @@ impl GameState {
     ) -> Result<Vec<GameEvent>, GameError> {
         use crate::card::Keyword;
         let seat = self.player_with_priority();
-        // CR 702.29 — Stabilizer shuts cycling off for everyone.
-        if self.battlefield.iter().any(|c| {
-            self.live_statics(c)
-                .iter()
-                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::PlayersCantCycle))
-        }) {
+        if self.cycling_is_shut_off() {
             return Err(GameError::CardNotInHand(card_id));
         }
         // Locate the card in `seat`'s hand and clone the cycling cost —
@@ -23557,26 +23601,16 @@ impl GameState {
         {
             return Err(GameError::CardNotInHand(card_id));
         }
-        // Pay the cycling cost from the floated mana pool; an {X} in the
-        // cost (Shark Typhoon's {X}{1}{U}) is paid as `x_value` generic.
-        let x = x_value.unwrap_or(0);
         // Gavi's first cycle each turn, New Perspectives's seven-card hand:
         // "you may pay {0} rather than pay the cycling cost".
         let free = self.cycling_is_free(seat);
-        let (cycling_cost, life_cost) = if free { (None, 0) } else { (cycling_cost, life_cost) };
-        let mut paid = if let Some(mc) = &cycling_cost {
-            let mut mc = if mc.has_x() { mc.with_x_value(x) } else { mc.clone() };
-            // "Cycling abilities you activate cost {N} less" (Fluctuator).
-            let discount = self.cycling_cost_reduction(seat);
-            if discount > 0 {
-                mc.reduce_generic(discount);
-            }
-            let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
-            self.pay_action_mana(seat, card_id, &mc)?
-        } else {
-            // CR 602.2b / 118.8 — a life, sacrifice or {0} cycling cost still
-            // pays the activation tax.
-            self.pay_nonmana_activation_tax(seat, card_id)?
+        let life_cost = if free { 0 } else { life_cost };
+        // An {X} in the cost (Shark Typhoon's {X}{1}{U}) is paid as `x` generic.
+        let x = x_value.unwrap_or(0);
+        let mut paid = match &cycling_cost {
+            Some(mc) => self.pay_cycling_mana(seat, card_id, mc, x)?,
+            // CR 602.2b / 118.8 — a life or sacrifice cost still pays the activation tax.
+            None => self.pay_nonmana_activation_tax(seat, card_id)?,
         };
         if life_cost > 0 {
             self.pay_life(seat, life_cost, &mut paid);
@@ -23593,33 +23627,7 @@ impl GameState {
         let types = self.find_card_anywhere(card_id).map(|c| c.definition.card_types.clone()).unwrap_or_default();
         let ability = Effect::CycleDraw { types };
         self.push_keyword_ability(seat, card_id, ability, None, (sac.is_some() && !free, life_cost), &mut events);
-        // Discard the card from hand via the centralized path (handles the
-        // graveyard move, CardDiscarded, discard-matters counters, and the
-        // Madness replacement, CR 702.35).
-        // Only a card that reads its own cycle tally (Yidaro) records one.
-        let cycled_name = self.find_card_anywhere(card_id).filter(|c| {
-            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, crate::effect::Effect::CycleRecurFromGraveyard { .. }))
-        }).map(|c| c.definition.name);
-        self.players[seat].cycling_card = Some(card_id);
-        let discarded = self.discard_card_not_effect(seat, card_id, &mut events);
-        self.players[seat].cycling_card = None;
-        if discarded {
-            self.players[seat].cards_cycled_this_turn += 1;
-            // CR 702.29c — emit the cycle-specific event in addition to
-            // the discard event, so "When you cycle this card" triggers
-            // distinguish cycle from a regular hand discard.
-            if let Some(name) = cycled_name {
-                *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
-            }
-            events.push(GameEvent::CardCycled {
-                player: seat,
-                card_id,
-                x,
-            });
-            // CR 701.9 — cycling *is* a discard, so the "you discarded one or
-            // more cards" batch fires alongside the per-card event.
-            events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
-        }
+        self.discard_to_cycle(seat, card_id, x, &mut events);
         Ok(events)
     }
 
@@ -23753,6 +23761,9 @@ impl GameState {
     fn landcycle_card(&mut self, card_id: crate::card::CardId) -> Result<Vec<GameEvent>, GameError> {
         use crate::card::Keyword;
         let seat = self.player_with_priority();
+        if self.cycling_is_shut_off() {
+            return Err(GameError::CardNotInHand(card_id));
+        }
         let (cycling_cost, filter) = self.players[seat]
             .hand
             .iter()
@@ -23779,15 +23790,11 @@ impl GameState {
         // discard is its cost. `Effect::Search` asks the library locks,
         // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
         // as it resolves.
-        let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
-        let mut events = self.pay_action_mana(seat, card_id, &cycling_cost)?;
+        let mut events = self.pay_cycling_mana(seat, card_id, &cycling_cost, 0)?;
         let you = crate::effect::PlayerRef::You;
         let search = Effect::Search { who: you.clone(), filter, to: crate::effect::ZoneDest::Hand(you) };
         self.push_keyword_ability(seat, card_id, search, None, (false, 0), &mut events);
-        if self.discard_card_not_effect(seat, card_id, &mut events) {
-            events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
-            events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
-        }
+        self.discard_to_cycle(seat, card_id, 0, &mut events);
         Ok(events)
     }
 
@@ -26909,6 +26916,7 @@ impl GameState {
                 events = &joined;
             }
         }
+        self.heed_exiles(events);
         self.note_damage_dealers(events);
         if !self.masked.is_empty() {
             self.unmask_tapped(events);

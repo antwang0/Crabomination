@@ -7,7 +7,7 @@ use crabomination::card::{
     ActivatedAbility, CardInstance, CardType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType, SelectionRequirement as R,
     StaticAbility, StaticEffect, Supertype, TriggeredAbility, Value,
 };
-use crabomination::mana::Color;
+use crabomination::mana::{Color, ManaSymbol};
 
 /// The permanent that gives it, and the choice it was given as it entered.
 fn carrier(how: &str) -> CardDefinition {
@@ -24,6 +24,10 @@ fn carrier(how: &str) -> CardDefinition {
                     .iter()
                     .map(|k| StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(yours()), keyword: k.clone() })
                     .collect(),
+                "sized" => vec![StaticEffect::SetBasePtForFilter { applies_to: Selector::EachPermanent(R::Creature), power: 5, toughness: 5 }],
+                "grown" => vec![StaticEffect::AnthemForFilter { filter: R::Creature, power: 4, toughness: 4, keywords: vec![], opponents: false, all_players: true, only_your_turn: false, scale_by_counters_on_self: None }],
+                "hueless" => vec![StaticEffect::GrantColorless { applies_to: Selector::EachPermanent(R::Any) }],
+                "grounded" => vec![StaticEffect::LoseKeyword { applies_to: Selector::EachPermanent(R::Creature), keyword: Keyword::Flying }],
                 _ => vec![
                     StaticEffect::GrantActivatedAbility { applies_to: Selector::EachPermanent(yours()), ability: an_ability(), condition: None },
                     StaticEffect::GrantTriggeredAbility { filter: yours(), ability: Box::new(a_trigger()) },
@@ -101,6 +105,16 @@ fn print_on(c: &mut CardInstance, how: &str, mine: bool, in_play: bool) {
         "keyed" if mine && in_play && d.is_creature() => {
             for k in KEYWORDS { if !d.keywords.contains(&k) { d.keywords.push(k); } }
         }
+        // Not what counts its own size.
+        "sized" if in_play && d.is_creature() => (d.power, d.toughness) = (5, 5),
+        "grown" if in_play && d.is_creature() => (d.power, d.toughness) = (d.power + 4, d.toughness + 4),
+        "hueless" if in_play => {
+            d.color_indicator.clear();
+            for s in &mut d.cost.symbols {
+                if !matches!(s, ManaSymbol::Generic(_) | ManaSymbol::X | ManaSymbol::Colorless(_)) { *s = ManaSymbol::Generic(1); }
+            }
+        }
+        "grounded" if in_play && d.is_creature() => d.keywords.retain(|k| *k != Keyword::Flying),
         "abled" if mine && in_play && d.is_creature() => {
             d.activated_abilities.push(an_ability());
             d.triggered_abilities.push(a_trigger());
@@ -132,6 +146,7 @@ fn run(def: &CardDefinition, ev: &str, how: &str, printed: bool) -> Option<Vec<S
 
 pub fn given(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
     if def.name == carrier(how).name { return None; }
+    if matches!(how, "sized" | "grown") && def.dynamic_pt.is_some() { return None; }
     match (run(def, ev, how, false), run(def, ev, how, true)) {
         (Some(a), Some(b)) => diff(a, b),
         (None, None) => None,

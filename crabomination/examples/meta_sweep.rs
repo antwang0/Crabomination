@@ -87,6 +87,13 @@
 //!                       (CR 613.1)
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
+//!   meta_sweep sized, grown, hueless, grounded  ... every creature 5/5, or 4 bigger, or without flying; everything colorless
+//!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
+//!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
+//!   meta_sweep shut     no ability of it can be activated past a Null Rod, a Pithing Needle, split second .. (CR 602.5a)
+//!   meta_sweep ways     what is done as a cost, by a state-based action or out of another zone is heard all the same (CR 118.12)
+//!   meta_sweep minus    power below 0 counts as 0 (CR 107.1b)
+//!   meta_sweep snuffed  a triggered ability that was countered did nothing (CR 701.6a)
 //!   meta_sweep nogain, nolife, nocounter, nodraw, onedraw, nograve, caged, uncast,
 //!     alltapped, nosearch, onespell, myturn, nodamage, nosac, lasting, nodiscard,
 //!     notheft, nountap, noland, fromhand, attime, hushed,
@@ -208,6 +215,10 @@ mod other_ways;
 mod partly;
 #[path = "meta_sweep_parts/carried.rs"]
 mod carried;
+#[path = "meta_sweep_parts/states.rs"]
+mod states;
+#[path = "meta_sweep_parts/ways.rs"]
+mod ways;
 
 #[derive(Clone)]
 struct Yes;
@@ -1362,6 +1373,7 @@ const EVERY_CARD: &[&str] = &[
     "agree",
     "aimed",
     "ally",
+    "anew",
     "annulled",
     "arted",
     "asked",
@@ -1379,7 +1391,10 @@ const EVERY_CARD: &[&str] = &[
     "flashback",
     "flashed",
     "free",
+    "grounded",
+    "grown",
     "halved",
+    "hueless",
     "huge",
     "idle",
     "infected",
@@ -1393,6 +1408,8 @@ const EVERY_CARD: &[&str] = &[
     "lit",
     "midcast",
     "minted",
+    "minus",
+    "nextday",
     "nextslot",
     "offturn",
     "onloan",
@@ -1410,7 +1427,10 @@ const EVERY_CARD: &[&str] = &[
     "rot",
     "settled",
     "shed",
+    "shut",
     "singled",
+    "sized",
+    "snuffed",
     "stacked",
     "strangers",
     "swamped",
@@ -1420,6 +1440,7 @@ const EVERY_CARD: &[&str] = &[
     "tinted",
     "told",
     "touched",
+    "turned",
     "twin",
     "typed",
     "unveiled",
@@ -1428,6 +1449,7 @@ const EVERY_CARD: &[&str] = &[
     "warded",
     "whole",
     "wild",
+    "ways",
     "worded",
     "zone",
 ];
@@ -1488,6 +1510,8 @@ fn main() {
                 "legion" => vec!["attack", "o-attack", "hit", "o-hit", "blocked", "o-blocked"],
                 "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
+                "ways" => ways::events(),
+                "shut" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
@@ -1544,7 +1568,13 @@ fn main() {
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
-                    "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" => printed::given(&def, ev, &mode),
+                    "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "sized" | "grown" | "hueless" | "grounded" => printed::given(&def, ev, &mode),
+                    "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
+                    "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },
+                    "shut" => states::shut(&def, ev),
+                    "ways" => ways::ways(&def, ev),
+                    "minus" => states::minus(&def, ev),
+                    "snuffed" => states::snuffed(&def, ev),
                     "whole" => whole::whole(&def, ev),
                     "settled" => whole::settled(&def, ev),
                     "leak" => whole::leak(&def, ev),

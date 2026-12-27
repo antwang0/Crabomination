@@ -111,11 +111,13 @@ fn write_change(of: &Perpetual, def: &mut CardDefinition) {
     if own_cost.is_some() {
         def.alternative_cost = own_cost;
     }
+    // A base set later is under the pumps that came before it (CR 613.4).
+    let (up_p, up_t) = def.perpetual_pump();
     if let Some(p) = &of.base_power {
-        def.power = fixed(p);
+        def.power = fixed(p) + up_p;
     }
     if let Some((p, t)) = &of.base_pt {
-        (def.power, def.toughness) = (fixed(p), fixed(t));
+        (def.power, def.toughness) = (fixed(p) + up_p, fixed(t) + up_t);
         def.dynamic_pt = None;
     }
     let mut riders: Vec<(&'static str, StaticEffect)> = Vec::new();
@@ -235,6 +237,7 @@ fn changed_over(of: &Perpetual, def: &Arc<CardDefinition>) -> Arc<CardDefinition
         && back.is_creature()
     {
         write_change(of, back);
+        back.perpetual_changes.push(of.clone());
     }
     if new.unmodified.is_none() {
         new.unmodified = Some(def.copiable());

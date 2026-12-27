@@ -17799,12 +17799,8 @@ impl GameState {
                 self.exile.push(exiled);
                 self.players[p].cards_exiled_this_turn =
                     self.players[p].cards_exiled_this_turn.saturating_add(1);
-                auto_events.push(GameEvent::CardLeftGraveyard {
-                    player: p,
-                    card_id: *gy_cid,
-                });
-                self.players[p].cards_left_graveyard_this_turn =
-                    self.players[p].cards_left_graveyard_this_turn.saturating_add(1);
+                auto_events.push(GameEvent::PermanentExiled { card_id: *gy_cid });
+                self.note_exiled_from_graveyard(p, *gy_cid, &mut auto_events);
             }
         }
 
@@ -28418,9 +28414,8 @@ impl GameState {
             if in_gy {
                 if let Some(card) = Self::take_card(&mut self.players[p].graveyard, other_cid) {
                     self.exile.push(card);
-                    events.push(GameEvent::CardLeftGraveyard { player: p, card_id: other_cid });
-                    self.players[p].cards_left_graveyard_this_turn =
-                        self.players[p].cards_left_graveyard_this_turn.saturating_add(1);
+                    events.push(GameEvent::PermanentExiled { card_id: other_cid });
+                    self.note_exiled_from_graveyard(p, other_cid, events);
                 }
                 self.players[p].cards_exiled_this_turn =
                     self.players[p].cards_exiled_this_turn.saturating_add(1);
@@ -28464,20 +28459,16 @@ impl GameState {
                 }
                 if ability.exile_other_to_library_bottom {
                     self.players[owner].library.push(card);
+                    self.note_left_graveyard(owner, other_cid, events);
                 } else {
                     self.exile.push(card);
                     self.cost_exiled_cards.push(other_cid);
                     self.players[p].cards_exiled_this_turn = self.players[p]
                         .cards_exiled_this_turn
                         .saturating_add(1);
+                    events.push(GameEvent::PermanentExiled { card_id: other_cid });
+                    self.note_exiled_from_graveyard(owner, other_cid, events);
                 }
-                events.push(GameEvent::CardLeftGraveyard {
-                    player: owner,
-                    card_id: other_cid,
-                });
-                self.players[owner].cards_left_graveyard_this_turn = self.players[owner]
-                    .cards_left_graveyard_this_turn
-                    .saturating_add(1);
             }
         }
 
@@ -28517,11 +28508,7 @@ impl GameState {
                 self.players[owner].cards_exiled_this_turn = self.players[owner]
                     .cards_exiled_this_turn
                     .saturating_add(1);
-                // Emit CardLeftGraveyard so Lorehold "cards leave your gy" payoffs fire.
-                events.push(GameEvent::CardLeftGraveyard { player: owner, card_id });
-                self.players[owner].cards_left_graveyard_this_turn = self.players[owner]
-                    .cards_left_graveyard_this_turn
-                    .saturating_add(1);
+                self.note_exiled_from_graveyard(owner, card_id, events);
             }
         }
 

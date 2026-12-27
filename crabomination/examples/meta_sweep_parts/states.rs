@@ -1,0 +1,213 @@
+//! `meta_sweep`'s relations over what a permanent has been through: turned over, used on
+//! an earlier turn, shrunk below nothing.
+
+use super::*;
+use crabomination::card::{CardType, SelectionRequirement as R, StaticAbility, StaticEffect};
+use crabomination::effect::Duration;
+
+/// A double-faced permanent that transformed is one printed as its back is (CR 712.8d); `returned`, turned twice, as its front.
+pub fn turned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if !def.is_transforming_dfc() { return None; }
+    let mut back = def.back_face.as_deref()?.clone();
+    if !back.is_permanent() { return None; }
+    // Its mana value is the front's (CR 712.8e).
+    back.back_face = None;
+    let run = |real: bool| {
+        let mut b = with(if real { def } else { &back }, ev);
+        let src = b.src;
+        b.g.battlefield.retain(|c| c.definition.name != "Bonesplitter");
+        if real {
+            upon(&mut b.g, b.me, src, Effect::Transform { what: Selector::Target(0) });
+            b.g.battlefield_find(src).filter(|c| c.definition.name == back.name)?;
+        }
+        while !b.g.stack.is_empty() { b.g.stack.remove(0); }
+        b.g.clear_sickness(src);
+        b.g.battlefield_find_mut(src)?.add_counters(CounterType::PlusOnePlusOne, 1);
+        let done = after(&mut b, ev);
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        let mut out = digest(&b.g, &b.seat, &[src]);
+        out.push(portrait(&b.g, src));
+        out.push(format!("done {}", done.is_some()));
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}
+
+fn on_the_stack(g: &GameState, src: CardId) -> usize {
+    g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src)).count()
+}
+
+/// Passes to the first main phase of seat 0's (`mine`) or the next seat's turn.
+fn turn_of(b: &mut Board, mine: bool) -> Option<()> {
+    let who = if mine { b.seat[0] } else { b.seat[1] };
+    let turn = b.g.turn_number;
+    for _ in 0..200 {
+        if b.g.turn_number != turn && b.g.active_player_idx == who && b.g.step == TurnStep::PreCombatMain { return drain(&mut b.g).then_some(()); }
+        if b.g.is_game_over() { return None; }
+        pass(&mut b.g)?;
+    }
+    None
+}
+
+/// What the source did on an earlier turn takes nothing from what it can do on this one: "once each turn", "the first time each turn"
+/// (CR 603.2h, 602.5b). `anew`: used on seat 0's turn, and again on its next. `nextday`: again on the next seat's.
+pub fn anew(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    let same = how == "anew";
+    if ev.starts_with("o-") { return None; }
+    let again = if same { ev.to_string() } else { format!("o-{ev}") };
+    let run = |used: bool| {
+        let mut b = with(def, ev);
+        let src = b.src;
+        if used {
+            // Whatever it did to the board is undone; what is remembered of it isn't.
+            let n = { fire(&mut b, ev)?; if ev.starts_with("act") { 1 } else { on_the_stack(&b.g, src) } };
+            if n == 0 { return None; }
+            if !drain(&mut b.g) { return None; }
+            b.g.battlefield_find(src)?;
+        }
+        turn_of(&mut b, same)?;
+        b.g.battlefield_find(src)?;
+        b.g.battlefield_find_mut(src)?.tapped = false;
+        for p in &mut b.g.players { p.mana_pool = Default::default(); }
+        let done = fire(&mut b, &again).is_some();
+        Some((done, on_the_stack(&b.g, src)))
+    };
+    let (fresh, used) = (run(false)?, run(true)?);
+    (fresh != used).then(|| vec![format!("fresh {fresh:?}, used {used:?}")])
+}
+
+/// Power below 0 counts as 0 in whatever isn't a power (CR 107.1b): every creature's is -5 in one run, 0 in the other.
+pub fn minus(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |power: i32| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        let effect = StaticEffect::SetBasePowerForMatching { applies_to: Selector::EachPermanent(R::Creature), power };
+        // Glorious Anthem and Bonesplitter would lift it.
+        b.g.battlefield.retain(|c| !matches!(c.definition.name, "Glorious Anthem" | "Bonesplitter"));
+        let lens = CardDefinition { name: "Lens", card_types: vec![CardType::Enchantment], static_abilities: vec![StaticAbility { description: "", effect }], ..Default::default() };
+        let lens = b.g.add_card_to_battlefield(b.seat[3], lens);
+        if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+        if !drain(&mut b.g) { return None; }
+        // The sizes in play are the point of departure, not a finding.
+        let bare = |l: String| if l.starts_with("bf") { let mut w: Vec<&str> = l.split(' ').collect(); if let Some(i) = w.iter().position(|w| w.contains('/') && w.trim_start_matches('-').starts_with(|c: char| c.is_ascii_digit())) { w.remove(i); } w.join(" ") } else { l };
+        Some(digest(&b.g, &b.seat, &[lens]).into_iter().map(bare).collect::<Vec<_>>())
+    };
+    let sorted = |mut v: Vec<String>| { v.sort(); v };
+    diff(sorted(run(0)?), sorted(run(-5)?))
+}
+
+/// Seat 0's ability or trigger is countered: it did nothing, but for its cost (CR 701.6a), and it can be used or trigger again as before.
+pub fn snuffed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if ev == "self" || ev == "etb" { return None; }
+    let run = |held: bool| {
+        let mut b = with(def, ev);
+        let was = b.g.clone();
+        fire(&mut b, ev)?;
+        let n = on_the_stack(&b.g, b.src);
+        if n == 0 { return None; }
+        b.g.battlefield_find(b.src)?;
+        let src = b.src;
+        if held {
+            for _ in 0..n {
+                let i = b.g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src))?;
+                b.g.stack.remove(i);
+            }
+        }
+        Some((was, b))
+    };
+    let (_, mut b) = run(true)?;
+    if !drain(&mut b.g) { return None; }
+    // The same event with a card that has none of its triggered or activated abilities.
+    let mut mute = def.clone();
+    if ev.starts_with("act") { return None; }
+    mute.triggered_abilities.clear();
+    let mut m = with(&mute, ev);
+    fire(&mut m, ev)?;
+    if !drain(&mut m.g) { return None; }
+    let _ = Duration::Permanent;
+    diff(seen_all(&m), seen_all(&b))
+}
+
+fn seen_all(b: &Board) -> Vec<String> {
+    let mut out = digest(&b.g, &b.seat, &[]);
+    out.push(portrait(&b.g, b.src));
+    out
+}
+
+/// Every way to activate an ability of `src` there is, with what a helper creature can do for it.
+fn activations(g: &GameState, me: usize, src: CardId, def: &CardDefinition) -> Vec<(String, GameAction)> {
+    let mut out = vec![];
+    for (i, a) in def.activated_abilities.iter().enumerate() {
+        let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(&a.effect, me, None, Some(src));
+        let mana = if format!("{:?}", a.effect).contains("Mana") { "mana " } else { "" };
+        out.push((format!("{mana}ability {i}"), GameAction::ActivateAbility { card_id: src, ability_index: i, target, additional_targets, x_value: Some(1), mode: None }));
+    }
+    for (i, a) in def.loyalty_abilities.iter().enumerate() {
+        let (target, _) = g.auto_targets_for_effect_all_slots_sourced(&a.effect, me, None, Some(src));
+        out.push((format!("loyalty {i}"), GameAction::ActivateLoyaltyAbility { card_id: src, ability_index: i, target, x_value: Some(1) }));
+    }
+    let mine: Vec<CardId> = g.battlefield.iter().filter(|c| c.controller == me && c.definition.is_creature() && c.id != src).map(|c| c.id).collect();
+    let bear = *mine.first().unwrap_or(&src);
+    out.push(("equip".into(), GameAction::Equip { equipment: src, target: bear }));
+    out.push(("reconfigure".into(), GameAction::Reconfigure { equipment: src, target: Some(bear) }));
+    out.push(("crew".into(), GameAction::Crew { vehicle: src, crew_creatures: mine.clone() }));
+    out.push(("saddle".into(), GameAction::Saddle { mount: src, creatures: mine }));
+    out.push(("cycle".into(), GameAction::Cycle { card_id: src, x_value: Some(1) }));
+    out.push(("landcycle".into(), GameAction::Landcycle { card_id: src }));
+    out.push(("reinforce".into(), GameAction::Reinforce { card_id: src, target: Target::Permanent(bear) }));
+    out.push(("discard ability".into(), GameAction::ActivateDiscardAbility { card_id: src }));
+    out
+}
+
+/// "Activated abilities can't be activated" is for every ability there is, cycling, equip and crew too (CR 602.5a); a row is one that can.
+pub fn shut(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    // `upkeep`: in play; `etb`: in the hand; `die`: in the graveyard.
+    let mut b = with(def, if ev == "die" { "etb" } else { ev });
+    let (me, src) = (b.me, b.src);
+    if ev == "die" {
+        let i = b.g.players[me].hand.iter().position(|c| c.id == src)?;
+        let c = b.g.players[me].hand.remove(i);
+        b.g.players[me].graveyard.push(c);
+    }
+    if ev == "upkeep" { b.g.battlefield_find_mut(src)?.attached_to = None; }
+    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 9); }
+    b.g.players[me].mana_pool.add_colorless(20);
+    let ways = activations(&b.g, me, src, def);
+    let open: Vec<&(String, GameAction)> = ways.iter().filter(|(_, a)| b.g.clone().perform_action(a.clone()).is_ok()).collect();
+    if open.is_empty() { return None; }
+    let play = ev == "upkeep";
+    let is = |t| def.card_types.contains(&t);
+    // The lock, what it is for, and whether mana abilities are let through.
+    let locks: [(&str, Card, bool, bool); 9] = [
+        ("totem", catalog::cursed_totem, play && is(CardType::Creature), false),
+        ("rod", catalog::null_rod, play && is(CardType::Artifact), false),
+        ("matrix", catalog::damping_matrix, play && (is(CardType::Artifact) || is(CardType::Creature)), true),
+        ("sun", catalog::the_immortal_sun, play && is(CardType::Planeswalker), true),
+        ("needle", catalog::pithing_needle, true, true),
+        ("revoker", catalog::phyrexian_revoker, !is(CardType::Land), false),
+        ("karn", catalog::karn_the_great_creator, play && is(CardType::Artifact), false),
+        ("linvala", catalog::linvala_keeper_of_silence, play && is(CardType::Creature), false),
+        ("stabilizer", catalog::stabilizer, ev == "etb", true),
+    ];
+    let mut out = vec![];
+    for (name, lock, holds, mana_free) in locks {
+        if !holds { continue; }
+        let mut g = b.g.clone();
+        let lock = lock();
+        let id = g.add_card_to_battlefield(b.seat[1], catalog::commander_text(&lock).unwrap_or(lock));
+        let c = g.battlefield_find_mut(id)?;
+        c.named_card = Some(def.name.into());
+        for (what, a) in &open {
+            if mana_free && what.starts_with("mana") { continue; }
+            if name == "stabilizer" && !what.contains("cycle") { continue; }
+            if g.clone().perform_action(a.clone()).is_ok() { out.push(format!("{name}: {what}")); }
+        }
+    }
+    // CR 702.61: a spell with split second lets only mana abilities through.
+    let mut g = b.g.clone();
+    let shock = g.add_card_to_hand(me, catalog::sudden_shock());
+    g.perform_action(GameAction::CastSpell { card_id: shock, target: Some(Target::Player(b.seat[1])), additional_targets: vec![], mode: None, x_value: None }).ok()?;
+    for (what, a) in &open {
+        if !what.starts_with("mana") && g.clone().perform_action(a.clone()).is_ok() { out.push(format!("split second: {what}")); }
+    }
+    (!out.is_empty()).then_some(out)
+}

@@ -1841,6 +1841,16 @@ fn compute_permanent_pass(
         _ => 15,
     };
     let base_pt_nibbles = nib(power) | (nib(toughness) << 4);
+    // Written into the definition, a perpetual "+1/+1" is still over whatever set the base (7c).
+    if !def.perpetual_changes.is_empty() {
+        let (p, t) = def.perpetual_pump();
+        if set_pt.is_some() || set_power_only.is_some() {
+            mod_power = mod_power.saturating_add(p);
+        }
+        if set_pt.is_some() || set_toughness_only.is_some() {
+            mod_toughness = mod_toughness.saturating_add(t);
+        }
+    }
     // Saturating, as in `CardInstance::pump` (Exponential Growth can reach
     // `i32::MAX`). Saturation is per step and the order is load-bearing, so
     // the adds cannot be folded into one `i64` sum (`MAX + 1 - 1` differs).
