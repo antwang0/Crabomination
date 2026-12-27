@@ -4638,18 +4638,18 @@ pub fn sphinx_bone_wand() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             }),
-            // Gone, it takes no counter, so it deals no damage (ruling).
+            // Gone, or under a Solemnity, it takes no counter, so it deals no damage (ruling).
             effect: Effect::If {
                 cond: Predicate::SourceOnBattlefield,
                 then: Box::new(Effect::MayDo {
                     description: "Put a charge counter on Sphinx-Bone Wand?".into(),
-                    body: Box::new(Effect::Seq(vec![
+                    body: Box::new(crate::effect::shortcut::if_counters(
                         Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
                         Effect::DealDamage {
                             to: crate::effect::shortcut::target_any(),
                             amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
                         },
-                    ])),
+                    )),
                 }),
                 else_: Box::new(Effect::Noop),
             },

@@ -325,8 +325,7 @@ pub fn surge(mana_cost: crate::mana::ManaCost, with_rider: bool) -> crate::card:
     }
 }
 
-/// The "animate a land" rider shared by Awaken (CR 702.113) and
-/// Wall of Resurgence / Cyclone Sire / Noyan Dar: put `counters` +1/+1 counters on the
+/// The "animate a land" rider of Awaken (CR 702.113): put `counters` +1/+1 counters on the
 /// land in target slot `slot` and it becomes a 0/0 Elemental creature with
 /// haste that's still a land.
 pub fn animate_land(slot: u8, counters: i32) -> Effect {
@@ -347,6 +346,25 @@ pub fn animate_land(slot: u8, counters: i32) -> Effect {
             duration: Duration::Permanent,
         },
     ])
+}
+
+/// [`animate_land`] whose land wakes only if the counters went on it ("you may put three +1/+1 counters …. If you do").
+pub fn animate_land_if_countered(slot: u8, counters: u32) -> Effect {
+    let Effect::Seq(mut both) = animate_land(slot, counters as i32) else { unreachable!() };
+    let then = both.pop().unwrap();
+    if_counters(both.pop().unwrap(), then)
+}
+
+/// "[Put counters on something]. If you do, [then]": nothing under a Solemnity, or once its host has left.
+/// An `If` around both, which every walker of targets sees through.
+pub fn if_counters(put: Effect, then: Effect) -> Effect {
+    let Effect::AddCounter { what, kind, amount } = &put else { panic!("`if_counters` puts counters") };
+    let what = match what {
+        Selector::TargetFiltered { slot, .. } => Selector::Target(*slot),
+        other => other.clone(),
+    };
+    let cond = Predicate::CanTakeCounters { what, kind: *kind, amount: amount.clone() };
+    Effect::If { cond, then: Box::new(Effect::Seq(vec![put, then])), else_: Box::new(Effect::Noop) }
 }
 
 /// "Target land [you control] becomes an N/N [Elemental] creature [with
@@ -3345,6 +3363,7 @@ pub fn craft(cost: crate::mana::ManaCost, filter: SelectionRequirement, count: u
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_cost: Some((filter, count)),
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
@@ -3357,6 +3376,7 @@ pub fn craft_each(cost: crate::mana::ManaCost, each: Vec<SelectionRequirement>) 
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_each: each,
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
@@ -3369,6 +3389,7 @@ pub fn craft_sharing_type(cost: crate::mana::ManaCost, count: u32) -> ActivatedA
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_sharing_type: Some(count),
+        exile_self_cost: true,
         effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }

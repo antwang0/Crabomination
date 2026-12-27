@@ -2844,14 +2844,19 @@ pub fn prishes_wanderings() -> CardDefinition {
                     tapped: true,
                 },
             },
-            Effect::ReflexiveTrigger {
-                body: Box::new(Effect::AddCounter {
-                    what: target_filtered(
-                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                    ),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::Const(1),
+            // Who may not search hasn't (CR 603.12).
+            Effect::If {
+                cond: crate::effect::Predicate::CanSearchLibrary { who: PlayerRef::You },
+                then: Box::new(Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::AddCounter {
+                        what: target_filtered(
+                            SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        ),
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::Const(1),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()

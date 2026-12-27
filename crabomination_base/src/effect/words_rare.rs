@@ -993,7 +993,10 @@ impl Effect {
             E::ExileOntoAttractionWithMidway { .. } => format!("exile {} onto an Attraction of yours", self.target_phrase()),
             E::GarthOneEye { .. } => "choose a card you haven't yet; you may cast a copy of it".into(),
             E::HostsAbility => "do what the host does".into(),
-            E::IfCountersPut { body, .. } => body.effect_short_text(),
+            E::IfCountersPut { body, then, .. } => {
+                let said = then_say("; if you do", then);
+                format!("{}{said}", body.effect_short_text())
+            }
             E::IfDiscardedForCost { filter, then } => then_say(&format!("if you discarded {}", a_card(&card_kind(filter))), then),
             E::LiarsPendulum => "name a card; an opponent guesses whether you hold it".into(),
             E::PreventRandomEachTimeThisTurn { .. } => format!("prevent some of each damage to {} this turn", self.target_phrase()),

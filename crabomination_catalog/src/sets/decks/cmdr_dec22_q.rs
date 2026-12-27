@@ -319,19 +319,15 @@ pub fn thought_gorger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
+            // Gone, or under a Solemnity, it takes no counters, and "if you do" fails.
+            etb(crate::effect::shortcut::if_counters(
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::HandSizeOf(PlayerRef::You),
                 },
-                // Gone, it takes no counters, and "if you do" fails.
-                Effect::If {
-                    cond: crate::effect::Predicate::SourceOnBattlefield,
-                    then: Box::new(discard_your_hand()),
-                    else_: Box::new(Effect::Noop),
-                },
-            ])),
+                discard_your_hand(),
+            )),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::Draw {

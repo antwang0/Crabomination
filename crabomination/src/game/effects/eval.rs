@@ -4985,6 +4985,15 @@ impl GameState {
             Predicate::CanSacrifice { who, filter } => self.resolve_player(who, ctx).is_some_and(|p| {
                 !self.sacrifice_shielded(ctx, p) && !self.sacrifice_candidates(p, filter, ctx.source).is_empty()
             }),
+            Predicate::CanTakeCounters { what, kind, amount } => {
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_permanent_id()).any(|id| {
+                    self.battlefield_find(id).is_some() && self.scaled_counter_count_on(id, *kind, n) > 0
+                })
+            }
+            Predicate::CanSearchLibrary { who } => {
+                self.resolve_player(who, ctx).is_some_and(|p| !self.player_search_locked_by_opponent(p))
+            }
             Predicate::PlayerSacrificedThisResolution(pref) => self
                 .resolve_player(pref, ctx)
                 .is_some_and(|p| self.scratch.players_sacrificed_this_resolution.contains(&p)),
@@ -7544,8 +7553,14 @@ impl GameState {
     /// this dies, if its power was 3 or greater") reads it as the
     /// requirement walker already does, not the graveyard card's printed P/T.
     fn trigger_subject_lki(&self, cid: CardId, ctx: &EffectContext) -> Option<&CardInstance> {
+        if self.battlefield_find(cid).is_some() {
+            return None;
+        }
         let subject = matches!(ctx.trigger_source, Some(EntityRef::Card(id) | EntityRef::Permanent(id)) if id == cid);
-        (subject && self.battlefield_find(cid).is_none()).then(|| self.leaves_bf_lki.get(&cid)).flatten()
+        // As a trigger is checked against its filter, what died in this batch is still among the snapshots (Drizzt Do'Urden).
+        subject.then(|| self.leaves_bf_lki.get(&cid)).flatten().or_else(|| {
+            (subject || ctx.source == Some(cid)).then(|| self.died_card_snapshots.get(&cid)).flatten()
+        })
     }
 
     /// A targeted object's mana value (CR 202.3); 0 for a player.

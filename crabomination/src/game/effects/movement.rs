@@ -3241,12 +3241,15 @@ impl GameState {
 
     /// CR 614.12a — "enters with a counter for each … card in your graveyard" is
     /// counted before the card leaves: one returned from there counts itself
-    /// (Diregraf Colossus; Ulamog, the Defiler from exile).
+    /// (Diregraf Colossus; Ulamog, the Defiler from exile). [`Self::count_entering_together`] counts for several at once.
     fn count_entering_counters_in_place(&mut self, cid: CardId, dest: &ZoneDest, ctx: &EffectContext) {
         let ZoneDest::Battlefield { controller, .. } = dest else { return };
         let card = self.exile.iter().chain(self.players.iter().flat_map(|p| p.graveyard.iter())).find(|c| c.id == cid);
         let Some(card) = card else { return };
         let Some((_, value)) = card.definition.enters_with_counters.clone() else { return };
+        if self.scratch.entering_counters_counted.iter().any(|(id, _)| *id == cid) {
+            return;
+        }
         // Only a count of cards where it is: the battlefield is read as it enters.
         let counts_there = |v: &crate::effect::Value| {
             let text = format!("{v:?}");
@@ -3258,7 +3261,17 @@ impl GameState {
         let owner = card.owner;
         let seat = self.resolve_player(controller, ctx).unwrap_or(owner);
         let n = self.evaluate_value(&value, &EffectContext::for_ability(cid, seat, None));
-        self.scratch.entering_counters_counted = Some((cid, n));
+        self.scratch.entering_counters_counted.push((cid, n));
+    }
+
+    /// Cards put onto the battlefield at once each count the others where they were (two Grave-Trolls, a Troll and a Bear).
+    /// The caller clears the counts once they have moved.
+    pub(crate) fn count_entering_together(&mut self, cards: &[CardId], dest: &ZoneDest, ctx: &EffectContext) {
+        if cards.len() > 1 {
+            for &cid in cards {
+                self.count_entering_counters_in_place(cid, dest, ctx);
+            }
+        }
     }
 
     /// CR 120.1 — damage is dealt to creatures, planeswalkers and battles.
@@ -4194,7 +4207,8 @@ impl GameState {
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
                 // CR 614.12 / 113.10b — none from a stripped entrant's own ability.
-                let counted = take_opt_scratch!(self.entering_counters_counted).filter(|(id, _)| *id == cid);
+                let counted = self.scratch.entering_counters_counted.iter().position(|(id, _)| *id == cid);
+                let counted = counted.map(|i| self.scratch.entering_counters_counted.remove(i));
                 if let Some((kind, value)) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
                     counter_specs.push((kind, counted.map_or(value, |(_, n)| crate::effect::Value::Const(n))));
                 }

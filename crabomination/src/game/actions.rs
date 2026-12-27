@@ -23434,8 +23434,8 @@ impl GameState {
         // Necrotic Ooze — a permanent with
         // `HasActivatedAbilitiesOfGraveyardCreatures` gains every battlefield-
         // usable activated ability of every creature card in every graveyard.
-        // Skip graveyard-only activations (`from_graveyard` / `exile_self_cost`)
-        // — those function only from the graveyard, so the Ooze can't use them.
+        // Skip activations that function only from a graveyard or a hand; "Exile
+        // this artifact:" (Perilous Vault, craft) is a cost like another.
         if ooze {
             for pl in &self.players {
                 for card in &pl.graveyard {
@@ -23443,7 +23443,7 @@ impl GameState {
                         continue;
                     }
                     for ab in &card.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23456,7 +23456,7 @@ impl GameState {
         if trazyn && let Some(pl) = self.players.get(me.controller) {
             for card in pl.graveyard.iter().filter(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact)) {
                 for ab in &card.definition.activated_abilities {
-                    if !(ab.from_graveyard || ab.exile_self_cost) {
+                    if !(ab.from_graveyard || ab.from_hand) {
                         out.push(ab);
                     }
                 }
@@ -23472,7 +23472,7 @@ impl GameState {
                     continue;
                 }
                 for ab in &card.definition.activated_abilities {
-                    if !(ab.from_graveyard || ab.exile_self_cost) {
+                    if !(ab.from_graveyard || ab.from_hand) {
                         out.push(ab);
                     }
                 }
@@ -23543,7 +23543,7 @@ impl GameState {
                         continue;
                     }
                     for ab in &card.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23581,7 +23581,7 @@ impl GameState {
                     && self.evaluate_requirement_on_card(filter, top, me.controller)
                 {
                     for ab in &top.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost || ab.from_hand {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);
@@ -23616,7 +23616,7 @@ impl GameState {
                     && exiled.exiled_with.is_some_and(|s| cauldrons.contains(&s))
                 {
                     for ab in &exiled.definition.activated_abilities {
-                        if ab.from_graveyard || ab.exile_self_cost {
+                        if ab.from_graveyard || ab.from_hand {
                             continue;
                         }
                         out.push(ab);

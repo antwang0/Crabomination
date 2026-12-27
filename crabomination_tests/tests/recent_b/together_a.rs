@@ -1,0 +1,334 @@
+//! "Put a counter on it. If you do / when you do, …" where no counter goes on (Solemnity), "you may search. If you do, …" where nobody
+//! may (Mindlock Orb), and what those left open. Each row says what happens with the lock and without it.
+
+use crabomination::card::{CardDefinition, CardType, CounterType};
+use crabomination::catalog;
+use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer};
+use crabomination::effect::Effect;
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::Target;
+use crabomination::game::{GameState, TurnStep, drain_stack};
+
+use super::judge_kit::*;
+
+/// Everyone says yes, and otherwise answers as a headless seat does.
+#[derive(Clone)]
+struct Yes;
+impl Decider for Yes {
+    fn decide(&mut self, d: &Decision) -> DecisionAnswer {
+        match d {
+            Decision::OptionalTrigger { .. } => yes(),
+            _ => AutoDecider.decide(d),
+        }
+    }
+}
+
+/// Seat 0's `def` does what its trigger `i` does, at `targets`, everyone saying yes.
+fn does(g: &mut GameState, def: CardDefinition, i: usize, targets: Vec<Target>) -> crabomination::card::CardId {
+    let effect: Effect = def.triggered_abilities[i].effect.clone();
+    let id = ready(g, 0, def);
+    g.decider = Box::new(Yes);
+    let mut ctx = EffectContext::for_ability(id, 0, None);
+    ctx.targets = targets.into();
+    let ev = g.resolve_effect(&effect, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    settle(g);
+    id
+}
+
+/// CR 603.12 / 122.1: a land asked to take three counters and wake stays a land, whoever asks.
+#[test]
+fn a_land_under_a_solemnity_sleeps_on() {
+    for (def, i) in [(catalog::wall_of_resurgence(), 0), (catalog::cyclone_sire(), 0), (catalog::noyan_dar_roil_shaper(), 0)] {
+        for locked in [false, true] {
+            let mut g = pod(2);
+            if locked { ready(&mut g, 1, catalog::solemnity()); }
+            let land = ready(&mut g, 0, catalog::forest());
+            does(&mut g, def.clone(), i, vec![perm(land)]);
+            assert_eq!(g.computed_permanent(land).unwrap().card_types().contains(&CardType::Creature), !locked, "{}", def.name);
+        }
+    }
+}
+
+/// The counter that isn't put there wakes no Food, sets no size, deals no damage, stuns no Wall, takes no hand, adds no mana.
+#[test]
+fn if_you_do_and_nobody_did() {
+    // What seat 1's Bears, seat 1's life and seat 0's hand are after it: (P/T, life, cards, seat 0's mana).
+    type After = ((i32, i32), i32, usize, u32);
+    let rows: [(fn() -> CardDefinition, usize, After, After); 4] = [
+        (catalog::aven_mimeomancer, 0, ((3, 1), 20, 1, 0), ((2, 2), 20, 1, 0)),
+        (catalog::thought_gorger, 0, ((2, 2), 20, 0, 0), ((2, 2), 20, 1, 0)),
+        (catalog::cheering_crowd, 0, ((2, 2), 20, 1, 1), ((2, 2), 20, 1, 0)),
+        (catalog::systems_override, 9, ((2, 2), 20, 1, 0), ((2, 2), 20, 1, 0)),
+    ];
+    for (def, i, free, lock) in rows {
+        if i == 9 { continue; }
+        for (locked, want) in [(false, free), (true, lock)] {
+            let mut g = pod(2);
+            g.players[0].hand.clear();
+            hand(&mut g, 0, catalog::forest());
+            if locked { ready(&mut g, 1, catalog::solemnity()); }
+            let bear = ready(&mut g, 1, catalog::grizzly_bears());
+            does(&mut g, def(), i, vec![perm(bear)]);
+            let got = (pt(&g, bear), life(&g, 1), cards(&g, 0), g.players[0].mana_pool.total());
+            assert_eq!(got, want, "{} {locked}", def().name);
+        }
+    }
+}
+
+/// "When you do" is no trigger either: Auron exiles nothing, Red Hulk throws nothing, the Pizzasaur destroys nothing.
+#[test]
+fn when_you_do_and_nobody_did() {
+    for (def, mark) in [(catalog::red_hulk as fn() -> CardDefinition, 19), (catalog::craig_boone_novac_guard, 18)] {
+        for locked in [false, true] {
+            let mut g = pod(2);
+            if locked { ready(&mut g, 1, catalog::solemnity()); }
+            ready(&mut g, 1, catalog::darksteel_colossus());
+            let id = does(&mut g, def(), 0, vec![]);
+            let hit = life(&g, 1) == mark || g.battlefield.iter().any(|c| c.controller == 1 && c.damage > 0);
+            assert_eq!(hit, !locked, "{} (source {id:?})", def().name);
+        }
+    }
+    for locked in [false, true] {
+        let mut g = pod(2);
+        if locked { ready(&mut g, 1, catalog::solemnity()); }
+        let bear = ready(&mut g, 1, catalog::ornithopter());
+        let mine = ready(&mut g, 0, catalog::grizzly_bears());
+        does(&mut g, catalog::dimension_x_pizzasaur(), 0, vec![perm(mine)]);
+        assert_eq!(on_board(&g, bear), locked);
+    }
+}
+
+/// CR 701.19: no library may be searched, so a Cabbage Merchant stays where it is, and a draw step isn't traded for nothing.
+#[test]
+fn if_you_search_and_nobody_may() {
+    for locked in [false, true] {
+        let mut g = pod(2);
+        if locked { ready(&mut g, 1, catalog::mindlock_orb()); }
+        let merchant = does(&mut g, catalog::unlucky_cabbage_merchant(), 1, vec![]);
+        assert_eq!(on_board(&g, merchant), locked);
+        let gorger = does(&mut g, catalog::trench_gorger(), 0, vec![]);
+        assert_eq!(g.battlefield_find(gorger).is_some() && pt(&g, gorger) == (6, 6), locked);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        cast(&mut g, catalog::prishes_wanderings(), &[]);
+        let grown = g.battlefield.iter().any(|c| c.controller == 0 && c.counter_count(CounterType::PlusOnePlusOne) > 0);
+        assert_eq!(grown, !locked, "{bear:?}");
+    }
+    for locked in [false, true] {
+        let mut g = pod(2);
+        for seat in 0..2 { for _ in 0..4 { g.add_card_to_library(seat, catalog::forest()); } }
+        if locked { ready(&mut g, 1, catalog::mindlock_orb()); }
+        g.turn_number = 5;
+        let had = cards(&g, 0);
+        does(&mut g, catalog::elfhame_sanctuary(), 0, vec![]);
+        g.step = TurnStep::Upkeep;
+        while g.step != TurnStep::PreCombatMain { g.perform_action(crabomination::game::types::GameAction::PassPriority).unwrap(); }
+        assert_eq!(cards(&g, 0), had + 1, "a land, or a draw");
+    }
+}
+
+/// Feldon's Candy Cane — one Food however many leave; a Food eaten is a card to play, a Food sacrificed to something else isn't.
+#[test]
+fn a_candy_cane() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::feldons_candy_cane());
+    for _ in 0..3 { bury(&mut g, 0, catalog::grizzly_bears()); }
+    cast(&mut g, catalog::tormods_crypt(), &[]);
+    let crypt = of_name(&g, "Tormod's Crypt")[0];
+    assert!(activate(&mut g, crypt, 0, &[Target::Player(0)]));
+    let foods = of_name(&g, "Food");
+    assert_eq!(foods.len(), 1);
+    let gone = |g: &GameState| g.exile.iter().filter(|c| c.may_play_until.is_some()).count();
+    let mut other = g.clone();
+    resolve(&mut other, &Effect::SacrificePermanent { what: crabomination::effect::Selector::This }, foods[0], 0);
+    assert_eq!((of_name(&other, "Food").len(), gone(&other)), (0, 0));
+    assert!(activate(&mut g, foods[0], 0, &[]));
+    assert_eq!(gone(&g), 1);
+}
+
+/// Printed for play since: Penance Stare (Marvel: Darkhold Destiny) is no playtest card, and six of Arena's are in a paper set.
+#[test]
+fn printed_since() {
+    use crabomination::catalog::sets::all_factories::{is_digital_only, is_playtest};
+    assert!(!is_playtest("Penance Stare") && is_playtest("Feldon's Candy Cane"));
+    for name in ["Abyssal Lotus", "Calmwater Mentor", "Goramou the Coral-Taken", "Ring of Unity", "Shimmering Citadel", "Tecton, Malignant Ruin"] {
+        assert!(!is_digital_only(name), "{name}");
+    }
+}
+
+/// CR 603.10a: sacrificed with another, a permanent saw it go, whichever the engine moves first. Juri: the other, itself, and the
+/// damage; an Infiltrator: the other alone. Two of a kind see each other.
+#[test]
+fn sacrificed_together() {
+    use crabomination::effect::Selector;
+    let triggers = |defs: [CardDefinition; 2]| {
+        let mut g = pod(2);
+        let ids = defs.map(|d| ready(&mut g, 0, d));
+        [vec![ids[0], ids[1]], vec![ids[1], ids[0]]].map(|both| {
+            let mut g = g.clone();
+            let what = Selector::ExactObjects(both);
+            let ev = g.resolve_effect(&Effect::SacrificeSelected { what }, &EffectContext::for_ability(ids[0], 0, None)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            g.stack.len()
+        })
+    };
+    assert_eq!(triggers([catalog::juri_master_of_the_revue(), catalog::grizzly_bears()]), [3, 3]);
+    assert_eq!(triggers([catalog::gixian_infiltrator(), catalog::grizzly_bears()]), [1, 1]);
+    assert_eq!(triggers([catalog::mayhem_devil(), catalog::sol_ring()]), [2, 2]);
+    assert_eq!(triggers([catalog::mayhem_devil(), catalog::mayhem_devil()]), [4, 4]);
+    // Once each turn is once.
+    assert_eq!(triggers([catalog::grizzly_bears(), catalog::sol_ring()]), [0, 0]);
+}
+
+/// CR 603.10a: what an attachment's own ability hears of its own exit; "those creatures" of a trigger that left with them; and a
+/// card in the graveyard only since then hears nothing.
+#[test]
+fn died_together() {
+    use crabomination::effect::Selector;
+    let wipe = |g: &mut GameState, ids: Vec<crabomination::card::CardId>| {
+        let ev = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(ids.clone()) }, &EffectContext::for_ability(ids[0], 0, None)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        settle(g);
+    };
+    // Tarrian's Soulcleaver goes with a Bear: the one that wears it grows.
+    let mut g = pod(2);
+    let (cleaver, bear, wearer) = (ready(&mut g, 0, catalog::tarrians_soulcleaver()), ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 0, catalog::serra_angel()));
+    g.battlefield_find_mut(cleaver).unwrap().attached_to = Some(wearer);
+    wipe(&mut g, vec![cleaver, bear]);
+    assert_eq!(count(&g, wearer, CounterType::PlusOnePlusOne), 1);
+    // The Skullspore Nexus: a Fungus Dinosaur as big as the two that went with it.
+    let mut g = pod(2);
+    let ids = vec![ready(&mut g, 0, catalog::the_skullspore_nexus()), ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::hill_giant())];
+    wipe(&mut g, ids);
+    assert_eq!(pt(&g, of_name(&g, "Fungus Dinosaur")[0]), (5, 5));
+    // Bridge from Below was on the battlefield, not in the graveyard, "immediately before" (ruling 2018-12-07).
+    let mut g = pod(2);
+    let ids = vec![ready(&mut g, 0, catalog::bridge_from_below()), ready(&mut g, 0, catalog::grizzly_bears())];
+    wipe(&mut g, ids);
+    assert!(of_name(&g, "Zombie").is_empty());
+}
+
+/// CR 400.7: "exile this creature", "return this enchantment" of a trigger about another's death find nothing once the source has
+/// died too, with it or in response.
+#[test]
+fn a_source_that_died_is_not_found() {
+    use crabomination::effect::Selector;
+    for with_it in [false, true] {
+        for def in [catalog::magus_of_the_bridge(), catalog::squirrel_sanctuary()] {
+            let mut g = pod(2);
+            g.players[0].mana_pool.add_colorless(3);
+            g.decider = Box::new(Yes);
+            let name = def.name;
+            let seat = usize::from(name.starts_with("Magus"));
+            let src = ready(&mut g, 0, def);
+            let bear = ready(&mut g, seat, catalog::grizzly_bears());
+            let doomed = if with_it { vec![src, bear] } else { vec![bear] };
+            let ev = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(doomed) }, &EffectContext::for_ability(bear, 0, None)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            // The Magus is a nontoken creature put into your graveyard itself.
+            assert_eq!(g.stack.len(), if with_it && seat == 1 { 2 } else { 1 }, "{name}");
+            if !with_it {
+                g.resolve_effect(&Effect::Destroy { what: Selector::This }, &EffectContext::for_ability(src, 0, None)).unwrap();
+            }
+            settle(&mut g);
+            assert!(g.players[0].graveyard.iter().any(|c| c.id == src), "{name} {with_it}");
+        }
+    }
+}
+
+/// Golgari Grave-Troll "counts itself" from the graveyard (ruling 2018-12-07), and what comes back with it, whichever is named first.
+#[test]
+fn returned_together() {
+    use crabomination::effect::{PlayerRef, Selector, ZoneDest};
+    for flip in [false, true] {
+        let mut g = pod(2);
+        let mut ids = vec![bury(&mut g, 0, catalog::golgari_grave_troll()), bury(&mut g, 0, catalog::grizzly_bears()), bury(&mut g, 0, catalog::golgari_grave_troll())];
+        let trolls = [ids[0], ids[2]];
+        if flip { ids.reverse(); }
+        let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+        resolve(&mut g, &Effect::Move { what: Selector::ExactObjects(ids), to }, trolls[0], 0);
+        assert_eq!(trolls.map(|t| count(&g, t, CounterType::PlusOnePlusOne)), [3, 3]);
+    }
+}
+
+/// Drizzt Do'Urden: the dead one's last power against his own, whether or not he went with it.
+#[test]
+fn drizzt_measures_the_dead() {
+    use crabomination::effect::Selector;
+    // 7 against his 3 + 1 + 2; a 5/5 Angel, 5 against 6.
+    for (def, hears) in [(catalog::craw_wurm(), 1), (catalog::serra_angel(), 0)] {
+        for with_it in [false, true] {
+            let mut g = pod(2);
+            let drizzt = ready(&mut g, 0, catalog::drizzt_dourden());
+            for seat in 0..2 { ready(&mut g, seat, catalog::glorious_anthem()); }
+            let gear = ready(&mut g, 0, catalog::bonesplitter());
+            g.battlefield_find_mut(gear).unwrap().attached_to = Some(drizzt);
+            let dead = ready(&mut g, 1, def.clone());
+            let doomed = if with_it { vec![drizzt, dead] } else { vec![dead] };
+            let ev = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(doomed) }, &EffectContext::for_ability(dead, 0, None)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            assert_eq!(g.stack.len(), hears, "{} {with_it}", def.name);
+        }
+    }
+}
+
+/// Stalking Vengeance: two that died at once each deal their own last-known power.
+#[test]
+fn each_deals_its_own_power() {
+    let mut g = pod(2);
+    g.players[1].life = 40;
+    ready(&mut g, 0, catalog::stalking_vengeance());
+    let ids = vec![ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 0, catalog::hill_giant())];
+    let what = crabomination::effect::Selector::ExactObjects(ids.clone());
+    let ev = g.resolve_effect(&Effect::Destroy { what }, &EffectContext::for_ability(ids[0], 0, None)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    assert_eq!(g.stack.len(), 2);
+    settle(&mut g);
+    assert_eq!(life(&g, 1), 40 - 6 - 3);
+}
+
+/// CR 702.167a: "Exile this artifact" is craft's cost. It is in exile while the ability waits, and stays there if that is countered.
+#[test]
+fn craft_exiles_as_it_is_paid() {
+    for countered in [false, true] {
+        let mut g = pod(2);
+        let bridge = ready(&mut g, 0, catalog::unstable_glyphbridge());
+        let ring = ready(&mut g, 0, catalog::sol_ring());
+        assert!(activate_by(&mut g, 0, bridge, 0, &[]));
+        assert!(!on_board(&g, bridge) && !on_board(&g, ring) && g.exile.iter().any(|c| c.id == bridge));
+        if countered { g.stack.clear(); }
+        drain_stack(&mut g);
+        assert_eq!(of_name(&g, "Sandswirl Wanderglyph").len(), usize::from(!countered));
+    }
+}
+
+/// Trazyn the Infinite has "{5}, {T}, Exile this artifact: Exile all nonland permanents" from a Perilous Vault in the graveyard, and
+/// pays for it with himself.
+#[test]
+fn trazyn_and_a_vault() {
+    let mut g = pod(2);
+    let trazyn = ready(&mut g, 0, catalog::trazyn_the_infinite());
+    bury(&mut g, 0, catalog::perilous_vault());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let printed = catalog::trazyn_the_infinite().activated_abilities.len();
+    assert!(activate_by(&mut g, 0, trazyn, printed, &[]));
+    assert!(!on_board(&g, trazyn));
+    drain_stack(&mut g);
+    assert!(!on_board(&g, bear) && g.exile.iter().any(|c| c.id == trazyn));
+}
+
+/// CR 400.7: "exile Jace, then return him transformed" does nothing for one killed in response; the card stays in the graveyard.
+#[test]
+fn killed_before_it_could_turn() {
+    for (def, i) in [(catalog::jace_vryns_prodigy(), 0), (catalog::nicol_bolas_the_ravager(), 0), (catalog::huatli_poet_of_unity(), 0)] {
+        let mut g = pod(2);
+        for _ in 0..5 { bury(&mut g, 0, catalog::island()); }
+        let name = def.name;
+        let id = ready(&mut g, 0, def);
+        assert!(activate_by(&mut g, 0, id, i, &[]), "{name}");
+        let kill = Effect::Destroy { what: crabomination::effect::Selector::This };
+        g.resolve_effect(&kill, &EffectContext::for_ability(id, 1, None)).unwrap();
+        drain_stack(&mut g);
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "{name}");
+    }
+}

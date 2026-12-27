@@ -480,7 +480,7 @@ pub fn noyan_dar_roil_shaper() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![on_your_is_cast(Effect::MayDo {
             description: "Put three +1/+1 counters on a land you control?".into(),
-            body: Box::new(crate::effect::shortcut::animate_land(0, 3)),
+            body: Box::new(crate::effect::shortcut::animate_land_if_countered(0, 3)),
         })],
         ..creature(
             "Noyan Dar, Roil Shaper",

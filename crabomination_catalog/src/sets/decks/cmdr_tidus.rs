@@ -152,7 +152,7 @@ pub fn auron_venerated_guardian() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::if_counters(
                 plus(Selector::This, Value::ONE),
                 // CR 603.7 — "when you do" targets as the reflexive trigger is
                 // put on the stack, after the counter.
@@ -164,7 +164,7 @@ pub fn auron_venerated_guardian() -> CardDefinition {
                         return_to: ExileReturnZone::Battlefield,
                     }),
                 },
-            ]),
+            ),
         }],
         ..creature(
             "Auron, Venerated Guardian",

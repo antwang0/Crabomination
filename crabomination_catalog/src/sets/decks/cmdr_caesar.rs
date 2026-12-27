@@ -348,10 +348,10 @@ pub fn craig_boone_novac_guard() -> CardDefinition {
         }),
     };
     // "When you do": a trigger of its own, aimed once the counters are there.
-    let mut boone = on_you_attack(Effect::Seq(vec![
+    let mut boone = on_you_attack(crate::effect::shortcut::if_counters(
         Effect::AddCounter { what: Selector::This, kind: CounterType::Quest, amount: Value::Const(2) },
         Effect::ReflexiveTrigger { body: Box::new(shot) },
-    ]));
+    ));
     boone.event = boone.event.with_filter(Predicate::AttackedWithCountAtLeast { who: PlayerRef::You, at_least: 2 });
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Lifelink],

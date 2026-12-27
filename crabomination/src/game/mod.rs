@@ -2962,7 +2962,7 @@ pub struct ResolutionScratch {
     /// CR 614.12a — the entrant's own "enters with N counters", counted while it was
     /// still in the graveyard or exile it comes from.
     #[serde(default)]
-    pub(crate) entering_counters_counted: Option<(CardId, i32)>,
+    pub(crate) entering_counters_counted: Vec<(CardId, i32)>,
     /// The ability this resolution countered, and its controller (Ertai Resurrected).
     #[serde(default)]
     pub(crate) countered_ability: Option<(CardId, usize)>,
@@ -28399,7 +28399,7 @@ impl GameState {
                         && ta.event.kind == crate::effect::EventKind::CreatureDied
                         && events
                             .iter()
-                            .any(|e| matches!(e, GameEvent::CreatureDied { card_id } if *card_id == card.id));
+                            .any(|e| matches!(e, GameEvent::CreatureDied { card_id } | GameEvent::PermanentDied { card_id, .. } if *card_id == card.id));
                     graveyard_subjects_seen.clear();
                     for ev in events {
                         if is_event_hardcoded(ev, &ta.event) {
@@ -30242,7 +30242,15 @@ impl GameState {
                 _ => None,
             }));
             // CR 603.3b — heard in place, queued past the depth (`hear_targeting`).
+            // The rest of the batch still to be put on the stack reads what died in it:
+            // the nested dispatch clears only its own (Stalking Vengeance's second death).
+            let batch = std::mem::take(&mut self.died_card_snapshots);
             self.hear_targeting(became);
+            if !batch.is_empty() {
+                for (id, snap) in batch.iter() {
+                    self.died_card_snapshots.insert(*id, snap.clone());
+                }
+            }
             // CR 702.21a — Ward triggers on becoming the target of an opponent's spell
             // or *ability*, triggered ones included; this path never charged it, so
             // Sundering Archaic's ETB exiled a Ward {2} permanent for free. Pushed last

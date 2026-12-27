@@ -1964,6 +1964,10 @@ pub enum Predicate {
     /// `who` has a `filter` permanent this effect can have them sacrifice: "each
     /// player who can't" (Plaguecrafter) is one with none, or Sigarda's.
     CanSacrifice { who: PlayerRef, filter: SelectionRequirement },
+    /// "Put [amount] `kind` counters on [what]" would put one there: it is in play, and no Solemnity stops it.
+    CanTakeCounters { what: Selector, kind: CounterType, amount: Value },
+    /// `who` may search their own library: "if you do", after a search nobody could make (Ashiok, Mindlock Orb).
+    CanSearchLibrary { who: PlayerRef },
     /// CR 120.10 — excess damage was dealt this resolution
     /// (`GameState.excess_damage_this_resolution`). Orbital Plunge.
     ExcessDamageDealtThisResolution,

@@ -122,13 +122,13 @@ pub fn cheering_crowd() -> CardDefinition {
             effect: Effect::MayDoBy {
                 who: PlayerRef::ActivePlayer,
                 description: "Put a +1/+1 counter on Cheering Crowd?".into(),
-                body: Box::new(Effect::Seq(vec![
+                body: Box::new(crate::effect::shortcut::if_counters(
                     Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                     Effect::AddMana {
                         who: PlayerRef::You,
                         pool: ManaPayload::Colorless(Value::TotalCountersOn { what: std::sync::Arc::new(Selector::This) }),
                     },
-                ])),
+                )),
             },
         }],
         ..creature("Cheering Crowd", cost(&[generic(1), hybrid(Color::Red, Color::Green)]), vec![CreatureType::Human, CreatureType::Citizen], 2, 2)

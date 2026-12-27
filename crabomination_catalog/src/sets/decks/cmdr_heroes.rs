@@ -457,7 +457,7 @@ pub fn dimension_x_pizzasaur() -> CardDefinition {
             creature_types: vec![CreatureType::Alien, CreatureType::Mutant],
             ..Default::default()
         },
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::if_counters(
             plus(target_filtered(R::Creature), Value::Const(2)),
             // "Destroy up to one": optional, so it never kills its controller's own.
             Effect::ReflexiveTrigger {
@@ -468,7 +468,7 @@ pub fn dimension_x_pizzasaur() -> CardDefinition {
                     }),
                 }),
             },
-        ]))],
+        ))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,

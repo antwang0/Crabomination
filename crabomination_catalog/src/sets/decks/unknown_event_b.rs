@@ -416,7 +416,7 @@ pub fn cinnamon_seasoned_steed() -> CardDefinition {
     let food = || R::HasArtifactSubtype(ArtifactSubtype::Food);
     let wake = may(
         "Put a +1/+1 counter on that Food and make it a Knight?",
-        seq(vec![
+        crate::effect::shortcut::if_counters(
             grow(tgt(yours(food()).and(R::Noncreature)), 1),
             Effect::BecomeCreature {
                 what: Selector::Target(0),
@@ -426,7 +426,7 @@ pub fn cinnamon_seasoned_steed() -> CardDefinition {
                 keywords: vec![],
                 duration: Duration::Permanent,
             },
-        ]),
+        ),
     );
     let mut d = legend(CardDefinition {
         static_abilities: vec![lord(

@@ -2428,7 +2428,12 @@ fn specialise_target_noun(label: &'static str, effect: &Effect) -> Option<String
 /// `meta_sweep costs`: an ability's cost, condition and effect as its row says them.
 #[doc(hidden)]
 pub fn ability_words(a: &crate::effect::ActivatedAbility, of: &crate::card::CardDefinition) -> [String; 3] {
-    [ability_cost_label(a, Some(of)), a.condition.as_ref().map(condition_words).unwrap_or_default(), ability_row_text(&a.effect)]
+    let mut does = ability_row_text(&a.effect);
+    // Craft: the exile is in the cost already.
+    if a.exile_self_cost && let Some(rest) = does.strip_prefix("Exile this, then return it") {
+        does = format!("Return it{rest}");
+    }
+    [ability_cost_label(a, Some(of)), a.condition.as_ref().map(condition_words).unwrap_or_default(), does]
 }
 
 /// What an ability does, on its row in the menu, as a mode is said.

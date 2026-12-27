@@ -124,6 +124,17 @@
 //!   meta_sweep strangers  cards another permanent exiled are nothing to this one (CR 607.2a)
 //!   meta_sweep buried   with everything exiled that would be put into a graveyard, "destroyed", "milled"
 //!                       and "discarded this way" count the same (CR 614.6)
+//!   meta_sweep batched  two die, enter, are discarded .. by one effect as by two in a row, but for "one or more" (CR 603.2c)
+//!   meta_sweep paired   ... or the source and another, whichever is named first (CR 603.6a, 603.10a)
+//!   meta_sweep tokened  what dies is a token: only "nontoken", "token" and "card" care
+//!   meta_sweep orphaned, resold  what it did goes on though the source is exiled, or sold, afterwards (CR 603.7c)
+//!   meta_sweep offturn  an instant or ability on the next seat's turn does what it does on its controller's
+//!   meta_sweep infected  printed with infect, what it damages gets poison or -1/-1 counters: a row lost the source
+//!   meta_sweep warded   creatures with protection from everything take no damage, and are no matter to what doesn't target
+//!   meta_sweep interposed  another's ability resolving above it changes nothing "this way", "that much" or "the exiled card" mean
+//!   meta_sweep rested   a source destroyed in response stays in the graveyard (CR 400.7)
+//!   meta_sweep owed     what an activated ability costs, beside its text (`scripts/owed_rows.py`; CR 602.2b)
+//!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
@@ -172,6 +183,8 @@ mod undo;
 mod told;
 #[path = "meta_sweep_parts/subject.rs"]
 mod subject;
+#[path = "meta_sweep_parts/together.rs"]
+mod together;
 
 #[derive(Clone)]
 struct Yes;
@@ -1350,6 +1363,7 @@ fn main() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
+                "batched" | "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
@@ -1366,7 +1380,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1426,6 +1440,17 @@ fn main() {
                     "unspelled" => subject::unspelled(&def, ev),
                     "denied" => locks::denied(&def, ev),
                     "strangers" => subject::strangers(&def, ev),
+                    "batched" => together::batched(&def, ev),
+                    "paired" => together::paired(&def, ev),
+                    "tokened" => together::tokened(&def, ev),
+                    "orphaned" | "resold" => together::orphaned(&def, ev, &mode),
+                    "offturn" => together::offturn(&def, ev),
+                    "infected" => together::infected(&def, ev),
+                    "apnap" => together::apnap(&def, ev),
+                    "owed" => together::owed(&def, ev),
+                    "rested" => together::rested(&def, ev),
+                    "interposed" => together::interposed(&def, ev),
+                    "warded" => together::warded(&def, ev),
                     "buried" => subject::buried(&def, ev),
                     "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
                     "refused" => undo::refused(&def, ev),

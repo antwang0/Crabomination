@@ -1,6 +1,6 @@
 use crate::card::{CardDefinition, CardType, CreatureType, Effect, Keyword, Subtypes};
 use crate::effect::shortcut::{
-    animate_land, dies_mint_token, etb_mint_token, ingest, on_attack, on_cast, on_dies,
+    animate_land_if_countered, dies_mint_token, etb_mint_token, ingest, on_attack, on_cast, on_dies,
     prowess_trigger, surge, target_filtered,
 };
 use crate::mana::{b, cost, g, generic, r, u};
@@ -2782,7 +2782,7 @@ pub fn wall_of_resurgence() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Animate target land with three +1/+1 counters?".into(),
-                body: Box::new(animate_land(0, 3)),
+                body: Box::new(animate_land_if_countered(0, 3)),
             },
         }],
         ..Default::default()
@@ -2809,7 +2809,7 @@ pub fn cyclone_sire() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Animate target land with three +1/+1 counters?".into(),
-                body: Box::new(animate_land(0, 3)),
+                body: Box::new(animate_land_if_countered(0, 3)),
             },
         }],
         ..Default::default()

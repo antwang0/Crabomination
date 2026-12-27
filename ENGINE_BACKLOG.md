@@ -29,7 +29,6 @@ without being ticked; ⚠ check a row against the code before writing its fix. R
 **Still open:**
 
 - *Too many targets on a cast* are dropped, not refused: a test relies on it.
-- *There is no CI.* The owner's call.
 - *The deck table stays in the engine crate* (~40 % of its lines): a crate split of its own.
 - "Discard any number" offers a person the whole hand and a decline; `Decision::Discard` still has no minimum,
   so a client can't say "between 0 and N".
@@ -203,9 +202,25 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Pod seeds 37000-37099; card files `decks::playtest_{t,u}`; tests `recent_b::{playtest_t,open_rows_d}`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — sweeps for what happens at once, off turn, after the source is gone, and whose damage it is; "put counters on it. If you do" under a Solemnity; the three new cards (Temple of Khonshu, Heroes of Bloomburrow, Feldon's Candy Cane)
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — what happens at once, and costs paid too late
 
-Pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::together_{a..}`.
+Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::together_{a..}`. Relations in `meta_sweep_parts/together.rs`.
+
+- ✅ **CR 603.10a: "whenever you sacrifice [another] permanent" sees what was sacrificed with it** (Juri, Mayhem Devil, Gixian Infiltrator, Zodiark: 142 triggers;
+  `co_departed_listener_candidates`). An Equipment's own ability looks back too (Tarrian's Soulcleaver), "those creatures" of a trigger that left with them are bound
+  (The Skullspore Nexus made a 1/1), and a card in the graveyard only since then hears nothing (Bridge from Below, Soul Shredder).
+- ✅ **CR 603.10: the second of two targeted triggers off one event read printed power.** Choosing the first one's target dispatched `BecameTarget`, whose end cleared
+  `died_card_snapshots` for the rest of the batch (Stalking Vengeance, Death's Presence, Beifong's Bounty Hunters). The push holds them over it.
+- ✅ **A death trigger's filter reads the last-known power** of the dead and of its source (`trigger_subject_lki`; Drizzt under an anthem).
+- ✅ **CR 400.7: a source that died with the trigger's subject is not found** (Magus of the Bridge exiled itself out of the graveyard, Squirrel Sanctuary came back):
+  `SOURCE_GONE` from the push. An Aura that went the way of its host is (400.7f).
+- ✅ **CR 614.12a: cards returned together each count the others** (`count_entering_together`: two Golgari Grave-Trolls).
+- ✅ **CR 702.167a: "Exile this artifact" is craft's cost.** It stayed on the battlefield until the ability resolved. Necrotic Ooze, Trazyn, Thranduil and Agatha's Soul
+  Cauldron skipped every "Exile this:" ability (Perilous Vault), taking the flag for a graveyard's.
+- ✅ **"Put a counter on it. If you do / when you do" where none goes on** (`shortcut::if_counters`: 14 cards), and "you may search. If you do" where nobody may
+  (`Predicate::CanSearchLibrary`, `optional_offer_forbidden`): Prishe's Wanderings, Elfhame Sanctuary, Trench Gorger, Unlucky Cabbage Merchant.
+- ✅ `scripts/list_drift.py`: Penance Stare was fenced off as a playtest card and six of Nauctis' as Arena's own; all are in paper sets now.
+- 🔎 Dry: `tokened`, `offturn`, `infected`, `warded` (22,000 cards; every row read is what the card prints).
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 

@@ -149,7 +149,7 @@ fn hullbreacher_turns_extra_draws_into_treasure() {
 #[test]
 fn the_fences_hold() {
     assert!(is_playtest("Potatoes") && !is_playtest("Balance"));
-    assert!(is_digital_only("Tecton, Malignant Ruin") && !is_digital_only("Blorbian Buddy"));
+    assert!(is_digital_only("Oracle of the Alpha") && !is_digital_only("Blorbian Buddy"));
     let deck = |card| {
         let mut deck = vec![catalog::island(); 59];
         deck.push(card);

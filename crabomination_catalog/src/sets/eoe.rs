@@ -6312,7 +6312,7 @@ pub fn systems_override() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft),
                 },
-                then: Box::new(Effect::Seq(vec![
+                then: Box::new(crate::effect::shortcut::if_counters(
                     Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Charge, amount: Value::Const(10) },
                     Effect::DelayUntilWithCapture {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
@@ -6323,7 +6323,7 @@ pub fn systems_override() -> CardDefinition {
                             amount: Value::Const(10),
                         }),
                     },
-                ])),
+                )),
                 else_: Box::new(Effect::Noop),
             },
         ]),

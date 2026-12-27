@@ -245,7 +245,10 @@ impl GameState {
             if snap.attached_to.is_some_and(|h| h != observer && died.contains(&h)) {
                 continue;
             }
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
+            // An attachment's own ability kept in its bonus (Tarrian's Soulcleaver) looks back as its printed ones do.
+            let bonus = snap.attached_to.and(snap.definition.equipped_bonus.as_ref()).filter(|b| b.triggers_on_equipment);
+            let of_bonus = bonus.iter().flat_map(|b| &b.triggered_abilities).enumerate().map(|(k, t)| (usize::MAX / 4 - k, t));
+            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate().chain(of_bonus) {
                 // Battlefield abilities only: a graveyard-functioning trigger
                 // (Nether Traitor) wasn't in the graveyard when the others
                 // died, and a command-zone one isn't a permanent's.
@@ -288,7 +291,7 @@ impl GameState {
                         continue;
                     }
                     let subject = events::event_subject(ev, &ta.event.kind);
-                    let event_amount = self.event_amount_for(ev);
+                    let event_amount = self.event_amount_in(ev, events);
                     if let Some(filter) = &ta.event.filter {
                         let ctx = EffectContext::for_intervening_filter(snap.controller, observer, subject, event_amount);
                         if !self.evaluate_predicate(filter, &ctx) {
@@ -297,7 +300,7 @@ impl GameState {
                     }
                     out.push(TriggerCandidate {
                         source: observer,
-                        effect: ta.effect.clone(),
+                        effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, events),
                         controller: snap.controller,
                         filter: ta.event.filter.clone(),
                         subject,
@@ -401,7 +404,7 @@ impl GameState {
                     }
                     out.push(TriggerCandidate {
                         source: listener,
-                        effect: ta.effect.clone(),
+                        effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, events),
                         controller: snap.controller,
                         filter: ta.event.filter.clone(),
                         subject,
@@ -446,7 +449,8 @@ impl GameState {
     /// Wrath of God) looks back and sees them leave: one candidate per
     /// (departed listener, other departure of its step). The walk can't (it's
     /// gone); the listener's own leave is the self funnel's. Exiles dispatched
-    /// per object are `co_exiled_listener_candidates`'.
+    /// per object are `co_exiled_listener_candidates`'. "Whenever you sacrifice"
+    /// looks back the same way (Juri sacrificed with a Bear).
     pub(crate) fn co_departed_listener_candidates(
         &self,
         events: &[GameEvent],
@@ -482,7 +486,10 @@ impl GameState {
             for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
                 if !matches!(
                     ta.event.kind,
-                    EventKind::PermanentLeavesBattlefield | EventKind::CreatureLeavesBattlefieldNotDying
+                    EventKind::PermanentLeavesBattlefield
+                        | EventKind::CreatureLeavesBattlefieldNotDying
+                        | EventKind::PermanentSacrificed
+                        | EventKind::CreatureSacrificed
                 ) || ta.event.zone.command_zone_only()
                     || matches!(ta.event.scope, EventScope::SelfSource | EventScope::EnchantedBySource)
                 {
@@ -498,7 +505,7 @@ impl GameState {
                     && !ta.event.once_per_turn
                     && !ta.event.once_per_batch;
                 for (i, other) in events.iter().enumerate() {
-                    if steps[i] != my_step || leave_departure(other).is_none_or(|d| d == listener) {
+                    if steps[i] != my_step || left_or_sacrificed(other).is_none_or(|d| d == listener) {
                         continue;
                     }
                     if !events::event_matches_spec(self, other, &ta.event, snap) {
@@ -514,7 +521,7 @@ impl GameState {
                     }
                     out.push(TriggerCandidate {
                         source: listener,
-                        effect: ta.effect.clone(),
+                        effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, other, events),
                         controller: snap.controller,
                         filter: ta.event.filter.clone(),
                         subject,
@@ -541,6 +548,14 @@ impl GameState {
             }
         }
         out
+    }
+}
+
+/// [`leave_departure`], or a sacrifice.
+fn left_or_sacrificed(ev: &GameEvent) -> Option<CardId> {
+    match *ev {
+        GameEvent::PermanentSacrificed { card_id, .. } | GameEvent::CreatureSacrificed { card_id, .. } => Some(card_id),
+        _ => leave_departure(ev),
     }
 }
 

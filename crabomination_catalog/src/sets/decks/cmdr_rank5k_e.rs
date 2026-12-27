@@ -337,7 +337,7 @@ pub fn red_hulk() -> CardDefinition {
     types.push(CreatureType::Villain);
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Trample],
-        triggered_abilities: vec![enrage(Effect::Seq(vec![
+        triggered_abilities: vec![enrage(crate::effect::shortcut::if_counters(
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             Effect::Reflexive {
                 body: Box::new(Effect::DealDamage {
@@ -345,7 +345,7 @@ pub fn red_hulk() -> CardDefinition {
                     amount: Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 }),
             },
-        ]))],
+        ))],
         ..legend("Red Hulk", cost(&[generic(4), r(), r()]), types, 6, 7)
     }
 }

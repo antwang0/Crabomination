@@ -8926,7 +8926,7 @@ impl GameState {
                 }
                 // CR 121.2b / 121.3 — an optional draw isn't offered at all to
                 // a player who can't take it (Spirit of the Labyrinth, Narset).
-                if self.optional_draw_forbidden(body, ctx.controller, ctx) {
+                if self.optional_offer_forbidden(body, ctx.controller, ctx) {
                     return Ok(());
                 }
                 // A cost that can't be paid isn't offered (`may_cost.rs`).
@@ -28561,6 +28561,9 @@ impl GameState {
                 }
                 // Upheaval: one event (CR 603.10a).
                 self.open_leave_group(&ents.iter().filter_map(|e| e.as_permanent_id()).collect::<Vec<_>>());
+                if ents.len() > 1 && matches!(to, ZoneDest::Battlefield { .. }) {
+                    self.count_entering_together(&ents.iter().filter_map(|e| e.as_card_id()).collect::<Vec<_>>(), to, ctx);
+                }
                 for ent in ents {
                     let cid = match ent {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
@@ -28631,6 +28634,7 @@ impl GameState {
                     self.scratch.last_moved_cards.push(cid);
                 }
                 self.close_leave_group();
+                clear_scratch!(self.entering_counters_counted);
                 Ok(())
             }
 
@@ -36023,7 +36027,7 @@ impl GameState {
                     });
                 }
                 // Nor has one who can't draw a draw to accept (CR 121.3; Kuroki).
-                seats.retain(|&s| !self.optional_draw_forbidden(accepted, s, ctx));
+                seats.retain(|&s| !self.optional_offer_forbidden(accepted, s, ctx));
                 let mut cursor = 0;
                 for seat in seats {
                     let Some(yes) = self.ask_seat_bool(
@@ -45170,6 +45174,10 @@ impl GameState {
                 // so new-object state (counters clear, summoning sickness)
                 // and the back face's ETB fire normally.
                 let Some(id) = ctx.source else { return Ok(()); };
+                // CR 400.7 — killed in response (Jace, Vryn's Prodigy), it isn't there to exile.
+                if ctx.source_gone {
+                    return Ok(());
+                }
                 // The source is usually a battlefield permanent (the Saga
                 // chapter), but a graveyard-activated ability can also return
                 // the card transformed (Garland's "return this card from your
@@ -45181,8 +45189,12 @@ impl GameState {
                 if !has_back {
                     return Ok(());
                 }
+                // A crafted artifact was exiled to pay for this (CR 702.167a).
+                let from_exile = !on_bf && !tapped_from_gy && self.exile.iter().any(|c| c.id == id);
                 let taken = if on_bf {
                     self.exile_and_take_back(id, events)
+                } else if from_exile {
+                    self.exile.iter().position(|c| c.id == id).map(|i| self.exile.remove(i))
                 } else {
                     let seat = (0..self.players.len())
                         .find(|&s| self.players[s].graveyard.iter().any(|c| c.id == id));
@@ -45203,7 +45215,7 @@ impl GameState {
                 // copy's copied faces end with the copy effect): it stays in
                 // its current zone. CR 111.8 — nor does a token come back.
                 if card.is_token || !card.turn_back_face_up() {
-                    if on_bf {
+                    if on_bf || from_exile {
                         if !card.is_token {
                             self.exile.push(card);
                         }
@@ -49698,12 +49710,19 @@ impl GameState {
     }
 
     /// CR 121.3 — "you may draw …": the offer is a draw its taker can't make. A
-    /// `Seq` opening with `chooser`'s own draw is "you may draw. If you do, …".
-    fn optional_draw_forbidden(&self, body: &Effect, chooser: usize, ctx: &EffectContext) -> bool {
+    /// `Seq` opening with `chooser`'s own draw is "you may draw. If you do, …",
+    /// and with a search of a library nobody may search, the same.
+    fn optional_offer_forbidden(&self, body: &Effect, chooser: usize, ctx: &EffectContext) -> bool {
         let (draw, rest) = match body {
             Effect::Seq(steps) => (steps.first(), true),
             other => (Some(other), false),
         };
+        if rest
+            && let Some(Effect::Search { who, .. } | Effect::SearchUpToN { who, .. }) = draw
+            && self.resolve_player(who, ctx) == Some(chooser)
+        {
+            return self.player_search_locked_by_opponent(chooser);
+        }
         draw.and_then(|d| self.optional_draw_target(d, ctx))
             .is_some_and(|(seat, n)| (!rest || seat == chooser) && !self.may_choose_to_draw(seat, n))
     }

@@ -1,5 +1,5 @@
 //! Cards previewed for sets not out yet (their printed text as of 2026-12-25).
-//! Not here: Temple of Khonshu (nothing printed says what kind of card a Dimension is).
+//! Not here: Temple of Khonshu (as of 2026-12-27 nothing official says what kind of thing a Dimension is; don't guess).
 //! Tests in `tests/recent_b/previews.rs`.
 
 use super::cmdr_kit::{card, creature, grow, kind, mint, n, stat, tgt, token, up_to, yours};
