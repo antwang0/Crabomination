@@ -12,7 +12,7 @@ use crate::game::types::GameAction;
 impl GameState {
     /// `p`'s usable permission to cast exiled `id`, unless it changes more than
     /// the mana cost: a life toll, a miracle's or Azula's timing, a surcharge,
-    /// snow mana (Draugr Necromancer) or Warped Space's {0} have their own path.
+    /// snow or colorless mana (Draugr Necromancer, Abstruse Appropriation) or Warped Space's {0} have their own path.
     pub(crate) fn exile_hop_permission(&self, p: usize, id: CardId) -> Option<MayPlayPermission> {
         let c = self.exile.iter().find(|c| c.id == id)?;
         let m = c.may_play_until.filter(|m| m.player == p && !m.pay_life && !m.miracle)?;
@@ -20,6 +20,7 @@ impl GameState {
             m.duration,
             MayPlayDuration::HolderTurnsWhileSource { flash: true, .. }
                 | MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { .. }
+                | MayPlayDuration::WhileExiledColorlessAsAny
         );
         (plain
             && c.granted_cast_surcharge_eot.is_none()

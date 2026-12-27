@@ -3629,6 +3629,11 @@ pub fn search_their_library_up_to(
 }
 
 /// The card(s) or permanent(s) [`choose_one_then`] / [`choose_some_then`] picked.
+/// CR 705.2 — `flips` that nobody calls: "comes up heads" is no win.
+pub fn uncalled(flips: Effect) -> Effect {
+    Effect::BindScratch { scratch: crate::effect::ScratchBinding::UncalledFlips, body: Box::new(flips) }
+}
+
 pub fn chosen_one() -> Selector { Selector::SeparatedPile { chosen: true } }
 
 /// [`choose_one_then`] for `count` picks (`up_to`: any number to `count`);

@@ -1864,6 +1864,8 @@ pub enum MayPlayDuration {
     /// "...for as long as it remains exiled" — never sweeps; the
     /// permission dies with the card's zone change (Hostage Taker, Gonti).
     WhileExiled,
+    /// [`Self::WhileExiled`], and colorless mana spends as any color on it (Abstruse Appropriation, CR 609.4b).
+    WhileExiledColorlessAsAny,
     /// CR 702.185a — "then you may cast it from exile on a later turn" (warp).
     WhileExiledFromALaterTurn,
     /// CR 702.94 — the Miracle window: cast it now or lose the chance.
@@ -5154,6 +5156,12 @@ pub enum SelectionRequirement {
     /// name as that spell" (Harness the Storm). Same stamp as
     /// `OtherThanTriggerSubject`; a nameless subject matches nothing.
     SameNameAsTriggerSubject,
+    /// CR 205.2 — shares a card type with the trigger's subject (Confusion in the Ranks). Same stamp.
+    SharesCardTypeWithTriggerSubject,
+    /// "Another player controls": not controlled by the controller, last known, of the trigger's subject. Same stamp.
+    ControlledByOtherThanTriggerSubjects,
+    /// An opponent of the trigger subject's controller, last known, controls it (Necrotic Plague). Same stamp.
+    ControlledByOpponentOfTriggerSubjects,
     /// Excludes the permanent stamped on the source's `chosen_permanent` slot
     /// — the "creatures other than this and the chosen creature" half of an
     /// ETB choose-a-creature rider (Zenos yae Galvus).
@@ -6226,6 +6234,9 @@ impl SelectionRequirement {
             | Self::ToughnessLessThanTriggerSubject
             | Self::ManaValueEqualsTriggerSubject
             | Self::SameNameAsTriggerSubject
+            | Self::SharesCardTypeWithTriggerSubject
+            | Self::ControlledByOtherThanTriggerSubjects
+            | Self::ControlledByOpponentOfTriggerSubjects
             | Self::ControlledByTriggerSubjectsDefender => true,
             Self::And(a, b) | Self::Or(a, b) => a.mentions_trigger_subject() || b.mentions_trigger_subject(),
             Self::Not(a) => a.mentions_trigger_subject(),
@@ -6648,6 +6659,10 @@ fn controller_suffix(r: &SelectionRequirement) -> Option<String> {
         SelectionRequirement::ControlledByDefendingPlayer
         | SelectionRequirement::ControlledByTriggerSubjectsDefender => {
             Some("defending player controls".to_string())
+        }
+        SelectionRequirement::ControlledByOtherThanTriggerSubjects => Some("another player controls".to_string()),
+        SelectionRequirement::ControlledByOpponentOfTriggerSubjects => {
+            Some("one of that player's opponents controls".to_string())
         }
         _ => None,
     }

@@ -1100,11 +1100,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             // "Flip five coins. Target opponent skips …": the target is announced, not picked by the engine.
             d.loyalty_abilities[3].effect = Effect::TargetPlayerThen {
                 filter: R::OpponentPlayer,
-                then: Box::new(Effect::FlipCoin {
+                then: Box::new(crate::effect::shortcut::uncalled(Effect::FlipCoin {
                     count: Value::Const(5),
                     on_heads: Box::new(Effect::SkipTurns { who: PlayerRef::Target(0), count: Value::ONE }),
                     on_tails: Box::new(Effect::Noop),
-                }),
+                })),
             };
         }),
         ("Ranger of Eos", |d| {

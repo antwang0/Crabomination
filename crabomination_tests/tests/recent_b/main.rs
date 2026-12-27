@@ -293,6 +293,7 @@ mod playtest_r;
 mod unsets_b;
 mod challenge_decks;
 mod open_rows_c;
+mod open_rows_d;
 mod unknown_event;
 mod unknown_event_b;
 mod playtest_f;

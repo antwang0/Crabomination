@@ -145,6 +145,7 @@ pub fn biotransference() -> CardDefinition {
                 having: CardType::Creature,
                 add: CardType::Artifact,
                 nonland: false,
+                spells_only: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {

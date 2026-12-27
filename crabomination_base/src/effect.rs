@@ -7913,9 +7913,13 @@ pub enum Effect {
     /// die-trigger). No-op if the source isn't in a graveyard.
     ReturnSelf,
     /// CR 702.171 — flicker the source and up to one creature that saddled it
-    /// this turn (`CardInstance.saddled_by`). Fortune, Loyal Steed. Bots take one
-    /// saddler; no-op off the battlefield.
-    ExileAndReturnSelfWithSaddler,
+    /// this turn (`riders`, noted from `CardInstance.saddled_by` as the delayed
+    /// trigger is made; still sent if the source is gone). Fortune, Loyal Steed.
+    /// Bots take one saddler.
+    ExileAndReturnSelfWithSaddler {
+        #[serde(default)]
+        riders: Vec<crate::card::CardId>,
+    },
     /// Bronzehide Lion: return the dead source as its `back_face` Aura on your
     /// strongest creature. No-op without a graveyard card, back face or creature.
     ReturnSelfTransformedAttached,
@@ -12418,9 +12422,6 @@ pub enum Effect {
         #[serde(default)]
         spend_as_any: Option<crate::mana::Color>,
     },
-    /// CR 701.12 — Confusion in the Ranks: exchange control with a permanent of
-    /// another player sharing a type, picked at resolution (auto: priciest).
-    ExchangeControlWithSharedType { what: Selector },
     /// "Search your library for a nonland card and reveal it. Each opponent who
     /// cast a spell this turn with the same name as that card loses `amount`
     /// life. Then shuffle." (Grim Reminder.)
@@ -13977,6 +13978,8 @@ pub enum ScratchBinding {
     Causer(usize),
     /// The creature type this seat chose (`IsTypeChosenThisWay`; Grave Sifter's loop).
     ChosenCreatureType(crate::card::CreatureType),
+    /// CR 705.2 — nobody calls the body's `FlipCoin`s ("comes up heads"), so nobody wins or loses them (Ral Zarek).
+    UncalledFlips,
     /// CR 603.7c — what the gating event left in the resolver's scratch (the
     /// sacrificed creature's power, the discarded card's mana value), carried
     /// onto the stack with a reflexive trigger that resolves later.

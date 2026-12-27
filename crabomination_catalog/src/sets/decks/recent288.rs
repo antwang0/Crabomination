@@ -77,7 +77,7 @@ pub fn fortune_loyal_steed() -> CardDefinition {
                     .with_filter(Predicate::SourceSaddled),
                 effect: Effect::DelayUntil {
                     kind: DelayedTriggerKind::EndOfCombat,
-                    body: Box::new(Effect::ExileAndReturnSelfWithSaddler),
+                    body: Box::new(Effect::ExileAndReturnSelfWithSaddler { riders: vec![] }),
                 },
             },
         ],

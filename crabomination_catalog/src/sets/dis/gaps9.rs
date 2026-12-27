@@ -90,7 +90,7 @@ pub fn odds_ends() -> CardDefinition {
         name: "Odds // Ends",
         cost: cost(&[u(), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::FlipCoin {
+        effect: crate::effect::shortcut::uncalled(Effect::FlipCoin {
             count: Value::ONE,
             on_heads: Box::new(Effect::CounterSpell {
                 what: target_filtered(crate::card::SelectionRequirement::IsSpellOnStack.and(
@@ -101,7 +101,7 @@ pub fn odds_ends() -> CardDefinition {
                 what: Selector::Target(0),
                 count: Value::ONE,
             }),
-        },
+        }),
         split: Some(Box::new(SplitCard {
             right: SplitHalf {
                 cost: cost(&[generic(3), r(), w()]),

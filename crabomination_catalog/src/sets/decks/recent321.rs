@@ -198,8 +198,12 @@ pub fn confusion_in_the_ranks() -> CardDefinition {
                     filter: R::Artifact.or(R::Creature).or(R::Enchantment),
                 },
             ),
-            effect: Effect::ExchangeControlWithSharedType {
-                what: Selector::TriggerSource,
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::SharesCardTypeWithTriggerSubject.and(R::ControlledByOtherThanTriggerSubjects),
+                body: Box::new(Effect::ExchangeControl { a: Selector::TriggerSource, b: Selector::Target(0) }),
+                chooser: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                theirs: false,
+                untargeted: false,
             },
         }],
         ..Default::default()

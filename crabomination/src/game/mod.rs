@@ -3347,6 +3347,9 @@ pub struct ResolutionScratch {
     /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
     #[serde(skip)]
     pub(crate) named_opponent: Option<(usize, usize)>,
+    /// `ScratchBinding::UncalledFlips`: heads and tails, no winner or loser.
+    #[serde(skip)]
+    pub(crate) uncalled_flips: bool,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.

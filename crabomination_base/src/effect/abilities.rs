@@ -2703,6 +2703,9 @@ pub enum StaticEffect {
         add: crate::card::CardType,
         #[serde(default)]
         nonland: bool,
+        /// Permanent spells you control, not cards elsewhere (Secret Arcade).
+        #[serde(default)]
+        spells_only: bool,
     },
     /// Six: during the controller's turn, nonland permanent cards in their
     /// graveyard have retrace (CR 702.55).

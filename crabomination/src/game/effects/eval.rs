@@ -7405,6 +7405,27 @@ impl GameState {
             .is_some_and(|s| !s.definition.name.is_empty() && s.definition.name == card.definition.name)
     }
 
+    /// CR 205.2 — `id` and the trigger subject share a card type, as either is or was last known.
+    fn trigger_subject_shares_type(&self, id: CardId) -> bool {
+        let types = |id: CardId| match self.computed_permanent(id) {
+            Some(cp) => cp.card_types().to_vec(),
+            None => self
+                .find_card_anywhere(id)
+                .or_else(|| self.leaves_bf_lki.get(&id))
+                .map(|c| c.definition.card_types.to_vec())
+                .unwrap_or_default(),
+        };
+        let Some(subject) = self.scratch.trigger_subject else { return false };
+        let subject = types(subject);
+        types(id).iter().any(|t| subject.contains(t))
+    }
+
+    /// `test` on the controllers of `id` and of the trigger subject, last known.
+    fn trigger_subject_controller_is(&self, id: CardId, test: impl Fn(usize, usize) -> bool) -> bool {
+        let Some(subject) = self.scratch.trigger_subject else { return false };
+        self.last_known_controller(id, None).zip(self.last_known_controller(subject, None)).is_some_and(|(a, b)| test(a, b))
+    }
+
     pub(crate) fn trigger_subject_toughness(&self) -> Option<i32> {
         let id = self.scratch.trigger_subject?;
         if let Some(cp) = self.computed_permanent(id) {
@@ -8019,6 +8040,9 @@ impl GameState {
                 Some(self.trigger_subject_mana_value().is_some_and(|s| card.definition.cost.cmc() == s))
             }
             R::SameNameAsTriggerSubject => Some(self.trigger_subject_shares_name(card)),
+            R::SharesCardTypeWithTriggerSubject => Some(self.trigger_subject_shares_type(cid)),
+            R::ControlledByOtherThanTriggerSubjects => Some(self.trigger_subject_controller_is(cid, |a, b| a != b)),
+            R::ControlledByOpponentOfTriggerSubjects => Some(self.trigger_subject_controller_is(cid, |a, b| !self.same_team(a, b))),
             R::IsSource => Some(source == Some(cid)),
             R::TurnedFaceUpThisTurn => Some(self.turn.turned_face_up_this_turn.contains(&cid)),
             R::FoughtThisTurn => Some(self.turn.fought_this_turn.contains(&cid)),
@@ -9789,6 +9813,9 @@ impl GameState {
                     R::SameNameAsTriggerSubject => {
                         self.find_card_anywhere(*cid).is_some_and(|c| self.trigger_subject_shares_name(c))
                     }
+                    R::SharesCardTypeWithTriggerSubject => self.trigger_subject_shares_type(*cid),
+                    R::ControlledByOtherThanTriggerSubjects => self.trigger_subject_controller_is(*cid, |a, b| a != b),
+                    R::ControlledByOpponentOfTriggerSubjects => self.trigger_subject_controller_is(*cid, |a, b| !self.same_team(a, b)),
                     // CR 601.2c — "**another** target": the battlefield walker
                     // reads the same stamp the cast/activation validator
                     // leaves, so the UI's candidate list and the picker agree
@@ -10949,6 +10976,9 @@ impl GameState {
                 self.trigger_subject_mana_value().is_some_and(|s| card.definition.cost.cmc() == s)
             }
             R::SameNameAsTriggerSubject => self.trigger_subject_shares_name(card),
+            R::SharesCardTypeWithTriggerSubject => self.trigger_subject_shares_type(card.id),
+            R::ControlledByOtherThanTriggerSubjects => self.trigger_subject_controller_is(card.id, |a, b| a != b),
+            R::ControlledByOpponentOfTriggerSubjects => self.trigger_subject_controller_is(card.id, |a, b| !self.same_team(a, b)),
             // Source-less path: no `chosen_permanent` slot to consult.
             R::NotSourcesChosenPermanent => true,
             // A card in another zone is never the battlefield source.

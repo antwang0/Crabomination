@@ -72,8 +72,8 @@ pub fn ugins_binding() -> CardDefinition {
 }
 
 /// Abstruse Appropriation — {2}{W}{B} Devoid instant. Exile a nonland
-/// permanent; you may cast it for as long as it stays exiled, spending any
-/// mana for its cost (the "colorless as any color" rider is generalized).
+/// permanent; you may cast it for as long as it stays exiled, spending
+/// colorless mana as though it were mana of any color.
 pub fn abstruse_appropriation() -> CardDefinition {
     CardDefinition {
         name: "Abstruse Appropriation",
@@ -86,11 +86,11 @@ pub fn abstruse_appropriation() -> CardDefinition {
             },
             Effect::GrantMayPlay {
                 what: Selector::Target(0),
-                duration: MayPlayDuration::WhileExiled,
+                duration: MayPlayDuration::WhileExiledColorlessAsAny,
                 to_owner: false,
                 exile_after: false,
                 pay_own_cost: true,
-                any_color: true,
+                any_color: false,
             },
         ]),
         ..Default::default()

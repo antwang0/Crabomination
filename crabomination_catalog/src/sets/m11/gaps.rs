@@ -1146,9 +1146,12 @@ pub fn necrotic_plague() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
-            effect: Effect::ReturnSelfAttachedToChoiceOf {
-                chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                filter: R::Creature.and(R::Not(std::sync::Arc::new(R::ControlledByYou))),
+            effect: Effect::OpponentChoosesPermanentThen {
+                filter: R::Creature.and(R::ControlledByOpponentOfTriggerSubjects),
+                body: Box::new(Effect::ReturnSelfAttachedToTarget),
+                chooser: Some(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                theirs: false,
+                untargeted: false,
             },
         }],
         ..Default::default()

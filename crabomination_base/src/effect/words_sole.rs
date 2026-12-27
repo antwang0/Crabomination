@@ -369,7 +369,6 @@ impl Effect {
             // Control.
             E::GainControlWhileMonarch { what, .. } => format!("gain control of {} for as long as that player is the monarch", self.on(what)),
             E::GainControlWhileTriggerAuraAttached => "gain control of that permanent for as long as the Aura is attached to it".into(),
-            E::ExchangeControlWithSharedType { .. } => "exchange control with another player's permanent that shares a card type".into(),
             E::EachPlayerGainsChosenFromRightNeighbor { filter } => format!("each player gains control of {} the player to their right controls", with_article(&noun(filter))),
             E::OwnersGainControlOfNontokens => "each player gains control of the nontoken permanents they own".into(),
             E::RotateNonlandPermanents => "choose left or right; each player gains control of the nonland permanents of the next player that way".into(),
@@ -521,7 +520,7 @@ impl Effect {
             E::EachPlayerRevealTopKeepIfNamed { .. } => "each player reveals the top card of their library: into hand if it's the named card, else into the graveyard".into(),
             E::ExileReturnAtOwnersNextEndStep { .. } => format!("exile {}; it returns at its owner's next end step", self.target_phrase()),
             E::SacrificeOthersThenReanimate => "each player sacrifices all other creatures, then returns the creature cards that were in their graveyard to the battlefield".into(),
-            E::ExileAndReturnSelfWithSaddler => "exile this and a creature that saddled it, then return them to the battlefield".into(),
+            E::ExileAndReturnSelfWithSaddler { .. } => "exile this and a creature that saddled it, then return them to the battlefield".into(),
             E::PreventAllCombatDamageToPlayerThisCombat { who } => {
                 format!("prevent all combat damage that would be dealt to {} this combat", self.doer(who).unwrap_or_else(|| "you".into()))
             }
