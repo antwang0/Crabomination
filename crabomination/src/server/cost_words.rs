@@ -34,6 +34,9 @@ fn noun_of(req: &R) -> (String, String) {
 
 /// `n` permanents a filter names: "a Treasure", "two other creatures".
 fn permanents(req: &R, n: u32) -> String {
+    if *req == R::IsHostOfSource {
+        return "what this is attached to".into();
+    }
     let (noun, tail) = match noun_of(req) {
         (noun, tail) if noun.is_empty() || noun == "legendary" => (format!("{noun} permanent").trim().to_string(), tail),
         said => said,

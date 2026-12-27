@@ -42,12 +42,10 @@ fn skyfire_kirin() {
     ready(&mut g, 0, catalog::skyfire_kirin());
     let bear = ready(&mut g, 1, catalog::grizzly_bears());
     let who = |g: &GameState| g.battlefield_find(bear).unwrap().controller;
-    script(&mut g, [DecisionAnswer::Target(perm(bear)), yes()]);
+    script(&mut g, [yes()]);
     cast(&mut g, catalog::hana_kami(), &[]);
     assert_eq!(who(&g), 1, "a one-drop Spirit reaches no two-drop");
-    script(&mut g, [DecisionAnswer::Target(perm(bear)), yes()]);
-    cast(&mut g, catalog::lantern_kami(), &[]);
-    script(&mut g, [DecisionAnswer::Target(perm(bear)), yes()]);
+    script(&mut g, [yes()]);
     cast(&mut g, catalog::kami_of_ancient_law(), &[]);
     assert_eq!(who(&g), 0, "{}", asked(&g));
     until(&mut g, 1, TurnStep::PreCombatMain);
@@ -72,14 +70,13 @@ fn cult_conscript() {
 #[test]
 fn betrothed_of_fire() {
     let mut g = pod(2);
-    let (host, other) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears()));
+    let (host, other) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 0, catalog::grizzly_bears()));
     let wolf = ready(&mut g, 0, catalog::grizzly_bears());
     let aura = cast(&mut g, catalog::betrothed_of_fire(), &[perm(host)]);
     g.battlefield_find_mut(other).unwrap().tapped = true;
-    script(&mut g, [DecisionAnswer::Cards(vec![wolf])]);
     assert!(activate(&mut g, aura, 0, &[]));
     assert!(on_board(&g, other) && !on_board(&g, wolf), "an untapped creature");
-    assert_eq!(pt(&g, host), (4, 2));
+    assert_eq!(pt(&g, host), (8, 4));
     assert!(activate(&mut g, aura, 1, &[]));
     assert_eq!((on_board(&g, host), on_board(&g, aura), pt(&g, other)), (false, false, (4, 2)));
 }
@@ -239,7 +236,11 @@ fn great_intelligences_plan() {
         let mut g = pod(2);
         let theirs: Vec<_> = (0..4).map(|_| hand(&mut g, 1, catalog::craw_wurm())).collect();
         let mine = hand(&mut g, 0, catalog::craw_wurm());
-        script(&mut g, [DecisionAnswer::Amount(pick), DecisionAnswer::Cards(vec![mine]), yes()]);
+        let mut said = vec![DecisionAnswer::Amount(pick)];
+        if pick == 1 {
+            said.extend([DecisionAnswer::Cards(vec![mine]), yes()]);
+        }
+        script(&mut g, said);
         cast(&mut g, catalog::great_intelligences_plan(), &[Target::Player(1)]);
         let left = theirs.iter().filter(|c| in_hand(&g, 1, **c)).count();
         assert_eq!((left, on_board(&g, mine)), if pick == 0 { (1, false) } else { (4, true) }, "{}", asked(&g));
@@ -323,7 +324,7 @@ fn fight_rigging() {
     script(&mut g, [DecisionAnswer::Cards(vec![hidden])]);
     cast(&mut g, catalog::fight_rigging(), &[]);
     let wurm = ready(&mut g, 0, catalog::craw_wurm());
-    script(&mut g, [DecisionAnswer::Target(perm(wurm)), yes(), yes()]);
+    script(&mut g, [yes(), yes()]);
     begin(&mut g, 0, TurnStep::BeginCombat);
     assert_eq!(pt(&g, wurm), (7, 5));
     assert!(on_board(&g, hidden), "{}", asked(&g));
@@ -336,7 +337,8 @@ fn rejuvenation_chamber() {
     let vat = cast(&mut g, catalog::rejuvenation_chamber(), &[]);
     assert_eq!(count(&g, vat, CounterType::Fade), 2);
     for left in [true, true, false] {
-        upkeep(&mut g, 0);
+        until(&mut g, 1, TurnStep::PreCombatMain);
+        until(&mut g, 0, TurnStep::PreCombatMain);
         assert_eq!(on_board(&g, vat), left);
     }
 }

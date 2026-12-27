@@ -103,7 +103,7 @@ pub fn dread_defiler() -> CardDefinition {
             exile_other_filter: Some((R::Creature.and(R::InYourGraveyard), 1)),
             effect: Effect::LoseLife {
                 who: target_filtered(R::OpponentPlayer),
-                amount: Value::SacrificedPower,
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::CostExiledCards)),
             },
             ..Default::default()
         }],

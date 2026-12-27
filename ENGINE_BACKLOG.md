@@ -785,7 +785,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc2om` routine) — whose side an aim is on, what the menus say, and cards nobody had played
+## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-ninth, `01WRuXc2om` routine) — whose side an aim is on, what the menus say, and cards nobody had played
 
 First plays by **rare pairs**: rank untested cards by how few cards share each pair of pieces (effects, filters, fields) and play the top of the list; ~200 played (tests
 `recent_b::first_plays_{j..p}`), one wrong in twenty-five, against one in seventy by length. Then two sweeps over the whole catalog, which paid better still.
@@ -805,7 +805,9 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
 - ✅ `core_rules::target_walkers`: what the slot walker asks of slot 0 the primary walker asks too (~20 effects had one and not the other).
 - ✅ One each: Scarred Puma's partner is judged on the declared batch, and excuses a must-attack; Taigam's rebound; Pearl-Ear's trigger (a spell's targets asked on the stack); Scrying Glass's colour; a villainous
   choice's buttons in words; "seek a card of each type" reads every card; Vhati and Sentinel keep the base toughness 7b.
-- **OPEN:** Stand or Fall: a creature that arrives later can still block. Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
+- ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::ExiledForCost`). Stand or Fall binds creatures that arrive later.
+- ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
+- **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
   By Elspeth's Command's headless pick may take an empty mode.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine) — statics behind a gate, the mana a card asks after, and whose Equipment it is

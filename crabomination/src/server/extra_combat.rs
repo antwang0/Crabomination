@@ -29,8 +29,7 @@ pub(super) fn pick_extra_combat(state: &GameState, seat: usize) -> Option<GameAc
         .iter()
         .filter(|c| c.controller == seat && c.attacked_this_turn && state.computed_is_creature(c))
         .filter_map(|c| state.computed_permanent(c.id))
-        .map(|cp| cp.power.max(0))
-        .sum();
+        .fold(0, |sum: i32, cp| sum.saturating_add(cp.power.max(0)));
     // An attack nobody was hurt by meets the same blockers.
     let hurt = state.players.iter().enumerate().any(|(p, pl)| p != seat && pl.is_alive() && pl.life_lost_this_turn > 0);
     if again < MIN_POWER || !hurt {

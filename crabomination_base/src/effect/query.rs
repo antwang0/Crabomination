@@ -4917,7 +4917,11 @@ impl Effect {
                 Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. } => *p <= 1 && *t <= 1,
                 Effect::PlayersMayAccept { on_accept, otherwise, .. } => hostile(on_accept) || hostile(otherwise),
                 Effect::ApplyToTargets { effect, .. } => hostile(effect),
-                Effect::Seq(v) => v.iter().any(hostile),
+                // Shrunk so it can't be blocked is still for your own (Atomic Microsizer).
+                Effect::Seq(v) => {
+                    let gift = v.iter().any(|e| matches!(e, Effect::GrantKeyword { keyword, .. } if Effect::keyword_is_friendly(keyword)));
+                    v.iter().any(|e| hostile(e) && !(gift && matches!(e, Effect::SetBasePT { .. })))
+                }
                 Effect::If { then, else_, .. } => hostile(then) || hostile(else_),
                 _ => false,
             }

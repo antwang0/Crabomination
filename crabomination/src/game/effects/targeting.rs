@@ -163,6 +163,10 @@ impl GameState {
         if !pod || avoided.is_empty() || !eff.prefers_friendly_target() {
             return None;
         }
+        // One for each player goes to each player (Nils).
+        if eff.any_nested(&|e| matches!(e, Effect::ForEachPlayerTarget { .. } | Effect::ForEachOpponentTarget { .. })) {
+            return None;
+        }
         // Copying the copier again and again is no gift.
         if eff.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. } | Effect::CreateTokenCopiesHasteSac { .. })) {
             return None;

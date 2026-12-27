@@ -1156,7 +1156,7 @@ pub fn betrothed_of_fire() -> CardDefinition {
             },
             ActivatedAbility {
                 sac_other_may_be_source: true,
-                sac_other_filter: Some((R::AttachedToSource, 1)),
+                sac_other_filter: Some((R::IsHostOfSource, 1)),
                 effect: Effect::PumpPT {
                     what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                     power: Value::Const(2),

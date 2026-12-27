@@ -19,7 +19,7 @@ fn subject_filter(p: Option<&Predicate>) -> Option<&R> {
 
 /// The filter in words; one of qualities alone takes the noun of what the event is about.
 fn filter_noun(event: &EventSpec, plain: &str) -> Option<String> {
-    let filter = subject_filter(event.filter.as_ref())?;
+    let filter = subject_filter(event.filter.as_ref()).or(event.dealer_filter.as_ref())?;
     let base = match plain {
         "creature" => R::Creature,
         "spell" => R::IsSpellOnStack,
@@ -69,8 +69,12 @@ fn permanent(event: &EventSpec, plain: &str) -> String {
 }
 
 /// Who: "you", "an opponent", "a player".
-fn player(scope: EventScope) -> &'static str {
-    match scope {
+fn player(event: &EventSpec) -> &'static str {
+    if event.actor_is_opponent {
+        return "an opponent";
+    }
+    match event.scope {
+        EventScope::EnchantedBySource => "enchanted player",
         EventScope::OpponentControl => "an opponent",
         EventScope::AnyPlayer | EventScope::FromYourGraveyardAnyPlayer => "a player",
         EventScope::ActivePlayer => "the active player",
@@ -108,7 +112,7 @@ pub(crate) fn trigger_words(event: &EventSpec) -> String {
         };
         return format!("At the beginning of {whose} {step}");
     }
-    let who = player(event.scope);
+    let who = player(event);
     let mine = |plain: &str| permanent(event, plain);
     let act = |verb: &str, rest: &str| does(who, verb, rest);
     let causer = event.causer_filter.as_ref().and_then(R::target_noun);
@@ -178,7 +182,7 @@ pub(crate) fn trigger_words(event: &EventSpec) -> String {
             _ => "you're dealt damage".into(),
         },
         EventKind::YourInstantOrSorceryDealtDamage => "an instant or sorcery spell you control deals damage".into(),
-        EventKind::YourInstantOrSorceryDealtDamageToPlayer => "an instant or sorcery spell you control deals damage to a player".into(),
+        EventKind::YourInstantOrSorceryDealtDamageToPlayer => "an instant or sorcery spell you control deals damage to an opponent".into(),
         EventKind::CardDrawn if event.scope == EventScope::SelfSource => "you draw this".into(),
         EventKind::CardDrawn => act("draw", &match nth(event.filter.as_ref()) {
             Some(nth) if who == "you" => format!("your {nth} card each turn"),

@@ -2360,7 +2360,7 @@ fn together_as_one_names_the_part_each_target_slot_feeds() {
     // The per-slot text distinguishes the two halves.
     assert_eq!(
         def.effect.target_slot_text(0, None).as_deref(),
-        Some("draw cards"),
+        Some("target player draws cards"),
         "slot 0 is the draw half",
     );
     assert_eq!(
