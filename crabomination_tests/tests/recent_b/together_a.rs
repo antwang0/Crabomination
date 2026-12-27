@@ -655,3 +655,23 @@ fn laelia_hears_each_card_of_a_cascade() {
         assert_eq!(g.stack.iter().filter(|i| matches!(i, crabomination::game::types::StackItem::Trigger { .. })).count(), heard, "{effect:?}");
     }
 }
+
+/// CR 102.3 — two against two, a headless seat's later targets are its opponents' creatures too, not its teammate's; and Consume
+/// and Tergrid's Lantern are for somebody else.
+#[test]
+fn a_teammate_is_no_target() {
+    let mut g = pod(4);
+    g.set_alternating_teams(2, 2);
+    for seat in 1..4 { ready(&mut g, seat, catalog::serra_angel()); }
+    let whose = |g: &GameState, t: &Target| match t { Target::Permanent(id) => g.battlefield_find(*id).unwrap().controller, Target::Player(p) => *p };
+    let (first, more) = g.auto_targets_for_effect_all_slots(&catalog::reckless_spite().effect, 0, None);
+    let mut hit: Vec<usize> = first.iter().chain(&more).map(|t| whose(&g, t)).collect();
+    hit.sort();
+    assert_eq!(hit, [1, 3]);
+    let consume = catalog::consecrate_consume().split.unwrap().right.effect.clone();
+    let lantern = catalog::tergrid_god_of_fright().back_face.unwrap().activated_abilities[0].effect.clone();
+    for effect in [consume, lantern] {
+        let (target, _) = g.auto_targets_for_effect_all_slots(&effect, 0, None);
+        assert_eq!(whose(&g, &target.unwrap()) % 2, 1, "{effect:?}");
+    }
+}
