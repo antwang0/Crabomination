@@ -42,6 +42,18 @@ pub(crate) fn default_attack_target_seat(cv: &crabomination::net::ClientView) ->
     cv.attackable_players.first().copied().or_else(others).unwrap_or(cv.your_seat)
 }
 
+/// The attack on permanent `id`, if the viewer may make one (`ClientView::attackable_permanents`).
+pub(crate) fn attackable_permanent(
+    cv: &crabomination::net::ClientView,
+    id: crabomination::card::CardId,
+) -> Option<crabomination::game::AttackTarget> {
+    use crabomination::game::AttackTarget;
+    cv.attackable_permanents
+        .iter()
+        .copied()
+        .find(|t| matches!(t, AttackTarget::Planeswalker(p) | AttackTarget::Battle(p) if *p == id))
+}
+
 /// The batch "Attack All" submits: everyone [`attack_all`] names, at
 /// [`default_attack_target_seat`].
 pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
@@ -264,14 +276,15 @@ pub fn handle_game_input(
                 // plan, so that pairing is now two presses — which is the
                 // point of one action per press.
             } else if activate {
-                use crabomination::card::{CardType, Keyword};
                 use crabomination::game::AttackTarget;
                 let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
                 if let Some((game_id, controller)) = hovered_bf.iter().next() {
-                    let bf = cv.battlefield.iter().find(|c| c.id == game_id.0);
-                    if cv.may_declare_attacker(your_seat, controller.0) {
+                    // Before anything else: your own Siege is a target too.
+                    if let Some(target) = attackable_permanent(cv, game_id.0) {
+                        consumed = attacking.set_target_for_last_added(target);
+                    } else if cv.may_declare_attacker(your_seat, controller.0) {
                         if attack_all(cv).any(|id| id == game_id.0) {
                             if attacking.contains(game_id.0) {
                                 attacking.remove(game_id.0);
@@ -281,23 +294,6 @@ pub fn handle_game_input(
                                     .push((game_id.0, AttackTarget::Player(next_opp)));
                                 attacking.last_added = Some(game_id.0);
                             }
-                            consumed = true;
-                        }
-                    } else {
-                        // CR 506.2 — a "can't be attacked" walker (The
-                        // Aetherspark while attached) isn't a legal redirect,
-                        // so the click shouldn't arm a doomed declaration.
-                        let is_pw = bf
-                            .map(|c| {
-                                c.card_types.contains(&CardType::Planeswalker)
-                                    && !c.keywords.contains(&Keyword::CantBeAttacked)
-                            })
-                            .unwrap_or(false);
-                        if is_pw
-                            && attacking.set_target_for_last_added(
-                                AttackTarget::Planeswalker(game_id.0),
-                            )
-                        {
                             consumed = true;
                         }
                     }

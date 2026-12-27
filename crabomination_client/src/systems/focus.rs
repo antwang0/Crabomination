@@ -69,11 +69,8 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
         let aimed_at = cv
             .battlefield
             .iter()
-            .filter(|p| {
-                !cv.has_turn(p.controller)
-                    && (p.is_planeswalker() || p.card_types.contains(&crabomination::card::CardType::Battle))
-            })
-            .map(|p| p.id);
+            .map(|p| p.id)
+            .filter(|&id| crate::systems::game_ui::input::attackable_permanent(cv, id).is_some());
         return Some(cv.legal_attackers.iter().copied().chain(aimed_at).collect());
     }
     // Picking blockers: the creatures that may block, and the attackers.
@@ -396,10 +393,12 @@ mod tests {
             step: TurnStep::DeclareAttackers,
             battlefield: vec![creature(1, 0, false), creature(2, 1, false), creature(3, 1, true), creature(4, 0, false), land],
             legal_attackers: vec![CardId(1)],
+            // A battle, or a challenge deck's creature (`game/challenge.rs`).
+            attackable_permanents: vec![crabomination::game::AttackTarget::Battle(CardId(2))],
             ..Default::default()
         };
         let lit = choices(&cv, &TargetingState::default(), &LegalTargets::default(), &BlockingState::default());
-        assert_eq!(lit, Some(HashSet::from([CardId(1)])));
+        assert_eq!(lit, Some(HashSet::from([CardId(1), CardId(2)])));
         assert_eq!(context(&cv, &TargetingState::default(), lit.as_ref()), HashSet::from([CardId(2)]));
         // Not choosing: no context either.
         assert!(context(&cv, &TargetingState::default(), None).is_empty());

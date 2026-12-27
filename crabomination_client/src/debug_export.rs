@@ -178,6 +178,7 @@ mod tests {
             planar: None,
             archenemy: None,
             attackable_players: Vec::new(),
+            attackable_permanents: Vec::new(),
             permanents_to_graveyard_this_turn: 0,
             damage_rewritten_this_turn: None,
             vote_controller: None,

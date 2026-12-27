@@ -982,6 +982,10 @@ pub struct ClientView {
     /// out illegal defenders instead of round-tripping a rejected declaration.
     #[serde(default)]
     pub attackable_players: Vec<usize>,
+    /// CR 506.3 — the planeswalkers and battles the viewer may attack right
+    /// now, and the creatures of a challenge deck.
+    #[serde(default)]
+    pub attackable_permanents: Vec<crate::game::AttackTarget>,
     pub players: Vec<PlayerView>,
     pub battlefield: Vec<PermanentView>,
     pub stack: Vec<StackItemView>,
@@ -1541,7 +1545,7 @@ impl ClientView {
             ($($field:ident),* $(,)?) => { $(self.$field = Default::default();)* };
         }
         clear!(
-            pending_decision, attackable_players, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
+            pending_decision, attackable_players, attackable_permanents, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
             pitchable_hand, legal_attackers, crew_ready, aims,
             legal_blockers, legal_block_targets, block_limits, play_ways,
         );

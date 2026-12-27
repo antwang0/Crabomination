@@ -80,6 +80,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         turn: state.turn_number,
         extra_phase: is_extra_phase(state),
         attackable_players: moves_for.map(|s| state.attackable_players_for(s)).unwrap_or_default(),
+        attackable_permanents: moves_for.map(|s| state.attackable_permanents_for(s)).unwrap_or_default(),
         players: state
             .players
             .iter()

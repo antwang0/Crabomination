@@ -4395,6 +4395,26 @@ impl GameState {
         (0..self.players.len()).filter(|&p| self.player_open_to_attack(seat, p, restriction)).collect()
     }
 
+    /// [`Self::attackable_players_for`]'s planeswalkers, battles (your own
+    /// Siege too, CR 508.4) and creatures of a challenge deck.
+    pub fn attackable_permanents_for(&self, seat: usize) -> Vec<AttackTarget> {
+        if !self.on_active_team(seat) || self.cast_bars_attacks(seat) {
+            return Vec::new();
+        }
+        let restriction = self.attack_left_right_defender();
+        self.battlefield
+            .iter()
+            .filter_map(|c| {
+                if self.computed_has_card_type(c, crate::card::CardType::Battle) {
+                    let open = !self.permanent_cant_be_attacked(c.id)
+                        && c.protected_by.is_some_and(|pr| self.protector_open_to(seat, pr, restriction));
+                    return open.then_some(AttackTarget::Battle(c.id));
+                }
+                self.walker_open_to(seat, c, restriction).then_some(AttackTarget::Planeswalker(c.id))
+            })
+            .collect()
+    }
+
     /// CR 506.2 / 508.1b — `attacker` may be declared at planeswalker
     /// `pw_id` by `p`. One walker for the declaration and the pod bot's
     /// settle pass. `restriction` is [`Self::attack_left_right_defender`].
