@@ -120,6 +120,7 @@ pub fn infernal_spawn_of_evil() -> CardDefinition {
 }
 
 /// Coronation of the Wilds — {2}{G} sorcery. A creature of yours is a legendary Noble too, and taps for any color. Draw a card.
+/// 🟡 The Adventure alone: its creature, Keeper of the Crown, costs {L} (mana from a legendary source).
 pub fn coronation_of_the_wilds() -> CardDefinition {
     let it = || Selector::Target(0);
     let mana = tap_act(ManaCost::default(), add(ManaPayload::AnyOneColor(n(1))));

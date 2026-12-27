@@ -200,7 +200,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 ## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — INCOMPLETE_CARDS' 🟡 rows from "Duel-pool cards" down, the last playtest and un-set cards
 
 Pod seeds 36900-36959. ⚠ **For that session:** its challenge decks (`a5bd3946`: `hero_path.rs`, `Variant::Challenge`, `server/challenge.rs`) met the two-hundred-fifty-fourth's finished ones below at the merge, and those were
-kept: they had difficulties, a lobby protocol, the rulings' tests and 400 pods behind them. Kept from `a5bd3946`: the ten playtest cards, mana burn's treasure, inverted boosts, the starting-player hand card, Battle for Bretagard, "Attack
+kept: they had difficulties, a lobby protocol, the rulings' tests and 400 pods behind them. Kept from `a5bd3946`: the ten playtest cards, mana burn's treasure, inverted boosts, the starting-player hand card, "Attack
 All" and a drag aiming at a Head, and Heroes kept out of the deck builder. Work on `game/challenge.rs` as it is now, not on `ChallengeKind::God`.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fourth, `01WRuXc3c4` routine) — the Theros challenge decks, words for every effect, what a person can attack
