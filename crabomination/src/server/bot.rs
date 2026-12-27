@@ -5390,6 +5390,9 @@ impl HeuristicBot {
                 if let Some(a) = super::lethal_swing::pick_pump_swing(state, seat, &self.weights) {
                     return Some(BotStep::plain(a));
                 }
+                if let Some(a) = super::extra_combat::pick_extra_combat(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
+                }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
                 if matches!(action.action, GameAction::PassPriority)
@@ -5487,6 +5490,7 @@ impl HeuristicBot {
                     })
                     .or_else(|| super::pre_combat_tap::pick_pre_combat_tap(state, seat))
                     .or_else(|| super::upkeep_recursion::pick_upkeep_graveyard_ability(state, seat))
+                    .or_else(|| super::extra_combat::pick_extra_combat(state, seat, &self.weights))
                     // Eiganjo's "attacking or blocking creature", once blocks are in.
                     .or_else(|| {
                         (state.step == TurnStep::DeclareBlockers)

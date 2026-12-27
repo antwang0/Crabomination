@@ -132,9 +132,31 @@ impl crate::game::GameState {
         };
         Effect::If {
             cond: Predicate::TargetIsCapturedObject { battlefield_timestamp },
-            then: Box::new(body),
+            then: Box::new(taken_from_battlefield(body)),
             else_: Box::new(Effect::Noop),
         }
+    }
+}
+
+/// CR 400.7 — "return / exile that creature" said of one on the battlefield leaves alone the card it is in a graveyard
+/// (Alora brought back a creature that had died); the entry stamp a card keeps there doesn't tell the two apart.
+fn taken_from_battlefield(body: crate::effect::Effect) -> crate::effect::Effect {
+    use crate::effect::{Effect, Predicate, Selector};
+    match body {
+        Effect::Seq(steps) => Effect::Seq(steps.into_iter().map(taken_from_battlefield).collect()),
+        Effect::WithX { x, body } => Effect::WithX { x, body: Box::new(taken_from_battlefield(*body)) },
+        Effect::BindScratch { scratch, body } => {
+            Effect::BindScratch { scratch, body: Box::new(taken_from_battlefield(*body)) }
+        }
+        Effect::Move { .. } | Effect::Exile { .. } if object_bound_body(&body) == Some(false) => Effect::If {
+            cond: Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: crate::card::SelectionRequirement::OnBattlefield,
+            },
+            then: Box::new(body),
+            else_: Box::new(Effect::Noop),
+        },
+        other => other,
     }
 }
 

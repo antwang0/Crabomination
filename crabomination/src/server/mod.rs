@@ -128,6 +128,7 @@ mod commander_guard;
 mod declaration_repair;
 mod command_zone;
 mod keyword_shield;
+mod extra_combat;
 mod idle_pump;
 mod lethal_pump;
 mod defensive_ability;
