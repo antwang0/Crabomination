@@ -38484,8 +38484,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CastExiledFreeAsking { card, player, to_hand } => {
-                self.cast_exiled_free_asking(*card, *player, *to_hand, effect, events)
+            Effect::CastExiledFreeAsking { card, player, to_hand, most } => {
+                self.cast_exiled_free_asking(*card, *player, *to_hand, *most, effect, events)
             }
 
             Effect::CastFreeNaming { card, player, zone, exile_after } => {
@@ -40664,7 +40664,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToBottom,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: caster, to_hand: false },
+                                Effect::CastExiledFreeAsking { card: cid, player: caster, to_hand: false, most: Some(u32::MAX) },
                             )));
                             return Ok(());
                         }
@@ -47784,7 +47784,13 @@ impl GameState {
                                     },
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: false },
+                                Effect::CastExiledFreeAsking {
+                                    card: cid,
+                                    player: p,
+                                    to_hand: false,
+                                    // CR 702.85a: "if the resulting spell's mana value is less than this spell's".
+                                    most: filter.is_none().then(|| cap.saturating_sub(1)),
+                                },
                             )));
                             return Ok(());
                         }
@@ -48076,7 +48082,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToHand,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: true },
+                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: true, most: filter.is_none().then_some(cap) },
                             )));
                             return Ok(());
                         }

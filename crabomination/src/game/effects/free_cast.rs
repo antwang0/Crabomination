@@ -201,6 +201,7 @@ impl GameState {
         card: CardId,
         player: usize,
         to_hand: bool,
+        most: Option<u32>,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -215,10 +216,13 @@ impl GameState {
             return Ok(());
         };
         let mut cursor = 1;
-        let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, player, 0, effect) else { return Ok(()) };
+        let zone = crate::card::Zone::Exile;
+        let Some(face) = self.ask_free_face(&mut cursor, &spell, player, zone, most, effect) else { return Ok(()) };
+        let shown = face.as_ref().map_or(&spell, |f| &f.shown);
+        let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
         self.clear_answer_log();
         if let Some(aim) = aim {
-            events.extend(self.cast_card_aimed(player, card, crate::card::Zone::Exile, aim, None, false)?);
+            events.extend(self.wearing(card, face, |g| g.cast_card_aimed(player, card, zone, aim, None, false))?);
         }
         // CR 702.85a / 701.57a — a yes the cast couldn't honour is a card not cast.
         if self.exile.iter().any(|c| c.id == card) {

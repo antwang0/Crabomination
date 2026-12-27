@@ -514,7 +514,7 @@ impl GameState {
     /// Whether an immediate cast by `seat` is theirs to accept and aim. A
     /// duel's bots prompt too, but were trained on the engine's pick, so there
     /// only a player tapping their own mana is asked.
-    pub(super) fn asks_immediate_cast(&self, seat: usize) -> bool {
+    pub(crate) fn asks_immediate_cast(&self, seat: usize) -> bool {
         self.poses_choices(seat) && !self.scratch.immediate_cast_unasked
     }
 

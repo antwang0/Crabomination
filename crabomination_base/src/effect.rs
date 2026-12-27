@@ -10951,8 +10951,10 @@ pub enum Effect {
     /// Discover) for a prompting seat: on yes `player` casts `card`, target first
     /// (CR 601.2c). A card still exiled after the cast (a lock or an unreachable
     /// target forbade it) goes to its owner's hand if `to_hand` (discover),
-    /// else the library bottom (cascade). Engine-built only.
-    CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool },
+    /// else the library bottom (cascade). `most`: the greatest mana value the
+    /// spell may have, whichever face it is; `None`, only the front.
+    /// Engine-built only.
+    CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool, most: Option<u32> },
     /// Continuation of a free cast a prompting seat already said yes to:
     /// `player` names `card`'s target (CR 601.2c) and casts it from `zone`.
     /// Engine-built only.

@@ -8895,16 +8895,11 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         // Spell must have Conspire and at least one color (a colorless spell
-        // can never satisfy "shares a color" — CR 702.79b). It is cast from
-        // hand, or from exile off a may-play grant (Rassilon's conspire).
-        let in_hand = self.players[p].hand.iter().any(|c| c.id == card_id);
+        // can never satisfy "shares a color" — CR 702.79b).
         let spell_colors = self.players[p]
             .hand
             .iter()
             .find(|c| c.id == card_id)
-            .or_else(|| {
-                self.exile.iter().find(|c| c.id == card_id && c.may_play_until.is_some_and(|m| m.player == p))
-            })
             .filter(|c| self.spell_has_conspire(p, c))
             .map(|c| self.colors_here(c))
             .ok_or(GameError::CardNotInHand(card_id))?;
@@ -8924,11 +8919,7 @@ impl GameState {
         }
         // Tap both as the additional cost, then cast and copy once.
         self.tap_as_cost(&[c0, c1]);
-        let mut events = if in_hand {
-            self.cast_spell(card_id, target, additional_targets, mode, x_value)?
-        } else {
-            self.cast_from_zone_without_paying(card_id, target, additional_targets, mode, x_value)?
-        };
+        let mut events = self.cast_spell(card_id, target, additional_targets, mode, x_value)?;
         self.cast_copies(p, card_id, 1, None, &mut events);
         Ok(events)
     }
@@ -16612,6 +16603,7 @@ impl GameState {
         card.cast_from_exile = matches!(source_zone, Zone::Exile);
         card.cast_from_library = matches!(source_zone, Zone::Library);
         card.cast_from_graveyard = matches!(source_zone, Zone::Graveyard);
+        let face = self.take_off_face(&mut card);
         // Route to exile on resolve when the granting effect demands it
         // (Nita's "if would go to graveyard, exile instead").
         if exile_after {
@@ -16634,7 +16626,7 @@ impl GameState {
         events.push(GameEvent::SpellCast {
             player: p,
             card_id,
-            face: CastFace::Front,
+            face,
         });
         self.finalize_cast(
             p,

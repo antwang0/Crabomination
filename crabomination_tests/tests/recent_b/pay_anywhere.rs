@@ -182,3 +182,79 @@ fn a_lender_is_spent_by_a_kicked_spell_too() {
     assert!(outcome(&mut g, evoked(first)).is_ok());
     assert!(outcome(&mut g, evoked(second)).is_err(), "one creature spell a turn");
 }
+
+/// CR 601.3e / 702.85a / 715.3a — a card cast for free is cast by any of its faces the effect allows.
+#[test]
+fn a_cascade_may_be_the_other_half() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    // Seat 0, a person, casts a Bloodbraid Elf (4) or discovers into `top`: what each question offered, answered `say`.
+    let run = |caster: fn() -> CardDefinition, top: CardDefinition, say: &str| {
+        let (mut g, _) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let id = g.add_card_to_library(0, top);
+        let next = g.add_card_to_library(0, catalog::forest());
+        g.players[0].library.retain(|c| c.id == id || c.id == next);
+        g.players[0].library.sort_by_key(|c| c.id != id);
+        flood(&mut g, 0);
+        let mut offered = Vec::new();
+        let card_id = hand(&mut g, 0, caster());
+        g.perform_action(A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        for _ in 0..40 {
+            let Some(p) = g.pending_decision.clone() else {
+                if g.stack.is_empty() {
+                    break;
+                }
+                g.perform_action(A::PassPriority).unwrap();
+                continue;
+            };
+            let answer = match &p.decision {
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+                Decision::ChooseOption { options, .. } => {
+                    offered = options.clone();
+                    DecisionAnswer::Amount(options.iter().position(|o| o == say).expect(say) as u32)
+                }
+                Decision::ChooseTarget { .. } => DecisionAnswer::Target(Target::Player(1)),
+                d => panic!("{d:?}"),
+            };
+            g.perform_action(A::SubmitDecision(answer)).unwrap();
+        }
+        (g, id, offered)
+    };
+    let name = |g: &GameState, id| g.battlefield_find(id).map(|c| c.definition.name.to_string());
+    // An Adventure: Stomp, and the Giant waits in exile.
+    let (g, giant, offered) = run(catalog::bloodbraid_elf, catalog::bonecrusher_giant(), "Stomp");
+    assert_eq!(offered, ["Bonecrusher Giant", "Stomp"]);
+    assert_eq!(g.players[1].life, 18);
+    assert!(g.exile.iter().any(|c| c.id == giant && c.on_adventure && c.definition.name == "Bonecrusher Giant"));
+    let (g, giant, _) = run(catalog::bloodbraid_elf, catalog::bonecrusher_giant(), "Bonecrusher Giant");
+    assert_eq!(name(&g, giant).as_deref(), Some("Bonecrusher Giant"));
+    // Tibalt costs seven: more than the Elf, and more than discover 5.
+    for caster in [catalog::bloodbraid_elf as fn() -> CardDefinition, catalog::trumpeting_carnosaur] {
+        let (g, valki, offered) = run(caster, catalog::valki_god_of_lies(), "");
+        assert!(offered.is_empty(), "{offered:?}");
+        assert_eq!(name(&g, valki).as_deref(), Some("Valki, God of Lies"));
+    }
+    // The Bridge is five: discover 5 may be it, and it is that permanent.
+    let (g, esika, _) = run(catalog::trumpeting_carnosaur, catalog::esika_god_of_the_tree(), "The Prismatic Bridge");
+    assert_eq!(name(&g, esika).as_deref(), Some("The Prismatic Bridge"));
+    // Either half of a split card, which is four in all (CR 709.4b).
+    let (g, fire, offered) = run(catalog::trumpeting_carnosaur, catalog::fire_ice(), "Ice");
+    assert_eq!(offered, ["Fire", "Ice"]);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == fire && c.definition.name == "Fire // Ice"));
+    // A bot settles each face and takes one.
+    let (mut g, _) = table();
+    let esika = g.add_card_to_library(0, catalog::esika_god_of_the_tree());
+    g.players[0].library.retain(|c| c.id == esika);
+    g.players[0].wants_ui = true;
+    announce(&mut g, 0, catalog::trumpeting_carnosaur(), &[]);
+    let mut bot = crabomination::server::bot::HeuristicBot::new();
+    for _ in 0..30 {
+        let act = g.pending_decision.is_some().then(|| crabomination::server::bot::Bot::next_action(&mut bot, &g, 0)).flatten();
+        g.perform_action(act.unwrap_or(A::PassPriority)).unwrap();
+        if g.battlefield_find(esika).is_some() {
+            break;
+        }
+    }
+    assert!(g.battlefield_find(esika).is_some());
+}

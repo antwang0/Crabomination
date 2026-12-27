@@ -324,6 +324,7 @@ mod attached_rename;
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 pub(crate) mod lent_cast;
+pub(crate) mod free_face;
 mod library_top_alt;
 mod live_mana;
 /// What a seat could really pay toward an amount asked as something resolves.
@@ -3354,6 +3355,9 @@ pub struct ResolutionScratch {
     /// The cast on its hop is by a permission that asks something else than the mana cost (`lent_cast.rs`).
     #[serde(skip)]
     pub(crate) lent_otherwise: bool,
+    /// The card being cast for free by another face than its front (`free_face.rs`).
+    #[serde(skip)]
+    pub(crate) worn_face: Option<Box<free_face::WornFace>>,
     /// `ScratchBinding::UncalledFlips`: heads and tails, no winner or loser.
     #[serde(skip)]
     pub(crate) uncalled_flips: bool,
