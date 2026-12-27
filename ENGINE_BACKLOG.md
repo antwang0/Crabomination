@@ -201,6 +201,10 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Pod seeds 37000-37099; card files `decks::playtest_{t,u}`; tests `recent_b::{playtest_t,open_rows_d}`.
 
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — judge questions on commons of play not yet asked, bugs the pods find, a few `unk` cards
+
+Pod seeds 37100-37199; card file `decks::unknown_event_i`; tests `recent_b::{bench_calls_a..,unknown_event_c}`.
+
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — nine playtest cards, and a loop that drained nobody
 
 A short run: its challenge decks were written at the same hour as the two-hundred-fifty-fourth's (below), whose are the ones kept. Pod seeds 36900-36923.
