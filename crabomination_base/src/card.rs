@@ -9959,7 +9959,7 @@ impl CardDefinition {
         }
         static CACHE: OnceLock<RwLock<HashMap<String, crate::mana::AskedMana>>> = OnceLock::new();
         let cache = CACHE.get_or_init(Default::default);
-        if let Some(hit) = cache.read().unwrap().get(&*self.name) {
+        if let Some(hit) = cache.read().unwrap().get(self.name) {
             return *hit;
         }
         let dbg = format!("{self:?}");
