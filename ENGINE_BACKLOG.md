@@ -300,6 +300,8 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
   (they found Soulherder, Consume and Tergrid's Lantern). All 144 relations were run on both, the first dozen rows of each read. `ASK=1` seats a person.
 - 🔎 `meta_sweep` relations, new: `batched`, `paired`, `swept`, `lastbreath`, `fallen`, `apnap`, `rested` found the above; `tokened`, `offturn`, `infected`, `warded`,
   `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged`, `legion` (`scripts/pair_rows.py`) and `wild` (a person who answers no, last or at random: the whole catalog, 30 slices of a minute) are dry.
+- **Gates, on `d2df5032`:** card tests 31,668 / 0, `core_rules` 4,471 / 0 with the audit gates, `suite.sh engine` 1,816 / 0, all strict; release-fast typecheck clean. Debug pods 37200-37239, 2-6 seats:
+  480 games of 480 decided, 0 panics. The look-back pass is 0.05 % of a `cube` game's instructions (debug callgrind). Not run: clippy, the client, `--bench`.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 
