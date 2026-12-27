@@ -594,3 +594,23 @@ fn what_lies_beneath_a_mutation() {
     settle(&mut g);
     assert_eq!((size(&g, host), size(&g, bear)), ((8, 8), (6, 6)));
 }
+
+/// CR 616.1 (ruling 2021-03-19) — flashback and Feather both exile the spell: Feather's goes first, and the card comes back.
+#[test]
+fn feather_brings_back_a_flashback() {
+    for feather in [true, false] {
+        let mut g = pod(2);
+        if feather { ready(&mut g, 0, catalog::feather_the_redeemed()); }
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let spell = g.add_card_to_graveyard(0, catalog::travel_preparations());
+        g.players[0].mana_pool.add(Color::White, 2);
+        let cast = GameAction::CastFlashback { card_id: spell, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None };
+        g.perform_action(cast).unwrap();
+        settle(&mut g);
+        assert!(g.exile.iter().any(|c| c.id == spell));
+        g.step = TurnStep::PostCombatMain;
+        while g.step != TurnStep::End { g.perform_action(GameAction::PassPriority).unwrap(); }
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == spell), feather);
+    }
+}

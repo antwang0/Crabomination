@@ -34531,7 +34531,8 @@ impl GameState {
         // `cast_flashback` sets `cast_via_flashback = true`; the
         // resolver consults that flag (it used to overload `kicked`,
         // which collided with cards that have both Kicker and Flashback).
-        if card.cast_via_flashback {
+        // Feather's exile goes first: its controller would have the card back (CR 616.1; ruling 2021-03-19).
+        if card.cast_via_flashback && !card.feather_exile_return {
             self.exile_off_stack(card);
             return Ok(events);
         }
