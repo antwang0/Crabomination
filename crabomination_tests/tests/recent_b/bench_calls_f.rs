@@ -313,3 +313,66 @@ fn a_shellshock() {
         assert_eq!(tokens(&g, 0).len(), if bubble { 0 } else { 2 });
     }
 }
+
+/// CR 121.3: one who can't draw can't choose to, so "you may draw. If you do, …" does nothing. Omen Machine stops every draw; under a
+/// Spirit of the Labyrinth the turn's one draw is spent.
+#[test]
+fn who_cannot_draw_may_not() {
+    type Row = (fn() -> CardDefinition, Tally);
+    let rows: [Row; 7] = [
+        (catalog::champion_of_wits, (20, 20, 2, 0)),
+        (catalog::stadium_tidalmage, (20, 20, 2, 0)),
+        (catalog::sage_of_the_falls, (20, 20, 2, 0)),
+        (catalog::projektor_inspector, (20, 20, 2, 0)),
+        (catalog::transplant_theorist, (20, 20, 2, 0)),
+        (catalog::transcendent_archaic, (20, 20, 2, 0)),
+        // Nothing drawn, nobody hit.
+        (catalog::explosion_of_riches, (20, 20, 2, 0)),
+    ];
+    for (def, want) in rows {
+        for lock in [catalog::omen_machine, catalog::spirit_of_the_labyrinth] {
+            let mut g = pod(2);
+            ready(&mut g, 1, lock());
+            holds(&mut g, 0, &[catalog::opt, catalog::forest]);
+            for seat in 0..2 {
+                g.players[seat].cards_drawn_this_turn = 1;
+            }
+            script(&mut g, [DecisionAnswer::Bool(true)]);
+            cast(&mut g, def(), &[]);
+            assert_eq!(tally(&g), want, "{} under {}", def().name, lock().name);
+        }
+    }
+}
+
+/// Kwain: only one who can draw may, and gains the life. Seat 1's Narset, Parter of Veils stops seat 0 after a card.
+#[test]
+fn a_kwain_under_a_narset() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::narset_parter_of_veils());
+    let kwain = ready(&mut g, 0, catalog::kwain_itinerant_meddler());
+    g.players[0].cards_drawn_this_turn = 1;
+    script(&mut g, [DecisionAnswer::Bool(true)]);
+    assert!(activate_by(&mut g, 0, kwain, 0, &[]));
+    drain_stack(&mut g);
+    assert_eq!((life(&g, 0), life(&g, 1)), (20, 21));
+}
+
+/// Kuroki: an opponent who can't draw four can't accept, so Kuroki grows. Read the Runes: a discard for each card drawn, and none was.
+#[test]
+fn an_offer_that_cannot_be_taken() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::omen_machine());
+    holds(&mut g, 0, &[catalog::opt, catalog::forest]);
+    let card = hand(&mut g, 0, catalog::read_the_runes());
+    assert!(cast_x(&mut g, card, &[], Some(2), None));
+    assert_eq!(cards(&g, 0), 2);
+    let kuroki = ready(&mut g, 0, catalog::kuroki_thief_of_talents());
+    let grown = catalog::kuroki_thief_of_talents().triggered_abilities[0].effect.clone();
+    script(&mut g, [DecisionAnswer::Bool(true)]);
+    g.resolve_effect(
+        &grown,
+        &crabomination::game::effects::EffectContext::for_ability(kuroki, 0, Some(Target::Player(1))),
+    )
+    .unwrap();
+    assert!(g.battlefield_find(kuroki).unwrap().counter_count(CounterType::PlusOnePlusOne) > 0);
+}

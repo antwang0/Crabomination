@@ -194,7 +194,7 @@ impl GameState {
         let mut cursor = 0usize;
         let mut takers: Vec<usize> = Vec::new();
         for q in seats {
-            if !self.logged_gate(&mut cursor, |g| g.players[q].is_alive()) {
+            if !self.logged_gate(&mut cursor, |g| g.players[q].is_alive() && g.may_choose_to_draw(q, 1)) {
                 continue;
             }
             let Some(yes) = self.ask_seat_bool(

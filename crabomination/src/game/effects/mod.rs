@@ -8926,9 +8926,7 @@ impl GameState {
                 }
                 // CR 121.2b / 121.3 — an optional draw isn't offered at all to
                 // a player who can't take it (Spirit of the Labyrinth, Narset).
-                if let Some((seat, n)) = self.optional_draw_target(body, ctx)
-                    && !self.may_choose_to_draw(seat, n)
-                {
+                if self.optional_draw_forbidden(body, ctx.controller, ctx) {
                     return Ok(());
                 }
                 // A cost that can't be paid isn't offered (`may_cost.rs`).
@@ -36024,6 +36022,8 @@ impl GameState {
                         can
                     });
                 }
+                // Nor has one who can't draw a draw to accept (CR 121.3; Kuroki).
+                seats.retain(|&s| !self.optional_draw_forbidden(accepted, s, ctx));
                 let mut cursor = 0;
                 for seat in seats {
                     let Some(yes) = self.ask_seat_bool(
@@ -49695,6 +49695,17 @@ impl GameState {
                 EntityRef::Card(_) => None,
             })
             .collect()
+    }
+
+    /// CR 121.3 — "you may draw …": the offer is a draw its taker can't make. A
+    /// `Seq` opening with `chooser`'s own draw is "you may draw. If you do, …".
+    fn optional_draw_forbidden(&self, body: &Effect, chooser: usize, ctx: &EffectContext) -> bool {
+        let (draw, rest) = match body {
+            Effect::Seq(steps) => (steps.first(), true),
+            other => (Some(other), false),
+        };
+        draw.and_then(|d| self.optional_draw_target(d, ctx))
+            .is_some_and(|(seat, n)| (!rest || seat == chooser) && !self.may_choose_to_draw(seat, n))
     }
 
     /// The (seat, count) an optional effect's body would have a *single*

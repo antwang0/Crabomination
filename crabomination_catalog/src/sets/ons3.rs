@@ -243,7 +243,7 @@ pub fn read_the_runes() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::XFromCost },
             Effect::Repeat {
-                count: Value::XFromCost,
+                count: Value::CardsDrawnThisEffect,
                 body: Box::new(Effect::MaySacrifice {
                     description: "Sacrifice a permanent instead of discarding?".into(),
                     filter: R::Permanent,
@@ -255,7 +255,7 @@ pub fn read_the_runes() -> CardDefinition {
             Effect::Discard {
                 who: Selector::You,
                 amount: Value::Diff(
-                    std::sync::Arc::new(Value::XFromCost),
+                    std::sync::Arc::new(Value::CardsDrawnThisEffect),
                     std::sync::Arc::new(Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Any }),
                 ),
                 random: false,

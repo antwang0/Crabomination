@@ -447,13 +447,10 @@ pub fn horrid_shadowspinner() -> CardDefinition {
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "draw cards equal to its power, then discard that many".into(),
-            body: Box::new(Effect::WithX {
-                x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Draw { who: Selector::You, amount: Value::XFromCost },
-                    Effect::Discard { who: Selector::You, amount: Value::XFromCost, random: false },
-                ])),
-            }),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Draw { who: Selector::You, amount: Value::PowerOf(std::sync::Arc::new(Selector::This)) },
+                Effect::Discard { who: Selector::You, amount: Value::CardsDrawnThisEffect, random: false },
+            ])),
         })],
         ..Default::default()
     }

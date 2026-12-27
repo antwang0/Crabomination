@@ -90,7 +90,11 @@ pub fn explosion_of_riches() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::Draw { who: Selector::You, amount: Value::ONE },
-            boom(),
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::CardsDrawnThisEffect, Value::ONE),
+                then: Box::new(boom()),
+                else_: Box::new(Effect::Noop),
+            },
             Effect::EachOtherPlayerMayDraw { per_draw: Box::new(boom()) },
         ]),
     )

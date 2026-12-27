@@ -13863,6 +13863,9 @@ impl GameState {
         if amount <= 0 {
             return true;
         }
+        if self.players_cant_draw() {
+            return false;
+        }
         match self.draw_cap_for(seat) {
             Some(max) => {
                 self.players[seat].cards_drawn_this_turn.saturating_add(amount as u32) <= max

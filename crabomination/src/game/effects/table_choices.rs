@@ -277,7 +277,7 @@ impl GameState {
         let me = ctx.controller;
         let source = ctx.source.unwrap_or(CardId(0));
         let seats: Vec<usize> =
-            self.apnap_sort(self.living_seats().filter(|&q| q != me).collect());
+            self.apnap_sort(self.living_seats().filter(|&q| q != me && self.may_choose_to_draw(q, 1)).collect());
         let mut cursor = 0usize;
         let mut drawers = Vec::new();
         for q in seats {
