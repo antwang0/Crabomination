@@ -4705,6 +4705,7 @@ impl Effect {
                     | Effect::BecomeCreatureType { .. }
                     | Effect::RevealHand { .. }
                     | Effect::RevealRandomFromHand { .. }
+                    | Effect::EachPlayerNamesCard { .. }
                     | Effect::ExileIfWouldDieThisTurn { .. }
                     | Effect::CantBeRegeneratedThisTurn { .. }
                     | Effect::ReturnResolvingSpellToHand
@@ -4753,7 +4754,16 @@ impl Effect {
                 Effect::Move { what: Selector::TopOfLibrary { .. } | Selector::BottomOfLibrary { .. }, to: ZoneDest::Graveyard | ZoneDest::Exile } => true,
                 Effect::DamageToStands { body: Some(body), .. }
                 | Effect::RevealUntilNonlandThen { then: body, .. }
-                | Effect::ChooseCreatureTypeThen { then: body, .. } => hostile(body),
+                | Effect::ChooseCreatureTypeThen { then: body, .. }
+                // A rider on what was paid (Land's Edge, Incinerator of the Guilty, Reno and Rude), or on what
+                // nobody would take (Book Burning).
+                | Effect::IfDiscardedForCost { then: body, .. }
+                | Effect::CollectEvidenceX { then: body, .. }
+                | Effect::MaySacrifice { then: body, .. }
+                | Effect::MayPickFromHand { body, .. }
+                | Effect::RevealTopNamedToHandElse { miss: body, .. }
+                | Effect::AnyPlayerMayAccept { otherwise: body, .. } => hostile(body),
+                Effect::ExileTopAndGrantMayPlay { who: PlayerRef::Target(_), .. } | Effect::MatchingCantBlockThisTurn { .. } => true,
                 Effect::FlipCoin { on_heads, .. } if on_heads.requires_target() => hostile(on_heads),
                 Effect::ChooseModesCast { modes, .. } => modes.iter().find(|m| m.requires_target()).is_some_and(hostile),
                 // "Each player other than target player creates …" (Death by Dragons).
@@ -4866,7 +4876,9 @@ impl Effect {
                 // top card, then damage that player" — Soulfire Eruption); a
                 // mixed body ("draws two and loses 2 life") stays friendly.
                 Effect::Seq(v) => {
-                    let mut aimed = v.iter().filter(|e| e.requires_target() && !neutral(e)).peekable();
+                    // (Vexing Arcanix names its player, and declares no slot.)
+                    let names_player = |e: &Effect| matches!(e, Effect::RevealTopNamedToHandElse { who: PlayerRef::Target(_), .. });
+                    let mut aimed = v.iter().filter(|e| (e.requires_target() || names_player(e)) && !neutral(e)).peekable();
                     aimed.peek().is_some() && aimed.all(hostile)
                 }
                 Effect::If { then, else_, .. } => match (then.requires_target(), else_.requires_target()) {

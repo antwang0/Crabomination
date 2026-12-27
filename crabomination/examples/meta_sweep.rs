@@ -116,7 +116,8 @@
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
 //!   meta_sweep told     what the card did, in words: `scripts/told_rows.py` reads it beside the text
-//!                       (`RICH=1`: on a full board, in a turn where much has happened)
+//!                       (`RICH=1`: on a full board, in a turn where much has happened; `EV=worn`: an
+//!                       Aura or Equipment, before and after it is on a 2/2)
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!

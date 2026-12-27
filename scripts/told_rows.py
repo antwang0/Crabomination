@@ -5,6 +5,11 @@
     scripts/told_rows.py told.tsv [--ev self] [--show REGEX] [--all] [--names FILE]
     scripts/told_rows.py told.tsv --sides       targets that say whose side the seat is on: a gift to
                                                 an opponent, a harm to its own (~40 cards, 2026-12-27)
+    EV=worn meta_sweep told > worn.tsv; scripts/told_rows.py worn.tsv --worn
+                                                an Aura or Equipment on a 2/2: the bonus and the keywords, to
+                                                the number (1,091 agree, 2026-12-27; what is left is conditional)
+    scripts/told_rows.py told.tsv --players     a player target that is hurt and the seat itself, or helped and
+                                                an opponent
 
 A spell (`self`), an entry (`etb`) or an ability (`act0`..) was run on one board, every optional part taken, X = 2; a row is a
 number, a token, a keyword or a move the text names and the run doesn't show. A lead, not a bug: a target may have died of it.
@@ -112,6 +117,38 @@ def sides(did):
     return out
 
 
+def worn(t, did):
+    """What an Aura or Equipment prints for its host and the host doesn't show."""
+    t = re.sub(r'\([^)]*\)|"[^"]*"', "", t)
+    if re.search(r"(equipped|enchanted) [^.\n]*(for each|where|equal|base power)|as long as|unless", t, re.I):
+        return []
+    clauses = re.findall(r"(?:^|\. |, )(?:Equipped|Enchanted) (?:creature|permanent) ((?:gets?|has|is)\b[^.\n]*)", t, re.I | re.M)
+    clauses = [c for c in clauses if "until" not in c]
+    if not clauses:
+        return []
+    row = re.search(r"Grizzly Bears: ([^;]*)", did)
+    row = row[1] if row else ""
+    pt = re.search(r"(-?\d+)/(-?\d+) -> (-?\d+)/(-?\d+)", row)
+    got = tuple(int(pt[i + 2]) - int(pt[i]) for i in (1, 2)) if pt else (0, 0)
+    pumps = [(int(a), int(b)) for c in clauses for a, b in re.findall(r"([+-]\d+)/([+-]\d+)", c)]
+    want = tuple(sum(p[i] for p in pumps) for i in (0, 1)) if pumps else (0, 0)
+    out = [] if want == got else [f"bonus {want}: {got}"]
+    named = [k for c in clauses for k in re.findall(rf"\b(?:{KW})\b", c) if "lose" not in c]
+    return out + [f"no {k}" for k in named if k.replace(" ", "") not in row.lower()]
+
+
+def players(did):
+    """Player targets on the wrong side of the table."""
+    aim = re.match(r"AT ([^;]*)", did)
+    out = []
+    for q in re.findall(r"\bp(\d)(?=,| \||$)", aim[1].strip()) if aim else []:
+        if q == "0" and re.search(r"p0 life -|p0 lib to p0 gy", did):
+            out.append("hurts itself")
+        if q != "0" and re.search(rf"p{q} life \+|p{q} lib to p{q} hand", did):
+            out.append(f"helps p{q}")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tsv")
@@ -120,6 +157,8 @@ def main():
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--names")
     ap.add_argument("--sides", action="store_true")
+    ap.add_argument("--worn", action="store_true")
+    ap.add_argument("--players", action="store_true")
     a = ap.parse_args()
     cache = json.loads((ROOT / "scripts/.scryfall_cache.json").read_text())
     names = set(pathlib.Path(a.names).read_text().split("\n")) if a.names else None
@@ -128,10 +167,11 @@ def main():
         name, ev, did = line.rstrip("\n").split("\t", 2)
         if a.ev and ev != a.ev or names and name not in names or not isinstance(cache.get(name), dict):
             continue
-        t = body(name, cache[name], ev) if not a.sides else cache[name].get("oracle_text") or "-"
+        whole = a.sides or a.worn or a.players
+        t = body(name, cache[name], ev) if not whole else cache[name].get("oracle_text") or "-"
         if not t:
             continue
-        bad = sides(did) if a.sides else check(t, did)
+        bad = sides(did) if a.sides else worn(t, did) if a.worn else players(did) if a.players else check(t, did)
         if (bad or a.all) and (not a.show or re.search(a.show, " | ".join(bad))):
             kinds.update(b.split(":")[0].split(" ")[0] for b in bad)
             print(f"# {name} [{ev}] {' | '.join(bad)}\n  {t.replace(chr(10), ' / ')}\n  => {did[:600]}")

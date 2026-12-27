@@ -151,9 +151,21 @@ fn harm_to_a_player_goes_across_the_table() {
         catalog::mana_vapors,
         catalog::taunt,
         catalog::fireball,
+        catalog::book_burning,
+        catalog::lands_edge,
+        catalog::vexing_arcanix,
+        catalog::incinerator_of_the_guilty,
+        catalog::reno_and_rude,
+        catalog::ember_gale,
+        catalog::goblin_bangchuckers,
     ] {
         let def = def();
-        let (first, rest) = g.auto_targets_for_effect_all_slots(&def.effect, 0, None);
+        let eff = std::iter::once(&def.effect)
+            .chain(def.activated_abilities.iter().map(|a| &a.effect))
+            .chain(def.triggered_abilities.iter().map(|t| &t.effect))
+            .find(|e| e.requires_target())
+            .unwrap_or(&def.effect);
+        let (first, rest) = g.auto_targets_for_effect_all_slots(eff, 0, None);
         assert!(first.is_some() && first != Some(Target::Player(0)), "{}: {first:?}", def.name);
         assert!(!rest.contains(&Target::Player(0)), "{}: {rest:?}", def.name);
     }
@@ -223,4 +235,13 @@ fn inevitable_end_takes_its_host() {
     until(&mut g, 1, TurnStep::PreCombatMain);
     until(&mut g, 0, TurnStep::PreCombatMain);
     assert!(!on_board(&g, bear) && on_board(&g, angel));
+}
+
+/// The permanent returned is the least of them, not the best.
+#[test]
+fn skyline_savior_returns_the_least() {
+    let mut g = pod(2);
+    let (angel, land) = (ready(&mut g, 0, catalog::serra_angel()), ready(&mut g, 0, catalog::forest()));
+    enters(&mut g, 0, catalog::skyline_savior());
+    assert!(on_board(&g, angel) && in_hand(&g, 0, land));
 }
