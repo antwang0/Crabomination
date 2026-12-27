@@ -2651,6 +2651,9 @@ pub enum Predicate {
     /// cast provenance. Not five `SourceCastWithColorSpent` arms: those colors
     /// would enter the card's CR 903.4 identity.
     SourceCastWithOneColorSpent { at_least: u32 },
+    /// At most one color of mana was spent to cast the source (Steel Exemplar's "unless two or
+    /// more colors"): the payer keeps to one.
+    SourceCastInOneColorAtMost,
     /// True if no *colored* mana was spent casting the just-cast spell
     /// (`ctx.trigger_source`) — Void Mirror's counter gate. Free casts
     /// (suspend, cascade) spend no mana, so they match.

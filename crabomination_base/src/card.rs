@@ -9124,12 +9124,13 @@ pub(crate) mod debug_flag {
 }
 
 /// The questions [`CardDefinition::asked_mana`] reads, as `Debug` prints them.
-const ASKS: [&str; 5] = [
+const ASKS: [&str; 6] = [
     "ManaSpentOfColorAtLeast { color: ",
     "SourceCastWithColorSpent { color: ",
     "SourceCastWithOneColorSpent { at_least: ",
     "ColorlessManaSpentAtLeast(",
     "CastSpellColorlessManaSpent { spent: true",
+    "SourceCastInOneColorAtMost",
 ];
 
 /// CR 202.3b / 712.6d — `front`'s back face as a face-up one: a nonmodal
@@ -9798,7 +9799,7 @@ impl CardDefinition {
             return *hit;
         }
         let dbg = format!("{self:?}");
-        let [spell, source, one, colorless, eldrazi] = ASKS;
+        let [spell, source, one, colorless, eldrazi, few] = ASKS;
         let number = |t: &str| t.split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse().ok()).unwrap_or(0);
         for tail in dbg.split(spell).skip(1).chain(dbg.split(source).skip(1)) {
             let (color, n) = tail.split_once(", at_least: ").unwrap_or_default();
@@ -9809,6 +9810,7 @@ impl CardDefinition {
         out.one_color = dbg.split(one).skip(1).map(number).max().unwrap_or(0);
         out.colorless = dbg.split(colorless).skip(1).map(number).max().unwrap_or(0).max(u8::from(dbg.contains(eldrazi)));
         out.snow = dbg.contains("SnowManaSpentToCastSource");
+        out.few_colors = dbg.contains(few);
         cache.write().unwrap().insert(self.name.to_string(), out);
         out
     }

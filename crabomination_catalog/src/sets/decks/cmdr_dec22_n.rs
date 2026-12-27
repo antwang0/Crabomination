@@ -2053,9 +2053,9 @@ pub fn steel_exemplar() -> CardDefinition {
         enters_with_counters: enters_with(
             CounterType::PlusOnePlusOne,
             Value::IfPred {
-                pred: Box::new(Predicate::ValueAtLeast(Value::ConvergedValue, Value::Const(2))),
-                then: Arc::new(Value::ZERO),
-                else_: Arc::new(Value::Const(2)),
+                pred: Box::new(Predicate::SourceCastInOneColorAtMost),
+                then: Arc::new(Value::Const(2)),
+                else_: Arc::new(Value::ZERO),
             },
         ),
         ..creature("Steel Exemplar", cost(&[generic(5)]), vec![CreatureType::Wizard], 4, 4)

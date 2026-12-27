@@ -266,3 +266,16 @@ fn adelines_soldiers_may_go_for_the_planeswalker() {
     assert!(matches!(at[..], [Player(1) | Planeswalker(_), Player(2)]), "{at:?}");
     assert!(kids.iter().all(|&k| tapped(&g, k)));
 }
+
+/// "Unless two or more colors of mana were spent": one color and colorless, if that will do.
+#[test]
+fn steel_exemplar_is_paid_in_one_color() {
+    let w = catalog::wastes;
+    let lands = [catalog::island, catalog::mountain, catalog::mountain, catalog::mountain, w, w, catalog::forest];
+    let (g, id) = off_lands(&lands, catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (6, 6));
+    let (g, id) = off_lands(&[catalog::island, catalog::mountain, w, w, w, w, w], catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (6, 6), "all of it colorless");
+    let (g, id) = off_lands(&[catalog::island, catalog::mountain, catalog::forest, w, w], catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (4, 4));
+}
