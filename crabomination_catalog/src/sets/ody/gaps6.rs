@@ -399,9 +399,10 @@ pub fn lithatog() -> CardDefinition {
     }
 }
 
-/// Diligent Farmhand — {G} 1/1 that cashes itself in for a basic.
+/// Diligent Farmhand — {G} 1/1 that cashes itself in for a basic; Muscle Burst counts it from a graveyard.
 pub fn diligent_farmhand() -> CardDefinition {
     CardDefinition {
+        counts_as_named_in_graveyard: Some("Muscle Burst"),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             sac_cost: true,

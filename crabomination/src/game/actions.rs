@@ -12842,12 +12842,20 @@ impl GameState {
         // Power first, then — among equals — a token before a card and the
         // cheaper card before the dearer: a 2/2 legend worth five mana went
         // to Blood Bairn ahead of a Grizzly Bears because it sat first on the
-        // board. A commander is the last thing fed to a cost.
-        let mut ranked: Vec<(CardId, (bool, i32, bool, u32))> = candidates
+        // board. A commander is the last thing fed to a cost, and what an
+        // opponent's removal is about to take the first (Commander games).
+        let doomed = candidates
+            .first()
+            .and_then(|id| self.battlefield_find(*id))
+            .filter(|c| !self.stack.is_empty() && !self.players[c.controller].commanders.is_empty())
+            .and_then(|c| self.stack_victim(c.controller));
+        type Rank = (bool, bool, i32, bool, u32);
+        let mut ranked: Vec<(CardId, Rank)> = candidates
             .iter()
             .filter_map(|id| {
                 self.battlefield_find(*id).map(|c| {
-                    (*id, (self.is_commander(*id), c.power(), !c.is_token, c.definition.cost.cmc()))
+                    let kept = doomed != Some(*id);
+                    (*id, (kept, kept && self.is_commander(*id), c.power(), !c.is_token, c.definition.cost.cmc()))
                 })
             })
             .collect();

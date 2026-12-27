@@ -1,90 +1,145 @@
-//! Pods: an ability that adds a combat phase (Aggravated Assault, Najeela), once this turn's attack
-//! got through. The outcome score sees no attack in a phase that hasn't come, so it was never taken.
+//! Pods only: "untap your creatures; there is an additional combat phase" (Aggravated Assault, Relentless Assault,
+//! Najeela). No score sees a phase that hasn't happened, so a census never saw one bought. Taken once this turn's combat
+//! is over, when the attackers it readies outnumber some opponent's blockers by enough damage to be worth the mana.
+//!
+//! Two seats never reach it, so the two-player bench pool is untouched.
 
+use crate::card::{CardInstance, Keyword};
 use crate::effect::Effect;
 use crate::game::GameState;
 use crate::game::types::{GameAction, TurnStep};
 
-/// The attackers of this turn must be worth sending again.
-const MIN_POWER: i32 = 6;
+use super::bot::{EvalWeights, settle_to_quiescence};
+
+/// The least damage a second swing must be good for.
+const MIN_DAMAGE: i32 = 4;
 
 fn adds_combat(e: &Effect) -> bool {
-    matches!(
-        e,
-        Effect::AdditionalCombatPhase { .. } | Effect::AdditionalCombatPhaseAfterMain { .. } | Effect::AdditionalCombatPhaseOnly { .. }
-    )
+    e.any_nested(&|e| {
+        matches!(
+            e,
+            Effect::AdditionalCombatPhase { .. }
+                | Effect::AdditionalCombatPhaseAfterMain { .. }
+                | Effect::AdditionalCombatPhaseOnly { .. }
+        )
+    })
 }
 
-pub(super) fn pick_extra_combat(state: &GameState, seat: usize) -> Option<GameAction> {
-    if state.players[seat].commanders.is_empty()
-        || state.step != TurnStep::PostCombatMain
+/// The damage this turn's attackers, readied again, do to opponent `q` past a blocker for each of the biggest. A team
+/// that stayed home had its reasons.
+fn unblocked_damage(state: &GameState, seat: usize, q: usize) -> i32 {
+    let ready = |c: &&CardInstance, s: usize| c.controller == s && !c.tapped && state.computed_is_creature(c);
+    let mut powers: Vec<i32> = state
+        .battlefield
+        .iter()
+        .filter(|c| ready(c, seat) && c.attacked_this_turn)
+        .filter(|c| !c.summoning_sick || c.has_keyword(&Keyword::Haste))
+        .filter(|c| !c.has_keyword(&Keyword::Defender))
+        .map(|c| state.computed_permanent(c.id).map_or(0, |cp| cp.power))
+        .filter(|&p| p > 0)
+        .collect();
+    powers.sort_unstable_by(|a, b| b.cmp(a));
+    let blockers = state.battlefield.iter().filter(|c| ready(c, q)).count();
+    powers.into_iter().skip(blockers).sum()
+}
+
+pub(super) fn pick_extra_combat(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    if state.players.len() <= 2
         || !state.on_active_team(seat)
         || !state.stack.is_empty()
+        || !matches!(state.step, TurnStep::PostCombatMain | TurnStep::EndCombat)
     {
         return None;
     }
-    // What attacked, lived, and will be untapped for the next one.
-    let again: i32 = state
-        .battlefield
-        .iter()
-        .filter(|c| c.controller == seat && c.attacked_this_turn && state.computed_is_creature(c))
-        .filter_map(|c| state.computed_permanent(c.id))
-        .fold(0, |sum: i32, cp| sum.saturating_add(cp.power.max(0)));
-    // An attack nobody was hurt by meets the same blockers.
-    let hurt = state.players.iter().enumerate().any(|(p, pl)| p != seat && pl.is_alive() && pl.life_lost_this_turn > 0);
-    if again < MIN_POWER || !hurt {
-        return None;
-    }
-    state.battlefield.iter().filter(|c| c.controller == seat).find_map(|c| {
-        c.definition.activated_abilities.iter().enumerate().find_map(|(ability_index, ab)| {
-            let untaps = ab.effect.any_nested(&|e| matches!(e, Effect::Untap { .. }));
-            if !untaps || !ab.effect.any_nested(&adds_combat) || ab.sac_cost {
-                return None;
+    let mut candidates: smallvec::SmallVec<[GameAction; 2]> = smallvec::SmallVec::new();
+    for c in state.battlefield.iter().filter(|c| c.controller == seat) {
+        for (i, a) in c.definition.activated_abilities.iter().enumerate().filter(|(_, a)| adds_combat(&a.effect)) {
+            if a.tap_cost && c.tapped {
+                continue;
             }
-            let action = GameAction::ActivateAbility {
+            candidates.push(GameAction::ActivateAbility {
                 card_id: c.id,
-                ability_index,
+                ability_index: i,
                 target: None,
-                additional_targets: Vec::new(),
+                additional_targets: vec![],
                 x_value: None,
                 mode: None,
-            };
-            state.would_accept(action.clone()).then_some(action)
-        })
+            });
+        }
+    }
+    for c in state.players[seat].hand.iter().filter(|c| adds_combat(&c.definition.effect)) {
+        candidates.push(GameAction::CastSpell {
+            card_id: c.id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        });
+    }
+    candidates.into_iter().find(|a| {
+        state.would_accept(a.clone())
+            && settle_to_quiescence(state, a, None, w).is_some_and(|g| {
+                (0..g.players.len()).filter(|&q| g.players[q].is_alive() && !g.same_team(q, seat)).any(|q| {
+                    let hit = unblocked_damage(&g, seat, q);
+                    hit >= MIN_DAMAGE || hit > 0 && hit >= g.players[q].life
+                })
+            })
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog;
+    use crate::game::multi_player_game;
+    use crate::server::bot::{Bot, HeuristicBot};
 
-    /// Aggravated Assault is paid for after an attack that hurt, and not for a team that stayed home.
+    fn after_combat(step: TurnStep) -> GameState {
+        let mut g = multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = step;
+        g.priority.player_with_priority = 0;
+        g
+    }
+
+    fn swung(g: &mut GameState, def: crate::card::CardDefinition) -> crate::card::CardId {
+        let id = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(id);
+        let c = g.battlefield_find_mut(id).unwrap();
+        (c.attacked_this_turn, c.tapped) = (true, true);
+        id
+    }
+
+    /// CR 500.8: the tapped attackers get up for a second swing, and the bot takes it.
     #[test]
-    fn aggravated_assault_sends_the_attackers_again() {
-        for attacked in [true, false] {
-            let mut g = crate::game::multi_player_game(3);
-            g.seat_commanders(0, vec![catalog::grizzly_bears()]);
-            g.active_player_idx = 0;
-            let assault = g.add_card_to_battlefield(0, catalog::aggravated_assault());
-            let wurm = g.add_card_to_battlefield(0, catalog::craw_wurm());
-            g.clear_sickness(wurm);
-            for _ in 0..5 {
-                g.add_card_to_battlefield(0, catalog::mountain());
-            }
-            if attacked {
-                let c = g.battlefield_find_mut(wurm).unwrap();
-                (c.attacked_this_turn, c.tapped) = (true, true);
-                g.players[1].life_lost_this_turn = 6;
-            }
-            g.step = TurnStep::PostCombatMain;
-            g.priority.player_with_priority = 0;
-            let pick = pick_extra_combat(&g, 0);
-            assert_eq!(
-                matches!(pick, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == assault),
-                attacked,
-                "{pick:?}"
-            );
+    fn aggravated_assault_buys_a_second_swing() {
+        let mut g = after_combat(TurnStep::PostCombatMain);
+        let assault = g.add_card_to_battlefield(0, crate::catalog::aggravated_assault());
+        g.players[0].mana_pool.add(crate::mana::Color::Red, 5);
+        let mut bot = HeuristicBot::default();
+        assert!(!matches!(bot.next_action(&g, 0), Some(GameAction::ActivateAbility { .. })), "nothing to swing with");
+        let home = g.add_card_to_battlefield(0, crate::catalog::craw_wurm());
+        g.clear_sickness(home);
+        assert!(pick_extra_combat(&g, 0, &EvalWeights::default()).is_none(), "a team that stayed home");
+        swung(&mut g, crate::catalog::craw_wurm());
+        assert!(matches!(bot.next_action(&g, 0), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == assault));
+        for q in [1, 2] {
+            g.add_card_to_battlefield(q, crate::catalog::grizzly_bears());
         }
+        assert!(pick_extra_combat(&g, 0, &EvalWeights::default()).is_none(), "each opponent has a blocker for it");
+    }
+
+    #[test]
+    fn najeela_untaps_the_attackers_as_combat_ends() {
+        let mut g = after_combat(TurnStep::EndCombat);
+        let najeela = swung(&mut g, crate::catalog::najeela_the_blade_blossom());
+        let wurm = swung(&mut g, crate::catalog::craw_wurm());
+        for attacker in [najeela, wurm] {
+            g.attacking.push(crate::game::types::Attack { attacker, target: crate::game::types::AttackTarget::Player(1) });
+        }
+        for c in crate::mana::Color::ALL {
+            g.players[0].mana_pool.add(c, 1);
+        }
+        let act = HeuristicBot::default().next_action(&g, 0);
+        assert!(matches!(act, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == najeela), "{act:?}");
     }
 }

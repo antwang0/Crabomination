@@ -5271,6 +5271,7 @@ impl HeuristicBot {
                     return Some(trick.into_step());
                 }
                 let last = super::channel::pick_channel(state, seat, &self.weights)
+                    .or_else(|| super::idle_value::pick_through_damage(state, seat, &self.weights))
                     .or_else(|| super::idle_pump::pick_idle_pump(state, seat, &self.weights));
                 Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
             }
@@ -5390,6 +5391,9 @@ impl HeuristicBot {
                 if let Some(a) = super::lethal_swing::pick_pump_swing(state, seat, &self.weights) {
                     return Some(BotStep::plain(a));
                 }
+                if let Some(a) = super::extra_combat::pick_extra_combat(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
+                }
                 let action = main_phase_action_with(state, seat, self.scored, &self.weights);
                 // CR 702.143a — nothing better to do: foretell with the idle mana.
                 if matches!(action.action, GameAction::PassPriority)
@@ -5406,7 +5410,6 @@ impl HeuristicBot {
                         .or_else(|| {
                             (self.weights.rating_fixes & RF_ABILITY != 0).then(|| pick_hand_ramp(state, seat)).flatten()
                         })
-                        .or_else(|| super::extra_combat::pick_extra_combat(state, seat))
                         .or_else(|| super::evasion::pick_evasion_grant(state, seat))
                         .or_else(|| super::evasion::pick_haste_grant(state, seat))
                         .or_else(|| super::counter_sink::pick_counter_sink(state, seat))
@@ -5418,6 +5421,7 @@ impl HeuristicBot {
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::planar_die::pick_paid_roll(state, seat))
                 {
@@ -5444,6 +5448,7 @@ impl HeuristicBot {
                         .or_else(|| super::cycling::pick_cycle(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
                         .or_else(|| super::selection_sink::pick_selection_sink(state, seat))
                         .or_else(|| super::counter_sink::pick_self_counter_sink(state, seat))
@@ -5488,6 +5493,7 @@ impl HeuristicBot {
                     })
                     .or_else(|| super::pre_combat_tap::pick_pre_combat_tap(state, seat))
                     .or_else(|| super::upkeep_recursion::pick_upkeep_graveyard_ability(state, seat))
+                    .or_else(|| super::extra_combat::pick_extra_combat(state, seat, &self.weights))
                     // Eiganjo's "attacking or blocking creature", once blocks are in.
                     .or_else(|| {
                         (state.step == TurnStep::DeclareBlockers)
@@ -29635,7 +29641,8 @@ fn pick_stack_response_top(state: &GameState, seat: usize, w: &EvalWeights) -> O
     .or_else(|| super::regenerate::pick_regen_response(state, seat).map(Picked::Plain))
     .or_else(|| {
         super::keyword_shield::pick_keyword_shield(state, seat, w.rating_fixes & RF_DUEL_SHIELD != 0).map(Picked::Plain)
-    });
+    })
+    .or_else(|| super::answer_ability::pick_answer_ability(state, seat, w).map(Picked::Plain));
     if picked.is_some() {
         response_census::add(9, 1);
     }

@@ -208,3 +208,23 @@ pub fn chapter(g: &mut GameState, id: CardId, n: u32) {
     drain_stack(g);
     settle(g);
 }
+
+/// `seat` is a person while `act` runs and resolves; every question on the way gets the next answer.
+pub fn answering(g: &mut GameState, seat: usize, answers: &[DecisionAnswer], act: impl FnOnce(&mut GameState)) {
+    g.players[seat].wants_ui = true;
+    act(g);
+    let mut left = answers.iter();
+    for _ in 0..60 {
+        if let Some(q) = &g.pending_decision {
+            let a = left.next().unwrap_or_else(|| panic!("no answer to {:?}", q.decision)).clone();
+            let was = format!("{:?}", q.decision);
+            g.perform_action(GameAction::SubmitDecision(a.clone())).unwrap_or_else(|e| panic!("{a:?} to {was}: {e:?}"));
+        } else if g.stack.is_empty() {
+            break;
+        } else {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+    }
+    assert!(left.next().is_none(), "answers left over");
+    g.players[seat].wants_ui = false;
+}

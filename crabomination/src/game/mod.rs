@@ -265,6 +265,7 @@ mod copy_loop;
 // "When you lose control of it" delayed triggers (Ray of Command).
 mod lose_control;
 mod stack_ability;
+mod stack_victim;
 mod lender;
 mod unchosen_mode;
 mod multimode_trigger;
@@ -20287,10 +20288,16 @@ impl GameState {
                 // CR 113.10b.
                 && !self.lost_all_abilities(c.id)
         };
-        // CR 616.1 — of several, the host's controller gives up the least.
-        let Some(aura_id) = self.battlefield.iter().filter(saves).min_by_key(|c| c.definition.cost.cmc()).map(|c| c.id) else {
-            return false;
-        };
+        // CR 616.1 — of several, the host's controller says which; a headless one gives up the least.
+        let mut auras: Vec<(u32, CardId)> =
+            self.battlefield.iter().filter(saves).map(|c| (c.definition.cost.cmc(), c.id)).collect();
+        auras.sort_by_key(|&(mv, _)| mv);
+        let auras: Vec<CardId> = auras.into_iter().map(|(_, a)| a).collect();
+        let (Some(&least), Some(seat)) = (auras.first(), host_controller) else { return false };
+        let prompt = "Umbra armor: destroy which Aura instead?";
+        let aura_id = self
+            .person_picks(seat, Some(id), prompt, &auras, (1, 1), crate::decision::PickValue::Cost)
+            .map_or(least, |p| p[0]);
         if let Some(c) = self.battlefield_find_mut(id) {
             c.damage = 0;
         }

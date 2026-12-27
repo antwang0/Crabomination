@@ -18,18 +18,44 @@ const ENOUGH_LANDS: usize = 12;
 /// The land filters of `effect`'s "search your library, put it onto your
 /// battlefield" steps (one per `Search`); empty when it isn't a land fetch.
 fn land_fetches(effect: &Effect) -> Vec<&R> {
+    fetches_to(effect, false)
+}
+
+/// [`land_fetches`], or with `hand` the ones that put the land into hand as well (Weathered Wayfarer).
+fn fetches_to(effect: &Effect, hand: bool) -> Vec<&R> {
     match effect {
         Effect::Search {
             who: PlayerRef::You,
             filter,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, .. },
         } if names_land(filter) => vec![filter],
-        Effect::OneSearch { body, .. } => land_fetches(body),
+        Effect::Search { who: PlayerRef::You, filter, to: ZoneDest::Hand(PlayerRef::You) } if hand && names_land(filter) => {
+            vec![filter]
+        }
+        Effect::OneSearch { body, .. } | Effect::MayDo { body, .. } => fetches_to(body, hand),
+        // Either way it is a land (Scholar of New Horizons).
+        Effect::If { then: a, else_: b, .. } | Effect::MayDoElse { body: a, else_: b, .. } => {
+            let (a, b) = (fetches_to(a, hand), fetches_to(b, hand));
+            if a.is_empty() || b.is_empty() { Vec::new() } else { a }
+        }
         Effect::Seq(steps) => {
-            let all: Vec<Vec<&R>> = steps.iter().map(land_fetches).collect();
-            if all.iter().any(Vec::is_empty) { Vec::new() } else { all.into_iter().flatten().collect() }
+            let all: Vec<Vec<&R>> = steps.iter().map(|s| fetches_to(s, hand)).collect();
+            if steps.iter().zip(&all).any(|(s, f)| f.is_empty() && !rides_along(s)) {
+                Vec::new()
+            } else {
+                all.into_iter().flatten().collect()
+            }
         }
         _ => Vec::new(),
+    }
+}
+
+/// A step that costs nothing beside the search: Fabled Passage's untap, a few life.
+fn rides_along(step: &Effect) -> bool {
+    match step {
+        Effect::Noop | Effect::Untap { .. } | Effect::GainLife { .. } | Effect::Scry { .. } | Effect::Surveil { .. } => true,
+        Effect::If { then, else_, .. } => rides_along(then) && rides_along(else_),
+        _ => false,
     }
 }
 
@@ -134,14 +160,20 @@ fn fetch_lands(
     source_ok: impl Fn(&CardInstance, &ActivatedAbility) -> bool,
 ) -> Option<GameAction> {
     let lands = state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
-    if lands >= ENOUGH_LANDS {
-        return None;
-    }
+    let enough = lands >= ENOUGH_LANDS;
     let library = &state.players[seat].library;
+    let holds_land = state.players[seat].hand.iter().any(|c| c.definition.is_land());
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
-            let fetches = land_fetches(&ab.effect);
+            let mut fetches = land_fetches(&ab.effect);
+            // Into hand: every turn from a permanent that stays, once from one that doesn't and only for want of a land.
+            if fetches.is_empty() && (!(ab.sac_cost || ab.exile_self_cost) || !holds_land) {
+                fetches = fetches_to(&ab.effect, true);
+            }
+            // A fetch land is a land for a land (Evolving Wilds), however many there are.
+            let even = card.definition.is_land() && ab.sac_cost && ab.mana_cost.cmc() == 0;
             if fetches.is_empty()
+                || enough && !even
                 || !source_ok(card, ab)
                 || ab.from_hand
                 || ab.from_graveyard
@@ -167,7 +199,7 @@ fn fetch_lands(
     // "{cost}, discard this: search for a basic land" from hand (Greater
     // Tanuki's channel — never activated in a 183-deck census): taken while
     // the seat has fewer lands than the card costs, so it can't cast it yet.
-    if !from_hand {
+    if !from_hand || enough {
         return None;
     }
     for card in state.players[seat].hand.iter().filter(|c| !c.definition.is_land()) {
@@ -268,6 +300,35 @@ mod tests {
         assert!(pick_land_ramp(&g2, 0).is_none(), "a printed 4/4 isn't fodder");
         assert!(pick_land_ramp(&g, 0).is_some(), "the 1/1 is");
     }
+    /// Fabled Passage's "then untap it" rides along; a land into hand counts from a source that stays, and from a map
+    /// only for want of one.
+    #[test]
+    fn fetches_with_a_rider_or_into_hand() {
+        let crack = |def: crate::card::CardDefinition, theirs: usize, held: bool| {
+            let mut g = crate::game::multi_player_game(3);
+            let id = g.add_card_to_battlefield(0, def);
+            g.clear_sickness(id);
+            if let Some(c) = g.battlefield_find_mut(id) {
+                c.tapped = false;
+            }
+            for _ in 0..theirs {
+                g.add_card_to_battlefield(1, crate::catalog::island());
+            }
+            if held {
+                g.add_card_to_hand(0, crate::catalog::plains());
+            }
+            g.add_card_to_library(0, crate::catalog::plains());
+            g.players[0].mana_pool.add(crate::mana::Color::White, 2);
+            end_step_before_seat_0(&mut g);
+            matches!(pick_land_ramp(&g, 0), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == id)
+        };
+        assert!(crack(crate::catalog::fabled_passage(), 0, true));
+        assert!(!crack(crate::catalog::weathered_wayfarer(), 0, false));
+        assert!(crack(crate::catalog::weathered_wayfarer(), 1, true));
+        assert!(crack(crate::catalog::travelers_amulet(), 0, false));
+        assert!(!crack(crate::catalog::travelers_amulet(), 0, true));
+    }
+
     /// Burnished Hart pays {3} from untapped lands for two basics.
     #[test]
     fn burnished_hart_pays_and_fetches() {

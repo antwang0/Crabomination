@@ -26,6 +26,7 @@ fn attack_keyword(k: &Keyword) -> bool {
             | Keyword::Trample
             | Keyword::DoubleStrike
             | Keyword::Lifelink
+            | Keyword::CantBeBlockedExceptBy(_)
     )
 }
 

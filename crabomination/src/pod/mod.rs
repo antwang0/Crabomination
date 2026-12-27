@@ -15,6 +15,7 @@ mod person;
 mod no_win;
 pub mod power;
 mod power_table;
+pub mod probe;
 mod reload;
 mod salt;
 mod variant;
