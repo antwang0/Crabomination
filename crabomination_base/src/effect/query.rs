@@ -428,6 +428,8 @@ fn value_parts(v: &Value) -> ValueParts<'_> {
         | V::PlayerCount
         | V::TimesDescendedThisTurn
         | V::GreatestSharedCreatureTypeCount
+        | V::MostCountersOnOneOfYours
+        | V::PlanarDieRollsThisTurn
         | V::TriggerEventAmount
         | V::TriggerManaProduced
         | V::AurasYouControlledOnDyingSubject

@@ -15,6 +15,8 @@ pub mod planes_moc;
 pub mod planes_opca;
 #[path = "../../../src/sets/planes_who.rs"]
 pub mod planes_who;
+#[path = "../../../src/sets/planes_unk.rs"]
+pub mod planes_unk;
 #[path = "../../../src/sets/ohop.rs"]
 pub mod ohop;
 #[path = "../../../src/sets/ons.rs"]

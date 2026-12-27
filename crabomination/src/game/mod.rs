@@ -23627,11 +23627,16 @@ impl GameState {
         seat: usize,
         card: &crate::card::CardInstance,
     ) -> Option<crate::mana::ManaCost> {
+        // "Cards in each player's hand have cycling {2}": a plane's (Bicycle Rack).
+        let everyones = |c: &crate::card::CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::EachPlayerHasThese))
+        };
         self.battlefield
             .iter()
             .filter(|src| src.controller == seat)
-            .flat_map(|src| self.live_statics(src).iter())
-            .filter_map(|sa| match &sa.effect {
+            .flat_map(|src| self.live_statics(src).iter().map(|sa| &sa.effect))
+            .chain(self.plane_statics().filter(|(c, _)| c.controller == seat || everyones(c)).map(|(_, e)| e))
+            .filter_map(|e| match e {
                 crate::effect::StaticEffect::GrantCyclingToYourHandCards { filter, cost } => {
                     crate::game::layers::requirement_matches_card(filter, card, seat).then(|| cost.clone())
                 }
