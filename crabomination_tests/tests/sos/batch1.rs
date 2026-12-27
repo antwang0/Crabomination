@@ -2365,7 +2365,7 @@ fn together_as_one_names_the_part_each_target_slot_feeds() {
     );
     assert_eq!(
         def.effect.target_slot_text(1, None).as_deref(),
-        Some("deal damage to target"),
+        Some("deal damage to any target"),
         "slot 1 is the burn half",
     );
 
@@ -2393,7 +2393,7 @@ fn together_as_one_names_the_part_each_target_slot_feeds() {
         Some(Decision::ChooseTarget { description, source_name, .. }) => {
             assert_eq!(source_name, "Together as One");
             assert_eq!(
-                description, "deal damage to target",
+                description, "deal damage to any target",
                 "the second prompt names the burn half, not \"an additional target\"",
             );
         }

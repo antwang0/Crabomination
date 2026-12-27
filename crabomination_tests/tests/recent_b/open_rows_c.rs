@@ -129,3 +129,24 @@ fn shoreline_scout_counts_a_merfolk_that_left() {
     settle(&mut g);
     assert_eq!(super::cmdr_kit::pt(&g, scout), (2, 1));
 }
+
+/// "You may have it fight another target creature" with only your own to fight: the target must be named, the fight needn't happen.
+#[test]
+fn a_bot_does_not_fight_its_own_creature() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let archer = catalog::commander_text(&catalog::atzocan_archer()).unwrap();
+    let fought = |whose: usize| {
+        let mut g = pod(2);
+        let bear = ready(&mut g, whose, catalog::grizzly_bears());
+        g.players[0].wants_ui = true;
+        let _ = cast(&mut g, archer.clone(), &[]);
+        let mut bot = HeuristicBot::new();
+        while g.pending_decision.is_some() {
+            let answer = bot.next_action(&g, 0).unwrap();
+            g.perform_action(answer).unwrap();
+            drain_stack(&mut g);
+        }
+        g.battlefield_find(bear).is_none_or(|c| c.damage > 0)
+    };
+    assert_eq!((fought(1), fought(0)), (true, false));
+}

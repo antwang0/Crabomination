@@ -2550,7 +2550,7 @@ pub fn ranger_class() -> CardDefinition {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
                     .with_filter(Predicate::SourceClassLevelAtLeast(2)),
                 effect: Effect::AddCounter {
-                    what: target_filtered(R::Creature.and(R::IsAttacking).and(R::ControlledByYou)),
+                    what: target_filtered(R::Creature.and(R::IsAttacking)),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 },

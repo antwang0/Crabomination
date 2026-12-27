@@ -9641,6 +9641,8 @@ fn removal_targets_own_permanent(state: &GameState, body: &Effect) -> bool {
         | Effect::Destroy { what }
         | Effect::DestroyNoRegen { what } => what,
         Effect::Move { what, to } if !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }) => what,
+        // "You may have it fight another target creature" (Atzocan Archer).
+        Effect::Fight { defender, .. } => defender,
         _ => return false,
     };
     if !matches!(what, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }) {

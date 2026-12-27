@@ -34047,6 +34047,8 @@ impl GameState {
         // Only `wants_ui` seats suspend, so the shipped test missed it;
         // `CRAB_ANSWER_LOG=strict` named the arm.
         let is_spree = matches!(effect, Effect::Spree { .. } | Effect::Tiered { .. });
+        // The spell is in no zone here: what its filter reads of it by name (Regicide's noted colors).
+        let outer_name = std::mem::replace(&mut self.source_name_scratch, Some(card.definition.name));
         if is_initial_pass
             && !is_spree
             && additional_targets.is_empty()
@@ -34093,6 +34095,7 @@ impl GameState {
                 (card.is_token || zoned_card_target(t)) && filter_fails(self)
             };
             if fizzled {
+                self.source_name_scratch = outer_name;
                 // A fizzled token copy ceases to exist (already off the
                 // stack); a real card is countered into its owner's
                 // graveyard — except a flashbacked/aftermath cast, whose
@@ -34177,6 +34180,7 @@ impl GameState {
                 }
             }
             if all_illegal {
+                self.source_name_scratch = outer_name;
                 let mut events = Vec::new();
                 if !card.is_token {
                     if card.exiled_off_the_stack() {
@@ -34188,6 +34192,7 @@ impl GameState {
                 return Ok(events);
             }
         }
+        self.source_name_scratch = outer_name;
         // WHICH PART OF THE SPELL THIS PASS IS RESOLVING. A fused split's right
         // half (CR 709 / 702.102) and spliced effects (CR 702.47b) run *after* the
         // main effect, below, so without `tail_stage` a suspension replayed all of

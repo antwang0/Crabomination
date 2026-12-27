@@ -352,7 +352,7 @@ pub fn kamiz_obscura_oculus() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource),
             effect: Effect::Seq(vec![
-                unblockable_eot(target_filtered(R::IsAttacking.and(R::ControlledByYou))),
+                unblockable_eot(target_filtered(R::Creature.and(R::IsAttacking))),
                 Effect::Connive { what: Selector::Target(0), amount: Value::ONE },
                 Effect::WithX {
                     x: Value::Diff(std::sync::Arc::new(Value::PowerOf(std::sync::Arc::new(Selector::Target(0)))), std::sync::Arc::new(Value::ONE)),
