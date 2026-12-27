@@ -137,4 +137,23 @@ impl GameState {
         picks.extend(on_me.iter().filter(|(_, c)| !self.same_team(*c, p)).map(|(id, _)| Target::Permanent(*id)));
         Some(picks)
     }
+
+    /// "Two target players exchange life totals" (Axis of Mortality, Profane Transfusion): `me` with the
+    /// opponent who has the most, or, with nobody ahead, two opponents. Pods.
+    pub(crate) fn life_swap_pick(&self, eff: &Effect, me: usize) -> Option<Vec<crate::game::types::Target>> {
+        use crate::effect::Selector;
+        use crate::game::types::Target;
+        let two = |e: &Effect| {
+            matches!(e, Effect::ExchangeLifeTotals { a: Selector::TargetFiltered { slot: 0, .. }, b: Selector::TargetFiltered { slot: 1, .. } })
+        };
+        if self.players.len() == 2 || !eff.any_nested(&two) {
+            return None;
+        }
+        let mut foes: Vec<usize> =
+            self.opponents_of(me).into_iter().filter(|&p| self.check_target_legality(&Target::Player(p), me).is_ok()).collect();
+        foes.sort_by_key(|&p| std::cmp::Reverse(self.players[p].life));
+        let &most = foes.first()?;
+        let other = if self.players[most].life > self.players[me].life || foes.len() < 2 { me } else { *foes.last()? };
+        Some(vec![Target::Player(other), Target::Player(most)])
+    }
 }

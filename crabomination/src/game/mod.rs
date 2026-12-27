@@ -30142,7 +30142,7 @@ impl GameState {
         {
             return rest;
         }
-        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+        if let Some(picks) = self.portal_redirect_pick(eff, controller).or_else(|| self.life_swap_pick(eff, controller)) {
             return picks.into_iter().skip(1).collect();
         }
         // Peel the transparent wrappers a multi-target body sits under — a

@@ -2,9 +2,10 @@
 //! ("gains flying" on what flies, "tap" on what is tapped, "destroy" on what is
 //! indestructible). Pods; a duel keeps the picks its nets were trained on.
 
-use crate::card::{CardInstance, CounterType, Keyword, KeywordSlice};
-use crate::effect::{Effect, Selector};
+use crate::card::{CardInstance, CounterType, Keyword};
+use crate::effect::{Effect, Predicate, Selector};
 use crate::game::GameState;
+use crate::game::types::Target;
 
 /// The keywords that do nothing twice.
 fn once_is_enough(k: &Keyword) -> bool {
@@ -23,12 +24,12 @@ fn is_slot_zero(what: &Selector) -> bool {
 
 impl GameState {
     /// Whether all `eff` does to its first target would be nothing to `c`.
-    pub(crate) fn aim_is_idle(&self, eff: &Effect, c: &CardInstance) -> bool {
-        (self.players.len() > 2 || self.commander_game()) && self.idle_on(eff, c) == Some(true)
+    pub(crate) fn aim_is_idle(&self, eff: &Effect, c: &CardInstance, seat: usize) -> bool {
+        (self.players.len() > 2 || self.commander_game()) && self.idle_on(eff, c, seat) == Some(true)
     }
 
     /// `None`: `eff` says nothing of the target.
-    fn idle_on(&self, eff: &Effect, c: &CardInstance) -> Option<bool> {
+    fn idle_on(&self, eff: &Effect, c: &CardInstance, seat: usize) -> Option<bool> {
         let has = |k: &Keyword| once_is_enough(k) && self.permanent_has_keyword(c.id, k);
         let every = |parts: &mut dyn Iterator<Item = Option<bool>>| {
             parts.fold(None, |all: Option<bool>, one| match (all, one) {
@@ -37,9 +38,9 @@ impl GameState {
             })
         };
         match eff {
-            Effect::Seq(v) | Effect::SlotGroups(v) | Effect::ChooseMode(v) => every(&mut v.iter().map(|e| self.idle_on(e, c))),
-            Effect::PlayerChoosesOne { options, .. } => every(&mut options.iter().map(|o| self.idle_on(&o.effect, c))),
-            Effect::MayDo { body, .. } | Effect::MayPay { body, else_: None, .. } => self.idle_on(body, c),
+            Effect::Seq(v) | Effect::SlotGroups(v) | Effect::ChooseMode(v) => every(&mut v.iter().map(|e| self.idle_on(e, c, seat))),
+            Effect::PlayerChoosesOne { options, .. } => every(&mut options.iter().map(|o| self.idle_on(&o.effect, c, seat))),
+            Effect::MayDo { body, .. } | Effect::MayPay { body, else_: None, .. } => self.idle_on(body, c, seat),
             Effect::GrantKeyword { what, keyword, .. } if is_slot_zero(what) => Some(match keyword {
                 // Haste is for one that couldn't attack.
                 Keyword::Haste => has(keyword) || !c.summoning_sick,
@@ -52,6 +53,22 @@ impl GameState {
             Effect::Untap { what, .. } if is_slot_zero(what) => Some(!c.tapped),
             Effect::Destroy { what } | Effect::DestroyNoRegen { what } if is_slot_zero(what) => {
                 Some(has(&Keyword::Indestructible) || c.counter_count(CounterType::Indestructible) > 0)
+            }
+            // "Exile target creature if it has mana value 3 or less."
+            Effect::If { cond: Predicate::EntityMatches { what, filter }, then, else_ } if is_slot_zero(what) => {
+                if self.evaluate_requirement_static(filter, &Target::Permanent(c.id), seat, None) {
+                    self.idle_on(then, c, seat)
+                } else {
+                    self.idle_on(else_, c, seat).or(Some(true))
+                }
+            }
+            Effect::RemoveCounter { what, kind, .. } | Effect::DoubleCountersOnEach { what, kind } if is_slot_zero(what) => {
+                Some(c.counter_count(*kind) == 0)
+            }
+            Effect::DoubleAllCountersOn { what } | Effect::AddCounterOfPresentKind { what } | Effect::AddCounterOfEachKindOn { what }
+                if is_slot_zero(what) =>
+            {
+                Some(c.counter_sum() == 0)
             }
             e if e.requires_target() => Some(false),
             _ => None,
