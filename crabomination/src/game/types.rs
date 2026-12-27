@@ -2429,6 +2429,14 @@ impl GameAction {
     }
 
     /// Slot 0 of [`Self::targets`], to fill in.
+    /// The card cast, or whose ability is activated.
+    pub fn announced_card(&self) -> Option<CardId> {
+        match self {
+            GameAction::ActivateAbility { card_id, .. } => Some(*card_id),
+            cast => cast.cast_card_id(),
+        }
+    }
+
     /// A cast with its kicker paid (CR 702.33d).
     pub fn is_kicked(&self) -> bool {
         matches!(self, GameAction::CastSpellKicked { .. } | GameAction::CastSpellKickers { .. } | GameAction::CastSpellMultikicked { .. })
