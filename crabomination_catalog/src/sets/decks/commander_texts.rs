@@ -222,9 +222,10 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Ardent Plea", |d| d.triggered_abilities[1] = cascade(3)),
         ("Assassin's Trophy", may_search),
         ("Atzocan Archer", |d| {
-            if let Effect::MayDo { body, .. } = &mut d.triggered_abilities[0].effect
+            if let Effect::MayDo { description, body } = &mut d.triggered_abilities[0].effect
                 && let Effect::Fight { defender, .. } = body.as_mut()
             {
+                *description = "have it fight another target creature".into();
                 *defender = tgt(R::Creature.and(R::OtherThanSource));
             }
         }),

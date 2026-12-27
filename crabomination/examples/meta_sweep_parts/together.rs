@@ -9,6 +9,11 @@ pub const AT_ONCE: [&str; 14] = [
     "die", "o-die", "sacrifice", "o-sacrifice", "enter", "o-enter", "discard", "o-discard", "draw", "o-draw", "exile", "o-exile", "bounce", "o-bounce",
 ];
 
+/// What only `batched` does beside them.
+pub const TWO_OF: [&str; 14] = [
+    "tap", "o-tap", "untap", "o-untap", "counter", "o-counter", "hurt", "o-hurt", "exhume", "o-exhume", "mill", "o-mill", "mint", "o-mint",
+];
+
 fn seat_of(b: &Board, doing: &str) -> usize { if doing.starts_with("o-") { b.seat[1] } else { b.me } }
 
 /// `effect` by `seat`, and what it sets off.
@@ -21,6 +26,7 @@ fn said(g: &mut GameState, seat: usize, effect: Effect) -> Option<()> {
 /// One effect that does `doing` to all of `ids`.
 fn act(g: &mut GameState, doing: &str, seat: usize, ids: Vec<CardId>) -> Option<()> {
     let n = ids.len() as i32;
+    let model = ids[..1].to_vec();
     let what = Selector::ExactObjects(ids);
     let you = || Selector::Player(PlayerRef::You);
     said(g, seat, match doing.trim_start_matches("o-") {
@@ -31,6 +37,13 @@ fn act(g: &mut GameState, doing: &str, seat: usize, ids: Vec<CardId>) -> Option<
         "enter" => Effect::Move { what, to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
         "discard" => Effect::Discard { who: you(), amount: Value::Const(n), random: false },
         "draw" => Effect::Draw { who: you(), amount: Value::Const(n) },
+        "tap" => Effect::Tap { what },
+        "untap" => Effect::Untap { what, up_to: None },
+        "counter" => Effect::AddCounter { what, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+        "hurt" => Effect::DealDamage { to: what, amount: Value::ONE },
+        "exhume" => Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        "mill" => Effect::Mill { who: you(), amount: Value::Const(n) },
+        "mint" => crabomination::effect::shortcut::token_copy_of(PlayerRef::You, Value::Const(n), Selector::ExactObjects(model)),
         _ => return None,
     })
 }
@@ -40,9 +53,17 @@ fn pair(g: &mut GameState, doing: &str, seat: usize) -> Vec<CardId> {
     if doing.ends_with("discard") { g.players[seat].hand.clear(); }
     let mut two = [catalog::craw_wurm as Card, catalog::hill_giant].map(|d| match doing.trim_start_matches("o-") {
         "die" | "sacrifice" | "exile" | "bounce" => g.add_card_to_battlefield(seat, d()),
-        "enter" => g.add_card_to_graveyard(seat, d()),
+        "enter" | "exhume" => g.add_card_to_graveyard(seat, d()),
+        "tap" | "untap" | "counter" | "hurt" | "mint" => g.add_card_to_battlefield(seat, d()),
+        "mill" => {
+            let id = g.add_card_to_library(seat, d());
+            let lib = &mut g.players[seat].library;
+            if let Some(i) = lib.iter().position(|c| c.id == id) { let c = lib.remove(i); lib.insert(0, c); }
+            id
+        }
         _ => g.add_card_to_hand(seat, d()),
     });
+    if doing.ends_with("untap") { for id in two { if let Some(c) = g.battlefield_find_mut(id) { c.tapped = true; } } }
     two.sort();
     two.to_vec()
 }
@@ -54,7 +75,7 @@ pub fn batched(def: &CardDefinition, doing: &str) -> Option<Vec<String>> {
         let mut b = with(def, doing);
         let seat = seat_of(&b, doing);
         let two = pair(&mut b.g, doing, seat);
-        if once { act(&mut b.g, doing, seat, two)?; } else { for c in two { act(&mut b.g, doing, seat, vec![c])?; } }
+        if once { act(&mut b.g, doing, seat, two.clone())?; } else { for c in two.iter() { act(&mut b.g, doing, seat, vec![if doing.ends_with("mint") { two[0] } else { *c }])?; } }
         b.g.check_state_based_actions();
         if !b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)) { return Some(vec!["no trigger".into()]); }
         if !drain(&mut b.g) { return None; }
@@ -101,6 +122,8 @@ pub fn paired(def: &CardDefinition, doing: &str) -> Option<Vec<String>> {
         g.check_state_based_actions();
         let there = g.battlefield_find(src).is_some();
         if there != entering || g.battlefield_find(other).is_some() != entering { return None; }
+        // (`ASK`: a person puts their triggers in order first.)
+        answer(g)?;
         let n = g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src)).count();
         if !drain(g) { return None; }
         let mut out = digest(&b.g, &b.seat, &[]);
@@ -211,7 +234,7 @@ pub fn warded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         }
         if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
         let aimed = b.g.stack.iter().any(|it| {
-            let (StackItem::Trigger { source: from, target, additional_targets, .. }) = it else {
+            let StackItem::Trigger { source: from, target, additional_targets, .. } = it else {
                 let StackItem::Spell { card, target, additional_targets, .. } = it else { return false };
                 return card.id == b.src && target.iter().chain(additional_targets).any(|t| matches!(t, Target::Permanent(_)));
             };
@@ -466,4 +489,81 @@ pub fn fallen(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         Some(digest(g, &b.seat, &[src, wall]))
     };
     diff(run(false)?, run(true)?)
+}
+
+/// "If a triggered ability of another permanent you control triggers, that ability triggers an additional time."
+fn echoing_all() -> CardDefinition {
+    use crabomination::card::{SelectionRequirement as R, StaticAbility};
+    let effect = crabomination::effect::StaticEffect::DoubleControllerTriggersMatching { filter: R::OtherThanSource, include_spells: false };
+    CardDefinition {
+        name: "Echo",
+        card_types: vec![crabomination::card::CardType::Artifact],
+        static_abilities: vec![StaticAbility { description: "", effect }],
+        ..Default::default()
+    }
+}
+
+/// Under seat 0's Panharmonicon, Teysa Karlov, Isshin or Ancient Greenwarden, what the entry, death, attack or land set off
+/// of `def`'s is on the stack twice over (CR 603.2d). "Whenever you attack" is an attack's too.
+pub fn twice(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let (echo, ev): (Card, &str) = match ev {
+        "etb" | "enter" => (catalog::panharmonicon, ev),
+        "die" => (catalog::teysa_karlov, ev),
+        "attack" => (catalog::isshin_two_heavens_as_one, ev),
+        "land" => (catalog::ancient_greenwarden, ev),
+        "self" | "act0" | "act1" | "act2" => return None,
+        // Any other event: a Roaming Throne that has chosen everything.
+        _ => (echoing_all, ev),
+    };
+    if def.name == echo().name { return None; }
+    let run = |doubled: bool| {
+        let mut b = with(def, ev);
+        // Its body stands there either way: a creature more is no difference.
+        let mut card = echo();
+        if !doubled { card.static_abilities.clear(); }
+        b.g.add_card_to_battlefield(b.me, card);
+        b.g.check_state_based_actions();
+        b.g.stack.clear();
+        fire(&mut b, ev)?;
+        Some(b.g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)).count())
+    };
+    let (one, two) = (run(false)?, run(true)?);
+    (one > 0 && two != 2 * one).then(|| vec![format!("{one} triggers, then {two}")])
+}
+
+/// Two creatures attack, connect or are blocked where one does: how often the source triggers, for `scripts/pair_rows.py`
+/// to hold to "a creature" or "one or more creatures" (CR 603.2c).
+pub fn legion(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let (theirs, doing) = (ev.starts_with("o-"), ev.trim_start_matches("o-"));
+    let run = |n: usize| {
+        let mut b = with(def, if theirs { "o-attack" } else { "upkeep" });
+        let (me, src) = (if theirs { b.seat[1] } else { b.me }, b.src);
+        let foe = if theirs { b.me } else { b.seat[1] };
+        let g = &mut b.g;
+        let gang: Vec<CardId> = (0..n).map(|_| { let id = g.add_card_to_battlefield(me, catalog::craw_wurm()); g.clear_sickness(id); id }).collect();
+        let wall = || CardDefinition { name: "Wall", card_types: vec![crabomination::card::CardType::Creature], power: 0, toughness: 60, ..Default::default() };
+        let walls: Vec<CardId> = (0..n).map(|_| g.add_card_to_battlefield(foe, wall())).collect();
+        g.active_player_idx = me;
+        g.priority.player_with_priority = me;
+        g.step = TurnStep::DeclareAttackers;
+        let count = |g: &GameState| g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src)).count();
+        g.perform_action(GameAction::DeclareAttackers(gang.iter().map(|&attacker| Attack { attacker, target: AttackTarget::Player(foe) }).collect())).ok()?;
+        if doing == "attack" { return Some(count(g)); }
+        if !drain(g) { return None; }
+        g.battlefield_find(src)?;
+        for _ in 0..40 {
+            if g.step == TurnStep::DeclareBlockers && g.block_declaration_due(foe) { break; }
+            pass(g)?;
+        }
+        let blocks = if doing == "blocked" { walls.iter().copied().zip(gang.iter().copied()).collect() } else { vec![] };
+        g.perform_action(GameAction::DeclareBlockers(blocks)).ok()?;
+        if doing == "blocked" { return Some(count(g)); }
+        if !drain(g) { return None; }
+        g.battlefield_find(src)?;
+        let was = g.players[foe].life;
+        for _ in 0..40 { if g.players[foe].life < was || g.step == TurnStep::PostCombatMain { break; } pass(g)?; }
+        (g.players[foe].life < was).then(|| count(g))
+    };
+    let (one, two) = (run(1)?, run(2)?);
+    (one + two > 0).then(|| vec![format!("one {one}, two {two}")])
 }

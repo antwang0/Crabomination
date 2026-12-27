@@ -17919,15 +17919,14 @@ impl GameState {
 
     /// CR 601.2b — "you may cast this spell as though it had flash if you pay
     /// [cost] more". Returns the surcharge only when the caster is actually
-    /// outside sorcery timing, so a main-phase cast pays the printed cost.
+    /// outside sorcery timing and nothing else gives the spell flash (a Vedalken Orrery), so any other cast pays the printed cost.
     pub fn flash_surcharge_for<'a>(
         &self,
         player: usize,
         card: &'a CardInstance,
     ) -> Option<&'a crate::mana::ManaCost> {
         let extra = card.definition.flash_surcharge.as_ref()?;
-        (!self.can_cast_sorcery_speed(player) && !self.player_locked_to_sorcery_timing(player))
-            .then_some(extra)
+        self.owes_for_flash(player, card).then_some(extra)
     }
 
     /// The non-mana sibling of [`Self::flash_surcharge_for`]: the flash cost
@@ -17938,10 +17937,15 @@ impl GameState {
         card: &'a CardInstance,
     ) -> Option<&'a crate::card::AdditionalCastCost> {
         let extra = card.definition.flash_additional_cost.as_ref()?;
-        (!self.can_cast_sorcery_speed(player)
+        (self.owes_for_flash(player, card) && self.additional_costs_payable(player, std::slice::from_ref(extra))).then_some(extra)
+    }
+
+    /// Only by paying its own "as though it had flash if" can `player` cast `card` now.
+    fn owes_for_flash(&self, player: usize, card: &CardInstance) -> bool {
+        !self.can_cast_sorcery_speed(player)
             && !self.player_locked_to_sorcery_timing(player)
-            && self.additional_costs_payable(player, std::slice::from_ref(extra)))
-        .then_some(extra)
+            && !card.has_keyword(&Keyword::Flash)
+            && !self.flash_granted_unpaid(player, card, u32::MAX, 0)
     }
 
     /// CR 702.8 — true if a permanent `player` controls grants `card` flash via
@@ -19786,6 +19790,13 @@ impl GameState {
         statics: u32,
         x: u32,
     ) -> bool {
+        self.flash_granted_unpaid(p, card, statics, x)
+            || self.flash_surcharge_for(p, card).is_some()
+            || self.flash_additional_cost_for(p, card).is_some()
+    }
+
+    /// `flash_granted_for_at`, the spell's own "if you pay {2} more" aside.
+    fn flash_granted_unpaid(&self, p: usize, card: &crate::card::CardInstance, statics: u32, x: u32) -> bool {
         let self_flash = !self.player_locked_to_sorcery_timing(p)
             && self.live_statics(card).iter().any(|sa| {
                 if let crate::effect::StaticEffect::SelfFlashIf { condition } = &sa.effect {
@@ -19801,8 +19812,6 @@ impl GameState {
         );
         self_flash
             || (statics & cast_static::FLASH != 0 && self.battlefield_grants_flash(p, card))
-            || self.flash_surcharge_for(p, card).is_some()
-            || self.flash_additional_cost_for(p, card).is_some()
             || ((self.players[p].creature_spells_as_flash_this_turn
                 || self.players[p].creature_flash_until_your_turn)
                 && self.computed_is_creature(card))

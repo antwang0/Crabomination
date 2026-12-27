@@ -137,6 +137,12 @@
 //!   meta_sweep swept    two killed by one check of state-based actions are two destroyed at once (CR 704.3)
 //!   meta_sweep lastbreath  what killed it was heard first: a sorcery that hurts everyone (CR 603.2)
 //!   meta_sweep fallen   ... and combat damage dealt with the damage that killed it (CR 510.2)
+//!   meta_sweep twice    a trigger off an entry, a death, an attack or a land goes on the stack twice under its doubler (CR 603.2d)
+//!   meta_sweep enslaved  its controller's turn is another player's to play, and they are "you" all the same (CR 724)
+//!   meta_sweep merged, beneath  a blank creature mutated under it, or over it, and the pile does what it does (CR 730.2a)
+//!   meta_sweep coined   a permanent spell and its copy do what two casts do, but for "if you cast it" (CR 707.10f)
+//!   meta_sweep flashed  under a Vedalken Orrery, cast on the next seat's turn as on its controller's
+//!   meta_sweep legion   how often it triggers off one attacker, hit or block, and off two at once (`scripts/pair_rows.py`; CR 603.2c)
 //!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
@@ -147,10 +153,11 @@
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
-//! `[PART=1/4] [EV=end,o-attack] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `[PART=1/4] [EV=end,o-attack] [ASK=1] [TEXTS=1] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
 //! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
 //! source that counts itself, sacrifices itself or puts a counter on itself
-//! differs rightly. A minute or two in a debug build.
+//! differs rightly. `ASK=1` seats a person, whose triggers wait for their
+//! targets, where both runs would else be a headless seat's. `TEXTS=1`: only the cards a Commander game words otherwise. A minute or two in a debug build.
 
 // `every_simulating_binary_sets_mimalloc` keeps the list whole.
 #[cfg(feature = "mimalloc")]
@@ -188,6 +195,8 @@ mod told;
 mod subject;
 #[path = "meta_sweep_parts/together.rs"]
 mod together;
+#[path = "meta_sweep_parts/other_ways.rs"]
+mod other_ways;
 
 #[derive(Clone)]
 struct Yes;
@@ -459,6 +468,9 @@ fn base() -> &'static Board {
 fn with(def: &CardDefinition, ev: &str) -> Board {
     let b = base();
     let mut g = b.g.clone();
+    // `ASK=1`: a person sits in seat 0, and is asked.
+    static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ASK.get_or_init(|| std::env::var_os("ASK").is_some()) { g.players[b.me].wants_ui = true; }
     g.decider = Box::new(Yes);
     if ev == "etb" {
         let src = g.add_card_to_hand(b.me, def.clone());
@@ -1353,6 +1365,8 @@ fn main() {
         .unwrap_or((0usize, 1usize));
     // `TRACE=1`: what runs, before it runs: the last name is the one that never came back.
     let trace = std::env::var_os("TRACE").is_some();
+    // `TEXTS=1`: only the cards a Commander game words otherwise (`decks/commander_texts.rs`).
+    let texts = std::env::var_os("TEXTS").is_some();
     std::thread::scope(|s| { for _ in 0..if trace { 1 } else { 4 } {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1360,6 +1374,12 @@ fn main() {
             if i % parts != part { continue; }
             let def = f();
             if only.as_ref().is_some_and(|o| !o.split('|').any(|o| o == def.name)) { continue; }
+            // The boards are Commander games, and so is the card's text.
+            let def = match catalog::commander_text(&def) {
+                Some(text) => text,
+                None if texts => continue,
+                None => def,
+            };
             // The stand-ins differ at once or not at all: few events, one row a card.
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
@@ -1368,7 +1388,9 @@ fn main() {
                 "cremated" | "risen" => vec!["die"],
                 "swept" => together::SWEEPS.to_vec(),
                 "lastbreath" => vec!["die"],
-                "batched" | "paired" | "tokened" => together::AT_ONCE.to_vec(),
+                "batched" => [together::AT_ONCE, together::TWO_OF].concat(),
+                "legion" => vec!["attack", "o-attack", "hit", "o-hit", "blocked", "o-blocked"],
+                "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
@@ -1379,13 +1401,13 @@ fn main() {
             for ev in evs {
                 let perm = def.is_permanent();
                 if (ev != "self") && !perm { continue; }
-                if matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
+                if mode != "legion" && matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") && !def.is_creature() && !def.is_aura() && !def.subtypes.artifact_subtypes.iter().any(|t| format!("{t:?}") == "Equipment") { continue; }
                 if mode == "rot" && ev == "etb" { continue; }
                 // An Aura put there outside a resolution asks for its host unheard.
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "enslaved" | "coined" | "flashed") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1451,6 +1473,12 @@ fn main() {
                     "orphaned" | "resold" => together::orphaned(&def, ev, &mode),
                     "offturn" => together::offturn(&def, ev),
                     "infected" => together::infected(&def, ev),
+                    "enslaved" => other_ways::enslaved(&def, ev),
+                    "merged" | "beneath" => other_ways::merged(&def, ev, mode == "beneath"),
+                    "coined" => if ev == "etb" { other_ways::coined(&def) } else { None },
+                    "flashed" => if ev == "etb" { other_ways::flashed(&def) } else { None },
+                    "legion" => together::legion(&def, ev),
+                    "twice" => together::twice(&def, ev),
                     "fallen" => together::fallen(&def, ev),
                     "swept" => together::swept(&def, ev),
                     "lastbreath" => together::last_breath(&def, ev),

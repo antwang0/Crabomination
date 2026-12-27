@@ -6,8 +6,9 @@ use crabomination::catalog;
 use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer};
 use crabomination::effect::Effect;
 use crabomination::game::effects::EffectContext;
-use crabomination::game::types::Target;
-use crabomination::game::{GameState, TurnStep, drain_stack};
+use crabomination::game::types::{Attack, AttackTarget, Target};
+use crabomination::game::{GameAction, GameState, TurnStep, drain_stack};
+use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
@@ -432,4 +433,137 @@ fn a_domestication_without_its_text() {
     resolve(&mut g, &Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent }, aura, 0);
     settle(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+}
+
+/// Teysa Karlov doubles what a creature's death sets off, however it is worded, and not what its sacrifice does (ruling 2019-01-25).
+#[test]
+fn teysa_counts_deaths_not_sacrifices() {
+    // (watcher, seat 0's triggers for a Bear destroyed, for one sacrificed)
+    let rows: [(fn() -> CardDefinition, usize, usize); 5] = [
+        (catalog::edgar_ancient_bloodlord, 2, 2),
+        (catalog::ajanis_last_stand, 2, 2),
+        (catalog::ygra_eater_of_all, 2, 2),
+        (catalog::blood_artist, 2, 2),
+        (catalog::mayhem_devil, 0, 1),
+    ];
+    for (def, died, given) in rows {
+        for sacrifice in [false, true] {
+            let mut g = pod(2);
+            ready(&mut g, 0, catalog::teysa_karlov());
+            ready(&mut g, 0, def());
+            let bear = ready(&mut g, 0, catalog::grizzly_bears());
+            let what = crabomination::effect::Selector::This;
+            let effect = if sacrifice { Effect::SacrificeSelected { what } } else { Effect::Destroy { what } };
+            let ev = g.resolve_effect(&effect, &EffectContext::for_ability(bear, 0, None)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            assert_eq!(g.stack.len(), if sacrifice { given } else { died }, "{} {sacrifice}", def().name);
+        }
+    }
+}
+
+/// CR 601.2b — "as though it had flash if you pay {2} more" is one permission: under a Vedalken Orrery nothing more is owed.
+#[test]
+fn an_orrery_pays_for_flash() {
+    for (orrery, owed) in [(false, 5), (true, 3)] {
+        let mut g = pod(2);
+        if orrery { ready(&mut g, 0, catalog::vedalken_orrery()); }
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let tether = g.add_card_to_hand(0, catalog::mystical_tether());
+        g.active_player_idx = 1;
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(Color::White, 6);
+        g.perform_action(GameAction::CastSpell { card_id: tether, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        assert_eq!(g.players[0].mana_pool.total(), 6 - owed);
+        settle(&mut g);
+        assert!(g.battlefield_find(bear).is_none());
+    }
+}
+
+/// CR 603.6c, 603.10a — "exiled from the battlefield" sees what goes with it, "into exile from anywhere" doesn't.
+#[test]
+fn exiled_together() {
+    use crabomination::effect::Selector;
+    // (watcher, both by one effect, the watcher in a later step: seat 0's triggers)
+    let rows: [(fn() -> CardDefinition, usize, usize); 5] = [
+        (catalog::ketramose_the_new_dawn, 1, 1),
+        (catalog::captain_marvel_shooting_star, 1, 1),
+        (catalog::soulherder, 2, 2),
+        (catalog::kaya_spirits_justice, 1, 1),
+        (catalog::stonebinders_familiar, 0, 1),
+    ];
+    for (def, once, later) in rows {
+        for first in [true, false] {
+            let mut g = pod(2);
+            let src = ready(&mut g, 0, def());
+            let bear = ready(&mut g, 0, catalog::grizzly_bears());
+            ready(&mut g, 0, catalog::ornithopter());
+            let go = |ids: Vec<_>| Effect::Exile { what: Selector::ExactObjects(ids) };
+            let both = if first { vec![src, bear] } else { vec![bear, src] };
+            let ev = g.resolve_effect(&go(both), &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            assert_eq!(g.stack.len(), once, "{} {first}", def().name);
+        }
+        let mut g = pod(2);
+        let src = ready(&mut g, 0, def());
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let go = |id| Effect::Exile { what: Selector::ExactObjects(vec![id]) };
+        let ev = g.resolve_effect(&Effect::Seq(vec![go(bear), go(src)]), &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        assert_eq!(g.stack.len(), later, "{} later", def().name);
+    }
+}
+
+/// CR 603.2 — "put into a graveyard from anywhere" hears the mill before the step that destroys its source, and not what died in it.
+#[test]
+fn milled_and_then_destroyed() {
+    use crabomination::effect::{PlayerRef, Selector, Value};
+    for def in [catalog::sefris_of_the_hidden_ways as fn() -> CardDefinition, catalog::robot_domination] {
+        for (mills, heard) in [(1, 1), (0, 0)] {
+            let mut g = pod(2);
+            let src = ready(&mut g, 0, def());
+            let bear = ready(&mut g, 0, catalog::grizzly_bears());
+            g.players[0].library.clear();
+            g.add_card_to_library(0, catalog::grizzly_bears());
+            let mill = Effect::Mill { who: Selector::Player(PlayerRef::You), amount: Value::Const(mills) };
+            let wrath = Effect::Destroy { what: Selector::ExactObjects(vec![bear, src]) };
+            let ev = g.resolve_effect(&Effect::Seq(vec![mill, wrath]), &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+            g.dispatch_triggers_for_events(&ev);
+            assert_eq!(g.stack.len(), heard, "{} mills {mills}", def().name);
+        }
+    }
+}
+
+/// CR 603.2c — "whenever a card in your graveyard is put into your hand" is once a card.
+#[test]
+fn two_raised_at_once_are_two() {
+    use crabomination::effect::{PlayerRef, Selector, ZoneDest};
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::veteran_ghoulcaller());
+    let two = vec![g.add_card_to_graveyard(0, catalog::hill_giant()), g.add_card_to_graveyard(0, catalog::grizzly_bears())];
+    let raise = Effect::Move { what: Selector::ExactObjects(two), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) };
+    let ev = g.resolve_effect(&raise, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    settle(&mut g);
+    for name in ["Hill Giant", "Grizzly Bears"] {
+        assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.name == name).count(), 2, "{name}");
+    }
+}
+
+/// CR 603.2c — Sabotage Strategist triggers once for all that attack its controller, and shrinks each of them.
+#[test]
+fn sabotage_hits_the_whole_raid() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::sabotage_strategist());
+    let raid = [ready(&mut g, 1, catalog::hill_giant()), ready(&mut g, 1, catalog::hill_giant())];
+    let other = ready(&mut g, 1, catalog::hill_giant());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.step = TurnStep::DeclareAttackers;
+    let at = |attacker, seat| Attack { attacker, target: AttackTarget::Player(seat) };
+    g.perform_action(GameAction::DeclareAttackers(vec![at(raid[0], 0), at(other, 2), at(raid[1], 0)])).unwrap();
+    assert_eq!(g.stack.len(), 1);
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    assert_eq!([raid[0], raid[1], other].map(|id| g.computed_permanent(id).unwrap().power), [2, 2, 3]);
 }
