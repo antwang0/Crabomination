@@ -856,6 +856,9 @@ method, for the next look: list an enum's variants and grep the *client* for eac
 - ✅ **Modes in words**: 340 modes on 255 cards (every shock land's two among them) were offered to a person as "choose target", and "destroy all creatures" read "destroy target". `view::mode_description` names every step;
   `untargeted_phrase` says what an effect without a target acts on.
 - ✅ Multani's Presence (a spell you *cast*), Slaughter Games (an opponent), Crypt Lurker (which payment, as it resolves). What was said at a table opens its match's log; a seat with no portrait shows its commander.
+- ✅ **CR 115.1: aiming an ability, a loyalty ability or an Equipment showed no targets** (`ClientView::aims`, `game/aims.rs`; a test holds each list to what the engine takes). A filter the
+  client can't judge hid every target under a "non-", and the click was refused (`legal_target_filter`, now three-valued). Menu rows and prompts in words: `ability_row_text`, `target_noun`.
+- ✅ A deck clock saved and restored within half a second had more time than its limit (rounded up; a test failed one run in fifty).
 - `CRAB_POD_FUZZ` takes random `play_ways`. `CRAB_POD_LISTED=1`: of the plays a bot makes, which the client would not have offered a person (`ClientView::offers`), to stderr.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents

@@ -5563,7 +5563,7 @@ mod tests {
             .iter()
             .find(|a| a.loyalty_cost == -3)
             .expect("Dellian Fel has a −3");
-        assert_eq!(minus_three.effect_label, "Destroy creature");
+        assert_eq!(minus_three.effect_label, "Destroy target creature");
     }
 
     #[test]
@@ -5588,11 +5588,11 @@ mod tests {
         let view = project(&state, 0);
         let w = view.battlefield.iter().find(|p| p.id == wanderer).unwrap();
         // The label names what the ability actually targets — the printed
-        // −2 is "exile target creature", so "Exile permanent" was wrong.
-        assert_eq!(w.loyalty_abilities[0].effect_label, "Exile creature");
+        // −2 is "exile target creature with power 4 or greater", so "Exile permanent" was wrong.
+        assert_eq!(w.loyalty_abilities[0].effect_label, "Exile target creature with power 4 or greater");
         assert!(w.loyalty_abilities[0].needs_target, "−2 exile targets a creature");
         let t = view.battlefield.iter().find(|p| p.id == tibalt).unwrap();
-        assert_eq!(t.loyalty_abilities[0].effect_label, "Create token");
+        assert!(t.loyalty_abilities[0].effect_label.starts_with("Create a 1/1 Devil"));
         assert!(!t.loyalty_abilities[0].needs_target, "the Devil-making −2 is untargeted");
     }
 
