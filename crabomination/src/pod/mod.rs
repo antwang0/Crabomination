@@ -39902,7 +39902,7 @@ pub(crate) fn play_pod_game_observed(
             };
             if ok {
                 if let Some((line, step, copy)) = reloaded {
-                    let found = copy.map_or_else(|e| vec![e], |c| c.differences(&g));
+                    let found = copy.map_or_else(|e| vec![e], |c| c.differences(&g, people));
                     if !found.is_empty() {
                         reload::report(format!("seed {seed} action {actions} {step:?} p{seat} {line}: {}", found.join(" | ")));
                     }

@@ -47,9 +47,9 @@ impl Reloaded {
     }
 
     /// The first few differences between `played` (the live copy, after the
-    /// action) and this copy after the same action.
-    pub(crate) fn differences(mut self, played: &GameState) -> Vec<String> {
-        if let Err(e) = self.state.perform_action(self.action) {
+    /// action) and this copy after the same action, its first `people` seats asked what the played one's were.
+    pub(crate) fn differences(mut self, played: &GameState, people: usize) -> Vec<String> {
+        if let Err(e) = super::person::perform(&mut self.state, self.action, people) {
             return vec![format!("the reloaded copy refuses the action: {e:?}")];
         }
         // The played copy may be the bot's own dry run, which takes no further targets without being asked.
@@ -133,9 +133,9 @@ mod tests {
         let pass = GameAction::PassPriority;
         let mut played = g.clone();
         played.perform_action(pass.clone()).expect("pass");
-        assert!(Reloaded::of(&g, &pass).expect("reloads").differences(&played).is_empty());
+        assert!(Reloaded::of(&g, &pass).expect("reloads").differences(&played, 0).is_empty());
         played.players[2].life -= 1;
-        let found = Reloaded::of(&g, &pass).expect("reloads").differences(&played);
+        let found = Reloaded::of(&g, &pass).expect("reloads").differences(&played, 0);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with(".players[2].life"), "{found:?}");
     }
