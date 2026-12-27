@@ -785,6 +785,10 @@ impl GameState {
                 )
             }
         };
+        // Nothing would happen to it (`game/idle_aim.rs`).
+        let idle = |cid: CardId| self.battlefield.find_by_id(cid).is_some_and(|c| self.aim_is_idle(eff, c));
+        // A hostile pick that floods the board or does nothing tries elsewhere first.
+        let wasted = |cid: CardId| self.removal_floods_board(controller, eff, cid) || idle(cid);
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
             // Sort by descending power so the strongest creature wins — except
@@ -811,6 +815,7 @@ impl GameState {
                 (
                     legend_copy(c.0),
                     already_untapped(c.0),
+                    idle(c.0),
                     !fans_out(c.0),
                     std::cmp::Reverse(counters(c.0)),
                     std::cmp::Reverse(c.1),
@@ -833,7 +838,7 @@ impl GameState {
             primary_candidates.sort_by_cached_key(|c| {
                 (
                     legend_copy(c.0),
-                    self.removal_floods_board(controller, eff, c.0),
+                    wasted(c.0),
                     hostile_ward(c.0),
                     bare(c.0),
                     clears.is_some() && self.no_blocker(c.0),
@@ -841,11 +846,9 @@ impl GameState {
                 )
             });
         }
-        // A hostile pick that floods the board (`removal_floods_board`) tries
-        // the other opponents first.
         let mut flooding = None;
         if let Some(&(cid, _)) = primary_candidates.first() {
-            if prefer_friendly || !self.removal_floods_board(controller, eff, cid) {
+            if prefer_friendly || !wasted(cid) {
                 return Some(Target::Permanent(cid));
             }
             flooding = Some(Target::Permanent(cid));
@@ -861,10 +864,10 @@ impl GameState {
                 .flat_map(collect_legal_on_player)
                 .collect();
             others.sort_by_cached_key(|c| {
-                (legend_copy(c.0), self.removal_floods_board(controller, eff, c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
+                (legend_copy(c.0), wasted(c.0), hostile_ward(c.0), std::cmp::Reverse(c.1))
             });
             if let Some(&(cid, _)) = others.first()
-                && (flooding.is_none() || !self.removal_floods_board(controller, eff, cid))
+                && (flooding.is_none() || !wasted(cid))
             {
                 return Some(Target::Permanent(cid));
             }

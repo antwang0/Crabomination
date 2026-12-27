@@ -188,6 +188,7 @@ mod first_plays_w;
 mod first_plays_x;
 mod first_plays_y;
 mod first_plays_z;
+mod told_by_eye_a;
 mod graveyard_doors;
 mod odds_and_ends;
 mod behind_a_gate;

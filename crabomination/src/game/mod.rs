@@ -203,6 +203,7 @@ mod loss_exile;
 mod chosen_player_loss;
 mod mystic_barrier;
 mod attack_lock;
+mod idle_aim;
 mod draw_skip_shield;
 mod loyalty_copy;
 mod gate_mana;

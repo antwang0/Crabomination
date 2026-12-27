@@ -24400,6 +24400,13 @@ impl GameState {
         } else {
             target
         };
+        // CR 602.2b — an ability that says "target" nowhere has none, whatever
+        // was sent along: it would be warded against, kill a Skulking Ghost,
+        // and fizzle when the stray one left.
+        let stray = (target.is_some() || !additional_targets.is_empty())
+            && !ability.effect.requires_target()
+            && ability.effect.target_filter_for_slot_in_mode(0, chosen_mode).is_none();
+        let (target, additional_targets) = if stray { (None, Vec::new()) } else { (target, additional_targets) };
 
         // CR 733.3 — before any cost is paid, so a rejected announcement
         // leaves no trace. Not for a mana ability: the auto-tapper announces

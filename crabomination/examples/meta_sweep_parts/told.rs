@@ -46,10 +46,64 @@ fn cards(g: &GameState) -> Vec<(CardId, String, String)> {
     out
 }
 
+/// `RICH=1`?
+pub fn rich() -> bool {
+    static R: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R.get_or_init(|| std::env::var_os("RICH").is_some())
+}
+
+/// Something of every kind in every zone of the first two seats, and a turn behind them.
+fn enrich(b: &mut Board) {
+    let g = &mut b.g;
+    let was = (g.active_player_idx, g.step);
+    for &s in &b.seat[..2] {
+        for d in [catalog::avian_changeling, catalog::universal_automaton, catalog::smugglers_copter, catalog::oblivion_ring, catalog::chandra_torch_of_defiance, catalog::curiosity] as [Card; 6] {
+            let id = g.add_card_to_battlefield(s, d());
+            g.clear_sickness(id);
+        }
+        let bear = g.battlefield.iter().find(|c| c.controller == s && c.definition.name == "Grizzly Bears").map(|c| c.id);
+        for c in g.battlefield.iter_mut().filter(|c| c.controller == s) {
+            match c.definition.name {
+                "Curiosity" => c.attached_to = bear,
+                "Chandra, Torch of Defiance" => c.add_counters(CounterType::Loyalty, 4),
+                "Avian Changeling" => c.add_counters(CounterType::PlusOnePlusOne, 2),
+                "Sol Ring" => c.add_counters(CounterType::Charge, 2),
+                _ => {}
+            }
+        }
+        for d in [catalog::universal_automaton, catalog::oblivion_ring, catalog::chandra_torch_of_defiance, catalog::smugglers_copter, catalog::craw_wurm, catalog::avian_changeling, catalog::pacifism] as [Card; 7] {
+            g.add_card_to_graveyard(s, d());
+            g.add_card_to_hand(s, d());
+        }
+        for d in [catalog::craw_wurm, catalog::universal_automaton] as [Card; 2] {
+            let id = g.add_card_to_battlefield(s, d());
+            if let Ok(e) = g.resolve_effect(&Effect::Destroy { what: Selector::Target(0) }, &EffectContext::for_spell(s, Some(Target::Permanent(id)), 0, 0)) {
+                g.dispatch_triggers_for_events(&e);
+            }
+        }
+        let two = crabomination::effect::Value::Const(2);
+        for e in [Effect::GainLife { who: Selector::You, amount: two.clone() }, Effect::LoseLife { who: Selector::You, amount: two.clone() }, Effect::Draw { who: Selector::You, amount: two }] {
+            if let Ok(e) = g.resolve_effect(&e, &EffectContext::for_spell(s, None, 0, 0)) { g.dispatch_triggers_for_events(&e); }
+        }
+    }
+    let me = b.me;
+    for d in [catalog::lightning_bolt, catalog::giant_growth] as [Card; 2] {
+        let id = g.add_card_to_hand(me, d());
+        for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 1); }
+        let target = if d().name == "Giant Growth" { g.battlefield.iter().find(|c| c.definition.name == "Serra Angel").map(|c| Target::Permanent(c.id)) } else { Some(Target::Player(b.seat[1])) };
+        let _ = g.perform_action(GameAction::CastSpell { card_id: id, target, additional_targets: vec![], mode: None, x_value: None });
+        let _ = drain(g);
+    }
+    g.players[me].mana_pool.empty();
+    (g.active_player_idx, g.step) = was;
+    g.priority.player_with_priority = was.0;
+}
+
 pub fn told(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     if ev == "self" && def.is_permanent() { return None; }
     let mut b = with(def, if ev == "self" { "etb" } else { ev });
     for p in &mut b.g.players { p.poison_counters = 0; }
+    if rich() { enrich(&mut b); }
     let was = b.g.clone();
     let aims = if ev == "self" { cast_me(&mut b)?; stack_aims(&b.g) } else { fire(&mut b, ev)?; stack_aims(&b.g) };
     if !drain(&mut b.g) { return None; }
