@@ -1961,6 +1961,9 @@ pub enum Predicate {
     /// resolution. Backed by `GameState::players_sacrificed_this_resolution`.
     /// Gates "if you sacrificed a permanent this way, …" (Deadly Brew).
     PlayerSacrificedThisResolution(PlayerRef),
+    /// `who` has a `filter` permanent this effect can have them sacrifice: "each
+    /// player who can't" (Plaguecrafter) is one with none, or Sigarda's.
+    CanSacrifice { who: PlayerRef, filter: SelectionRequirement },
     /// CR 120.10 — excess damage was dealt this resolution
     /// (`GameState.excess_damage_this_resolution`). Orbital Plunge.
     ExcessDamageDealtThisResolution,

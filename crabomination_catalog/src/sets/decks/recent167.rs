@@ -192,13 +192,9 @@ pub fn momentum_breaker() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::EachPlayerDoes {
             who: PlayerRef::EachOpponent,
             body: Box::new(Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(
-                        R::Creature
-                            .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
-                            .and(R::ControlledByYou),
-                    ),
-                    n: Value::ONE,
+                cond: Predicate::CanSacrifice {
+                    who: PlayerRef::You,
+                    filter: R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
                 },
                 then: Box::new(Effect::Sacrifice {
                     who: Selector::You,

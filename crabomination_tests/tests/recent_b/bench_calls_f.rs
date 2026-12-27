@@ -278,3 +278,38 @@ fn a_tobias_raised() {
     drain_stack(&mut g);
     assert_eq!(tokens(&g, 0).len(), 1);
 }
+
+/// "Each player who can't": nothing to sacrifice, or a Sigarda who won't have it.
+#[test]
+fn who_cannot_sacrifice() {
+    let shielded = |def: fn() -> CardDefinition| {
+        let mut g = pod(2);
+        ready(&mut g, 1, catalog::sigarda_host_of_herons());
+        holds(&mut g, 0, &[]);
+        holds(&mut g, 1, &[catalog::opt]);
+        let targets: &[Target] = if def().name == "Invoke Despair" { &[Target::Player(1)] } else { &[] };
+        cast(&mut g, def(), targets);
+        assert_eq!(of_name(&g, "Sigarda, Host of Herons").len(), 1);
+        (life(&g, 1), cards(&g, 1), cards(&g, 0))
+    };
+    assert_eq!(shielded(catalog::plaguecrafter), (20, 0, 0));
+    assert_eq!(shielded(catalog::momentum_breaker), (20, 0, 0));
+    assert_eq!(shielded(catalog::skull_storm), (10, 1, 0));
+    assert_eq!(shielded(catalog::invoke_despair), (14, 1, 3));
+}
+
+/// Shellshock: a Mutagen for each creature dealt damage, and under a Bubble Matrix none is.
+#[test]
+fn a_shellshock() {
+    for bubble in [false, true] {
+        let mut g = pod(3);
+        if bubble {
+            ready(&mut g, 1, catalog::bubble_matrix());
+        }
+        let giant = ready(&mut g, 1, catalog::hill_giant());
+        let bears = ready(&mut g, 2, catalog::grizzly_bears());
+        let card = hand(&mut g, 0, catalog::shellshock());
+        assert!(cast_x(&mut g, card, &[perm(giant), perm(bears)], Some(2), None));
+        assert_eq!(tokens(&g, 0).len(), if bubble { 0 } else { 2 });
+    }
+}

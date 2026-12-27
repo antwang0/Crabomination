@@ -4982,6 +4982,9 @@ impl GameState {
                     _ => false,
                 }
             }
+            Predicate::CanSacrifice { who, filter } => self.resolve_player(who, ctx).is_some_and(|p| {
+                !self.sacrifice_shielded(ctx, p) && !self.sacrifice_candidates(p, filter, ctx.source).is_empty()
+            }),
             Predicate::PlayerSacrificedThisResolution(pref) => self
                 .resolve_player(pref, ctx)
                 .is_some_and(|p| self.scratch.players_sacrificed_this_resolution.contains(&p)),

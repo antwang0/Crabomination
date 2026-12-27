@@ -1196,21 +1196,17 @@ pub fn shellshock() -> CardDefinition {
         "Shellshock",
         cost(&[crate::mana::x(), r()]),
         CardType::Instant,
-        Effect::ForEachOpponentTarget {
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 15,
-                min_targets: 0,
-                filter: R::Creature.and(R::ControlledByOpponent),
-                effect: Box::new(Effect::Seq(vec![
-                    Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost },
-                    Effect::If {
-                        cond: Predicate::ValueAtLeast(Value::XFromCost, Value::ONE),
-                        then: Box::new(create(mutagen_token(), Value::ONE)),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ])),
-            }),
-        },
+        Effect::Seq(vec![
+            Effect::ForEachOpponentTarget {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 15,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::ControlledByOpponent),
+                    effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost }),
+                }),
+            },
+            create(mutagen_token(), Value::CountOf(std::sync::Arc::new(Selector::DamagedThisResolution { filter: R::Creature }))),
+        ]),
     )
 }
 

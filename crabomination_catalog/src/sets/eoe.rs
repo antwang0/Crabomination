@@ -2344,11 +2344,15 @@ pub fn entropic_battlecruiser() -> CardDefinition {
         },
         triggered_abilities: vec![on_attack(Effect::EachPlayerDoes {
             who: PlayerRef::EachOpponent,
-            body: Box::new(Effect::If {
-                cond: Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::ONE),
-                then: Box::new(Effect::Discard { who: Selector::You, amount: Value::ONE, random: false }),
-                else_: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(3) }),
-            }),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                // An empty hand, or a Tamiyo that won't have it.
+                Effect::If {
+                    cond: Predicate::DiscardedThisEffect { who: PlayerRef::You },
+                    then: Box::new(Effect::Noop),
+                    else_: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(3) }),
+                },
+            ])),
         })],
         activated_abilities: vec![station()],
         station: vec![

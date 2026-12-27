@@ -308,3 +308,17 @@ fn doubled(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
     out.sort();
     (!out.is_empty()).then_some(out)
 }
+
+/// `denied`, `LOCK=nodamage`: what a card did all the same where the lock stopped a part of it: "for each creature sacrificed this
+/// way", "you gain life equal to the damage dealt". Every row is to be read beside the text.
+pub fn denied(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let how = std::env::var("LOCK").unwrap_or_else(|_| "nodamage".into());
+    let (_, free) = played(def, ev, "")?;
+    let (before, held) = played(def, ev, &how)?;
+    let names: Vec<&str> = locks(&how).iter().map(|l| l.1.name).collect();
+    let skip: Vec<CardId> = before.battlefield.iter().filter(|c| names.contains(&c.definition.name)).map(|c| c.id).chain([held.src]).collect();
+    // The lock made a difference, and something happened.
+    diff(digest(&free.g, &free.seat, &skip), digest(&held.g, &held.seat, &skip))?;
+    let quiet = |v: Vec<String>| v.into_iter().map(|l| l.split(" mana ").next().unwrap_or_default().to_string()).collect();
+    diff(quiet(digest(&before, &held.seat, &skip)), quiet(digest(&held.g, &held.seat, &skip)))
+}

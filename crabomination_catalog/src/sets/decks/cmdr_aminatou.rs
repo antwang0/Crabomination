@@ -363,10 +363,7 @@ pub fn silent_blade_oni() -> CardDefinition {
 pub fn skull_storm() -> CardDefinition {
     let body = Effect::ForEachOpponent {
         body: Box::new(Effect::If {
-            cond: Predicate::ValueAtLeast(
-                Value::CountOf(std::sync::Arc::new(Selector::ControlledBy { who: PlayerRef::Triggerer, filter: R::Creature })),
-                Value::ONE,
-            ),
+            cond: Predicate::CanSacrifice { who: PlayerRef::Triggerer, filter: R::Creature },
             then: Box::new(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::Triggerer),
                 count: Value::ONE,

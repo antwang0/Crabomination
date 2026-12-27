@@ -120,6 +120,7 @@
 //!   meta_sweep vanished  ... or in exile by then
 //!   meta_sweep onloan   a spell of seat 1's that seat 0 casts does what seat 0's own would (CR 109.5)
 //!   meta_sweep siege    an attack on a planeswalker is an attack (CR 508.1)
+//!   meta_sweep denied   `LOCK=nodamage`: what is left of a card where a lock (above) stops a part of it; to be read
 //!   meta_sweep strangers  cards another permanent exiled are nothing to this one (CR 607.2a)
 //!   meta_sweep buried   with everything exiled that would be put into a graveyard, "destroyed", "milled"
 //!                       and "discarded this way" count the same (CR 614.6)
@@ -1365,7 +1366,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1423,6 +1424,7 @@ fn main() {
                     "siege" => if matches!(ev, "attack" | "o-attack") { subject::siege(&def, ev) } else { None },
                     "cremated" | "risen" => subject::after_death(&def, &mode),
                     "unspelled" => subject::unspelled(&def, ev),
+                    "denied" => locks::denied(&def, ev),
                     "strangers" => subject::strangers(&def, ev),
                     "buried" => subject::buried(&def, ev),
                     "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
