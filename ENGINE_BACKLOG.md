@@ -202,8 +202,8 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 
 Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `meta_sweep_parts/{partly,carried}.rs`.
 
-- ✅ **CR 709.3a / 712.11b / 715.3a: "you may cast that card" is any face of it** (`CastWithoutPayingImmediate` and its kin, 125 cards: Stomp off a Torrential Gearhulk's cousins, Tibalt off a
-  named Valki), paid ones by that face's cost, a copy by a copy of the whole card. **"Cast a [..] spell from among them", "if it's a [..] spell"** is asked of the face:
+- ✅ **CR 709.3a / 712.11b / 715.3a: "you may cast that card" is any face of it** (`CastWithoutPayingImmediate` and its kin, 125 cards: Stomp off an exiled Bonecrusher Giant, Tibalt off a
+  Valki), paid ones by that face's cost, a copy by a copy of the whole card. **"Cast a [..] spell from among them", "if it's a [..] spell"** is asked of the face:
   `SelectionRequirement::CastAs`, written `shortcut::castable_as(what, fits)` in both the choice and the cast (18 cards). A headless seat casts fronts alone.
 - ✅ **CR 118.8 / 118.9d: a cast an effect makes may be kicked** (`game/midway.rs`): kicker, "and/or", multikicker, buyback, entwine, replicate, squad, offspring, action kickers, casualty,
   bargain; on cascade, discover, suspend and "any number of them" too, and off a Bolas's Citadel. The dearest the mana allows leads, which is what a bot takes; what costs a permanent comes last.
@@ -217,6 +217,8 @@ Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `m
   70 was offered on five mana (`settle_target_ask`).
 - ✅ **CR 601.2d: a division among one group of targets is announced** (Rhino, Terrible Trampler), and one whose total the cast decides (Shatterskull Smashing); a target gone took no share with it.
   "Earthbend 3, then earthbend 3" put both on the land that was left (Cracked Earth Technique, Dai Li Agents).
+- ✅ **A spell Kess, Karador, Lurrus, Gisa and Geralf, Serra Paragon or Rivaz lets a player cast from the graveyard was never offered to a person** (`zone_plays.rs` knew Muldrotha's kind
+  of permission alone; it asks `buried_grant` now). **CR 601.2f:** a spell is lit if some target makes it payable: one of any number (strive), or the one it costs least at (`cheapest_aim`).
 - 🔎 Dry: `stacked` (an ability activated twice in a row, 20 rows, all its discards and once-only text).
 - 💡 `meta_sweep carried` plays the client's part: it is the relation that found what no bot could. ⚠ Its rows for a modal spell sent without a mode, and an X named by a target on the
   battlefield, are its own: the client asks for both itself.
