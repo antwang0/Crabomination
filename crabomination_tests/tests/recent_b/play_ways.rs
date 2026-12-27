@@ -1105,3 +1105,17 @@ fn exactly_x_targets_are_all_asked_for() {
     drain_stack(&mut g);
     assert!(g.players[0].has_in_hand(dead[0]) && g.players[0].has_in_hand(dead[2]));
 }
+
+/// CR 601.2g / 106.6 — what the engine could tap for, one who taps their own lands is told to tap for, not that they haven't
+/// the mana: Castle Garenbrig's six, for a creature spell.
+#[test]
+fn mana_the_engine_finds_is_there_for_a_person() {
+    let mut g = pod(2);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    ready(&mut g, 0, catalog::castle_garenbrig());
+    (0..4).for_each(|_| _ = ready(&mut g, 0, catalog::forest()));
+    let titan = hand(&mut g, 0, catalog::primeval_titan());
+    let cast = GameAction::CastSpell { card_id: titan, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.compute_hand_affordances(0).castable.contains(&titan));
+    assert!(matches!(g.perform_action(cast), Err(crabomination::game::GameError::ManualTapRequired { .. })));
+}
