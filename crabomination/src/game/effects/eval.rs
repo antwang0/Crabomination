@@ -8311,6 +8311,13 @@ impl GameState {
                 tick(inner);
                 !self.evaluate_requirement_static_hinted(inner, target, controller, source, hint)
             }
+            R::CastAs(spell) => match target {
+                Target::Permanent(cid) => self.find_card_anywhere(*cid).is_some_and(|c| {
+                    self.evaluate_requirement_static_hinted(spell, target, controller, source, hint)
+                        || self.another_face_is(spell, c, controller)
+                }),
+                Target::Player(_) => false,
+            },
             R::ControlledByYou => match target {
                 // A `Target::Permanent` can address a spell on the stack (its
                 // caster controls it), and a departed object falls back to the
@@ -10428,6 +10435,7 @@ impl GameState {
                     || self.evaluate_requirement_on_card_walk(b, card, controller)
             }
             R::Not(inner) => !self.evaluate_requirement_on_card_walk(inner, card, controller),
+            R::CastAs(spell) => self.castable_as(spell, card, controller),
             R::ControlledByYou => card.controller == controller,
             R::ControlledByOpponent => !self.same_team(card.controller, controller),
             R::YouControlledAsItDealtDamage => self.controlled_as_it_dealt_damage(card.id, controller, None),

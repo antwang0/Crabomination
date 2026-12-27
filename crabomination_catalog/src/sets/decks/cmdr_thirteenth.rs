@@ -880,20 +880,16 @@ pub fn ryan_sinclair() -> CardDefinition {
         // card ends the reveal rather than being skipped.
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
             Effect::ExileTopUntilNonland { who: PlayerRef::You },
-            Effect::If {
-                cond: Predicate::ValueAtMost(
-                    Value::ManaValueOf(std::sync::Arc::new(Selector::ExiledThisResolution { filter: R::Nonland })),
-                    Value::PowerOf(std::sync::Arc::new(Selector::This)),
-                ),
-                then: Box::new(Effect::CastWithoutPayingImmediate {
-                    what: Selector::ExiledThisResolution { filter: R::Nonland },
+            Effect::WithX {
+                x: Value::PowerOf(std::sync::Arc::new(Selector::This)),
+                body: Box::new(Effect::CastWithoutPayingImmediate {
+                    what: Selector::ExiledThisResolution { filter: R::ManaValueAtMostXFromCost.as_a_spell() },
                     source_zone: Zone::Exile,
                     exile_after: false,
                     copy: false,
                     reduce_generic: 0,
                     pay_own_cost: false,
                 }),
-                else_: Box::new(Effect::Noop),
             },
             Effect::BottomInRandomOrder { what: Selector::ExiledThisResolution { filter: R::Any } },
         ]))],

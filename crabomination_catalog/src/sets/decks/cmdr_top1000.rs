@@ -305,7 +305,7 @@ pub fn beseech_the_mirror() -> CardDefinition {
             Effect::If {
                 cond: Predicate::SpellWasBargained,
                 then: Box::new(Effect::CastWithoutPayingImmediate {
-                    what: Selector::ExiledThisResolution { filter: R::Nonland.and(R::ManaValueAtMost(4)) },
+                    what: Selector::ExiledThisResolution { filter: R::ManaValueAtMost(4).as_a_spell() },
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,

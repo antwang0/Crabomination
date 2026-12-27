@@ -1143,16 +1143,13 @@ pub fn kyloxs_voltstrider() -> CardDefinition {
             ..Default::default()
         }],
         triggered_abilities: vec![on_attack(crate::effect::shortcut::choose_one_then(
-            Selector::MatchingAmong {
-                inner: std::sync::Arc::new(Selector::CardExiledWithSource),
-                filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-            },
+            crate::effect::shortcut::castable_as(Selector::CardExiledWithSource, R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
             PlayerRef::You,
             Effect::Seq(vec![
                 Effect::BottomInsteadAfterGrantedCast { what: crate::effect::shortcut::chosen_one() },
                 // Its own cost is paid: the printed line has no "without paying".
                 Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::shortcut::chosen_one(),
+                    what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,

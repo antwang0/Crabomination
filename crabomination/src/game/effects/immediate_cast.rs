@@ -4,6 +4,7 @@
 //! paying its mana cost" — Blue Mage's Cane).
 
 use super::cast_aim::CastAim;
+use crate::game::midway::Midway;
 use super::{EffectContext, EntityRef};
 use crate::card::{CardId, SelectionRequirement, Zone};
 use crate::decision::OptionalKind;
@@ -12,20 +13,51 @@ use crate::game::GameState;
 use crate::game::types::{GameError, GameEvent};
 use crate::mana::ManaCost;
 
+/// What an immediate cast pays, whichever face is cast; taxes and discounts still apply.
+#[derive(Clone, Copy)]
+pub(super) enum Owes<'a> {
+    Nothing,
+    /// The spell's own cost.
+    Own,
+    /// ... with mana of any type (CR 609.4b): the pips as generic, {X} still {X}.
+    AnyType,
+    /// ... and this besides.
+    Extra(&'a ManaCost),
+    /// This instead (CR 118.9).
+    Instead(&'a ManaCost),
+    /// Life equal to its mana value (CR 119.4).
+    Life,
+}
+
+impl Owes<'_> {
+    /// The mana, `None` for a cast that owes none of its own.
+    fn mana(self, spell: &ManaCost) -> Option<ManaCost> {
+        Some(match self {
+            Owes::Nothing | Owes::Life => return None,
+            Owes::Own => spell.clone(),
+            Owes::AnyType => spell.payable_with_any_type(),
+            Owes::Extra(more) => {
+                let mut cost = spell.clone();
+                cost.symbols.extend(more.symbols.iter().cloned());
+                cost
+            }
+            Owes::Instead(cost) => cost.clone(),
+        })
+    }
+}
+
 impl GameState {
-    /// The shared body. `cost_override` replaces the card's mana cost (an
-    /// alternative cost, CR 118.9); taxes and discounts still apply.
+    /// The shared body. A seat that is asked may cast any face of the card (CR 709.3a, 712.11b, 715.3a: the effect names the
+    /// card) and add its optional costs (`midway.rs`).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cast_immediate(
         &mut self,
         what: &Selector,
         source_zone: &Zone,
         exile_after: &bool,
-        pay_own_cost: &bool,
+        owes: Owes,
         copy: &bool,
         reduce_generic: &u32,
-        cost_override: Option<&ManaCost>,
-        pay_life: bool,
         ctx: &EffectContext,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
@@ -56,26 +88,19 @@ impl GameState {
         // mana via `cast_card_from_zone_spending`, so it needs its own
         // check — asked here so the controller isn't even offered a cast
         // that can't happen (the prompt is a few lines down).
+        let mut front_barred = false;
         if matches!(
             source_zone,
             crate::card::Zone::Graveyard | crate::card::Zone::Library | crate::card::Zone::Exile
         ) {
             let def = self.find_card_anywhere(card_id).map(|c| c.definition.arc());
-            if let Some(def) = def
-                && self.cast_from_zone_blocked(ctx.controller, &def, *source_zone)
-            {
-                return Ok(());
-            }
+            front_barred = def.is_some_and(|def| self.cast_from_zone_blocked(ctx.controller, &def, *source_zone));
         }
         // The CR 101.2 player, name, turn and board locks, read the same way (CR 608.2: a
         // cast that can't happen does nothing) — `cast_card_for_free` asks them
         // too. A Windbrisk Heights hideaway cast under a lock came back `Err`
         // with the ability already popped (pod seat test, 2026-10-18).
-        if let Some(card) = self.find_card_anywhere(card_id)
-            && self.resolution_cast_locked(ctx.controller, card)
-        {
-            return Ok(());
-        }
+        front_barred |= self.find_card_anywhere(card_id).is_some_and(|c| self.resolution_cast_locked(ctx.controller, c));
         // Lands are played, not cast — skip them silently. This
         // makes `ForEach LastMoved → CastWithoutPayingImmediate`
         // safe to use over a mixed top-of-library exile (e.g.
@@ -84,7 +109,17 @@ impl GameState {
             .find_card_anywhere(card_id)
             .map(|c| c.definition.card_types.contains(&crate::card::CardType::Land))
             .unwrap_or(false);
-        if is_land { return Ok(()); }
+        front_barred |= is_land;
+        let less = owes.mana(&ManaCost::default()).is_some().then_some(*reduce_generic);
+        // "If it's a [spell]": the faces it allows (`SelectionRequirement::CastAs`).
+        let fits = allowed_faces(what).map(|f| f.resolve_x(ctx.x_value));
+        front_barred |= fits.as_ref().is_some_and(|f| {
+            !self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(card_id), ctx.controller, ctx.source)
+        });
+        let any = fits.clone().unwrap_or(SelectionRequirement::Any);
+        if front_barred && !self.has_free_face(card_id, ctx.controller, *source_zone, &any) {
+            return Ok(());
+        }
         // A free cast is optional; it is declined when it would carry
         // the battlefield past the engine's bound — `CopyCardAndCastFree`
         // has the Surge to Victory / Leitmotif Composer story.
@@ -98,7 +133,8 @@ impl GameState {
         let source_for_ask = ctx.source.unwrap_or(CardId(0));
         // "Paying life equal to the spell's mana value" (CR 119.4: only with
         // at least that much life). A headless seat keeps five life back.
-        let life_cost = if pay_life {
+        let pay_life = matches!(owes, Owes::Life);
+        let mut life_cost = if pay_life {
             let mv = self.find_card_anywhere(card_id).map_or(0, |c| c.definition.cost.cmc());
             let life = self.life_to_pay(ctx.controller);
             if !self.can_pay_life(ctx.controller, mv) {
@@ -120,7 +156,7 @@ impl GameState {
         // which the resumed context wouldn't.
         let asking = self.asks_immediate_cast(ctx.controller).then(|| Effect::EachPlayerDoes {
             who: PlayerRef::Seat(ctx.controller),
-            body: Box::new(pinned_to(effect, card_id)),
+            body: Box::new(pinned_to(effect, card_id, fits.clone())),
         });
         let mut cursor = 0;
         let yes = match (&asking, self.decider.kind()) {
@@ -128,12 +164,12 @@ impl GameState {
                 let name = self.find_card_anywhere(card_id).map_or("it", |c| c.definition.name);
                 let prompt = if pay_life {
                     format!("Cast {name} by paying {life_cost} life?")
-                } else if let Some(cost) = cost_override {
-                    format!("Cast {name} by paying {}?", cost.summary())
-                } else if *pay_own_cost {
-                    format!("Cast {name} for its cost?")
-                } else if *reduce_generic > 0 {
+                } else if matches!(owes, Owes::Own) && *reduce_generic > 0 {
                     format!("Cast {name} for {{{reduce_generic}}} less?")
+                } else if matches!(owes, Owes::Own) {
+                    format!("Cast {name} for its cost?")
+                } else if let Some(cost) = owes.mana(&self.find_card_anywhere(card_id).map(|c| c.definition.cost.clone()).unwrap_or_default()) {
+                    format!("Cast {name} by paying {}?", cost.summary())
                 } else {
                     format!("Cast {name} without paying its mana cost?")
                 };
@@ -151,7 +187,7 @@ impl GameState {
                     source: source_for_ask,
                     description: if pay_life {
                         format!("Cast it by paying {life_cost} life?")
-                    } else if *pay_own_cost {
+                    } else if matches!(owes, Owes::Own | Owes::AnyType | Owes::Extra(_)) && *reduce_generic == 0 {
                         "Cast the copy for its cost?".to_string()
                     } else if *reduce_generic > 0 {
                         format!("Cast for {{{reduce_generic}}} less?")
@@ -170,11 +206,27 @@ impl GameState {
             }
             return Ok(());
         }
-        let Some(spell) = self.find_card_anywhere(card_id).cloned() else { return Ok(()) };
+        let Some(whole) = self.find_card_anywhere(card_id).cloned() else { return Ok(()) };
+        let face = match &asking {
+            Some(rerun) => {
+                let Some(face) = self.ask_free_face_paying(&mut cursor, &whole, ctx.controller, *source_zone, Some(&any), less, rerun) else {
+                    return Ok(());
+                };
+                face
+            }
+            None => None,
+        };
+        let spell = face.as_ref().map_or(&whole, |f| &f.shown).clone();
         let card_def = spell.definition.arc();
-        let billed = (*reduce_generic > 0 || *pay_own_cost || cost_override.is_some())
-            .then(|| cost_override.cloned().unwrap_or_else(|| card_def.cost.clone()));
-        let cast_zone = if *copy { crate::card::Zone::Hand } else { *source_zone };
+        if pay_life && face.is_some() {
+            life_cost = card_def.cost.cmc();
+            if !self.can_pay_life(ctx.controller, life_cost) {
+                self.clear_answer_log();
+                return Ok(());
+            }
+        }
+        let billed = owes.mana(&card_def.cost);
+        let cast_zone = if *copy { copy_zone(*source_zone) } else { *source_zone };
         // CR 107.3a — a cast that pays for {X} chooses it; one that doesn't pay
         // has X = 0 (CR 107.3b).
         let mut x_value = None;
@@ -206,6 +258,25 @@ impl GameState {
         // mass effect too, and a stale `target` on the stack item made
         // Devastation Tide a "spell with a single target" for Radiant Performer
         // (an 8-seat pod copied it 431 times).
+        if let Some(rerun) = asking.as_ref().filter(|_| face.is_none()) {
+            let midway = Midway {
+                player: ctx.controller,
+                zone: *source_zone,
+                copy: *copy,
+                cost: {
+                    let mut cost = billed.clone().unwrap_or_default();
+                    cost.reduce_generic(*reduce_generic);
+                    cost
+                },
+                x: x_value,
+                life: life_cost,
+                exile_after: *exile_after,
+            };
+            match self.offer_extra(&mut cursor, &spell, &midway, rerun, events) {
+                None | Some(true) => return Ok(()),
+                Some(false) => {}
+            }
+        }
         let aim = if let Some(rerun) = &asking {
             let Some(aim) = self.ask_cast_aim(&mut cursor, &spell, ctx.controller, x_value.unwrap_or(0), rerun) else {
                 return Ok(());
@@ -224,33 +295,50 @@ impl GameState {
         if asking.is_some() {
             self.clear_answer_log();
         }
-        // CR 601.2c — a target the spell can't reach is a cast that can't
-        // happen: decline before the copy is minted or the cost paid.
         let Some(aim) = aim else { return Ok(()) };
-        if self.cast_target_unreachable(card_id, ctx.controller, aim.target.as_ref(), &aim.more) {
-            return Ok(());
-        }
-        // CR 707.12 — `copy` casts a materialized copy (the original
-        // stays put); the copy ceases to exist off the stack.
+        // CR 707.12 — `copy` casts a materialized copy, made where the card is
+        // (the original stays put); it ceases to exist off the stack.
         let cast_id = if *copy {
-            let copy_id = self.next_id();
-            let inst = crate::card::CardInstance::new(
-                copy_id,
-                (*card_def).clone(),
-                ctx.controller,
-            );
-            self.players[ctx.controller].hand.push(inst);
-            copy_id
+            self.stage_copy(whole.definition.arc(), ctx.controller, cast_zone)
         } else {
             card_id
         };
+        let bill = Bill {
+            cost: billed,
+            less: *reduce_generic,
+            life: life_cost,
+            x: x_value,
+            zone: cast_zone,
+            exile_after: *exile_after,
+            copy: *copy,
+        };
+        let done = self.wearing(cast_id, face, |g| g.pay_and_cast(ctx.controller, cast_id, aim, bill, events));
+        if *copy {
+            self.drop_copy(cast_id, ctx.controller, cast_zone);
+        }
+        done
+    }
+
+    /// Pay `bill` and cast `cast_id`, which wears the face it is cast by. A cast that can't happen (CR 608.2) does nothing.
+    fn pay_and_cast(
+        &mut self,
+        caster: usize,
+        cast_id: CardId,
+        aim: CastAim,
+        bill: Bill,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let Bill { cost: billed, less, life, x: x_value, zone: cast_zone, exile_after, copy } = bill;
+        let Some(card_def) = self.find_card_anywhere(cast_id).map(|c| c.definition.arc()) else { return Ok(()) };
+        // CR 601.2c — a target the spell can't reach is a cast that can't
+        // happen: decline before the cost is paid.
+        if self.cast_target_unreachable(cast_id, caster, aim.target.as_ref(), &aim.more) {
+            return Ok(());
+        }
         // CR 118.9d — nothing stands in for an additional cost: a spell whose
         // "sacrifice a creature" can't be paid isn't cast.
         let named = aim.target.iter().count() + aim.more.len();
-        if !self.printed_costs_payable(ctx.controller, cast_id, x_value, named) {
-            if *copy {
-                self.players[ctx.controller].hand.retain(|c| c.id != cast_id);
-            }
+        if !self.printed_costs_payable(caster, cast_id, x_value, named) {
             return Ok(());
         }
         // "That copy costs {N} less to cast" — pay the discounted
@@ -269,30 +357,25 @@ impl GameState {
         let Some(card) = self.find_card_anywhere(cast_id) else { return Ok(()) };
         let x = x_value.unwrap_or(0);
         let discounted =
-            self.immediate_cast_bill(card, ctx.controller, cast_zone, &cost, *reduce_generic, (aim.target.as_ref(), &aim.more), x);
-        let kind = self.spell_kind_for(ctx.controller, card);
+            self.immediate_cast_bill(card, caster, cast_zone, &cost, less, (aim.target.as_ref(), &aim.more), x);
+        let kind = self.spell_kind_for(caster, card);
         if !discounted.symbols.is_empty() {
             // Nobody can tap a land mid-resolution, so a pod seat's payment is
             // tapped for; a duel's keeps the forced-only rule its nets saw.
-            let forced_only = owes_its_own && self.seat_prompts(ctx.controller) && !self.commander_game();
-            match self.try_pay_with_auto_tap_kind(ctx.controller, &discounted, forced_only, &kind) {
+            let forced_only = owes_its_own && self.seat_prompts(caster) && !self.commander_game();
+            match self.try_pay_with_auto_tap_kind(caster, &discounted, forced_only, &kind) {
                 Ok(receipt) => {
                     mana_spent = receipt
                         .pool_before
                         .floating()
-                        .saturating_sub(self.players[ctx.controller].mana_pool.floating());
-                    self.stamp_spent_colors(ctx.controller, cast_id, &receipt);
-                    self.pay_life_cost(ctx.controller, receipt.side_effects.life_lost);
+                        .saturating_sub(self.players[caster].mana_pool.floating());
+                    self.stamp_spent_colors(caster, cast_id, &receipt);
+                    self.pay_life_cost(caster, receipt.side_effects.life_lost);
                 }
-                Err(_) => {
-                    if *copy {
-                        self.players[ctx.controller].hand.retain(|c| c.id != cast_id);
-                    }
-                    return Ok(());
-                }
+                Err(_) => return Ok(()),
             }
         }
-        self.pay_life_cost(ctx.controller, life_cost);
+        self.pay_life_cost(caster, life);
         // Paying can take the card with it — a life payment that
         // drops the controller out of a pod removes every card they
         // own (CR 800.4a; pod seed 25048, Emet-Selch recasting Rite
@@ -302,28 +385,22 @@ impl GameState {
         }
         self.stamp_cast_modes(cast_id, &aim.picks);
         let cast_events = self.cast_card_from_zone_spending(
-            ctx.controller,
+            caster,
             cast_id,
             cast_zone,
             aim.target,
             aim.more,
             aim.mode,
             x_value,
-            *exile_after,
+            exile_after,
             mana_spent,
         );
         let cast_events = match cast_events {
             Ok(evs) => evs,
-            Err(e) => {
-                if *copy {
-                    // Unmaterialize the rejected copy.
-                    self.players[ctx.controller].hand.retain(|c| c.id != cast_id);
-                    return Ok(());
-                }
-                return Err(e);
-            }
+            Err(_) if copy => return Ok(()),
+            Err(e) => return Err(e),
         };
-        if *copy {
+        if copy {
             for item in self.stack.iter_mut().rev() {
                 if let crate::game::types::StackItem::Spell { card, .. } = item
                     && card.id == cast_id
@@ -389,40 +466,61 @@ impl GameState {
         if def.is_land() || def.name.is_empty() {
             return false;
         }
-        // CR 707.12 — the copy is created in the card's zone: a copy of an
-        // exiled card is cast from exile (so "cast from your hand" triggers —
-        // Baron Helmut Zemo's own connive — don't see it); any other copy is
-        // staged in hand.
-        let in_exile = self.exile.iter().any(|c| c.id == id);
-        self.cast_copy_of_free(def, in_exile, None, ctx, events)
+        let zone = self.find_card_zone(id).map_or(Zone::Hand, copy_zone);
+        self.cast_copy_of_free(def, zone, None, ctx, events)
     }
 
-    /// Stage a copy of `def` in exile (`in_exile`) or in hand, and cast it for free.
+    /// CR 707.12 — a copy of `def` by `player` in `zone` (`copy_zone`).
+    pub(crate) fn stage_copy(&mut self, def: std::sync::Arc<crate::card::CardDefinition>, player: usize, zone: Zone) -> CardId {
+        let id = self.next_id();
+        let mut copy = crate::card::CardInstance::new(id, def, player);
+        copy.is_token = true;
+        match zone {
+            Zone::Exile => self.exile.push(copy),
+            Zone::Graveyard => self.players[player].graveyard.push(copy),
+            _ => self.players[player].hand.push(copy),
+        }
+        id
+    }
+
+    /// Copies of `cards`, each cast for free by a seat that names its targets; one not cast ceases to exist.
+    pub(super) fn copies_named(&mut self, cards: &[CardId], player: usize) -> Vec<Effect> {
+        let mut out = Vec::new();
+        for &id in cards {
+            let Some(def) = self.find_card_anywhere(id).map(|c| c.definition.arc()).filter(|d| !d.name.is_empty()) else { continue };
+            let zone = self.find_card_zone(id).map_or(Zone::Hand, copy_zone);
+            let card = self.stage_copy(def, player, zone);
+            out.push(Effect::CastFreeNaming { card, player, zone, exile_after: false, fits: Some(Box::new(SelectionRequirement::Any)) });
+            out.push(Effect::SettleUncast { cards: vec![card], player, zone, to: UncastDest::Cease });
+        }
+        out
+    }
+
+    /// An uncast copy ceases to exist.
+    fn drop_copy(&mut self, id: CardId, player: usize, zone: Zone) {
+        match zone {
+            Zone::Exile => {
+                if self.exile.iter().any(|c| c.id == id) {
+                    self.exile.retain(|c| c.id != id);
+                }
+            }
+            Zone::Graveyard => _ = Self::take_card(&mut self.players[player].graveyard, id),
+            _ => _ = Self::take_card(&mut self.players[player].hand, id),
+        }
+    }
+
+    /// Stage a copy of `def` in `zone` and cast it for free.
     pub(super) fn cast_copy_of_free(
         &mut self,
         def: std::sync::Arc<crate::card::CardDefinition>,
-        in_exile: bool,
+        zone: Zone,
         x: Option<u32>,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> bool {
-        let zone = if in_exile { Zone::Exile } else { Zone::Hand };
-        let copy = self.next_id();
-        let mut inst = crate::card::CardInstance::new(copy, def, ctx.controller);
-        inst.is_token = true;
-        let effect = inst.definition.effect.clone();
-        if in_exile {
-            self.exile.push(inst);
-        } else {
-            self.players[ctx.controller].hand.push(inst);
-        }
-        let drop_copy = |g: &mut GameState| {
-            if in_exile {
-                g.exile.retain(|c| c.id != copy);
-            } else {
-                g.players[ctx.controller].hand.retain(|c| c.id != copy);
-            }
-        };
+        let effect = def.effect.clone();
+        let copy = self.stage_copy(def, ctx.controller, zone);
+        let drop_copy = |g: &mut GameState| g.drop_copy(copy, ctx.controller, zone);
         // "You may cast the copy" is declined when the cast would carry
         // the battlefield past the engine's bound (`MAX_BATTLEFIELD`,
         // the same one a token batch is capped at): Surge to Victory
@@ -496,8 +594,34 @@ impl GameState {
     }
 }
 
-/// `cast` (an immediate-cast arm) over `card` alone.
-fn pinned_to(cast: &Effect, card: CardId) -> Effect {
+/// Where a copy of a card in `zone` is made and cast from (CR 707.12). One made in a library would be its top card: it is
+/// staged in the hand.
+pub(crate) fn copy_zone(zone: Zone) -> Zone {
+    if matches!(zone, Zone::Exile | Zone::Graveyard) { zone } else { Zone::Hand }
+}
+
+/// What an immediate cast pays, and where from.
+struct Bill {
+    cost: Option<ManaCost>,
+    less: u32,
+    life: u32,
+    x: Option<u32>,
+    zone: Zone,
+    exile_after: bool,
+    copy: bool,
+}
+
+/// The spells an immediate cast of `what` allows, where it says.
+fn allowed_faces(what: &Selector) -> Option<&SelectionRequirement> {
+    match what {
+        Selector::MatchingAmong { filter: SelectionRequirement::CastAs(f), .. }
+        | Selector::ExiledThisResolution { filter: SelectionRequirement::CastAs(f) } => Some(f),
+        _ => None,
+    }
+}
+
+/// `cast` (an immediate-cast arm) over `card` alone, by the faces `fits` it.
+fn pinned_to(cast: &Effect, card: CardId, fits: Option<SelectionRequirement>) -> Effect {
     let mut pinned = cast.clone();
     if let Effect::CastWithoutPayingImmediate { what, .. }
     | Effect::CastImmediateAnyManaType { what, .. }
@@ -506,6 +630,9 @@ fn pinned_to(cast: &Effect, card: CardId) -> Effect {
     | Effect::CastImmediatePayingExtra { what, .. } = &mut pinned
     {
         *what = Selector::ExactObjects(vec![card]);
+        if let Some(fits) = fits {
+            *what = Selector::MatchingAmong { inner: std::sync::Arc::new(what.clone()), filter: SelectionRequirement::CastAs(std::sync::Arc::new(fits)) };
+        }
     }
     pinned
 }
@@ -595,6 +722,13 @@ impl GameState {
             self.clear_answer_log();
             return Ok(());
         }
+        if face.is_none() {
+            let midway = Midway::free(player, zone, exile_after);
+            match self.offer_extra(&mut cursor, shown, &midway, effect, events) {
+                None | Some(true) => return Ok(()),
+                Some(false) => {}
+            }
+        }
         let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
         self.clear_answer_log();
         let Some(aim) = aim else { return Ok(()) };
@@ -638,7 +772,7 @@ impl GameState {
                 }
                 UncastDest::Hand => self.move_card_to(id, &ZoneDest::Hand(owner), ctx, events),
                 UncastDest::Exile => self.move_card_to(id, &ZoneDest::Exile, ctx, events),
-                UncastDest::Cease => self.exile.retain(|c| c.id != id),
+                UncastDest::Cease => self.drop_copy(id, player, zone),
                 UncastDest::StayAndDraw => {
                     let draw = Effect::Draw { who: Selector::Player(PlayerRef::Seat(player)), amount: crate::effect::Value::ONE };
                     self.run_effect(&draw, ctx, events)?;
@@ -667,12 +801,21 @@ impl GameState {
     ) -> Result<(), GameError> {
         let me = ctx.controller;
         // CR 601.2c — a spell with no target to name can't be cast.
+        let within = SelectionRequirement::ManaValueAtMost(mv_budget);
+        let allowed = fits.clone().map_or(within.clone(), |f| within.and(f));
         let castable: Vec<(CardId, u32, String)> = offers
             .iter()
-            .filter(|id| !self.cast_target_unreachable(**id, me, None, &[]))
             .filter_map(|id| self.find_card_anywhere(*id))
-            .filter(|c| !c.definition.is_land() && c.definition.cost.cmc() <= mv_budget)
-            .map(|c| (c.id, c.definition.cost.cmc(), c.definition.name.to_string()))
+            .filter(|c| {
+                let front = !c.definition.is_land()
+                    && c.definition.cost.cmc() <= mv_budget
+                    && fits.as_ref().is_none_or(|f| {
+                        self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(c.id), me, ctx.source)
+                    })
+                    && !self.cast_target_unreachable(c.id, me, None, &[]);
+                front || self.has_free_face(c.id, me, zone, &allowed)
+            })
+            .map(|c| (c.id, c.definition.cost.cmc().min(mv_budget), c.definition.name.to_string()))
             .collect();
         if castable.is_empty() || budget == 0 {
             return Ok(());

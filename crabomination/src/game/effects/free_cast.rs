@@ -11,11 +11,11 @@ use crate::game::GameState;
 use crate::game::types::{GameError, GameEvent, StackItem, Target};
 
 impl GameState {
-    /// Offer the controller one hand card `eligible` accepts (a headless seat
+    /// Offer the controller one hand card castable as `fits` says (a headless seat
     /// takes the highest mana value), cast it free, else run `else_`.
     pub(super) fn may_cast_from_hand_free(
         &mut self,
-        eligible: impl Fn(&CardInstance) -> bool,
+        fits: crate::card::SelectionRequirement,
         prompt: &str,
         else_: &Effect,
         ctx: &EffectContext,
@@ -24,11 +24,10 @@ impl GameState {
     ) -> Result<(), GameError> {
         let me = ctx.controller;
         let hand = &self.players[me].hand;
-        let candidates: Vec<(CardId, String)> =
-            hand.iter().filter(|c| eligible(c)).map(|c| (c.id, c.definition.name.to_string())).collect();
+        let candidates = self.castable_among(hand.iter(), &fits, me);
         let auto = hand
             .iter()
-            .filter(|c| eligible(c))
+            .filter(|c| candidates.iter().any(|(id, _)| *id == c.id))
             .max_by_key(|c| c.definition.cost.cmc())
             .map(|c| vec![c.id])
             .unwrap_or_default();
@@ -50,7 +49,7 @@ impl GameState {
             p
         };
         let Some(pick) = picked.first().copied() else { return self.run_effect(else_, ctx, events) };
-        self.cast_picked_free(pick, crate::card::Zone::Hand, false, None, ctx, events)?;
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, Some(fits), ctx, events)?;
         // "If you don't": a pick that couldn't be cast is not cast. Asked again
         // once a parked cast has settled.
         let cast = crate::effect::Predicate::EntityMatches {
@@ -219,7 +218,19 @@ impl GameState {
         let zone = crate::card::Zone::Exile;
         let Some(face) = self.ask_free_face(&mut cursor, &spell, player, zone, fits, effect) else { return Ok(()) };
         let shown = face.as_ref().map_or(&spell, |f| &f.shown);
-        let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
+        let kicked = if face.is_none() {
+            let midway = crate::game::midway::Midway::free(player, zone, false);
+            let Some(done) = self.offer_extra(&mut cursor, shown, &midway, effect, events) else { return Ok(()) };
+            done
+        } else {
+            false
+        };
+        let aim = if kicked {
+            None
+        } else {
+            let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
+            aim
+        };
         self.clear_answer_log();
         if let Some(aim) = aim {
             events.extend(self.wearing(card, face, |g| g.cast_card_aimed(player, card, zone, aim, None, false))?);
@@ -274,6 +285,7 @@ impl GameState {
         zone: crate::card::Zone,
         exile_after: bool,
         source: CardId,
+        fits: crate::card::SelectionRequirement,
         effect: &Effect,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
@@ -292,7 +304,7 @@ impl GameState {
             return Ok(());
         };
         let Some(pick) = picked.first().copied() else { return Ok(()) };
-        self.cast_picked_free(pick, zone, exile_after, None, ctx, events)
+        self.cast_picked_free(pick, zone, exile_after, Some(fits), ctx, events)
     }
 
     /// `Effect::CastUpToFreeFromHandAndGraveyard` (Invoke Calamity): one pick
@@ -326,9 +338,15 @@ impl GameState {
                     .filter(|c| kaya && c.owner == me && !c.face_down)
                     .map(|c| (c, crate::card::Zone::Exile)),
             )
-            .filter(|(c, _)| Some(c.id) != ctx.source && c.definition.cost.cmc() <= cap)
-            .filter(|(c, _)| self.evaluate_requirement_on_card(filter, c, me) && !self.resolution_cast_locked(me, c))
-            .map(|(c, z)| (c.id, c.definition.cost.cmc(), z))
+            .filter(|(c, _)| Some(c.id) != ctx.source)
+            .filter(|(c, zone)| {
+                let front = c.definition.cost.cmc() <= cap
+                    && self.evaluate_requirement_on_card(filter, c, me)
+                    && !self.resolution_cast_locked(me, c);
+                let within = filter.clone().and(crate::card::SelectionRequirement::ManaValueAtMost(cap));
+                front || (count == 1 && self.has_free_face(c.id, me, *zone, &within))
+            })
+            .map(|(c, z)| (c.id, c.definition.cost.cmc().min(cap), z))
             .collect();
         if pool.is_empty() {
             return Ok(());

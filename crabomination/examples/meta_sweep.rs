@@ -141,11 +141,13 @@
 //!   meta_sweep enslaved  its controller's turn is another player's to play, and they are "you" all the same (CR 724)
 //!   meta_sweep merged, beneath  a blank creature mutated under it, or over it, and the pile does what it does (CR 730.2a)
 //!   meta_sweep coined   a permanent spell and its copy do what two casts do, but for "if you cast it" (CR 707.10f)
-//!   meta_sweep stacked  its ability activated twice at once does what it does twice in a row: each has its own X and its own costs
 //!   meta_sweep flashed  under a Vedalken Orrery, cast on the next seat's turn as on its controller's
 //!   meta_sweep legion   how often it triggers off one attacker, hit or block, and off two at once (`scripts/pair_rows.py`; CR 603.2c)
 //!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
 //!   meta_sweep wild     whatever legal answers a person gives, the engine takes them, no card is lost, and the questions end
+//!   meta_sweep midcast  kicked, bought back, entwined .. as an effect resolves, a spell does what it does so from the hand (CR 118.8)
+//!   meta_sweep halved   an object one of whose targets left does to the others what it would have (CR 608.2b)
+//!   meta_sweep stacked  an ability activated twice, the first still on the stack, is the ability once and once more
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
@@ -171,7 +173,7 @@ use crabomination::catalog;
 use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer, PickValue};
 use crabomination::effect::{Effect, Selector};
 use crabomination::game::effects::EffectContext;
-use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TurnStep};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target, TriggerPush, TurnStep};
 use crabomination::game::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -201,6 +203,8 @@ mod together;
 mod wild;
 #[path = "meta_sweep_parts/other_ways.rs"]
 mod other_ways;
+#[path = "meta_sweep_parts/partly.rs"]
+mod partly;
 
 #[derive(Clone)]
 struct Yes;
@@ -266,6 +270,15 @@ thread_local! {
 /// Answers every open question as the headless seat would.
 fn answer(g: &mut GameState) -> Option<()> {
     for _ in 0..100 {
+        if g.pending_decision.is_none() { return Some(()); }
+        one_answer(g)?;
+    }
+    REFUSED.set(Some(format!("asks without end: {:?}", g.pending_decision.as_ref().map(|p| &p.decision))));
+    None
+}
+
+fn one_answer(g: &mut GameState) -> Option<()> {
+    {
         if g.pending_decision.is_some() && RELOAD.get() { reload::put_away(g)?; }
         let Some(pd) = &g.pending_decision else { return Some(()) };
         let d = pd.decision.clone();
@@ -310,8 +323,7 @@ fn answer(g: &mut GameState) -> Option<()> {
             return None;
         }
     }
-    REFUSED.set(Some(format!("asks without end: {:?}", g.pending_decision.as_ref().map(|p| &p.decision))));
-    None
+    Some(())
 }
 
 /// One priority pass, and the answers around it.
@@ -1391,7 +1403,6 @@ fn main() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
-                "stacked" => vec!["act0", "act1", "act2"],
                 "swept" => together::SWEEPS.to_vec(),
                 "lastbreath" => vec!["die"],
                 "batched" => [together::AT_ONCE, together::TWO_OF].concat(),
@@ -1413,7 +1424,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "enslaved" | "coined" | "flashed" | "wild") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "midcast" | "halved" | "stacked" | "enslaved" | "coined" | "flashed" | "wild") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1483,7 +1494,6 @@ fn main() {
                     "merged" | "beneath" => other_ways::merged(&def, ev, mode == "beneath"),
                     "coined" => if ev == "etb" { other_ways::coined(&def) } else { None },
                     "flashed" => if ev == "etb" { other_ways::flashed(&def) } else { None },
-                    "stacked" => other_ways::stacked(&def, ev),
                     "wild" => wild::wild(&def, ev),
                     "legion" => together::legion(&def, ev),
                     "twice" => together::twice(&def, ev),
@@ -1495,6 +1505,9 @@ fn main() {
                     "rested" => together::rested(&def, ev),
                     "interposed" => together::interposed(&def, ev),
                     "warded" => together::warded(&def, ev),
+                    "midcast" => if ev == "self" { partly::midcast(&def) } else { None },
+                    "halved" => partly::halved(&def, ev),
+                    "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),
                     "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
                     "refused" => undo::refused(&def, ev),

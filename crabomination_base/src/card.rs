@@ -5409,6 +5409,10 @@ pub enum SelectionRequirement {
     And(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Or(std::sync::Arc<SelectionRequirement>, std::sync::Arc<SelectionRequirement>),
     Not(std::sync::Arc<SelectionRequirement>),
+    /// CR 601.3e — "cast a [filter] spell from among [cards]": a card some face of which is such a spell, for a seat that is
+    /// asked which (`game/free_face.rs`); its front alone for one that isn't. As the filter of what an immediate cast casts,
+    /// the faces it allows.
+    CastAs(std::sync::Arc<SelectionRequirement>),
     /// The player the effect's source is attached to, as a player target — a
     /// Curse's "target players other than that player" is
     /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
@@ -5476,6 +5480,10 @@ impl SelectionRequirement {
     }
     pub fn negate(self) -> Self {
         Self::Not(std::sync::Arc::new(self))
+    }
+    /// [`Self::CastAs`]: a card that may be cast as such a spell.
+    pub fn as_a_spell(self) -> Self {
+        Self::CastAs(std::sync::Arc::new(Self::Nonland.and(self)))
     }
 
     /// This filter, restricted to a card in your graveyard. The filter language
@@ -5984,7 +5992,7 @@ impl SelectionRequirement {
             Self::And(a, b) | Self::Or(a, b) => {
                 a.names_x_or_converge() || b.names_x_or_converge()
             }
-            Self::Not(inner) => inner.names_x_or_converge(),
+            Self::Not(inner) | Self::CastAs(inner) => inner.names_x_or_converge(),
             _ => false,
         }
     }
@@ -6010,6 +6018,7 @@ impl SelectionRequirement {
             Self::And(a, b) => Self::And(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
             Self::Or(a, b) => Self::Or(std::sync::Arc::new(a.resolve_x(x)), std::sync::Arc::new(b.resolve_x(x))),
             Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_x(x))),
+            Self::CastAs(inner) => Self::CastAs(std::sync::Arc::new(inner.resolve_x(x))),
             other => other.clone(),
         }
     }
@@ -6421,6 +6430,7 @@ impl SelectionRequirement {
                 Self::Or(std::sync::Arc::new(a.resolve_converge(n)), std::sync::Arc::new(b.resolve_converge(n)))
             }
             Self::Not(inner) => Self::Not(std::sync::Arc::new(inner.resolve_converge(n))),
+            Self::CastAs(inner) => Self::CastAs(std::sync::Arc::new(inner.resolve_converge(n))),
             other => other.clone(),
         }
     }

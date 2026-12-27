@@ -54,6 +54,8 @@ REVIEWED = {
     "pose_own_later_target": "`pose_extra_cast_target` asks",
     "next_modal_slot": WAITS,
     "choose_unchosen_mode_on_push": WAITS,
+    "pay_and_cast": MANA,
+    "cast_midway": "the same, and `ask_extra` asked for the cost",
 }
 
 

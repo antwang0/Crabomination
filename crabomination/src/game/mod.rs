@@ -324,6 +324,7 @@ mod attached_rename;
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 pub(crate) mod lent_cast;
+mod midway;
 pub(crate) mod free_face;
 mod next_target;
 mod library_top_alt;
@@ -2975,6 +2976,9 @@ pub struct ResolutionScratch {
     /// (`announced_division.rs`).
     #[serde(default)]
     pub(crate) resolving_division: Vec<u32>,
+    /// The targets those shares are of.
+    #[serde(default)]
+    pub(crate) resolving_division_of: Vec<Target>,
     /// CR 601.2c — something on the stack awaits a target "of an opponent's
     /// choice" (`announced_pick.rs`).
     #[serde(default)]
@@ -3356,6 +3360,9 @@ pub struct ResolutionScratch {
     /// The cast on its hop is by a permission that asks something else than the mana cost (`lent_cast.rs`).
     #[serde(skip)]
     pub(crate) lent_otherwise: bool,
+    /// A cast an effect makes runs through the hand's pipeline: no question of timing (`midway.rs`).
+    #[serde(skip)]
+    pub(crate) cast_midway: bool,
     /// The card being cast for free by another face than its front (`free_face.rs`).
     #[serde(skip)]
     pub(crate) worn_face: Option<Box<free_face::WornFace>>,
@@ -3468,6 +3475,8 @@ pub(crate) enum HopFrom {
     /// Exiled, with permission to cast it (`game/exile_cast.rs`); the pipeline
     /// reads the permission's cost.
     Exile,
+    /// Out of the hand by an effect as it resolves, for what that asks (`game/midway.rs`).
+    Hand,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -34061,7 +34070,8 @@ impl GameState {
         // keeps the definition alive past `card`'s move to the graveyard for one
         // refcount bump.
         let def = card.definition.arc();
-        let effect: &Effect = match override_effect.as_ref() {
+        let entwined = if card.entwined && is_initial_pass { def.effect.entwined() } else { None };
+        let effect: &Effect = match override_effect.as_ref().or(entwined.as_ref()) {
             Some(e) => e,
             None => {
                 if let Some(half) = card.alt_spell_half_of(&def) {

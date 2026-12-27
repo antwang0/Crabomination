@@ -119,9 +119,8 @@ impl GameState {
         if covers {
             return Some((card_id, None));
         }
-        // Life rather than the mana cost is one alternative cost already (CR 118.9a), and what is added to it is not
-        // told apart from it below.
-        if kind != LentKind::Face {
+        // Life rather than the mana cost is one alternative cost already (CR 118.9a).
+        if !matches!(kind, LentKind::Face | LentKind::Added) {
             return None;
         }
         let for_life = self.players[p].play_from_top_pay_life_this_turn
@@ -144,9 +143,15 @@ impl GameState {
         if life.is_some_and(|n| !self.cost_life_payable(p, n)) {
             return Err(super::types::GameError::InsufficientLife);
         }
-        let card = self.players[p].library.remove(0);
+        let mut card = self.players[p].library.remove(0);
+        // Kicked, it owes the kicker alone (CR 118.9d).
+        let added = life.is_some() && matches!(super::lent_cast::lent_kind(&action), Some((_, super::lent_cast::LentKind::Added)));
+        if added {
+            card.granted_alt_cast_cost_eot = Some(ManaCost::default());
+        }
         self.players[p].hand.push(card);
         self.casting_hop = Some((id, crate::game::HopFrom::LibraryTop));
+        self.scratch.lent_otherwise |= added;
         let cast = match (life, action) {
             (Some(_), super::types::GameAction::CastSpellBack { target, additional_targets, mode, x_value, .. }) => {
                 self.cast_modal_back_free(p, id, target, additional_targets, mode, x_value)
@@ -161,10 +166,16 @@ impl GameState {
             }
         };
         self.casting_hop = None;
+        if added {
+            self.scratch.lent_otherwise = false;
+        }
         if let Some(n) = life.filter(|_| cast.is_ok() && !self.players[p].has_in_hand(id)) {
             self.pay_life_cost(p, n);
         }
-        if let Some(card) = self.players[p].remove_from_hand(id) {
+        if let Some(mut card) = self.players[p].remove_from_hand(id) {
+            if added {
+                card.granted_alt_cast_cost_eot = None;
+            }
             self.players[p].library.insert(0, card);
         }
         cast

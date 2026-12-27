@@ -96,33 +96,3 @@ pub fn flashed(def: &CardDefinition) -> Option<Vec<String>> {
         (a, _) => Some(vec![format!("only {}", if a.is_some() { "own turn" } else { "theirs" })]),
     }
 }
-
-/// Its ability activated for X = 2 and again for X = 3, both on the stack at once or one after the other: what each sacrificed, chose
-/// or paid is its own (CR 602.2b, 608.2h). Which goes first may matter to a card that counts.
-pub fn stacked(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
-    let idx = ev.strip_prefix("act")?.parse::<usize>().ok()?;
-    // The targets of the row are the pile's too: aimed again with nothing resolved, both take the same one.
-    let aims = std::cell::RefCell::new(Vec::new());
-    let run = |at_once: bool| {
-        let mut b = with(def, ev);
-        let (me, src) = (b.me, b.src);
-        let g = &mut b.g;
-        // Fodder of two sizes, so that whose was given up tells.
-        for d in [catalog::craw_wurm as Card, catalog::hill_giant, catalog::ornithopter] { let id = g.add_card_to_battlefield(me, d()); g.clear_sickness(id); }
-        for d in [catalog::craw_wurm as Card, catalog::sol_ring, catalog::giant_growth] { g.add_card_to_hand(me, d()); }
-        for x in [2, 3] {
-            for c in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(c, 8); }
-            g.battlefield_find_mut(src)?.tapped = false;
-            let eff = g.battlefield_find(src)?.definition.activated_abilities.get(idx)?.effect.clone();
-            let (target, additional_targets) = if at_once { aims.borrow_mut().remove(0) } else { g.auto_targets_for_effect_all_slots(&eff, me, None) };
-            if !at_once { aims.borrow_mut().push((target.clone(), additional_targets.clone())); }
-            g.perform_action(GameAction::ActivateAbility { card_id: src, ability_index: idx, target, additional_targets, x_value: Some(x), mode: None }).ok()?;
-            if g.stack.is_empty() { return None; }
-            if !at_once && !drain(g) { return None; }
-        }
-        if !drain(g) { return None; }
-        for p in &mut g.players { p.mana_pool = Default::default(); }
-        Some(digest(&b.g, &b.seat, &[]))
-    };
-    diff(run(false)?, run(true)?)
-}

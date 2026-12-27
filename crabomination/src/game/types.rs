@@ -2429,6 +2429,11 @@ impl GameAction {
     }
 
     /// Slot 0 of [`Self::targets`], to fill in.
+    /// A cast with its kicker paid (CR 702.33d).
+    pub fn is_kicked(&self) -> bool {
+        matches!(self, GameAction::CastSpellKicked { .. } | GameAction::CastSpellKickers { .. } | GameAction::CastSpellMultikicked { .. })
+    }
+
     pub fn target_slot(&mut self) -> Option<&mut Option<Target>> {
         with_targets!(self, |target, _more| Some(target),
             GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
