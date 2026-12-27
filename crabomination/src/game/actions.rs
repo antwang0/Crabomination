@@ -12025,6 +12025,8 @@ impl GameState {
         self.target_slots_scratch = std::iter::once(target.clone())
             .chain(additional_targets.iter().cloned().map(Some))
             .collect();
+        // The card is in no zone here: what a filter reads of it by name (Regicide's noted colors).
+        self.source_name_scratch = Some(card.definition.name);
         let filter_violation = {
             let target_effect = if card.gift_promised {
                 card.definition.gift.as_ref().map(|g| &g.gifted_effect)
@@ -12069,6 +12071,7 @@ impl GameState {
                     .enumerate()
                     .any(|(idx, tgt)| slot_bad((idx + 1) as u8, tgt))
         };
+        self.source_name_scratch = None;
         self.target_slots_scratch.clear();
         let filter_violation = filter_violation
             || (target.is_none()
@@ -14715,7 +14718,7 @@ impl GameState {
                     let by_spell = || {
                         self.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.id == target_for_trigger))
                     };
-                    let spells_only = c.definition.static_abilities.iter().any(|sa| {
+                    let spells_only = self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::WardHearsOnlySpells)
                     });
                     // Nowhere to Run.

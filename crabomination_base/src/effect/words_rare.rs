@@ -4,21 +4,21 @@ use super::words::{a_card, at_later, card_kind, does, if_you, many, much, outrig
 use super::*;
 
 /// "creature cards", "cards".
-fn cards(filter: &SelectionRequirement) -> String {
+pub(super) fn cards(filter: &SelectionRequirement) -> String {
     format!("{} cards", card_kind(filter).trim_end_matches("card").trim_end()).trim_start().to_string()
 }
 
 /// "creatures", "nonland permanents".
-fn permanents(filter: &SelectionRequirement) -> String {
+pub(super) fn permanents(filter: &SelectionRequirement) -> String {
     plural(&noun(filter))
 }
 
-fn noun(filter: &SelectionRequirement) -> String {
+pub(super) fn noun(filter: &SelectionRequirement) -> String {
     filter.target_noun().unwrap_or_else(|| "permanent".into()).replace(" you control", "")
 }
 
 /// "the top card", "the top 3 cards".
-fn top(count: &Value) -> String {
+pub(super) fn top(count: &Value) -> String {
     match count {
         Value::Const(1) => "the top card".into(),
         n => outright(n).map_or_else(|| "the top cards".into(), |n| format!("the top {n} cards")),
@@ -26,7 +26,7 @@ fn top(count: &Value) -> String {
 }
 
 /// "`when`, `body`", or nothing for a body with no words.
-fn then_say(when: &str, body: &Effect) -> String {
+pub(super) fn then_say(when: &str, body: &Effect) -> String {
     let said = body.effect_short_text();
     if said.is_empty() { said } else { format!("{when}, {said}") }
 }
@@ -46,12 +46,12 @@ fn whose(what: &str) -> String {
 }
 
 /// "`who` gains", "you gain", "the tokens gain".
-fn gain(who: &str) -> String {
+pub(super) fn gain(who: &str) -> String {
     format!("{who} gain{}", if who == "you" || who == "the tokens" { "" } else { "s" })
 }
 
 /// "{2}", "{X}".
-fn generic_cost(amount: &Value) -> String {
+pub(super) fn generic_cost(amount: &Value) -> String {
     format!("{{{}}}", outright(amount).unwrap_or_else(|| "X".into()))
 }
 
@@ -69,7 +69,7 @@ fn look_words(look: &LookPick) -> String {
 
 impl Effect {
     /// What `what` names: the target in its filter's words, a group, or "it".
-    fn on(&self, what: &Selector) -> String {
+    pub(super) fn on(&self, what: &Selector) -> String {
         match what {
             Selector::Target(_) | Selector::TargetFiltered { .. } => match self.target_phrase() {
                 t if t == "target" => "it".into(),
@@ -81,12 +81,12 @@ impl Effect {
         }
     }
 
-    fn doer(&self, who: &PlayerRef) -> Option<String> {
+    pub(super) fn doer(&self, who: &PlayerRef) -> Option<String> {
         self.subject(&Selector::Player(who.clone()))
     }
 
     /// "your library", "target player's library".
-    fn whose(&self, who: &PlayerRef, zone: &str) -> String {
+    pub(super) fn whose(&self, who: &PlayerRef, zone: &str) -> String {
         match self.doer(who) {
             None => format!("your {zone}"),
             Some(who) => format!("{who}'s {zone}"),
@@ -665,8 +665,6 @@ impl Effect {
             E::SecretNumbersMatch { max, .. } => format!("you and an opponent each secretly choose a number up to {max}"),
             E::JoinForces { body, .. } => then_say("join forces", body),
             E::TemptingOffer { body, .. } => then_say("tempting offer", body),
-            E::ChooseOneAtRandomAmong { chosen, .. } => then_say("choose one at random", chosen),
-            E::FlipUntilLoss { per_win } => then_say("flip a coin until you lose; for each win", per_win),
             E::FlipCoinBy { on_heads, on_tails, .. } => {
                 let (a, b) = (on_heads.effect_short_text(), on_tails.effect_short_text());
                 match (a.is_empty(), b.is_empty()) {
@@ -735,7 +733,15 @@ impl Effect {
             E::LookPickToHand(look) => look_words(look),
             E::ChooseMode(modes) | E::ChooseUpToN { modes, .. } => {
                 let said: Vec<_> = modes.iter().map(Effect::effect_short_text).collect();
-                if said.len() > 3 || said.iter().any(String::is_empty) { String::new() } else { format!("choose one: {}", said.join(", or ")) }
+                let none = modes.iter().filter(|m| **m == E::Noop).count();
+                let said: Vec<_> = said.into_iter().filter(|s| !s.is_empty()).collect();
+                if said.len() > 3 || said.len() + none < modes.len() {
+                    format!("choose one of {}", modes.len() - none)
+                } else if let ([only], 1..) = (&said[..], none) {
+                    format!("you may {only}")
+                } else {
+                    format!("choose one: {}", said.join(", or "))
+                }
             }
             E::PlayerChoosesOne { who, options } => {
                 let labels: Vec<_> = options.iter().map(|o| o.label.to_lowercase()).collect();
@@ -982,8 +988,26 @@ impl Effect {
             E::GrantNextCreatureSpellCounters { .. } => "your next creature spell enters with extra counters".into(),
             E::CreateTokenCopyOfAttachedToEach { .. } => "create a token copy of it attached to each".into(),
             E::PreventOpposingDamageThisTurnReflecting { .. } => "prevent the damage opposing sources would deal this turn".into(),
+            E::AddMusicCounterGrantUpkeepToll { .. } => format!("put a music counter on {}; it owes an upkeep", self.target_phrase()),
+            E::CoinFlipDestroyLoop { .. } => "flip a coin; destroy a creature by how it lands".into(),
+            E::ExileOntoAttractionWithMidway { .. } => format!("exile {} onto an Attraction of yours", self.target_phrase()),
+            E::GarthOneEye { .. } => "choose a card you haven't yet; you may cast a copy of it".into(),
+            E::HostsAbility => "do what the host does".into(),
+            E::IfCountersPut { body, .. } => body.effect_short_text(),
+            E::IfDiscardedForCost { filter, then } => then_say(&format!("if you discarded {}", a_card(&card_kind(filter))), then),
+            E::LiarsPendulum => "name a card; an opponent guesses whether you hold it".into(),
+            E::PreventRandomEachTimeThisTurn { .. } => format!("prevent some of each damage to {} this turn", self.target_phrase()),
+            E::PutFaceDownAsNotedSpell { .. } => format!("put {} onto the battlefield face down as a 3/3", self.target_phrase()),
+            E::RaidingParty => "each player taps white creatures to save two Plains each; destroy the rest".into(),
+            E::SearchCombine { .. } => "search your library for a card with augment and combine it".into(),
+            E::DoublePlayerCounters { .. } => "double the counters you have".into(),
+            E::CantBeBlockedByPlayer { .. } => format!("{} can't be blocked by that player's creatures", self.target_phrase()),
+            E::CantHaveKeywordThisTurn { .. } => "they lose those abilities and can't have them this turn".into(),
+            E::ExchangePlayerLifeWithSourceToughness { .. } => "exchange a player's life total with this creature's toughness".into(),
+            E::NextRollExtraDieThisTurn { .. } => "their next roll this turn has an extra die, and you ignore one".into(),
+            E::RevealTopNamedToHandElse { .. } => "reveal the top card; keep it if it was named".into(),
             E::Voyage { home } => if *home { "sail home" } else { "voyage" }.into(),
-            _ => String::new(),
+            _ => self.sole_words(),
         }
     }
 }

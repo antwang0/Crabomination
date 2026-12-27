@@ -22,25 +22,30 @@ pub(super) fn a_card(noun: &str) -> String {
 
 /// "target creature gains flying until end of turn"; "can't block" isn't gained.
 fn gains(who: &str, keywords: &[crate::card::Keyword], until: &str) -> String {
-    let words: Vec<String> = keywords.iter().map(|k| k.words()).collect();
-    match words.as_slice() {
-        [one] if one == "unblockable" => format!("{who} can't be blocked{}", until.replace(" until end of turn", " this turn")),
-        [one] if one.starts_with("cant ") => format!("{who} can't {}{}", &one[5..], until.replace(" until end of turn", " this turn")),
-        [one] if one.starts_with("must ") || one.starts_with("can't ") => format!("{who} {one}{until}"),
-        _ => format!("{who} gains {}{until}", words.join(", ")),
+    let said = |k: &String| match k.as_str() {
+        "unblockable" => "can't be blocked".to_string(),
+        k => k.to_string(),
+    };
+    const DOES: [&str; 8] = ["can ", "can't ", "must ", "doesn't ", "deals ", "assigns ", "attacks ", "untaps "];
+    let (does, has): (Vec<String>, Vec<String>) =
+        keywords.iter().map(|k| said(&k.words())).partition(|w| DOES.iter().any(|d| w.starts_with(d)));
+    match (does.is_empty(), has.is_empty()) {
+        (false, true) => format!("{who} {}{}", does.join(" and "), until.replace(" until end of turn", " this turn")),
+        (false, false) => format!("{who} gains {} and {}{until}", has.join(", "), does.join(" and ")),
+        _ => format!("{who} gains {}{until}", has.join(", ")),
     }
 }
 
 /// "Elves", "Treasures", "artifacts or creatures".
 pub fn plural(noun: &str) -> String {
-    if let Some((a, b)) = noun.split_once(" or ") {
-        return format!("{} or {}", plural(a), plural(b));
+    // "creatures with power 2 or less", "creatures or Vehicles you control".
+    const TAILS: [&str; 8] = [" with ", " named ", " that ", " attached ", " in ", " you control", " an opponent controls", " that player controls"];
+    let tail = TAILS.iter().filter_map(|t| noun.find(t)).min().unwrap_or(noun.len());
+    if let Some((a, b)) = noun[..tail].split_once(" or ") {
+        return format!("{} or {}{}", plural(a), plural(b), &noun[tail..]);
     }
-    // "creatures with power 2 or less", "creatures you control".
-    for tail in [" with ", " named ", " that ", " attached ", " in ", " you control", " an opponent controls", " that player controls"] {
-        if let Some(at) = noun.find(tail) {
-            return plural(&noun[..at]) + &noun[at..];
-        }
+    if tail < noun.len() {
+        return plural(&noun[..tail]) + &noun[tail..];
     }
     let same = ["Merfolk", "Kithkin", "Eldrazi", "Samurai", "Equipment"];
     let ends = |e: &str| noun.ends_with(e);
@@ -122,7 +127,7 @@ fn equal_to(value: &Value) -> Option<String> {
     Some(match value {
         Value::PowerOf(of) => format!("{} power", possessive(of)?),
         Value::ToughnessOf(of) => format!("{} toughness", possessive(of)?),
-        Value::ManaValueOf(of) => format!("{} mana value", possessive(of)?.replace(" creature's", "'s").replace("this's", "its")),
+        Value::ManaValueOf(of) => format!("{} mana value", possessive(of)?.replace("this creature's", "its").replace("that creature's", "its")),
         Value::HandSizeOf(PlayerRef::You) => "the number of cards in your hand".into(),
         Value::HandSizeOf(PlayerRef::Target(_)) => "the number of cards in their hand".into(),
         Value::GraveyardSizeOf(PlayerRef::You) => "the number of cards in your graveyard".into(),
@@ -257,9 +262,12 @@ pub(super) fn selector_words(what: &Selector) -> Option<String> {
             format!("each {} {whose}", filter.target_noun().unwrap_or_else(|| "permanent".into()).replace(" you control", ""))
         }
         Selector::This => "this".into(),
+        Selector::SeparatedPile { chosen: false } => "the rest".into(),
+        Selector::SeparatedPile { chosen: true } => "those chosen".into(),
         Selector::TriggerSource => "it".into(),
         Selector::AttachedTo(of) if **of == Selector::This => "what this is attached to".into(),
         Selector::You | Selector::Player(PlayerRef::You) => "you".into(),
+        Selector::CreaturesInChosenSector => "each creature in that sector".into(),
         Selector::Player(who) => player_words(who)?.into(),
         _ => return None,
     })
@@ -351,21 +359,30 @@ impl ManaPayload {
 
 impl Effect {
     /// The slot-0 target phrase for label text — "target creature",
-    /// "any target", or a plain "target" when the slot-0 filter has no clean
-    /// noun (complex `Or`/`Not`/stat gates) or there is no slot-0 target.
+    /// "any target", a plain "target" when the filter has no clean noun
+    /// (complex `Or`/`Not`/stat gates), or "it" when nothing here is targeted.
     /// Lets `effect_short_text` surface a target's restriction so a modal like
     /// Abrade reads "destroy target artifact" rather than "destroy target".
     pub fn target_phrase(&self) -> String {
-        match self.target_filter_for_slot(0) {
-            Some(req) if *req == SelectionRequirement::Any || *req == SelectionRequirement::any_target() => "any target".to_string(),
-            Some(req) => match card_noun(req).or_else(|| req.target_noun()) {
+        let named = |req: &SelectionRequirement| {
+            if *req == SelectionRequirement::Any || *req == SelectionRequirement::any_target() {
+                return "any target".to_string();
+            }
+            match card_noun(req).or_else(|| req.target_noun()) {
                 Some(noun) => match noun.strip_prefix("other ") {
                     Some(noun) => format!("another target {noun}"),
                     None => format!("target {noun}"),
                 },
                 None => "target".to_string(),
-            },
-            None => self.untargeted_phrase().unwrap_or_else(|| "target".to_string()),
+            }
+        };
+        match self.target_filter_for_slot(0) {
+            Some(req) => named(req),
+            // A later clause: a target of its own, or what an earlier one named.
+            None => self
+                .untargeted_phrase()
+                .or_else(|| (1..4).find_map(|slot| self.target_filter_for_slot(slot)).map(named))
+                .unwrap_or_else(|| "it".to_string()),
         }
     }
 
@@ -373,7 +390,7 @@ impl Effect {
     pub(super) fn subject(&self, who: &Selector) -> Option<String> {
         match who {
             Selector::TargetFiltered { .. } | Selector::Target(_) => Some(match self.target_phrase() {
-                t if t == "target" => "target player".into(),
+                t if t == "target" || t == "it" => "target player".into(),
                 t => t,
             }),
             Selector::Player(PlayerRef::Target(_)) => Some(match self.target_phrase() {
@@ -440,7 +457,7 @@ impl Effect {
     /// alone reads as a missing word in "counter target unless …").
     fn spell_target_phrase(&self) -> String {
         let phrase = self.target_phrase();
-        if phrase == "target" { "target spell".to_string() } else { phrase }
+        if phrase == "target" || phrase == "it" { "target spell".to_string() } else { phrase }
     }
 
     /// Human-readable text for one slot, for a multi-target spell's per-slot
@@ -605,8 +622,15 @@ impl Effect {
                 _ => "distribute counters among targets".into(),
             },
             Effect::ApplyToTargets { effect, max_targets, min_targets, filter } => {
-                let done = effect.effect_short_text();
                 let what = filter.target_noun().map_or_else(|| "target".into(), |noun| format!("target {noun}"));
+                // The body names the wrapper's target only as "it".
+                let mut done = effect.effect_short_text();
+                if effect.target_filter_for_slot(0).is_none() {
+                    done = match done.strip_prefix("it ") {
+                        Some(rest) => format!("{what} {rest}"),
+                        None => format!("{done} ").replacen(" it ", &format!(" {what} "), 1).trim_end().to_string(),
+                    };
+                }
                 let many = match (min_targets, max_targets) {
                     (1, 1) => String::new(),
                     (lo, hi) if lo == hi => format!(" ({hi} targets)"),
@@ -723,14 +747,12 @@ impl Effect {
             Effect::Draw { who, amount } => does(self.subject(who), "draw", &many(amount, "a card", "cards")),
             Effect::GainLife { who, amount } => does(self.subject(who), "gain", &much(amount, "life")),
             Effect::LoseLife { who, amount } => does(self.subject(who), "lose", &much(amount, "life")),
-            Effect::DrainLifeLost { amount, .. } => match amount {
-                Value::Const(n) => format!("each opponent loses {n} life, you gain the life lost"),
-                _ => "drain life".into(),
-            },
-            Effect::Drain { amount, .. } => match amount {
-                Value::Const(n) => format!("each opponent loses {n} life, you gain {n} life"),
-                _ => "drain life".into(),
-            },
+            Effect::DrainLifeLost { from, amount, .. } => format!("{}, then you gain the life lost", does(self.subject(from), "lose", &much(amount, "life"))),
+            Effect::Drain { from, amount, .. } => {
+                let life = much(amount, "life");
+                let back = if matches!(amount, Value::Const(_) | Value::XFromCost) { life.as_str() } else { "that much life" };
+                format!("{}, then you gain {back}", does(self.subject(from), "lose", &life))
+            }
             Effect::DoubleLife { .. } => "double target player's life total".into(),
             Effect::ShuffleSelfIntoLibrary => "shuffle this card into its owner's library".into(),
             Effect::ShuffleSelfRevealUntilSameNameToBattlefield => {
@@ -881,7 +903,10 @@ impl Effect {
             Effect::GainControl { duration, .. } => format!("gain control of {}{}", self.target_phrase(), duration.words()),
             Effect::TapOrUntap { .. } => format!("tap or untap {}", self.target_phrase()),
             Effect::Proliferate => "proliferate".into(),
-            Effect::CreateTokenAttacking { definition, .. } => format!("create {} tokens, attacking", definition.name),
+            Effect::CreateTokenAttacking { definition, count, .. } => {
+                let (one, all) = (with_article(&format!("{} token", definition.name)), format!("{} tokens", definition.name));
+                format!("create {}, attacking", many(count, &one, &all))
+            }
             Effect::CreateTokenAttachedTo { definition, .. } => {
                 format!("create a {} token attached to {}", definition.name, self.target_phrase())
             }
@@ -898,7 +923,7 @@ impl Effect {
             }
             Effect::TargetPlayerThen { then, .. } => then.effect_short_text(),
             Effect::OptionalTargets { body, .. } => body.effect_short_text(),
-            Effect::EachPlayerDoes { body, .. } => said_of("each player", body),
+            Effect::EachPlayerDoes { who, body } => said_of(player_words(who).unwrap_or("each player"), body),
             Effect::ForEachOpponent { body } => said_of("for each opponent", body),
             Effect::Seq(v) | Effect::SlotGroups(v) => {
                 let parts: Vec<String> = v
@@ -928,7 +953,11 @@ impl Effect {
             }
             Effect::MayExileSelfThen { body } => if_you("exile this", body),
             Effect::PayEnergy { amount, then } => if_you(&format!("pay {}", "{E}".repeat(*amount as usize)), then),
-            Effect::MayDo { body, .. } | Effect::MayDoBy { body, .. }
+            Effect::MayDo { body, description } | Effect::MayPayBy { body, description, .. } => match body.effect_short_text() {
+                said if said.is_empty() => description.trim_end_matches(['?', '.']).into(),
+                said => said,
+            },
+            Effect::MayDoBy { body, .. }
             | Effect::CapTargetsAtX { body }
             | Effect::TargetsExactlyX { body }
             | Effect::RepeatWhileMay { body, .. }
@@ -942,7 +971,7 @@ impl Effect {
             | Effect::BindScratch { body, .. }
             | Effect::PickLetterThen { then: body, .. }
             | Effect::MayPayX { body, .. } | Effect::MayPayXTimes { body, .. } | Effect::MayPayXPlus { body, .. } | Effect::MayPayXOfColor { body, .. } | Effect::MayPayXUpTo { body, .. }
-            | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
+            | Effect::PayAnyTime { unpaid: body, .. }
             | Effect::DelayUntilWithCapture { body, .. }
             | Effect::DelayUntil { body, .. }
             | Effect::Repeat { body, .. }
@@ -1148,7 +1177,7 @@ impl Effect {
             Effect::Adapt { amount } => format!("adapt {}", outright(amount).unwrap_or_else(|| "X".into())),
             Effect::EncoreTokens => "for each opponent, create a token copy of this that attacks them this turn".into(),
             Effect::GrantMayPlay { .. } => match self.target_phrase() {
-                t if t == "target" => "you may play it".into(),
+                t if t == "target" || t == "it" => "you may play it".into(),
                 t => format!("you may play {t}"),
             },
             Effect::RollDie { sides, count, .. } => match count {
@@ -1166,11 +1195,11 @@ impl Effect {
             Effect::AttachSourceTo { .. } => format!("attach this to {}", self.target_phrase()),
             Effect::CopyAbility { .. } | Effect::CopySpell { .. } => format!("copy {}", self.target_phrase()),
             Effect::SacrificeAtNextEndStep { .. } => match self.target_phrase() {
-                t if t == "target" => "sacrifice it at the next end step".into(),
+                t if t == "target" || t == "it" => "sacrifice it at the next end step".into(),
                 t => format!("sacrifice {t} at the next end step"),
             },
             Effect::SacrificeAtEndOfCombat { .. } => match self.target_phrase() {
-                t if t == "target" => "sacrifice it at end of combat".into(),
+                t if t == "target" || t == "it" => "sacrifice it at end of combat".into(),
                 t => format!("sacrifice {t} at end of combat"),
             },
             Effect::SacrificeLastCreatedTokensAtNextEndStep => "sacrifice the token at the next end step".into(),
@@ -1225,7 +1254,7 @@ impl Effect {
             Effect::RevealTopThenIf { then, .. } => at_later("reveal the top card of your library; if it matches", then),
             Effect::RevealTopOfLibrary { .. } => "reveal the top card of a library".into(),
             Effect::RevealRandomFromHand { .. } => format!("{} reveals a card at random from their hand", match self.target_phrase() {
-                t if t == "target" => "target player".into(),
+                t if t == "target" || t == "it" => "target player".into(),
                 t => t,
             }),
             Effect::RevealUntilFind { find, .. } => format!(
@@ -1327,7 +1356,7 @@ impl Effect {
             Effect::PreventNextDamage { .. } => format!("prevent damage to {}", self.target_phrase()),
             Effect::PreventNextDamageFromChosenSource { .. } => "prevent the next damage from a source of your choice".into(),
             Effect::CreateTokenCopyOf { .. } => match self.target_phrase() {
-                t if t == "target" => "create a token copy of it".into(),
+                t if t == "target" || t == "it" => "create a token copy of it".into(),
                 t => format!("create a token copy of {t}"),
             },
             rare => rare.rare_text(),

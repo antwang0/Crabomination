@@ -3586,6 +3586,23 @@ impl Keyword {
         if let Self::CantBeBlockedExceptBy(f) = self {
             return format!("can't be blocked except by {}s", f.target_noun().unwrap_or_else(|| "some creature".into()));
         }
+        let them = |f: &SelectionRequirement| crate::effect::words::plural(&f.target_noun().unwrap_or_else(|| "matching permanent".into()));
+        match self {
+            Self::ProtectionFromMatching(f) => return format!("protection from {}", them(f)),
+            Self::PreventDamageFromMatching(f) => return format!("can't be dealt damage by {}", them(f)),
+            Self::CantBeBlockedBy(f) => return format!("can't be blocked by {}", them(f)),
+            Self::CantBeBlockedByPowerAtMost(n) => return format!("can't be blocked by creatures with power {n} or less"),
+            Self::CantBeBlockedByPowerAtLeast(n) => return format!("can't be blocked by creatures with power {n} or greater"),
+            Self::CantBeBlockedByCreatureType(t) => return format!("can't be blocked by {}", crate::effect::words::plural(&format!("{t:?}"))),
+            Self::CantBeBlockedExceptByN(n) => return format!("can't be blocked except by {n} or more creatures"),
+            Self::CantBeBlockedByMoreThanOne => return "can't be blocked by more than one creature".into(),
+            Self::CanBlockAdditional(1) => return "can block an additional creature".into(),
+            Self::CanBlockAdditional(n) => return format!("can block an additional {n} creatures"),
+            Self::CanBlockAnyNumber => return "can block any number of creatures".into(),
+            Self::CantBlockMatching(f) => return format!("can't block {}", them(f)),
+            Self::ProtectionFromCardType(t) => return format!("protection from {}", crate::effect::words::plural(&format!("{t:?}").to_lowercase())),
+            _ => {}
+        }
         let debug = format!("{self:?}");
         let (name, rest) = debug.split_at(debug.find(['(', ' ', '{']).unwrap_or(debug.len()));
         let mut out = String::new();
@@ -3599,7 +3616,7 @@ impl Keyword {
         if let Some(n) = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).filter(|n| n.parse::<i32>().is_ok()) {
             out = format!("{out} {n}");
         }
-        out
+        out.replace("cant ", "can't ").replace("doesnt ", "doesn't ")
     }
 
     /// Two instances do more than one: each triggers or applies on its own
@@ -6435,6 +6452,7 @@ impl SelectionRequirement {
         use SelectionRequirement as S;
         let base = match self {
             S::Player => "player",
+            S::OpponentPlayer => "opponent",
             S::IsSpellOnStack => "spell",
             S::Creature => "creature",
             S::Artifact => "artifact",
