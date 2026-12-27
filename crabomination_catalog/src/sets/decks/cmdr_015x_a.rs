@@ -788,11 +788,11 @@ pub fn boiling_rock_rioter() -> CardDefinition {
             effect: crate::effect::shortcut::choose_one_then(
                 Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::CardExiledWithSource),
-                    filter: R::HasCreatureType(CreatureType::Ally).and(R::OwnedByYou),
+                    filter: R::HasCreatureType(CreatureType::Ally).as_a_spell().and(R::OwnedByYou),
                 },
                 PlayerRef::You,
                 Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::shortcut::chosen_one(),
+                    what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), R::HasCreatureType(CreatureType::Ally)),
                     source_zone: crate::card::Zone::Exile,
                     exile_after: false,
                     copy: false,
@@ -835,7 +835,7 @@ pub fn nahiris_wrath() -> CardDefinition {
 /// control but don't own. Whenever it attacks, exile the top card of each
 /// player's library; you may cast a spell from among them.
 pub fn nathan_drake_treasure_hunter() -> CardDefinition {
-    let among = Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Nonland };
+    let among = Selector::MatchingAmong { inner: std::sync::Arc::new(Selector::LastMoved), filter: R::Any.as_a_spell() };
     legend(CardDefinition {
         name: "Nathan Drake, Treasure Hunter",
         cost: cost(&[u(), b(), r()]),

@@ -512,7 +512,7 @@ pub fn charnel_serenade() -> CardDefinition {
 /// mana value less than or equal to that spell's mana value without paying
 /// its mana cost.
 pub fn counterpoint() -> CardDefinition {
-    let kinds = R::Creature
+    let kinds = || R::Creature
         .or(R::HasCardType(CardType::Instant))
         .or(R::HasCardType(CardType::Sorcery))
         .or(R::Planeswalker);
@@ -527,10 +527,10 @@ pub fn counterpoint() -> CardDefinition {
                 counter_target_spell(),
                 // "You may cast a … spell" — the caster picks which.
                 crate::effect::shortcut::choose_one_then(
-                    your_graveyard(kinds.and(R::ManaValueAtMostXFromCost)),
+                    your_graveyard(kinds().and(R::ManaValueAtMostXFromCost).as_a_spell()),
                     PlayerRef::You,
                     Effect::CastWithoutPayingImmediate {
-                        what: crate::effect::shortcut::chosen_one(),
+                        what: crate::effect::shortcut::castable_as(crate::effect::shortcut::chosen_one(), kinds().and(R::ManaValueAtMostXFromCost)),
                         source_zone: crate::card::Zone::Graveyard,
                         exile_after: false,
                         copy: false,

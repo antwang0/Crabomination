@@ -348,7 +348,7 @@ pub fn rashmi_and_ragavan() -> CardDefinition {
                     x: Value::Diff(std::sync::Arc::new(artifacts), std::sync::Arc::new(Value::ONE)),
                     body: Box::new(Effect::CastWithoutPayingImmediate {
                         what: Selector::ExiledThisResolution {
-                            filter: R::Nonland.and(R::ManaValueAtMostXFromCost),
+                            filter: R::ManaValueAtMostXFromCost.as_a_spell(),
                         },
                         source_zone: crate::card::Zone::Exile,
                         exile_after: false,

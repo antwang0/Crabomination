@@ -7280,6 +7280,16 @@ impl Effect {
         (0..32u8).take_while(|&s| self.target_filter_for_slot(s).is_some()).count()
     }
 
+    /// CR 702.42b — a modal spell with its entwine paid: every mode, in order, each with its own targets.
+    pub fn entwined(&self) -> Option<Effect> {
+        match self {
+            Effect::ChooseMode(modes) | Effect::ChooseModesCast { modes, .. } | Effect::ChooseN { modes, .. } => {
+                Some(Effect::SlotGroups(modes.clone()))
+            }
+            _ => None,
+        }
+    }
+
     /// The member of an [`Effect::SlotGroups`] owning absolute `slot`, with
     /// the slot's index inside that member (each targeting member owns
     /// `target_slot_count` consecutive slots, at least one).

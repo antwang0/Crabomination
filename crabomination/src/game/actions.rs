@@ -11935,6 +11935,9 @@ impl GameState {
             return Err(e);
         }
 
+        // CR 702.42b — entwined, it aims as all its modes.
+        let entwined = if card.entwined { card.definition.effect.entwined() } else { None };
+        let mode = if entwined.is_some() { None } else { mode };
         // CR 601.2c — an opponent's Flagbearer must be chosen if any declared
         // slot could take it (Standard Bearer). Skipped outright for an
         // untargeted spell: `flagbearer_violation` answers `false` for an
@@ -11944,8 +11947,9 @@ impl GameState {
                 target.iter().cloned().chain(additional_targets.iter().cloned()).collect();
             let slots: Vec<Option<crate::card::SelectionRequirement>> = (0..chosen.len())
                 .map(|i| {
-                    card.definition
-                        .effect
+                    entwined
+                        .as_ref()
+                        .unwrap_or(&card.definition.effect)
                         .target_filter_for_slot_in_mode_kicked(i as u8, mode, kicked)
                         .cloned()
                 })
@@ -11961,7 +11965,7 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
+        if crate::game::cast_target_fit::names_a_target_twice(entwined.as_ref().unwrap_or(&card.definition.effect), target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
@@ -11972,7 +11976,7 @@ impl GameState {
         // second creature): fewer can't be cast. (A lone required slot 0 is
         // checked where it binds.)
         let supplied = usize::from(target.is_some()) + additional_targets.len();
-        let eff = &card.definition.effect;
+        let eff = entwined.as_ref().unwrap_or(&card.definition.effect);
         if eff.min_targets_in_mode(mode).is_some_and(|m| m >= 2 && supplied < usize::from(m))
             // Slot 0 binds on its own; past it, only a cast that stops short of
             // a declared slot can be missing one (one walk on the common path).
@@ -11993,7 +11997,7 @@ impl GameState {
         // So does "destroy X target …" (By Force; Heliod's Intervention's
         // first mode), whose every slot carries the filter.
         let destroy_x = |e: &Effect| matches!(e, Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. });
-        let exactly_x = match &card.definition.effect {
+        let exactly_x = match entwined.as_ref().unwrap_or(&card.definition.effect) {
             Effect::TargetsExactlyX { .. } => true,
             // The one targeting step beside an untargeted rider (Glimpse the
             // Sun God, Dregs of Sorrow).
@@ -12058,6 +12062,7 @@ impl GameState {
             } else {
                 None
             }
+            .or(entwined.as_ref())
             .unwrap_or(&card.definition.effect);
             let slot_bad = |slot: u8, tgt: &Target| {
                 // CR 601.2c — an optional slot left empty ahead of a filled one
@@ -12107,6 +12112,7 @@ impl GameState {
                     } else {
                         None
                     }
+                    .or(entwined.as_ref())
                     .unwrap_or(&card.definition.effect),
                     mode,
                     kicked,
@@ -15174,7 +15180,7 @@ impl GameState {
                 if self.past_cap(effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
-                effect.target_filter_for_slot_in_mode_kicked(slot, mode, matches!(cast, GameAction::CastSpellKicked { .. }))
+                effect.target_filter_for_slot_in_mode_kicked(slot, mode, cast.is_kicked())
                     .map(|f| {
                         (
                             f.resolve_x(x_value.unwrap_or(0)),
@@ -16615,14 +16621,15 @@ impl GameState {
             card.cast_via_flashback = true;
         }
         // Bump the "card left graveyard this turn" counter for gy casts.
-        if matches!(source_zone, Zone::Graveyard) {
+        let left_graveyard = source_zone == Zone::Graveyard && !card.is_token;
+        if left_graveyard {
             let owner = card.owner;
             self.players[owner].cards_left_graveyard_this_turn =
                 self.players[owner].cards_left_graveyard_this_turn.saturating_add(1);
         }
 
         let mut events = cost_events;
-        if matches!(source_zone, Zone::Graveyard) {
+        if left_graveyard {
             events.push(GameEvent::CardLeftGraveyard {
                 player: card.owner,
                 card_id,
@@ -19768,6 +19775,9 @@ impl GameState {
         cost_statics: u32,
         x: u32,
     ) -> bool {
+        if self.scratch.cast_midway {
+            return false;
+        }
         let flash_granted = self.flash_granted_for_at(p, card, cost_statics, x);
         let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted);
         // Time Raveler's static holds against any "as though it had flash".

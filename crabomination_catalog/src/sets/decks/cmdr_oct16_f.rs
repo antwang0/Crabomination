@@ -1433,9 +1433,9 @@ pub fn gales_redirection() -> CardDefinition {
 /// or sorcery cast this way is exiled instead of going to the graveyard.
 pub fn bilbo_thief_in_the_night() -> CardDefinition {
     use crate::effect::shortcut::{choose_one_then, chosen_one, on_attack};
-    let castable = R::Artifact.or(R::HasCardType(CardType::Instant)).or(R::HasCardType(CardType::Sorcery));
+    let castable = || R::Artifact.or(R::HasCardType(CardType::Instant)).or(R::HasCardType(CardType::Sorcery));
     let cast = |exile_after| Effect::CastWithoutPayingImmediate {
-        what: chosen_one(),
+        what: crate::effect::shortcut::castable_as(chosen_one(), castable()),
         source_zone: Zone::Graveyard,
         exile_after,
         copy: false,
@@ -1450,7 +1450,7 @@ pub fn bilbo_thief_in_the_night() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::MayDo {
             description: "Cast an artifact, instant or sorcery spell from your graveyard?".into(),
             body: Box::new(choose_one_then(
-                Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: castable },
+                Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: castable().as_a_spell() },
                 PlayerRef::You,
                 // A countered artifact spell still goes to the graveyard.
                 Effect::If {
@@ -1855,6 +1855,7 @@ pub fn garruk_curse_breaker() -> CardDefinition {
 pub fn founding_the_third_path() -> CardDefinition {
     use crate::effect::shortcut::{choose_one_then, chosen_one};
     let spell = || R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
+    let small = || spell().and(R::ManaValueAtLeast(1)).and(R::ManaValueAtMost(2));
     CardDefinition {
         name: "Founding the Third Path",
         cost: cost(&[generic(1), crate::mana::u()]),
@@ -1868,11 +1869,11 @@ pub fn founding_the_third_path() -> CardDefinition {
                     Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Hand,
-                        filter: spell().and(R::ManaValueAtLeast(1)).and(R::ManaValueAtMost(2)),
+                        filter: small().as_a_spell(),
                     },
                     PlayerRef::You,
                     Effect::CastWithoutPayingImmediate {
-                        what: chosen_one(),
+                        what: crate::effect::shortcut::castable_as(chosen_one(), small()),
                         source_zone: Zone::Hand,
                         exile_after: false,
                         copy: false,

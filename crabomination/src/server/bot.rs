@@ -13986,10 +13986,15 @@ fn cast_candidates_all<'a>(
         };
         let mut offers: Vec<GameAction> = Vec::new();
         if entwine {
+            // CR 702.42b — every mode's targets, in order.
+            let (target, additional_targets) = match effect.entwined() {
+                Some(both) if both.requires_target() => state.auto_targets_for_effect_all_slots(&both, seat, None),
+                _ => (target.clone(), additional_targets.clone()),
+            };
             offers.push(GameAction::CastSpellEntwine {
                 card_id: c.id,
-                target: target.clone(),
-                additional_targets: additional_targets.clone(),
+                target,
+                additional_targets,
                 mode: None,
                 x_value: None,
             });

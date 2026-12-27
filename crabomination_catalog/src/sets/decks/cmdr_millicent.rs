@@ -492,19 +492,18 @@ pub fn rhoda_geist_avenger() -> CardDefinition {
 /// with mana value up to your Spirit count from a graveyard for free, exiled
 /// after — the spell chosen as the trigger resolves (it doesn't target).
 pub fn spectral_arcanist() -> CardDefinition {
+    let castable = || R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::ManaValueAtMostYourCount(std::sync::Arc::new(spirit())));
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(choose_one_then(
             Selector::CardsInZone {
                 who: PlayerRef::EachPlayer,
                 zone: Zone::Graveyard,
-                filter: R::HasCardType(CardType::Instant)
-                    .or(R::HasCardType(CardType::Sorcery))
-                    .and(R::ManaValueAtMostYourCount(std::sync::Arc::new(spirit()))),
+                filter: castable().as_a_spell(),
             },
             PlayerRef::You,
             Effect::CastWithoutPayingImmediate {
-                what: chosen_one(),
+                what: crate::effect::shortcut::castable_as(chosen_one(), castable()),
                 source_zone: Zone::Graveyard,
                 exile_after: true,
                 copy: false,
