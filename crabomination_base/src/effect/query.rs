@@ -3258,8 +3258,10 @@ impl Effect {
             Effect::OpponentChoosesPermanentThen { .. } => false,
             Effect::YouAndPlayerChooseTheirPermanentsToSacrifice { who, .. } => player_has_target(who),
             Effect::RevealUntilMatchingToBattlefield { count, .. } => value_has_target(count),
-            Effect::ClashWithOpponent { on_win, on_lose, .. } => {
-                on_win.requires_target() || on_lose.as_ref().is_some_and(|e| e.requires_target())
+            Effect::ClashWithOpponent { on_win, on_lose, with } => {
+                on_win.requires_target()
+                    || on_lose.as_ref().is_some_and(|e| e.requires_target())
+                    || with.as_ref().is_some_and(player_has_target)
             }
             Effect::OnAttackedUntilYourNextTurn { .. } => false,
             Effect::ExileAnyNumberFromGraveyards { .. } => false,
