@@ -407,3 +407,178 @@ fn a_buried_card_names_its_x() {
     drain_stack(&mut g);
     assert_eq!((pt(&g, lazav), g.players[0].mana_pool.floating()), ((3, 3), 1));
 }
+
+/// A card a permanent (or a spell this turn) lets a player cast from the graveyard is offered to a person there, whichever
+/// permission it is: what the engine takes, the client lights.
+#[test]
+fn every_lender_of_the_graveyard_is_offered() {
+    type Def = fn() -> CardDefinition;
+    let rows: [(&str, Def, Def); 12] = [
+        ("Kess", catalog::kess_dissident_mage, catalog::divination),
+        ("Karador", catalog::karador_ghost_chieftain, catalog::grizzly_bears),
+        ("Lurrus", catalog::lurrus_of_the_dream_den, catalog::grizzly_bears),
+        ("Muldrotha", catalog::muldrotha_the_gravetide, catalog::grizzly_bears),
+        ("Gisa and Geralf", catalog::gisa_and_geralf, catalog::diregraf_ghoul),
+        ("Serra Paragon", catalog::serra_paragon, catalog::grizzly_bears),
+        ("Rivaz", catalog::rivaz_of_the_claw, catalog::dragon_hatchling),
+        ("Underworld Breach", catalog::underworld_breach, catalog::divination),
+        ("Kotis", catalog::kotis_sibsig_champion, catalog::grizzly_bears),
+        ("Abandoned Sarcophagus", catalog::abandoned_sarcophagus, catalog::hieroglyphic_illumination),
+        ("Haakon", catalog::haakon_stromgald_scourge, catalog::white_knight),
+        ("Yawgmoth's Will", catalog::yawgmoths_will, catalog::divination),
+    ];
+    let mut wrong = Vec::new();
+    for (name, lender, card) in rows {
+        let mut g = pod(2);
+        for _ in 0..4 {
+            bury(&mut g, 0, catalog::ornithopter());
+        }
+        let id = bury(&mut g, 0, card());
+        if lender().is_permanent() {
+            ready(&mut g, 0, lender());
+        } else {
+            cast(&mut g, lender(), &[]);
+        }
+        flood(&mut g, 0);
+        let plain = |card_id| A::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let takes = g.clone().perform_action(plain(id)).is_ok();
+        g.players[0].wants_ui = true;
+        let live = g.compute_hand_affordances(0);
+        let lit = live.castable_graveyard.contains(&id) || live.zone_plays.iter().any(|z| z.card == id) || live.play_ways.iter().any(|w| w.card == id);
+        if !lit {
+            wrong.push(format!("{name}: engine takes it plainly: {takes}, not offered"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// CR 601.2f — a spell is offered if it can be paid for at some target: one, of any number (strive), or one it costs less at.
+#[test]
+fn a_spell_is_offered_at_the_target_it_can_be_paid_for() {
+    let lit = |spell: fn() -> CardDefinition, mana: u32, bears: usize| {
+        let mut g = pod(2);
+        for _ in 0..bears {
+            ready(&mut g, 0, catalog::grizzly_bears());
+            ready(&mut g, 1, catalog::grizzly_bears());
+        }
+        let id = hand(&mut g, 0, spell());
+        g.players[0].mana_pool = Default::default();
+        for c in crabomination::mana::Color::ALL {
+            g.players[0].mana_pool.add(c, mana);
+        }
+        g.players[0].wants_ui = true;
+        g.compute_hand_affordances(0).castable.contains(&id)
+    };
+    // {2}{W}, and {1}{W} more for each target past the first.
+    assert!(lit(catalog::phalanx_formation, 1, 4));
+    assert!(!lit(catalog::phalanx_formation, 0, 4));
+}
+
+/// CR 601.2b — "Kicker—Sacrifice a land" midway: the caster says which.
+#[test]
+fn a_kicker_paid_midway_takes_the_land_its_caster_names() {
+    let mut g = table();
+    let lands = [catalog::forest(), catalog::island(), catalog::swamp()].map(|d| ready(&mut g, 0, d));
+    let foe = ready(&mut g, 1, catalog::grizzly_bears());
+    let id = exiled(&mut g, catalog::magma_burst());
+    g.push_stack(TriggerPush::new(foe, 0, cast_it(id, Zone::Exile, false, false)).build());
+    let mut asked = false;
+    for _ in 0..30 {
+        let Some(p) = g.pending_decision.clone() else {
+            if g.stack.is_empty() { break; }
+            g.perform_action(A::PassPriority).unwrap();
+            continue;
+        };
+        let answer = match &p.decision {
+            Decision::ChooseOption { options, .. } => DecisionAnswer::Amount(options.iter().position(|o| o == "Kicked").expect("a kicker") as u32),
+            Decision::ChooseCards { candidates, min, .. } => {
+                asked = true;
+                assert_eq!((candidates.len(), *min), (3, 2));
+                DecisionAnswer::Cards(vec![lands[1], lands[2]])
+            }
+            Decision::ChooseTarget { legal, .. } => DecisionAnswer::Target(legal[0].clone()),
+            Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+            d => AutoDecider.decide(d),
+        };
+        g.submit_decision(answer).unwrap();
+    }
+    assert!(asked);
+    assert!(g.battlefield_find(lands[0]).is_some() && g.battlefield_find(lands[1]).is_none() && g.battlefield_find(lands[2]).is_none());
+}
+
+/// CR 601.2c, 601.2h / 602.2b — targets are chosen before costs are paid: what is sacrificed may be what is aimed at. Casualty's
+/// copy is then free to be aimed elsewhere (702.153a).
+#[test]
+fn what_is_aimed_at_may_be_sacrificed() {
+    let at = |id| Some(perm(id));
+    let buried = |g: &GameState, id| g.players[0].graveyard.iter().any(|c| c.id == id);
+    type Build = fn(CardId, CardId, Option<Target>) -> A;
+    let plain: Build = |card_id, _, target| A::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    let kicked: Build = |card_id, _, target| A::CastSpellKicked { card_id, target, additional_targets: vec![], mode: None, x_value: None };
+    let casualty: Build =
+        |card_id, sacrifice, target| A::CastSpellCasualty { card_id, sacrifice, target, additional_targets: vec![], mode: None, x_value: None };
+    let bargain: Build =
+        |card_id, sac, target| A::CastSpellBargain { card_id, sacrifice: Some(sac), target, additional_targets: vec![], mode: None, x_value: None };
+    for (def, cast) in [
+        (catalog::bone_splinters(), plain),
+        (catalog::vicious_offering(), kicked),
+        (catalog::light_em_up(), casualty),
+        (catalog::torch_the_tower(), bargain),
+    ] {
+        let mut g = pod(2);
+        flood(&mut g, 0);
+        let name = def.name;
+        let id = hand(&mut g, 0, def);
+        let golem = ready(&mut g, 0, catalog::stone_golem());
+        g.perform_action(cast(id, golem, at(golem))).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(buried(&g, golem) && g.stack.len() == 1 + usize::from(name == "Light 'Em Up"), "{name}");
+        drain_stack(&mut g);
+        assert!(buried(&g, id), "{name}");
+    }
+    let mut g = pod(2);
+    flood(&mut g, 0);
+    let (from, golem) = (ready(&mut g, 0, catalog::attrition()), ready(&mut g, 0, catalog::stone_golem()));
+    assert!(activate_by(&mut g, 0, from, 0, &[perm(golem)]));
+    assert!(buried(&g, golem));
+}
+
+/// Spellweaver Volute's copy is cast by its controller, who names the target and then the card the Aura moves to.
+#[test]
+fn spellweaver_volute_casts_as_its_controller() {
+    for declined in [false, true] {
+        let mut g = table();
+        let bolt = bury(&mut g, 1, catalog::lightning_bolt());
+        let volute = hand(&mut g, 0, catalog::spellweaver_volute());
+        g.perform_action(A::CastSpell { card_id: volute, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        let next = [catalog::shock(), catalog::cancel()].map(|d| {
+            while !g.stack.is_empty() || g.pending_decision.is_some() {
+                match g.pending_decision.clone() {
+                    Some(p) => g.submit_decision(AutoDecider.decide(&p.decision)).map(|_| ()).unwrap(),
+                    None => g.perform_action(A::PassPriority).map(|_| ()).unwrap(),
+                }
+            }
+            bury(&mut g, 0, d)
+        });
+        let bear = ready(&mut g, 1, catalog::grizzly_bears());
+        let sorcery = hand(&mut g, 0, catalog::lava_axe());
+        g.perform_action(A::CastSpell { card_id: sorcery, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        for _ in 0..30 {
+            let Some(p) = g.pending_decision.clone() else {
+                if g.stack.is_empty() { break; }
+                g.perform_action(A::PassPriority).unwrap();
+                continue;
+            };
+            let answer = match &p.decision {
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(!declined),
+                Decision::ChooseTarget { .. } => DecisionAnswer::Target(perm(bear)),
+                Decision::ChooseCards { .. } => DecisionAnswer::Cards(vec![next[0]]),
+                d => AutoDecider.decide(d),
+            };
+            g.submit_decision(answer).unwrap();
+        }
+        assert_eq!(g.battlefield_find(bear).is_none(), !declined);
+        assert_eq!(g.exile.iter().any(|c| c.id == bolt), !declined);
+        let linked = g.battlefield_find(volute).and_then(|c| c.chosen_permanent);
+        assert_eq!(linked, Some(if declined { bolt } else { next[0] }));
+    }
+}

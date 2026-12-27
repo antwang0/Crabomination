@@ -614,3 +614,64 @@ fn feather_brings_back_a_flashback() {
         assert_eq!(g.players[0].hand.iter().any(|c| c.id == spell), feather);
     }
 }
+
+/// CR 601.2c — a person who has one creature card can't start on "two target creature cards", and is offered no way out of
+/// naming X target cards.
+#[test]
+fn asked_for_as_many_cards_as_the_spell_names() {
+    use crabomination::card::CardId;
+    let cast = |def: fn() -> CardDefinition, cards: usize, x| {
+        let mut g = pod(2);
+        g.players[0].wants_ui = true;
+        for _ in 0..cards { g.add_card_to_graveyard(0, catalog::grizzly_bears()); }
+        for _ in 0..3 { g.add_card_to_hand(0, catalog::forest()); }
+        let card_id: CardId = g.add_card_to_hand(0, def());
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 4); }
+        let ok = g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: x }).is_ok();
+        let min = g.pending_decision.as_ref().map(|d| match &d.decision { Decision::ChooseCards { min, .. } => *min, other => panic!("{other:?}") });
+        (ok, min)
+    };
+    assert_eq!(cast(catalog::deaths_duet, 1, None), (false, None));
+    assert_eq!(cast(catalog::deaths_duet, 2, None), (true, Some(1)));
+    assert_eq!(cast(catalog::shattered_crypt, 1, Some(2)), (false, None));
+    assert_eq!(cast(catalog::shattered_crypt, 2, Some(2)), (true, Some(1)));
+}
+
+/// "Exile cards from the top of your library until …" takes them one at a time, and Laelia hears each (ruling 2024-06-07); cards
+/// exiled together are heard once.
+#[test]
+fn laelia_hears_each_card_of_a_cascade() {
+    use crabomination::effect::{PlayerRef, Selector, Value, ZoneDest};
+    let discover = Effect::Discover { n: Value::Const(3), filter: None };
+    let cascade = Effect::Cascade { max_mv: Value::Const(4), filter: None };
+    let top = Effect::Move { what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(3) }, to: ZoneDest::Exile };
+    for (effect, heard) in [(discover, 3), (cascade, 3), (top, 1)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::laelia_the_blade_reforged());
+        g.players[0].library.clear();
+        for def in [catalog::forest(), catalog::island(), catalog::grizzly_bears(), catalog::forest()] { g.add_card_to_library(0, def); }
+        let ev = g.resolve_effect(&effect, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        assert_eq!(g.stack.iter().filter(|i| matches!(i, crabomination::game::types::StackItem::Trigger { .. })).count(), heard, "{effect:?}");
+    }
+}
+
+/// CR 102.3 — two against two, a headless seat's later targets are its opponents' creatures too, not its teammate's; and Consume
+/// and Tergrid's Lantern are for somebody else.
+#[test]
+fn a_teammate_is_no_target() {
+    let mut g = pod(4);
+    g.set_alternating_teams(2, 2);
+    for seat in 1..4 { ready(&mut g, seat, catalog::serra_angel()); }
+    let whose = |g: &GameState, t: &Target| match t { Target::Permanent(id) => g.battlefield_find(*id).unwrap().controller, Target::Player(p) => *p };
+    let (first, more) = g.auto_targets_for_effect_all_slots(&catalog::reckless_spite().effect, 0, None);
+    let mut hit: Vec<usize> = first.iter().chain(&more).map(|t| whose(&g, t)).collect();
+    hit.sort();
+    assert_eq!(hit, [1, 3]);
+    let consume = catalog::consecrate_consume().split.unwrap().right.effect.clone();
+    let lantern = catalog::tergrid_god_of_fright().back_face.unwrap().activated_abilities[0].effect.clone();
+    for effect in [consume, lantern] {
+        let (target, _) = g.auto_targets_for_effect_all_slots(&effect, 0, None);
+        assert_eq!(whose(&g, &target.unwrap()) % 2, 1, "{effect:?}");
+    }
+}

@@ -167,11 +167,11 @@
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
-//! `[PART=1/4] [EV=end,o-attack] [ASK=1] [TEXTS=1] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
+//! `[PART=1/4] [EV=end,o-attack] [ASK=1] [TEXTS=1] [FACES=1] meta_sweep MODE ["Name|Name"]`, one row per difference (`-` the first run,
 //! `+` the second); `DBG=1` prints the stack. A row is a lead, not a bug: a
 //! source that counts itself, sacrifices itself or puts a counter on itself
 //! differs rightly. `ASK=1` seats a person, whose triggers wait for their
-//! targets, where both runs would else be a headless seat's. `TEXTS=1`: only the cards a Commander game words otherwise. A minute or two in a debug build.
+//! targets, where both runs would else be a headless seat's. `TEXTS=1`: only the cards a Commander game words otherwise; `FACES=1`: backs, Adventures and right halves. A minute or two in a debug build.
 
 // `every_simulating_binary_sets_mimalloc` keeps the list whole.
 #[cfg(feature = "mimalloc")]
@@ -1037,6 +1037,13 @@ fn copied_twice(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>
     }
 }
 
+/// `cast` at the targets a headless seat picks, or at none where the spell names none and the guess is refused.
+fn aimed_or_not(b: &Board, def: &CardDefinition, cast: impl Fn(Option<Target>, Vec<Target>) -> GameAction) -> GameAction {
+    let (target, more) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
+    let mut probe = b.g.clone();
+    if target.is_none() || probe.perform_action(cast(target.clone(), more.clone())).is_ok() { cast(target, more) } else { cast(None, vec![]) }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
@@ -1055,8 +1062,8 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             let card = b.g.players[b.me].hand.remove(i);
             b.g.players[b.me].command.push(card);
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFromCommandZone { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2), alternative: false, pitch_card: None };
+            let cast = |target, additional_targets| GameAction::CastFromCommandZone { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2), alternative: false, pitch_card: None };
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "flashback" {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
@@ -1065,8 +1072,8 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
             b.g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = |target, additional_targets| GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "free" {
             let ctx = EffectContext::for_spell(b.me, None, 0, 0);
@@ -1099,8 +1106,8 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             };
             b.g.resolve_effect(&may, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
-            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&def.effect, b.me, None);
-            let cast = GameAction::CastFromZoneWithoutPaying { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = |target, additional_targets| GameAction::CastFromZoneWithoutPaying { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else {
             cast_me(&mut b)?;
@@ -1369,6 +1376,21 @@ thread_local! {
     static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
 }
 
+/// The back, flipped, Adventure, Omen, prepared and right halves of `def`, each as a card of its own.
+fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
+    let half = |name: &'static str, cost: &crabomination::mana::ManaCost, types: &[crabomination::card::CardType], effect: &Effect| CardDefinition {
+        name,
+        cost: cost.clone(),
+        card_types: types.to_vec(),
+        effect: effect.clone(),
+        ..Default::default()
+    };
+    let mut out: Vec<CardDefinition> = [def.back_face.as_deref(), def.flip_face.as_deref(), def.prepare_spell.as_deref()].into_iter().flatten().cloned().collect();
+    out.extend([&def.adventure, &def.omen].into_iter().flatten().map(|a| half(a.name, &a.cost, &a.card_types, &a.effect)));
+    out.extend(def.split.iter().map(|s| half(def.name, &s.right.cost, &s.right.card_types, &s.right.effect)));
+    out
+}
+
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
     "abled",
@@ -1489,6 +1511,8 @@ fn main() {
     let trace = std::env::var_os("TRACE").is_some();
     // `TEXTS=1`: only the cards a Commander game words otherwise (`decks/commander_texts.rs`).
     let texts = std::env::var_os("TEXTS").is_some();
+    // `FACES=1`: what else is printed on a card (its back, its Adventure, its right half ..), each as a card of its own.
+    let faces = std::env::var_os("FACES").is_some();
     std::thread::scope(|s| { for _ in 0..if trace { 1 } else { 4 } {
         std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, || loop {
             let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1502,6 +1526,7 @@ fn main() {
                 None if texts => continue,
                 None => def,
             };
+            for def in if faces { other_faces(&def) } else { vec![def] } {
             // The stand-ins differ at once or not at all: few events, one row a card.
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
@@ -1651,6 +1676,7 @@ fn main() {
                     }
                     Err(e) => println!("{}\t{ev}\tPANIC at {}: {}", def.name, PANICKED.take(), e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()),
                 }
+            }
             }
         }).unwrap();
     } });

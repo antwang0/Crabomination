@@ -123,6 +123,8 @@ pub fn next_slot(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     };
     let modes = match &effect { Effect::ChooseMode(m) => m.len(), _ => 0 };
     b.g.players[me].wants_ui = true;
+    // An ability's later targets are asked of a person only.
+    b.g.players[me].manual_mana = act.is_some();
     let mut out = vec![];
     for mode in (0..modes.max(1)).map(|m| (modes > 0).then_some(m)) {
         let one = match (&effect, mode) { (Effect::ChooseMode(all), Some(m)) => &all[m], _ => &effect };

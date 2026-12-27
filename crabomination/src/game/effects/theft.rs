@@ -382,6 +382,7 @@ impl GameState {
         while found.is_none() {
             let Some(top) = self.players[me].library.first().map(|c| c.id) else { break };
             self.move_card_to(top, &ZoneDest::Exile, ctx, events);
+            crate::game::exile_triggers::exiled_alone(events);
             let Some(card) = self.exile.iter().find(|c| c.id == top) else { break };
             if self.zone_mana_value(card) as i32 >= below || !self.evaluate_requirement_on_card(filter, card, me) {
                 rest.push(top);

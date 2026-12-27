@@ -203,10 +203,33 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 Claimed: pod seeds 37400-37499; tests `recent_b::states_{a..}`; `meta_sweep` relations in `meta_sweep_parts/states.rs` (sized, grown, hueless, grounded, turned, anew,
 nextday, minus, snuffed, ...); cards `decks::{playtest_w,unsets_c}` (cmb2, ph17-22, ptg, hho, h17, unh, ust, unf rows of `preview_gaps.py --all`).
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell, and what a person could not activate
 
-Claimed: `Effect::CastWithoutPayingImmediate` for every face, optional additional costs (kicker, buyback, ...) on a cast made while an
-effect resolves; pod seeds 37300-37399; tests `recent_b::cast_midway_{a..}`; new `meta_sweep` relations in `meta_sweep_parts/midway.rs`.
+Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `meta_sweep_parts/{partly,carried}.rs`.
+
+- ✅ **CR 709.3a / 712.11b / 715.3a: "you may cast that card" is any face of it** (`CastWithoutPayingImmediate` and its kin, 125 cards: Stomp off an exiled Bonecrusher Giant, Tibalt off a
+  Valki), paid ones by that face's cost, a copy by a copy of the whole card. **"Cast a [..] spell from among them", "if it's a [..] spell"** is asked of the face:
+  `SelectionRequirement::CastAs`, written `shortcut::castable_as(what, fits)` in both the choice and the cast (18 cards). A headless seat casts fronts alone.
+- ✅ **CR 118.8 / 118.9d: a cast an effect makes may be kicked** (`game/midway.rs`): kicker, "and/or", multikicker, buyback, entwine, replicate, squad, offspring, action kickers, casualty,
+  bargain; on cascade, discover, suspend and "any number of them" too, and off a Bolas's Citadel. The dearest the mana allows leads, which is what a bot takes; what costs a permanent comes last.
+- ✅ **CR 707.12: a copy is made, and cast, where its card is** (exile, graveyard), not from the hand; "copy it, then you may cast the copy" (`CopyCardAndCastFree`, 17 files) and the two that
+  copy several ask their caster whether and at what.
+- ✅ **CR 601.2c: a kicked spell with a second target could not be cast by a person at all** (Jilt, Orim's Thunder, Magma Burst): the first was asked for, and the cast refused. **An entwined
+  one asks each mode's** and checks each against its own mode (`Effect::entwined`); the bots aim both.
+- ✅ **CR 602.2b: an ability of two targets was refused a person** (Brass Squire, Goblin Welder, Soul Conduit, some 45): the client sends the one clicked. An optional second was never offered.
+- ✅ **CR 606.4: an ultimate of several targets was lit at any loyalty,** and refused after it had asked (Sorin, Oko's -5, Jace).
+- ✅ **CR 601.2b: "target card with mana value X" in a graveyard** is asked for before X and names it (Lazav, Geth, Likeness Looter). The largest X beside a graveyard target was never paid for:
+  70 was offered on five mana (`settle_target_ask`).
+- ✅ **CR 601.2d: a division among one group of targets is announced** (Rhino, Terrible Trampler), and one whose total the cast decides (Shatterskull Smashing); a target gone took no share with it.
+  "Earthbend 3, then earthbend 3" put both on the land that was left (Cracked Earth Technique, Dai Li Agents).
+- ✅ **A spell Kess, Karador, Lurrus, Gisa and Geralf, Serra Paragon or Rivaz lets a player cast from the graveyard was never offered to a person** (`zone_plays.rs` knew Muldrotha's kind
+  of permission alone; it asks `buried_grant` now). **CR 601.2f:** a spell is lit if some target makes it payable: one of any number (strive), or the one it costs least at (`cheapest_aim`).
+- 🔎 Dry: `stacked` (an ability activated twice in a row, 20 rows, all its discards and once-only text).
+- 💡 `meta_sweep carried` plays the client's part: it is the relation that found what no bot could. ⚠ Its rows for a modal spell sent without a mode, and an X named by a target on the
+  battlefield, are its own: the client asks for both itself.
+- ✅ **CR 601.2c before 601.2h: casualty and bargain may sacrifice what the spell is aimed at** (it was refused); a kicker's sacrifice paid midway
+  is the caster's pick; Spellweaver Volute's copy is cast by its controller, who then says where the Aura goes.
+- Gates: rules half 31,670 card tests + 4,825/4,825 (strict); pods 37300-37383 (2-6 seats, person / listed / fuzz), 0 panics; `release-fast` typecheck.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — a permission is for every face and every payment, and a person is asked for the targets the client left out
 
@@ -219,10 +242,21 @@ effect resolves; pod seeds 37300-37399; tests `recent_b::cast_midway_{a..}`; new
 - ✅ **CR 702.102: fuse** — a person was never offered a fused spell with targets; each half's targets are checked against that half; from the hand only.
 - ✅ `GameAction::{target_slot, add_target, x_slot}` replace the client's lists of casts by hand; each list lacked some (a right half off `PlayWay::aimed`, X of a kicked spell).
 - ✅ **`CRAB_POD_LISTED=1` asks whether that way of playing the card is listed**, not only the card: spree cards were offered by their cheapest mode alone (Requisition Raid with no artifact in play), cleave by the uncleaved target.
+- ✅ **A person was never offered the plain graveyard cast under Kess, Karador, Lurrus, Chainer or Noctis** (`game/zone_plays.rs` read Muldrotha's list alone), nor a creature spell payable through Castle Garenbrig or Secluded
+  Courtyard (the hand-tapping payment said "not enough mana"; it says to tap now), nor a commander for its other cost alone, a "choose one or both" by its second mode, a strive at one target, a spell whose picked aim is taxed.
+- ✅ **CR 702.42a: entwine** gives each mode as many targets as it names (Blinding Beam). ✅ "X target cards" can't be declined short of X (Shattered Crypt).
+- ✅ **Illusionary Mask did nothing for one who was asked**: the colors an activation was paid in were lost at its first question (`ResumeContext::Trigger::mana_spent_by_color`).
+- 🔧 **Two pod modes that play as the client does**: `CRAB_POD_BARE=1` tries a person's casts with the targets the client leaves out, `CRAB_POD_LISTED=1` asks a person's own view for that way of playing the card from that zone,
+  and says why not. Pair them with `CRAB_POD_PERSON=5 CRAB_POD_SALT=95`: every row above came from them, and the last 440 games have none.
+- ✅ **A person was never offered the plain graveyard cast under Kess, Karador, Lurrus, Chainer or Noctis** (`game/zone_plays.rs` read Muldrotha's list alone), nor a creature spell payable through Castle Garenbrig or Secluded
+  Courtyard (the hand-tapping payment said "not enough mana"; it says to tap now), nor a commander for its other cost alone, a "choose one or both" by its second mode, a strive at one target, a spell whose picked aim is taxed.
+- ✅ **CR 702.42a: entwine** gives each mode as many targets as it names (Blinding Beam). ✅ "X target cards" can't be declined short of X (Shattered Crypt).
+- ✅ **Illusionary Mask did nothing for one who was asked**: the colors an activation was paid in were lost at its first question (`ResumeContext::Trigger::mana_spent_by_color`).
+- 🔧 **Two pod modes that play as the client does**: `CRAB_POD_BARE=1` tries a person's casts with the targets the client leaves out, `CRAB_POD_LISTED=1` asks a person's own view for that way of playing the card from that zone,
+  and says why not. Pair them with `CRAB_POD_PERSON=5 CRAB_POD_SALT=95`: every row above came from them, and the last 440 games have none.
 - ✅ Confusion in the Ranks and Necrotic Plague target; Secret Arcade's and Biotransference's spells change type for everyone; uncalled coins; Fortune's saddler; Panglacial Wurm offered to a person and a pod bot; Dina's Guidance,
   Mind Bend, Whim of Volrath, Crystal Spray, Dream Cache and Dark Tutor choose as they resolve (CR 608.2d).
 - ✅ The open "reload mismatch" (seed 36739) was the probe's: it answered fewer questions than the game had asked. `CRAB_POD_RELOAD_DUMP` writes both sides of a difference.
-- 💡 `CastWithoutPayingImmediate` (some 90 cards: Galvanoth, Discover the Impossible) still casts the front only: it can't say which spells it allows. `Effect::CastFreeNaming { fits }` can.
 - 💡 A lent spell with both convoke and delve is offered with one of them at a time. Bolas's Citadel takes no kicker. A permission's kicked or overloaded casts aren't among a bot's candidates.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — what happens at once, and costs paid too late
@@ -258,9 +292,14 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
 - ✅ "As though it had flash if you pay {2} more" owes nothing under a Vedalken Orrery (`owes_for_flash`).
 - ✅ **CR 702.140e: a mutated pile kept only the abilities in the four lists of the card beneath**: soulbond, state triggers, loyalty abilities, `*` sizes and "exile it instead" are abilities too
   (`take_abilities_beneath`). ⏳ "Gets +1/+1 for each" modelled as `DynamicPt` is still lost beneath, and a double-faced card beneath doesn't transform.
-- 💡 `TEXTS=1 meta_sweep MODE` runs a relation on the 250 cards `commander_texts.rs` rewords, in a second or two: no sweep had read them before (it found Soulherder). `ASK=1` seats a person.
+- ✅ **Laelia hears each card of a cascade or discover** (ruling 2024-06-07): "exile cards from the top of your library until" takes them one at a time (`exile_from::ALONE`, nine effects).
+- ✅ Feather brings back a spell cast with flashback (CR 616.1, ruling 2021-03-19).
+- ✅ **CR 102.3: a bot's second and later targets were its teammate's creatures too** (Reckless Spite, Homesickness, Done); it aimed Consume and Tergrid's Lantern at itself (`player_slot_is_hostile`).
+- ✅ **CR 601.2c: "two target creature cards" asks nobody for the first where there is only one** (`cards_wanted`); "X target cards" offers no way out short of X beside a rider.
+- 💡 `TEXTS=1 meta_sweep MODE` runs a relation on the 250 cards `commander_texts.rs` rewords, `FACES=1` on the backs, Adventures, Omens and right halves, in seconds each: no sweep had read either before
+  (they found Soulherder, Consume and Tergrid's Lantern). All 144 relations were run on both, the first dozen rows of each read. `ASK=1` seats a person.
 - 🔎 `meta_sweep` relations, new: `batched`, `paired`, `swept`, `lastbreath`, `fallen`, `apnap`, `rested` found the above; `tokened`, `offturn`, `infected`, `warded`,
-  `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged` and `legion` (`scripts/pair_rows.py`) are dry.
+  `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged`, `legion` (`scripts/pair_rows.py`) and `wild` (a person who answers no, last or at random: the whole catalog, 30 slices of a minute) are dry.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 

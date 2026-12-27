@@ -183,6 +183,7 @@ impl GameState {
         while hits.len() < count as usize {
             let Some(top) = self.players[p].library.first().map(|c| c.id) else { break };
             self.move_card_to(top, &ZoneDest::Exile, ctx, events);
+            crate::game::exile_triggers::exiled_alone(events);
             exiled.push(top);
             if self.exile.iter().find(|c| c.id == top).is_some_and(|c| self.evaluate_requirement_on_card(filter, c, p)) {
                 hits.push(top);
