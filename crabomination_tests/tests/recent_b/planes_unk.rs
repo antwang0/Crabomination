@@ -413,3 +413,81 @@ fn minamo_returns_the_blue_card_chosen() {
     chaos(&mut g);
     assert!(in_hand(&g, 0, a) && in_hand(&g, 1, b), "{}", asked(&g));
 }
+
+/// A land with a counter on it is every land; an attack discovers by the counters; chaos doubles it.
+#[test]
+fn bagel_valley() {
+    let mut g = before(2, catalog::bagel_valley());
+    let b = ready(&mut g, 0, bear());
+    walk(&mut g);
+    assert_eq!(g.battlefield_find(b).unwrap().counter_count(CounterType::Everything), 1);
+    assert!(g.computed_permanent(b).unwrap().subtypes().creature_types.contains(&CreatureType::Goblin) || has(&g, b, Keyword::Changeling));
+    let elf = on_top(&mut g, 0, catalog::llanowar_elves());
+    assert!(attack_all(&mut g, &[(b, 1)]));
+    drain_stack(&mut g);
+    assert!(on_board(&g, elf) || in_hand(&g, 0, elf), "discover 1");
+    chaos(&mut g);
+    assert_eq!(count(&g, 0, "Grizzly Bears"), 2);
+}
+
+/// The first to come each turn, and only the first.
+#[test]
+fn urenis_lair() {
+    let mut g = arrive(2, catalog::urenis_lair());
+    let [a, b] = [0, 1].map(|_| cast(&mut g, bear(), &[]));
+    assert_eq!((pt(&g, a), flying(&g, a), pt(&g, b)), ((5, 5), true, (2, 2)));
+    chaos(&mut g);
+    assert!(has(&g, a, Keyword::Haste) && has(&g, a, Keyword::Menace) && !has(&g, b, Keyword::Haste));
+}
+
+#[test]
+fn explore_the_local_scene() {
+    let mut g = before(2, catalog::explore_the_local_scene());
+    script(&mut g, [yes(), yes()]);
+    walk(&mut g);
+    assert_eq!([0, 1].map(|s| count(&g, s, "Map")), [1, 1], "{}", asked(&g));
+}
+
+/// Everyone gets something: a Treasure under ten, a card from there.
+#[test]
+fn you_encounter_a_beholder() {
+    let mut g = before(3, catalog::you_encounter_a_beholder());
+    for s in 0..3 {
+        on_top(&mut g, s, catalog::forest());
+    }
+    let had = [0, 1, 2].map(|s| held(&g, s));
+    walk(&mut g);
+    for s in 0..3 {
+        assert!(held(&g, s) + count(&g, s, "Treasure") > had[s]);
+    }
+}
+
+#[test]
+fn elvish_impersonation_contests() {
+    let mut g = arrive(2, catalog::elvish_impersonation_contest());
+    let king = of_name(&g, "Elvish Impersonators")[0];
+    let (p, t) = pt(&g, king);
+    assert!((1..=6).contains(&p) && (1..=6).contains(&t));
+    chaos(&mut g);
+    assert_eq!((pt(&g, king), count(&g, 0, "Treasure")), ((6, 6), 1));
+    let g = arrive(3, catalog::elvish_impersonation_contest_phenomenon());
+    assert_eq!([0, 1, 2].map(|s| count(&g, s, "Elvish Impersonators")), [1, 1, 1]);
+    assert_eq!(g.monarch, Some(0));
+}
+
+/// CR 603.2c — two creatures arriving together are two arrivals to a plane, and
+/// one its trigger doesn't want is no reason to miss the next.
+#[test]
+fn a_plane_hears_each_of_a_batch() {
+    use crabomination::game::GameEvent;
+    let mut plane = catalog::urenis_lair();
+    plane.triggered_abilities[0].event.once_per_turn = false;
+    let mut g = arrive(2, plane);
+    let theirs = ready(&mut g, 1, bear());
+    let mine = [0, 1].map(|_| ready(&mut g, 0, bear()));
+    let come: Vec<_> =
+        std::iter::once(theirs).chain(mine).map(|card_id| GameEvent::PermanentEntered { card_id }).collect();
+    g.dispatch_triggers_for_events(&come);
+    drain_stack(&mut g);
+    assert_eq!([theirs, mine[0], mine[1]].map(|c| pt(&g, c)), [(2, 2), (5, 5), (5, 5)]);
+}

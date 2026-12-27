@@ -30152,6 +30152,12 @@ static PIP: &[Factory] = &[
 ];
 static PLAYTEST: &[Factory] = &[
     super::planes_unk::grachtengordel,
+    super::planes_unk::bagel_valley,
+    super::planes_unk::urenis_lair,
+    super::planes_unk::explore_the_local_scene,
+    super::planes_unk::you_encounter_a_beholder,
+    super::planes_unk::elvish_impersonation_contest,
+    super::planes_unk::elvish_impersonation_contest_phenomenon,
     super::planes_unk::forbidden_peach_orchard,
     super::planes_unk::pizza_parlor,
     super::planes_unk::shy_town,

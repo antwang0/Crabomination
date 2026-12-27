@@ -245,3 +245,14 @@ fn skyline_savior_returns_the_least() {
     enters(&mut g, 0, catalog::skyline_savior());
     assert!(on_board(&g, angel) && in_hand(&g, 0, land));
 }
+
+/// Mindreaver's heroic names its player: nothing else on the trigger did, and
+/// a slot nobody declares is a slot nobody is asked for (CR 603.3d).
+#[test]
+fn mindreaver_heroic_exiles_a_players_top_three() {
+    let mut g = pod(2);
+    let reaver = ready(&mut g, 0, catalog::mindreaver());
+    let before = g.players[1].library.len();
+    cast(&mut g, catalog::giant_growth(), &[perm(reaver)]);
+    assert_eq!(g.players[1].library.len() + 3, before);
+}
