@@ -280,10 +280,7 @@ pub fn fight_for_the_throne() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             counter(target_filtered(yours(R::Creature)), Value::ONE),
-            Effect::Fight {
-                attacker: Selector::Target(0),
-                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
-            },
+            // Watched before the fight, which may kill it at once.
             Effect::WhenTargetDiesThisTurn {
                 body: Box::new(Effect::If {
                     cond: Predicate::ControlsOwnCommander { who: PlayerRef::You },
@@ -292,6 +289,10 @@ pub fn fight_for_the_throne() -> CardDefinition {
                 }),
                 slot: 1,
                 filter: None,
+            },
+            Effect::Fight {
+                attacker: Selector::Target(0),
+                defender: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
             },
         ]),
     )

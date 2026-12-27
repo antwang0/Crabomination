@@ -807,8 +807,7 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
   choice's buttons in words; "seek a card of each type" reads every card; Vhati and Sentinel keep the base toughness 7b.
 - ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::CostExiledCards`). Betrothed of Fire's "sacrifice enchanted creature" could never be paid (`R::AttachedToSource` is what is on the source; its host is `R::IsHostOfSource`). Stand or Fall binds creatures that arrive later.
 - ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
-- **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
-  By Elspeth's Command's headless pick may take an empty mode.
+- **OPEN:** Druid of the Emerald Grove searches after its roll.
 ## CLAIMED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine)
 
 What bots never activate (`unplayed_census.py --dead`), the last Mystery Booster 2 cards that need one small rule, first plays of names `a`..`r`
