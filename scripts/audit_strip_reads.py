@@ -60,8 +60,7 @@ def sites():
 # 147: Saw in Half's halved token drops the copied CDA from its own definition.
 # 148: `bot.rs::host_gains`, the shape of an Aura being cast.
 # 148: `reduction_fodder` reads the cost line of a card in hand, 2026-12-26.
-# 149: `naming.rs::names_to_lock`, the shape of the card asking for a name.
-FLOOR = 149
+FLOOR = 148
 
 
 def main():

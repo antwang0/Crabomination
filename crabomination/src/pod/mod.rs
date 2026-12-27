@@ -49233,12 +49233,12 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-27 — all three move: a pod bot asks again about abilities
-        // their own generator turned down, breaks its Seals, pings for any amount and
-        // uses a walker after combat (two-hundred-forty-eighth). Not bisected.
+        // Latest: 2026-12-27 — 43 moves: a small creature with a tap ability the bot
+        // would use stays home from an attack (`tap_maker::wants_its_tap`,
+        // two-hundred-fifty-first; bisected).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(1), 77, 4170),
-            (43, Some(2), 57, 3425),
+            (43, Some(0), 50, 2808),
             (4242, Some(0), 74, 3665),
         ];
         let decks = rofellos_pod(4);

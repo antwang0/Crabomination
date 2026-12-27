@@ -46,8 +46,8 @@ impl GameState {
         if !self.commander_game() {
             return None;
         }
-        let def = &self.battlefield_find(namer)?.definition;
-        let has = |f: fn(&SE) -> bool| def.static_abilities.iter().any(|sa| f(&sa.effect));
+        let source = self.battlefield_find(namer)?;
+        let has = |f: fn(&SE) -> bool| self.live_statics(source).iter().any(|sa| f(&sa.effect));
         let spells = has(|e| {
             matches!(
                 e,
@@ -57,7 +57,7 @@ impl GameState {
                     | SE::OpponentsNamedSpellTax { .. }
                     | SE::EnchantedPlayerNamedSpellTax { .. }
             )
-        }) || def.triggered_abilities.iter().any(|t| {
+        }) || source.definition.triggered_abilities.iter().any(|t| {
             matches!(t.event.filter, Some(crate::effect::Predicate::TriggerObjectNameMatchesNamedCard))
         });
         let abilities = has(|e| {
