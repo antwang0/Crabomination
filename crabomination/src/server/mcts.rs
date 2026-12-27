@@ -571,6 +571,13 @@ pub struct MctsConfig {
     /// material rules, not the value net, which still scores where a playout
     /// stops ([`Self::rollout_material`]). Ladder suffix `-vm`.
     pub verify_material: bool,
+    /// Under [`Self::verify`], a second look in this many other worlds, by
+    /// players who read the board with the value net, over
+    /// [`Self::horizon_turns`]; a move reads the mean of the two looks, each
+    /// counted the same. Either kind of player favours the moves it would
+    /// carry on from itself (ML_NOTES x86). 0 (default) is off. Ladder
+    /// suffix `-vn<N>`.
+    pub verify_net: u32,
     /// The hybrid move scoring (ML_NOTES "Six experiments", 2026-11-26): a
     /// root-only net in [`super::net_eval::SLOT_POLICY_B`] scores the whole
     /// list in one forward and only its top `menu_cut` moves (plus the
@@ -846,6 +853,7 @@ impl Default for MctsConfig {
             verify_margin: 0.0,
             verify_turns: 0,
             verify_material: false,
+            verify_net: 0,
             menu_cut: 0,
             policy_prompts: false,
             target_pick_bonus: 0.0,
@@ -999,6 +1007,15 @@ impl MctsConfig {
         }
     }
 
+    /// [`Self::with_wide_check`]'s successor in FRA sealed: the same check,
+    /// averaged with a second look in 16 other worlds by players who read the
+    /// board with the value net (ladder `-vn16`, [`Self::verify_net`]).
+    /// Adopted 2026-12-27 for the client's and the lobby's FRA sealed duels
+    /// (ML_NOTES x86: 54.7 +- 1.4 against the wide check alone).
+    pub fn with_two_bot_check(self) -> Self {
+        Self { verify_net: 16, ..self.with_wide_check() }
+    }
+
     /// The configuration the check's playouts run under: the scored bot in
     /// every seat ([`Self::verify`], `verify_turns`, `verify_material`).
     pub fn judge(self) -> Self {
@@ -1009,6 +1026,11 @@ impl MctsConfig {
             late_always: self.verify_turns > 0,
             ..self
         }
+    }
+
+    /// [`Self::judge`] for the second look, [`Self::verify_net`].
+    pub fn net_judge(self) -> Self {
+        Self { verify_turns: 0, verify_material: false, rollout_material: false, ..self }.judge()
     }
 
     /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
@@ -1070,8 +1092,8 @@ impl MctsConfig {
 /// [`MctsConfig::menu_anchor_rules`], `-vf<N>` [`MctsConfig::verify`] and
 /// `-vp` `verify_close`; `-vt<N>`, `-vh<N>` and `-vm` are
 /// [`MctsConfig::verify_top`], `verify_turns` and `verify_material`,
-/// `-vg<N>` `verify_margin` in hundredths, `-rhm` `-rh` with
-/// [`MctsConfig::rollout_material`].
+/// `-vg<N>` `verify_margin` in hundredths, `-vn<N>` `verify_net`,
+/// `-rhm` `-rh` with [`MctsConfig::rollout_material`].
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -1110,6 +1132,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     // 2026-12-26 x83: a wider, longer or cheaper check, and `-rh`'s cheap twin.
     let (mut verify_top, mut verify_turns, mut verify_material, mut rollout_material) = (0u32, 0u32, false, false);
     let mut verify_margin = 0.0f64;
+    let mut verify_net = 0u32;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -1145,6 +1168,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             verify_top = n;
+        } else if let Some(n) = p.strip_prefix("vn")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            verify_net = n;
         } else if let Some(n) = p.strip_prefix("vg")
             && let Ok(n) = n.parse::<u32>()
         {
@@ -1313,6 +1340,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         verify_margin,
         verify_turns,
         verify_material,
+        verify_net,
         menu_cut: cut,
         policy_prompts,
         win_discount,
@@ -3428,19 +3456,48 @@ impl MctsBot {
 
     /// The mean of each of `moves` over [`MctsConfig::verify`] shared worlds,
     /// the scored bot in every seat; `None` for a move without a playout.
+    /// With [`MctsConfig::verify_net`], halfway between that and the net
+    /// players' mean. Under a deadline the check has half of it again for
+    /// itself, past the search's own; two looks share that.
     fn checked_means(&self, state: &GameState, seat: usize, moves: &[GameAction], hold: Option<usize>) -> Vec<Option<f64>> {
+        let ms = self.cfg.deadline_ms / 2;
+        if self.cfg.verify_net == 0 {
+            return self.judged_means(self.cfg.judge(), self.cfg.verify, ms, state, seat, moves, hold);
+        }
+        let first = self.judged_means(self.cfg.judge(), self.cfg.verify, ms / 2, state, seat, moves, hold);
+        let second = self.judged_means(self.cfg.net_judge(), self.cfg.verify_net, ms / 2, state, seat, moves, hold);
+        if root_log() {
+            eprintln!("two looks T{} {:?} p{seat}: {first:.3?} and {second:.3?}", state.turn_number, state.step);
+        }
+        first.into_iter().zip(second).map(|(a, b)| a.zip(b).map(|(a, b)| (a + b) / 2.0)).collect()
+    }
+
+    /// The mean of each of `moves` over `worlds` shared worlds played by
+    /// `judge`, in `ms` milliseconds where there is a deadline.
+    #[allow(clippy::too_many_arguments)]
+    fn judged_means(
+        &self,
+        judge: MctsConfig,
+        worlds: u32,
+        ms: u32,
+        state: &GameState,
+        seat: usize,
+        moves: &[GameAction],
+        hold: Option<usize>,
+    ) -> Vec<Option<f64>> {
         use rand::RngExt;
-        let judge = MctsBot::new(self.cfg.judge());
+        let judge = MctsBot::new(judge);
         let k = moves.len();
         let base = draw_rng().random::<u64>();
-        let jobs: Vec<usize> = (0..self.cfg.verify).flat_map(|_| 0..k).collect();
-        let seeds: Vec<u64> = (0..self.cfg.verify).flat_map(|w| std::iter::repeat_n(crn_seed(base, w), k)).collect();
+        let jobs: Vec<usize> = (0..worlds).flat_map(|_| 0..k).collect();
+        let seeds: Vec<u64> = (0..worlds).flat_map(|w| std::iter::repeat_n(crn_seed(base, w), k)).collect();
         let (mut sum, mut n) = (vec![0.0; k], vec![0u32; k]);
-        // Under a deadline the check has half of it again for itself, past the
-        // search's own: it stops between batches of whole worlds.
+        // It stops between batches of whole worlds, several playouts a thread
+        // each: a batch waits for its last one, and at one a thread that was
+        // a quarter of the wait (ML_NOTES x86).
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
-        let batch = if self.cfg.deadline_ms > 0 { threads.max(1).next_multiple_of(k) } else { jobs.len().max(1) };
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(self.cfg.deadline_ms / 2));
+        let batch = if self.cfg.deadline_ms > 0 { (4 * threads.max(1)).next_multiple_of(k) } else { jobs.len().max(1) };
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
         for (jobs, seeds) in jobs.chunks(batch).zip(seeds.chunks(batch)) {
             if self.cfg.deadline_ms > 0 && n[0] > 0 && std::time::Instant::now() >= until {
                 break;
@@ -4251,6 +4308,14 @@ mod tests {
         assert_eq!(wide.best_checked(&g, 0, &arms, None, &st(2), None, 2), 2);
         let wary = MctsBot::new(MctsConfig { verify_margin: 1.0, ..wide.cfg });
         assert_eq!(wary.best_checked(&g, 0, &arms, None, &st(1), Some(1), 1), 1);
+        // `-vn`: a second look by the net's players finds the same winner,
+        // halfway between the two reads, and in no time at all as well.
+        let both = MctsBot::new(MctsConfig { verify_net: 3, ..wide.cfg });
+        assert_eq!(both.best_checked(&g, 0, &arms, None, &st(1), Some(1), 1), 0);
+        let two = both.checked_means(&g, 0, &arms, None);
+        assert!(two.iter().all(Option::is_some) && two[0] == two[2] && two[0] > two[1], "{two:?}");
+        let hasty = MctsBot::new(MctsConfig { deadline_ms: 1, ..both.cfg });
+        assert_eq!(hasty.best_checked(&g, 0, &arms, None, &st(1), Some(1), 1), 0);
         // The watcher sees what was searched, and only while it watches.
         let mut wide = wide;
         let (pick, spot) = watch::during(|| wide.menu_window(&g, 0));
@@ -4817,6 +4882,11 @@ mod tests {
         assert_eq!((c4.verify, c4.verify_top, c4.verify_turns, c4.verify_material, c4.heuristic_rollouts), (64, 3, 6, true, false));
         let j = c4.judge();
         assert_eq!((j.heuristic_rollouts, j.rollout_material, j.late_horizon, j.late_always, j.horizon_turns), (true, true, 6, true, 3));
+        let two = menu_profile("mcts-net67-menu-mc-df-anm10-vf32-vt4-vh6-vm-vg2-vn16").expect("both looks");
+        assert_eq!((two.verify, two.verify_net, d.verify_net), (32, 16, 0));
+        assert_eq!(format!("{two:?}"), format!("{:?}", menu_profile("mcts-net67-menu-mc-df-anm10").expect("parses").with_two_bot_check()));
+        let n = MctsConfig { rollout_material: true, ..two }.net_judge();
+        assert_eq!((n.heuristic_rollouts, n.rollout_material, n.late_horizon, n.late_always, n.horizon_turns), (true, false, d.late_horizon, false, 3));
         assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rhm").is_some_and(|c| c.heuristic_rollouts && c.rollout_material));
         let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
         assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);
@@ -4862,8 +4932,9 @@ mod tests {
             ("-pf-wl-anm5-ar", fra.with_small_margin()),
             ("-pf-anm5-ar-vf16-vp", sos.with_small_margin().with_overrule_check()),
             ("-pf-wl-anm5-ar-vf16-vp", fra.with_small_margin().with_overrule_check()),
-            // x83's A, the client's FRA sealed pilot since 2026-12-26.
             ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2", fra.with_small_margin().with_wide_check()),
+            // x86's A, the client's FRA sealed pilot since 2026-12-27.
+            ("-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16", fra.with_small_margin().with_two_bot_check()),
         ];
         for (suffix, built) in built {
             let gated = menu_profile(&format!("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea-xs{suffix}")).expect("an adopted A");

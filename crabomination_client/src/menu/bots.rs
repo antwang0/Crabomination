@@ -214,8 +214,9 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         let cfg = cfg.with_small_margin();
         // 2026-12-25 (ML_NOTES x76): it plays both moves out again before it
         // does. 2026-12-26 (ML_NOTES x83): in FRA sealed, its four best and
-        // the rules' at every decision.
-        let cfg = if fra && limited { cfg.with_wide_check() } else { cfg.with_overrule_check() };
+        // the rules' at every decision; 2026-12-27 (x86) by two kinds of
+        // player.
+        let cfg = if fra && limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg

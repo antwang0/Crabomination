@@ -12925,3 +12925,40 @@ the judge itself, so they share its mistakes. Do not compare a material check's 
 Blunder set, 6 runs a pilot, FRA nets: 126.0 of 135 today, **128.7** with it (126.3 with no check); `fra_trick_after_the_block` goes from failing 3
 of 6 to 6 of 6. The wait (24 games, `-mt12`): mean 0.095 -> 0.107 s, p50 0.059 -> 0.088, p99 0.64 -> 0.46, max 0.82 -> 0.57; CPU a searched
 move 1.16x. The table had said 1.75x, on the plain binary and a full machine.
+
+## x84 to x86: the check by two kinds of player, and x83's check in SOS and Cube (2026-12-27, on the user's machine; rules in `.ladder/x84` and `.ladder/x86`, written before the games)
+
+**Why.** x83's table grades every check with the scored bot, which also plays x83's check. Graded by the bot a check does *not* use, on the same
+8,015 decisions (points a game a seat over `-vf16-vp`):
+
+| version | judged by the scored bot | judged by the net's bot |
+|---|---|---|
+| no check (played -8.0) | -5.4 | -13.6 |
+| x83's check (played +2.5) | +16.0 | **-0.7** |
+| `-rhm`, no check | +9.1 | -1.0 |
+| 32 worlds, net-leaf players | +4.9 | +19.9 |
+
+Each kind of player favours its own check, and the other judge was the nearer one both times there was a match to compare. So average the two:
+`-vn<N>` (`MctsConfig::verify_net`) adds a second look in N other worlds by the net's players, over the search's own three turns, and a move
+reads the mean of both. Priced over x83's check: -0.4 +- 2.1 by the scored bot, +14.9 +- 2.0 by the net's; both play a part in it, so neither was a
+forecast. More worlds in either look added nothing on the table (16 + 16: -1.6 and +13.7; 32 + 32: -0.1 and +15.1).
+
+**x86, played** (`...-vf32-vt4-vh6-vm-vg2-vn16` against the client's FRA pilot, FRA sealed, 1,440 paired games a cell): seed 9011 55.6 +- 2.0, seed 9029
+53.8 +- 2.0, **pooled 54.7 +- 1.4**, 296 sweeps to 161. The rule (wholly above 50, no cell under 49.0) is met: **ADOPTED (12-27, the user's call)** for FRA
+sealed in the client's Hard and Hint and the lobby's duel bots (`MctsConfig::with_two_bot_check`). The client's FRA pilot is now
+`P-fp-ea-xs-pf-wl-anm5-ar-vf32-vt4-vh6-vm-vg2-vn16+evid`. The lobby's has no `-wl`, as before, and its 2 s limit cuts some checks short on four
+threads, so its own gain was not measured.
+
+Blunder set, 6 runs a pilot: 127.0 of 135 against 128.2. `fra_play_the_untapped_land` goes from never failing to always: the scored bot reads
+the three-drop now 3.5 points better, the net's bot the tapped dual 4 points better, and the mean leaves the search's first pick standing.
+
+**The wait** (six games a run, the gate's binary; the app's 2 s limit is `+dl2000`), x83's check -> with `-vn16`: 12 threads mean 0.143 -> 0.273 s, max 0.52 -> 1.07;
+the lobby's 4 threads 0.344 -> 0.633 s, max 1.17 -> 1.57. CPU a searched move 1.9x, where the table said 1.5x. Time a check *with* the limit: under one
+it runs in batches of whole worlds, a playout a thread, and every batch waits for its slowest, so the same moves took 32 % longer than without
+the limit (x83's wait above was read without). A batch is four playouts a thread now: 6 % (plain build: 0.325 s against 0.306 with no limit, the same
+six games; 0.391 before, on the tree of 12-26).
+
+**x84** (`-rhm` on x83's check) was withdrawn before its first game, for x86: the net's bot reads it at -1.0.
+
+**x85, x83's check in SOS sealed and Cube** against their `-vf16-vp`: SOS 51.0 +- 1.7 and 51.0 +- 1.8, pooled 51.0 +- 1.2; Cube 51.2 and 51.2, pooled
+51.2 +- 1.2. Both reach down to 50, so **not proposed**; they keep `-vf16-vp`. The two-bot check has not been tried there.
