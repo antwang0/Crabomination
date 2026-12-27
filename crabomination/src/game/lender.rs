@@ -4,7 +4,7 @@
 use super::GameState;
 use super::types::StackItem;
 use crate::card::{CardId, CardInstance};
-use crate::effect::{ActivatedAbility, Effect};
+use crate::effect::{ActivatedAbility, Effect, EventKind, EventScope, TriggeredAbility};
 
 /// The effects of every ability `c` lends its host.
 fn lent_effects(c: &CardInstance) -> Vec<&Effect> {
@@ -17,11 +17,11 @@ fn mentions_lender(e: &Effect) -> bool {
     format!("{e:?}").contains("AttachmentGranting")
 }
 
-/// `effect` with the unit selector `selector` read as the object `id`.
-fn naming(effect: &Effect, selector: &str, id: CardId) -> Option<Effect> {
-    fn name(v: &mut serde_json::Value, selector: &str, by: &serde_json::Value) {
+/// `effect` with the selector `selector` (as it is written) read as the object `id`.
+fn naming(effect: &Effect, selector: &serde_json::Value, id: CardId) -> Option<Effect> {
+    fn name(v: &mut serde_json::Value, selector: &serde_json::Value, by: &serde_json::Value) {
         match v {
-            serde_json::Value::String(s) if s == selector => *v = by.clone(),
+            v if v == selector => *v = by.clone(),
             serde_json::Value::Array(a) => a.iter_mut().for_each(|v| name(v, selector, by)),
             serde_json::Value::Object(o) => o.values_mut().for_each(|v| name(v, selector, by)),
             _ => {}
@@ -45,15 +45,39 @@ impl GameState {
         on_host().find(lent).or_else(|| on_host().find(|c| c.definition.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty()))).map(|c| c.id)
     }
 
-    /// An Aura's or Equipment's own trigger that names `Selector::HostAsTriggered`: the host it has now.
+    /// An Aura's or Equipment's own trigger notes the host it has now, and names it where the body says
+    /// `Selector::HostAsTriggered` (a step's "that creature").
     pub(super) fn pin_host_on_push(&self, item: &mut StackItem) {
-        let StackItem::Trigger { source, effect, activated: false, .. } = item else { return };
-        let Some(host) = self.source_or_last_known(*source).and_then(|c| c.attached_to) else { return };
+        let StackItem::Trigger { source, effect, activated: false, host, .. } = item else { return };
+        let Some(id) = self.source_or_last_known(*source).and_then(|c| c.attached_to) else { return };
+        *host = self.source_or_last_known(id).map(|h| (id, h.battlefield_timestamp));
         if format!("{effect:?}").contains("HostAsTriggered")
-            && let Some(named) = naming(effect, "HostAsTriggered", host)
+            && let Some(named) = naming(effect, &"HostAsTriggered".into(), id)
         {
             **effect = named;
         }
+    }
+
+    /// The body of `source`'s trigger about its host ("whenever equipped creature attacks, it ..."), its attachment moved
+    /// or its host gone since: "it" is still the creature that attacked. One that left and came back is another object
+    /// (CR 400.7).
+    pub(super) fn about_its_host_then(&self, source: CardId, (host, stamp): (CardId, u64), effect: Box<Effect>) -> Box<Effect> {
+        let Some(c) = self.source_or_last_known(source) else { return effect };
+        if c.attached_to == Some(host) || self.battlefield_find(host).is_some_and(|h| h.battlefield_timestamp != stamp) {
+            return effect;
+        }
+        let own = c.definition.equipped_bonus.iter().filter(|b| b.triggers_on_equipment).flat_map(|b| &b.triggered_abilities);
+        // Or about a step of its controller's ("at the beginning of the upkeep of enchanted creature's controller").
+        let of_host = |t: &TriggeredAbility| {
+            matches!(t.event.scope, EventScope::EnchantedBySource)
+                || matches!(t.event.kind, EventKind::StepBegins(_))
+                    && t.event.filter.as_ref().is_some_and(|f| format!("{f:?}").contains("AttachedTo(This)"))
+        };
+        let printed = c.definition.triggered_abilities.iter().filter(|t| of_host(t));
+        if !own.chain(printed).any(|t| t.effect == *effect) {
+            return effect;
+        }
+        naming(&effect, &serde_json::json!({ "AttachedTo": "This" }), host).map_or(effect, Box::new)
     }
 
     /// Says which attachment lending `item`'s source abilities this one is from, so it is found again once it has moved.
@@ -76,7 +100,7 @@ impl GameState {
             .find(|c| !spoken(c))
             .or_else(|| all().find(same))
             .or_else(|| all().find(|c| lent_effects(c).into_iter().any(mentions_lender)));
-        if let Some(named) = lender.and_then(|c| naming(effect, "AttachmentGranting", c.id)) {
+        if let Some(named) = lender.and_then(|c| naming(effect, &"AttachmentGranting".into(), c.id)) {
             **effect = named;
         }
     }

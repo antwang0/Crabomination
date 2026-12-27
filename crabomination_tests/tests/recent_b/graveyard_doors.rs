@@ -68,7 +68,7 @@ fn a_creature_cast_from_the_graveyard() {
 
 #[test]
 fn a_creature_put_onto_the_battlefield_from_the_graveyard() {
-    let spell = |def: fn() -> CardDefinition| move |g: &mut GameState, id: CardId| drop(cast(g, def(), &[perm(id)]));
+    let spell = |def: fn() -> CardDefinition| move |g: &mut GameState, id: CardId| { cast(g, def(), &[perm(id)]); };
     type Way = Box<dyn Fn(&mut GameState, CardId)>;
     let own = |g: &mut GameState, id: CardId| assert!(activate(g, id, 0, &[]));
     let ways: Vec<(CardDefinition, Way)> = vec![
@@ -81,7 +81,7 @@ fn a_creature_put_onto_the_battlefield_from_the_graveyard() {
             let land = hand(g, 0, catalog::island());
             act(g, GameAction::PlayLand(land));
         })),
-        (catalog::grizzly_bears(), Box::new(|g: &mut GameState, _| drop(cast(g, catalog::living_death(), &[])))),
+        (catalog::grizzly_bears(), Box::new(|g: &mut GameState, _| { cast(g, catalog::living_death(), &[]); })),
     ];
     for (i, (def, way)) in ways.into_iter().enumerate() {
         let name = def.name;

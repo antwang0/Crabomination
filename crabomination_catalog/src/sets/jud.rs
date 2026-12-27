@@ -1995,17 +1995,23 @@ pub fn wormfang_drake() -> CardDefinition {
             effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
         }],
         keywords: vec![Keyword::Flying],
-        // You pick the creature (a declined exile — sacrificing the Drake
-        // instead — isn't offered).
+        // "Sacrifice it unless you exile a creature you control": yours to refuse.
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            crate::effect::shortcut::choose_one_then(
-                Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
-                PlayerRef::You,
-                Effect::ExileUntilSourceLeaves {
-                    what: crate::effect::shortcut::chosen_one(),
-                    return_to: crate::card::ExileReturnZone::Battlefield,
-                },
-            ),
+            Effect::If {
+                cond: Predicate::SelectorExists(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) }),
+                then: Box::new(crate::effect::shortcut::your_choice_of([
+                    ("Exile another creature you control", crate::effect::shortcut::choose_one_then(
+                        Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
+                        PlayerRef::You,
+                        Effect::ExileUntilSourceLeaves {
+                            what: crate::effect::shortcut::chosen_one(),
+                            return_to: crate::card::ExileReturnZone::Battlefield,
+                        },
+                    )),
+                    ("Sacrifice it", Effect::Noop),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::SelectorExists(
                     Selector::CardExiledWithSource,

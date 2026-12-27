@@ -77,6 +77,10 @@ impl GameState {
             let zone = if self.battlefield_find(source).is_some() { WayZone::Battlefield } else { WayZone::Graveyard };
             out.push(PlayWay { card: source, name, zone, label: format!("Pay {price}"), needs_target: false, action });
         }
+        for (action, source, does) in self.stack_borne_actions(template, seat) {
+            let name = self.find_card_anywhere(source).map_or("", |c| c.definition.name).to_string();
+            out.push(PlayWay { card: source, name, zone: WayZone::Battlefield, label: format!("Discard a card: {does}"), needs_target: false, action });
+        }
         // Hogaak: no mana may pay for it, so the engine names the creatures and the cards that do.
         let places = [(&me.hand[..], WayZone::Hand), (&me.command[..], WayZone::Command), (&me.graveyard[..], WayZone::Graveyard)];
         for (c, zone) in places.iter().flat_map(|(cards, zone)| cards.iter().map(move |c| (c, *zone))) {
@@ -265,19 +269,7 @@ impl GameState {
                 }
             }
         }
-        if let Some(cost) = def.has_bestow() {
-            for b in self.battlefield.iter().filter(|b| self.computed_is_creature(b)) {
-                let label = format!("Bestow {}: {}", cost.summary(), b.definition.name);
-                let act = GameAction::CastBestow {
-                    card_id,
-                    target: Some(Target::Permanent(b.id)),
-                    additional_targets: Vec::new(),
-                    mode: None,
-                    x_value: None,
-                };
-                self.offer(template, c, zone, label, false, act.clone(), act, out);
-            }
-        }
+        self.bestow_ways(template, c, zone, out);
         if def.has_morph_ability() {
             let act = GameAction::CastFaceDown { card_id };
             self.offer(template, c, zone, "Cast it face down {3}".into(), false, act.clone(), act, out);
@@ -290,6 +282,21 @@ impl GameState {
                 let convoke_creatures = if probe { helpers[..most].to_vec() } else { Vec::new() };
                 GameAction::CastSpellConvoke { card_id, target, additional_targets, mode: None, x_value: None, convoke_creatures }
             }, out);
+        }
+    }
+
+    fn bestow_ways(&self, template: &GameState, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let Some(cost) = c.definition.has_bestow() else { return };
+        for b in self.battlefield.iter().filter(|b| self.computed_is_creature(b)) {
+            let label = format!("Bestow {}: {}", cost.summary(), b.definition.name);
+            let act = GameAction::CastBestow {
+                card_id: c.id,
+                target: Some(Target::Permanent(b.id)),
+                additional_targets: Vec::new(),
+                mode: None,
+                x_value: None,
+            };
+            self.offer(template, c, zone, label, false, act.clone(), act, out);
         }
     }
 
@@ -354,6 +361,9 @@ impl GameState {
 
     fn graveyard_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
         let (card_id, def) = (c.id, &c.definition);
+        if self.bestows_from_graveyard(seat, card_id) {
+            self.bestow_ways(template, c, WayZone::Graveyard, out);
+        }
         if def.mutate_from_graveyard {
             self.mutate_ways(template, seat, c, WayZone::Graveyard, out);
         }

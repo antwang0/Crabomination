@@ -12,9 +12,9 @@ pub fn card_kind(filter: &SelectionRequirement) -> String {
 }
 
 /// "a creature card", "an artifact card", "a card", of a filter's noun.
-fn a_card(noun: &str) -> String {
+pub(super) fn a_card(noun: &str) -> String {
     let noun = noun.trim_end_matches("card").trim_end();
-    let an = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
+    let an = if noun.to_lowercase().starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
     // "a creature card with power 2 or less".
     let at = [" with ", " named ", " that "].iter().filter_map(|tail| noun.find(tail)).min().unwrap_or(noun.len());
     if noun.is_empty() { "a card".into() } else { format!("{an} {} card{}", &noun[..at], &noun[at..]) }
@@ -97,7 +97,7 @@ fn player_words(who: &PlayerRef) -> Option<&'static str> {
 }
 
 /// "draw 2 cards", "each opponent loses 1 life".
-fn does(who: Option<String>, verb: &str, what: &str) -> String {
+pub(super) fn does(who: Option<String>, verb: &str, what: &str) -> String {
     match who {
         None => format!("{verb} {what}"),
         Some(who) if verb == "lose" => format!("{who} loses {what}"),
@@ -160,7 +160,7 @@ fn equal_to(value: &Value) -> Option<String> {
 }
 
 /// A number said outright: "3", "X", "twice X".
-fn outright(value: &Value) -> Option<String> {
+pub(super) fn outright(value: &Value) -> Option<String> {
     Some(match value {
         Value::Const(n) => n.to_string(),
         Value::XFromCost => "X".into(),
@@ -183,7 +183,7 @@ pub fn much(value: &Value, noun: &str) -> String {
 }
 
 /// "a card", "2 cards", "X cards", "cards equal to the number of Elves you control".
-fn many(value: &Value, one: &str, all: &str) -> String {
+pub(super) fn many(value: &Value, one: &str, all: &str) -> String {
     match value {
         Value::Const(1) => one.into(),
         Value::TriggerEventAmount => format!("that many {all}"),
@@ -192,7 +192,7 @@ fn many(value: &Value, one: &str, all: &str) -> String {
 }
 
 /// Where a found card goes.
-fn put_where(to: &ZoneDest) -> &'static str {
+pub(super) fn put_where(to: &ZoneDest) -> &'static str {
     match to {
         ZoneDest::Battlefield { tapped: true, .. } => " and put it onto the battlefield tapped",
         ZoneDest::Battlefield { .. } => " and put it onto the battlefield",
@@ -203,7 +203,7 @@ fn put_where(to: &ZoneDest) -> &'static str {
 }
 
 /// "you may pay {2}; if you do, draw a card".
-fn if_you(what: &str, then: &Effect) -> String {
+pub(super) fn if_you(what: &str, then: &Effect) -> String {
     let said = then.effect_short_text();
     if said.is_empty() { format!("you may {what}") } else { format!("you may {what}; if you do, {said}") }
 }
@@ -215,7 +215,7 @@ fn counted(filter: &SelectionRequirement, count: &Value) -> String {
 }
 
 /// What a "sacrifice this unless you …" asks for.
-fn toll(cost: &crate::card::WardCost) -> String {
+pub(super) fn toll(cost: &crate::card::WardCost) -> String {
     use crate::card::WardCost as W;
     match cost {
         W::Mana(cost) => format!("pay {}", cost.summary()),
@@ -233,13 +233,13 @@ fn toll(cost: &crate::card::WardCost) -> String {
 }
 
 /// "at the next end step, sacrifice this", or just the time for a body with no words.
-fn at_later(when: &str, body: &Effect) -> String {
+pub(super) fn at_later(when: &str, body: &Effect) -> String {
     let said = body.effect_short_text();
     if said.is_empty() { when.to_string() } else { format!("{when}, {said}") }
 }
 
 /// What a selector that targets nothing names: "each creature", "this", "each opponent".
-fn selector_words(what: &Selector) -> Option<String> {
+pub(super) fn selector_words(what: &Selector) -> Option<String> {
     Some(match what {
         Selector::EachPermanent(req) => format!(
             "each {}",
@@ -370,7 +370,7 @@ impl Effect {
     }
 
     /// Who does it, `None` for you: "target player", "each opponent".
-    fn subject(&self, who: &Selector) -> Option<String> {
+    pub(super) fn subject(&self, who: &Selector) -> Option<String> {
         match who {
             Selector::TargetFiltered { .. } | Selector::Target(_) => Some(match self.target_phrase() {
                 t if t == "target" => "target player".into(),
@@ -1328,7 +1328,7 @@ impl Effect {
                 t if t == "target" => "create a token copy of it".into(),
                 t => format!("create a token copy of {t}"),
             },
-            _ => String::new(),
+            rare => rare.rare_text(),
         }
     }
 }

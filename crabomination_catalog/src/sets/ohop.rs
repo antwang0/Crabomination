@@ -394,14 +394,14 @@ pub fn naar_isle() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::AddCounter {
                         what: Selector::This,
-                        kind: crate::card::CounterType::Fire,
+                        kind: crate::card::CounterType::Flame,
                         amount: Value::ONE,
                     },
                     Effect::DealDamage {
                         to: Selector::You,
                         amount: Value::CountersOn {
                             what: std::sync::Arc::new(Selector::This),
-                            kind: crate::card::CounterType::Fire,
+                            kind: crate::card::CounterType::Flame,
                         },
                     },
                 ]),

@@ -1657,6 +1657,9 @@ pub enum StaticEffect {
     MaySpendManaAsAnyColorForCreatureSpells,
     /// The same for Case spells (Case File Auditor).
     MaySpendManaAsAnyColorForCaseSpells,
+    /// "You may spend mana as though it were mana of any color to cast spells you don't
+    /// own or to activate abilities of permanents you control but don't own" (Nathan Drake).
+    MaySpendManaAsAnyColorForUnowned,
     /// The planeswalker-spell half of the same (Oath of Nissa).
     MaySpendManaAsAnyColorForPlaneswalkerSpells,
     /// "As long as this is on the stack, spells that target it cost {N} more
@@ -4463,8 +4466,8 @@ pub enum StaticEffect {
     /// CR 602.5a summoning-sickness gate on {T}/{Q} costs (Tyvar, Jubilant
     /// Brawler; Thousand-Year Elixir kin).
     ControllerCreatureAbilitiesAsThoughHaste,
-    /// CR 122.1 — Solemnity-style lock: "Counters can't be put on permanents
-    /// or players." While any instance is on the battlefield, every placement
+    /// CR 122.1 — Solemnity: "Players can't get counters. Counters can't be put on
+    /// artifacts, creatures, enchantments, or lands." While any instance is on the battlefield, every placement
     /// site (`Effect::AddCounter`, `Effect::Proliferate`, enters-with-counters)
     /// drops the counters.
     CountersCantBePlaced,
@@ -4928,6 +4931,10 @@ pub enum StaticEffect {
     /// from among creatures you control"): `CastSelfFromGraveyard` whose
     /// graveyard cast also pays `cost`.
     CastSelfFromGraveyardWithCost(crate::card::AdditionalCastCost),
+    /// "Bestow—[mana], [`cost`]" (CR 702.103a): what the bestow cost asks beside its
+    /// mana; `from_graveyard`: "you may cast this card from your graveyard using its
+    /// bestow ability" (Detective's Phoenix).
+    BestowAlsoCosts { cost: crate::card::AdditionalCastCost, from_graveyard: bool },
     /// "You may cast this card from your graveyard if you pay {1} more for each …"
     /// (Risen Executioner): `extra` generic, counted as it is cast.
     CastSelfFromGraveyardForMore { extra: Value },

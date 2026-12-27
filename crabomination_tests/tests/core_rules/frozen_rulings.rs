@@ -5,6 +5,7 @@ use super::cr_subrules_a::*;
 use super::cr_subrules_u::*;
 use crabomination::card::{CardDefinition, CounterType, Keyword, SelectionRequirement as R, Zone};
 use crabomination::catalog::{self, commander_text};
+use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::effect::{Effect, PlayerRef, Selector, Value, ZoneDest};
 use crabomination::game::effects::EffectContext;
 use crabomination::game::*;
@@ -541,4 +542,74 @@ fn counters_of_the_departed_go_on_each() {
     does(&mut g, 0, Effect::Seq(vec![destroy, shift]), perm(gone));
     assert_eq!((pt(&g, a), pt(&g, b)), ((2, 4), (2, 4)));
     let _ = (R::Any, Zone::Hand);
+}
+
+/// Mind Roots' controller names the land, or none; Endurance bottoms the graveyard, leaving the library's order; the
+/// Mightstone's mana pays for any ability.
+#[test]
+fn three_more_printed_texts() {
+    let mut g = game(2);
+    let mine = [catalog::island(), catalog::swamp()].map(|d| g.add_card_to_hand(1, d));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Discard(mine.to_vec()), DecisionAnswer::Cards(vec![mine[1]])]));
+    assert!(cast(&mut g, 0, printed(catalog::mind_roots()), Some(Target::Player(1)), vec![], None, None));
+    assert_eq!((on_board(&g, mine[0]), on_board(&g, mine[1])), (false, true));
+
+    let mut g = game(2);
+    let had: Vec<_> = (0..4).map(|_| g.add_card_to_library(1, catalog::plains())).collect();
+    let dead = g.add_card_to_graveyard(1, catalog::shock());
+    let trigger = printed(catalog::endurance()).triggered_abilities[0].effect.clone();
+    does(&mut g, 0, trigger, Some(Target::Player(1)));
+    let now: Vec<_> = g.players[1].library.iter().map(|c| c.id).collect();
+    let at = |id| now.iter().position(|c| *c == id).unwrap();
+    assert!(had.iter().all(|c| at(*c) < at(dead)) && had.windows(2).all(|w| at(w[0]) + 1 == at(w[1]) || at(w[1]) + 1 == at(w[0])));
+
+    let mut g = game(2);
+    let stone = g.add_card_to_battlefield(0, printed(catalog::the_mightstone_and_weakstone()));
+    let idol = g.add_card_to_battlefield(0, catalog::blind_seer());
+    assert!(go(&mut g, 0, ability(stone, 0, None)));
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    assert!(go(&mut g, 0, ability(idol, 0, perm(idol))));
+}
+
+/// CR 702.103a — "Bestow—{R}, Collect evidence 6": from hand or graveyard, exiling other cards; without them, neither.
+#[test]
+fn detectives_phoenix_bestows_from_the_graveyard() {
+    let mut g = game(2);
+    let host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let (yard, hand) = (g.add_card_to_graveyard(0, printed(catalog::detectives_phoenix())), g.add_card_to_hand(0, printed(catalog::detectives_phoenix())));
+    let bestow = |card_id| GameAction::CastBestow { card_id, target: perm(host), additional_targets: vec![], mode: None, x_value: None };
+    // The other Phoenix is only three mana value of evidence.
+    assert!(!go(&mut g, 0, bestow(yard)) && !go(&mut g, 0, bestow(hand)));
+    let clue = g.add_card_to_graveyard(0, catalog::craw_wurm());
+    assert!(go(&mut g, 0, bestow(yard)));
+    assert!(exiled(&g, clue) && !exiled(&g, yard));
+    assert_eq!((g.battlefield_find(yard).unwrap().attached_to, pt(&g, host)), (Some(host), (4, 4)));
+    assert!(!go(&mut g, 0, bestow(hand)), "the evidence is spent");
+    slain(&mut g, host);
+    assert_eq!(pt(&g, yard), (2, 2), "a creature again (CR 702.103f)");
+}
+
+/// Oracle's Gift: "put X +1/+1 counters on each Fractal you control", the old one too. Ral: any number of target players.
+#[test]
+fn jadzi_and_ral_read_the_whole_table() {
+    let mut g = game(3);
+    let old = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(old).unwrap().definition_make_mut().subtypes.creature_types = vec![crabomination::card::CreatureType::Fractal];
+    let gift = printed(catalog::jadzi_steward_of_fate()).prepare_spell.unwrap().effect.clone();
+    let e = g.resolve_effect(&gift, &EffectContext::for_spell(0, None, 0, 2)).unwrap();
+    g.dispatch_triggers_for_events(&e);
+    g.check_state_based_actions();
+    assert_eq!(pt(&g, old), (4, 4));
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).map(|c| pt(&g, c.id)).collect::<Vec<_>>(), [(2, 2), (2, 2)]);
+
+    let ral = g.add_card_to_battlefield(0, printed(catalog::ral_zarek_guest_lecturer()));
+    g.battlefield_find_mut(ral).unwrap().add_counters(CounterType::Loyalty, 3);
+    for p in 0..3 {
+        g.add_card_to_hand(p, catalog::island());
+    }
+    let had: Vec<_> = g.players.iter().map(|p| p.hand.len()).collect();
+    let chosen = Some(Target::Player(1));
+    assert!(go(&mut g, 0, GameAction::ActivateLoyaltyAbility { card_id: ral, ability_index: 1, target: chosen, x_value: None }));
+    let now: Vec<_> = g.players.iter().map(|p| p.hand.len()).collect();
+    assert_eq!(now, [had[0], had[1] - 1, had[2]], "each target, not each opponent");
 }

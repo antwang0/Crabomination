@@ -3,9 +3,7 @@
 //!
 //! Most ship as faithfully-statted bodies: cost, P/T, supertypes, keywords,
 //! and creature types are correct so the cards play, are blockable, and
-//! feed catalog filtering. Beledros / Tanazir / Shadrix / Galazeth are
-//! fully wired (✅). Velomachus stays 🟡 only because its reveal cap uses
-//! the live power via `ManaValueAtMostSourcePower`.
+//! feed catalog filtering. The five Dragons are fully wired.
 
 use crate::card::{
     CardDefinition, CardType, CreatureType, Effect, Keyword, SelectionRequirement,

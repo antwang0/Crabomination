@@ -2963,6 +2963,7 @@ impl GameState {
                         cast_snow_mana: card.cast_snow_mana,
                         cost_tapped: card.cost_tapped,
                         cast_choices: crate::game::spell_copy::CastChoices::of(&card),
+                        counters: card.counters.iter().map(|(kind, n)| (*kind, *n)).collect(),
                     }));
 
                 // CR 702.140 — a creature with mutate merges onto its host
@@ -4030,7 +4031,12 @@ impl GameState {
                 target_bound,
                 division,
                 opponent_picks,
+                host,
             } => {
+                let effect = match host {
+                    Some(host) => self.about_its_host_then(source, host, effect),
+                    None => effect,
+                };
                 self.note_resolving_division(division);
                 self.note_resolving_opponent_picks(opponent_picks, target.as_ref(), &additional_targets);
                 // `mana_spent_by_color` is empty for every trigger and every
@@ -6708,6 +6714,9 @@ impl GameState {
         clear_turn!(self.damage_sources_this_turn);
         clear_turn!(self.damage_by_source_this_turn);
         clear_turn!(self.combat_damaged_a_creature_this_turn);
+        if !self.turn.recolored_spells.is_empty() || !self.turn.reworded_spells.is_empty() {
+            self.end_spell_changes();
+        }
         clear_turn!(self.sacrificed_this_turn);
         clear_turn!(self.noncombat_damage_bonus_this_turn);
         // Desperate Gambit's unspent doubler expires with the turn.

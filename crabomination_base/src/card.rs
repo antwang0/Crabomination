@@ -786,6 +786,18 @@ impl CounterType {
             CounterType::Gravy => "Gravy",
             CounterType::Rebuilding => "Rebuilding",
             CounterType::Milk => "Milk",
+            CounterType::Loot => "Loot",
+            CounterType::Recording => "Recording",
+            CounterType::Mining => "Mining",
+            CounterType::Tower => "Tower",
+            CounterType::Javelin => "Javelin",
+            CounterType::Treasure => "Treasure",
+            CounterType::Husk => "Husk",
+            CounterType::Foreshadow => "Foreshadow",
+            CounterType::Crystal => "Crystal",
+            CounterType::Isolation => "Isolation",
+            CounterType::Arrowhead => "Arrowhead",
+            CounterType::Traffic => "Traffic",
             CounterType::Wreck => "Wreck",
             CounterType::Velocity => "Velocity",
             CounterType::Vitality => "Vitality",
@@ -1225,8 +1237,7 @@ pub enum CounterType {
     /// a coin-countered creature dies, its card returns under Athreos's
     /// controller's control.
     Coin,
-    /// Tide counter — Ominous Seas accrues one on your first draw each turn;
-    /// at four or more they're removed to mint an 8/8 Kraken.
+    /// Tide counter — Homarid, Tidal Influence.
     Tide,
     /// CR 122 — a flood counter (Quicksilver Fountain: a land with one is an
     /// Island).
@@ -1589,6 +1600,30 @@ pub enum CounterType {
     Rebuilding,
     /// Dairy Cow.
     Milk,
+    /// Bandit's Haul.
+    Loot,
+    /// Critter, Behind the Camera.
+    Recording,
+    /// Gemstone Mine.
+    Mining,
+    /// Helix Pinnacle.
+    Tower,
+    /// Icatian Javelineers.
+    Javelin,
+    /// Legacy's Allure.
+    Treasure,
+    /// Necropolis of Azar.
+    Husk,
+    /// Ominous Seas.
+    Foreshadow,
+    /// Prism Array.
+    Crystal,
+    /// Quarantine Field.
+    Isolation,
+    /// Serrated Arrows.
+    Arrowhead,
+    /// Spaghetti Junction.
+    Traffic,
 }
 
 /// Every zone a card can occupy.

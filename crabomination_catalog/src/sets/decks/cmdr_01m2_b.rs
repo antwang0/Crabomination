@@ -128,9 +128,8 @@ pub fn lightning_prowess() -> CardDefinition {
 }
 
 /// Lightning Storm — {1}{R}{R} instant. X damage to any target, X = 3 plus
-/// its charge counters. 🟡 Its "any player may discard a land card while
-/// it's on the stack" ability has no engine home (no ability activates from
-/// the stack), so no counter ever lands and it deals 3.
+/// its charge counters. While it is on the stack any player may discard a land
+/// card to put two more on it and choose its target anew (`game/stack_borne.rs`).
 pub fn lightning_storm() -> CardDefinition {
     CardDefinition {
         name: "Lightning Storm",
@@ -143,6 +142,15 @@ pub fn lightning_storm() -> CardDefinition {
                 Value::CountersOn { what: std::sync::Arc::new(Selector::This), kind: CounterType::Charge },
             ]),
         },
+        activated_abilities: vec![ActivatedAbility {
+            discard_cost: Some((R::Land, 1)),
+            any_player: true,
+            effect: Effect::Seq(vec![
+                Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::Const(2) },
+                Effect::ChooseNewTargetsForSpell { what: Selector::This },
+            ]),
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

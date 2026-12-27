@@ -725,7 +725,7 @@ pub fn legacys_allure() -> CardDefinition {
                 description: "Put a treasure counter on Legacy's Allure".to_string(),
                 body: Box::new(Effect::AddCounter {
                     what: Selector::This,
-                    kind: CounterType::Currency,
+                    kind: CounterType::Treasure,
                     amount: Value::ONE,
                 }),
             },
@@ -735,7 +735,7 @@ pub fn legacys_allure() -> CardDefinition {
             effect: Effect::GainControl {
                 what: Selector::TargetFiltered {
                     slot: 0,
-                    filter: R::Creature.and(R::PowerAtMostSourceCounters(CounterType::Currency)),
+                    filter: R::Creature.and(R::PowerAtMostSourceCounters(CounterType::Treasure)),
                 },
                 to: None,
                 duration: Duration::Permanent,

@@ -3198,7 +3198,10 @@ impl GameState {
                         .or_else(|| self.exile.iter().find(|c| c.id == cid))
                         // CR 901.7 — a face-up plane can carry counters.
                         .or_else(|| self.command_card(cid))
-                        .map(|c| c.counter_count(*kind).min(i32::MAX as u32) as i32)
+                        .map(|c| c.counter_count(*kind))
+                        // The spell now resolving is in no zone at all.
+                        .or_else(|| self.resolving_spell(cid).map(|s| s.counters.iter().find(|(k, _)| k == kind).map_or(0, |(_, n)| *n)))
+                        .map(|n| n.min(i32::MAX as u32) as i32)
                 })
                 // "The number of [counter] on X" totals across X's entities:
                 // single selectors read their one count, fan-outs sum

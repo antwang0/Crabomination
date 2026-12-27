@@ -1254,12 +1254,12 @@ mod recent127 {
         g.dispatch_triggers_for_events(&[GameEvent::CommittedCrime { player: 0 }]);
         drain_stack(&mut g);
         assert_eq!(
-            g.battlefield_find(haul).unwrap().counters.get(&CounterType::Charge).copied().unwrap_or(0),
+            g.battlefield_find(haul).unwrap().counters.get(&CounterType::Loot).copied().unwrap_or(0),
             1,
             "one loot counter from the crime",
         );
         // Top it up to two and cash them for a draw.
-        g.battlefield_find_mut(haul).unwrap().counters.insert(CounterType::Charge, 2);
+        g.battlefield_find_mut(haul).unwrap().counters.insert(CounterType::Loot, 2);
         let hand_before = g.players[0].hand.len();
         g.players[0].mana_pool.add(Color::Black, 2);
         g.perform_action(GameAction::ActivateAbility {
@@ -1273,7 +1273,7 @@ mod recent127 {
         drain_stack(&mut g);
         assert_eq!(g.players[0].hand.len(), hand_before + 1, "drew a card");
         assert_eq!(
-            g.battlefield_find(haul).unwrap().counters.get(&CounterType::Charge).copied().unwrap_or(0),
+            g.battlefield_find(haul).unwrap().counters.get(&CounterType::Loot).copied().unwrap_or(0),
             0,
             "counters spent",
         );

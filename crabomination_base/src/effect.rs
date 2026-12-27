@@ -13992,6 +13992,7 @@ impl Default for Effect {
 
 mod query;
 pub mod words;
+mod words_rare;
 
 /// Serde default for `Effect::RollDie.modifier` — a zero (no-op) die-roll
 /// modifier, so snapshots written before CR 706.2 modifiers existed still

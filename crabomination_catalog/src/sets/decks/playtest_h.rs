@@ -311,15 +311,15 @@ pub fn spaghetti_junction() -> CardDefinition {
     atlantakul.supertypes = vec![Supertype::Legendary];
     atlantakul.keywords = vec![Keyword::Annihilator(2)];
     let gridlock = seq(vec![Effect::SacrificeSource, when(Predicate::PlayerSacrificedThisResolution(PlayerRef::You), mint(n(1), atlantakul))]);
-    let full = Predicate::ValueAtLeast(counters_on(Selector::This, CounterType::Charge), n(8));
+    let full = Predicate::ValueAtLeast(counters_on(Selector::This, CounterType::Traffic), n(8));
     CardDefinition {
         activated_abilities: vec![tap_act(cost(&[]), add(ManaPayload::Colorless(n(1)))), tap_act(cost(&[generic(4)]), mint(n(1), car))],
         triggered_abilities: vec![
             filtered(
-                on(EventKind::Attacks, EventScope::YourControl, put(Selector::This, CounterType::Charge, 1)),
+                on(EventKind::Attacks, EventScope::YourControl, put(Selector::This, CounterType::Traffic, 1)),
                 subject(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
             ),
-            filtered(on_self(EventKind::CounterAdded(CounterType::Charge), gridlock), full),
+            filtered(on_self(EventKind::CounterAdded(CounterType::Traffic), gridlock), full),
         ],
         ..card("Spaghetti Junction", cost(&[]), CardType::Land, Effect::Noop)
     }

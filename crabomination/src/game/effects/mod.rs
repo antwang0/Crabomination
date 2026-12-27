@@ -160,6 +160,7 @@ pub(crate) mod word_of_command;
 mod last_verbs;
 mod raiding_party;
 mod single_card_verbs;
+mod reword;
 /// The target enumerator's call-site census — see
 /// [`targeting::call_site_census`]. Re-exported for `bot_ladder` under the
 /// census feature only; the module itself stays private.
@@ -21036,6 +21037,9 @@ impl GameState {
                         self.chosen_color_for_source(ctx.controller, Some(source), &legal)
                     };
                     let colors = if several { self.chosen_color_set(ctx.controller, source, color) } else { vec![color] };
+                    if self.recolor_spell(cid, &colors, false, *duration) {
+                        continue;
+                    }
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -21197,7 +21201,14 @@ impl GameState {
                     } else {
                         self.sparsest_color_of(ctx.controller)
                     };
-                    let to = self.chosen_color_or(ctx.controller, Some(cid), &Color::ALL, want);
+                    // Never the same word again.
+                    let others: Vec<Color> = Color::ALL.into_iter().filter(|c| *c != from).collect();
+                    let want = if want == from { others[0] } else { want };
+                    let to = self.chosen_color_or(ctx.controller, Some(cid), &others, want);
+                    let words = reword::Reword::Color(from, to);
+                    if !self.reword_text(cid, words, *duration) {
+                        continue;
+                    }
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -21206,7 +21217,7 @@ impl GameState {
                         layer: Layer::L3Text,
                         sublayer: None,
                         duration: duration_kind.clone(),
-                        modification: Modification::ReplaceColorWord(from, to),
+                        modification: words.modification(),
                     });
                 }
                 Ok(())
@@ -21242,7 +21253,8 @@ impl GameState {
                                 .map(|l| color_for(*l))
                                 .collect()
                         })
-                        .unwrap_or_default();
+                        .filter(|present: &Vec<Color>| !present.is_empty())
+                        .unwrap_or_else(|| self.printed_land_words(cid).into_iter().map(color_for).collect());
                     let legal = if present.is_empty() { all.clone() } else { present };
                     let head = legal[0];
                     let from = basic_land_type_for(self.chosen_color_or(
@@ -21262,8 +21274,13 @@ impl GameState {
                     } else {
                         self.sparsest_color_of(ctx.controller)
                     };
-                    let to =
-                        basic_land_type_for(self.chosen_color_or(ctx.controller, Some(cid), &Color::ALL, want));
+                    let others: Vec<Color> = Color::ALL.into_iter().filter(|c| *c != color_for(from)).collect();
+                    let want = if want == color_for(from) { others[0] } else { want };
+                    let to = basic_land_type_for(self.chosen_color_or(ctx.controller, Some(cid), &others, want));
+                    let words = reword::Reword::Land(from, to);
+                    if !self.reword_text(cid, words, *duration) {
+                        continue;
+                    }
                     let ts = self.next_timestamp();
                     self.add_continuous_effect(ContinuousEffect {
                         timestamp: ts,
@@ -21272,7 +21289,7 @@ impl GameState {
                         layer: Layer::L3Text,
                         sublayer: None,
                         duration: duration_kind.clone(),
-                        modification: Modification::ReplaceBasicLandType(from, to),
+                        modification: words.modification(),
                     });
                 }
                 Ok(())
@@ -21297,6 +21314,9 @@ impl GameState {
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
+                    if self.recolor_spell(cid, colors, *additive, *duration) {
+                        continue;
+                    }
                     // Additive: one AddColor per color; else a single SetColors.
                     let mods: Vec<Modification> = if *additive {
                         colors.iter().map(|c| Modification::AddColor(*c)).collect()
@@ -21947,6 +21967,16 @@ impl GameState {
             Effect::AddCounter { what, kind, amount } => {
                 let base = self.evaluate_value(amount, ctx).max(0) as u32;
                 if base == 0 { return Ok(()); }
+                // A spell's own counters, put on it by its ability from the stack.
+                if matches!(what, Selector::This)
+                    && let Some(source) = ctx.source
+                    && let Some(StackItem::Spell { card, .. }) =
+                        self.stack.iter_mut().find(|s| matches!(s, StackItem::Spell { card, .. } if card.id == source))
+                {
+                    card.add_counters(*kind, base);
+                    events.push(GameEvent::CounterAdded { card_id: source, counter_type: *kind, count: base, placer: self.resolution_causer });
+                    return Ok(());
+                }
                 // CR 122.1 — a locked permanent (Solemnity, Melira's Keepers)
                 // scales to 0; a card in exile can still get counters.
                 for ent in self.resolve_selector(what, ctx) {
@@ -30174,12 +30204,8 @@ impl GameState {
                     let Some(color) = self.pose_color(ctx, &Color::ALL, Color::Blue, effect) else { return Ok(()) };
                     vec![color]
                 };
-                for si in self.stack.iter_mut() {
-                    if let StackItem::Spell { card, .. } = si
-                        && ids.contains(&card.id)
-                    {
-                        card.definition_make_mut().color_override = Some(colors.clone());
-                    }
+                for id in ids {
+                    self.recolor_spell(id, &colors, false, crate::effect::Duration::Permanent);
                 }
                 Ok(())
             }
@@ -53604,15 +53630,20 @@ impl GameState {
 /// Whether the auto-decider adds a counter of `kind` to a permanent when
 /// proliferating, `friendly` meaning the proliferating player controls it.
 pub(super) fn proliferate_wants(kind: CounterType, friendly: bool) -> bool {
-    match kind {
-        // Bad-for-friendly: skip on your stuff, proliferate on enemy stuff.
-        CounterType::MinusOneMinusOne | CounterType::Stun => !friendly,
-        // Good-for-friendly: proliferate yours, skip opponent's.
-        CounterType::PlusOnePlusOne | CounterType::Loyalty | CounterType::Charge | CounterType::Page => friendly,
-        // Other kinds: proliferate by default (the controller can always
-        // elect to proliferate any counter under the printed rule).
-        _ => true,
-    }
+    // What a permanent is worse off with; every other kind is banked, grows it or guards it.
+    let burden = matches!(
+        kind,
+        CounterType::MinusOneMinusOne
+            | CounterType::MinusZeroMinusOne
+            | CounterType::MinusOneMinusZero
+            | CounterType::MinusZeroMinusTwo
+            | CounterType::MinusTwoMinusTwo
+            | CounterType::MinusTwoMinusOne
+            | CounterType::Stun
+            | CounterType::Age
+            | CounterType::Bounty
+    );
+    burden != friendly
 }
 
 /// `repoint_copy_slot`'s crowded-board line: past this many permanents on the

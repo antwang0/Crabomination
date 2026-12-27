@@ -31,9 +31,6 @@ KINDS = {"+1/+1": "PlusOnePlusOne", "-1/-1": "MinusOneMinusOne", "+1/+0": "PlusO
 REVIEWED = {
     "Icatian Javelineers": "javelin counter rides Charge",
     "Wishclaw Talisman": "wish counter rides Charge",
-    "Prism Array": "crystal counter rides Charge",
-    "Quarantine Field": "isolation counter rides Charge",
-    "Serrated Arrows": "arrowhead counter rides Charge",
     "Sawtooth Avenger": "megasunburst, in its reminder text",
     "Shichifukujin Dragon": "its enters trigger, printed before the word: a 0/0 would die waiting for it",
     "Gemstone Mine": "mining counter rides Charge",

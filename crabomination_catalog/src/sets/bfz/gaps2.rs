@@ -456,10 +456,10 @@ pub fn prism_array() -> CardDefinition {
         name: "Prism Array",
         cost: cost(&[generic(4), u()]),
         card_types: vec![CardType::Enchantment],
-        enters_with_counters: Some((CounterType::Charge, Value::ConvergedValue)),
+        enters_with_counters: Some((CounterType::Crystal, Value::ConvergedValue)),
         activated_abilities: vec![
             ActivatedAbility {
-                remove_counter_cost: Some((CounterType::Charge, 1)),
+                remove_counter_cost: Some((CounterType::Crystal, 1)),
                 effect: Effect::Tap { what: target_filtered(R::Creature) },
                 ..Default::default()
             },

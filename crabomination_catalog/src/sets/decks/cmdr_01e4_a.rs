@@ -3722,7 +3722,7 @@ pub fn spiteful_motives() -> CardDefinition {
 
 /// Midnight Scavengers — {4}{B} 3/3 Human Rogue. When it enters, you may
 /// return target creature card with mana value 3 or less from your graveyard
-/// to your hand. (Its meld with Graf Rats is not modelled: no seat runs both.)
+/// to your hand. It melds with Graf Rats, whose ability asks for it.
 pub fn midnight_scavengers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {

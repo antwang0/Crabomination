@@ -3771,6 +3771,10 @@ pub enum StackItem {
         /// (`announced_pick.rs`).
         #[serde(default)]
         opponent_picks: u8,
+        /// What its Aura or Equipment source was attached to as it went on the stack, with that object's entry stamp
+        /// (`lender.rs`): "it" and "that creature" once the attachment has moved.
+        #[serde(default)]
+        host: Option<(CardId, u64)>,
     },
 }
 
@@ -3924,6 +3928,7 @@ impl TriggerPush {
             target_bound: self.target_bound,
             division: Vec::new(),
             opponent_picks: 0,
+            host: None,
         }
     }
 }

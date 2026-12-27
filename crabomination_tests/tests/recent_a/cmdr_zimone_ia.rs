@@ -420,7 +420,7 @@ fn unbound_flourishing_copies_x_activations() {
     })
     .expect("pinnacle");
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(hp).unwrap().counter_count(CounterType::Charge), 6, "3 + a copied 3");
+    assert_eq!(g.battlefield_find(hp).unwrap().counter_count(CounterType::Tower), 6, "3 + a copied 3");
 }
 
 /// Unbound Flourishing, 2019-06-14 ruling — an {X} ability countered before
@@ -460,7 +460,7 @@ fn unbound_flourishing_copies_a_countered_x_activation() {
         })
         .expect("counter the pinnacle's ability");
         drain_stack(&mut g);
-        assert_eq!(g.battlefield_find(hp).unwrap().counter_count(CounterType::Charge), 3, "{name}: the copy's 3 only");
+        assert_eq!(g.battlefield_find(hp).unwrap().counter_count(CounterType::Tower), 3, "{name}: the copy's 3 only");
     }
 }
 

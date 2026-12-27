@@ -5177,22 +5177,17 @@ impl crate::game::GameState {
         }
     }
 
-    /// The color words a permanent actually prints (CR 612.2) — today the
-    /// `Protection(color)` keywords, the only place a color word appears in a
-    /// modeled rules text.
+    /// The color words a spell or permanent prints (CR 612.2).
     pub(crate) fn printed_color_words(&self, cid: CardId) -> Vec<ManaColor> {
-        self.battlefield
-            .find_by_id(cid)
-            .map(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .filter_map(|kw| match kw {
-                        crate::card::Keyword::Protection(col) => Some(*col),
-                        _ => None,
-                    })
-                    .collect()
-            })
+        self.find_card_anywhere(cid)
+            .map(|c| crabomination_base::textrewrite::color_words(c.definition.as_ref()))
+            .unwrap_or_default()
+    }
+
+    /// The basic land types a spell or permanent prints.
+    pub(crate) fn printed_land_words(&self, cid: CardId) -> Vec<crate::card::LandType> {
+        self.find_card_anywhere(cid)
+            .map(|c| crabomination_base::textrewrite::basic_land_words(c.definition.as_ref()))
             .unwrap_or_default()
     }
 
@@ -10802,6 +10797,18 @@ impl GameState {
         Ok(events)
     }
 
+    /// "You may cast this card from your graveyard using its bestow ability", and nothing stops that.
+    pub(crate) fn bestows_from_graveyard(&self, p: usize, card_id: CardId) -> bool {
+        self.players[p].graveyard.iter().find(|c| c.id == card_id).is_some_and(|c| {
+            c.definition.bestow.is_some()
+                && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Graveyard)
+                && self
+                    .live_statics(c)
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::BestowAlsoCosts { from_graveyard: true, .. }))
+        })
+    }
+
     /// CR 702.103 — cast an enchantment-creature for its Bestow cost as an
     /// Aura targeting a creature (`target`). The resolving permanent enters
     /// attached and is an Aura (not a creature) while bestowed.
@@ -10813,7 +10820,14 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
-        self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags { bestow: true, ..Default::default() })
+        let p = self.priority.player_with_priority;
+        let flags = CastFlags { bestow: true, ..Default::default() };
+        if self.bestows_from_graveyard(p, card_id) {
+            return self.cast_hopped_from_graveyard(p, card_id, None, |g| {
+                g.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], flags)
+            });
+        }
+        self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], flags)
     }
 
 
@@ -12207,6 +12221,13 @@ impl GameState {
             for sa in self.live_statics(&card) {
                 if let crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(c) = &sa.effect {
                     additional_costs.push(c.clone());
+                }
+            }
+        }
+        if bestow {
+            for sa in &card.definition.static_abilities {
+                if let crate::effect::StaticEffect::BestowAlsoCosts { cost, .. } = &sa.effect {
+                    additional_costs.push(cost.clone());
                 }
             }
         }
@@ -24059,6 +24080,10 @@ impl GameState {
             return Err(GameError::OutOfRange);
         }
 
+        if let Some(out) = self.activate_stack_borne(card_id, ability_index, events) {
+            return out;
+        }
+
         // "Tap X untapped [filter]:" (Aryel) with no X named: X is the target's
         // power, the least that makes its "power X or less" target legal.
         let x_value = match (x_value, &target) {
@@ -27083,6 +27108,9 @@ impl GameState {
                             && self
                                 .battlefield_find(card_id)
                                 .is_some_and(|s| s.controller == p && self.computed_is_creature(s))
+                    }
+                    crate::effect::StaticEffect::MaySpendManaAsAnyColorForUnowned => {
+                        c.controller == p && self.battlefield_find(card_id).is_some_and(|s| s.controller == p && s.owner != p)
                     }
                     _ => false,
                 })

@@ -15926,21 +15926,8 @@ pub fn glaring_fleshraker() -> CardDefinition {
     }
 }
 
-/// Detective's Phoenix — {2}{R} Enchantment Creature — Phoenix, 2/2 with
-/// Flying and haste. Printed: "Bestow—{R}, Collect evidence 6. / Enchanted
-/// creature gets +2/+2 and has flying and haste. / You may cast this card
-/// from your graveyard using its bestow ability."
-///
-/// ⚠ It shipped with an invented "dies → return to hand at the next end step
-/// if you control a Detective" trigger — a clause the card does not print,
-/// with a doc comment calling it "the printed conditional gate". Found by
-/// `scripts/audit_synthesised_name.py`.
-///
-/// 🟡 The body is the printed body and nothing else: Bestow (CR 702.103) has
-/// no `Keyword::Bestow` primitive and Collect evidence has no cost form, so
-/// the whole bestow half — the alternative cost, the Aura mode, its +2/+2 and
-/// keyword grant, and the graveyard-cast permission that hangs off it — is
-/// the named gap. See `INCOMPLETE_CARDS.md`.
+/// Detective's Phoenix — {2}{R} 2/2 Phoenix enchantment creature, flying and
+/// haste. Its bestow half is `commander_texts.rs`'s (cube-frozen).
 pub fn detectives_phoenix() -> CardDefinition {
     CardDefinition {
         name: "Detective's Phoenix",
@@ -18472,7 +18459,7 @@ pub fn helix_pinnacle() -> CardDefinition {
             self_counter_cost_reduction: None,
             effect: Effect::AddCounter {
                 what: Selector::This,
-                kind: CounterType::Charge,
+                kind: CounterType::Tower,
                 amount: Value::XFromCost,
             },
             ..Default::default()
@@ -18482,7 +18469,7 @@ pub fn helix_pinnacle() -> CardDefinition {
                 filter: Some(Predicate::ValueAtLeast(
                     Value::CountersOn {
                         what: std::sync::Arc::new(Selector::This),
-                        kind: CounterType::Charge,
+                        kind: CounterType::Tower,
                     },
                     Value::Const(100),
                 )),
@@ -65354,8 +65341,6 @@ pub fn patagia_tiger() -> CardDefinition {
 /// the controller has to choose to use. Found by
 /// `scripts/audit_invented_rider.py`.
 ///
-/// 🟡 `CounterType::Foreshadow` does not exist; `Tide` stands in. The name is
-/// only ever read by this card, so the substitution is cosmetic.
 pub fn ominous_seas() -> CardDefinition {
     CardDefinition {
         name: "Ominous Seas",
@@ -65366,14 +65351,14 @@ pub fn ominous_seas() -> CardDefinition {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl),
             effect: Effect::AddCounter {
                 what: Selector::This,
-                kind: CounterType::Tide,
+                kind: CounterType::Foreshadow,
                 amount: Value::Const(1),
             },
         }],
         activated_abilities: vec![crate::card::ActivatedAbility {
             // "Remove eight foreshadow counters from this enchantment:" — the
             // removal is the cost (CR 602.5b), paid on activation.
-            remove_counter_cost: Some((CounterType::Tide, 8)),
+            remove_counter_cost: Some((CounterType::Foreshadow, 8)),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),

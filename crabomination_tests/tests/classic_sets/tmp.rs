@@ -514,7 +514,7 @@ fn legacys_allure_steals_only_within_its_counters() {
     let allure = ready(&mut g, 0, catalog::legacys_allure());
     let big = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4
     let small = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2
-    g.battlefield_find_mut(allure).unwrap().add_counters(CounterType::Currency, 2);
+    g.battlefield_find_mut(allure).unwrap().add_counters(CounterType::Treasure, 2);
     g.step = TurnStep::PreCombatMain;
 
     assert!(activate(&mut g, allure, 0, Some(Target::Permanent(big))).is_err(), "4 power is out of reach");

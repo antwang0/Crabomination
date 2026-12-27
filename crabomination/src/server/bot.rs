@@ -4312,10 +4312,11 @@ impl HeuristicBot {
             None => pick_attacks_scored(state, seat, &self.weights),
         };
         let attacks = board_bound_attacks(state, scored);
-        let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
         let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
         let attacks = add_free_attackers(state, seat, attacks, &self.weights);
         let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
+        // After the stages that add attackers: they sent Krenko in for 3 instead of a board of Goblins.
+        let attacks = super::tap_maker::hold_tap_token_makers(state, seat, attacks, &self.weights);
         let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
         let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
         let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
@@ -5143,7 +5144,7 @@ impl HeuristicBot {
         if let Some(a) = pick_break_table_burn(state, seat, &self.weights) {
             return Some(BotStep::plain(a));
         }
-        if let Some(a) = super::pay_now::pick_pay_now(state, seat) {
+        if let Some(a) = super::pay_now::pick_pay_now(state, seat).or_else(|| super::stack_borne::pick_stack_borne(state, seat)) {
             return Some(BotStep::plain(a));
         }
 
@@ -12546,6 +12547,9 @@ fn graveyard_specialties(state: &GameState, seat: usize) -> u32 {
         if def.alternative_cost.as_ref().is_some_and(|a| a.from_graveyard || a.also_from_graveyard) {
             m |= spec::GY_GRANT;
         }
+        if def.bestow.is_some() {
+            m |= spec::BESTOW;
+        }
         // "You may cast this card from your graveyard" (Hogaak) answers on any
         // turn in `graveyard_cast_type_available`, past the board gate's
         // your-turn test.
@@ -14165,11 +14169,8 @@ fn cast_candidates_all<'a>(
     // host most likely to stick, so the Aura keeps its value). `would_accept`
     // validates the full bestow cost, so this is only added when affordable.
     gated_block!(mask, spec::BESTOW, castable, {
-    for c in state.players[seat]
-        .hand
-        .iter()
-        .filter(|c| c.definition.bestow.is_some())
-    {
+    let lent = state.players[seat].graveyard.iter().filter(|c| c.definition.bestow.is_some() && state.bestows_from_graveyard(seat, c.id));
+    for c in state.players[seat].hand.iter().filter(|c| c.definition.bestow.is_some()).chain(lent) {
         // Prefer the controller's highest-toughness creature as the host.
         let host = state
             .battlefield
@@ -15410,7 +15411,12 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
                 (m | 1 << crate::game::actions::color_index(color), all, creatures)
             }
             crate::effect::StaticEffect::PlayersMaySpendManaAsAnyColor => (m, true, creatures),
-            crate::effect::StaticEffect::YouMaySpendManaAsAnyColor if mine => (m, true, creatures),
+            crate::effect::StaticEffect::YouMaySpendManaAsAnyColor
+            | crate::effect::StaticEffect::MaySpendManaAsAnyColorForUnowned
+                if mine =>
+            {
+                (m, true, creatures)
+            }
             crate::effect::StaticEffect::MaySpendManaAsAnyColorForYourCreatureAbilities if mine => (m, all, true),
             _ => (m, all, creatures),
         });
@@ -24922,6 +24928,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
                 | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
                 | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
                 | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
+                | StaticEffect::MaySpendManaAsAnyColorForUnowned
                 | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => {
                     mine && !p.face_down
                 }

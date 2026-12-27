@@ -922,12 +922,12 @@ pub fn charitable_levy() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::This,
-                    kind: CounterType::Growth,
+                    kind: CounterType::Collection,
                     amount: Value::ONE,
                 },
                 Effect::If {
                     cond: Predicate::SourceHasCountersAtLeast {
-                        counter: CounterType::Growth,
+                        counter: CounterType::Collection,
                         n: 3,
                     },
                     then: Box::new(Effect::Seq(vec![

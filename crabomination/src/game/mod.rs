@@ -168,6 +168,7 @@ mod linked_exile_counter_cast;
 mod loyalty_twice_turn;
 mod or_pay;
 mod pay_now;
+mod stack_borne;
 mod play_ways;
 pub(crate) mod aims;
 mod zone_plays;
@@ -1694,6 +1695,11 @@ pub struct TurnRegistries {
     /// What dealt combat damage to a creature this turn (`R::CombatDamagedACreatureThisTurn`).
     #[serde(default)]
     pub(crate) combat_damaged_a_creature_this_turn: Vec<CardId>,
+    /// Spells made another color, or reworded, until end of turn (`effects/reword.rs`).
+    #[serde(default)]
+    pub(crate) recolored_spells: Vec<CardId>,
+    #[serde(default)]
+    pub(crate) reworded_spells: Vec<CardId>,
     /// Permanents sacrificed this turn (`R::SacrificedThisTurn`).
     #[serde(default)]
     pub(crate) sacrificed_this_turn: Vec<CardId>,
@@ -5294,6 +5300,9 @@ pub(crate) struct ResolvingSpell {
     pub cost_tapped: Option<CardId>,
     /// CR 707.10 — the decisions a copy of it inherits (`spell_copy`).
     pub cast_choices: crate::game::spell_copy::CastChoices,
+    /// The counters it had on the stack (Lightning Storm).
+    #[serde(default)]
+    pub counters: Vec<(crate::card::CounterType, u32)>,
 }
 
 impl GameState {
@@ -13187,6 +13196,7 @@ impl GameState {
                     }
                     StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => kind.creature,
                     StaticEffect::MaySpendManaAsAnyColorForCaseSpells => kind.case,
+                    StaticEffect::MaySpendManaAsAnyColorForUnowned => kind.not_owned,
                     StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => kind.planeswalker,
                     _ => false,
                 })
@@ -13210,6 +13220,7 @@ impl GameState {
                 }
                 StaticEffect::MaySpendManaAsAnyColorForCreatureSpells => mine && kind.creature,
                 StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine && kind.case,
+                StaticEffect::MaySpendManaAsAnyColorForUnowned => mine && kind.not_owned,
                 StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells => mine && kind.planeswalker,
                 _ => false,
             })
@@ -13259,7 +13270,8 @@ impl GameState {
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
-            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells => mine,
+            | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
+            | StaticEffect::MaySpendManaAsAnyColorForUnowned => mine,
             _ => false,
         })
     }
@@ -37523,6 +37535,7 @@ fn static_effect_to_effects(
             | StaticEffect::MaySpendManaAsAnyColorForCreaturesWithChosenMv
             | StaticEffect::MaySpendManaAsAnyColorForCreatureSpells
             | StaticEffect::MaySpendManaAsAnyColorForCaseSpells
+            | StaticEffect::MaySpendManaAsAnyColorForUnowned
             | StaticEffect::MaySpendManaAsAnyColorForPlaneswalkerSpells
             | StaticEffect::SpellsTargetingThisCostMore { .. }
             | StaticEffect::OpponentsCantTurnFaceUpOnYourTurn
@@ -37660,6 +37673,7 @@ fn static_effect_to_effects(
             | StaticEffect::BorrowsAbilityStickers { .. }
             | StaticEffect::CreatureSpellsHaveStickerKicker { .. }
             | StaticEffect::CastSelfFromGraveyardWithCost(_)
+            | StaticEffect::BestowAlsoCosts { .. }
             | StaticEffect::CastSelfFromGraveyardForMore { .. }
             | StaticEffect::ExileOwnCyclingCardsUnlessCycled
             | StaticEffect::LandsProduceColorInstead(_)

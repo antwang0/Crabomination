@@ -190,6 +190,8 @@ mod first_plays_y;
 mod first_plays_z;
 mod told_by_eye_a;
 mod last_rulings_a;
+mod bot_probe;
+mod spoken_words;
 mod graveyard_doors;
 mod odds_and_ends;
 mod behind_a_gate;

@@ -2,9 +2,11 @@
 
 use crabomination::card::{CounterType, LandType};
 use crabomination::catalog;
-use crabomination::decision::DecisionAnswer;
+use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
+
+use crabomination::mana::Color;
 
 use super::judge_kit::*;
 
@@ -298,4 +300,207 @@ fn a_clash_with_a_target_has_a_target() {
     let clash = Effect::ClashWithOpponent { on_win: Box::new(Effect::Noop), on_lose: None, with: Some(PlayerRef::Target(0)) };
     assert!(clash.requires_target());
     assert!(clash.target_filter_for_slot(0).is_some());
+}
+
+/// "It" of an attachment's trigger is the creature it triggered about (CR 608.2h), the attachment moved or its wearer dead
+/// by then; one that left and came back is another object (CR 400.7).
+#[test]
+fn cr_608_2h_it_is_the_creature_that_did_it() {
+    // An attack trigger waits on the stack; the attachment goes to `idle`.
+    let swing = |def: crabomination::card::CardDefinition| {
+        let mut g = pod(2);
+        let (wearer, idle) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 0, catalog::serra_angel()));
+        let gear = ready(&mut g, 0, def);
+        g.battlefield_find_mut(gear).unwrap().attached_to = Some(wearer);
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: wearer, target: AttackTarget::Player(1) }])).unwrap();
+        assert!(!g.stack.is_empty());
+        g.battlefield_find_mut(gear).unwrap().attached_to = Some(idle);
+        drain_stack(&mut g);
+        (g, wearer, idle)
+    };
+    let counters = |g: &GameState, id| count(g, id, CounterType::PlusOnePlusOne);
+    let (g, wearer, idle) = swing(catalog::bone_sabres());
+    assert_eq!((counters(&g, wearer), counters(&g, idle)), (4, 0));
+    let (g, wearer, idle) = swing(catalog::greatsword_of_tyr());
+    assert_eq!((counters(&g, wearer), counters(&g, idle)), (1, 0));
+    let (g, wearer, idle) = swing(catalog::strength_testing_hammer());
+    assert!(pt(&g, wearer).0 > 6 && pt(&g, idle).0 < 11);
+
+    // A step of its controller's.
+    for (def, kind) in [(catalog::unstable_mutation(), CounterType::MinusOneMinusOne), (catalog::essence_flare(), CounterType::MinusZeroMinusOne)] {
+        let mut g = pod(2);
+        let (host, idle) = (ready(&mut g, 0, catalog::craw_wurm()), ready(&mut g, 0, catalog::serra_angel()));
+        let aura = ready(&mut g, 0, def);
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(host);
+        starts(&mut g, TurnStep::Upkeep);
+        g.battlefield_find_mut(aura).unwrap().attached_to = Some(idle);
+        drain_stack(&mut g);
+        assert_eq!((count(&g, host, kind), count(&g, idle, kind)), (1, 0));
+    }
+}
+
+/// Two Fishing Poles on one creature: each ability baits its own ("refers only to the Fishing Pole granting that ability").
+#[test]
+fn two_fishing_poles() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let poles = [0, 1].map(|_| ready(&mut g, 0, catalog::fishing_pole()));
+    for id in poles {
+        g.battlefield_find_mut(id).unwrap().attached_to = Some(bear);
+    }
+    assert!(activate(&mut g, bear, 0, &[]));
+    assert_eq!(poles.map(|id| count(&g, id, CounterType::Bait)).iter().sum::<u32>(), 1);
+}
+
+/// Face Yourself's ruling: "The tokens see each other enter the battlefield."
+#[test]
+fn face_yourself_makes_them_at_once() {
+    let mut g = pod(2);
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::soul_warden());
+    }
+    let had = life(&g, 0);
+    cast(&mut g, catalog::face_yourself(), &[Target::Player(1)]);
+    assert_eq!((of_name(&g, "Soul Warden").len(), life(&g, 0)), (4, had + 2));
+}
+
+/// Seat 0 casts `lace` at `spell`, naming `colors` (the word that goes, then the word that comes).
+fn dye(g: &mut GameState, lace: crabomination::card::CardDefinition, spell: crabomination::card::CardId, colors: &[Color]) {
+    g.decider = Box::new(ScriptedDecider::new(colors.iter().map(|c| DecisionAnswer::Color(*c)).collect::<Vec<_>>()));
+    announce(g, 0, lace, &[perm(spell)]);
+    g.perform_action(GameAction::PassPriority).unwrap();
+    while g.stack.len() > 1 {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+}
+
+/// CR 612.2 — a spell's words can be changed as it waits: "nonblack" is "nongreen" now, so its target is illegal; the
+/// tokens it makes are the new color; a permanent keeps the change.
+#[test]
+fn cr_612_2_the_words_of_a_spell() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let blade = announce(&mut g, 1, catalog::doom_blade(), &[perm(bear)]);
+    dye(&mut g, catalog::sleight_of_mind(), blade, &[Color::Black, Color::Green]);
+    drain_stack(&mut g);
+    assert!(on_board(&g, bear));
+
+    let mut g = pod(2);
+    let seeds = announce(&mut g, 0, catalog::scatter_the_seeds(), &[]);
+    dye(&mut g, catalog::glamerdye(), seeds, &[Color::Green, Color::Red]);
+    drain_stack(&mut g);
+    let token = of_name(&g, "Saproling")[0];
+    assert_eq!(g.computed_permanent(token).unwrap().colors.to_vec(), [Color::Red]);
+
+    let mut g = pod(2);
+    let paladin = announce(&mut g, 0, catalog::northern_paladin(), &[]);
+    dye(&mut g, catalog::alter_reality(), paladin, &[Color::Black, Color::Green]);
+    drain_stack(&mut g);
+    g.battlefield_find_mut(paladin).unwrap().summoning_sick = false;
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    assert!(activate(&mut g, paladin, 0, &[perm(bear)]) && !on_board(&g, bear));
+
+    // On the battlefield too, and only its text: the paladin stays white.
+    let mut g = pod(2);
+    let (paladin, bear) = (ready(&mut g, 0, catalog::northern_paladin()), ready(&mut g, 1, catalog::grizzly_bears()));
+    g.decider = Box::new(ScriptedDecider::new([Color::Black, Color::Green].map(DecisionAnswer::Color)));
+    cast(&mut g, catalog::sleight_of_mind(), &[perm(paladin)]);
+    assert!(activate(&mut g, paladin, 0, &[perm(bear)]) && !on_board(&g, bear));
+    assert_eq!(g.computed_permanent(paladin).unwrap().colors.to_vec(), [Color::White]);
+}
+
+/// Magical Hack: "destroy all Islands" of a spell is another land's.
+#[test]
+fn magical_hack_turns_a_tsunami() {
+    let mut g = pod(2);
+    let (island, forest) = (ready(&mut g, 1, catalog::island()), ready(&mut g, 1, catalog::forest()));
+    let wave = announce(&mut g, 0, catalog::tsunami(), &[]);
+    dye(&mut g, catalog::magical_hack(), wave, &[Color::Blue, Color::Green]);
+    drain_stack(&mut g);
+    assert!(on_board(&g, island) && !on_board(&g, forest));
+}
+
+/// CR 105.3 — a spell takes the color as it waits, and the permanent it becomes keeps it: for the turn from Blind Seer,
+/// until it leaves from a lace or the Gnomes.
+#[test]
+fn a_recolored_spell_becomes_a_recolored_permanent() {
+    let colors = |g: &GameState, id| g.computed_permanent(id).unwrap().colors.to_vec();
+    let mut g = pod(2);
+    let seer = ready(&mut g, 0, catalog::blind_seer());
+    let bear = announce(&mut g, 0, catalog::grizzly_bears(), &[]);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Black)]));
+    assert!(activate(&mut g, seer, 0, &[perm(bear)]));
+    drain_stack(&mut g);
+    assert_eq!(colors(&g, bear), [Color::Black]);
+    until(&mut g, 1, TurnStep::Upkeep);
+    assert_eq!(colors(&g, bear), [Color::Green]);
+
+    for (def, want) in [(catalog::thoughtlace(), vec![Color::Blue]), (catalog::ersatz_gnomes(), vec![])] {
+        let mut g = pod(2);
+        let bear = if want.is_empty() {
+            let gnomes = ready(&mut g, 0, def);
+            let bear = announce(&mut g, 0, catalog::grizzly_bears(), &[]);
+            assert!(activate(&mut g, gnomes, 0, &[perm(bear)]));
+            bear
+        } else {
+            let bear = announce(&mut g, 0, catalog::grizzly_bears(), &[]);
+            dye(&mut g, def, bear, &[]);
+            bear
+        };
+        drain_stack(&mut g);
+        until(&mut g, 1, TurnStep::Upkeep);
+        assert_eq!(colors(&g, bear), want);
+        destroy(&mut g, bear);
+        assert_eq!(g.players[0].graveyard.last().unwrap().definition.printed_colors(), [Color::Green]);
+    }
+}
+
+/// "Sacrifice it unless you exile a creature you control": its controller may let the Drake go.
+#[test]
+fn wormfang_drake_may_be_let_go() {
+    for (named, drake_stays) in [(0, true), (1, false)] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(named)]));
+        let drake = cast(&mut g, catalog::wormfang_drake(), &[]);
+        assert_eq!((on_board(&g, drake), on_board(&g, bear)), (drake_stays, !drake_stays));
+    }
+}
+
+/// Nathan Drake's mana: any color works a permanent he took, not one he owns.
+#[test]
+fn nathan_drake_works_what_he_stole() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::nathan_drake_treasure_hunter());
+    let (theirs, own) = (ready(&mut g, 1, catalog::blind_seer()), ready(&mut g, 0, catalog::blind_seer()));
+    g.battlefield_find_mut(theirs).unwrap().controller = 0;
+    g.players[0].mana_pool = Default::default();
+    g.players[0].mana_pool.add(Color::Red, 4);
+    let tap = |card_id| GameAction::ActivateAbility {
+        card_id, ability_index: 0, target: Some(perm(card_id)), additional_targets: vec![], x_value: None, mode: None,
+    };
+    assert!(g.perform_action(tap(own)).is_err() && g.perform_action(tap(theirs)).is_ok());
+}
+
+/// CR 113.6 — Lightning Storm's ability works while the spell is on the stack, for any player: two counters, a new target.
+#[test]
+fn cr_113_6_lightning_storm_is_fed_from_the_stack() {
+    let mut g = pod(2);
+    let storm = announce(&mut g, 0, catalog::lightning_storm(), &[Target::Player(1)]);
+    let feed = |g: &mut GameState, seat: usize| {
+        g.priority.player_with_priority = seat;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: storm, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        })
+    };
+    assert!(feed(&mut g, 1).is_err(), "no land to discard");
+    let land = hand(&mut g, 1, catalog::island());
+    let spare = hand(&mut g, 1, catalog::grizzly_bears());
+    assert!(feed(&mut g, 1).is_ok());
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == land) && g.players[1].hand.iter().any(|c| c.id == spare));
+    let had = (life(&g, 0), life(&g, 1));
+    drain_stack(&mut g);
+    assert_eq!((life(&g, 0), life(&g, 1)), (had.0 - 5, had.1), "turned on its caster, two counters up");
+    assert!(feed(&mut g, 1).is_err(), "gone from the stack");
 }
