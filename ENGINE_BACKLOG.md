@@ -880,6 +880,9 @@ method, for the next look: list an enum's variants and grep the *client* for eac
 - ✅ **CR 115.1: aiming an ability, a loyalty ability or an Equipment showed no targets** (`ClientView::aims`, `game/aims.rs`; a test holds each list to what the engine takes). A filter the
   client can't judge hid every target under a "non-", and the click was refused (`legal_target_filter`, now three-valued). Menu rows and prompts in words: `ability_row_text`, `target_noun`.
 - ✅ A deck clock saved and restored within half a second had more time than its limit (rounded up; a test failed one run in fifty).
+- ✅ **CR 602.2b, 107.3a: a person activating any of the ~50 abilities whose X isn't mana got X = 0** ("Sacrifice X creatures", "Remove X counters", energy, life, cards, tapped artifacts:
+  Krav, Marath, Chatterfang, the storage lands). `x_is_not_mana`, `payable_x_of_things`; an X-sized cost added to `ActivatedAbility` goes in both. "X target creatures" spells (Curse of the
+  Swine, By Force, Wake the Dead) and Moxite Refinery weren't offered at all. Found by `CRAB_POD_LISTED`. So was a granted crew or saddle (Kotori), and its row gave the printed number.
 - `CRAB_POD_FUZZ` takes random `play_ways`. `CRAB_POD_LISTED=1`: of the plays a bot makes, which the client would not have offered a person (`ClientView::offers`), to stderr.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents

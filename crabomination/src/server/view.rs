@@ -1917,8 +1917,9 @@ fn project_permanent(
         equippable: equip_label_of(card, state).is_some(),
         equip_label: equip_label_of(card, state).unwrap_or_default(),
         equip_token_cost: card.definition.equip_token_cost.clone(),
-        crew_value: card.definition.crew_cost().unwrap_or(0),
-        saddle_value: card.definition.saddle_cost().unwrap_or(0),
+        // Kotori's "Vehicles you control have crew 2" too.
+        crew_value: state.effective_crew_cost(card.id).unwrap_or(0),
+        saddle_value: state.effective_saddle_cost(card.id).unwrap_or(0),
         reconfigurable: card.definition.has_reconfigure().is_some(),
         crew_power_bonus: crew_saddle_power_bonus_in(card.id, battlefield),
         saddled: card.saddled,

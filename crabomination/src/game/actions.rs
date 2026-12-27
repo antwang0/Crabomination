@@ -24049,7 +24049,12 @@ impl GameState {
                 if self
                     .battlefield_find(card_id)
                     .and_then(|c| c.definition.activated_abilities.get(ability_index))
-                    .is_some_and(|a| a.tap_n_x) =>
+                    .is_some_and(|a| {
+                        // A person whose target doesn't fix X says it (Secluded Starforge).
+                        a.tap_n_x
+                            && (!self.players[p].manual_mana
+                                || a.effect.target_filter_for_slot(0).is_some_and(|f| f.names_x_or_converge()))
+                    }) =>
             {
                 self.battlefield_find(*t).map(|c| self.effective_power(c).max(0) as u32)
             }
@@ -24395,9 +24400,12 @@ impl GameState {
         // paid yet). The auto path keeps `x_value` as-is (unwrapped to 0
         // downstream, the historical behavior). [`manual_mana`] rather than
         // `wants_ui` for the same reason as the cast_spell X prompt.
+        // So does an X of counters, creatures, life or cards: it was 0 for whoever didn't say (Krav, Chatterfang).
+        let asked = x_value.is_none() && self.players[p].manual_mana;
+        let things = asked && Self::x_is_not_mana(ability);
+        let names_x = asked && (things || ability.mana_cost.has_x());
         let x_value = x_value.or_else(|| {
-            let asks = ability.mana_cost.has_x() && self.players[p].manual_mana;
-            asks.then(|| {
+            names_x.then(|| {
                 // CR 601.2c — of "X target creatures", the ones named are X.
                 if target.is_some() && matches!(ability.effect, Effect::TargetsExactlyX { .. }) {
                     return Some(1 + additional_targets.len() as u32);
@@ -24406,18 +24414,18 @@ impl GameState {
                 self.x_named_by_target(filter, target.as_ref(), p, card_id)
             })?
         });
-        if ability.mana_cost.has_x()
-            && x_value.is_none()
-            && self.players[p].manual_mana
-        {
+        if names_x && x_value.is_none() {
             if ability.tap_cost && !ability.emblem_ability && self.battlefield_find(card_id).is_some_and(|c| c.tapped) {
                 return Err(GameError::CardIsTapped(card_id));
             }
-            let guess = self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id));
-            let max = self
-                .payable_x(p, guess, |g, x| {
-                    g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
-                });
+            let pays = |g: &mut GameState, x: u32| {
+                g.activate_ability(card_id, ability_index, target.clone(), additional_targets.clone(), Some(x), asked_mode)
+            };
+            let max = if things {
+                self.payable_x_of_things(p, card_id, ability, pays)
+            } else {
+                self.payable_x(p, self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id)), pays)
+            };
             if let Some(max) = max {
                 let source_name = self
                     .find_card_anywhere(card_id)
