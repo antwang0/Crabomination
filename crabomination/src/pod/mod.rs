@@ -49238,7 +49238,7 @@ mod tests {
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(1), 77, 4170),
             (43, Some(2), 57, 3425),
-            (4242, Some(0), 72, 3596),
+            (4242, Some(0), 74, 3665),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

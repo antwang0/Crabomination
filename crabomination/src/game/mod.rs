@@ -5520,8 +5520,11 @@ impl GameState {
     }
 
     /// CR 726 — make `player` the monarch. No-op if they already are; emits
-    /// `MonarchChanged` on a real change.
+    /// `MonarchChanged` on a real change. Nobody who has left becomes it (CR 800.4a: a claim still on the stack).
     pub fn set_monarch(&mut self, player: usize, events: &mut Vec<GameEvent>) {
+        if !self.players.get(player).is_some_and(|p| p.is_alive()) {
+            return;
+        }
         if self.monarch == Some(player) || self.turn.cant_become_monarch_this_turn.contains(&player) {
             return;
         }
@@ -5579,6 +5582,9 @@ impl GameState {
     /// held it; CR 727.2/727.5 venture into Undercity either way, on the stack
     /// as a sourceless trigger controlled by the new holder.
     pub fn take_initiative(&mut self, player: usize, events: &mut Vec<GameEvent>) {
+        if !self.players.get(player).is_some_and(|p| p.is_alive()) {
+            return;
+        }
         if self.initiative != Some(player) {
             self.initiative = Some(player);
             events.push(GameEvent::InitiativeTaken { player });

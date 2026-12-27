@@ -840,6 +840,7 @@ three bots, a full board, the card out, and each ability counted by the step it 
 Every rule below is for Commander seats only, so duels, nets and `--bench` are unchanged. ~160 first plays (tests `recent_b::{first_plays_x..z,graveyard_doors,odds_and_ends}`).
 
 - ✅ **CR 400.7: "return / exile that creature at the next end step" is not the card in the graveyard** (Alora, Postmortem Lunge): `delayed.rs` `taken_from_battlefield`.
+- ✅ **CR 800.4a: nobody who has left takes the crown or the initiative** (`set_monarch`, `take_initiative`): the claim combat damage makes is a trigger, and its taker can be gone when it resolves (precon sample, seed 5673).
 - ✅ CR 616.1: a person with two umbra armors says which goes. Diligent Farmhand counts as Muscle Burst.
 - ✅ **`server/seal.rs`: every removal rule aimed at creatures.** Seal of Cleansing, Qasali Pridemage and Strip Mine sat 39 turns beside a Sol Ring. A permanent that isn't a creature has a price now (`nuisance`).
 - ✅ **`answer_ability.rs`: removal is answered from the battlefield**: countered, turned aside, stepped out of, or paid for with the creature that is lost anyway (`GameState::stack_victim`).
