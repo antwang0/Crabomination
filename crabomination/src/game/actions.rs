@@ -19915,7 +19915,7 @@ impl GameState {
         if kind.asked == AskedMana::default() {
             return None;
         }
-        let AskedMana { colors, one_color, colorless, snow } = kind.asked;
+        let AskedMana { colors, one_color, colorless, snow, few_colors } = kind.asked;
         let payable = |richer: &crate::mana::ManaCost| {
             self.clone()
                 .try_pay_after_snapshot_mode_typed(payer, richer, snapshot.clone(), forced_only, kind, spend_float)
@@ -19930,6 +19930,15 @@ impl GameState {
         let mut pips = None;
         if colorless > 0 {
             pips = base.with_generic_as(S::Colorless(1), u32::from(colorless)).filter(payable);
+        }
+        if few_colors {
+            // Colorless and one color, as much colorless as there is.
+            pips = (0..=generic).rev().find_map(|n| {
+                let rest = base.with_generic_as(S::Colorless(1), n)?;
+                crate::mana::Color::ALL
+                    .into_iter()
+                    .find_map(|c| rest.with_generic_as(S::Colored(c), generic - n).filter(payable))
+            });
         }
         if snow {
             pips = (1..=generic).rev().find_map(|n| base.with_generic_as(S::Snow, n).filter(payable));

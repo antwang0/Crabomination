@@ -2080,7 +2080,7 @@ impl GameState {
         let mut activatable_permanents: Vec<CardId> = activatable_abilities.iter().map(|(id, _)| *id).collect();
         activatable_permanents.dedup();
         let castable_with_taps = self.castable_hand_cards_with_taps_on(&template, seat);
-        HandAffordances {
+        let mut live = HandAffordances {
             castable: castable_with_taps.iter().map(|(id, _)| *id).collect(),
             auto_tap_sources: castable_with_taps,
             // Pitchable is a pure structural filter (no dry-run), so it
@@ -2134,7 +2134,10 @@ impl GameState {
             zone_plays: self.zone_plays_on(&template, seat),
             play_ways: self.play_ways_on(&template, seat),
             alt_castable: self.alt_castable_hand_cards_on(&template, seat),
-        }
+            aims: Vec::new(),
+        };
+        live.aims = self.aims_of(seat, &live);
+        live
     }
 
     /// `seat`'s graveyard cards that a graveyard cast would be accepted for

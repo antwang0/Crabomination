@@ -228,3 +228,143 @@ fn cr_616_1_the_lesser_umbra_is_given_up() {
     destroy(&mut g, bear);
     assert_eq!([bear, dear, cheap].map(|i| on_board(&g, i)), [true, true, false]);
 }
+
+/// ... and by a Spacecraft's lit band, which it knows only then.
+#[test]
+fn a_bot_casts_by_a_station_bands_permission() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = pod(2);
+    let ship = ready(&mut g, 0, catalog::exploration_broodship());
+    let bear = bury(&mut g, 0, catalog::grizzly_bears());
+    g.players[0].hand.clear();
+    for _ in 0..8 {
+        ready(&mut g, 0, catalog::forest());
+    }
+    g.step = TurnStep::PostCombatMain;
+    g.priority.player_with_priority = 0;
+    let casts = |g: &crabomination::game::GameState| {
+        let act = HeuristicBot::new().next_action(g, 0);
+        matches!(act, Some(GameAction::CastSpell { card_id, .. }) if card_id == bear)
+    };
+    assert!(!casts(&g));
+    put(&mut g, ship, CounterType::Charge, 8);
+    g.battlefield_find_mut(ship).unwrap().tapped = true;
+    assert!(casts(&g), "{:?}", HeuristicBot::new().next_action(&g, 0));
+}
+
+/// "Attacking that player or a planeswalker they control": the tokens' controller says which.
+#[test]
+fn adelines_soldiers_may_go_for_the_planeswalker() {
+    use crabomination::game::types::AttackTarget::{Planeswalker, Player};
+    let mut g = pod(3);
+    let id = ready(&mut g, 0, catalog::adeline_resplendent_cathar());
+    walker(&mut g, 1, catalog::jace_beleren(), 3);
+    assert!(attack(&mut g, id, 1));
+    let kids = tokens(&g, 0);
+    let mut at: Vec<_> = g.attacking().iter().filter(|a| kids.contains(&a.attacker)).map(|a| a.target).collect();
+    at.sort_by_key(|t| matches!(t, Player(2)));
+    assert!(matches!(at[..], [Player(1) | Planeswalker(_), Player(2)]), "{at:?}");
+    assert!(kids.iter().all(|&k| tapped(&g, k)));
+}
+
+/// "Unless two or more colors of mana were spent": one color and colorless, if that will do.
+#[test]
+fn steel_exemplar_is_paid_in_one_color() {
+    let w = catalog::wastes;
+    let lands = [catalog::island, catalog::mountain, catalog::mountain, catalog::mountain, w, w, catalog::forest];
+    let (g, id) = off_lands(&lands, catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (6, 6));
+    let (g, id) = off_lands(&[catalog::island, catalog::mountain, w, w, w, w, w], catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (6, 6), "all of it colorless");
+    let (g, id) = off_lands(&[catalog::island, catalog::mountain, catalog::forest, w, w], catalog::steel_exemplar(), None);
+    assert_eq!(pt(&g, id), (4, 4));
+}
+/// An Aura that copies what it enchants goes on what it may enchant, not only on creatures.
+#[test]
+fn a_bot_enchants_an_artifact_with_mechanized_production() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = pod(4);
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    ready(&mut g, 0, catalog::grizzly_bears());
+    for _ in 0..5 {
+        ready(&mut g, 0, catalog::island());
+    }
+    let aura = hand(&mut g, 0, catalog::mechanized_production());
+    g.step = TurnStep::PostCombatMain;
+    g.priority.player_with_priority = 0;
+    let act = HeuristicBot::new().next_action(&g, 0);
+    assert!(matches!(&act, Some(GameAction::CastSpell { card_id, target: Some(t), .. }) if *card_id == aura && *t == perm(ring)), "{act:?}");
+}
+
+/// Played through the bot's own step, not the picker's: with blocks in, idle mana goes into an attack that got
+/// through, a land's pump too, and all of it when that is lethal.
+#[test]
+fn a_bot_pumps_what_got_through() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let dealt = |def: crabomination::card::CardDefinition, land: fn() -> crabomination::card::CardDefinition, held: bool, at: i32| {
+        let mut g = pod(4);
+        ready(&mut g, 0, def);
+        ready(&mut g, 0, catalog::craw_wurm());
+        for _ in 0..4 {
+            ready(&mut g, 0, land());
+            ready(&mut g, 0, catalog::mountain());
+        }
+        if held {
+            // Held for a creature to aim at; it wants the mana.
+            hand(&mut g, 0, catalog::fireball());
+        }
+        for s in 1..4 {
+            g.players[s].life = at;
+        }
+        let mut bot = HeuristicBot::new();
+        while g.step != TurnStep::PostCombatMain && g.active_player_idx == 0 {
+            let seat = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |d| d.acting_player());
+            let act = if seat == 0 { bot.next_action(&g, 0).unwrap_or(GameAction::PassPriority) } else { GameAction::PassPriority };
+            g.perform_action(act).unwrap();
+        }
+        (1..4).map(|s| at - life(&g, s)).sum::<i32>()
+    };
+    assert_eq!(dealt(catalog::shivan_dragon(), catalog::mountain, false, 90), 5 + 6 + 8);
+    assert!(dealt(catalog::kessig_wolf_run(), catalog::forest, false, 90) >= 6 + 6);
+    assert!(dealt(catalog::shivan_dragon(), catalog::mountain, true, 90) <= 5 + 6);
+}
+
+/// A spell cast in the middle of a combat is answered like any other: by the attacker, once the attack is
+/// declared, and by the defender, once the blocks are.
+#[test]
+fn a_bot_answers_a_spell_cast_in_combat() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let play = |g: &mut crabomination::game::GameState, bot: &mut HeuristicBot, me: usize, until: TurnStep| {
+        while g.step != until || until == TurnStep::DeclareAttackers && g.attacking().is_empty() || until == TurnStep::DeclareBlockers && !g.blockers_declared() {
+            let seat = g.pending_decision.as_ref().map_or(g.priority.player_with_priority, |d| d.acting_player());
+            let act = if seat == me { bot.next_action(g, me).unwrap_or(GameAction::PassPriority) } else { GameAction::PassPriority };
+            g.perform_action(act).unwrap();
+        }
+    };
+    let answer = |g: &mut crabomination::game::GameState, bot: &mut HeuristicBot, me: usize, victim, counter| {
+        let spell = announce(g, 1 - me, catalog::murder(), &[perm(victim)]);
+        flood(g, me);
+        g.priority.player_with_priority = me;
+        let act = bot.next_action(g, me);
+        assert!(
+            matches!(&act, Some(GameAction::CastSpell { card_id, target: Some(t), .. }) if *card_id == counter && *t == perm(spell)),
+            "seat {me} in {:?}: {act:?}",
+            g.step
+        );
+    };
+    let mut g = pod(2);
+    let dragon = ready(&mut g, 0, catalog::shivan_dragon());
+    let counter = hand(&mut g, 0, catalog::counterspell());
+    let mut bot = HeuristicBot::new();
+    play(&mut g, &mut bot, 0, TurnStep::DeclareAttackers);
+    answer(&mut g, &mut bot, 0, dragon, counter);
+
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let wurm = ready(&mut g, 1, catalog::craw_wurm());
+    let counter = hand(&mut g, 1, catalog::counterspell());
+    assert!(attack(&mut g, bear, 1));
+    let mut bot = HeuristicBot::new();
+    play(&mut g, &mut bot, 1, TurnStep::DeclareBlockers);
+    answer(&mut g, &mut bot, 1, wurm, counter);
+}

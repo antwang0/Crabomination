@@ -5157,8 +5157,18 @@ impl HeuristicBot {
             return Some(BotStep::plain(a));
         }
 
+        // A spell or ability on the stack in the middle of a combat is answered below like any other:
+        // the arms for the declarations passed on it, so no seat ever countered one cast at its
+        // attackers or its blockers. A duel keeps them until the next net retrain.
+        let answering = !state.stack.is_empty()
+            && !state.players[seat].commanders.is_empty()
+            && match state.step {
+                TurnStep::DeclareAttackers => self.attackers_declared || state.attack_declarer() != seat,
+                TurnStep::DeclareBlockers => state.blockers_declared(),
+                _ => false,
+            };
         match state.step {
-            TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
+            TurnStep::DeclareBlockers if !answering && state.may_declare_blocks(seat) => {
                 // At three or more seats the engine says whose turn it is. Once
                 // a step: a refused declaration is followed by a pass.
                 let due = !self.blocks_declared
@@ -5238,6 +5248,11 @@ impl HeuristicBot {
             TurnStep::DeclareBlockers
                 if is_active && state.blockers_declared() && state.stack.is_empty() =>
             {
+                // This arm answers for the whole window: what waits for blocks goes here, not in
+                // the response chain below (the lethal pump sat there, never asked, until 2026-12-27).
+                if let Some(a) = super::lethal_pump::pick_lethal_pump(state, seat, &self.weights) {
+                    return Some(BotStep::plain(a));
+                }
                 if let Some(a) = pick_ninjutsu(state, seat).or_else(|| super::sneak_pick::pick_sneak(state, seat)) {
                     return Some(BotStep::plain(a));
                 }
@@ -5252,15 +5267,16 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(a));
                 }
-                Some(
-                    pick_combat_trick_any(state, seat, &self.weights)
-                        .map(Picked::into_step)
-                        .unwrap_or_else(|| BotStep::plain(GameAction::PassPriority)),
-                )
+                if let Some(trick) = pick_combat_trick_any(state, seat, &self.weights) {
+                    return Some(trick.into_step());
+                }
+                let last = super::channel::pick_channel(state, seat, &self.weights)
+                    .or_else(|| super::idle_pump::pick_idle_pump(state, seat));
+                Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
             }
             // Master Warcraft on an opponent's turn: we choose *their*
             // attackers, so declare only the creatures that must attack.
-            TurnStep::DeclareAttackers if !is_active && state.attack_declarer() == seat => {
+            TurnStep::DeclareAttackers if !answering && !is_active && state.attack_declarer() == seat => {
                 if !self.attackers_declared {
                     self.attackers_declared = true;
                     Some(BotStep::plain(GameAction::DeclareAttackers(forced_attacks(state))))
@@ -5268,7 +5284,7 @@ impl HeuristicBot {
                     Some(BotStep::plain(GameAction::PassPriority))
                 }
             }
-            TurnStep::DeclareAttackers if is_active && state.attack_declarer() == seat => {
+            TurnStep::DeclareAttackers if !answering && is_active && state.attack_declarer() == seat => {
                 if !self.attackers_declared {
                     self.attackers_declared = true;
                     let attacks = if state.turn_is_shared() {
@@ -12289,11 +12305,14 @@ impl BoardFacts {
             }
             f.repartee = f.repartee
                 || c.definition.triggered_abilities.iter().any(is_repartee_trigger);
-            for sa in c.definition.static_abilities.iter() {
+            // Exploration Broodship's {8+}: a band's statics while it is lit.
+            let charges = c.counter_count(crate::card::CounterType::Charge);
+            let bands = c.definition.station.iter().filter(|b| charges >= b.min).flat_map(|b| &b.statics);
+            for sa in c.definition.static_abilities.iter().map(|sa| &sa.effect).chain(bands) {
                 use crate::effect::StaticEffect as SE;
                 // Behind a gate (Valgavoth's "as long as you've gained life") only while it is open.
-                let gated = !std::ptr::eq(sa.effect.ungated(), &sa.effect);
-                let Some(effect) = (if gated { state.active_static(&sa.effect, c) } else { Some(&sa.effect) }) else {
+                let gated = !std::ptr::eq(sa.ungated(), sa);
+                let Some(effect) = (if gated { state.active_static(sa, c) } else { Some(sa) }) else {
                     continue;
                 };
                 match effect {

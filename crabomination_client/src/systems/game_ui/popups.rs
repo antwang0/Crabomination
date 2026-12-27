@@ -32,7 +32,7 @@ pub struct CardMenuPlacement<'w, 's> {
 impl CardMenuPlacement<'_, '_> {
     /// Snapshot the card at open time so hover animations cannot move a
     /// button out from under the pointer. Fall back to the invocation point.
-    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> Node {
+    pub(super) fn node(&self, id: CardId, cursor: Vec2) -> (Node, crate::systems::ui_card_hover::CardMenu) {
         let projected = self.camera.single().ok().and_then(|(cam, eye)| {
             let (_, card) = self.cards.iter().find(|(g, _)| g.0 == id)?;
             let project = |point| theme::project_to_ui(cam, eye, &self.scale, point);
@@ -58,7 +58,7 @@ impl CardMenuPlacement<'_, '_> {
             node.left = Val::Px(pos.x);
             node.top = Val::Px(pos.y);
         }
-        node
+        (node, crate::systems::ui_card_hover::CardMenu)
     }
 }
 

@@ -355,6 +355,7 @@ mod tests {
             turn_up_able: vec![],
             equip_ready: vec![],
             crew_ready: vec![],
+            aims: vec![],
             reinforceable_hand: vec![],
             discard_activatable_hand: vec![],
             legal_attackers: vec![],

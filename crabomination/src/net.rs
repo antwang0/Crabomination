@@ -1318,6 +1318,9 @@ pub struct ClientView {
     /// Vehicles and Mounts the viewer could crew or saddle now.
     #[serde(default)]
     pub crew_ready: Vec<CardId>,
+    /// What each of the viewer's live abilities and Equipment may be aimed at.
+    #[serde(default)]
+    pub aims: Vec<Aim>,
     /// CR 702.77 — CardIds in the viewer's hand with a Reinforce ability that
     /// can be activated right now (cost payable, a creature target exists).
     /// Empty off-priority.
@@ -1446,6 +1449,24 @@ impl PlayWay {
     }
 }
 
+/// One of [`ClientView::aims`]: the legal first targets of `of`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aim {
+    pub of: Aimed,
+    pub permanents: Vec<CardId>,
+    pub players: Vec<usize>,
+    /// What it does to its target; empty when there are no words for it.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Aimed {
+    Ability { source: CardId, index: usize, mode: Option<usize> },
+    Loyalty { source: CardId, index: usize },
+    /// Equip, fortify or reconfigure.
+    Equip(CardId),
+}
+
 /// One of [`ClientView::zone_plays`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZonePlay {
@@ -1521,7 +1542,7 @@ impl ClientView {
         }
         clear!(
             pending_decision, attackable_players, hand_refusals, auto_tap_preview, morphable_hand, foretellable_hand,
-            pitchable_hand, legal_attackers, crew_ready,
+            pitchable_hand, legal_attackers, crew_ready, aims,
             legal_blockers, legal_block_targets, block_limits, play_ways,
         );
         play_lists!(clear);
@@ -4557,8 +4578,8 @@ impl GameEventWire {
                 name(*source),
                 if *exhaust { "exhaust ability" } else if *adapt { "adapt ability" } else { "ability" }
             ),
-            E::ManaAdded { player, color, .. } => format!("{} adds {} mana", pn(*player), color.word()),
-            E::ColorlessManaAdded { player, .. } => format!("{} adds colorless mana", pn(*player)),
+            E::ManaAdded { player, color, .. } => format!("{} added {} mana", pn(*player), color.word()),
+            E::ColorlessManaAdded { player, .. } => format!("{} added colorless mana", pn(*player)),
             E::PermanentEntered { card_id } => {
                 format!("{} entered the battlefield", name(*card_id))
             }
@@ -4580,8 +4601,8 @@ impl GameEventWire {
                 (_, Some(cid)) => format!("prevented {amount} damage → {}", name(*cid)),
                 _ => format!("prevented {amount} damage"),
             },
-            E::LifeLost { player, amount } => format!("{} loses {amount} life", pn(*player)),
-            E::LifeGained { player, amount } => format!("{} gains {amount} life", pn(*player)),
+            E::LifeLost { player, amount } => format!("{} lost {amount} life", pn(*player)),
+            E::LifeGained { player, amount } => format!("{} gained {amount} life", pn(*player)),
             E::CardsExiledFromHandOrBy { player, count } => {
                 format!("{} exiled from {}'s hand or by them", cards(*count), pn(*player))
             }
@@ -4601,7 +4622,7 @@ impl GameEventWire {
             E::Specialized { card_id, .. } => format!("{} specialized", name(*card_id)),
             E::BecameRenowned { card_id, .. } => format!("{} became renowned", name(*card_id)),
             E::DieResult { player, result } => format!("{} rolled a {result}", pn(*player)),
-            E::PaidLife { player, amount } => format!("{} pays {amount} life", pn(*player)),
+            E::PaidLife { player, amount } => format!("{} paid {amount} life", pn(*player)),
             // Internal "you scried/surveiled" trigger event — the concrete
             // ScryPerformed/SurveilPerformed line already covers the log, so
             // this one renders blank (and the client skips blank rows).
@@ -4613,20 +4634,20 @@ impl GameEventWire {
             | E::CardRevealedIntoGraveyard { .. }
             | E::CardPutIntoGraveyardFromHand { .. } => String::new(),
             E::NthCardDrawnThisTurn { .. } => String::new(),
-            E::Proliferated { player } => format!("{} proliferates", pn(*player)),
+            E::Proliferated { player } => format!("{} proliferated", pn(*player)),
             // The chapter's own resolution row already narrates it.
             E::SagaFinalChapterResolved { .. } => String::new(),
-            E::Foraged { player } => format!("{} forages", pn(*player)),
+            E::Foraged { player } => format!("{} foraged", pn(*player)),
             E::Bent { player, kind } => format!("{} {}", pn(*player), match kind {
-                crate::effect::BendKind::Air => "airbends",
-                crate::effect::BendKind::Earth => "earthbends",
-                crate::effect::BendKind::Fire => "firebends",
-                crate::effect::BendKind::Water => "waterbends",
+                crate::effect::BendKind::Air => "airbent",
+                crate::effect::BendKind::Earth => "earthbent",
+                crate::effect::BendKind::Fire => "firebent",
+                crate::effect::BendKind::Water => "waterbent",
             }),
-            E::Investigated { player } => format!("{} investigates", pn(*player)),
-            E::EvidenceCollected { player } => format!("{} collects evidence", pn(*player)),
-            E::GiftGiven { player } => format!("{} gives a gift", pn(*player)),
-            E::EnergyGained { player, amount } => format!("{} gets {amount} energy", pn(*player)),
+            E::Investigated { player } => format!("{} investigated", pn(*player)),
+            E::EvidenceCollected { player } => format!("{} collected evidence", pn(*player)),
+            E::GiftGiven { player } => format!("{} gave a gift", pn(*player)),
+            E::EnergyGained { player, amount } => format!("{} got {amount} energy", pn(*player)),
             // Per-card `CardDiscarded` rows already narrate the discards.
             E::DiscardedBatch { .. } => String::new(),
             E::CommittedCrime { player } => format!("{} committed a crime", pn(*player)),
@@ -4638,7 +4659,7 @@ impl GameEventWire {
             E::CoinFlipWon { player } => format!("{} won a coin flip", pn(*player)),
             E::ClashWon { player } => format!("{} won a clash", pn(*player)),
             E::DungeonRoomEntered { player, dungeon, room } => {
-                format!("{} ventures into {room} ({dungeon})", pn(*player))
+                format!("{} ventured into {room} ({dungeon})", pn(*player))
             }
             E::DungeonCompleted { player } => format!("{} completed a dungeon", pn(*player)),
             E::CoinFlipLost { player } => format!("{} lost a coin flip", pn(*player)),
@@ -4750,7 +4771,7 @@ impl GameEventWire {
                 player,
                 looked_at,
                 bottomed,
-            } => format!("{} scries {looked_at} ({bottomed} to the bottom)", pn(*player)),
+            } => format!("{} scried {looked_at} ({bottomed} to the bottom)", pn(*player)),
             E::AttackerDeclared(cid) => format!("{} attacks", name(*cid)),
             E::BlockerDeclared { blocker, attacker } => {
                 format!("{} blocks {}", name(*blocker), name(*attacker))
@@ -4780,11 +4801,11 @@ impl GameEventWire {
             E::PlayerCountersAdded { player, kind, amount } => {
                 format!("{} +{amount} {}", pn(*player), format!("{kind:?}").to_lowercase())
             }
-            E::MonarchChanged { player } => format!("{} becomes the monarch", pn(*player)),
-            E::InitiativeTaken { player } => format!("{} takes the initiative", pn(*player)),
-            E::CityBlessingGained { player } => format!("{} gets the city's blessing", pn(*player)),
+            E::MonarchChanged { player } => format!("{} became the monarch", pn(*player)),
+            E::InitiativeTaken { player } => format!("{} took the initiative", pn(*player)),
+            E::CityBlessingGained { player } => format!("{} got the city's blessing", pn(*player)),
             E::RingTempted { player, level, .. } => {
-                format!("the Ring tempts {} (×{level})", pn(*player))
+                format!("the Ring tempted {} (×{level})", pn(*player))
             }
             E::DayNightChanged { is_day } => {
                 format!("it becomes {}", if *is_day { "day" } else { "night" })
@@ -4807,7 +4828,7 @@ impl GameEventWire {
                 player,
                 looked_at,
                 graveyarded,
-            } => format!("{} surveils {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
+            } => format!("{} surveilled {looked_at} ({graveyarded} to the graveyard)", pn(*player)),
             E::CardLeftGraveyard { player, card_id } => {
                 format!("{} left {}'s graveyard", name(*card_id), pn(*player))
             }

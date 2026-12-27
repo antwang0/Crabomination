@@ -22,10 +22,71 @@
 
 use std::collections::HashSet;
 
+use bevy::prelude::{Res, ResMut};
 use crabomination::card::SelectionRequirement;
 use crabomination::net::{ClientView, PermanentView, PlayerView};
 
 use crate::game::LegalTargets;
+
+/// Ring what an ability, an Equipment or a cast being aimed may be aimed at, whichever menu, key or click began it.
+pub fn ring_the_aimed(
+    view: Res<crate::net_plugin::CurrentView>,
+    targeting: Res<crate::game::TargetingState>,
+    mut legal: ResMut<LegalTargets>,
+) {
+    if !targeting.active || legal.enumerated || targeting.pending_decision_target {
+        return;
+    }
+    if let Some(found) = view.0.as_ref().and_then(|cv| of_the_aimed(cv, &targeting).or_else(|| of_the_cast(cv, &targeting))) {
+        *legal = found;
+    }
+}
+
+/// The engine's word on it ([`ClientView::aims`]).
+fn of_the_aimed(cv: &ClientView, targeting: &crate::game::TargetingState) -> Option<LegalTargets> {
+    use crabomination::net::Aimed;
+    let of = match (targeting.pending_ability_source, targeting.pending_ability_index) {
+        (Some(source), Some(index)) if targeting.pending_ability_is_loyalty => Aimed::Loyalty { source, index },
+        (Some(source), Some(index)) => Aimed::Ability { source, index, mode: targeting.pending_ability_mode },
+        _ => Aimed::Equip(targeting.pending_equip_source.or(targeting.pending_reconfigure_source)?),
+    };
+    let aim = cv.aims.iter().find(|a| a.of == of)?;
+    let (Aimed::Ability { source, .. } | Aimed::Loyalty { source, .. } | Aimed::Equip(source)) = of;
+    let text = if matches!(of, Aimed::Equip(_)) { "attach it to one of yours" } else { &aim.text };
+    Some(LegalTargets {
+        permanents: aim.permanents.iter().copied().collect(),
+        players: aim.players.iter().copied().collect(),
+        enumerated: true,
+        source_name: cv.name_of(source).unwrap_or_default(),
+        description: text.to_string(),
+        declinable: false,
+    })
+}
+
+/// The cast being aimed, by its own effect: kicked, from the command zone, a modal card's back, a prepare spell. Not a
+/// half, a gift or a spree, whose targets their pickers don't say.
+fn of_the_cast(cv: &ClientView, targeting: &crate::game::TargetingState) -> Option<LegalTargets> {
+    use crate::game::HandCastVariant as V;
+    let def_of = |id| crabomination::catalog::lookup_by_name(&cv.name_of(id)?);
+    if let Some(id) = targeting.pending_prepare_source {
+        let spell = def_of(id)?.prepare_spell.as_ref()?.clone();
+        return Some(enumerate(cv, spell.name, &spell.effect, None, false));
+    }
+    let def = def_of(targeting.pending_card_id?)?;
+    let other = targeting.pending_omen
+        || targeting.pending_gift
+        || targeting.pending_reinforce
+        || targeting.pending_split.is_some()
+        || targeting.pending_spree_modes.is_some()
+        || targeting.pending_way.is_some()
+        || !targeting.pending_kicker_options.is_empty()
+        || !matches!(targeting.pending_cast_variant, None | Some(V::CommandZone | V::Buyback));
+    if other {
+        return None;
+    }
+    let face = if targeting.back_face_pending { def.back_face.as_deref()? } else { &def };
+    Some(enumerate(cv, face.name, &face.effect, targeting.pending_mode, targeting.pending_kicked))
+}
 
 /// Walk the card's effect tree, pick the slot-0 filter for `mode`, and
 /// evaluate it against every battlefield permanent + player. Returns
@@ -38,9 +99,18 @@ pub fn enumerate_for_cast(
     mode: Option<usize>,
 ) -> Option<LegalTargets> {
     let def = crabomination::catalog::lookup_by_name(card_name)?;
-    let filter = def
-        .effect
-        .target_filter_for_slot_in_mode(0, mode)
+    Some(enumerate(cv, card_name, &def.effect, mode, false))
+}
+
+fn enumerate(
+    cv: &ClientView,
+    card_name: &str,
+    effect: &crabomination::effect::Effect,
+    mode: Option<usize>,
+    kicked: bool,
+) -> LegalTargets {
+    let filter = effect
+        .target_filter_for_slot_in_mode_kicked(0, mode, kicked)
         .cloned()
         .unwrap_or(SelectionRequirement::Any);
 
@@ -58,7 +128,7 @@ pub fn enumerate_for_cast(
         // player to draw X and then for any target to take X, and the first
         // pick said nothing at all.
         source_name: card_name.to_string(),
-        description: def.effect.target_slot_text(0, mode).unwrap_or_default(),
+        description: effect.target_slot_text(0, mode).unwrap_or_default(),
         // Cast-time slot 0 is never optional; only the engine's
         // `ChooseTarget` decisions carry an "up to N" flag.
         declinable: false,
@@ -96,14 +166,14 @@ pub fn enumerate_for_cast(
         }
     }
     for perm in &cv.battlefield {
-        if perm.controller != cv.your_seat && untargetable_by_hexproof_or_shroud(perm, ignore) {
+        if untargetable_by_hexproof_or_shroud(perm, perm.controller == cv.your_seat, ignore) {
             continue;
         }
-        if evaluate_permanent(&filter, perm, &board) {
+        if evaluate_permanent(&filter, perm, &board).unwrap_or(true) {
             out.permanents.insert(perm.id);
         }
     }
-    Some(out)
+    out
 }
 
 /// How the viewer's static abilities let them ignore an opponent's hexproof
@@ -132,15 +202,15 @@ fn viewer_hexproof_ignores(cv: &ClientView) -> HexproofIgnore {
     out
 }
 
-/// True when `perm` (an opponent's) can't be targeted because of plain Shroud
-/// (CR 702.18) or Hexproof (CR 702.11) that the viewer can't ignore. Colour-
+/// True when `perm` can't be targeted because of plain Shroud (CR 702.18), or,
+/// an opponent's, Hexproof (CR 702.11) that the viewer can't ignore. Colour-
 /// scoped hexproof variants stay permissive — the server makes the final call.
-fn untargetable_by_hexproof_or_shroud(perm: &PermanentView, ignore: HexproofIgnore) -> bool {
+fn untargetable_by_hexproof_or_shroud(perm: &PermanentView, yours: bool, ignore: HexproofIgnore) -> bool {
     use crabomination::card::{CardType, Keyword};
     if perm.keywords.contains(&Keyword::Shroud) {
         return true;
     }
-    if perm.keywords.contains(&Keyword::Hexproof) && !ignore.broad {
+    if !yours && perm.keywords.contains(&Keyword::Hexproof) && !ignore.broad {
         let is_creature = perm.card_types.contains(&CardType::Creature);
         return !(is_creature && ignore.creatures);
     }
@@ -238,15 +308,16 @@ impl BoardCtx {
     }
 }
 
+/// Is `perm` within `req`? `None` when the client can't tell, which `Not` keeps (as in [`evaluate_player`]).
 fn evaluate_permanent(
     req: &SelectionRequirement,
     perm: &PermanentView,
     ctx: &BoardCtx,
-) -> bool {
+) -> Option<bool> {
     let your_seat = ctx.your_seat;
     use crabomination::card::CardType;
     use SelectionRequirement as R;
-    match req {
+    Some(match req {
         R::Any | R::Permanent => true,
         // A permanent is never a player, whichever seat the arm names (the
         // engine's "a card is never a player"). These used to reach the
@@ -262,13 +333,17 @@ fn evaluate_permanent(
         | R::PlayerAttackedYouLastTurn
         | R::PlayerDamagedBySourceThisTurn
         | R::OpponentTallyDiffers { .. } => false,
-        R::And(a, b) => {
-            evaluate_permanent(a, perm, ctx) && evaluate_permanent(b, perm, ctx)
-        }
-        R::Or(a, b) => {
-            evaluate_permanent(a, perm, ctx) || evaluate_permanent(b, perm, ctx)
-        }
-        R::Not(inner) => !evaluate_permanent(inner, perm, ctx),
+        R::And(a, b) => match (evaluate_permanent(a, perm, ctx), evaluate_permanent(b, perm, ctx)) {
+            (Some(false), _) | (_, Some(false)) => false,
+            (Some(true), Some(true)) => true,
+            _ => return None,
+        },
+        R::Or(a, b) => match (evaluate_permanent(a, perm, ctx), evaluate_permanent(b, perm, ctx)) {
+            (Some(true), _) | (_, Some(true)) => true,
+            (Some(false), Some(false)) => false,
+            _ => return None,
+        },
+        R::Not(inner) => !evaluate_permanent(inner, perm, ctx)?,
         R::ControlledByYou => perm.controller == your_seat,
         R::ControlledByOpponent => perm.controller != your_seat,
         R::Creature => perm.card_types.contains(&CardType::Creature),
@@ -306,23 +381,23 @@ fn evaluate_permanent(
         // Catalog-only predicates (mana cost, colour, supertypes,
         // subtypes, name) need the card definition. Look it up by name
         // when present, fall back to permissive otherwise.
-        _ => evaluate_via_catalog(req, perm, ctx),
-    }
+        _ => return evaluate_via_catalog(req, perm, ctx),
+    })
 }
 
 fn evaluate_via_catalog(
     req: &SelectionRequirement,
     perm: &PermanentView,
     ctx: &BoardCtx,
-) -> bool {
+) -> Option<bool> {
     use SelectionRequirement as R;
     let Some(def) = crabomination::catalog::lookup_by_name(&perm.name) else {
         // Unknown card → don't hide it from the highlight; the server's
         // check_target_legality will still reject the cast if it isn't
         // actually legal.
-        return true;
+        return None;
     };
-    match req {
+    Some(match req {
         R::HasSupertype(st) => def.supertypes.contains(st),
         R::HasCreatureType(ct) => def.subtypes.creature_types.contains(ct),
         R::HasLandType(lt) => def.subtypes.land_types.contains(lt),
@@ -350,8 +425,8 @@ fn evaluate_via_catalog(
         // Anything else (HasGreatestManaValueAmongControlled, etc.) is
         // server-evaluated; default to permissive and let the server
         // reject if needed.
-        _ => true,
-    }
+        _ => return None,
+    })
 }
 
 /// Does this filter admit a spell on the stack? The client can't re-run the
@@ -391,5 +466,58 @@ mod tests {
         let legal = enumerate_for_cast(&cv, "Lightning Bolt", None).expect("in the catalog");
         assert_eq!(legal.players, HashSet::from([0, 1]));
         assert_eq!(legal.permanents.len(), 2);
+    }
+
+    /// CR 702.18 — your own shrouded creature is no target, and a filter the client can't judge hides nothing,
+    /// under a "non-" too: a click off the rings is refused.
+    #[test]
+    fn what_the_client_cannot_judge_stays_lit() {
+        use crabomination::card::{CardDefinition, Keyword, SelectionRequirement as R};
+        let mut g = crabomination::game::two_player_game();
+        g.add_card_to_battlefield(0, CardDefinition { keywords: vec![Keyword::Shroud], ..catalog::grizzly_bears() });
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let cv = crabomination::server::view::project(&g, 0);
+        assert_eq!(enumerate_for_cast(&cv, "Lightning Bolt", None).unwrap().permanents, HashSet::from([bear]));
+        let (perm, board) = (cv.battlefield.iter().find(|p| p.id == bear).unwrap(), BoardCtx::new(&cv));
+        let unknown = R::HasGreatestPowerAmongAllCreatures;
+        assert_eq!(evaluate_permanent(&unknown, perm, &board), None);
+        assert_eq!(evaluate_permanent(&R::Not(std::sync::Arc::new(unknown.clone())), perm, &board), None);
+        assert_eq!(evaluate_permanent(&R::Land.and(R::Not(std::sync::Arc::new(unknown))), perm, &board), Some(false));
+    }
+
+    /// Greaves and a planeswalker being aimed have the engine's legal set, and words for the hint.
+    #[test]
+    fn an_ability_being_aimed_rings_its_targets() {
+        let mut g = crabomination::game::two_player_game();
+        g.step = crabomination::game::TurnStep::PreCombatMain;
+        g.players[0].wants_ui = true;
+        let greaves = g.add_card_to_battlefield(0, catalog::lightning_greaves());
+        let jace = g.add_card_to_battlefield(0, catalog::jace_the_mind_sculptor());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let cv = crabomination::server::view::project(&g, 0);
+        let mut aiming = crate::game::TargetingState { active: true, pending_equip_source: Some(greaves), ..Default::default() };
+        let legal = of_the_aimed(&cv, &aiming).expect("equips");
+        assert_eq!((legal.permanents, legal.source_name.as_str()), (HashSet::from([bear]), "Lightning Greaves"));
+        aiming.pending_equip_source = None;
+        (aiming.pending_ability_source, aiming.pending_ability_index) = (Some(jace), Some(2));
+        aiming.pending_ability_is_loyalty = true;
+        assert_eq!(of_the_aimed(&cv, &aiming).expect("bounces").permanents, HashSet::from([bear, theirs]));
+    }
+
+    /// CR 702.33 — a kicked cast is judged by its kicked half, and a commander's by its own.
+    #[test]
+    fn a_cast_that_is_not_plain_rings_its_targets() {
+        let mut g = crabomination::game::two_player_game();
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+        let asunder = g.add_card_to_hand(0, catalog::tear_asunder());
+        let cv = crabomination::server::view::project(&g, 0);
+        let mut aiming = crate::game::TargetingState { active: true, pending_card_id: Some(asunder), ..Default::default() };
+        assert_eq!(of_the_cast(&cv, &aiming).unwrap().permanents, HashSet::from([ring]));
+        aiming.pending_kicked = true;
+        assert_eq!(of_the_cast(&cv, &aiming).unwrap().permanents, HashSet::from([bear, ring]));
+        aiming.pending_gift = true;
+        assert!(of_the_cast(&cv, &aiming).is_none());
     }
 }

@@ -42,6 +42,11 @@ pub struct LargeAlready;
 #[derive(Component)]
 pub struct PreviewAnchor;
 
+/// A menu open beside a card (its abilities, its ways to be cast). A table
+/// card's preview would open beside it too, over the menu's rows.
+#[derive(Component)]
+pub struct CardMenu;
+
 /// The UI card nodes the pointer can be on, and what their previews anchor
 /// to.
 #[derive(SystemParam)]
@@ -50,12 +55,18 @@ pub struct UiCardSources<'w, 's> {
     parents: Query<'w, 's, &'static ChildOf>,
     anchors: Query<'w, 's, (&'static UiGlobalTransform, &'static ComputedNode), With<PreviewAnchor>>,
     large: Query<'w, 's, (), With<LargeAlready>>,
+    menus: Query<'w, 's, (), With<CardMenu>>,
 }
 
 impl UiCardSources<'_, '_> {
     /// Whether the UI card the pointer is on needs no preview.
     pub fn on_large(&self) -> bool {
         self.cards.iter().any(|(e, i, ..)| !matches!(i, Interaction::None) && self.large.contains(e))
+    }
+
+    /// Whether a [`CardMenu`] holds the space a table card previews in.
+    pub fn menu_open(&self) -> bool {
+        !self.menus.is_empty()
     }
 
     /// The UI card the pointer is on, if any, with the rect (UI px) its

@@ -236,12 +236,51 @@ pub(super) fn format_event(
     names: &crate::game::CardNames,
     view: Option<&crabomination::net::ClientView>,
 ) -> String {
-    ev.fmt_for_log(
+    in_second_person(&ev.fmt_for_log(
         &|id| names.get(id),
-        &|seat| {
-            view.map(|cv| player_name(cv, seat)).unwrap_or_else(|| format!("P{seat}"))
+        &|seat| match view.map(|cv| player_name(cv, seat)) {
+            // A player who hasn't given a name is called "You".
+            Some(name) if name == "You" => YOU.to_string(),
+            Some(name) => name,
+            None => format!("P{seat}"),
         },
-    )
+    ))
+}
+
+/// Stands for a player called "You" until the sentence around it is read.
+const YOU: &str = "\u{1}";
+
+/// The line with the player at [`YOU`] spoken to: "Your Bear", "you lose".
+fn in_second_person(line: &str) -> String {
+    let starts = line.starts_with(YOU);
+    let mut line = line
+        .replace("\u{1} is ", "\u{1} are ")
+        .replace("\u{1} wins", "\u{1} win")
+        .replace("\u{1} takes ", "\u{1} take ");
+    if starts {
+        line = line.replacen(" their ", " your ", 1);
+    }
+    if line.contains("\u{1}'s hand or by them") {
+        line = line.replace("by them", "by you");
+    }
+    let mut out = String::with_capacity(line.len() + 8);
+    for (i, part) in line.split(YOU).enumerate() {
+        let part = if i == 0 {
+            part
+        } else {
+            let first = out.is_empty() || out.ends_with("— ");
+            out.push_str(if first { "You" } else { "you" });
+            match part.strip_prefix("'s") {
+                Some(rest) => {
+                    out.push('r');
+                    rest
+                }
+                None => part,
+            }
+        };
+        out.push_str(part);
+    }
+    out
 }
 
 /// How many lines the panel draws at first, and how many more each time it is
@@ -665,6 +704,21 @@ mod tests {
         assert!(more && lines.len() == 3 && lines[0].text.starts_with("💬"));
         let (lines, more) = view.lines(&log, 8);
         assert!(!more && lines.len() == 8);
+    }
+
+    /// The player called "You" is spoken to, and a card named "You …" isn't.
+    #[test]
+    fn a_line_about_you_is_in_the_second_person() {
+        let name = |_: CardId| "You See a Guard".to_string();
+        let pn = |s: usize| if s == 0 { YOU.to_string() } else { "Bob".to_string() };
+        let say = |e: E| in_second_person(&e.fmt_for_log(&name, &pn));
+        assert_eq!(say(E::ColorlessManaAdded { player: 0, source: None }), "You added colorless mana");
+        assert_eq!(say(E::CardLeftGraveyard { player: 0, card_id: CardId(1) }), "You See a Guard left your graveyard");
+        assert_eq!(say(E::PlayerSearchedLibrary { player: 0 }), "You searched your library");
+        assert_eq!(say(E::PlayerSearchedLibrary { player: 1 }), "Bob searched their library");
+        assert_eq!(say(E::GameOver { winner: Some(0) }), "Game over — You win");
+        assert_eq!(say(E::PlayerBecameTarget { player: 1, caster: 0 }), "Bob targeted by you");
+        assert_eq!(say(E::TurnStarted { player: 0, turn: 3 }), "Turn 3 — You");
     }
 
     /// Log lines name steps and counters in words, not `Debug` names

@@ -6144,6 +6144,10 @@ impl GameState {
                 .source
                 .and_then(|s| self.find_card_anywhere(s))
                 .is_some_and(|c| c.cast_mana_spent_by_color.iter().any(|(_, n)| *n >= *at_least)),
+            Predicate::SourceCastInOneColorAtMost => ctx
+                .source
+                .and_then(|s| self.find_card_anywhere(s))
+                .is_some_and(|c| c.cast_mana_spent_by_color.iter().filter(|(_, n)| *n > 0).count() <= 1),
             Predicate::CastSpellSharesChosenColorOfSource => {
                 let Some(color) = ctx.source.and_then(|s| self.source_choices(s)).and_then(|c| c.chosen_color) else {
                     return false;

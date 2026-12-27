@@ -236,6 +236,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         turn_up_able: affordances.turn_up_able,
         equip_ready: affordances.equip_ready,
         crew_ready: affordances.crew_ready,
+        aims: affordances.aims,
         reinforceable_hand: affordances.reinforceable,
         discard_activatable_hand: affordances.discard_activatable,
         room_castable_hand: affordances.room_castable,
@@ -2377,7 +2378,13 @@ pub fn mode_description(effect: &Effect) -> String {
         return parts.join(", then ");
     }
     let short = effect.effect_short_text();
-    if short.trim().is_empty() { ability_effect_text(effect) } else { short }
+    if !short.trim().is_empty() {
+        return short;
+    }
+    // In the middle of a sentence, like the words above.
+    let label = ability_effect_text(effect);
+    let mut chars = label.chars();
+    chars.next().map_or_else(String::new, |first| first.to_lowercase().chain(chars).collect())
 }
 
 /// A step that only holds a target slot ("choose target creature").
@@ -2425,7 +2432,7 @@ fn project_loyalty_abilities(
             index: i,
             loyalty_cost: a.loyalty_cost,
             x_cost: a.x_cost,
-            effect_label: ability_effect_text(&a.effect),
+            effect_label: ability_row_text(&a.effect),
             needs_target: cursor_needs_target(&a.effect),
             target_optional: a.effect.target_slot_optional(0, None),
         })
@@ -2501,7 +2508,7 @@ fn project_abilities_with_granted(
             AbilityView {
                 index: i,
                 cost_label: ability_cost_label(a),
-                effect_label: ability_effect_text(&a.effect),
+                effect_label: ability_row_text(&a.effect),
                 needs_target: cursor_needs_target(&a.effect),
                 target_optional: a.effect.target_slot_optional(0, None),
                 is_mana: is_auto_handled_mana_ability(&a.effect),
@@ -2528,19 +2535,7 @@ fn project_abilities_with_granted(
 /// mode order. Empty when the body isn't modal. Drives the client's mode
 /// picker and, through it, `GameAction::ActivateAbility.mode`.
 fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
-    fn modal(e: &crate::effect::Effect) -> Option<&Vec<crate::effect::Effect>> {
-        use crate::effect::Effect;
-        match e {
-            Effect::ChooseMode(modes) => Some(modes),
-            Effect::MayDo { body, .. }
-            | Effect::PayEnergy { then: body, .. }
-            | Effect::PayEnergyValue { then: body, .. }
-            | Effect::MayPay { body, .. } | Effect::MayPayValue { body, .. }
-            | Effect::MayPayLife { body, .. } => modal(body),
-            _ => None,
-        }
-    }
-    modal(effect)
+    crate::game::aims::ability_modes(effect)
         .map(|modes| modes.iter().map(mode_description).collect())
         .unwrap_or_default()
 }
@@ -3039,6 +3034,20 @@ fn specialise_target_noun(label: &'static str, effect: &Effect) -> Option<String
     let stem = label.strip_suffix("permanent")?;
     let noun = effect.primary_target_filter()?.target_noun()?;
     (noun != "permanent").then(|| format!("{stem}{noun}"))
+}
+
+/// What an ability does, on its row in the menu: mana by its symbols, anything else as a mode is said.
+#[doc(hidden)]
+pub fn ability_row_text(effect: &Effect) -> String {
+    if crate::game::actions::is_mana_ability(effect) {
+        return ability_effect_text(effect);
+    }
+    let said = mode_description(effect);
+    let mut chars = said.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => ability_effect_text(effect),
+    }
 }
 
 /// [`ability_effect_label`], plus: an `AddMana`'s mana spelled out, a
@@ -5421,7 +5430,7 @@ mod tests {
         let perm = view.battlefield.iter().find(|p| p.id == trove).unwrap();
         // Index 0 is mana ability; index 1 is the gated lifegain.
         let lifegain = &perm.abilities[1];
-        assert_eq!(lifegain.effect_label, "Gain life");
+        assert!(lifegain.effect_label.starts_with("Gain "));
         assert!(!lifegain.gate_label.is_empty(),
             "gate_label should describe the printed condition");
         // Accept either "instant/sorcery" or "spell" wording so the label
@@ -5443,7 +5452,7 @@ mod tests {
         let costs: Vec<i32> = perm.loyalty_abilities.iter().map(|l| l.loyalty_cost).collect();
         assert_eq!(costs, vec![1, -1, -2]);
         // The -2 ability creates a token; pre-rendered label should reflect that.
-        assert_eq!(perm.loyalty_abilities[2].effect_label, "Create token");
+        assert!(perm.loyalty_abilities[2].effect_label.starts_with("Create "));
     }
 
     /// Recently-added keyword-action effects surface descriptive ability
@@ -5554,7 +5563,7 @@ mod tests {
             .iter()
             .find(|a| a.loyalty_cost == -3)
             .expect("Dellian Fel has a −3");
-        assert_eq!(minus_three.effect_label, "Destroy creature");
+        assert_eq!(minus_three.effect_label, "Destroy target creature");
     }
 
     #[test]
@@ -5579,11 +5588,11 @@ mod tests {
         let view = project(&state, 0);
         let w = view.battlefield.iter().find(|p| p.id == wanderer).unwrap();
         // The label names what the ability actually targets — the printed
-        // −2 is "exile target creature", so "Exile permanent" was wrong.
-        assert_eq!(w.loyalty_abilities[0].effect_label, "Exile creature");
+        // −2 is "exile target creature with power 4 or greater", so "Exile permanent" was wrong.
+        assert_eq!(w.loyalty_abilities[0].effect_label, "Exile target creature with power 4 or greater");
         assert!(w.loyalty_abilities[0].needs_target, "−2 exile targets a creature");
         let t = view.battlefield.iter().find(|p| p.id == tibalt).unwrap();
-        assert_eq!(t.loyalty_abilities[0].effect_label, "Create token");
+        assert!(t.loyalty_abilities[0].effect_label.starts_with("Create a 1/1 Devil"));
         assert!(!t.loyalty_abilities[0].needs_target, "the Devil-making −2 is untargeted");
     }
 
