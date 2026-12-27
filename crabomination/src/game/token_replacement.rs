@@ -202,7 +202,7 @@ impl GameState {
     /// the copies would take the seat to the token-doubler ceiling (CR
     /// 614.13: a Crowned Mondrak made 933 Mondraks, 8 seats 31971 game 2).
     fn ask_mirrormind(&mut self, ctrl: usize, crown: crate::card::CardId, host: crate::card::CardId, def: &CardDefinition) -> bool {
-        let body = self.computed_permanent(host).map_or(0, |c| c.power + c.toughness);
+        let body = self.computed_permanent(host).map_or(0, |c| c.power.saturating_add(c.toughness));
         let take = (!def.is_creature() || body >= def.power + def.toughness) && !self.token_copy_is_runaway_doubler(ctrl, host);
         if !self.seat_prompts(ctrl) && matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return take;

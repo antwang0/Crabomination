@@ -288,3 +288,37 @@ fn torrent_of_lava_may_be_ducked() {
     assert!(on_board(&g, ducks) && !on_board(&g, stands));
     assert_eq!(g.battlefield_find(ducks).unwrap().damage, 1);
 }
+
+/// "This ability triggers only once each turn", granted by an Aura.
+#[test]
+fn well_rested_rests_once_a_turn() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    cast(&mut g, catalog::well_rested(), &[perm(bear)]);
+    for _ in 0..2 {
+        g.battlefield_find_mut(bear).unwrap().tapped = true;
+        cast(&mut g, catalog::vitalize(), &[]);
+    }
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+}
+
+/// "That player may pay {R}{R} or 2 life": the second question, asked after the
+/// first is declined, is still theirs, and so is the Djinn (CR 608.2d).
+#[test]
+fn emberwilde_djinn_asks_the_same_player_twice() {
+    use crabomination::decision::DecisionAnswer::Bool;
+    let mut g = pod(2);
+    let djinn = ready(&mut g, 0, catalog::emberwilde_djinn());
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::mountain());
+    }
+    let life = [0, 1].map(|s| g.players[s].life);
+    until(&mut g, 0, TurnStep::End);
+    answering(&mut g, 1, &[Bool(false), Bool(true)], |g| {
+        while g.step != TurnStep::Upkeep {
+            g.perform_action(crabomination::game::types::GameAction::PassPriority).unwrap();
+        }
+    });
+    assert_eq!(g.battlefield_find(djinn).unwrap().controller, 1);
+    assert_eq!([0, 1].map(|s| g.players[s].life), [life[0], life[1] - 2]);
+}

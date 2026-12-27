@@ -40647,7 +40647,8 @@ pub(crate) fn play_pod_game_observed(
                             .or_else(|| g.defender_for(a.target)),
                     };
                     assert!(
-                        defender.is_none_or(|d| d == bc),
+                        // Its team's where turns are shared (CR 805.10d).
+                        defender.is_none_or(|d| g.blocks_for(bc, d)),
                         "seed {seed}: p{bc}'s {} blocks {:?}, which attacks p{defender:?} (turn {}, {:?}, after {actions} actions)",
                         g.battlefield_find(b).map_or("?", |c| c.definition.name),
                         a.attacker,

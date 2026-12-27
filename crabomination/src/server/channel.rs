@@ -147,7 +147,7 @@ pub(super) fn pick_hand_ability(state: &GameState, seat: usize, w: &EvalWeights)
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;
                     (state.computed_is_creature(p) && cp.toughness <= -*t)
-                        .then_some((p.id, cp.power + cp.toughness))
+                        .then_some((p.id, cp.power.saturating_add(cp.toughness)))
                 })
                 .max_by_key(|&(_, size)| size);
             let Some((victim, _)) = victim else { continue };
@@ -210,7 +210,7 @@ pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAc
                     let cp = state.computed_permanent(p.id)?;
                     let mv = p.definition.cost.cmc();
                     ((mv >= 3 || cp.power >= 3) && (mv > own_mv || p.is_token && cp.power >= 3))
-                        .then_some((p.id, (cp.power + cp.toughness, mv)))
+                        .then_some((p.id, (cp.power.saturating_add(cp.toughness), mv)))
                 })
                 .max_by_key(|&(id, size)| (size, std::cmp::Reverse(id)));
             let Some((victim, _)) = victim else { continue };
@@ -253,7 +253,7 @@ fn pick_combat_hand_damage(state: &GameState, seat: usize) -> Option<GameAction>
                 .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
                 .filter_map(|p| {
                     let cp = state.computed_permanent(p.id)?;
-                    (cp.toughness - p.damage as i32 <= *n).then_some((p.id, cp.power + cp.toughness))
+                    (cp.toughness - p.damage as i32 <= *n).then_some((p.id, cp.power.saturating_add(cp.toughness)))
                 })
                 .max_by_key(|&(id, size)| (size, std::cmp::Reverse(id)));
             let Some((victim, _)) = victim else { continue };

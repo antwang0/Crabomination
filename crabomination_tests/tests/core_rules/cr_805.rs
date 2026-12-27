@@ -395,3 +395,30 @@ fn cr_102_3_the_bot_never_counters_its_teammate() {
         assert_eq!(countered, counters, "caster {caster}: {action:?}");
     }
 }
+
+/// CR 805.4 — "during your turn" is the whole team's on a shared turn; asked on
+/// a solo view of it (the team attack's planner), the memoized layers move too.
+#[test]
+fn cr_805_4_the_layer_memo_sees_whose_turn_it_is() {
+    let mut g = giants();
+    let anara = ready(&mut g, 1, catalog::anara_wolvid_familiar());
+    g.players[1].commanders.push(anara);
+    let holds = |g: &GameState| g.permanent_has_keyword(anara, &Keyword::Indestructible);
+    assert!(holds(&g), "a teammate's turn is yours");
+    let mut solo = g.clone();
+    solo.shared_team_turns = false;
+    assert!(!holds(&solo));
+}
+
+/// CR 800.4a / 726.4 / 727.4 — a claim that outlives its taker crowns nobody.
+#[test]
+fn cr_800_4a_a_departed_player_is_never_the_monarch() {
+    let mut g = multi_player_game(3);
+    let mut ev = vec![];
+    g.set_monarch(0, &mut ev);
+    g.take_initiative(0, &mut ev);
+    g.players[2].eliminated = true;
+    g.set_monarch(2, &mut ev);
+    g.take_initiative(2, &mut ev);
+    assert_eq!((g.monarch, g.initiative), (Some(0), Some(0)));
+}

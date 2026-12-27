@@ -787,7 +787,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## LANDED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine) — what a headless seat aims at, two shapes that did nothing, and 28 planes
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine) — what a headless seat aims at, shapes that did nothing, and 34 planes
 
 `meta_sweep told` read by eye and by numbers: every trigger of the turn (~5,000 rows), every static on the board (~1,250), every Aura and Equipment on a 2/2 (1,100), and the reverse (what a card
 does that its text doesn't say). **One card in two thousand was wrong; the seat's aims were wrong in one of sixty.** The words are dry; what a bot does with them isn't.
@@ -803,7 +803,16 @@ does that its text doesn't say). **One card in two thousand was wrong; the seat'
 - ✅ A pod seat sacrifices first what it is losing anyway: borrowed for the turn, or under an opponent's Aura (Inevitable End took the Angel and left its host). Returning your own permanent is a cost inside a `Seq` too.
 - ✅ **Two shapes that resolve and do nothing**: a step trigger's "that player" read as `TriggerEventPlayer` (Collapsing Borders never gained or dealt), and "choose one" whose body names `TriggerSource`, not
   `SeparatedPile` (Minamo's chaos returned nothing). Gate: `structural_audit::a_choice_is_used_and_a_step_has_no_event_player`. ✅ Haunter of Nightveil's anthem asked for opponents twice and matched nobody.
-- ✅ **28 "Unknown Planechase" planes and phenomena** (`sets/planes_unk.rs`, tests `recent_b::planes_unk`); cycling granted by a plane; `Value::{MostCountersOnOneOfYours, PlanarDieRollsThisTurn}`.
+- ✅ **34 "Unknown Planechase" planes and phenomena** (`sets/planes_unk.rs`, tests `recent_b::planes_unk`); cycling granted by a plane; `Value::{MostCountersOnOneOfYours, PlanarDieRollsThisTurn}`.
+- ✅ **A plane heard one event a batch** (CR 603.2c): the command-zone walk stopped at the first match, even one its filter then refused, and never read "once each turn". Goldmeadow, Takenuma, Grand Ossuary and some
+  twenty more missed the rest of a wrath or a batch of arrivals. It follows the graveyard walk's rules now. The land- and creature-type presence gates see planes.
+- ✅ **A read nothing writes**: every definition as JSON, each `LastMoved` / `LastCreatedToken` / `Target(n)` / `TriggerEventAmount` with nothing before it to set it. Mindreaver's heroic named no player; Witherbloom
+  Necrogale's haste went to a token it never made. ✅ Takklemaggot with no host left; Torrent of Lava's ability, granted from the stack (`grant_scan` reads a waiting spell's statics, CR 113.6).
+- 🔧 **`CRAB_POD_VARIANT=planechase` and `archenemy` deal from every plane and scheme in the catalog, not fifteen and eight**: 28 of the first 30 audit seeds failed. Fixed: the bot's escape / unearth / convoke / blitz
+  gates and the layer-5 gate read no plane; `gather_key` missed `shared_team_turns` (the team's attack is planned a member at a time); a combat-damage claim crowned a player who had left; an i32 size overflow.
+- ✅ **CR 802.4a: a teammate's creature blocked for you in every team variant**; only shared turns allow it (805.10d). `GameState::blocks_for`.
+- ✅ **"You may pay A or B" asked B of the ability's controller** once the seat parked between the two (Emberwilde Djinn took the wrong player's life and went to them): `MayPayBy`, `PlayerChoosesOne`, an ante branch, a
+  theft-or-search and a copied spell's new targets run as the player through `run_as_player`, which re-wraps the tail.
 - 🔧 `RICH=1 meta_sweep told` runs on a board with something of every kind and a turn behind it; `EV=worn` puts an attachment on a 2/2; `told_rows.py --worn`, `--players`.
 - 💡 **An arm missing from a side check reads "hostile" (a permanent) or "mine" (a player).** To find them: dump each effect whose slot names a player and whose tree harms `Target(slot)` while
   `player_slot_is_hostile` says no; 48 rows, 7 of them wrong.

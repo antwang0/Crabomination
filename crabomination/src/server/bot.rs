@@ -6329,7 +6329,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
             .attacking
             .iter()
             .filter(|atk| {
-                state.defender_for(atk.target).is_some_and(|d| state.same_team(blocker.controller, d))
+                state.defender_for(atk.target).is_some_and(|d| state.blocks_for(blocker.controller, d))
                     && state.blocker_can_block_attacker(blocker.id, atk.attacker)
             })
             .map(|atk| {
@@ -6380,7 +6380,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
             .battlefield
             .iter()
             .filter(|c| {
-                state.defender_for(atk.target).is_some_and(|d| state.same_team(c.controller, d))
+                state.defender_for(atk.target).is_some_and(|d| state.blocks_for(c.controller, d))
                     && !used.contains(&c.id)
                     && state.blocker_can_block_attacker(c.id, atk.attacker)
                     && (!all || state.lure_binds(c, atk.attacker))
@@ -12322,10 +12322,9 @@ impl BoardFacts {
             grants_casualty: false,
             grants_artifact_casualty: false,
         };
-        for c in state.battlefield.iter() {
-            if c.controller != seat {
-                continue;
-            }
+        // CR 901.7 — and a face-up plane's, from the command zone.
+        let planes = state.command_zone_sources().filter(|c| c.controller == seat || c.statics_for_each_player());
+        for c in state.battlefield.iter().filter(|c| c.controller == seat).chain(planes) {
             f.repartee = f.repartee
                 || c.definition.triggered_abilities.iter().any(is_repartee_trigger);
             // Exploration Broodship's {8+}: a band's statics while it is lit.
@@ -12384,6 +12383,7 @@ impl BoardFacts {
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
+                    | SE::CreatureSpellsFromHandHaveBlitz { .. }
                     | SE::GrantEvokeToSpells { .. }
                     | SE::GrantEmergeToSpells { .. } => f.grants_alt_cost = true,
                     _ => {}
@@ -15528,7 +15528,10 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
         m &= !sink::AB_ENERGY;
     }
     // Ghost Ark — an until-end-of-turn unearth grant is the static's twin.
-    gy_ability_grant = gy_ability_grant || state.turn.graveyard_unearth_eot.iter().any(|(p, _, _)| *p == seat);
+    // A plane's (Grixis, Naktamun) is asked about card by card.
+    gy_ability_grant = gy_ability_grant
+        || state.command_zone_sources().next().is_some()
+        || state.turn.graveyard_unearth_eot.iter().any(|(p, _, _)| *p == seat);
     for c in state.players[seat].graveyard.iter() {
         if c.definition.activated_abilities.iter().any(|ab| ab.from_graveyard)
             || c.cold_any(|k| {

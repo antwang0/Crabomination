@@ -14340,6 +14340,7 @@ impl GameState {
     pub(crate) fn card_color_change_unscoped(&self) -> bool {
         self.continuous_effects.has_family(mod_families::COLOR)
             || self.battlefield.iter().any(card_can_change_colors)
+            || self.command_zone_sources().any(card_can_change_colors)
     }
 
     /// CR 602.5a — is `card_id`'s `{T}`/`{Q}` ability barred right now because
@@ -15098,7 +15099,10 @@ impl GameState {
             u64::from(self.turn_number)
                 | (self.step as u64) << 32
                 | u64::from(self.current_turn_is_extra) << 40
-                | 1 << 41,
+                | 1 << 41
+                // "During your turn" is the whole team's on a shared one, and the
+                // team's attack is planned a member at a time (`team_attack::pick`).
+                | u64::from(self.shared_team_turns) << 42,
         );
         // The turn registries layer leaves read (`requirement_live_leaves`:
         // "you put a +1/+1 counter on Beast this turn", "gained a counter",

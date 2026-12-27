@@ -613,6 +613,16 @@ impl GameState {
             .then_some(self.active_player_idx)
     }
 
+    /// CR 802.4a — a player blocks only for themselves; CR 805.10d — for the
+    /// whole team where turns are shared. Shared life says so too: the bot plans
+    /// a team's attack with the turn as one member's (`team_attack::pick`).
+    #[inline]
+    pub(crate) fn blocks_for(&self, seat: usize, defender: usize) -> bool {
+        seat == defender
+            || self.same_team(seat, defender)
+                && (self.shared_team_turns || self.teams.iter().any(|t| t.shared_life.is_some()))
+    }
+
     /// May `seat` submit the block declaration? Normally any non-active seat
     /// (a defending player declares its own blocks); with a `block_chooser`
     /// set, only that seat.
@@ -621,14 +631,14 @@ impl GameState {
             Some(chooser) => chooser == seat,
             // CR 509.1a — blocks are declared by the defending players: in a
             // duel "not the active player", at three or more seats only the
-            // players being attacked (or their teammates). With nothing
+            // players being attacked (or who block for one). With nothing
             // attacking there is nothing to declare either way.
             None => {
                 !self.on_active_team(seat)
                     && (self.attacking.is_empty()
                         || self.attacking.iter().any(|a| {
                             self.defender_for(a.target)
-                                .is_some_and(|d| self.same_team(seat, d))
+                                .is_some_and(|d| self.blocks_for(seat, d))
                         }))
             }
         }
@@ -3188,7 +3198,7 @@ impl GameState {
             None => {
                 let q = self.priority.player_with_priority;
                 (!self.on_active_team(q) && self.may_declare_blocks(q))
-                    .then(|| (0..self.players.len()).filter(|&t| self.same_team(t, q)).collect())
+                    .then(|| (0..self.players.len()).filter(|&t| self.blocks_for(t, q)).collect())
             }
         };
         let for_declarer = |ctl: usize| declarer.as_ref().is_none_or(|team| team.contains(&ctl));
@@ -3338,9 +3348,8 @@ impl GameState {
                 .find_by_id(blocker_id)
                 .ok_or(GameError::CardNotOnBattlefield(blocker_id))?;
 
-            // CR 509.1a: any creature the defending player (or, in team
-            // formats, a teammate) controls may block.
-            if !self.same_team(blocker.controller, defender_idx) {
+            // CR 509.1a: any creature the defending player controls may block.
+            if !self.blocks_for(blocker.controller, defender_idx) {
                 return Err(block_reject(line!(), GameError::BlockerWrongDefender { blocker: blocker_id }));
             }
 
@@ -3549,7 +3558,7 @@ impl GameState {
                 continue;
             }
             let idle_able_blocker = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
                     && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3581,7 +3590,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|b| {
-                        self.same_team(b.controller, defender_idx)
+                        self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                             && !self.is_blocking(b.id)
                             && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3614,7 +3623,7 @@ impl GameState {
                 continue;
             }
             let idle_able = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.is_blocking(b.id)
                     && (!assignments.iter().any(|(bid, _)| *bid == b.id)
@@ -3646,7 +3655,7 @@ impl GameState {
                 continue;
             }
             let unmet = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && (reqs.all_must_block && self.lure_binds(b, atk.attacker)
                         || blocks_each.contains(&b.id) && self.block_requirement_able(b, atk.attacker))
@@ -3703,7 +3712,7 @@ impl GameState {
                 continue;
             }
             let unmet = self.battlefield.iter().any(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && for_declarer(b.controller)
                     && !self.blocks(b.id, atk.attacker)
                     && !assignments
@@ -3738,7 +3747,7 @@ impl GameState {
             // Could it have blocked any declared attacker?
             let could_block = self.attacking.iter().any(|atk| {
                 self.defender_for(atk.target)
-                    .is_some_and(|d| self.same_team(b.controller, d))
+                    .is_some_and(|d| self.blocks_for(b.controller, d))
                     && self.block_requirement_able(b, atk.attacker)
                     && self.block_requirement_binds(atk.attacker)
                     && !full(atk.attacker)
@@ -7601,7 +7610,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|b| {
-                self.same_team(b.controller, defender_idx)
+                self.blocks_for(b.controller, defender_idx)
                     && self.block_requirement_able(b, attacker)
             })
             .count();

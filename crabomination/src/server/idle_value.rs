@@ -216,7 +216,7 @@ fn pick_guard_untap(state: &GameState, seat: usize) -> Option<GameAction> {
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.tapped && state.computed_is_creature(c))
-        .filter_map(|c| state.computed_permanent(c.id).map(|cp| (cp.power + cp.toughness, c.id)))
+        .filter_map(|c| state.computed_permanent(c.id).map(|cp| (cp.power.saturating_add(cp.toughness), c.id)))
         .collect();
     let threatened = state.battlefield.iter().any(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c));
     if spent.is_empty() || !threatened {

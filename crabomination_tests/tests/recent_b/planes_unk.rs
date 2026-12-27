@@ -491,3 +491,20 @@ fn a_plane_hears_each_of_a_batch() {
     drain_stack(&mut g);
     assert_eq!([theirs, mine[0], mine[1]].map(|c| pt(&g, c)), [(2, 2), (5, 5), (5, 5)]);
 }
+
+/// CR 901.7 — the layer gates and a bot's menus read a face-up plane's statics.
+#[test]
+fn a_bot_sees_what_a_plane_grants() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    // Stormcage: escape for the graveyard; Naktamun: embalm. Neither may trip the gates' audits.
+    for plane in [catalog::stormcage_containment_facility(), catalog::naktamun(), catalog::the_cave_of_skulls(), catalog::onakke_catacomb()] {
+        let name = plane.name;
+        let mut g = arrive(2, plane);
+        ready(&mut g, 0, bear());
+        for _ in 0..4 {
+            g.add_card_to_graveyard(0, bear());
+            ready(&mut g, 0, catalog::forest());
+        }
+        assert!(HeuristicBot::default().next_action(&g, 0).is_some(), "{name}");
+    }
+}
