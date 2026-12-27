@@ -46,3 +46,20 @@ pub(crate) fn aim_at_challenge(state: &GameState, seat: usize, mut attacks: Vec<
     }
     attacks
 }
+
+/// "Deal that much damage to a Head of your choice": the one nearest to falling. Of those that can't fall this turn, one that
+/// carries nothing: Binding Agony on an indestructible Head sends the damage back round for ever.
+pub(super) fn head_to_hurt(state: &GameState, source: &CardId, candidates: &[(CardId, String)]) -> Option<CardId> {
+    let boss = state.challenge_seat()?;
+    if !state.players[boss].command.iter().any(|c| c.id == *source) {
+        return None;
+    }
+    let worn = |id: CardId| state.battlefield.iter().filter(|a| a.attached_to == Some(id)).count();
+    let key = |id: CardId| {
+        let cp = state.computed_permanent(id)?;
+        let stands = cp.keywords().contains(&crate::card::Keyword::Indestructible);
+        let left = cp.toughness.saturating_sub(state.battlefield_find(id)?.damage as i32);
+        Some((stands, if stands { worn(id) } else { 0 }, left, id.0))
+    };
+    candidates.iter().map(|c| c.0).filter(|&id| state.battlefield_find(id).is_some_and(|c| c.controller == boss)).min_by_key(|&id| key(id))
+}

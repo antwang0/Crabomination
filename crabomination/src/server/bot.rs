@@ -5754,6 +5754,7 @@ fn decide_pending_policy_inner(
                 .or_else(|| super::renewal_guard::trim_runaway_copy_choice(state, seat, *source, candidates));
             let candidates = trimmed.as_deref().unwrap_or(candidates);
             super::copy_pick::decide_copy_source(state, seat, w, *source, candidates, *min)
+                .or_else(|| super::challenge_aim::head_to_hurt(state, source, candidates).map(|id| crate::decision::DecisionAnswer::Cards(vec![id])))
                 .or_else(|| {
                     (w.rating_fixes & RF_RETURNS != 0 && *max == 1)
                         .then(|| graveyard_return_pick(state, seat, candidates))

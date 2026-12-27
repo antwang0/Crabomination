@@ -132,6 +132,29 @@ fn damage_to_the_hydra_is_a_heads() {
     assert!(g.game_over.is_none());
 }
 
+/// Binding Agony on a Head that can't die: its damage is the Hydra's, and comes back round. A bot sends it to the other Head.
+#[test]
+fn a_bot_breaks_the_loop_of_an_agonized_head() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let hide = || CardDefinition { keywords: vec![Keyword::Indestructible], ..head() };
+    let (mut g, heads) = facing(ChallengeKind::Hydra, vec![hide(), hide()], filler(4));
+    let agony = ready(&mut g, 0, catalog::binding_agony());
+    g.battlefield_find_mut(agony).unwrap().attached_to = Some(heads[0]);
+    g.players[0].wants_ui = true;
+    cast(&mut g, catalog::shock(), &[Target::Permanent(heads[0])]);
+    let mut bot = HeuristicBot::new();
+    for asked in 0.. {
+        assert!(asked < 5, "round and round");
+        if g.pending_decision.is_none() {
+            break;
+        }
+        let answer = bot.next_action(&g, 0).unwrap();
+        g.perform_action(answer).unwrap();
+        drain_stack(&mut g);
+    }
+    assert_eq!([0, 1].map(|i| g.battlefield_find(heads[i]).unwrap().damage), [2, 2]);
+}
+
 /// "At the end of any turn, if there are no Heads on the battlefield, you win."
 #[test]
 fn no_heads_at_end_of_turn_wins() {
