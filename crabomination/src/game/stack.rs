@@ -2195,7 +2195,8 @@ impl GameState {
     /// `EventKind::SetInMotion` triggers. A turn-based action; it doesn't use
     /// the stack itself. No-ops on an empty scheme deck.
     pub fn set_scheme_in_motion(&mut self, seat: usize) -> Option<CardId> {
-        if self.players[seat].scheme_deck.is_empty() {
+        let locked = |pl: &crate::player::Player| pl.schemes_locked_turn == Some(self.turn_number);
+        if self.players[seat].scheme_deck.is_empty() || self.players.iter().any(|pl| locked(pl)) {
             return None;
         }
         let scheme = self.players[seat].scheme_deck.remove(0);
@@ -5926,13 +5927,13 @@ impl GameState {
                 || pl.surveil_batches_this_turn != 0
                 || pl.scry_batches_this_turn != 0
                 || pl.life_loss_batches_this_turn != 0
-                || pl.first_batches_this_turn != [0; 3]
+                || pl.first_batches_this_turn != [0; 4]
             {
                 pl.token_batches_this_turn = 0;
                 pl.surveil_batches_this_turn = 0;
                 pl.scry_batches_this_turn = 0;
                 pl.life_loss_batches_this_turn = 0;
-                pl.first_batches_this_turn = [0; 3];
+                pl.first_batches_this_turn = [0; 4];
             }
             // Cards drawn "this turn" is the same kind of tally: every seat
             // draws on other players' turns (Elenda and Azor's end step,
@@ -6521,7 +6522,6 @@ impl GameState {
         clear_turn!(self.granted_cast_mv_caps);
         clear_turn!(self.played_this_way_triggers);
         clear_turn!(self.creature_damage_sources);
-        clear_cold!(self.permanents_amplified_counter_this_turn);
         // CR 603-style "Nth time this turn" escalation counters reset.
         clear_cold!(self.ability_resolutions_this_turn);
         // Until-end-of-turn granted triggers end (Rabid Attack, Root
@@ -6707,6 +6707,7 @@ impl GameState {
         self.creature_combat_damage_doublers = 0;
         clear_turn!(self.damage_sources_this_turn);
         clear_turn!(self.damage_by_source_this_turn);
+        clear_turn!(self.combat_damaged_a_creature_this_turn);
         clear_turn!(self.sacrificed_this_turn);
         clear_turn!(self.noncombat_damage_bonus_this_turn);
         // Desperate Gambit's unspent doubler expires with the turn.
@@ -6841,13 +6842,17 @@ impl GameState {
             if locked {
                 pl.power_up_locked_extra &= !bit;
             }
+            let no_schemes = pl.schemes_locked_extra & bit != 0;
+            if no_schemes {
+                pl.schemes_locked_extra &= !bit;
+            }
             pl.extra_turns -= 1;
             if !denied {
-                taken = Some((p, locked));
+                taken = Some((p, locked, no_schemes));
                 break;
             }
         }
-        if let Some((seat, locked)) = taken {
+        if let Some((seat, locked, no_schemes)) = taken {
             // The turn order picks up where it was interrupted.
             if !self.same_team(seat, active) && self.turn_rotation_from.is_none() {
                 self.turn_rotation_from = Some(active);
@@ -6860,6 +6865,9 @@ impl GameState {
             self.turn_number += 1;
             if locked {
                 self.players[active].power_up_locked_turn = Some(self.turn_number);
+            }
+            if no_schemes {
+                self.players[active].schemes_locked_turn = Some(self.turn_number);
             }
         } else {
             self.current_turn_is_extra = false;

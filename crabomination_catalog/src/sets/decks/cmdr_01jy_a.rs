@@ -876,6 +876,7 @@ pub fn ajani_valiant_protector() -> CardDefinition {
                     find: R::Creature,
                     count: Value::ONE,
                     to: ZoneDest::Hand(PlayerRef::You),
+                    any_order: false,
                 },
             ),
             loyalty(

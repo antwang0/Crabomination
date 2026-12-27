@@ -1240,9 +1240,7 @@ pub enum CounterType {
     /// Oil counter — a generic resource counter on Phyrexian permanents,
     /// spent by activated abilities (Glistener Seer, Migloz).
     Oil,
-    /// Blight counter — Ultima, Origin of Oblivion. A blighted land loses
-    /// all land types and abilities and has "{T}: Add {C}" while the
-    /// counter remains (`StaticEffect::BlightedLandsNeutralized`).
+    /// Blight counter (Ultima, Origin of Oblivion; Rottenmouth Viper).
     Blight,
     /// Valor counter — the MID/VOW Adversary cycle's "pay-any-number-of-times"
     /// counter, scaling a `PumpPTPerCounterOnSource` team anthem (Intrepid
@@ -4708,6 +4706,8 @@ pub enum SelectionRequirement {
     /// every player's `creatures_that_damaged_me_this_turn` and every
     /// permanent's `damaged_by_this_turn`. Battlefield-only.
     DealtDamageThisTurnAsSource,
+    /// The permanent dealt combat damage to a creature this turn (Thirsting Axe).
+    CombatDamagedACreatureThisTurn,
     /// CR 506.5 — attacking alone: the only creature declared as an attacker
     /// ("whenever this creature attacks alone" payoffs). True when the card is
     /// in `GameState.attacking` and `attacking.len() == 1`.
@@ -4766,6 +4766,8 @@ pub enum SelectionRequirement {
     /// `SpellWithSingleTarget` narrowed to "targets only a single permanent or
     /// player" (Radiant Performer): a battlefield permanent or a player.
     SpellTargetsSinglePermanentOrPlayer,
+    /// A stack spell that targets only one creature, however many times it names it (Muck Drubb).
+    SpellTargetsOnlyOneCreature,
     /// A stack spell that targets only a single opponent of the evaluating
     /// player or a single permanent one controls (Zevlor, Elturel Exile).
     /// Read by the card walk too, so a "when you next cast" gate sees it.
@@ -6175,6 +6177,7 @@ impl SelectionRequirement {
                 | Self::SpellTargetsOnlySource
                 | Self::SpellWithSingleTarget
                 | Self::SpellTargetsSinglePermanentOrPlayer
+                | Self::SpellTargetsOnlyOneCreature
                 | Self::SpellTargetsOnlyOneOpponentOrTheirs
                 | Self::SpellWithAnyTarget
                 | Self::SpellNotCastFromHand
@@ -6208,6 +6211,7 @@ impl SelectionRequirement {
             | Self::SpellTargetsOnlySource
             | Self::SpellWithSingleTarget
             | Self::SpellTargetsSinglePermanentOrPlayer
+            | Self::SpellTargetsOnlyOneCreature
             | Self::SpellTargetsOnlyOneOpponentOrTheirs
             | Self::SpellNotCastFromHand
             | Self::SpellNoManaSpent => true,
@@ -8571,6 +8575,9 @@ pub struct EquipScale {
     /// this Equipment") rather than the controlled-permanent count by `filter`.
     #[serde(default)]
     pub count_self_counters: Option<CounterType>,
+    /// Every counter on the source, of whatever kind (Luxior, Ignited).
+    #[serde(default)]
+    pub count_all_self_counters: bool,
     /// When set, the count is the number of cards matching this filter in the
     /// source's controller's graveyard (Avatar Destiny — "+1/+1 for each
     /// creature card in your graveyard") rather than the battlefield count.
@@ -11462,7 +11469,6 @@ pub mod gather_spec {
     pub const PUMP_SELF_BY_EXILED_WITH_STATS: u64 = 1 << 13;
     pub const PROTECTION_FROM_EXILED_WITH_CARD_TYPES: u64 = 1 << 14;
     pub const NAMED_LANDS_NEUTRALIZED: u64 = 1 << 15;
-    pub const BLIGHTED_LANDS_NEUTRALIZED: u64 = 1 << 16;
     pub const PUMP_SELF_BY_CONTROLLED_PERMANENTS: u64 = 1 << 17;
     pub const PUMP_SELF_BY_VALUE: u64 = 1 << 18;
     pub const PUMP_TEAM_PER_ATTACHMENT_ON_SOURCE: u64 = 1 << 19;
@@ -11582,7 +11588,6 @@ pub fn static_effect_gather_bits(effect: &crate::effect::StaticEffect) -> u64 {
         SE::PumpSelfByExiledWithStats => g::PUMP_SELF_BY_EXILED_WITH_STATS,
         SE::ProtectionFromExiledWithCardTypes => g::PROTECTION_FROM_EXILED_WITH_CARD_TYPES,
         SE::NamedLandsNeutralized => g::NAMED_LANDS_NEUTRALIZED,
-        SE::BlightedLandsNeutralized => g::BLIGHTED_LANDS_NEUTRALIZED,
         SE::PumpSelfByControlledPermanents { .. } => g::PUMP_SELF_BY_CONTROLLED_PERMANENTS,
         SE::PumpSelfByValue { .. } => g::PUMP_SELF_BY_VALUE,
         SE::PumpTeamPerAttachmentOnSource { .. } => g::PUMP_TEAM_PER_ATTACHMENT_ON_SOURCE,

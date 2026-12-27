@@ -40,6 +40,7 @@ ALLOW = {
     "Smuggler Captain", "Hibernation's End", "Yisan, the Wanderer Bard", "Brightglass Gearhulk", "Tallowisp",
     # Reviewed 2026-10-24: the count lives in `WithX` / `count` / a counter-keyed leaf, or
     # (Maximus) ManaValueAtLeast + AtMost; Sovereigns' "an Aura that could enchant it" is any Aura.
+    "Team Mage",  # "if you're on Team Cloudspire": the clause, not the card sought
     "Beseech the Queen", "Instrument of the Bards", "Jaheira's Respite", "Mausoleum Secrets",
     "Maximus, Knight Apparent", "Nightmare Incursion", "Sovereigns of Lost Alara",
 }

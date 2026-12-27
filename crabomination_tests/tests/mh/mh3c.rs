@@ -890,10 +890,15 @@ fn cursed_wombat_amplifies_first_counter_each_turn() {
         kind: crabomination::card::CounterType::PlusOnePlusOne,
         amount: crabomination::effect::Value::Const(1),
     };
-    g.resolve_effect(&add, &ctx).unwrap();
+    let add_one = |g: &mut GameState| {
+        let events = g.resolve_effect(&add, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(g);
+    };
+    add_one(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 2,
         "first placement amplified: 1 placed + 1 extra");
-    g.resolve_effect(&add, &ctx).unwrap();
+    add_one(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3,
         "second placement this turn is not amplified");
 }

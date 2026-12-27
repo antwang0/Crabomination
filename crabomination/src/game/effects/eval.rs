@@ -4972,6 +4972,7 @@ impl GameState {
                 .resolve_player(pref, ctx)
                 .is_some_and(|p| self.scratch.players_sacrificed_this_resolution.contains(&p)),
             Predicate::ExcessDamageDealtThisResolution => self.excess_damage_this_resolution > 0,
+            Predicate::OnEventTeam { who, second } => self.resolve_player(who, ctx).is_some_and(|p| (p % 2 == 1) == *second),
             Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx).is_some_and(|p| self.on_active_team(p)),
             Predicate::CanPlayLandNow(pref) => self.resolve_player(pref, ctx).is_some_and(|p| {
                 self.on_active_team(p) && self.can_player_play_land(p)
@@ -5095,6 +5096,7 @@ impl GameState {
                         crate::effect::FirstBatchKind::NonlandDiscarded => pl.first_batches_this_turn[1] == 1,
                         // A cast trigger's filter is read before its event is tallied.
                         crate::effect::FirstBatchKind::TreasureSpellCast => pl.first_batches_this_turn[2] == 0,
+                        crate::effect::FirstBatchKind::OmenCast => pl.first_batches_this_turn[3] == 0,
                     }
                 })
                 .unwrap_or(false),
@@ -6012,9 +6014,7 @@ impl GameState {
             }
             Predicate::CastSpellIsOmen => {
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else { return false };
-                self.stack
-                    .iter()
-                    .any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid && card.omen_casting))
+                self.is_omen_on_stack(cid)
             }
             Predicate::CastSpellIsAdventure => {
                 let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
@@ -8506,6 +8506,9 @@ impl GameState {
             },
             // The turn's per-source damage log covers every victim — a blocker
             // that died, a planeswalker — combat or not.
+            R::CombatDamagedACreatureThisTurn => {
+                matches!(target, Target::Permanent(cid) if self.turn.combat_damaged_a_creature_this_turn.contains(cid))
+            }
             R::DealtDamageThisTurnAsSource => match target {
                 Target::Permanent(cid) => {
                     self.turn.damage_by_source_this_turn.iter().any(|(s, _)| s == cid)
@@ -9481,6 +9484,14 @@ impl GameState {
                     }),
                     // "Targets only a single permanent or player" (Radiant
                     // Performer): once, at a battlefield permanent or a player.
+                    R::SpellTargetsOnlyOneCreature => self.stack.iter().any(|si| match si {
+                        StackItem::Spell { card: c, target: Some(Target::Permanent(id)), additional_targets, .. } if c.id == card.id => {
+                            c.definition.effect.requires_target()
+                                && additional_targets.iter().all(|t| *t == Target::Permanent(*id))
+                                && self.battlefield.find_by_id(*id).is_some_and(|o| self.computed_is_creature(o))
+                        }
+                        _ => false,
+                    }),
                     R::SpellTargetsSinglePermanentOrPlayer => self.stack.iter().any(|si| match si {
                         StackItem::Spell { card: c, target: Some(t), additional_targets, .. }
                             if c.id == card.id && additional_targets.is_empty() =>
@@ -11189,7 +11200,8 @@ impl GameState {
             | R::ActivatedAbilityTargetsMatching(_)
             | R::SpellWithSingleTarget
             | R::SpellTargetsSinglePermanentOrPlayer
-            | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::CombatDamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
+            | R::SpellTargetsOnlyOneCreature
+            | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::CombatDamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::CombatDamagedACreatureThisTurn | R::IsBestowed
             | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn | R::DealtNoncombatDamageThisTurn
             | R::DamagedBySourceThisTurn | R::DealtDamageToSourceThisTurn
             | R::DamagedThisTurnByMatching(_)

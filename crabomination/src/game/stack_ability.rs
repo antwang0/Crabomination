@@ -60,6 +60,7 @@ impl GameState {
             card.unmute();
         }
         self.pin_lender_on_push(&mut item);
+        self.pin_host_on_push(&mut item);
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);

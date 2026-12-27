@@ -19,12 +19,14 @@ impl GameState {
 
     /// `Effect::RevealUntilNFound` — Old Stickfingers: the `find` cards to
     /// `to`, the rest to the bottom in a random order.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn reveal_until_n_found(
         &mut self,
         who: &PlayerRef,
         find: &SelectionRequirement,
         count: &Value,
         to: &ZoneDest,
+        any_order: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -43,9 +45,15 @@ impl GameState {
             self.scratch.last_moved_cards.push(cid);
             self.note_revealed_into_graveyard(p, cid, events);
         }
-        rest.shuffle(&mut self.rng.draw());
+        let bottomed = Value::Const(rest.len() as i32);
+        if !any_order {
+            rest.shuffle(&mut self.rng.draw());
+        }
         self.players[p].library.extend(rest);
         self.check_state_based_actions_mid_resolution(events);
+        if any_order {
+            return self.order_library_bottom(&PlayerRef::Seat(p), &bottomed, ctx, events);
+        }
         Ok(())
     }
 

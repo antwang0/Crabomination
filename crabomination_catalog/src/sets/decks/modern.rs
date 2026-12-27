@@ -47727,8 +47727,7 @@ pub fn sanctifier_en_vec() -> CardDefinition {
 }
 
 /// Suppression Field — {1}{W} Enchantment. Activated abilities cost {2} more
-/// to activate unless they're mana abilities. (Loyalty activations are not
-/// taxed yet — only regular activated abilities.)
+/// to activate unless they're mana abilities, loyalty abilities included.
 pub fn suppression_field() -> CardDefinition {
     CardDefinition {
         name: "Suppression Field",
@@ -54339,7 +54338,7 @@ pub fn recross_the_paths() -> CardDefinition {
                 },
                 cap: Value::Const(200),
                 life_per_revealed: 0,
-                miss_dest: RevealMissDest::BottomRandom,
+                miss_dest: RevealMissDest::BottomAnyOrder,
             },
             Effect::ClashWithOpponent {
                 on_lose: None,

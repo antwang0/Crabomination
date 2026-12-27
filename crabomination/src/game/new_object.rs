@@ -150,6 +150,7 @@ impl GameState {
         self.turn.damage_by_source_this_turn.iter_mut().for_each(|(s, _)| turn(s));
         self.turn.damage_sources_this_turn.iter_mut().for_each(|(_, s, _)| turn(s));
         self.turn.creature_damage_sources.iter_mut().for_each(turn);
+        self.turn.combat_damaged_a_creature_this_turn.iter_mut().for_each(turn);
         for p in 0..self.players.len() {
             let pl = &mut self.players[p];
             pl.creatures_that_damaged_me_this_turn.iter_mut().for_each(turn);

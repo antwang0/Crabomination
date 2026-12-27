@@ -107,7 +107,15 @@ pub fn aegis_of_the_legion() -> CardDefinition {
     let mut shielded = mentor();
     shielded.effect = Effect::Seq(vec![
         shielded.effect.clone(),
-        Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Shield, amount: Value::ONE },
+        // The Aegis' own words: nothing once it has left or moved.
+        Effect::If {
+            cond: Predicate::SelectorExists(Selector::MatchingAmong {
+                inner: std::sync::Arc::new(Selector::AttachmentGranting),
+                filter: R::AttachedToThisSource,
+            }),
+            then: Box::new(Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Shield, amount: Value::ONE }),
+            else_: Box::new(Effect::Noop),
+        },
     ]);
     equipment(
         "Aegis of the Legion",

@@ -14125,8 +14125,8 @@ impl GameState {
             Effect::RevealUntilNonlandsExileOnePerColor { count } => {
                 self.reveal_until_nonlands_exile_per_color(count, ctx, events, effect)
             }
-            Effect::RevealUntilNFound { who, find, count, to } => {
-                self.reveal_until_n_found(who, find, count, to, ctx, events)
+            Effect::RevealUntilNFound { who, find, count, to, any_order } => {
+                self.reveal_until_n_found(who, find, count, to, *any_order, ctx, events)
             }
 
             Effect::Scry { who, amount }
@@ -22019,12 +22019,6 @@ impl GameState {
                             // future "if you put a counter on this creature
                             // this turn" payoff.
                             self.turn.permanents_gained_counter_this_turn.insert(cid);
-                            // Cursed Wombat — the controller's once-per-turn
-                            // +1/+1 amplifier adds one extra the first time
-                            // counters land on each of their permanents.
-                            if *kind == CounterType::PlusOnePlusOne {
-                                self.amplify_counter_once_per_turn(cid, events);
-                            }
                         }
                         EntityRef::Player(p) if *kind == CounterType::Poison => {
                             self.add_poison(p, base, self.resolution_causer, events);
@@ -39856,7 +39850,7 @@ impl GameState {
                     // The opponent's guess rides as the event amount (The
                     // Toymaker's Trap: "lose life equal to the number they
                     // guessed").
-                    let miss_ctx = EffectContext { event_amount: theirs, ..ctx.clone() };
+                    let miss_ctx = EffectContext { event_amount: theirs, x_value: mine.abs_diff(theirs), ..ctx.clone() };
                     self.run_effect(on_miss, &miss_ctx, events)
                 }
             }
@@ -41079,7 +41073,7 @@ impl GameState {
                     match miss_dest {
                         // "Put the rest into your graveyard" is no mill (CR 701.13).
                         crate::effect::RevealMissDest::Graveyard => self.bin_off_library(p, card, events),
-                        crate::effect::RevealMissDest::BottomRandom => {
+                        crate::effect::RevealMissDest::BottomRandom | crate::effect::RevealMissDest::BottomAnyOrder => {
                             bottom_random.push(card);
                         }
                         crate::effect::RevealMissDest::ShuffleIntoLibrary => {
@@ -41109,10 +41103,14 @@ impl GameState {
                     self.scratch.last_moved_cards.push(cid);
                     self.note_revealed_into_graveyard(p, cid, events);
                 }
-                // Bottom the batched misses in a genuinely random order.
+                // Bottom the batched misses, in a genuinely random order or (asked below) in their owner's.
+                let any_order = matches!(miss_dest, crate::effect::RevealMissDest::BottomAnyOrder);
+                let bottomed = bottom_random.len() as i32;
                 if !bottom_random.is_empty() {
                     use rand::seq::SliceRandom;
-                    bottom_random.shuffle(&mut self.rng.draw());
+                    if !any_order {
+                        bottom_random.shuffle(&mut self.rng.draw());
+                    }
                     self.players[p].library.extend(bottom_random);
                 }
                 if matches!(miss_dest, crate::effect::RevealMissDest::ShuffleIntoLibrary) {
@@ -41128,6 +41126,9 @@ impl GameState {
                     self.adjust_life_emit(p, -crate::game::life_amount(life), events);
                 }
                 self.check_state_based_actions_mid_resolution(events);
+                if any_order {
+                    return self.order_library_bottom(&PlayerRef::Seat(p), &crate::effect::Value::Const(bottomed), ctx, events);
+                }
                 Ok(())
             }
 
@@ -41486,7 +41487,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::BecomeBasicLand { what, land_type, duration } => {
+            Effect::BecomeBasicLand { what, duration, .. } | Effect::LoseLandTypesAndAbilities { what, duration } => {
+                let types = match effect {
+                    Effect::BecomeBasicLand { land_type, .. } => vec![*land_type],
+                    _ => vec![],
+                };
                 // CR 305.7 / 613 — target becomes a basic land of `land_type`:
                 // it loses its other land types and its abilities, keeps its card
                 // types and colors, and gains the intrinsic mana ability. Spreading
@@ -41514,7 +41519,7 @@ impl GameState {
                             modification,
                         });
                     };
-                    push(Layer::L4Type, Modification::SetLandTypes(vec![*land_type]));
+                    push(Layer::L4Type, Modification::SetLandTypes(types.clone()));
                     push(Layer::L6Ability, Modification::RemoveAllAbilities);
                 }
                 Ok(())
@@ -49292,6 +49297,16 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::NoSchemesDuringExtraTurn { who } => {
+                for p in self.resolve_players(who, ctx) {
+                    let depth = self.players[p].extra_turns;
+                    if (1..=u32::BITS).contains(&depth) {
+                        self.players[p].schemes_locked_extra |= 1 << (depth - 1);
+                    }
+                }
+                Ok(())
+            }
+
             Effect::AdditionalCombatPhase { count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 self.additional_combat_phases =
@@ -50678,6 +50693,10 @@ impl GameState {
                         .map(EntityRef::Permanent)
                 })
                 .collect(),
+
+            Selector::HostAsTriggered => {
+                self.resolve_selector(&Selector::AttachedTo(std::sync::Arc::new(Selector::This)), ctx)
+            }
 
             Selector::AttachmentGranting => {
                 let Some(host) = ctx.source else { return vec![] };

@@ -180,7 +180,7 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 742 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**In:** 760 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
 `unknown_event_{a,b,c,d,e}.rs` hold 102 of the Unknown Event's (`unk`, two-hundred-thirty-fourth). The 62 before them
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
@@ -200,6 +200,7 @@ Two-hundred-thirty-seventh: 73 more, `playtest_{o,p}.rs` and `unknown_event_{f,g
 Two-hundred-thirty-eighth: 19 from Unglued to Unfinity, `unsets_a.rs`: alpha strike, a library that empties without losing, instants with casualty.
 Two-hundred-fiftieth: 28 of the "Unknown Planechase" (`ounk`), `sets/planes_unk.rs` (in the sets part, beside the other planes; `ohop::planes()` doesn't deal them). Left of its 100, the ones
 that need a rule nobody else uses: evoke, miracle or mutate given to a hand, nonbasic lands that are Wastes, Station on a plane, clans and colleges joined, pawprints, Fleem.
+Two-hundred-fifty-first: 13 more, `unknown_event_h.rs`: the ones that ask which of the event's teams you are on (`Predicate::OnEventTeam`, by seat).
 **Left out on purpose:** anything that reads the player, the room, the artist, the art, the watermark, the collector number, a
 booster, another game, or a sideboard; and what would need a rule nobody else uses. Next candidates that need one small thing
 each: "opponent dredge" (Trash Panda), a ransom its owner may pay (Squidnapper), player "spark" counters (Blood Poet), an Aura on two creatures

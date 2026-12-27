@@ -3814,11 +3814,6 @@ pub enum StaticEffect {
     /// types and abilities. Pair with a `GrantActivatedAbility` over
     /// `NamedBySource` lands for the "{T}: Add one mana of any color" half.
     NamedLandsNeutralized,
-    /// Ultima, Origin of Oblivion — every land carrying a blight counter
-    /// loses all land types and abilities while this source remains. Pair
-    /// with a `GrantActivatedAbility` over `WithCounter(Blight)` lands for
-    /// the "{T}: Add {C}" half.
-    BlightedLandsNeutralized,
     /// Quina, Qu Gourmet — "If one or more tokens would be created under your
     /// control, those tokens plus a [definition] token are created instead."
     /// Applied once per resolution that minted 1+ tokens for the controller
@@ -4717,13 +4712,6 @@ pub enum StaticEffect {
     /// is equal to its mana cost" (Herigast, Erupting Nullkite): from any zone
     /// it's cast from; a printed alternative cost wins.
     GrantEmergeToSpells { filter: SelectionRequirement },
-    /// "Permanents you control have: whenever one or more +1/+1 counters are put
-    /// on this permanent, put an additional +1/+1 counter on it. This ability
-    /// triggers only once each turn." Cursed Wombat. Consulted in the
-    /// `Effect::AddCounter` +1/+1 path: after counters land on a permanent whose
-    /// controller has this static, one extra is added the first time each turn
-    /// (guarded by `permanents_amplified_counter_this_turn`).
-    CounterAmplifierOncePerTurn,
     /// CR 614 — "If a nontoken creature an opponent controls would die, exile
     /// it instead." Consulted in `remove_from_battlefield_to_graveyard`: an
     /// opponent's nontoken creature bound for a graveyard from the battlefield

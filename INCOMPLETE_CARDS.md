@@ -382,12 +382,12 @@ rounded off; no row here.
 - 🟡 **A choice nobody is asked for**: Panglacial Wurm (a person, mid-search);
   Silent Hallcreeper (mode and target as the trigger goes on the stack);
   Alms Collector ×2; Debt of Loyalty (which shield).
-- 🟡 **A trigger or permission that is a flag**: Cursed Wombat (counters it entered with); Timothar ×2 with a token doubler;
+- 🟡 **A trigger or permission that is a flag**: Timothar ×2 with a token doubler;
   Fealty to the Realm.
 - 🟡 **Order and timing**: Tempt with Mayhem; Zndrsplt's Judgment and Divergent
-  Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider); Crafty Cutpurse and doublers;
-  World at War cast in a third main phase; Feather, the Redeemed and flashback.
-- 🟡 **Copies**: Infinite Reflection (the Aura moved first); Muddle (myriad once a copy);
+  Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider);
+  Feather, the Redeemed and flashback.
+- 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
 - 🟡 **The rest**: Takklemaggot with no host; Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
   trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
@@ -396,19 +396,19 @@ rounded off; no row here.
 
 ### Unseated cards, fifth reading (ranks 660-1355 by rulings length; 2026-12-26)
 
-- 🟡 **Moved in response**: Infinite Authority, Aggression. **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
-- 🟡 **Not simultaneous**: Face Yourself. **Third main phase**: World at War. **Dice**: Chicken à la King hears d6s only.
+- 🟡 **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
+- 🟡 **Not simultaneous**: Face Yourself. **Dice**: Chicken à la King hears d6s only.
 
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
 - 🟡 **Text changed on a spell** (CR 612): Spectral Shift, Sleight of Mind, Magical Hack, Crystal Spray; the color of a permanent spell after it enters: Blind Seer, Ersatz Gnomes, Vodalian Mystic.
 - 🟡 **A choice nobody is asked for**: Vault 21, Shadrix's
   modes, Quina-type riders per event.
-- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Muck Drubb and one creature targeted several times, Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
+- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
-- 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Thirsting Axe; Court of Locthwain; Mysterious Stranger may name fewer;
-  Barret and Raubahn with no Equipment.
+- 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Fishing Pole ×2; Court of Locthwain; Mysterious Stranger may name fewer;
+  Barret with no Equipment.
 
 ### Seated cards, third reading (ranks 450-2500 by rulings length, 2026-12-26)
 
@@ -417,8 +417,8 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 - 🟡 **A choice nobody is asked for**: Raubahn (no Equipment).
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves).
-- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade); Thirsting Axe (the host's
-  damage, not the Axe's); All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks); Shifting Shadow moved in response.
+- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade);
+  All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks).
 - 🟡 **The rest**: Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
   Ral Zarek's uncalled flips; Abstruse Appropriation ({C} only); Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
   Night Shift of the Living Dead ×2.
@@ -3744,61 +3744,50 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 - 🟡 Torrent of Lava: no "{T}: prevent the next 1 damage" while it is on the stack.
 - 🟡 Takklemaggot: with no creature left it stays in the graveyard instead of returning as a pinging non-Aura.
 - 🟡 Spawnsire of Ulamog: no {20} (cards from outside the game; Commander has none, CR 903.11).
-- 🟡 Suppression Field (frozen): loyalty abilities aren't taxed.
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)
 
-- 🟡 Raubahn, Legion's Initiative, Desperate Gambit (a spell source), Princess Yue, Political Triumph: as their comments say.
+- 🟡 Raubahn: with no Equipment the trigger has no target, and is put on the stack for nobody to see.
 - 🟡 The "you may put a quest counter" enchantments always put it, on purpose (nobody declines).
 
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
 
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
-- 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
 - 🟡 Druid of the Emerald Grove: searches after its roll, not before.
 
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 
-- 🟡 Camel: the creatures banded with it aren't covered.
 - 🟡 Xu-Ifit, Osteoharmonist (outside Commander): what it returns still has its enters trigger.
 - 🟡 Goblin Artisans: may pick a spell another Artisans has targeted.
 
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 Shoreline Scout: forgets a Merfolk or Island that entered this turn and left.
-- 🟡 Dragonsoul Prodigy: "your first Omen spell each turn" counts from its own arrival.
-- 🟡 All in Good Time: schemes may still be set in motion on the extra turn.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
-- 🟡 Infinite Authority: the counter goes to what the Aura is on by then, not to what it was on (a moved Aura).
-- 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast. Elemental Resonance: hybrid mana takes a fixed half.
-- 🟡 Muck Drubb: a spell that names one creature three times. Time to Reflect: the Zombie is judged now, not as it blocked. Giant Oyster: untapped in the draw step.
+- 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast.
+- 🟡 Time to Reflect: the Zombie is judged now, not as it blocked. Giant Oyster: untapped in the draw step.
 
-- 🟡 The last ones (ranks 1356-3183, two-hundred-forty-fifth): Luxior, Ignited (loyalty
-  counters only), Recross the Paths (the rest go under at random), Foul-Tongue Invocation (a Dragon in hand is always revealed).
+- 🟡 The last ones (ranks 1356-3183, two-hundred-forty-fifth): Foul-Tongue Invocation (a Dragon in hand is always revealed).
 
 ## Seated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-seventh and -eighth)
 
 All 9,884 seated cards that have rulings of their own are read.
 
-- 🟡 Counted or read too late: Show of Confidence (copies), Infinite Reflection and Shifting Shadow (the host).
-- 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II, Hellish Rebuke.
+- 🟡 Counted or read too late: Show of Confidence (copies).
+- 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II.
 - 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld, Face Yourself's tokens.
-- 🟡 Ultima, Origin of Oblivion: blighted lands recover when Ultima leaves. Maximum Carnage: its creatures count as goaded.
-- 🟡 World at War in a third main phase still adds a combat.
-- 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Conjurer's Mantle (a wearer that left), Permeating Mass, Curie's copy, Aegis of the Legion (moved in response), Dancer's Chakrams: a ruling's corner each.
+- 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Conjurer's Mantle (a wearer that left), Curie's copy, Dancer's Chakrams: a ruling's corner each.
 - 🟡 Necrotic Plague: its target isn't announced.
 - 🟡 Permanents only, not spells: Spectral Shift, Glamerdye, Sleight of Mind.
-- 🟡 A payoff resolved inside its ability, with no window to respond: Savior of Ollenbock.
-- 🟡 A count read at the wrong time: Reap.
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
-- 🟡 Thirsting Axe: marks the Axe. Damping Engine: may be paid twice, with an activated ability.
+- 🟡 Damping Engine: may be paid twice, with an activated ability.
 - 🟡 Lightning Storm: no discard ability on the stack.
 - 🟡 Goblin Flectomancer: may change only some targets.
 - 🟡 Rod of Absorption: a static, not a trigger.
-- 🟡 Abstruse Appropriation: any mana pays. Aggression: a moved Aura judges its new host. Fortune's Favor: both piles are seen.
+- 🟡 Abstruse Appropriation: any mana pays. Fortune's Favor: both piles are seen.
 - 🟡 Adeline (frozen): */4 is a 7c bonus. Jester's Scepter: the exiled card is no cost.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)

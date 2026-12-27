@@ -248,3 +248,68 @@ fn feelings_shared() {
     assert!(attack(&mut g, bear, 1));
     let _ = (PlayerRef::You, Target::Player(0));
 }
+
+/// The event's two teams: seats 0 and 2 on one, seat 1 on the other.
+#[test]
+fn which_team_are_you_on() {
+    let on = |seat, def: crabomination::card::CardDefinition| {
+        let mut g = pod(2);
+        let id = ready(&mut g, seat, def);
+        (g, id)
+    };
+    let (g, cat) = on(0, catalog::unclaimed_cat());
+    assert!(has(&g, cat, Keyword::Lifelink) && !has(&g, cat, Keyword::Toxic(1)));
+    let (g, cat) = on(1, catalog::unclaimed_cat());
+    assert!(!has(&g, cat, Keyword::Lifelink) && has(&g, cat, Keyword::Toxic(1)));
+    for seat in 0..2 {
+        let (mut g, _) = on(seat, catalog::furnace_oriflamme());
+        let bear = ready(&mut g, seat, catalog::grizzly_bears());
+        assert_eq!(pt(&g, bear), (3, 2));
+        assert_eq!((has(&g, bear, Keyword::Haste), has(&g, bear, Keyword::Trample)), (seat == 0, seat == 1));
+    }
+    let mut g = pod(2);
+    assert!(legal(&g, catalog::good_knight(), &[]) && !legal(&g, catalog::bad_knight(), &[]));
+    cast(&mut g, catalog::team_acceleration(), &[]);
+    assert_eq!(named(&g, "Warrior"), 2);
+    let (wurm, bear) = (ready(&mut g, 1, catalog::craw_wurm()), ready(&mut g, 1, catalog::grizzly_bears()));
+    cast(&mut g, catalog::draw_team_lines(), &[]);
+    assert!(!on_board(&g, wurm) && on_board(&g, bear));
+    cast(&mut g, catalog::unclaimed_blessing(), &[perm(bear)]);
+    assert!(pt(&g, bear) == (3, 3) && has(&g, bear, Keyword::Lifelink));
+    let (ring, plate) = (on_top(&mut g, 0, catalog::sol_ring()), on_top(&mut g, 0, catalog::platinum_angel()));
+    enters(&mut g, 0, catalog::tricky_mage());
+    enters(&mut g, 0, catalog::team_mage());
+    assert!(in_hand(&g, 0, ring) && in_hand(&g, 0, plate));
+    // {1} less for one team, green for life from the other.
+    let tanadon = catalog::unclaimed_tanadon();
+    assert!(tanadon.self_cost_reduction_if.is_some() && tanadon.alternative_cost.unwrap().condition.is_some());
+}
+
+#[test]
+fn a_dial_and_a_bin() {
+    let mut g = pod(2);
+    let dial = enters(&mut g, 0, catalog::power_level_analyzer());
+    assert!((1..=9).contains(&count(&g, dial, CounterType::PlusOnePlusOne)));
+
+    let mut g = pod(2);
+    let gull = enters(&mut g, 0, catalog::bin_chicken());
+    let food = tokens(&g, 0)[0];
+    let life = g.players[0].life;
+    on_top(&mut g, 0, catalog::sol_ring());
+    assert!(activate(&mut g, food, 1, &[]), "as Junk: exile the top card");
+    assert_eq!((g.players[0].life, g.exile.len()), (life, 1));
+    destroy(&mut g, gull);
+    bury(&mut g, 0, catalog::sol_ring());
+    assert!(activate(&mut g, gull, 0, &[]));
+    assert!(on_board(&g, gull));
+}
+
+#[test]
+fn unknown_event_shores() {
+    let mut g = pod(2);
+    script(&mut g, [DecisionAnswer::Color(Color::Blue)]);
+    let shores = enters(&mut g, 0, catalog::unknown_event_shores());
+    assert!(activate(&mut g, shores, 0, &[]));
+    let pool = &g.players[0].mana_pool;
+    assert_eq!(pool.amount(Color::Blue), pool.amount(Color::Green) + 1);
+}

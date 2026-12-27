@@ -460,6 +460,7 @@ pub fn old_stickfingers() -> CardDefinition {
                 find: R::Creature,
                 count: Value::XFromCost,
                 to: ZoneDest::Graveyard,
+                any_order: false,
             },
         }],
         ..creature(

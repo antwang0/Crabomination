@@ -2581,17 +2581,21 @@ pub fn brigid_hero_of_kinsbaile() -> CardDefinition {
 /// your creatures with three or more +1/+1 counters have haste. {T}: {G}.
 pub fn runadi_behemoth_caller() -> CardDefinition {
     CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: R::Creature.and(R::ManaValueAtLeast(5)),
+            }),
+            effect: Effect::SpellEntersWithCounters {
+                what: Selector::TriggerSource,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::Diff(
+                    std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    std::sync::Arc::new(Value::Const(4)),
+                ),
+            },
+        }],
         static_abilities: vec![
-            static_ab(
-                "Whenever you cast a creature spell with mana value 5 or greater, that creature enters with X additional +1/+1 counters on it, where X is its mana value minus 4.",
-                StaticEffect::ExtraEtbCountersForCreatureCasts {
-                    kind: CounterType::PlusOnePlusOne,
-                    value: Value::NonNeg(std::sync::Arc::new(Value::Diff(
-                        std::sync::Arc::new(Value::ManaValueOf(std::sync::Arc::new(Selector::This))),
-                        std::sync::Arc::new(Value::Const(4)),
-                    ))),
-                },
-            ),
             static_ab(
                 "Creatures you control with three or more +1/+1 counters on them have haste.",
                 StaticEffect::GrantKeyword {

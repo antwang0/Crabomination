@@ -1310,7 +1310,16 @@ pub fn cursed_wombat() -> CardDefinition {
         }],
         static_abilities: vec![StaticAbility {
             description: "Permanents you control have \"Whenever one or more +1/+1 counters are put on this permanent, put an additional +1/+1 counter on it. This triggers only once each turn.\"",
-            effect: StaticEffect::CounterAmplifierOncePerTurn,
+            effect: StaticEffect::GrantTriggeredAbility {
+                filter: crate::card::SelectionRequirement::ControlledByYou,
+                ability: Box::new(crate::effect::TriggeredAbility {
+                    event: crate::effect::EventSpec::new(
+                        crate::effect::EventKind::CounterAdded(crate::card::CounterType::PlusOnePlusOne),
+                        crate::effect::EventScope::SelfSource,
+                    ).once_per_turn(),
+                    effect: Effect::AddCounter { what: Selector::This, kind: crate::card::CounterType::PlusOnePlusOne, amount: Value::ONE },
+                }),
+            },
         }],
         ..Default::default()
     }
