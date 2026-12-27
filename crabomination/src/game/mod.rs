@@ -32112,7 +32112,7 @@ impl GameState {
                     other => other,
                 };
                 match answer {
-                    DecisionAnswer::Target(t) => action.later_targets().ok_or(GameError::DecisionAnswerMismatch)?.push(t),
+                    DecisionAnswer::Target(t) => action.add_target(t),
                     // "Up to N targets" decline: replay the cast without
                     // appending, suppressing further slot prompts so the
                     // selection ends here — and keep it suppressed for the

@@ -387,3 +387,54 @@ fn fuse_is_for_the_hand() {
     let both = A::CastSplitFused { card_id: id, target: Some(perm(b.rock)), additional_targets: vec![perm(ward)], mode: None, x_value: None };
     assert!(g.perform_action(both).is_err());
 }
+
+/// CR 601.2c — a cast sent with no target is asked for the first as well, if it can't go without: the client knows only what
+/// a card's front aims at.
+#[test]
+fn a_half_sent_without_a_target_is_asked_for_one() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let rows: [(fn() -> CardDefinition, bool, fn(CardId) -> A); 5] = [
+        (catalog::bonecrusher_giant, true, |card_id| A::CastAdventure { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
+        (catalog::fire_ice, true, |card_id| A::CastSplitRight { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
+        (catalog::prepare_fight, false, |card_id| A::CastAftermath { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
+        (catalog::cyclonic_rift, true, |card_id| A::CastSpellConvoke { card_id, target: None, additional_targets: vec![], mode: None, x_value: None, convoke_creatures: vec![] }),
+        (catalog::burst_lightning, true, |card_id| A::CastSpellKicked { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
+    ];
+    for (def, in_hand, act) in rows {
+        let (mut g, _) = table();
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+        let id = if in_hand { hand(&mut g, 0, def()) } else { bury(&mut g, 0, def()) };
+        flood(&mut g, 0);
+        g.perform_action(act(id)).unwrap_or_else(|e| panic!("{}: {e:?}", def().name));
+        let mut asked = 0;
+        while let Some(Decision::ChooseTarget { legal, optional, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+            assert!(!optional);
+            asked += 1;
+            g.perform_action(A::SubmitDecision(DecisionAnswer::Target(legal[0].clone()))).unwrap();
+        }
+        assert!(asked > 0 && g.stack.len() == 1, "{}: {asked} asks", def().name);
+    }
+    // A spell on the stack is one of the things to aim at.
+    let (mut g, _) = table();
+    ready(&mut g, 0, catalog::underworld_breach());
+    (0..3).for_each(|_| _ = bury(&mut g, 0, catalog::forest()));
+    let counter = bury(&mut g, 0, catalog::counterspell());
+    let bolt = announce(&mut g, 1, catalog::lightning_bolt(), &[Target::Player(0)]);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    flood(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(A::CastEscape { card_id: counter, target: None, additional_targets: vec![], mode: None, x_value: None, exile_cards: vec![] }).unwrap();
+    if let Decision::ChooseCards { candidates, .. } = g.pending_decision.as_ref().unwrap().decision.clone() {
+        let exiled = candidates.iter().take(3).map(|c| c.0).collect();
+        g.perform_action(A::SubmitDecision(DecisionAnswer::Cards(exiled))).unwrap();
+    }
+    let asked = g.pending_decision.as_ref().map(|p| p.decision.clone());
+    assert!(matches!(&asked, Some(Decision::ChooseTarget { legal, .. }) if *legal == [perm(bolt)]), "{asked:?}");
+    // With nothing to aim at it is refused, as ever.
+    let mut g = pod(2);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    let theft = hand(&mut g, 0, catalog::brazen_borrower());
+    flood(&mut g, 0);
+    assert!(g.perform_action(A::CastAdventure { card_id: theft, target: None, additional_targets: vec![], mode: None, x_value: None }).is_err());
+    assert!(g.pending_decision.is_none());
+}

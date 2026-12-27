@@ -1,6 +1,7 @@
-//! CR 601.2c — a person who has named the first target of a spell is asked for the rest, however it is cast: an Adventure, an
-//! aftermath or fused half, an escape, a lent card. The client sends slot 0 alone. `CastSpell` and `CastFlashback` ask as they
-//! run; a cast around one of those is held by `game/replay.rs`.
+//! CR 601.2c — a person is asked for each target a spell still wants, however it is cast: an Adventure, an aftermath or fused
+//! half, an escape, a lent card. The client sends slot 0 at most: it knows what the card's front aims at, not always the half
+//! (nobody could cast Stomp from the hand). `CastSpell` and `CastFlashback` ask as they run; a cast around one of those is
+//! held by `game/replay.rs`.
 
 use super::GameState;
 use super::types::GameAction;
@@ -17,7 +18,9 @@ fn announced(g: &GameState, action: &GameAction) -> Option<Effect> {
         // CR 702.102d — the left half's targets, then the right's.
         A::CastSplitFused { .. } => d.split.as_ref().map(|s| Effect::SlotGroups(vec![d.effect.clone(), s.right.effect.clone()])),
         A::CastSpellBack { .. } => d.back_face.as_ref().map(|b| b.effect.clone()),
-        A::CastEscape { .. }
+        // Its later targets are the cast's inside it.
+        A::CastSpellKicked { target: None, .. }
+        | A::CastEscape { .. }
         | A::CastMayhem { .. }
         | A::CastHarmonize { .. }
         | A::CastRetrace { .. }
@@ -48,10 +51,16 @@ impl GameState {
         self.pose_extra_cast_target(&cast, &effect)
     }
 
-    /// Whether `action`, a cast with a target, stopped to ask a person for its next one.
+    /// Whether `action` stopped to ask a person for its next target; for its first, only when it can't go without.
     pub(crate) fn asks_next_target(&mut self, action: &GameAction) -> bool {
-        self.poses_to_person(self.priority.player_with_priority)
-            && action.targets().0.is_some()
-            && announced(self, action).is_some_and(|effect| self.pose_extra_cast_target(action, &effect))
+        if !self.poses_to_person(self.priority.player_with_priority) {
+            return false;
+        }
+        let mode = action.clone().mode_slot().and_then(|m| *m);
+        let kicked = matches!(action, GameAction::CastSpellKicked { .. });
+        let wants = |e: &Effect| {
+            action.targets().0.is_some() && !kicked || super::required_target::slot0_required(e, mode, kicked, action.announced_x().unwrap_or(0))
+        };
+        announced(self, action).filter(wants).is_some_and(|effect| self.pose_extra_cast_target(action, &effect))
     }
 }

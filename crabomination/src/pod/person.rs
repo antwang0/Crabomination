@@ -12,7 +12,7 @@ pub(super) fn seats() -> usize {
 }
 
 /// `CRAB_POD_LISTED=1`: of one play in eight a bot makes, is it one the client would have offered a person
-/// (`ClientView::offers`)? What isn't goes to stderr as `unlisted`, and a view that took over 100 ms as `slow view`.
+/// (`ClientView::offers`), and that way of playing it (`way_listed`)? What isn't goes to stderr as `unlisted`, and a view that took over 100 ms as `slow view`.
 fn check_listed(g: &GameState, action: &GameAction) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*ON.get_or_init(|| std::env::var_os("CRAB_POD_LISTED").is_some()) || !g.battlefield.len().wrapping_add(g.stack.len()).is_multiple_of(3) {
@@ -45,12 +45,59 @@ fn check_listed(g: &GameState, action: &GameAction) {
     if begun.elapsed().as_millis() > 100 {
         eprintln!("slow view: {} ms, {} permanents, {} in hand", begun.elapsed().as_millis(), g.battlefield.len(), g.players[seat].hand.len());
     }
-    if !view.offers(id, matches!(action, A::CastSpell { .. } | A::ActivateAbility { .. })) {
+    if !view.offers(id, matches!(action, A::CastSpell { .. } | A::ActivateAbility { .. })) || !way_listed(&view, id, action) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");
         let kind = kind.split([' ', '(', '{']).next().unwrap_or_default();
         eprintln!("unlisted: {kind} {name} in {:?}", g.find_card_zone(id));
     }
+}
+
+/// Is this kind of cast of `id` in the list the client offers it from, or one of the engine's play ways? A kind with no
+/// list of its own passes.
+fn way_listed(v: &crate::net::ClientView, id: crate::card::CardId, action: &GameAction) -> bool {
+    use GameAction as A;
+    let same = |w: &crate::net::PlayWay| w.card == id && std::mem::discriminant(&w.action) == std::mem::discriminant(action);
+    if v.play_ways.iter().any(same) {
+        return true;
+    }
+    let list = match action {
+        A::CastSpellKicked { .. } => &v.kickable_hand,
+        A::CastSpellKickers { .. } => return v.kicker_option_sets.iter().any(|(c, _)| *c == id),
+        A::CastSpellMultikicked { .. } => &v.multikickable_hand,
+        A::CastSpellSquad { .. } => &v.squadable_hand,
+        A::CastSpellReplicate { .. } => &v.replicatable_hand,
+        A::CastSpellBuyback { .. } => &v.buyback_hand,
+        A::CastBestow { .. } => &v.bestowable_hand,
+        A::CastAdventure { .. } => &v.adventurable_hand,
+        A::CastAdventureCreature { .. } => &v.adventure_exile,
+        A::CastOmen { .. } => &v.omenable_hand,
+        A::CastPrototype { .. } => &v.prototypable_hand,
+        A::CastSplitRight { .. } => &v.splittable_right_hand,
+        A::CastRoomDoor { .. } => return v.room_castable_hand.iter().any(|(c, _)| *c == id),
+        A::CastSpellSpree { .. } => &v.spreeable_hand,
+        A::CastSpellBargain { .. } => &v.bargainable_hand,
+        A::CastSpellConspire { .. } => &v.conspirable_hand,
+        A::CastSpellSpliced { .. } => return v.spliceable_hand.iter().any(|(c, _)| *c == id),
+        A::CastSpellConvoke { .. } | A::CastSpellWaterbend { .. } => &v.convokable_hand,
+        A::CastSpellBack { .. } => &v.back_castable_hand,
+        A::CastSpellAlternative { .. } => {
+            return [&v.alt_castable_hand, &v.dashable_hand, &v.blitzable_hand, &v.warpable_hand].iter().any(|l| l.contains(&id));
+        }
+        A::CastFaceDown { .. } => &v.morphable_hand,
+        A::CastPlotted { .. } => &v.castable_plotted,
+        A::CastSplitFused { .. }
+        | A::CastSpellEntwine { .. }
+        | A::CastSpellCasualty { .. }
+        | A::CastSpellSacrificeReduce { .. }
+        | A::CastSpellDelve { .. }
+        | A::CastSpellConvokeDelve { .. }
+        | A::CastMutate { .. }
+        | A::CastForetold { .. }
+        | A::CastAftermath { .. } => return false,
+        _ => return true,
+    };
+    list.contains(&id)
 }
 
 fn flag(g: &mut GameState, people: usize, on: bool) {

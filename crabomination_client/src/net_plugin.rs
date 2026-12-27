@@ -163,8 +163,8 @@ impl NetOutbox {
         }
     }
 
-    /// Append an extra cast target to the stashed last-cast (the engine's
-    /// `CastExtraTargetPick` suspend — a multi-target spell's slot 1+).
+    /// Add a cast target to the stashed last-cast (the engine's
+    /// `CastExtraTargetPick` suspend — a target the action went out without).
     ///
     /// The engine collects those slots one at a time via `ChooseTarget`
     /// decisions, then replays the cast *server-side* with them filled in.
@@ -181,9 +181,8 @@ impl NetOutbox {
         if let Ok(mut last) = self.1.lock()
             && let Some(action) = last.as_mut()
             && cast_action_card_id(action) == card_id
-            && let Some(extra) = action.later_targets()
         {
-            extra.push(target);
+            action.add_target(target);
         }
     }
 
