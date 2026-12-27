@@ -44,7 +44,6 @@ REVIEWED = {
     "DistributeCountersFromSource": "`divide_now` asks",
     "LookTopMayDeployAttacking": "`may_pick_one` asks",
     "RingTempts": "`choose_up_to_cards` asks",
-    "offer_casts_while_searching": "OPEN: Panglacial Wurm isn't offered to a person",
     "resolve_keyword_tick": WAITS,
     "process_cumulative_upkeep": WAITS,
     "process_echo": WAITS,

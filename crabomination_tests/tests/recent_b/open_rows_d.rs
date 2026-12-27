@@ -204,3 +204,55 @@ fn a_choice_the_text_leaves_to_resolution_is_made_there() {
         assert!(!format!("{:?}", def.effect).contains("ChooseMode"), "{name} announces a mode");
     }
 }
+
+/// Panglacial Wurm (CR 701.23, 2006-07-15 rulings): a person searching is asked before the search, once, and the search goes on
+/// either way; a pod bot takes it.
+#[test]
+fn one_who_searches_may_cast_the_wurm() {
+    use crabomination::decision::Decision;
+    let start = |manual: bool| {
+        let mut g = pod(2);
+        g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()]);
+        g.players[0].library.clear();
+        let wurm = g.add_card_to_library(0, catalog::panglacial_wurm());
+        let forest = g.add_card_to_library(0, catalog::forest());
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, manual);
+        let card_id = hand(&mut g, 0, catalog::rampant_growth());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        (g, wurm, forest)
+    };
+    for yes in [true, false] {
+        let (mut g, wurm, forest) = start(true);
+        let mut asked = Vec::new();
+        for _ in 0..12 {
+            let act = match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+                Some(Decision::OptionalTrigger { source, .. }) => {
+                    asked.push(source);
+                    DecisionAnswer::Bool(yes)
+                }
+                Some(Decision::SearchLibrary { .. }) => DecisionAnswer::Search(Some(forest)),
+                Some(d) => panic!("{d:?}"),
+                None if g.stack.is_empty() => break,
+                None => {
+                    g.perform_action(GameAction::PassPriority).unwrap();
+                    continue;
+                }
+            };
+            g.perform_action(GameAction::SubmitDecision(act)).unwrap();
+        }
+        assert_eq!(asked, [wurm]);
+        assert_eq!(g.battlefield_find(wurm).is_some(), yes);
+        assert!(g.battlefield_find(forest).is_some(), "the search still found the Forest");
+    }
+    let (mut g, wurm, forest) = start(false);
+    for _ in 0..12 {
+        let act = match g.pending_decision.is_some() {
+            true => GameAction::SubmitDecision(DecisionAnswer::Search(Some(forest))),
+            false if g.stack.is_empty() => break,
+            false => GameAction::PassPriority,
+        };
+        g.perform_action(act).unwrap();
+    }
+    assert!(g.battlefield_find(wurm).is_some() && g.battlefield_find(forest).is_some());
+}
