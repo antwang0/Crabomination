@@ -82,7 +82,7 @@ pub fn dredge_the_mire() -> CardDefinition {
 pub fn explosion_of_riches() -> CardDefinition {
     // "Whenever a card is drawn this way" triggers once the spell is done (ruling).
     let boom = || Effect::ReflexiveTrigger {
-        body: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::RandomOpponent), amount: Value::Const(5) }),
+        body: Box::new(Effect::DealDamage { to: Selector::TargetFiltered { slot: 0, filter: R::OpponentPlayer.and(R::TargetChosenAtRandom) }, amount: Value::Const(5) }),
     };
     spell(
         "Explosion of Riches",

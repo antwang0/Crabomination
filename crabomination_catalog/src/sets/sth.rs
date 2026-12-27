@@ -2132,6 +2132,7 @@ fn licid(name: &'static str, color: crate::mana::ManaSymbol, bonus: EquipBonus) 
             effect: Effect::LicidAttach {
                 host: target_filtered(R::Creature),
                 end_cost: cost(&[color]),
+                gift: bonus.is_a_gift(),
             },
             ..Default::default()
         }],

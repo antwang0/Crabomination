@@ -10158,8 +10158,8 @@ pub enum Effect {
     /// Licid: becomes an Aura with enchant creature attached to `host`; pay
     /// `end_cost` to end it. The creature definition is stashed and the live one
     /// is an Aura with one `LicidDetach` ability; the riders sit on the printed
-    /// `equipped_bonus`, inert until attached.
-    LicidAttach { host: Selector, end_cost: crate::mana::ManaCost },
+    /// `equipped_bonus`, inert until attached. `gift`: the host is better for it.
+    LicidAttach { host: Selector, end_cost: crate::mana::ManaCost, gift: bool },
     /// The `end_cost` half of [`Effect::LicidAttach`] — the source unattaches
     /// and goes back to being a creature.
     LicidDetach,

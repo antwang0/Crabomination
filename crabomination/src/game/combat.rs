@@ -348,6 +348,14 @@ pub(crate) fn block_partners(kws: &[Keyword]) -> usize {
 /// `(listener, effect, controller, filter, batch index)` of a "whenever combat damage is dealt to you".
 type DealtCombatDamageListener = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<usize>);
 
+/// The partner a `CanAttackOnlyIfYouControl` asks for in the same attack, if it asks for one.
+pub(crate) fn attack_partner(kw: &Keyword) -> Option<crate::card::SelectionRequirement> {
+    match kw {
+        Keyword::CanAttackOnlyIfYouControl(req) => req.attack_partner(),
+        _ => None,
+    }
+}
+
 impl GameState {
     /// "Prevent all combat damage … this combat" ends with it (CR 511.3).
     pub(crate) fn end_this_combat_prevention(&mut self) {
@@ -780,7 +788,7 @@ impl GameState {
                 // "Can't attack unless you control a [filter]" (Lovestruck
                 // Beast).
                 Keyword::CanAttackOnlyIfYouControl(req)
-                    if !self.battlefield.iter().any(|c| {
+                    if req.attack_partner().is_none() && !self.battlefield.iter().any(|c| {
                         c.controller == p && self.evaluate_requirement_on_card(req, c, p)
                     }) =>
                 {
@@ -1845,6 +1853,17 @@ impl GameState {
                         .count()
                         < need
             };
+            // Scarred Puma with nobody of the right kind to go with it.
+            let friendless = |c: &crate::card::CardInstance| {
+                computed_kw(c.id).iter().find_map(attack_partner).is_some_and(|wanted| {
+                    !self.battlefield.iter().any(|o| {
+                        o.controller == p
+                            && o.id != c.id
+                            && self.evaluate_requirement_on_card(&wanted, o, p)
+                            && (able_to_attack(o) || self.attacking.iter().any(|a| a.attacker == o.id))
+                    })
+                })
+            };
             let okk_excused = |c: &crate::card::CardInstance| {
                 computed_kw(c.id).has_kw(&Keyword::CantAttackUnlessGreaterPowerAttacks)
                     && !self.battlefield.iter().any(|o| {
@@ -1858,7 +1877,7 @@ impl GameState {
             };
             if let Some(c) = missing.iter().find(|c| {
                 let capped = all_bound && self.attack_cap_leaves_no_room(p, c, computed_kw(c.id), &attacks, statics);
-                !(alone_excused(c) || (okk_excused(c) || unpartnered(c)) || capped)
+                !(alone_excused(c) || okk_excused(c) || unpartnered(c) || friendless(c) || capped)
             }) {
                 return Err(attack_reject(line!(), GameError::CannotAttack(c.id)));
             }
@@ -1961,6 +1980,15 @@ impl GameState {
                     self.attacker_target_block(p, id, kws, self.defender_for(atk.target))
                 {
                     return Err(attack_reject(line, e));
+                }
+                if let Some(wanted) = kws.iter().find_map(attack_partner)
+                    && !attacks
+                        .iter()
+                        .map(|a| a.attacker)
+                        .chain(self.attacking.iter().map(|a| a.attacker))
+                        .any(|o| o != id && self.battlefield_find(o).is_some_and(|c| self.evaluate_requirement_on_card(&wanted, c, p)))
+                {
+                    return Err(attack_reject(line!(), GameError::CannotAttack(id)));
                 }
                 // CR 508.1a — Okk: needs a strictly bigger partner in the batch
                 // (already-declared attackers count). Batch-dependent, so it

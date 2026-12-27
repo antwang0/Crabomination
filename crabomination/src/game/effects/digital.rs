@@ -318,10 +318,10 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
-        let Some(&id) = self.selected_cards(with, ctx).first() else { return };
-        let Some(c) = self.find_card_anywhere(id) else { return };
-        let (owner, types) = (c.owner, c.definition.card_types.clone());
-        let any = types.into_iter().map(SelectionRequirement::HasCardType).reduce(|a, b| a.or(b));
+        let cards = self.selected_cards(with, ctx);
+        let Some(owner) = cards.iter().find_map(|&id| self.find_card_anywhere(id)).map(|c| c.owner) else { return };
+        let types = cards.iter().filter_map(|&id| self.find_card_anywhere(id)).flat_map(|c| c.definition.card_types.clone());
+        let any = types.map(SelectionRequirement::HasCardType).reduce(|a, b| a.or(b));
         let Some(any) = any else { return };
         let filter = if shares { any } else { any.negate() };
         let who = PlayerRef::Seat(owner);

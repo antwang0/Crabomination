@@ -115,6 +115,7 @@
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
 //!   meta_sweep worded   every question reads as one: words, not code, and a choice to make
+//!   meta_sweep told     what the card did, in words: `scripts/told_rows.py` reads it beside the text
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
@@ -153,6 +154,8 @@ mod whole;
 mod reload;
 #[path = "meta_sweep_parts/undo.rs"]
 mod undo;
+#[path = "meta_sweep_parts/told.rs"]
+mod told;
 
 #[derive(Clone)]
 struct Yes;
@@ -1326,7 +1329,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1384,6 +1387,7 @@ fn main() {
                     "huge" => undo::huge(&def, ev),
                     "lit" => undo::lit(&def, ev),
                     "worded" => undo::worded(&def, ev),
+                    "told" => told::told(&def, ev),
                     m if locks::MODES.contains(&m) => locks::locked(&def, ev, m),
                     "asked" | "person" => asked(&def, ev, mode == "person"),
                     "veiled" | "unveiled" => if matches!(ev, "etb" | "self") || def.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disguise(_))) { None } else { stands_for(&def, ev, &mode) },

@@ -1478,7 +1478,11 @@ pub fn diviner_of_fates() -> CardDefinition {
             once_each_turn(on(
                 EventKind::CardDiscarded,
                 EventScope::YourControl,
-                Effect::SeekByCardType { with: Selector::TriggerSource, count: n(1), shares: true },
+                // "One of the discarded cards": any of the batch.
+                Effect::WithTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::SeekByCardType { with: Selector::BoundTriggerBatch, count: n(1), shares: true }),
+                },
             )),
         ],
         ..creature("Diviner of Fates", cost(&[w(), u(), b()]), vec![C::Octopus, C::Wizard], 2, 3)

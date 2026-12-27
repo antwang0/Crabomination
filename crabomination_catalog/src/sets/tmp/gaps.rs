@@ -659,6 +659,8 @@ fn rider_licid(
         effect: Effect::LicidAttach {
             host: target_filtered(R::Creature),
             end_cost: cost(&[color]),
+            // The two that trigger hurt the host's controller.
+            gift: triggers.is_empty(),
         },
         ..Default::default()
     }];

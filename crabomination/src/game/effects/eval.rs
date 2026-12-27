@@ -4305,7 +4305,12 @@ impl GameState {
                 .sum(),
             Value::CardsDrawnThisStep(p) => self
                 .resolve_player(p, ctx)
-                .map(|p| self.players[p].cards_drawn_this_step as i32)
+                .map(|p| {
+                    let me = &self.players[p];
+                    // Asked of the card that was drawn, the first is the first however many came with it.
+                    let first = me.first_drawn_this_step.is_some_and(|id| ctx.trigger_source == Some(EntityRef::Card(id)));
+                    if first { me.cards_drawn_this_step.min(1) as i32 } else { me.cards_drawn_this_step as i32 }
+                })
                 .unwrap_or(0),
             Value::LandsPlayedThisTurn(p) => self
                 .resolve_player(p, ctx)
@@ -11159,13 +11164,15 @@ impl GameState {
             // Battlefield-state predicates can't be evaluated for library cards.
             // Zevlor's "when you next cast" gate reads the cast card here.
             R::SpellTargetsOnlyOneOpponentOrTheirs => self.spell_targets_only_one_opponent_or_theirs(card.id, controller),
+            // What a cast spell targets, asked of the spell itself (Pearl-Ear's Auras).
+            R::SpellTargetsMatching(_) | R::SpellTargetsCreature | R::SpellTargetsControllerOrControlled | R::SpellWithAnyTarget => {
+                self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, .. } if c.id == card.id))
+                    && self.evaluate_requirement_static(req, &Target::Permanent(card.id), controller, None)
+            }
             R::Tapped | R::TappedAsCastTarget | R::Untapped | R::Unattached | R::AttachedToYou
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
             | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
             | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent
-            | R::SpellTargetsControllerOrControlled
-            | R::SpellTargetsCreature
-            | R::SpellTargetsMatching(_)
             | R::AbilityTargetsMatching(_)
             | R::SpellWouldDestroyALandYouControl
             | R::CastSorceryThisTurn
@@ -11174,7 +11181,6 @@ impl GameState {
             | R::ActivatedAbilityTargetsMatching(_)
             | R::SpellWithSingleTarget
             | R::SpellTargetsSinglePermanentOrPlayer
-            | R::SpellWithAnyTarget
             | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::CombatDamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
             | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn | R::DealtNoncombatDamageThisTurn
             | R::DamagedBySourceThisTurn | R::DealtDamageToSourceThisTurn

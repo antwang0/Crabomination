@@ -6079,6 +6079,28 @@ impl SelectionRequirement {
     /// True when the filter holds an atom answered against the ability's
     /// source (its chosen color, its exiled card, its host) — the atoms the
     /// source-less card walker answers `false`. Recurses through And/Or/Not.
+    /// "Unless a [filter] also attacks" (Scarred Puma), written `CanAttackOnlyIfYouControl` of an
+    /// attacking creature: the partner's own filter, to be asked of the declared batch.
+    pub fn attack_partner(&self) -> Option<Self> {
+        fn strip(r: &SelectionRequirement, found: &mut bool) -> Option<SelectionRequirement> {
+            match r {
+                SelectionRequirement::IsAttacking => {
+                    *found = true;
+                    None
+                }
+                SelectionRequirement::OtherThanSource => None,
+                SelectionRequirement::And(a, b) => match (strip(a, found), strip(b, found)) {
+                    (Some(a), Some(b)) => Some(a.and(b)),
+                    (a, b) => a.or(b),
+                },
+                r => Some(r.clone()),
+            }
+        }
+        let mut found = false;
+        let rest = strip(self, &mut found);
+        found.then(|| rest.unwrap_or(Self::Any))
+    }
+
     pub fn mentions_source_context(&self) -> bool {
         match self {
             Self::HasChosenColorOfSource
@@ -8327,6 +8349,16 @@ pub struct EquipBonus {
 }
 
 impl EquipBonus {
+    /// Whether the host is better for wearing it: a bot puts it on its own.
+    pub fn is_a_gift(&self) -> bool {
+        self.power >= 0
+            && self.toughness >= 0
+            && !self.remove_abilities
+            && self.remove_keywords.is_empty()
+            && self.set_base_pt.is_none()
+            && self.keywords.iter().all(crate::effect::Effect::keyword_is_friendly)
+    }
+
     /// The (source, controller) a `triggered_abilities` entry fires with: the
     /// host and its controller (CR 702.6e, a granted ability), or under
     /// `triggers_on_equipment` the attachment and its controller — the

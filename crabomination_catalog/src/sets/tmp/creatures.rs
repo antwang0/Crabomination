@@ -1287,6 +1287,7 @@ fn tmp_licid(
             effect: Effect::LicidAttach {
                 host: target_filtered(R::Creature),
                 end_cost: cost(&[color]),
+                gift: true,
             },
             ..Default::default()
         }],
@@ -1603,10 +1604,8 @@ pub fn vhati_il_dal() -> CardDefinition {
                     power: Value::ONE,
                     duration: Duration::EndOfTurn,
                 }),
-                crate::effect::VoteOption::new("Toughness", Effect::SetBasePT {
+                crate::effect::VoteOption::new("Toughness", Effect::SetBaseToughness {
                     what: target_filtered(R::Creature),
-                    // Base toughness 1 only: keep the base power, not the pumped one.
-                    power: Value::BasePowerOf(std::sync::Arc::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 }),

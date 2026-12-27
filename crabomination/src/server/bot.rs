@@ -19455,6 +19455,19 @@ fn pick_attacks_inner(
             None => attackers.clear(),
         }
     }
+    // "Unless a black or green creature also attacks" (Scarred Puma): alone it stays home.
+    while let Some(lonely) = attackers.iter().copied().find(|&id| {
+        let wanted = state
+            .computed_permanent(id)
+            .and_then(|cp| cp.keywords().iter().find_map(crate::game::combat::attack_partner));
+        wanted.is_some_and(|w| {
+            !attackers.iter().chain(state.attacking.iter().map(|a| &a.attacker)).any(|&o| {
+                o != id && state.battlefield_find(o).is_some_and(|c| state.evaluate_requirement_on_card(&w, c, seat))
+            })
+        })
+    }) {
+        attackers.retain(|&id| id != lonely);
+    }
     // CR 508.1a — Okk: an attacker that needs a bigger one beside it. A bound
     // one takes the biggest able partner (CR 508.1d); otherwise it stays home.
     loop {

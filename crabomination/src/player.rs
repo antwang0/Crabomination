@@ -824,6 +824,9 @@ pub struct PlayerData {
     /// step" trigger gates (Orcish Bowmasters, CR 603.3).
     #[serde(default)]
     pub cards_drawn_this_step: u32,
+    /// The first of them: a doubled draw is heard after both (CR 121.2).
+    #[serde(default)]
+    pub first_drawn_this_step: Option<CardId>,
     /// Whether this player drew during their own draw step this turn, reset
     /// with `cards_drawn_this_turn`: Reed Richards' "except the first card you
     /// draw during each of your draw steps" when that step drew nothing.
@@ -2060,6 +2063,7 @@ impl Player {
             scry_batches_this_turn: 0,
             cards_drawn_this_turn: 0,
             cards_drawn_this_step: 0,
+            first_drawn_this_step: None,
             drew_in_own_draw_step: false,
             cards_left_graveyard_this_turn: 0,
             creature_cards_left_graveyard_this_turn: 0,
@@ -2361,6 +2365,9 @@ impl PlayerData {
         let id = card.id;
         self.hand.push(card);
         self.cards_drawn_this_turn = self.cards_drawn_this_turn.saturating_add(1);
+        if self.cards_drawn_this_step == 0 {
+            self.first_drawn_this_step = Some(id);
+        }
         self.cards_drawn_this_step = self.cards_drawn_this_step.saturating_add(1);
         Some(id)
     }

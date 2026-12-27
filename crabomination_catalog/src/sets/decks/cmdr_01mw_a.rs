@@ -2520,9 +2520,9 @@ pub fn druid_of_the_emerald_grove() -> CardDefinition {
             reroll_at_most: 0,
             ignore_lowest: 0,
             results: vec![
-                (1, 9, one_search(to_hand(), to_hand())),
+                (0, 9, one_search(to_hand(), to_hand())),
                 (10, 19, one_search(to_bf(), to_hand())),
-                (20, 20, one_search(to_bf(), to_bf())),
+                (20, u8::MAX, one_search(to_bf(), to_bf())),
             ],
             on_doubles: None,
         })],

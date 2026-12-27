@@ -11,6 +11,9 @@ use super::*;
 /// `BecomeCreature` deliberately targets non-creatures and is excluded.)
 static IMPLICIT_CREATURE_TARGET: SelectionRequirement = SelectionRequirement::Creature;
 
+/// Chef's Kiss, a variant of its own: "target spell that targets only a single permanent or player".
+static SINGLE_TARGET_SPELL: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
+
 /// Earthbend (CR 701.66a) targets "a land you control" — surfaced for the
 /// auto-targeter / cast-time legality. Built lazily since `.and()` boxes.
 static EARTHBEND_TARGET: std::sync::LazyLock<SelectionRequirement> =
@@ -3853,10 +3856,7 @@ impl Effect {
             // "target Equipment") or the host (`to`: Maul's "attach this to
             // target creature"). Prefer whichever sub-selector carries slot 0.
             // Chef's Kiss targets a spell on the stack.
-            Effect::ChefsKiss => {
-                const F: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
-                Some(&F)
-            }
+            Effect::ChefsKiss => Some(&SINGLE_TARGET_SPELL),
             Effect::Attach { what, to }
             | Effect::AttachAnyNumberTo { what, to }
             | Effect::AttachDistinctToEach { what, to } => sel_filter(what).or_else(|| sel_filter(to)),
@@ -4460,6 +4460,17 @@ impl Effect {
         if children.iter().any(any_copy) {
             return Some(true);
         }
+        // Blinked and back with a counter: yours (Planar Incision, Spaceshift).
+        let back = |e: &Effect| {
+            matches!(e, Effect::ExileAndReturnToOwner { .. } | Effect::Move { what: Selector::Target(0), to: ZoneDest::Battlefield { .. } })
+        };
+        let grows = |e: &Effect| {
+            matches!(e, Effect::AddCounter { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, .. }
+                | Effect::SpellEntersWithCounters { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, .. })
+        };
+        if children.iter().any(back) && children.iter().any(grows) {
+            return Some(true);
+        }
         let paid_for = |e: &Effect| {
             matches!(e, Effect::CreateToken { who: PlayerRef::OwnerOf(s), .. } if matches!(**s, Selector::Target(0)))
         };
@@ -4901,6 +4912,9 @@ impl Effect {
                     !(Effect::value_is_non_negative(power) && Effect::value_is_non_negative(toughness))
                 }
                 Effect::AddCounter { kind, .. } => matches!(kind, CounterType::MinusOneMinusOne | CounterType::Stun),
+                // "Can't attack or block" (Boros Battleshaper), "has base power and toughness 1/1" (Storvald).
+                Effect::GrantKeyword { keyword, .. } => !Effect::keyword_is_friendly(keyword),
+                Effect::SetBasePT { power: Value::Const(p), toughness: Value::Const(t), .. } => *p <= 1 && *t <= 1,
                 Effect::PlayersMayAccept { on_accept, otherwise, .. } => hostile(on_accept) || hostile(otherwise),
                 Effect::ApplyToTargets { effect, .. } => hostile(effect),
                 Effect::Seq(v) => v.iter().any(hostile),
@@ -4962,7 +4976,7 @@ impl Effect {
             Effect::AnimateAsCreature { .. } => true,
             // "Base power becomes equal to …" is a self-pump (Belligerent Yearling).
             // "Has base power 0" isn't (Island of Wak-Wak).
-            Effect::SetBasePower { power: Value::Const(p), .. } => *p > 1,
+            Effect::SetBasePower { power: Value::Const(p), .. } | Effect::SetBaseToughness { toughness: Value::Const(p), .. } => *p > 1,
             Effect::SetBasePower { .. } | Effect::SetBaseToughness { .. } => true,
             Effect::DoublePower { .. } | Effect::SearchSameNameAs { .. } => true,
             Effect::AddKeywordCounter { keyword, .. } => Self::keyword_is_friendly(keyword),
@@ -5006,9 +5020,29 @@ impl Effect {
             }
             // A shield counter is a creature's to keep, a charge counter an
             // artifact's to spend (Boon of Safety, Coretapper).
-            Effect::AddCounter { kind, .. } => {
-                matches!(kind, CounterType::PlusOnePlusOne | CounterType::Shield | CounterType::Charge | CounterType::Loyalty)
+            Effect::AddCounter { kind, .. } => matches!(
+                kind,
+                CounterType::PlusOnePlusOne
+                    | CounterType::PlusOnePlusZero
+                    | CounterType::PlusZeroPlusOne
+                    | CounterType::PlusTwoPlusZero
+                    | CounterType::PlusZeroPlusTwo
+                    | CounterType::PlusTwoPlusTwo
+                    | CounterType::PlusOnePlusTwo
+                    | CounterType::Shield
+                    | CounterType::Charge
+                    | CounterType::Loyalty
+            ),
+            // "Your choice of" is judged by the first option that has the target (Orcish Medicine,
+            // Éowyn, Lady of Rohan armed an opponent's creature).
+            Effect::PlayerChoosesOne { who: PlayerRef::You, options } => {
+                options.iter().map(|o| &o.effect).find(|e| e.requires_target()).is_some_and(|e| e.prefers_friendly_target())
             }
+            // As whoever: what is done to the target is the same (Wishmonger).
+            Effect::AsPlayer { body, .. } => body.prefers_friendly_target(),
+            Effect::LicidAttach { gift, .. } => *gift,
+            // An Aura or a Role that adds something is yours to wear (Questing Cosplayer).
+            Effect::CreateTokenAttachedTo { definition, .. } => definition.equipped_bonus.as_ref().is_some_and(|b| b.is_a_gift()),
             // Saving a creature is for your own (Death Ward, Samite Pilgrim,
             // Indestructible Aura): each went to an opponent's.
             Effect::Regenerate { .. }
@@ -6411,6 +6445,10 @@ impl Effect {
                 | Keyword::CantActivateTapAbilities
                 | Keyword::CantBlockMatching(_)
                 | Keyword::CantAttackOwner
+                | Keyword::CantAttackUnlessPay(_)
+                | Keyword::CantAttackOrBlockUnlessPay(_)
+                // Whipgrass Entangler taxed its own side.
+                | Keyword::CantAttackOrBlockUnlessPayPerPermanent(_)
                 | Keyword::CumulativeUpkeep(_)
                 | Keyword::Fading(_)
         )
@@ -6616,7 +6654,13 @@ impl Effect {
                 }
                 Effect::DamageTargetPlayerMayRedirect { .. } if slot == 0 => Some(&IMPLICIT_PLAYER_OR_PLANESWALKER),
                 // CR 115.4 — damage to a bare slot is "any target".
-                Effect::DealDamage { to: Selector::Target(n), .. } if *n == slot => Some(&*IMPLICIT_ANY_TARGET),
+                Effect::DealDamage { to: Selector::Target(n), .. } | Effect::RevealUntilLandDamage { to: Selector::Target(n), .. }
+                    if *n == slot =>
+                {
+                    Some(&*IMPLICIT_ANY_TARGET)
+                }
+                Effect::CreateTokenBlocking { filter, .. } if slot == 0 => Some(filter),
+                Effect::ExileUntilOpponentMonarch { what } => sel_find(what, slot),
                 Effect::Seq(v) => v.iter().find_map(|x| eff_find(x, slot, mode, kicked)),
                 Effect::SlotGroups(v) => {
                     Effect::slot_group_owner(v, slot).and_then(|(m, rel)| eff_find(m, rel, None, kicked))
@@ -7293,6 +7337,7 @@ impl Effect {
                 | Effect::LookAtTop { who, amount } => pref_find(who, slot).or_else(|| val_find(amount, slot)),
                 // CR 701.66a — earthbend targets a land you control; the
                 // `primary_target_filter` arm's filter, so the two agree.
+                Effect::ChefsKiss if slot == 0 => Some(&SINGLE_TARGET_SPELL),
                 Effect::Earthbend { .. } if slot == 0 => Some(&EARTHBEND_TARGET),
                 Effect::WaiveShroudForPlayerThisTurn { player } => {
                     pref_find(player, slot)
@@ -7339,12 +7384,7 @@ impl Effect {
                 Effect::AnimateAsCreature { what, .. } => sel_find(what, slot),
                 Effect::SetBaseToughness { what, toughness: power, .. }
                 | Effect::SetBasePower { what, power, .. } => {
-                    sel_find(what, slot).or_else(|| match power {
-                        Value::CountOf(s) | Value::PowerOf(s) | Value::ToughnessOf(s) => {
-                            sel_find(s, slot)
-                        }
-                        _ => None,
-                    })
+                    sel_find(what, slot).or_else(|| val_find(power, slot))
                 }
                 Effect::GrantKeyword { what, .. }
                 | Effect::GrantKeywordThroughControllersNextCombat { what, .. }

@@ -818,10 +818,15 @@ impl GameState {
                                 })
                         })
                     }
-                    Keyword::CanAttackOnlyIfYouControl(req) => self
-                        .battlefield
-                        .iter()
-                        .any(|p| p.controller == seat && self.evaluate_requirement_on_card(req, p, seat)),
+                    Keyword::CanAttackOnlyIfYouControl(req) => {
+                        let partner = req.attack_partner();
+                        let req = partner.as_ref().unwrap_or(req);
+                        self.battlefield.iter().any(|p| {
+                            p.controller == seat
+                                && !(partner.is_some() && p.id == c.id)
+                                && self.evaluate_requirement_on_card(req, p, seat)
+                        })
+                    }
                     Keyword::CantAttackOrBlockUnlessEvenCounters => {
                         c.counter_sum() % 2 == 0
                     }
