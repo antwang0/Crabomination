@@ -364,6 +364,26 @@ fn illusionary_mask_comes_off_on_the_first_blow() {
     assert_eq!(pt(&g, giant), (3, 3), "2 damage doesn't kill the giant under the mask");
 }
 
+/// The colors paid are known after the question too: one who is asked which creature gets it.
+#[test]
+fn illusionary_mask_asks_and_then_casts() {
+    let mut g = pod(2);
+    let mask = ready(&mut g, 0, catalog::illusionary_mask());
+    let giant = hand(&mut g, 0, catalog::hill_giant());
+    g.players[0].wants_ui = true;
+    g.players[0].mana_pool.add(Color::Red, 4);
+    let mut a = tap_for_mana(mask);
+    if let GameAction::ActivateAbility { x_value, .. } = &mut a {
+        *x_value = Some(4);
+    }
+    g.perform_action(a).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(vec![giant]))).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, giant), (2, 2));
+}
+
 /// CR 723 — their Bolt, their Mountain, your target; a Mox isn't a land, and a land waits for their own turn.
 #[test]
 fn word_of_command_plays_their_card_for_them() {

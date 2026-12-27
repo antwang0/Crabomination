@@ -1874,6 +1874,9 @@ pub enum ResumeContext {
         /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
         gone: u8,
+        /// The colors an activation was paid in (Illusionary Mask).
+        #[serde(default)]
+        mana_spent_by_color: Vec<(crate::mana::Color, u32)>,
     },
     Ability {
         source: CardId,
@@ -2446,6 +2449,17 @@ impl GameAction {
         with_targets!(self, |target, _more| Some(target),
             GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
             _ => None,
+        )
+    }
+
+    /// The action, aimed at nothing yet.
+    pub(crate) fn clear_targets(&mut self) {
+        with_targets!(self, |target, more| {
+                *target = None;
+                more.clear();
+            },
+            GameAction::ActivateLoyaltyAbility { target, .. } => *target = None,
+            _ => {}
         )
     }
 
