@@ -233,7 +233,12 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>, plays: bool) -> C
         activatable_graveyard: affordances.activatable_graveyard,
         hand_activatable: affordances.hand_activatable,
         morphable_hand: affordances.morphable,
-        face_down_cast_cost: state.face_down_cast_cost(moves_for.unwrap_or(viewer_seat)),
+        face_down_cast_cost: {
+            let seat = moves_for.unwrap_or(viewer_seat);
+            // Any card that can be cast so will do: face down they are all alike.
+            let card = state.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.definition.has_morph_ability()));
+            card.map_or_else(|| state.face_down_cast_cost(seat), |c| state.face_down_total_cost(seat, c, 0).cmc())
+        },
         turn_up_able: affordances.turn_up_able,
         equip_ready: affordances.equip_ready,
         crew_ready: affordances.crew_ready,

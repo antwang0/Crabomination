@@ -176,3 +176,43 @@ fn a_flagbearer_is_chosen_whatever_the_cast() {
     };
     assert_eq!([perm(bear), perm(stone)].map(aimed), [false, true]);
 }
+
+/// CR 601.2f / 702.37c: a spell cast face down for {3} is a colorless creature spell with no name, and costs more or less as one does.
+#[test]
+fn a_face_down_spell_is_taxed_and_discounted() {
+    let costs = |with: Vec<crabomination::card::CardDefinition>| {
+        let mut g = pod(2);
+        for d in with { ready(&mut g, 0, d); }
+        let morph = hand(&mut g, 0, catalog::exalted_angel());
+        let paid = |n: u32| {
+            let mut g = g.clone();
+            g.players[0].mana_pool = ManaPool::default();
+            g.players[0].mana_pool.add(Color::Red, n);
+            g.perform_action(GameAction::CastFaceDown { card_id: morph }).is_ok()
+        };
+        (0..8).find(|&n| paid(n)).unwrap()
+    };
+    assert_eq!(costs(vec![]), 3);
+    assert_eq!(costs(vec![catalog::sphere_of_resistance()]), 4);
+    assert_eq!(costs(vec![catalog::ugin_the_ineffable()]), 1);
+    assert_eq!(costs(vec![catalog::ugin_the_ineffable(), catalog::trinisphere()]), 3);
+    assert_eq!(costs(vec![catalog::thalia_guardian_of_thraben()]), 3);
+}
+
+/// CR 601.3: a name forbidden is forbidden from exile too: Misthollow Griffin's own permission, a Giant back from its Adventure.
+#[test]
+fn a_name_forbidden_is_forbidden_from_exile() {
+    for named in [false, true] {
+        let mut g = pod(2);
+        let griffin = hand(&mut g, 0, catalog::misthollow_griffin());
+        let stone = ready(&mut g, 0, catalog::mind_stone());
+        resolve(&mut g, &Effect::Exile { what: Selector::ExactObjects(vec![griffin]) }, stone, 0);
+        if named {
+            let mage = ready(&mut g, 1, catalog::meddling_mage());
+            g.battlefield_find_mut(mage).unwrap().named_card = Some("Misthollow Griffin".into());
+        }
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 8); }
+        let cast = GameAction::CastAdventureCreature { card_id: griffin, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(g.perform_action(cast).is_ok(), !named);
+    }
+}

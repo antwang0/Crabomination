@@ -139,3 +139,80 @@ pub fn carried(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+pub const ZONES: [&str; 4] = ["hand", "grave", "exiled", "command"];
+
+/// `barred`: whichever way a card is cast, a rule about casting is asked: its name forbidden (Meddling Mage), one spell a turn (Rule of
+/// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere). A row is a way round one (CR 601.2a, 601.2f, 601.3).
+pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
+    if def.is_land() && def.back_face.is_none() { return None; }
+    let mut b = with(def, "etb");
+    let (me, id) = (b.me, b.src);
+    if zone != "hand" {
+        let i = b.g.players[me].hand.iter().position(|c| c.id == id)?;
+        let c = b.g.players[me].hand.remove(i);
+        match zone {
+            "grave" => b.g.players[me].graveyard.push(c),
+            "command" => {
+                if !(def.is_creature() && def.supertypes.contains(&crabomination::card::Supertype::Legendary)) { return None; }
+                b.g.players[me].commanders.push(id);
+                b.g.players[me].command.push(c);
+            }
+            _ => {
+                b.g.exile.push(c);
+                let what = Selector::ExactObjects(vec![id]);
+                let may = Effect::GrantMayPlay { what, duration: crabomination::card::MayPlayDuration::EndOfThisTurn, to_owner: false, exile_after: false, pay_own_cost: true, any_color: false };
+                b.g.resolve_effect(&may, &EffectContext::for_spell(me, None, 0, 0)).ok()?;
+            }
+        }
+    }
+    // Mana is what floats, and there is something to aim at.
+    b.g.battlefield.retain(|c| c.controller != me || c.definition.is_creature() || c.definition.name == "Glorious Anthem");
+    let p = &mut b.g.players[me];
+    for c in crabomination::mana::Color::ALL { p.mana_pool.add(c, 9); }
+    p.mana_pool.add_colorless(20);
+    (p.wants_ui, p.manual_mana) = (true, true);
+    let mut list = ways(&b.g, me, id);
+    if zone == "command" {
+        list.push(("command".into(), GameAction::CastFromCommandZone { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None, alternative: false, pitch_card: None }));
+    }
+    // The spell's name and what it took, once it is on the stack.
+    let cast = |lock: Option<(CardDefinition, Option<&'static str>)>, action: &GameAction| {
+        let mut g = b.g.clone();
+        g.decider = Box::new(Yes);
+        if let Some((lock, name)) = lock {
+            let c = g.add_card_to_battlefield(b.seat[1], lock);
+            g.battlefield_find_mut(c)?.named_card = name.map(Into::into);
+            if name.is_none() && g.battlefield_find(c)?.definition.name == "Rule of Law" { g.players[me].spells_cast_this_game_turn = 1; }
+        }
+        let had = g.players[me].mana_pool.total();
+        g.perform_action(action.clone()).ok()?;
+        for _ in 0..40 {
+            let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else { break };
+            g.submit_decision(say(&d, false)).ok()?;
+        }
+        let name = g.stack.iter().find_map(|i| match i { StackItem::Spell { card, .. } if card.id == id => Some(if card.face_down { "" } else { card.definition.name }), _ => None })?;
+        Some((name, had.saturating_sub(g.players[me].mana_pool.total())))
+    };
+    let mut out = vec![];
+    for (what, action) in list {
+        if what.starts_with("ability") || what.starts_with("loyalty") { continue; }
+        let Some((name, n)) = cast(None, &action) else { continue };
+        // An Adventure is cast by the name of that half: one of the card's names stops it.
+        let mut names = vec![name, def.name];
+        names.extend(def.has_adventure().map(|a| a.name));
+        names.extend(def.has_omen().map(|a| a.name));
+        names.extend([def.half_name(0), def.half_name(1)]);
+        if !name.is_empty() && names.iter().all(|n| cast(Some((catalog::meddling_mage(), Some(n))), &action).is_some()) { out.push(format!("{what}: named {name}")); }
+        if cast(Some((catalog::rule_of_law(), None)), &action).is_some() { out.push(format!("{what}: a second spell")); }
+        match cast(Some((catalog::sphere_of_resistance(), None)), &action) {
+            Some((_, m)) if m == n + 1 => {}
+            m => out.push(format!("{what}: {n}, under a Sphere {:?}", m.map(|m| m.1))),
+        }
+        match cast(Some((catalog::trinisphere(), None)), &action) {
+            Some((_, m)) if m == n.max(3) => {}
+            m => out.push(format!("{what}: {n}, under a Trinisphere {:?}", m.map(|m| m.1))),
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}

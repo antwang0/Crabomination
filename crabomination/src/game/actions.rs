@@ -9713,6 +9713,19 @@ impl GameState {
         3u32.saturating_sub(reduction + turn_grant + first)
     }
 
+    /// CR 601.2f — what `card` cast face down costs `p`, `more` besides (a commander's tax): {3}, and what a colorless creature spell with
+    /// no name costs more or less (Sphere of Resistance, Ugin, the Ineffable, Trinisphere).
+    pub(crate) fn face_down_total_cost(&self, p: usize, card: &CardInstance, more: u32) -> crate::mana::ManaCost {
+        let mut spell = card.clone();
+        spell.turn_face_down();
+        let mut cost = crate::mana::ManaCost { symbols: vec![crate::mana::ManaSymbol::Generic(3 + more)] };
+        self.add_spell_taxes(p, &spell, None, &[], &mut cost);
+        cost.reduce_generic(3 - self.face_down_cast_cost(p) + cost_reduction_for_spell(self, p, &spell, None));
+        apply_colored_cost_statics(self, p, &spell, None, &mut cost);
+        apply_spell_cost_floor(self, &mut cost);
+        cost
+    }
+
     /// The zone `card` is being cast from: the hand, or where [`Self::casting_hop`] took it.
     fn stamp_cast_zone(&self, card: &mut CardInstance) {
         use crate::game::HopFrom;
@@ -9745,9 +9758,7 @@ impl GameState {
         if !self.cost_life_payable(p, tax_life) {
             return Err(GameError::InsufficientLife);
         }
-        let cost = crate::mana::ManaCost {
-            symbols: vec![crate::mana::ManaSymbol::Generic(self.face_down_cast_cost(p) + tax)],
-        };
+        let cost = self.face_down_total_cost(p, card, tax);
         let forced_only = self.players[p].manual_mana;
         let kind = crate::mana::SpellKind {
             creature: true,
@@ -10332,10 +10343,8 @@ impl GameState {
         // An adventurer's creature half counts as cast from hand (the
         // existing tally); a "cast this card from exile" card doesn't.
         let was_adventure = self.exile[pos].on_adventure;
-        // CR 601 — Drannith Magistrate forbids casting from any non-hand zone.
-        if self.cast_from_zone_blocked(p, &self.exile[pos].definition, crate::card::Zone::Exile) {
-            return Err(GameError::CardNotInHand(card_id));
-        }
+        // Drannith Magistrate, and what forbids the spell wherever it is cast from (Meddling Mage, an even mana value).
+        self.zone_cast_lock(p, card_id)?;
         let is_instant = self.exile[pos].definition.is_instant_speed();
         let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
@@ -15108,12 +15117,13 @@ impl GameState {
         }
         self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
         let mut cost = disturb_cost;
-        self.add_spell_taxes(p, &card, None, &[], &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, None, true);
+        // What costs less or more is the back face, and what it aims at.
+        self.add_spell_taxes(p, &probe, target.as_ref(), &additional_targets, &mut cost);
+        let reduction = cost_reduction_for_spell_zoned(self, p, &probe, target.as_ref(), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &probe, target.as_ref(), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
