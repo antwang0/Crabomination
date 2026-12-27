@@ -629,10 +629,10 @@ fn attack_declarations(g: &GameState, seat: usize, w: &EvalWeights) -> (Vec<Game
     use crate::game::{Attack, AttackTarget};
     let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
     for c in g.battlefield.iter().filter(|c| c.controller != seat) {
-        if c.definition.is_planeswalker() {
+        if c.definition.is_planeswalker() || g.attackable_creature(c) {
             targets.push(AttackTarget::Planeswalker(c.id));
         }
-        if c.definition.card_types.contains(&crate::card::CardType::Battle) {
+        if c.definition.is_battle() {
             targets.push(AttackTarget::Battle(c.id));
         }
     }

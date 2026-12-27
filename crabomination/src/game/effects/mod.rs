@@ -19723,6 +19723,7 @@ impl GameState {
                     match duration {
                         // Fast path: the EOT fields are wiped at Cleanup.
                         Duration::EndOfTurn => {
+                            let (p, t) = self.boost_as_it_lands(cid, p, t);
                             if let Some(c) = self.battlefield_find_mut(cid) {
                                 c.pump(p, t);
                             }
@@ -19775,7 +19776,7 @@ impl GameState {
                                 // CR 613 — doubling reads the power the
                                 // creature HAS at resolution, anthems included.
                                 let cur = self.effective_power_on(c);
-                                let delta = cur.saturating_mul(factor.saturating_sub(1));
+                                let (delta, _) = self.boost_as_it_lands(cid, cur.saturating_mul(factor.saturating_sub(1)), 0);
                                 if let Some(c) = self.battlefield_find_mut(cid) {
                                     c.pump(delta, 0);
                                     events.push(GameEvent::PumpApplied { card_id: cid, power: delta, toughness: 0 });

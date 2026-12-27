@@ -489,9 +489,7 @@ Scans: `audit_copy_except.py`, `audit_nontoken.py`, `audit_control_duration.py`,
 `audit_return_controller.py`, `audit_other_and_side.py`, `audit_missing_static.py`
 (all exploratory; the pod-scoped rows are fixed or listed here).
 
-| Card | Residual | Why |
-|---|---|---|
-| Sunscourge Champion | eternalize's "Discard a card" additional cost isn't paid | the `eternalize` shortcut carries a mana cost only |
+None (Sunscourge Champion's discard is in `commander_texts.rs`).
 
 ## The pod-deck `audit_incomplete` rows (2026-09-26, session `0199ZAiL`)
 
@@ -603,7 +601,7 @@ read against the code on 2026-12-27: the frozen ones are in `commander_texts.rs`
 
 - 🟡 **Confusion in the Ranks**: the permanent is picked on resolution, not targeted.
 - 🟡 **Exotic Pets**: the counters go round-robin over the two Fish, not where you say.
-- 🟡 **Battle for Bretagard** III copies one of each name: no pick among same-named tokens, nor a decline.
+- 🟡 **Battle for Bretagard** III: no pick among same-named tokens.
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

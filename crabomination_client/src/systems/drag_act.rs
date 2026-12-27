@@ -143,7 +143,7 @@ pub fn track_drag(
                 && cv.legal_attackers.contains(&card)
                 && !attacking.contains(card)
             {
-                attacking.plan.push((card, AttackTarget::Player(default_defender(cv))));
+                attacking.plan.push((card, crate::systems::game_ui::default_attack_target(cv)));
                 attacking.last_added = Some(card);
             }
         }
@@ -166,12 +166,6 @@ pub fn track_drag(
     {
         buttons.player_chip = Some(seat);
     }
-}
-
-/// The player an attacker goes at before the viewer aims it: the next
-/// opponent in turn order that can be attacked.
-fn default_defender(cv: &ClientView) -> usize {
-    crate::systems::game_ui::default_attack_target_seat(cv)
 }
 
 #[cfg(test)]

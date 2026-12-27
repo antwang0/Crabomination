@@ -242,10 +242,10 @@ fn combat_step(g: &GameState, seat: usize, kind: Kind, set: &[Member]) -> (Vec<V
             set.iter().filter_map(|m| if let Member::Attack(a) = m { Some(a.attacker) } else { None }).collect();
         let mut targets = vec![AttackTarget::Player(g.next_alive_seat(seat))];
         for c in g.battlefield.iter().filter(|c| c.controller != seat) {
-            if c.definition.is_planeswalker() {
+            if c.definition.is_planeswalker() || g.attackable_creature(c) {
                 targets.push(AttackTarget::Planeswalker(c.id));
             }
-            if c.definition.card_types.contains(&crate::card::CardType::Battle) {
+            if c.definition.is_battle() {
                 targets.push(AttackTarget::Battle(c.id));
             }
         }

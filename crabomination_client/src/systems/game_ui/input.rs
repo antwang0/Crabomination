@@ -54,10 +54,20 @@ pub(crate) fn attackable_permanent(
         .find(|t| matches!(t, AttackTarget::Planeswalker(p) | AttackTarget::Battle(p) if *p == id))
 }
 
+/// Where a freshly added attacker goes: [`default_attack_target_seat`], or the first permanent there is to attack where no
+/// player can be (a Hydra's Heads).
+pub(crate) fn default_attack_target(cv: &crabomination::net::ClientView) -> crabomination::game::AttackTarget {
+    cv.attackable_permanents
+        .first()
+        .copied()
+        .filter(|_| cv.attackable_players.is_empty())
+        .unwrap_or_else(|| crabomination::game::AttackTarget::Player(default_attack_target_seat(cv)))
+}
+
 /// The batch "Attack All" submits: everyone [`attack_all`] names, at
-/// [`default_attack_target_seat`].
+/// [`default_attack_target`].
 pub(crate) fn attack_all_batch(cv: &crabomination::net::ClientView) -> Vec<crabomination::game::Attack> {
-    let target = crabomination::game::AttackTarget::Player(default_attack_target_seat(cv));
+    let target = default_attack_target(cv);
     attack_all(cv).map(|attacker| crabomination::game::Attack { attacker, target }).collect()
 }
 
@@ -277,7 +287,6 @@ pub fn handle_game_input(
                 // point of one action per press.
             } else if activate {
                 use crabomination::game::AttackTarget;
-                let next_opp = default_attack_target_seat(cv);
 
                 let mut consumed = false;
                 if let Some((game_id, controller)) = hovered_bf.iter().next() {
@@ -289,9 +298,7 @@ pub fn handle_game_input(
                             if attacking.contains(game_id.0) {
                                 attacking.remove(game_id.0);
                             } else {
-                                attacking
-                                    .plan
-                                    .push((game_id.0, AttackTarget::Player(next_opp)));
+                                attacking.plan.push((game_id.0, default_attack_target(cv)));
                                 attacking.last_added = Some(game_id.0);
                             }
                             consumed = true;
@@ -1672,6 +1679,37 @@ mod attack_all_tests {
             g.clone().perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok(),
             "the engine takes the batch"
         );
+    }
+
+    /// CR 508.4: a click aims an attacker at a battle somebody else protects, as at a planeswalker; and at a Hydra's Head, where
+    /// every attack starts out, there being no player to attack.
+    #[test]
+    fn an_attack_is_aimed_at_a_battle_or_a_head() {
+        use crabomination::game::AttackTarget;
+        let view = |g: &mut crabomination::game::GameState| {
+            g.step = TurnStep::DeclareAttackers;
+            g.priority.player_with_priority = 0;
+            crabomination::server::view::project(g, 0)
+        };
+        let aim = attackable_permanent;
+        let mut g = crabomination::game::two_player_game();
+        let siege = g.add_card_to_battlefield(0, catalog::invasion_of_zendikar());
+        g.battlefield_find_mut(siege).unwrap().protected_by = Some(1);
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let cv = view(&mut g);
+        assert_eq!((aim(&cv, siege), aim(&cv, bear)), (Some(AttackTarget::Battle(siege)), None));
+        g.battlefield_find_mut(siege).unwrap().protected_by = Some(0);
+        assert_eq!(aim(&view(&mut g), siege), None, "not your own");
+
+        let mut g = crabomination::game::two_player_game();
+        crabomination::variant::Variant::Hydra.set_up(&mut g, 1, crabomination::variant::Difficulty::Easy);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        let cv = view(&mut g);
+        let batch = attack_all_batch(&cv);
+        let at = batch.iter().find(|a| a.attacker == bear).map(|a| a.target);
+        assert!(matches!(at, Some(AttackTarget::Planeswalker(head)) if g.battlefield_find(head).unwrap().controller == 1), "{at:?}");
+        assert!(g.perform_action(GameAction::DeclareAttackers(attack_all_batch(&cv))).is_ok());
     }
 
     /// CR 509.1a — in a pod only an attacked seat (or its team) declares

@@ -134,7 +134,6 @@ mod attack_lure;
 mod graveyard_mute;
 // CR 508.1d — the defender-naming requirements, scored together.
 mod attack_requirements;
-pub mod challenge;
 
 mod adventure_grant;
 mod cast_target_fit;
@@ -153,6 +152,7 @@ mod exile_reveal_shared;
 mod target_type_slots;
 mod cast_spell_targets;
 mod noncreature_affinity;
+mod inverted_boosts;
 mod jace_instant_loyalty;
 mod explore;
 mod commander_texts;
@@ -200,6 +200,7 @@ mod declare_attackers_delayed;
 mod cast_copies;
 mod replay;
 mod casualty_copy;
+pub mod challenge;
 mod prevent_attacking;
 mod loss_exile;
 mod chosen_player_loss;
@@ -19595,8 +19596,9 @@ impl GameState {
                 .any(|sa| matches!(sa.effect, StaticEffect::PlayersLoseLifeForUnspentMana))
                 .then_some((c.id, c.controller))
         });
+        let hoards = self.unspent_mana_watchers();
         let before: Vec<u32> =
-            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
+            if burn.is_some() || !hoards.is_empty() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
         for (i, player) in self.players.iter_mut().enumerate() {
             // Read-only fast path. `Player` is a CoW handle, so the first
             // `&mut` field write below deep-copies the whole seat — and this
@@ -19677,6 +19679,11 @@ impl GameState {
                 let kept = std::mem::take(&mut player.kept_mana_this_turn);
                 player.mana_pool.absorb(&kept);
                 player.kept_mana_this_turn = kept;
+            }
+        }
+        for (p, &had) in before.iter().enumerate() {
+            if had > self.players[p].mana_pool.floating() {
+                self.reward_unspent_mana(p, &hoards);
             }
         }
         if let Some((src, ctrl)) = burn {
@@ -32372,6 +32379,7 @@ impl GameState {
                 use crate::effect::OpeningHandEffect as Opening;
                 let (oh, on_the_draw) = match oh {
                     Opening::StartInPlayOnTheDraw { extra } => (Opening::StartInPlay { tapped: false, extra }, true),
+                    Opening::BecomeStartingPlayer => (oh, true),
                     oh => (oh, false),
                 };
                 if on_the_draw && p == self.starting_player || matches!(oh, Opening::MulliganHelper) {
@@ -32390,6 +32398,7 @@ impl GameState {
                 }
                 match oh {
                     Opening::StartInPlayOnTheDraw { .. } => {}
+                    Opening::BecomeStartingPlayer => self.set_starting_player(p),
                     crate::effect::OpeningHandEffect::StartInPlay { tapped, extra } => {
                         // Pull the card out of hand and place it on the
                         // battlefield under its owner's control.
@@ -38885,6 +38894,8 @@ fn static_effect_to_effects(
             | StaticEffect::UnspentManaBecomesBlack
             | StaticEffect::UnspentManaBecomesRed
             | StaticEffect::PlayersLoseLifeForUnspentMana
+            | StaticEffect::UnspentManaBecomesOpponentsTreasure
+            | StaticEffect::BoostsThisTurnInverted
             // Consulted directly at the step/phase pool-empty sites.
             | StaticEffect::ManaPoolsNeverEmpty
             | StaticEffect::UnspentColorManaPersists(_)
