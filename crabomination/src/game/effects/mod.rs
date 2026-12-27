@@ -9999,7 +9999,7 @@ impl GameState {
                 }
                 // A person makes the spell's choices.
                 if self.asks_immediate_cast(p) {
-                    return self.run_effect(&Effect::CastFreeNaming { card: cid, player: p, zone, exile_after: false }, ctx, events);
+                    return self.run_effect(&Effect::CastFreeNaming { card: cid, player: p, zone, exile_after: false, fits: Some(Box::new(SelectionRequirement::Any)) }, ctx, events);
                 }
                 let auto = self.auto_target_for_effect_avoiding(&def.effect, p, Some(cid));
                 if let Ok(mut evs) = self.cast_card_for_free(p, cid, zone, auto, vec![], None, None, false) {
@@ -18147,7 +18147,7 @@ impl GameState {
                     return Ok(());
                 };
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
-                self.cast_picked_free(pick, crate::card::Zone::Exile, false, ctx, events)
+                self.cast_picked_free(pick, crate::card::Zone::Exile, false, Some(filter), ctx, events)
             }
 
             Effect::ReturnAnyNumberToHand { filter } => {
@@ -18909,7 +18909,7 @@ impl GameState {
                     // A person makes the spell's choices, and casts it if able.
                     if self.asks_immediate_cast(p) {
                         let zone = crate::card::Zone::Hand;
-                        asked.push(Effect::CastFreeNaming { card: cid, player: p, zone, exile_after: false });
+                        asked.push(Effect::CastFreeNaming { card: cid, player: p, zone, exile_after: false, fits: Some(Box::new(SelectionRequirement::Any)) });
                         continue;
                     }
                     let auto_target =
@@ -23454,7 +23454,7 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
-                self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)
+                self.cast_picked_free(pick, crate::card::Zone::Hand, false, Some(SelectionRequirement::Any), ctx, events)
             }
 
             Effect::ChangeTargetOfAbility { what } => {
@@ -23968,7 +23968,7 @@ impl GameState {
                     pick = None;
                 }
                 if let Some(cid) = pick {
-                    self.cast_picked_free(cid, zone, false, ctx, events)?;
+                    self.cast_picked_free(cid, zone, false, None, ctx, events)?;
                     if splice_after_suspend(&mut self.suspend_signal, || {
                         if zone == crate::card::Zone::Library {
                             Effect::ShuffleLibrary { who: PlayerRef::Seat(p) }
@@ -38484,12 +38484,12 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CastExiledFreeAsking { card, player, to_hand, most } => {
-                self.cast_exiled_free_asking(*card, *player, *to_hand, *most, effect, events)
+            Effect::CastExiledFreeAsking { card, player, to_hand, fits } => {
+                self.cast_exiled_free_asking(*card, *player, *to_hand, fits.as_deref(), effect, events)
             }
 
-            Effect::CastFreeNaming { card, player, zone, exile_after } => {
-                self.cast_free_naming(*card, *player, *zone, *exile_after, effect, events)
+            Effect::CastFreeNaming { card, player, zone, exile_after, fits } => {
+                self.cast_free_naming(*card, *player, *zone, *exile_after, fits.as_deref(), effect, events)
             }
 
             Effect::SettleUncast { cards, player, zone, to } => {
@@ -40664,7 +40664,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToBottom,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: caster, to_hand: false, most: Some(u32::MAX) },
+                                Effect::CastExiledFreeAsking { card: cid, player: caster, to_hand: false, fits: Some(Box::new(SelectionRequirement::Any)) },
                             )));
                             return Ok(());
                         }
@@ -47789,7 +47789,9 @@ impl GameState {
                                     player: p,
                                     to_hand: false,
                                     // CR 702.85a: "if the resulting spell's mana value is less than this spell's".
-                                    most: filter.is_none().then(|| cap.saturating_sub(1)),
+                                    fits: Some(Box::new(
+                                        filter.unwrap_or(SelectionRequirement::Any).and(SelectionRequirement::ManaValueAtMost(cap.saturating_sub(1))),
+                                    )),
                                 },
                             )));
                             return Ok(());
@@ -47948,7 +47950,7 @@ impl GameState {
                 if self.asks_immediate_cast(p) {
                     let mut steps: Vec<Effect> = cast
                         .iter()
-                        .map(|&card| Effect::CastFreeNaming { card, player: p, zone: Zone::Library, exile_after: false })
+                        .map(|&card| Effect::CastFreeNaming { card, player: p, zone: Zone::Library, exile_after: false, fits: None })
                         .collect();
                     steps.push(Effect::SettleUncast {
                         cards: cast,
@@ -48082,7 +48084,14 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToHand,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: true, most: filter.is_none().then_some(cap) },
+                                Effect::CastExiledFreeAsking {
+                                    card: cid,
+                                    player: p,
+                                    to_hand: true,
+                                    fits: Some(Box::new(
+                                        filter.clone().unwrap_or(SelectionRequirement::Any).and(SelectionRequirement::ManaValueAtMost(cap)),
+                                    )),
+                                },
                             )));
                             return Ok(());
                         }
@@ -48708,7 +48717,7 @@ impl GameState {
                             })
                     });
                     return self.cast_any_order_asking(
-                        remaining, *source_zone, budget, mv_budget, *exile_after, ctx, effect, events,
+                        remaining, *source_zone, budget, mv_budget, *exile_after, f, ctx, effect, events,
                     );
                 }
                 loop {
@@ -48899,7 +48908,7 @@ impl GameState {
                     return Ok(());
                 };
                 if self.asks_immediate_cast(p) {
-                    return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, ctx, events);
+                    return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, None, ctx, events);
                 }
                 let card_def = self
                     .find_card_anywhere(card_id)
@@ -49038,7 +49047,7 @@ impl GameState {
                 copy.is_token = true;
                 self.exile.push(copy);
                 if self.asks_immediate_cast(ctx.controller) {
-                    self.cast_picked_free(new_id, Zone::Exile, false, ctx, events)?;
+                    self.cast_picked_free(new_id, Zone::Exile, false, None, ctx, events)?;
                     if !self.settle_after_park(vec![new_id], ctx.controller, Zone::Exile, crate::effect::UncastDest::Cease) {
                         self.exile.retain(|c| c.id != new_id);
                     }

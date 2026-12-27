@@ -258,3 +258,41 @@ fn a_cascade_may_be_the_other_half() {
     }
     assert!(g.battlefield_find(esika).is_some());
 }
+
+/// CR 601.3e — what "you may cast any number of [spells] from among them" allows is asked of the face.
+#[test]
+fn a_free_cast_is_any_face_its_effect_names() {
+    use crabomination::card::{CardType, SelectionRequirement as R, Zone};
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let faces = |def: CardDefinition, filter: Option<R>| {
+        let (mut g, _) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        let id = g.add_card_to_exile(0, def);
+        let source = ready(&mut g, 0, catalog::sol_ring());
+        let etali = Effect::CastAnyOrderWithoutPaying {
+            what: Selector::ExactObjects(vec![id]),
+            source_zone: Zone::Exile,
+            filter,
+            cap: None,
+            total_mana_value: None,
+            exile_after: false,
+        };
+        // On the stack, as the trigger it is: its questions park there.
+        g.push_stack(crabomination::game::types::TriggerPush::new(source, 0, etali).build());
+        g.perform_action(A::PassPriority).unwrap();
+        g.perform_action(A::PassPriority).unwrap();
+        match &g.pending_decision.as_ref().expect("which card").decision {
+            Decision::ChooseCards { .. } => {}
+            d => panic!("{d:?}"),
+        }
+        g.perform_action(A::SubmitDecision(DecisionAnswer::Cards(vec![id]))).unwrap();
+        match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+            Some(Decision::ChooseOption { options, .. }) => options,
+            _ => Vec::new(),
+        }
+    };
+    assert_eq!(faces(catalog::brazen_borrower(), None), ["Brazen Borrower", "Petty Theft"]);
+    assert!(faces(catalog::brazen_borrower(), Some(R::Creature)).is_empty(), "no instant");
+    assert!(faces(catalog::fire_ice(), Some(R::HasCardType(CardType::Instant))).len() == 2);
+}

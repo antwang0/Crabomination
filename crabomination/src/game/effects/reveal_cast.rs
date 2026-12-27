@@ -71,7 +71,7 @@ impl GameState {
             let def = self.find_card_anywhere(pick).map(|c| c.definition.arc());
             if let Some(def) = def {
                 if self.asks_immediate_cast(p) {
-                    self.cast_picked_free(pick, Zone::Library, false, ctx, events)?;
+                    self.cast_picked_free(pick, Zone::Library, false, Some(up_to(cap, filter)), ctx, events)?;
                     let rest = if keep_rest_on_top { Vec::new() } else { revealed.clone() };
                     if self.settle_after_park(rest, p, Zone::Library, crate::effect::UncastDest::Bottom) {
                         return Ok(());
@@ -134,7 +134,7 @@ impl GameState {
             && let Some(def) = self.find_card_anywhere(pick).map(|c| c.definition.arc())
         {
             if self.asks_immediate_cast(p) {
-                self.cast_picked_free(pick, Zone::Library, false, ctx, events)?;
+                self.cast_picked_free(pick, Zone::Library, false, Some(up_to(cap, filter)), ctx, events)?;
                 if self.settle_after_park(revealed.clone(), p, Zone::Library, crate::effect::UncastDest::Bottom) {
                     return Ok(());
                 }
@@ -190,7 +190,7 @@ impl GameState {
                     self.move_card_to(cid, &to, ctx, events);
                 } else if let Some(def) = self.find_card_anywhere(cid).map(|c| c.definition.arc()) {
                     if self.asks_immediate_cast(p) {
-                        self.cast_picked_free(cid, Zone::Library, false, ctx, events)?;
+                        self.cast_picked_free(cid, Zone::Library, false, Some(up_to(cap, None)), ctx, events)?;
                         if self.settle_after_park(vec![cid], p, Zone::Library, crate::effect::UncastDest::StayAndDraw) {
                             return Ok(());
                         }
@@ -206,4 +206,10 @@ impl GameState {
         }
         Ok(())
     }
+}
+
+/// The spells such an effect allows.
+fn up_to(cap: u32, filter: Option<&crate::card::SelectionRequirement>) -> crate::card::SelectionRequirement {
+    let within = crate::card::SelectionRequirement::ManaValueAtMost(cap);
+    filter.map_or(within.clone(), |f| within.and(f.clone()))
 }

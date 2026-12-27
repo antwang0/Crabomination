@@ -50,7 +50,7 @@ impl GameState {
             p
         };
         let Some(pick) = picked.first().copied() else { return self.run_effect(else_, ctx, events) };
-        self.cast_picked_free(pick, crate::card::Zone::Hand, false, ctx, events)?;
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, None, ctx, events)?;
         // "If you don't": a pick that couldn't be cast is not cast. Asked again
         // once a parked cast has settled.
         let cast = crate::effect::Predicate::EntityMatches {
@@ -107,7 +107,7 @@ impl GameState {
         };
         let Some(pick) = picked.first().copied() else { return self.run_effect(else_, ctx, events) };
         let cast_ctx = EffectContext { controller: seat, targets: vec![Target::Permanent(pick)], ..ctx.clone() };
-        self.cast_picked_free(pick, crate::card::Zone::Hand, false, &cast_ctx, events)?;
+        self.cast_picked_free(pick, crate::card::Zone::Hand, false, Some(crate::card::SelectionRequirement::Any), &cast_ctx, events)?;
         // A UI caster's target pick parks the cast; the rider waits for it.
         let rider = || Effect::If {
             cond: crate::effect::Predicate::EntityMatches {
@@ -201,7 +201,7 @@ impl GameState {
         card: CardId,
         player: usize,
         to_hand: bool,
-        most: Option<u32>,
+        fits: Option<&crate::card::SelectionRequirement>,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -217,7 +217,7 @@ impl GameState {
         };
         let mut cursor = 1;
         let zone = crate::card::Zone::Exile;
-        let Some(face) = self.ask_free_face(&mut cursor, &spell, player, zone, most, effect) else { return Ok(()) };
+        let Some(face) = self.ask_free_face(&mut cursor, &spell, player, zone, fits, effect) else { return Ok(()) };
         let shown = face.as_ref().map_or(&spell, |f| &f.shown);
         let Some(aim) = self.ask_cast_aim(&mut cursor, shown, player, 0, effect) else { return Ok(()) };
         self.clear_answer_log();
@@ -292,7 +292,7 @@ impl GameState {
             return Ok(());
         };
         let Some(pick) = picked.first().copied() else { return Ok(()) };
-        self.cast_picked_free(pick, zone, exile_after, ctx, events)
+        self.cast_picked_free(pick, zone, exile_after, None, ctx, events)
     }
 
     /// `Effect::CastUpToFreeFromHandAndGraveyard` (Invoke Calamity): one pick
@@ -374,13 +374,21 @@ impl GameState {
         };
         let casts: Vec<(CardId, crate::card::Zone)> =
             fit(&picked).into_iter().filter_map(|id| pool.iter().find(|p| p.0 == id).map(|p| (id, p.2))).collect();
+        // The total was reckoned by the fronts: no other face for a card with a cheaper one.
+        let fits = || (count == 1).then(|| filter.clone().and(crate::card::SelectionRequirement::ManaValueAtMost(cap)));
         for (i, &(card, zone)) in casts.iter().enumerate() {
-            self.cast_picked_free(card, zone, !kaya, ctx, events)?;
+            self.cast_picked_free(card, zone, !kaya, fits(), ctx, events)?;
             if super::splice_after_suspend(&mut self.suspend_signal, || {
                 Effect::seq(
                     casts[i + 1..]
                         .iter()
-                        .map(|&(card, zone)| Effect::CastFreeNaming { card, player: me, zone, exile_after: !kaya })
+                        .map(|&(card, zone)| Effect::CastFreeNaming {
+                            card,
+                            player: me,
+                            zone,
+                            exile_after: !kaya,
+                            fits: fits().map(Box::new),
+                        })
                         .collect(),
                 )
             }) {

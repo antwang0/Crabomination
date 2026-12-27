@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::GameState;
 use super::types::{CastFace, GameAction};
-use crate::card::{CardDefinition, CardId, CardInstance, Zone};
+use crate::card::{CardDefinition, CardId, CardInstance, SelectionRequirement, Zone};
 use crate::effect::Effect;
 
 /// A face its caster chose over the front.
@@ -26,12 +26,11 @@ pub(crate) struct WornFace {
 }
 
 impl GameState {
-    /// The faces of `card` but its front that `player` could cast for free from `zone`, none above `most` mana.
-    fn free_faces(&self, card: &CardInstance, player: usize, zone: Zone, most: u32) -> Vec<FreeFace> {
+    /// The faces of `card` but its front that `player` could cast for free from `zone` and `fits` allows.
+    fn free_faces(&self, card: &CardInstance, player: usize, zone: Zone, fits: &SelectionRequirement) -> Vec<FreeFace> {
         let front = &card.definition;
         Self::other_faces(card)
             .into_iter()
-            .filter(|(shown, ..)| shown.definition.cost.cmc() <= most)
             .map(|(shown, effect, cast)| {
                 if matches!(cast, GameAction::CastSpellBack { .. }) {
                     return FreeFace { shown, cast };
@@ -41,13 +40,15 @@ impl GameState {
                     effect: effect.clone(),
                     additional_cast_cost: extra,
                     cast_condition: None,
+                    // Its mana value is the half's own.
+                    split: None,
                     ..(*shown.definition.arc()).clone()
                 };
                 let mut shown = CardInstance::new(card.id, def, card.owner);
                 shown.controller = card.controller;
                 FreeFace { shown, cast }
             })
-            .filter(|f| self.free_face_castable(&f.shown, player, zone))
+            .filter(|f| self.evaluate_requirement_on_card(fits, &f.shown, player) && self.free_face_castable(&f.shown, player, zone))
             .collect()
     }
 
@@ -57,19 +58,19 @@ impl GameState {
             && self.auto_cast_aim(shown, player, 0).is_some()
     }
 
-    /// The face `player` casts `card` by; inner `None`, its front. The dearest leads. `most` as in
-    /// `Effect::CastExiledFreeAsking`. Outer `None` is a suspend.
+    /// The face `player` casts `card` by; inner `None`, its front. The dearest leads. `fits` as in
+    /// `Effect::CastFreeNaming`. Outer `None` is a suspend.
     pub(crate) fn ask_free_face(
         &mut self,
         cursor: &mut usize,
         card: &CardInstance,
         player: usize,
         zone: Zone,
-        most: Option<u32>,
+        fits: Option<&SelectionRequirement>,
         rerun: &Effect,
     ) -> Option<Option<FreeFace>> {
-        let Some(most) = most.filter(|_| self.asks_immediate_cast(player)) else { return Some(None) };
-        let mut faces: Vec<Option<FreeFace>> = self.free_faces(card, player, zone, most).into_iter().map(Some).collect();
+        let Some(fits) = fits.filter(|_| self.asks_immediate_cast(player)) else { return Some(None) };
+        let mut faces: Vec<Option<FreeFace>> = self.free_faces(card, player, zone, fits).into_iter().map(Some).collect();
         if faces.is_empty() {
             return Some(None);
         }
