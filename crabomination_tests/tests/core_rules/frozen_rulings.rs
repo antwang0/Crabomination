@@ -611,5 +611,5 @@ fn jadzi_and_ral_read_the_whole_table() {
     let chosen = Some(Target::Player(1));
     assert!(go(&mut g, 0, GameAction::ActivateLoyaltyAbility { card_id: ral, ability_index: 1, target: chosen, x_value: None }));
     let now: Vec<_> = g.players.iter().map(|p| p.hand.len()).collect();
-    assert_eq!(now, [had[0], had[1] - 1, had[2]], "each target, not each opponent");
+    assert_eq!(now, [had[0], had[1] - 1, had[2] - 1], "a headless seat names both opponents, never itself");
 }
