@@ -19445,6 +19445,12 @@ impl GameState {
         // Veyran, Voice of Duality — your instant or sorcery cast makes each
         // of your permanents' cast triggers fire once more per such static.
         let is_or_doublers = if candidates.is_empty() { 0 } else { self.instant_sorcery_cast_doublers(controller, cast_card) };
+        // CR 603.3b — in turn order, the active player's first: on an opponent's
+        // turn the board's own order put seat 0's below everybody's.
+        if candidates.iter().any(|c| c.1 != candidates[0].1) {
+            let order = self.apnap_sort((0..self.players.len()).collect());
+            candidates.sort_by_key(|c| order.iter().position(|&s| s == c.1));
+        }
         for (source, listener_controller, effect, filter, trig_idx, once_per_turn) in candidates {
             // CR 603.3d — "This ability triggers only once each turn"
             // (Whispering Wizard, Welcoming Vampire-style SpellCast payoffs).

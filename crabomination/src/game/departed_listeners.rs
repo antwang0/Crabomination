@@ -21,8 +21,11 @@ use crate::game::effects::{EffectContext, events};
 /// in `simultaneous_deaths`), "whenever you gain / an opponent loses life",
 /// "whenever a player draws / discards a card", "whenever a counter is put
 /// on" and "whenever a permanent is returned to your hand" (a leaves trigger
-/// that sees its own return — CR 603.10a, Stormfront Riders). Printed
-/// listeners fire only from the walk (`fire_life_gained_watchers` serves
+/// that sees its own return — CR 603.10a, Stormfront Riders), and damage to a
+/// player, tokens made, cards milled, scried, surveilled, discarded or taken
+/// out of a graveyard (Darien hears the Pyroclasm that kills it). Not "put
+/// into a graveyard from anywhere" or "exiled": what leaves beside the listener
+/// is no event it saw (Sefris ruling 2021-09-24). Printed listeners fire only from the walk (`fire_life_gained_watchers` serves
 /// delayed ones).
 fn looks_back(kind: &EventKind) -> bool {
     matches!(
@@ -36,6 +39,19 @@ fn looks_back(kind: &EventKind) -> bool {
             | EventKind::CounterAdded(_)
             | EventKind::AnyCounterAdded
             | EventKind::PermanentReturnedToHand
+            | EventKind::PlayerDamaged
+            | EventKind::PlayerDealtNoncombatDamage
+            | EventKind::YourInstantOrSorceryDealtDamage
+            | EventKind::YourInstantOrSorceryDealtDamageToPlayer
+            | EventKind::TokenCreated
+            | EventKind::Milled
+            | EventKind::CardMilled
+            | EventKind::Scried
+            | EventKind::Surveilled
+            | EventKind::ScriedOrSurveiled
+            | EventKind::DiscardedOneOrMore
+            | EventKind::OpponentCausedYouToDiscard
+            | EventKind::CardLeftGraveyard
     )
 }
 
@@ -52,6 +68,14 @@ fn looked_back_on(ev: &GameEvent) -> bool {
             | GameEvent::CounterAdded { .. }
             | GameEvent::KeywordCounterAdded { .. }
             | GameEvent::PermanentReturnedToHand { .. }
+            | GameEvent::DamageDealt { .. }
+            | GameEvent::TokenCreated { .. }
+            | GameEvent::CardMilled { .. }
+            | GameEvent::CardMilledAway { .. }
+            | GameEvent::ScryPerformed { .. }
+            | GameEvent::SurveilPerformed { .. }
+            | GameEvent::DiscardedBatch { .. }
+            | GameEvent::CardLeftGraveyard { .. }
     )
 }
 
@@ -134,7 +158,11 @@ impl GameState {
                 if ta.event.once_per_turn && self.triggered_once_per_turn_used.contains(&once_key) {
                     continue;
                 }
-                let single = ta.event.once_per_turn || ta.event.once_per_batch;
+                // As the battlefield walk has it: a kind that doesn't fan out
+                // fires once a batch.
+                let single = ta.event.once_per_turn
+                    || ta.event.once_per_batch
+                    || !(ta.event.per_damage_source || events::event_kind_fans_out(&ta.event.kind));
                 // CR 603.10a — a returned-to-hand listener sees its own return
                 // (recorded after the departure itself) and every return of its
                 // resolution step: Evacuation bouncing it ahead of a Bear.
@@ -153,10 +181,17 @@ impl GameState {
                     {
                         continue;
                     }
-                    let subject = events::event_subject(ev, &ta.event.kind);
-                    let event_amount = self.event_amount_for(ev);
+                    if let Some(n) = ta.event.batch_life_lost_exactly
+                        && let GameEvent::LifeLost { player, .. } = ev
+                        && super::life_events::batch_life_lost(events, *player) != n
+                    {
+                        continue;
+                    }
+                    let subject = self.trigger_subject(ev, &ta.event);
+                    let Some(event_amount) = self.damage_taken_amount_in(&ta.event, ev, events) else { continue };
                     if let Some(filter) = &ta.event.filter {
-                        let ctx = EffectContext::for_intervening_filter(snap.controller, listener, subject, event_amount);
+                        let ctx = EffectContext::for_intervening_filter(snap.controller, listener, subject, event_amount)
+                            .with_event_player(subject, events::trigger_that_player(self, ev));
                         if !self.evaluate_predicate(filter, &ctx) {
                             continue;
                         }

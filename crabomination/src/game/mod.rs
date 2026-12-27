@@ -28244,7 +28244,7 @@ impl GameState {
                     {
                         candidates.push(TriggerCandidate {
                             from_mana_ability: false,
-                            actor: None,
+                            actor: crate::game::effects::events::trigger_that_player(self, ev),
                             source: snap.id,
                             effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, all_events),
                             controller: snap.controller,
@@ -28288,7 +28288,7 @@ impl GameState {
                         {
                             candidates.push(TriggerCandidate {
                                 from_mana_ability: false,
-                                actor: None,
+                                actor: crate::game::effects::events::trigger_that_player(self, ev),
                                 source: src,
                                 effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, all_events),
                                 controller: ctrl,
@@ -28337,7 +28337,7 @@ impl GameState {
                         if crate::game::effects::event_matches_spec(self, ev, &ta.event, card) {
                             candidates.push(TriggerCandidate {
                                 from_mana_ability: false,
-                                actor: None,
+                                actor: crate::game::effects::events::trigger_that_player(self, ev),
                                 source: card.id,
                                 effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                 controller: card.controller,
@@ -28628,7 +28628,7 @@ impl GameState {
                             seen.push(s);
                         }
                         candidates.push(TriggerCandidate {
-                            actor: None,
+                            actor: crate::game::effects::events::trigger_that_player(self, ev),
                             source: card.id,
                             effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                             controller: card.owner,
@@ -28662,7 +28662,7 @@ impl GameState {
             }) {
                 candidates.push(TriggerCandidate {
                     from_mana_ability: false,
-                    actor: None,
+                    actor: crate::game::effects::events::trigger_that_player(self, ev),
                     source: card_id,
                     effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                     controller: player,
@@ -28707,7 +28707,7 @@ impl GameState {
                             {
                                 candidates.push(TriggerCandidate {
                                     from_mana_ability: false,
-                                    actor: None,
+                                    actor: crate::game::effects::events::trigger_that_player(self, ev),
                                     source: card.id,
                                     effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                     controller: card.owner,
@@ -30251,15 +30251,7 @@ impl GameState {
                 _ => None,
             }));
             // CR 603.3b — heard in place, queued past the depth (`hear_targeting`).
-            // The rest of the batch still to be put on the stack reads what died in it:
-            // the nested dispatch clears only its own (Stalking Vengeance's second death).
-            let batch = std::mem::take(&mut self.died_card_snapshots);
             self.hear_targeting(became);
-            if !batch.is_empty() {
-                for (id, snap) in batch.iter() {
-                    self.died_card_snapshots.insert(*id, snap.clone());
-                }
-            }
             // CR 702.21a — Ward triggers on becoming the target of an opponent's spell
             // or *ability*, triggered ones included; this path never charged it, so
             // Sundering Archaic's ETB exiled a Ward {2} permanent for free. Pushed last

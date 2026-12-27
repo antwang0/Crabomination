@@ -7974,8 +7974,11 @@ impl GameState {
         // After the loop: its `sba_scan_bits` calls are what raise the flag.
         if crate::card::static_grant_seen()
             && self.battlefield.iter().any(|c| {
+                // As printed: the fold may read nothing the zone's write counter
+                // misses, and a strip (a Domestication that lost its abilities) isn't
+                // on the card. The sweep behind the flag asks what is live.
                 c.gather_scan_bits() & crate::card::gather_spec::HAS_STATICS != 0
-                    && self.live_statics(c)
+                    && c.definition.static_abilities
                         .iter()
                         .any(|sa| {
                             matches!(

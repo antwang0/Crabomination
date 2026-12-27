@@ -40,6 +40,9 @@ def main():
     shown = total = 0
     last = None
     for line in open(a.rows, encoding="utf-8"):
+        # A panic's message may run over several lines.
+        if line.count("\t") < 2:
+            continue
         name, ev, row = line.rstrip("\n").split("\t", 2)
         total += 1
         said = re.sub(r"\([^)]*\)", "", text.get(name, "?"))

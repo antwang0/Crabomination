@@ -332,3 +332,104 @@ fn killed_before_it_could_turn() {
         assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "{name}");
     }
 }
+
+/// CR 603.2, 704.4: what killed it was heard first. 5 damage to everyone kills Darien, who makes five Soldiers of it; Flameblade Angel
+/// answers for its controller, itself and a Bear. Ob Nixilis hears a loss of exactly 1, and dead or alive not one of 5.
+#[test]
+fn heard_as_it_died() {
+    use crabomination::effect::{PlayerRef, Selector, Value};
+    let pyre = |n: i32| {
+        let everyone = Selector::Player(PlayerRef::EachPlayer);
+        let to = Selector::Both(std::sync::Arc::new(Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature)), std::sync::Arc::new(everyone));
+        CardDefinition { name: "Pyre", card_types: vec![CardType::Sorcery], effect: Effect::DealDamage { to, amount: Value::Const(n) }, ..Default::default() }
+    };
+    let rows: [(fn() -> CardDefinition, usize, i32, i32); 3] = [
+        // (listener, seat 0's Soldiers, seat 1's life, seat 0's cards in exile it may play)
+        (catalog::darien_king_of_kjeldor, 5, 15, 0),
+        (catalog::flameblade_angel, 0, 15 - 3, 0),
+        (catalog::ob_nixilis_captive_kingpin, 0, 15, 0),
+    ];
+    for (def, soldiers, theirs, playable) in rows {
+        let mut g = pod(2);
+        g.decider = Box::new(Yes);
+        ready(&mut g, 0, def());
+        ready(&mut g, 0, catalog::grizzly_bears());
+        g.active_player_idx = 1;
+        cast_by(&mut g, 1, pyre(5), &[]);
+        assert!(of_name(&g, def().name).is_empty());
+        let got = (of_name(&g, "Soldier").len(), life(&g, 1), g.exile.iter().filter(|c| c.may_play_until.is_some()).count() as i32);
+        assert_eq!(got, (soldiers, theirs, playable), "{}", def().name);
+    }
+}
+
+/// Body Launderer connives for the Bear that went with it, by one spell or by one check of state-based actions (CR 704.3).
+#[test]
+fn a_launderer_swept_with_a_bear() {
+    use crabomination::effect::{Duration, Selector, Value};
+    for shrink in [false, true] {
+        let mut g = pod(2);
+        let ids = vec![ready(&mut g, 0, catalog::body_launderer()), ready(&mut g, 0, catalog::grizzly_bears())];
+        let what = Selector::ExactObjects(ids);
+        let effect = if shrink {
+            Effect::PumpPT { what, power: Value::ZERO, toughness: Value::Const(-9), duration: Duration::EndOfTurn }
+        } else {
+            Effect::Destroy { what }
+        };
+        let had = g.players[0].library.len();
+        cast_by(&mut g, 0, CardDefinition { name: "Sweep", card_types: vec![CardType::Sorcery], effect, ..Default::default() }, &[]);
+        assert_eq!(g.players[0].library.len(), had - 1, "{shrink}");
+    }
+}
+
+/// CR 704.3 / 603.10a: 5 damage to everything kills the watcher and a Bear in one check, and it hears both, though its own death's
+/// trigger is aimed first. Each row: what seat 1's life and seat 0's are after it.
+#[test]
+fn swept_with_a_watcher() {
+    use crabomination::effect::{Selector, Value};
+    let rows: [(fn() -> CardDefinition, i32, i32); 4] = [
+        (catalog::blood_artist, 18, 22),
+        (catalog::falkenrath_noble, 18, 22),
+        (catalog::judith_the_scourge_diva, 18, 20),
+        (catalog::syr_vondam_sunstar_exemplar, 20, 21),
+    ];
+    for (def, theirs, mine) in rows {
+        let mut g = pod(2);
+        g.decider = Box::new(Yes);
+        ready(&mut g, 0, def());
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let to = Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature);
+        let pyre = CardDefinition { name: "Pyre", card_types: vec![CardType::Sorcery], effect: Effect::DealDamage { to, amount: Value::Const(5) }, ..Default::default() };
+        g.active_player_idx = 1;
+        cast_by(&mut g, 1, pyre, &[]);
+        assert_eq!((life(&g, 1), life(&g, 0)), (theirs, mine), "{}", def().name);
+    }
+}
+
+/// CR 603.3b: seat 1 casts on its turn, and what three players' permanents do about it is stacked seat 1's first, seat 0's last.
+#[test]
+fn a_cast_is_heard_in_turn_order() {
+    let mut g = pod(4);
+    for seat in [0, 1, 2, 3] { ready(&mut g, seat, catalog::ogre_recluse()); }
+    g.active_player_idx = 1;
+    announce(&mut g, 1, catalog::sol_ring(), &[]);
+    let order: Vec<usize> = g.stack.iter().filter_map(|i| match i {
+        crabomination::game::types::StackItem::Trigger { controller, .. } => Some(*controller),
+        _ => None,
+    }).collect();
+    assert_eq!(order, [1, 2, 3, 0]);
+}
+
+/// A Domestication that lost its abilities, and a state-based check after it: the board fold read what is live, and went stale. It
+/// still holds the Bear, since control is settled in layer 2 and abilities are lost in layer 6 (CR 613.6).
+#[test]
+fn a_domestication_without_its_text() {
+    use crabomination::effect::{Duration, Selector};
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    cast(&mut g, catalog::domestication(), &[perm(bear)]);
+    assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+    let aura = of_name(&g, "Domestication")[0];
+    resolve(&mut g, &Effect::LoseAllAbilities { what: Selector::This, duration: Duration::Permanent }, aura, 0);
+    settle(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+}

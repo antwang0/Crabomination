@@ -134,6 +134,9 @@
 //!   meta_sweep interposed  another's ability resolving above it changes nothing "this way", "that much" or "the exiled card" mean
 //!   meta_sweep rested   a source destroyed in response stays in the graveyard (CR 400.7)
 //!   meta_sweep owed     what an activated ability costs, beside its text (`scripts/owed_rows.py`; CR 602.2b)
+//!   meta_sweep swept    two killed by one check of state-based actions are two destroyed at once (CR 704.3)
+//!   meta_sweep lastbreath  what killed it was heard first: a sorcery that hurts everyone (CR 603.2)
+//!   meta_sweep fallen   ... and combat damage dealt with the damage that killed it (CR 510.2)
 //!   meta_sweep apnap    one event's triggers go on the stack in turn order, the active player's first (CR 603.3b)
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
@@ -1363,6 +1366,8 @@ fn main() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
+                "swept" => together::SWEEPS.to_vec(),
+                "lastbreath" => vec!["die"],
                 "batched" | "paired" | "tokened" => together::AT_ONCE.to_vec(),
                 "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "unspelled" => vec!["x spell", "creature", "artifact"],
@@ -1446,6 +1451,9 @@ fn main() {
                     "orphaned" | "resold" => together::orphaned(&def, ev, &mode),
                     "offturn" => together::offturn(&def, ev),
                     "infected" => together::infected(&def, ev),
+                    "fallen" => together::fallen(&def, ev),
+                    "swept" => together::swept(&def, ev),
+                    "lastbreath" => together::last_breath(&def, ev),
                     "apnap" => together::apnap(&def, ev),
                     "owed" => together::owed(&def, ev),
                     "rested" => together::rested(&def, ev),

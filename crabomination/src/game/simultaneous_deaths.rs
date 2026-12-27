@@ -483,6 +483,10 @@ impl GameState {
             seen.push(listener);
             let Some(snap) = self.died_card_snapshots.get(&listener) else { continue };
             let my_step = steps[dep];
+            let there_since = events[..dep]
+                .iter()
+                .rposition(|e| matches!(e, GameEvent::PermanentEntered { card_id } if *card_id == listener))
+                .map_or(0, |i| i + 1);
             for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
                 if !matches!(
                     ta.event.kind,
@@ -505,7 +509,8 @@ impl GameState {
                     && !ta.event.once_per_turn
                     && !ta.event.once_per_batch;
                 for (i, other) in events.iter().enumerate() {
-                    if steps[i] != my_step || left_or_sacrificed(other).is_none_or(|d| d == listener) {
+                    // What left in an earlier step, it saw go too, if it was there by then.
+                    if steps[i] > my_step || i < there_since || left_or_sacrificed(other).is_none_or(|d| d == listener) {
                         continue;
                     }
                     if !events::event_matches_spec(self, other, &ta.event, snap) {

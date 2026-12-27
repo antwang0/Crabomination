@@ -303,29 +303,15 @@ pub fn rested(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     Some(vec![format!("rose to {at}")])
 }
 
-/// What an activated ability has cost once it is on the stack: `scripts/owed_rows.py` reads it beside what is printed before the colon.
-pub fn owed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
-    if !ev.starts_with("act") { return None; }
-    let mut b = with(def, ev);
-    let (me, src) = (b.me, b.src);
-    for k in [CounterType::PlusOnePlusOne, CounterType::Charge] { b.g.battlefield_find_mut(src)?.add_counters(k, 5); }
-    // `fire` refuses an ability whose source is gone as it goes on the stack.
-    let idx = ev.as_bytes()[3] as usize - b'0' as usize;
-    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 8); }
-    let eff = def.activated_abilities.get(idx)?.effect.clone();
-    let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&eff, me, None);
-    let was = b.g.clone();
-    b.g.perform_action(GameAction::ActivateAbility { card_id: src, ability_index: idx, target, additional_targets, x_value: Some(2), mode: None }).ok()?;
-    let g = &b.g;
-    // A mana ability is over already: what it did can't be told from what it cost.
-    if g.stack.is_empty() { return None; }
+/// What `was` had that `g` hasn't: where the cards of seat `me` went, its life, what it tapped.
+fn spent(was: &GameState, g: &GameState, me: usize, src: CardId) -> Vec<String> {
     let mut out = vec![];
     let zones = |g: &GameState, id: CardId| {
         if g.battlefield_find(id).is_some() { "play" } else if g.exile.iter().any(|c| c.id == id) { "exile" }
         else if g.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == id)) { "graveyard" }
         else if g.players.iter().any(|p| p.hand.iter().any(|c| c.id == id)) { "hand" } else { "library" }
     };
-    if zones(g, src) != "play" { out.push(format!("this to {}", zones(g, src))); }
+    if was.battlefield_find(src).is_some() && zones(g, src) != "play" { out.push(format!("this to {}", zones(g, src))); }
     if let (Some(a), Some(c)) = (was.battlefield_find(src), g.battlefield_find(src)) {
         if a.tapped != c.tapped { out.push("tapped".into()); }
         let n = |c: &crabomination::card::CardInstance| c.counters.iter().map(|(_, n)| *n as i64).sum::<i64>();
@@ -343,7 +329,34 @@ pub fn owed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     out.sort();
     out.dedup();
     if out.is_empty() { out.push("mana".into()); }
-    Some(out)
+    out
+}
+
+/// What an activated ability has cost once it is on the stack, or a spell (`self`): `scripts/owed_rows.py` reads it beside what is
+/// printed before the colon, or as an additional cost.
+pub fn owed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if ev == "self" {
+        if def.is_land() { return None; }
+        let mut b = with(def, "etb");
+        let was = b.g.clone();
+        cast_me(&mut b)?;
+        if !b.g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == b.src)) { return None; }
+        return Some(spent(&was, &b.g, b.me, b.src));
+    }
+    if !ev.starts_with("act") { return None; }
+    let mut b = with(def, ev);
+    let (me, src) = (b.me, b.src);
+    for k in [CounterType::PlusOnePlusOne, CounterType::Charge] { b.g.battlefield_find_mut(src)?.add_counters(k, 5); }
+    // `fire` refuses an ability whose source is gone as it goes on the stack.
+    let idx = ev.as_bytes()[3] as usize - b'0' as usize;
+    for c in crabomination::mana::Color::ALL { b.g.players[me].mana_pool.add(c, 8); }
+    let eff = def.activated_abilities.get(idx)?.effect.clone();
+    let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&eff, me, None);
+    let was = b.g.clone();
+    b.g.perform_action(GameAction::ActivateAbility { card_id: src, ability_index: idx, target, additional_targets, x_value: Some(2), mode: None }).ok()?;
+    // A mana ability is over already: what it did can't be told from what it cost.
+    if b.g.stack.is_empty() { return None; }
+    Some(spent(&was, &b.g, me, src))
 }
 
 /// Every seat has one: what one event sets off goes on the stack in turn order, the active player's first (CR 603.3b).
@@ -366,4 +379,91 @@ pub fn apnap(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         _ => None,
     }).collect();
     (order.len() > 1 && !order.windows(2).all(|w| turns(w[0]) <= turns(w[1]))).then(|| vec![format!("turn of {active}: stacked {order:?}")])
+}
+
+/// How `swept` kills two at once: by one check of state-based actions (damage, or -60 toughness).
+pub const SWEEPS: [&str; 4] = ["wither", "o-wither", "hurt", "o-hurt"];
+
+/// `seat` casts a free sorcery that does `effect`, and everybody passes until nothing is left of it. Trigger and death are in one
+/// check, as they are in a game.
+fn cast_by(g: &mut GameState, seat: usize, effect: Effect) -> Option<()> {
+    g.active_player_idx = seat;
+    g.priority.player_with_priority = seat;
+    let card = CardDefinition { name: "Calamity", card_types: vec![crabomination::card::CardType::Sorcery], effect, ..Default::default() };
+    let id = g.add_card_to_hand(seat, card);
+    g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+    drain(g).then_some(())
+}
+
+/// The source and another creature are killed by one check of state-based actions: it hears the other as one destroyed with it does
+/// (CR 704.3, 603.10a).
+pub fn swept(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    if !def.is_creature() { return None; }
+    let theirs = how.starts_with("o-");
+    let run = |sweep: bool| {
+        let mut b = with(def, "die");
+        let (me, foe, src) = (b.me, b.seat[1], b.src);
+        let seat = if theirs { foe } else { me };
+        let g = &mut b.g;
+        let other = g.add_card_to_battlefield(seat, catalog::craw_wurm());
+        g.clear_sickness(other);
+        let both = || Selector::ExactObjects(vec![src, other]);
+        let effect = match how.trim_start_matches("o-") {
+            _ if !sweep => Effect::Destroy { what: both() },
+            "wither" => Effect::PumpPT { what: both(), power: Value::ZERO, toughness: Value::Const(-60), duration: Duration::EndOfTurn },
+            "hurt" => Effect::DealDamage { to: both(), amount: Value::Const(60) },
+            _ => return None,
+        };
+        cast_by(g, foe, effect)?;
+        if g.battlefield_find(src).is_some() || g.battlefield_find(other).is_some() { return None; }
+        Some(digest(&b.g, &b.seat, &[]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// A sorcery of seat 1's deals 2 to each creature and each player; the source dies of it, or is too
+/// tough to. What it heard, it heard: it was there (CR 603.2, 704.4). Only its own death may tell the two apart.
+pub fn last_breath(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if ev != "die" || !def.is_creature() { return None; }
+    let run = |dies: bool| {
+        let mut b = with(def, "die");
+        let (me, foe, src) = (b.me, b.seat[1], b.src);
+        let g = &mut b.g;
+        let now = g.computed_permanent(src)?.toughness;
+        upon(g, me, src, Effect::PumpPT { what: Selector::Target(0), power: Value::ZERO, toughness: Value::Const(if dies { 2 - now } else { 40 }), duration: Duration::Permanent });
+        g.check_state_based_actions();
+        g.battlefield_find(src)?;
+        let all = |f| Selector::EachPermanent(f);
+        let to = Selector::Both(std::sync::Arc::new(all(crabomination::card::SelectionRequirement::Creature)), std::sync::Arc::new(Selector::Player(PlayerRef::EachPlayer)));
+        cast_by(g, foe, Effect::DealDamage { to, amount: Value::Const(2) })?;
+        if g.battlefield_find(src).is_some() == dies { return None; }
+        Some(digest(&b.g, &b.seat, &[src]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// The source and an Angel attack; a wall blocks the source, and kills it or doesn't. The Angel's damage was dealt in that same
+/// moment: what the source hears of it, it hears (CR 510.2, 603.2).
+pub fn fallen(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if ev != "attack" || !def.is_creature() || def.triggered_abilities.is_empty() { return None; }
+    let run = |deadly: bool| {
+        let mut b = with(def, ev);
+        let (me, foe, src) = (b.me, b.seat[1], b.src);
+        let g = &mut b.g;
+        let wall = CardDefinition { name: "Wall", card_types: vec![crabomination::card::CardType::Creature], power: if deadly { 60 } else { 0 }, toughness: 60, keywords: vec![Keyword::Reach], ..Default::default() };
+        let wall = g.add_card_to_battlefield(foe, wall);
+        let angel = g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel")?.id;
+        g.step = TurnStep::DeclareAttackers;
+        let target = AttackTarget::Player(foe);
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: src, target }, Attack { attacker: angel, target }])).ok()?;
+        for _ in 0..40 {
+            if g.step == TurnStep::DeclareBlockers && g.block_declaration_due(foe) { break; }
+            pass(g)?;
+        }
+        g.perform_action(GameAction::DeclareBlockers(vec![(wall, src)])).ok()?;
+        for _ in 0..60 { if g.step == TurnStep::PostCombatMain { break; } pass(g)?; }
+        if !drain(g) || g.battlefield_find(src).is_some() == deadly { return None; }
+        Some(digest(g, &b.seat, &[src, wall]))
+    };
+    diff(run(false)?, run(true)?)
 }

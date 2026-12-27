@@ -66,6 +66,14 @@ def main():
         keyed = " / ".join(l for l in lines if ":" not in re.sub(r"\([^)]*\)", "", l))
         named = " / ".join(costs) + " / " + keyed
         why = []
+        if (cast := evs.pop("self", None)) is not None:
+            extra = " ".join(re.findall(r"additional cost to cast[^.]*\.", said, re.I))
+            kinds = {re.sub(r" -?\d+$", "", p) for p in cast}
+            for kind in kinds - {"mana"}:
+                if not re.search(PAYS[kind], extra + keyed, re.I):
+                    why.append(f"cast paid '{kind}'")
+            if extra and " or " not in extra and kinds == {"mana"} and not re.search(r"you may|choose|reveal|behold", extra, re.I):
+                why.append("cast paid nothing more")
         for ev, paid in evs.items():
             for p in paid:
                 kind = re.sub(r" -?\d+$", "", p)

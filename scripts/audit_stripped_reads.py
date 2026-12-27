@@ -38,6 +38,7 @@ REVIEWED = {
     "mint_reads_co_arrivals": SCAN,
     "prevent_static_scan": SCAN,
     "goaders": SCAN,  # `board_goads` asks
+    "sba_board_walk": SCAN,  # memoized on the zone's writes, which a strip isn't; the sweep behind the flag asks
     "stopped_by": SCAN,  # a dry run without them does
     "entry_cost": CARD,
     "has_entry_cost": CARD,

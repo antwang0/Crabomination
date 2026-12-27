@@ -37,7 +37,7 @@ impl GameState {
                         seen.push(s);
                     }
                     candidates.push(TriggerCandidate {
-                        actor: None,
+                        actor: crate::game::effects::events::trigger_that_player(self, ev),
                         source: card.id,
                         effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
                         controller: card.owner,

@@ -211,6 +211,14 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
   (The Skullspore Nexus made a 1/1), and a card in the graveyard only since then hears nothing (Bridge from Below, Soul Shredder).
 - ✅ **CR 603.10: the second of two targeted triggers off one event read printed power.** Choosing the first one's target dispatched `BecameTarget`, whose end cleared
   `died_card_snapshots` for the rest of the batch (Stalking Vengeance, Death's Presence, Beifong's Bounty Hunters). The push holds them over it.
+- ✅ **CR 704.3 / 603.10a: a watcher killed by the same state-based check hears the others** (Blood Artist, Judith, Syr Vondam beside a Bear under a Pyroclasm, in
+  Commander games): its own aimed death trigger was put on the stack first and cleared the batch's record. `hear_targeting` keeps `died_card_snapshots` over its dispatch.
+- ✅ **CR 603.2 / 704.4: what killed it, it heard** (`departed_listeners.rs` hears damage to a player, tokens, mills, scries, discards and cards leaving a graveyard,
+  by the live walk's own rules: Darien, Flameblade Angel, Dragonborn Champion). ⚠ Not "put into a graveyard from anywhere" (Sefris ruling). Ob Nixilis, Captive
+  Kingpin answered any loss as he died. A dead listener's trigger knows "that player" (`actor` was `None` in six look-back lanes).
+- ✅ **CR 603.3b: triggers off a cast are stacked in turn order**; on an opponent's turn seat 0's went below everybody's (`fire_spell_cast_triggers`).
+- ✅ **CR 400.7: Jace, Vryn's Prodigy, Nicol Bolas, the Ravager, Huatli and Vorinclex killed in response to "exile him, then return him transformed"** stay dead.
+- ✅ The state-based board fold read live statics, which no write to the battlefield announces: a Domestication that lost its abilities tripped its audit.
 - ✅ **A death trigger's filter reads the last-known power** of the dead and of its source (`trigger_subject_lki`; Drizzt under an anthem).
 - ✅ **CR 400.7: a source that died with the trigger's subject is not found** (Magus of the Bridge exiled itself out of the graveyard, Squirrel Sanctuary came back):
   `SOURCE_GONE` from the push. An Aura that went the way of its host is (400.7f).
@@ -220,7 +228,8 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
 - ✅ **"Put a counter on it. If you do / when you do" where none goes on** (`shortcut::if_counters`: 14 cards), and "you may search. If you do" where nobody may
   (`Predicate::CanSearchLibrary`, `optional_offer_forbidden`): Prishe's Wanderings, Elfhame Sanctuary, Trench Gorger, Unlucky Cabbage Merchant.
 - ✅ `scripts/list_drift.py`: Penance Stare was fenced off as a playtest card and six of Nauctis' as Arena's own; all are in paper sets now.
-- 🔎 Dry: `tokened`, `offturn`, `infected`, `warded` (22,000 cards; every row read is what the card prints).
+- 🔎 `meta_sweep` relations, new: `batched`, `paired`, `swept`, `lastbreath`, `fallen`, `apnap`, `rested` found the above; `tokened`, `offturn`, `infected`, `warded`,
+  `orphaned`, `resold`, `interposed` and `owed` (what each cost took, against the text: 5,800 cards) are dry.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 
