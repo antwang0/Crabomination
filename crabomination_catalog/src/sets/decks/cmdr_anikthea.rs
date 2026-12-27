@@ -224,8 +224,8 @@ pub fn battle_at_the_helvault() -> CardDefinition {
 }
 
 /// Battle for Bretagard — I: a 1/1 white Human Warrior. II: a 1/1 green Elf
-/// Warrior. III: copy any number of artifact and creature tokens you control
-/// with different names.
+/// Warrior. III: copy artifact and creature tokens you control with different
+/// names — one of each name.
 pub fn battle_for_bretagard() -> CardDefinition {
     saga(
         "Battle for Bretagard",
@@ -261,12 +261,11 @@ pub fn battle_for_bretagard() -> CardDefinition {
             ),
             (
                 3,
-                Effect::ForEachChosen {
-                    from: Selector::OnePerDistinctName(
+                Effect::ForEach {
+                    selector: Selector::OnePerDistinctName(
                         R::IsToken.and(R::ControlledByYou).and(R::Artifact.or(R::Creature)),
                     ),
                     body: Box::new(copy_of(Selector::TriggerSource)),
-                    headless_takes: Some(R::Any),
                 },
             ),
         ],

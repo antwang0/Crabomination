@@ -23,7 +23,7 @@ Four changes, all reversible from `git log -p`, and **no body was edited**:
 | Set / topic | Status | Lines |
 | --- | --- | --- |
 | [Arena's own cards (`decks/alchemy_*`)](#arenas-own-cards-decksalchemy_) | closed — 794 in, approximations only | 45 |
-| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 841 in, next candidates listed | 45 |
+| [Playtest and un-set cards, and the last paper gaps](#playtest-and-un-set-cards-decksplaytest_-and-the-last-paper-gaps) | open — 840 in, next candidates listed | 45 |
 | [The 2026-12-21 oracle refresh — CLOSED 2026-12-22](#the-2026-12-21-oracle-refresh--closed-2026-12-22) | closed — 1 residual | 15 |
 | [The LAND-CYCLE class — one body a cycle, and the one that was a rules bug](#the-land-cycle-class--one-body-a-cycle-and-the-one-that-was-a-rules-bug) | open — 5 cycles closed, 12 lands still missing | 55 |
 | [The fan-out family's third ratchet — "each player" is not "each opponent"](#the-fan-out-familys-third-ratchet--each-player-is-not-each-opponent) | closed — 1 residual | 22 |
@@ -180,7 +180,7 @@ on the first entrant; Covercast is read in the hand, the graveyard and on the st
 Opened 2026-12-24 (two-hundred-twentieth). Legal in no format (`all_factories::is_playtest`, `DeckError::PlaytestCard`);
 no salted pod and no random conjure deals them. `playtest_kit.rs` has the shorthand, `token_of` a printed card as a token.
 
-**In:** 841 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
+**In:** 840 whose text the ordinary rules carry (dice, coins, charms, devotion to a clan, double legends, rulebreakers).
 `unknown_event_{a,b,c,d,e}.rs` hold 102 of the Unknown Event's (`unk`, two-hundred-thirty-fourth). The 62 before them
 (two-hundred-thirty-second): `playtest_d.rs`, the Astral and Dreamcast cards, all random numbers (`Effect::ChooseModeAtRandom` per outcome,
 `CastRandomCopyFree`, `PreventRandomEachTimeThisTurn`), and `playtest_e.rs`, Mystery Booster 2's that needed one small rule each.
@@ -211,8 +211,8 @@ Crown, Boulder Jockey), a
 card that changes in the library (Plant a Sapling), "way behind" and "afraid of you" watchers (Knight of Lost Causes, Creepy
 Crawler). `scripts/preview_gaps.py` lists what is missing; it doesn't see a card whose name a token shares (Faerie Dragon).
 Two-hundred-fifty-first: 37 more, `playtest_{q,r}.rs` and `unsets_b.rs`. Two-hundred-fifty-third: the Theros challenge decks and the Heroes, 65 cards (`hero_path.rs`; the modes are `game/challenge.rs`, the deck counts
-mtg.wtf's `deck/tfth|tbth|tdag`), and ten more in `playtest_s.rs`. The Horde's own Unquenchable Fury shares its name with another card and is no factory.
-Looked at and left: the "Team Cloudspire / Team Speed Demons" instants whose two halves target different things (a cast would have to know its
+mtg.wtf's `deck/tfth|tbth|tdag`), and nine more in `playtest_s.rs`. The Horde's own Unquenchable Fury shares its name with another card and is no factory.
+Looked at and left: Keeper of the Crown // Coronation of the Wilds ({L}), the "Team Cloudspire / Team Speed Demons" instants whose two halves target different things (a cast would have to know its
 team's slots), Oddric, Lunar Marquis (tantrum, and a shared activated ability), Wheel of Not Ideal (a card goes to its owner's hand).
 
 **The last paper gaps, closed:** the banned and restricted cards that every earlier list skipped (`decks/restricted.rs`: Balance,

@@ -206,8 +206,9 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - ✅ **Client, CR 508.4: a battle could be highlighted as a target of an attack and not clicked** (`attack_on`): the click aimed at planeswalkers alone.
   A default attack goes at a permanent where no player can be attacked.
 - ✅ A Hero is a card type (`CardType::Hero`), a permanent; Head and Reveler are creature types.
-- ✅ Surprise, Nerd! (`inverted_boosts.rs`), "you become the starting player" (`OpeningHandEffect::BecomeStartingPlayer`), Mana Max's Treasures (`mana_burn.rs`), and seven more in `playtest_s.rs`.
-- ✅ Battle for Bretagard III asks which tokens to copy. Stale row: Sunscourge Champion's discard (`commander_texts.rs`).
+- ✅ Surprise, Nerd! (`inverted_boosts.rs`), "you become the starting player" (`OpeningHandEffect::BecomeStartingPlayer`), Mana Max's Treasures (`mana_burn.rs`), and six more in `playtest_s.rs`.
+- Stale rows: Sunscourge Champion's discard (`commander_texts.rs`), Battle for Bretagard's "nor a decline" (a person was asked all along).
+- ⚠ `preview_gaps.py` prints a card's faces one a line: "Sorcery — Adventure" is half of a card, not one of its own.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine) — rows left open, five rocks and a lock for the pod bots, 37 playtest and un-set cards
 

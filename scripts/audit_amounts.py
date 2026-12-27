@@ -42,6 +42,7 @@ VERBS = {
 # Reviewed rows: (name, verb) -> why the unprinted constant is right, or the
 # approximation's own doc comment that already names it.
 REVIEWED = {
+    ("Massacre Totem", "mill"): "'put the top seven cards of the Horde's library into its graveyard'",
     ("Just Desserts", "damage"): "π, less its smidgen",
     ("At Least It's a Dry Heat", "damage"): "1,000,000 with its commas",
     ("Ashuza's Breath", "damage"): "0 to 2 at random for each creature",
