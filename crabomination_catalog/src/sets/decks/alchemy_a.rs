@@ -1683,9 +1683,9 @@ pub fn vodalian_tide_mage() -> CardDefinition {
 pub fn jukai_liberator() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(1), g()]))],
-        triggered_abilities: vec![on_combat_damage(Effect::ChooseMode(vec![
-            seek(R::Nonland.and(R::PermanentCard)),
-            seek(R::Land),
+        triggered_abilities: vec![on_combat_damage(crate::effect::shortcut::your_choice_of([
+            ("Nonland", seek(R::Nonland.and(R::PermanentCard))),
+            ("Land", seek(R::Land)),
         ]))],
         ..creature("Jukai Liberator", cost(&[generic(2), g()]), vec![C::Snake, C::Ninja], 3, 3)
     }

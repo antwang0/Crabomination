@@ -3755,7 +3755,8 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
 - 🟡 Geralf, the Fleshwright: a Zombie token that came and went isn't counted.
-- 🟡 Orcish Bowmasters (frozen): the draw step's first card is exempt by count, so a doubled first draw triggers twice.
+- 🟡 Stand or Fall: a creature that arrives after the piles are made can still block.
+- 🟡 Druid of the Emerald Grove: searches after its roll, not before.
 
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 

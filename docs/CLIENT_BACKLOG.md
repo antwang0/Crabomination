@@ -62,7 +62,7 @@ The method: list what the engine has (`GameAction`, `ClientView`) and grep the c
   own shrouded creature isn't ringed.
 - ✅ A menu row says what the ability does ("Target creature gains haste until end of turn", not "Grant keyword"), and a
   prompt says what its target is ("another target nonblack creature with power 2 or less"): `view::ability_row_text`,
-  `SelectionRequirement::target_noun`. ⏳ A few hundred effects still go by their variant's name (`humanised_variant_name`).
+  `SelectionRequirement::target_noun`. Costs, conditions and triggers too (`server/{cost_words,trigger_words}.rs`, `effect/words.rs`); `scripts/cost_rows.py` lists what still differs from the card. ⏳ ~350 effects, most on one card, still go by their variant's name (`humanised_variant_name`).
 - ✅ The log speaks to you ("You added", "your graveyard", "You win") and is in the past tense throughout.
 - Seen on a screen: the Vehicle's crew row, the violet glow, the Greaves equipped by mouse. The rest is checked by unit tests over
   projected views.

@@ -541,22 +541,22 @@ pub fn the_third_doctor() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ChooseMode(vec![
-                Effect::CreateToken {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("A Clue token", Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(crabomination_base::tokens::clue_token()),
-                },
-                Effect::CreateToken {
+                }),
+                ("A Food token", Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
-                },
-                Effect::CreateToken {
+                }),
+                ("A Treasure token", Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
-                },
+                }),
             ]),
         }],
         ..Default::default()

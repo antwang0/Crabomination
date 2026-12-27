@@ -196,8 +196,9 @@ fn vision_spectral_synthezoid() {
         g.players[0].mana_pool = Default::default();
         g.priority.player_with_priority = 0;
         let ok = g
-            .perform_action(GameAction::CastFromZoneWithoutPaying {
+            .perform_action(GameAction::CastSpellAlternative {
                 card_id,
+                pitch_card: None,
                 target: None,
                 additional_targets: vec![],
                 mode: None,
@@ -239,6 +240,8 @@ fn stand_or_fall() {
     assert!(attack(&mut g, bear, 1));
     let able = guards.iter().filter(|&&c| block(&mut g.clone(), &[(c, bear)])).count();
     assert_eq!(able, 1, "{}", asked(&g));
+    let late = enters(&mut g, 1, catalog::hill_giant());
+    assert!(!block(&mut g, &[(late, bear)]), "in neither pile");
 }
 
 /// One more blocker's worth while you are the monarch.

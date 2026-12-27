@@ -1296,6 +1296,21 @@ fn main() {
     let only = a.get(2).cloned().filter(|s| !s.is_empty());
     std::panic::set_hook(Box::new(|p| PANICKED.set(p.location().map_or(String::new(), |l| format!("{}:{}", l.file(), l.line())))));
     let defs: Vec<_> = crabomination::catalog::sets::all_factories::all_catalog_card_factories().collect();
+    // `costs`: each activated ability's row as the client shows it (`scripts/cost_rows.py`).
+    if mode == "costs" {
+        for def in defs.iter().map(|f| f()) {
+            for (face, d) in std::iter::once(&def).chain(def.back_face.as_deref()).enumerate() {
+                for (i, a) in d.activated_abilities.iter().enumerate() {
+                    let [cost, gate, effect] = crabomination::server::view::ability_words(a, d);
+                    println!("{}\t{face}.{i}\t{cost}\t{gate}\t{}\t{effect}", def.name, a.condition.as_ref().map_or(String::new(), |c| format!("{c:?}")));
+                }
+                for (i, t) in d.triggered_abilities.iter().enumerate() {
+                    println!("{}\t{face}.t{i}\t{}\t\t{:?}\t", def.name, crabomination::server::view::trigger_text(t), t.event.filter);
+                }
+            }
+        }
+        return;
+    }
     let next = std::sync::atomic::AtomicUsize::new(0);
     let runs = std::sync::atomic::AtomicUsize::new(0);
     // `PART=1/4`: every fourth card, from the second.

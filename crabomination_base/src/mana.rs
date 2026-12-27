@@ -1145,6 +1145,41 @@ pub enum SpendRestriction {
 }
 
 impl SpendRestriction {
+    /// "creature spells", what the mana may pay for; "" for a rare one.
+    pub fn words(&self) -> &'static str {
+        use SpendRestriction as S;
+        match self {
+            S::InstantSorceryOnly => "instants and sorceries",
+            S::CreatureOnly | S::CreatureHaste => "creature spells",
+            S::ArtifactOnly => "artifacts",
+            S::ArtifactSpellsOnly => "artifact spells",
+            S::ArtifactAbilitiesOnly => "abilities of artifacts",
+            S::AbilitiesOnly => "abilities",
+            S::NoncreatureSpellsOnly => "noncreature spells",
+            S::XCostsOnly => "costs with {X}",
+            S::PlaneswalkerSpellsOnly => "planeswalker spells",
+            S::LegendarySpell => "legendary spells",
+            S::CreatureSpellsOrAbilities => "creatures and their abilities",
+            S::CreatureAbilitiesOnly => "abilities of creatures",
+            S::TurnFaceUpOnly => "turning a permanent face up",
+            S::SpellFromGraveyard => "spells from your graveyard",
+            S::MulticoloredSpell => "multicolored spells",
+            S::LandAbilitiesOnly => "abilities of lands",
+            S::KickedSpellsOnly => "kicked spells",
+            S::EquipmentOnly => "Equipment",
+            S::CumulativeUpkeepOnly => "cumulative upkeep",
+            S::CommanderSpellsOnly => "your commander",
+            S::ColorlessSpellsOrAbilities => "colorless spells and their abilities",
+            S::SpellsOnly => "spells",
+            S::SpellFromExile => "spells from exile",
+            S::NotSpellsFromHand | S::SpellsNotFromHand => "spells not from your hand",
+            S::PowerUpOnly => "power-up abilities",
+            _ => "",
+        }
+    }
+}
+
+impl SpendRestriction {
     /// Short human-readable clause for the client's floated-mana HUD
     /// ("only creature spells"). Riders that don't actually restrict spending
     /// return `None`.

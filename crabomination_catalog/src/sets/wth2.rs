@@ -619,15 +619,15 @@ pub fn lava_storm() -> CardDefinition {
     instant(
         "Lava Storm",
         cost(&[generic(3), r(), r()]),
-        Effect::ChooseMode(vec![
-            Effect::DealDamage {
+        crate::effect::shortcut::your_choice_of([
+            ("Attacking creatures", Effect::DealDamage {
                 to: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
                 amount: Value::Const(2),
-            },
-            Effect::DealDamage {
+            }),
+            ("Blocking creatures", Effect::DealDamage {
                 to: Selector::EachPermanent(R::Creature.and(R::IsBlocking)),
                 amount: Value::Const(2),
-            },
+            }),
         ]),
     )
 }

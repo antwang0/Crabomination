@@ -8,13 +8,13 @@
 use crate::card::{CardId, CardInstance};
 use crate::effect::Effect;
 use crate::game::{GameState, StackItem};
-use crate::mana::ManaSymbol;
 use crate::net::{
     AbilityView, ClientView, ExileCardView, GraveyardCardView, HandCardView, KnownCard,
     KnownStackItem, LibraryView, PendingDecisionView, PermanentView, PlayerView, StackItemKind,
     StackItemView,
 };
 use crate::player::Player;
+use super::cost_words::{ability_cost_label, condition_words};
 
 /// Project the authoritative `state` into the view visible to `seat`.
 pub fn project(state: &GameState, seat: usize) -> ClientView {
@@ -2081,8 +2081,8 @@ fn project_static_ability_labels(card: &CardInstance) -> Vec<String> {
         for a in &bonus.activated_abilities {
             out.push(format!(
                 "Equipped: {}: {}",
-                ability_cost_label(a),
-                ability_effect_label(&a.effect)
+                ability_cost_label(a, None),
+                ability_row_text(&a.effect)
             ));
         }
     }
@@ -2106,20 +2106,23 @@ fn project_activated_ability_labels(card: &CardInstance) -> Vec<String> {
         .iter()
         .filter(|a| !matches!(a.effect, Effect::AddMana { .. }))
         .map(|a| {
-            let cost = ability_cost_label(a);
-            let eff = ability_effect_label(&a.effect);
-            if cost.is_empty() {
-                eff.to_string()
-            } else {
-                format!("{cost}: {eff}")
-            }
+            let cost = ability_cost_label(a, Some(&card.definition));
+            format!("{cost}: {}", ability_row_text(&a.effect))
         })
         .collect()
 }
 
-/// One-line summary per triggered ability for the client tooltip, "Event:
-/// Effect" ("ETB: Draw a card", "Magecraft: Drain 1"): the prefix from
-/// `trigger_event_label`, the body from `ability_effect_label`.
+/// "Whenever another creature you control dies, if it's your turn, draw a card".
+#[doc(hidden)]
+pub fn trigger_text(t: &crate::card::TriggeredAbility) -> String {
+    let gate = match super::trigger_words::trigger_condition(&t.event) {
+        gate if gate.is_empty() => gate,
+        gate => format!(", if {gate}"),
+    };
+    format!("{}{gate}, {}", super::trigger_words::trigger_words(&t.event), mode_description(&t.effect))
+}
+
+/// One line per triggered ability for the client tooltip ([`trigger_text`]).
 fn project_triggered_ability_labels(card: &CardInstance) -> Vec<String> {
     // Printed triggers plus any an Equipment grants to the creature it's
     // attached to (CR 702.6e — `EquipBonus.triggered_abilities`, the Sword
@@ -2135,229 +2138,9 @@ fn project_triggered_ability_labels(card: &CardInstance) -> Vec<String> {
         .iter()
         .chain(granted)
         .map(|t| {
-            let evt = trigger_event_label(&t.event);
-            let eff = ability_effect_label(&t.effect);
-            if evt.is_empty() {
-                eff.to_string()
-            } else {
-                format!("{evt}: {eff}")
-            }
+            trigger_text(t)
         })
         .collect()
-}
-
-/// Short label for a trigger event-spec, the prefix in
-/// `project_triggered_ability_labels`. "" for unrecognized kinds, so the
-/// caller falls back to the bare effect label.
-enum SpellCastKind {
-    InstantOrSorcery,
-    Creature,
-    Other,
-}
-
-/// Classify a "whenever you cast a spell" trigger by the card-type gate in its
-/// filter, so the client chip reads "Magecraft" only for the instant/sorcery
-/// gate and "Creature cast" for a creature gate (Halcyon Glaze).
-fn spellcast_filter_kind(filter: Option<&crate::card::Predicate>) -> SpellCastKind {
-    use crate::card::{CardType, Predicate, SelectionRequirement as R};
-    fn req_mentions(r: &R, ct: &CardType) -> bool {
-        match r {
-            R::HasCardType(c) => c == ct,
-            R::Creature if matches!(ct, CardType::Creature) => true,
-            R::And(a, b) | R::Or(a, b) => req_mentions(a, ct) || req_mentions(b, ct),
-            _ => false,
-        }
-    }
-    fn pred_kind(p: &Predicate) -> SpellCastKind {
-        match p {
-            Predicate::EntityMatches { filter, .. } => {
-                if req_mentions(filter, &CardType::Instant)
-                    || req_mentions(filter, &CardType::Sorcery)
-                {
-                    SpellCastKind::InstantOrSorcery
-                } else if req_mentions(filter, &CardType::Creature) {
-                    SpellCastKind::Creature
-                } else {
-                    SpellCastKind::Other
-                }
-            }
-            Predicate::All(parts) => parts
-                .iter()
-                .map(pred_kind)
-                .find(|k| !matches!(k, SpellCastKind::Other))
-                .unwrap_or(SpellCastKind::Other),
-            _ => SpellCastKind::Other,
-        }
-    }
-    filter.map(pred_kind).unwrap_or(SpellCastKind::Other)
-}
-
-fn trigger_event_label(event: &crate::card::EventSpec) -> &'static str {
-    use crate::card::{EventKind, EventScope};
-    // "Whenever you cast a [kind] spell" — distinguish magecraft (instant or
-    // sorcery) from a creature-cast trigger (Halcyon Glaze) by inspecting the
-    // filter's card-type gate instead of assuming any filter means magecraft.
-    if matches!(event.kind, EventKind::SpellCast)
-        && matches!(event.scope, EventScope::YourControl)
-    {
-        return match spellcast_filter_kind(event.filter.as_ref()) {
-            SpellCastKind::InstantOrSorcery => "Magecraft",
-            SpellCastKind::Creature => "Creature cast",
-            SpellCastKind::Other => "Spell cast",
-        };
-    }
-    // "Whenever this becomes the target of a [filter] spell or ability" — the
-    // plain "Becomes target" label hides the restriction that decides whether
-    // the trigger fires at all (Fugitive Druid's Aura spells).
-    if matches!(event.kind, EventKind::BecameTarget)
-        && let Some(causer) = event.causer_filter.as_ref()
-    {
-        use crate::card::{EnchantmentSubtype, SelectionRequirement as R};
-        return match causer {
-            R::HasEnchantmentSubtype(EnchantmentSubtype::Aura) => "Targeted by Aura",
-            R::Creature => "Targeted by creature",
-            R::Artifact => "Targeted by artifact",
-            R::Enchantment => "Targeted by enchantment",
-            _ => "Targeted (filtered)",
-        };
-    }
-    match (&event.kind, event.scope) {
-        (EventKind::EntersBattlefield, EventScope::SelfSource) => "ETB",
-        (EventKind::EntersBattlefield, EventScope::AnotherOfYours) => "Another ETB",
-        (EventKind::EntersBattlefield, EventScope::AnyPlayer) => "Any ETB",
-        (EventKind::CreatureDied, EventScope::SelfSource) => "Dies",
-        (EventKind::CreatureDied, EventScope::AnotherOfYours) => "Other dies",
-        (EventKind::CreatureDied, EventScope::YourControl) => "Your creature dies",
-        (EventKind::CreatureDied, EventScope::AnyPlayer) => "Creature dies",
-        (EventKind::CreatureSacrificed, EventScope::SelfSource) => "Sacrificed",
-        (EventKind::CreatureSacrificed, EventScope::YourControl) => "You sacrifice",
-        (EventKind::PermanentSacrificed, EventScope::YourControl) => "You sacrifice",
-        (EventKind::PermanentLeavesBattlefield, _) => "Leaves bf",
-        (EventKind::Attacks, EventScope::SelfSource) => "Attacks",
-        (EventKind::Attacks, EventScope::YourControl) => "You attack",
-        (EventKind::Attacks, EventScope::AnotherOfYours) => "Another attacks",
-        (EventKind::Blocks, EventScope::SelfSource) => "Blocks",
-        (EventKind::BlocksNOrMore(_), EventScope::SelfSource) => "Blocks 2+",
-        (EventKind::BecomesBlockedByNOrMore(_), EventScope::SelfSource) => "Blocked by 2+",
-        (EventKind::BecomesBlocked, EventScope::SelfSource) => "Becomes blocked",
-        (EventKind::AttacksAndIsntBlocked, EventScope::SelfSource) => "Unblocked",
-        (EventKind::CardCycled, EventScope::SelfSource) => "Cycle",
-        (EventKind::CardCycled, EventScope::YourControl) => "You cycle",
-        (EventKind::CardDrawn, EventScope::YourControl) => "On draw",
-        (EventKind::CardDrawn, EventScope::SelfSource) => "On self-draw",
-        (EventKind::CardDiscarded, EventScope::YourControl) => "On discard",
-        (EventKind::LifeGained, EventScope::YourControl) => "On lifegain",
-        (EventKind::LifeGained, EventScope::AnyPlayer) => "Any lifegain",
-        (EventKind::LifeLost, EventScope::YourControl) => "On life loss",
-        (EventKind::LifeLost, EventScope::OpponentControl) => "Opp life loss",
-        (EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource) => "Combat dmg",
-        (EventKind::DealsCombatDamageToPlayer, EventScope::YourControl) => "Your combat dmg",
-        (EventKind::DealsCombatDamageToPlaneswalker, EventScope::SelfSource) => "Combat dmg to PW",
-        (EventKind::DealsCombatDamageToPlaneswalker, EventScope::YourControl) => "Your combat dmg to PW",
-        (EventKind::Performed(crate::effect::KeywordAct::DamagedNoncreature), _) => "Dmg to PW or battle",
-        (EventKind::ControllerDealtCombatDamage, EventScope::SelfSource) => "You're hit",
-        (EventKind::DealsCombatDamageToCreature, EventScope::SelfSource) => "Combat dmg to crea",
-        (EventKind::YourInstantOrSorceryDealtDamage, _) => "Your spell deals dmg",
-        (EventKind::YourInstantOrSorceryDealtDamageToPlayer, _) => "Your spell hits a player",
-        (EventKind::LandPlayed, EventScope::YourControl) => "Landfall",
-        (EventKind::LandPlayed, EventScope::AnyPlayer) => "Any landfall",
-        (EventKind::SpellCast, EventScope::OpponentControl) => "Opp casts",
-        (EventKind::SpellCast, EventScope::AnyPlayer) => "Any cast",
-        (EventKind::TurnBegins, _) => "Turn begins",
-        (EventKind::CardLeftGraveyard, EventScope::YourControl) => "GY leaves",
-        (EventKind::CardLeftGraveyard, EventScope::AnyPlayer) => "Any GY leave",
-        (EventKind::CounterAdded(_), EventScope::SelfSource) => "On counter",
-        (EventKind::CounterAdded(_), EventScope::YourControl) => "On any counter",
-        (EventKind::AbilityActivated, _) => "Ability activated",
-        (EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Exhaust), _) => "Exhaust activated",
-        (EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::Adapt), _) => "Adapt activated",
-        (EventKind::BecameTarget, EventScope::SelfSource) => "Becomes target",
-        (EventKind::Blocks, EventScope::AnotherOfYours) => "Another blocks",
-        // CR 509 — a creature *you control* becomes blocked (the attacker side,
-        // e.g. Tattered Ratter's "whenever a Rat you control becomes blocked").
-        (EventKind::BecomesBlocked, EventScope::YourControl) => "Yours blocked",
-        (EventKind::PermanentSacrificed, EventScope::SelfSource) => "Self sac",
-        (EventKind::PermanentSacrificed, EventScope::AnyPlayer) => "Any sac",
-        (EventKind::CreatureSacrificed, EventScope::AnyPlayer) => "Any creature sac",
-        (EventKind::CardDrawn, EventScope::AnyPlayer) => "Any draw",
-        (EventKind::CardDiscarded, EventScope::AnyPlayer) => "Any discard",
-        (EventKind::CardDiscarded, EventScope::SelfSource) => "Self discard",
-        (EventKind::LifeGained, EventScope::SelfSource) => "Self gains life",
-        (EventKind::LifeLost, EventScope::SelfSource) => "Self loses life",
-        (EventKind::LifeLost, EventScope::AnyPlayer) => "Any life loss",
-        (EventKind::Attacks, EventScope::AnyPlayer) => "Any attacks",
-        (EventKind::Attacks, EventScope::OpponentControl) => "Opp attacks",
-        (EventKind::AttacksAndIsntBlocked, EventScope::YourControl) => "Your unblocked",
-        (EventKind::StepBegins(crate::game::types::TurnStep::Untap), _) => "Untap step",
-        (EventKind::StepBegins(crate::game::types::TurnStep::Upkeep), _) => "Upkeep",
-        (EventKind::StepBegins(crate::game::types::TurnStep::Draw), _) => "Draw step",
-        (EventKind::StepBegins(crate::game::types::TurnStep::PreCombatMain), _) => "Main 1",
-        (EventKind::StepBegins(crate::game::types::TurnStep::BeginCombat), _) => "Begin combat",
-        (EventKind::StepBegins(crate::game::types::TurnStep::PostCombatMain), _) => "Main 2",
-        (EventKind::StepBegins(crate::game::types::TurnStep::End), _) => "End step",
-        (EventKind::StepBegins(_), _) => "Step",
-        (EventKind::SpellCast, EventScope::SelfSource) => "On cast",
-        (EventKind::SpellCountered, EventScope::YourControl) => "You counter",
-        (EventKind::SpellCountered, EventScope::OpponentControl) => "Opp counters",
-        (EventKind::SpellCountered, EventScope::AnyPlayer) => "Any counter",
-        (EventKind::LifeGained, EventScope::FromYourGraveyard) => "Lifegain (gy)",
-        (EventKind::LandPlayed, EventScope::FromYourGraveyard) => "Landfall (gy)",
-        (EventKind::LandPlayed, EventScope::OpponentControl) => "Opp landfall",
-        (EventKind::CreatureDied, EventScope::OpponentControl) => "Opp creature dies",
-        (EventKind::EntersBattlefield, EventScope::YourControl) => "Your ETB",
-        (EventKind::EntersBattlefield, EventScope::OpponentControl) => "Opp ETB",
-        // Batch 167: EventKind × EventScope pairs that used to hit the `""`
-        // catch-all and render as an empty tooltip.
-        (EventKind::Blocks, EventScope::AnyPlayer) => "Any blocks",
-        (EventKind::Blocks, EventScope::YourControl) => "You block",
-        (EventKind::Blocks, EventScope::OpponentControl) => "Opp blocks",
-        (EventKind::BecomesBlocked, EventScope::OpponentControl) => "Opp blocked",
-        (EventKind::BecomesBlocked, EventScope::AnyPlayer) => "Any blocked",
-        (EventKind::DealsCombatDamageToPlayer, EventScope::OpponentControl) => "Opp combat dmg",
-        (EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer) => "Any combat dmg",
-        (EventKind::DealsCombatDamageToCreature, EventScope::YourControl) => "Your combat dmg crea",
-        (EventKind::DealsCombatDamageToCreature, EventScope::AnyPlayer) => "Any combat dmg crea",
-        (EventKind::CardCycled, EventScope::AnyPlayer) => "Any cycle",
-        (EventKind::CardCycled, EventScope::OpponentControl) => "Opp cycle",
-        (EventKind::CardLeftGraveyard, EventScope::SelfSource) => "Self GY leave",
-        (EventKind::CardLeftGraveyard, EventScope::OpponentControl) => "Opp GY leave",
-        (EventKind::CounterAdded(_), EventScope::AnyPlayer) => "Any counter",
-        (EventKind::CounterAdded(_), EventScope::OpponentControl) => "Opp counter",
-        (EventKind::BecameTarget, EventScope::YourControl) => "You target",
-        (EventKind::BecameTarget, EventScope::OpponentControl) => "Opp targets",
-        (EventKind::BecameTarget, EventScope::AnyPlayer) => "Any targets",
-        (EventKind::CreatureSacrificed, EventScope::OpponentControl) => "Opp creature sac",
-        (EventKind::PermanentSacrificed, EventScope::OpponentControl) => "Opp permanent sac",
-        // "Put into a graveyard from the battlefield" observers (CR 700.4) —
-        // used by equip-granted death watchers (Tarrian's Soulcleaver) and
-        // graveyard-matters payoffs.
-        (EventKind::PutIntoGraveyard, EventScope::SelfSource) => "Put into GY",
-        (EventKind::PutIntoGraveyard, EventScope::YourControl) => "Yours to GY",
-        (EventKind::PutIntoGraveyard, EventScope::OpponentControl) => "Opp to GY",
-        (EventKind::PutIntoGraveyard, EventScope::AnyPlayer) => "Any to GY",
-        (EventKind::LandPutIntoGraveyard, _) => "Land to GY",
-        // Enrage (CR 702.130) — "Whenever this creature is dealt damage."
-        (EventKind::DealsDamageToCreature, _) => "Damages a creature",
-        (EventKind::DealsDamageToPlayer, _) => "Damages a player",
-        (EventKind::DealsCombatDamage, _) => "Deals combat damage",
-        (EventKind::DealsDamage, _) => "Deals damage",
-        (EventKind::DealtDamage, EventScope::SelfSource) => "Enrage",
-        (EventKind::DealtDamage, EventScope::YourControl) => "Your crea dealt dmg",
-        (EventKind::DealtDamage, EventScope::AnyPlayer) => "Any crea dealt dmg",
-        // Tap-matters triggers. `YouTapped` is the "whenever you tap …" scope
-        // (Sharae, Solitary Sanctuary); the others key off the tapped
-        // permanent's controller (Magda-style).
-        (EventKind::Tapped, EventScope::YouTapped) => "You tap",
-        (EventKind::CounterAdded(_) | EventKind::AnyCounterAdded, EventScope::YouPutCounters) => "You put counters",
-        (EventKind::Tapped, EventScope::SelfSource) => "When tapped",
-        (EventKind::Tapped, EventScope::YourControl) => "Yours tapped",
-        (EventKind::Tapped, EventScope::OpponentControl) => "Enemy tapped",
-        // Scope-aware fallback for every other pair, so a trigger chip is
-        // never blank.
-        (_, EventScope::OpponentControl) => "Opp trigger",
-        (_, EventScope::YourControl | EventScope::AnotherOfYours) => "Your trigger",
-        (_, _) => "Triggered",
-    }
 }
 
 /// A mode's row text in the "choose one" picker. `effect_short_text`
@@ -2377,6 +2160,10 @@ pub fn mode_description(effect: &Effect) -> String {
         }
         return parts.join(", then ");
     }
+    if let Effect::PlayerChoosesOne { options, .. } = effect {
+        let labels: Vec<String> = options.iter().map(|o| o.label.to_lowercase()).collect();
+        return format!("your choice of {}", labels.join(" or "));
+    }
     let short = effect.effect_short_text();
     if !short.trim().is_empty() {
         return short;
@@ -2387,12 +2174,14 @@ pub fn mode_description(effect: &Effect) -> String {
     chars.next().map_or_else(String::new, |first| first.to_lowercase().chain(chars).collect())
 }
 
-/// A step that only holds a target slot ("choose target creature").
+/// A step with nothing to say: bookkeeping, or a slot held ("choose target creature").
 fn does_nothing(step: &Effect) -> bool {
     use crate::effect::Value;
     matches!(
         step,
-        Effect::Noop | Effect::AddCounter { amount: Value::Const(0), .. } | Effect::GainLife { amount: Value::Const(0), .. }
+        Effect::Noop | Effect::MarkDoneThisTurn | Effect::ClearLastMoved | Effect::RestrictMayPlayToCasting { .. }
+            | Effect::CopyExceptionAddTypes { .. } | Effect::RememberPermanentOnSource { .. }
+            | Effect::AddCounter { amount: Value::Const(0), .. } | Effect::GainLife { amount: Value::Const(0), .. }
     )
 }
 
@@ -2472,7 +2261,10 @@ fn project_abilities_with_granted(
                         );
                         !st.evaluate_predicate(p, &ctx)
                     });
-                    (predicate_short_label(p), blocked)
+                    (match condition_words(p) {
+                        words if words.is_empty() => "the card's condition is met".to_string(),
+                        words => words,
+                    }, blocked)
                 }
                 None => (String::new(), false),
             };
@@ -2486,7 +2278,7 @@ fn project_abilities_with_granted(
             {
                 gate_blocked = true;
                 if gate_label.is_empty() {
-                    gate_label = "abilities locked".to_string();
+                    gate_label = "its abilities aren't locked".to_string();
                 }
             }
             // An ability whose slot-0 target is off-board (Sundering Archaic's
@@ -2502,12 +2294,12 @@ fn project_abilities_with_granted(
             {
                 gate_blocked = true;
                 if gate_label.is_empty() {
-                    gate_label = "a legal target".to_string();
+                    gate_label = "it has a legal target".to_string();
                 }
             }
             AbilityView {
                 index: i,
-                cost_label: ability_cost_label(a),
+                cost_label: ability_cost_label(a, Some(&card.definition)),
                 effect_label: ability_row_text(&a.effect),
                 needs_target: cursor_needs_target(&a.effect),
                 target_optional: a.effect.target_slot_optional(0, None),
@@ -2540,344 +2332,14 @@ fn ability_mode_labels(effect: &crate::effect::Effect) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// An `ActivatedAbility.condition` as a short Oracle-style hint for
-/// `AbilityView.gate_label` ("≥7 in hand", "spell cast this turn").
-fn predicate_short_label(p: &crate::card::Predicate) -> String {
-    use crate::card::Predicate;
-    use crate::effect::Value;
-    match p {
-        Predicate::ValueAtLeast(Value::HandSizeOf(_), Value::Const(n)) => {
-            format!("≥{n} in hand")
-        }
-        Predicate::ValueAtMost(Value::HandSizeOf(_), Value::Const(n)) => {
-            format!("≤{n} in hand")
-        }
-        Predicate::ValueAtLeast(Value::LifeOf(_), Value::Const(n)) => {
-            format!("≥{n} life")
-        }
-        Predicate::ValueAtMost(Value::LifeOf(_), Value::Const(n)) => {
-            format!("≤{n} life")
-        }
-        Predicate::SpellsCastThisTurnAtLeast { at_least: Value::Const(1), .. } => {
-            "after spell cast".into()
-        }
-        Predicate::SpellsCastThisTurnAtLeast { at_least: Value::Const(n), .. } => {
-            format!("after {n} spell casts")
-        }
-        Predicate::InstantsOrSorceriesCastThisTurnAtLeast {
-            at_least: Value::Const(1), ..
-        } => "after instant/sorcery cast".into(),
-        Predicate::InstantsOrSorceriesCastThisTurnAtLeast {
-            at_least: Value::Const(n), ..
-        } => format!("after {n} instant/sorcery casts"),
-        Predicate::CreaturesCastThisTurnAtLeast {
-            at_least: Value::Const(1), ..
-        } => "after creature cast".into(),
-        Predicate::CreaturesCastThisTurnAtLeast {
-            at_least: Value::Const(n), ..
-        } => format!("after {n} creature casts"),
-        Predicate::CardsLeftGraveyardThisTurnAtLeast {
-            at_least: Value::Const(1), ..
-        } => "after gy-leave".into(),
-        Predicate::LifeGainedThisTurnAtLeast { at_least: Value::Const(1), .. } => {
-            "after lifegain".into()
-        }
-        Predicate::CardsExiledThisTurnAtLeast {
-            at_least: Value::Const(1), ..
-        } => "after exile".into(),
-        Predicate::CreaturesDiedThisTurnAtLeast {
-            at_least: Value::Const(1), ..
-        } => "after creature death".into(),
-        Predicate::CreaturesDiedThisTurnTotalAtLeast { at_least: Value::Const(1) } => {
-            "morbid".into()
-        }
-        Predicate::CastSpellHasX => "cast spell w/ {X}".into(),
-        Predicate::ActivationCostHasX => "activated w/ {X}".into(),
-        Predicate::CastSpellSharesChosenColorOfSource => "cast spell of chosen color".into(),
-        Predicate::CastSpellTargetsMatch(_) => "cast spell targets match".into(),
-        Predicate::CastSpellIsAdventure => "after Adventure cast".into(),
-        Predicate::CastSpellMatches(_) => "cast spell matches".into(),
-        Predicate::CastSpellManaSpentAtLeast(n) => format!("if ≥{n} mana spent"),
-        Predicate::IncrementSatisfied => "Increment (mana > P or T)".into(),
-        Predicate::CommittedCrimeThisTurn { .. } => "if you committed a crime".into(),
-        Predicate::ControlsOutlaw { .. } => "if you control an outlaw".into(),
-        Predicate::SacrificedWasOutlaw => "if an outlaw was sacrificed".into(),
-        Predicate::SacrificedWasArtifact => "if an artifact was sacrificed".into(),
-        Predicate::SacrificedWasModified => "if a modified creature was sacrificed".into(),
-        Predicate::SacrificedWasVehicle => "if a Vehicle was sacrificed".into(),
-        Predicate::SourceSaddled => "while saddled".into(),
-        Predicate::OpponentControlsMoreLandsThanYou => "if behind on lands".into(),
-        // Catch-all: no human-readable form yet.
-        _ => "conditional".into(),
-    }
-}
-
-fn ability_cost_label(ability: &crate::effect::ActivatedAbility) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for sym in &ability.mana_cost.symbols {
-        // Use the Color::short_name() abbreviations so `{R}` renders
-        // as `{R}` (not `{Red}`) — matches the MTG card-text format
-        // the UI displays elsewhere.
-        let tok = match sym {
-            ManaSymbol::Colored(c) => format!("{{{c}}}"),
-            ManaSymbol::Generic(n) => format!("{{{n}}}"),
-            ManaSymbol::Colorless(n) => format!("{{{n}}}"),
-            ManaSymbol::Hybrid(a, b) => format!("{{{a}/{b}}}"),
-            ManaSymbol::Phyrexian(c) => format!("{{{c}/P}}"),
-            ManaSymbol::PhyrexianHybrid(a, b) => format!("{{{a}/{b}/P}}"),
-            ManaSymbol::MonoHybrid(n, c) => format!("{{{n}/{c}}}"),
-            ManaSymbol::ColorlessHybrid(c) => format!("{{C/{c}}}"),
-            ManaSymbol::Snow => "{S}".into(),
-            ManaSymbol::X => "{X}".into(),
-        };
-        parts.push(tok);
-    }
-    if ability.tap_cost {
-        parts.push("{T}".into());
-    }
-    // {E} (energy) cost — Aether Hub's `{T}, Pay {E}`, Servant of the Conduit.
-    // Rendered as one `{E}` per energy so the tooltip mirrors card text.
-    if ability.energy_cost > 0 {
-        parts.push("{E}".repeat(ability.energy_cost as usize));
-    }
-    // Sacrifice-cost activations (Lotus Petal, Wasteland, Tormod's Crypt)
-    // show the rider, or the ability looks free for tap+mana alone.
-    if ability.sac_cost {
-        parts.push("Sac".into());
-    }
-    // Life-cost activations (Great Hall of the Biblioplex, City of
-    // Brass-style tap-for-damage).
-    if ability.half_life_cost {
-        parts.push("Pay half your life, rounded up".to_string());
-    }
-    if ability.life_cost_value.is_some() {
-        parts.push("Pay life equal to the printed value".to_string());
-    }
-    if ability.mill_cost > 0 {
-        parts.push(if ability.mill_cost == 1 { "Mill a card".to_string() } else { format!("Mill {}", ability.mill_cost) });
-    }
-    if ability.life_cost > 0 {
-        parts.push(format!("Pay {} life", ability.life_cost));
-    }
-    // Graveyard-source activations: "Exile this from gy" for the
-    // exile-self-as-cost variant (Stone Docent). Plain `from_graveyard`
-    // without it (Summoned Dromedary) is said by the effect label.
-    if ability.exile_self_cost {
-        parts.push("Exile this from gy".into());
-    }
-    // "Exile N cards from your graveyard" as an additional cost (Lorehold
-    // Pledgemage: 1, Grim Lavamancer: 2); the label pluralises off N.
-    if let Some(total) = ability.exile_other_total_mv {
-        parts.push(format!("Exile cards with total mana value {total}+ from gy"));
-    } else if let Some((color, total)) = ability.exile_other_total_pips {
-        parts.push(format!("Exile cards with {total}+ {{{}}} symbols from gy", crate::mana::color_pip_letter(color)));
-    } else if let Some((_, n)) = ability.exile_other_filter.as_ref() {
-        if *n == 1 {
-            parts.push("Exile a card from gy".into());
-        } else {
-            parts.push(format!("Exile {n} cards from gy"));
-        }
-    }
-    // Sacrifice-another-permanent activations (Phyrexian Tower, Witherbloom
-    // sac-outlets, Carrion Feeder, etc.) — `sac_other_filter: Some((req, n))`.
-    // Without this the ability looks free for its tap+mana alone.
-    if let Some((req, n)) = ability.sac_other_filter.as_ref() {
-        let noun = requirement_noun(req);
-        if *n == 1 {
-            parts.push(format!("Sacrifice a {noun}"));
-        } else {
-            parts.push(format!("Sacrifice {n} {noun}s"));
-        }
-    }
-    // The second half of a two-filter sacrifice ("Sacrifice a Swamp and a
-    // Forest" — Jarad). Shown on its own so the cost line names both.
-    if let Some((req, n)) = ability.sac_other_second.as_ref() {
-        let noun = requirement_noun(req);
-        if *n == 1 {
-            parts.push(format!("Sacrifice a {noun}"));
-        } else {
-            parts.push(format!("Sacrifice {n} {noun}s"));
-        }
-    }
-    for req in &ability.sac_other_each {
-        parts.push(format!("Sacrifice a {}", requirement_noun(req)));
-    }
-    // Tap-another-creature activations (Convoke-style outlets, "Tap an
-    // untapped creature you control" costs) — `tap_other_filter`.
-    if let Some(req) = ability.tap_other_filter.as_ref() {
-        parts.push(format!("Tap a {}", requirement_noun(req)));
-    }
-    // Tap-N-permanents activations (Heritage Druid's "Tap three untapped Elves
-    // you control") — `tap_n_filter`.
-    if let Some((req, n)) = ability.tap_n_filter.as_ref() {
-        parts.push(format!("Tap {n} {}s", requirement_noun(req)));
-    }
-    // Return-another-to-hand activations (Quirion Ranger, Wirewood Symbiote)
-    // — `bounce_other_filter`.
-    if let Some((req, n)) = ability.bounce_other_filter.as_ref() {
-        let noun = requirement_noun(req);
-        if *n == 1 {
-            parts.push(format!("Return a {noun}"));
-        } else {
-            parts.push(format!("Return {n} {noun}s"));
-        }
-    }
-    // Discard-as-cost (Fauna Shaman, Survival of the Fittest) — `discard_cost`.
-    // The filter is over cards in hand, not permanents: Hallway Heckler's
-    // `R::Any` read "Discard a permanent".
-    if let Some((req, n)) = ability.discard_cost.as_ref() {
-        let noun = discard_noun(req);
-        if *n == 1 {
-            let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" };
-            parts.push(format!("Discard {article} {noun}"));
-        } else {
-            parts.push(format!("Discard {n} {noun}s"));
-        }
-    }
-    // Remove-counter-as-cost (Walking Ballista, Triskelion, Hangarback Walker)
-    // — `remove_counter_cost`. The counter kind is rendered with a short label.
-    if let Some((kind, n)) = ability.remove_counter_cost.as_ref() {
-        let label = counter_kind_label(kind);
-        let sep = if label.is_empty() { "" } else { " " };
-        if *n == 1 {
-            parts.push(format!("Remove a{sep}{label} counter"));
-        } else {
-            parts.push(format!("Remove {n}{sep}{label} counters"));
-        }
-    }
-    // Remove-ALL-counters-as-cost (Essence Bottle, Torture Chamber) — the
-    // payoff scales off the tally, so the cost line has to say it's the pile.
-    if let Some(kind) = ability.remove_all_counters_cost.as_ref() {
-        let label = counter_kind_label(kind);
-        let sep = if label.is_empty() { "" } else { " " };
-        parts.push(format!("Remove all{sep}{label} counters"));
-    }
-    // Return-self-as-cost (Grinning Ignus, Rootha) — "Return this to hand"
-    // so the tooltip shows the bounce rider rather than looking free for
-    // mana alone.
-    if ability.return_self_cost {
-        parts.push("Return this to hand".into());
-    }
-    if ability.bottom_self_cost {
-        parts.push("Put this on the bottom of its library".into());
-    }
-    // Discard-this-as-cost (Elemental Masterpiece) — the from-hand
-    // "Discard this card:" cost line.
-    if ability.discard_self_cost {
-        parts.push("Discard this".into());
-    }
-    // Collect-evidence-as-cost (Forensic Researcher) — CR 701.59.
-    if let Some(n) = ability.collect_evidence_cost {
-        parts.push(format!("Collect evidence {n}"));
-    }
-    if ability.forage_cost {
-        parts.push("Forage".into());
-    }
-    // The remaining cost riders. Without these the tooltip reads as though the
-    // ability were free for its tap+mana alone.
-    if ability.untap_self_cost {
-        parts.push("Untap this".into());
-    }
-    if ability.bounce_self_cost {
-        parts.push("Return this to hand".into());
-    }
-    if ability.unattach_cost {
-        parts.push("Unattach this".into());
-    }
-    if ability.discard_hand_cost {
-        parts.push("Discard your hand".into());
-    }
-    if ability.discard_cost_random {
-        parts.push("Discard at random".into());
-    }
-    if ability.discard_cost_same_name {
-        parts.push("Discard a card with the same name".into());
-    }
-    if ability.discard_cost_distinct_names {
-        parts.push("Discard cards with different names".into());
-    }
-    if ability.x_life_cost {
-        parts.push("Pay X life".into());
-    }
-    if ability.energy_x_cost {
-        parts.push("Pay X {E}".into());
-    }
-    if ability.exile_top_cost > 0 {
-        parts.push(format!("Exile {} from the top of your library", ability.exile_top_cost));
-    }
-    if let Some((req, n)) = ability.return_permanent_cost.as_ref() {
-        parts.push(format!("Return {n} {} you control to hand", requirement_noun(req)));
-    }
-    if let Some(req) = ability.sac_all_matching_cost.as_ref() {
-        parts.push(format!("Sacrifice all {}s you control", requirement_noun(req)));
-    }
-    if let Some(req) = ability.exile_spell_cost.as_ref() {
-        parts.push(format!("Exile a {} card", requirement_noun(req)));
-    }
-    if let Some((req, n)) = ability.tap_permanents_cost.as_ref() {
-        parts.push(format!("Tap {n} {}s", requirement_noun(req)));
-    }
-    if let Some((req, n)) = ability.craft_exile_cost.as_ref() {
-        if *n == 0 {
-            parts.push(format!("Exile one or more {}(s)", requirement_noun(req)));
-        } else {
-            parts.push(format!("Exile {n} {}(s)", requirement_noun(req)));
-        }
-    }
-    if let Some(n) = ability.craft_exile_sharing_type {
-        parts.push(format!("Exile {n} that share a card type"));
-    }
-    if !ability.craft_exile_each.is_empty() {
-        let each: Vec<&str> = ability.craft_exile_each.iter().map(requirement_noun).collect();
-        parts.push(format!("Exile a {}", each.join(", a ")));
-    }
-    if let Some((kind, n)) = ability.add_counter_cost.as_ref() {
-        parts.push(format!("Put {n} {} counter(s) on this", counter_kind_label(kind)));
-    }
-    if ability.blight_cost > 0 {
-        parts.push(format!("Blight {}", ability.blight_cost));
-    }
-    if let Some(n) = ability.process_cost {
-        parts.push(format!("Put {n} card(s) an opponent owns from exile into their graveyard"));
-    }
-    if let Some(req) = ability.exiled_with_self_to_graveyard_cost.as_ref() {
-        parts.push(format!("Put a {} exiled with this into its owner's graveyard", requirement_noun(req)));
-    }
-    let mut label = if parts.is_empty() { "0".into() } else { parts.join(", ") };
-    // Zone and once-per-game riders.
-    if ability.from_graveyard {
-        label.push_str(" (from your graveyard)");
-    }
-    if ability.from_hand {
-        label.push_str(" (from your hand)");
-    }
-    if ability.from_exile {
-        label.push_str(" (from exile)");
-    }
-    if ability.exhaust {
-        label.push_str(" (Exhaust — once only)");
-    }
-    // Opponent-only escape clauses (Detention Vortex) — flag who may activate
-    // so the tooltip doesn't read as a self-usable ability.
-    if ability.opponents_only {
-        label.push_str(" (opponents only)");
-    }
-    // CR 113.3d — flag the shared abilities so a seat that doesn't control the
-    // permanent knows the row in their menu is real (Damping Engine).
-    if ability.any_player {
-        label.push_str(" (any player)");
-    }
-    label
-}
-
 /// `requirement_noun` for the engine side (`GameState::turn_effect_notes`).
 pub(crate) fn requirement_noun_public(req: &crate::card::SelectionRequirement) -> &'static str {
     requirement_noun(req)
 }
 
-/// A one-line "<event> → <effect>" label for a floating turn-scoped watcher.
+/// [`trigger_text`] for a floating turn-scoped watcher.
 pub(crate) fn trigger_label_public(t: &crate::card::TriggeredAbility) -> String {
-    format!("{} → {}", trigger_event_label(&t.event), ability_effect_label(&t.effect))
+    trigger_text(t)
 }
 
 /// Short noun for the common `SelectionRequirement` shapes in cost riders
@@ -2896,74 +2358,6 @@ fn requirement_noun(req: &crate::card::SelectionRequirement) -> &'static str {
         R::And(a, _) | R::Or(a, _) => requirement_noun(a),
         _ => "permanent",
     }
-}
-
-/// The card a discard cost asks for: "card", "creature card", "legendary
-/// card". A filter with no short type reading is just "card".
-fn discard_noun(req: &crate::card::SelectionRequirement) -> String {
-    use crate::card::{SelectionRequirement as R, Supertype};
-    match req {
-        R::Nonland => "nonland card".into(),
-        R::HasSupertype(Supertype::Legendary) => "legendary card".into(),
-        R::HasName(name) => format!("card named {name}"),
-        _ => match requirement_noun(req) {
-            "permanent" => "card".into(),
-            noun => format!("{noun} card"),
-        },
-    }
-}
-
-/// Short label for a counter kind used in "Remove a [label] counter" cost
-/// riders. Falls back to a generic "counter" wording for rarer kinds.
-fn counter_kind_label(kind: &crate::card::CounterType) -> &'static str {
-    use crate::card::CounterType as C;
-    match kind {
-        C::PlusOnePlusOne => "+1/+1",
-        C::MinusOneMinusOne => "-1/-1",
-        C::Charge => "charge",
-        C::Loyalty => "loyalty",
-        C::Blood => "blood",
-        C::Oil => "oil",
-        C::Time => "time",
-        C::Fade => "fade",
-        C::Fuse => "fuse",
-        C::Funk => "funk",
-        C::Cube => "cube",
-        C::Stun => "stun",
-        C::Elixir => "elixir",
-        C::Pain => "pain",
-        _ => "",
-    }
-}
-
-/// The mana an `AddMana` ability produces, in symbol notation ("Add {W}",
-/// "Add {B} or {G}", "Add {C}{C}"). [`ability_effect_label`]'s bare "Add
-/// mana" makes a dual land's two right-click rows indistinguishable, and
-/// picking the colour is the only reason to open that menu. `None` when the
-/// colour is chosen on activation, so the caller keeps the generic wording.
-fn mana_payload_label(pool: &crate::effect::ManaPayload) -> Option<String> {
-    use crate::effect::{ManaPayload as P, Value};
-    // A constant count renders as repeated pips ("{C}{C}"); a computed one
-    // ("add {G} equal to this creature's power") can't, so it renders as
-    // "Add {G}" — the colour, which is the part the menu needs to convey.
-    let repeat = |sym: String, amount: &Value| match amount {
-        Value::Const(n) if *n >= 0 => sym.repeat((*n).min(6) as usize),
-        _ => sym,
-    };
-    let label = match pool {
-        P::Colors(colors) if !colors.is_empty() => {
-            colors.iter().map(|c| format!("{{{c}}}")).collect::<String>()
-        }
-        P::OfColor(c, amount) => repeat(format!("{{{c}}}"), amount),
-        P::OfColors(colors, _) if !colors.is_empty() => colors
-            .iter()
-            .map(|c| format!("{{{c}}}"))
-            .collect::<Vec<_>>()
-            .join(" or "),
-        P::Colorless(amount) => repeat("{C}".to_string(), amount),
-        _ => return None,
-    };
-    (!label.is_empty()).then(|| format!("Add {label}"))
 }
 
 /// True for a label that describes nothing — the catch-all, and the
@@ -3036,12 +2430,15 @@ fn specialise_target_noun(label: &'static str, effect: &Effect) -> Option<String
     (noun != "permanent").then(|| format!("{stem}{noun}"))
 }
 
-/// What an ability does, on its row in the menu: mana by its symbols, anything else as a mode is said.
+/// `meta_sweep costs`: an ability's cost, condition and effect as its row says them.
+#[doc(hidden)]
+pub fn ability_words(a: &crate::effect::ActivatedAbility, of: &crate::card::CardDefinition) -> [String; 3] {
+    [ability_cost_label(a, Some(of)), a.condition.as_ref().map(condition_words).unwrap_or_default(), ability_row_text(&a.effect)]
+}
+
+/// What an ability does, on its row in the menu, as a mode is said.
 #[doc(hidden)]
 pub fn ability_row_text(effect: &Effect) -> String {
-    if crate::game::actions::is_mana_ability(effect) {
-        return ability_effect_text(effect);
-    }
     let said = mode_description(effect);
     let mut chars = said.chars();
     match chars.next() {
@@ -3055,10 +2452,8 @@ pub fn ability_row_text(effect: &Effect) -> String {
 /// de-camel-cased variant name instead of "Activate". Used for the
 /// client-facing `effect_label`.
 fn ability_effect_text(effect: &Effect) -> String {
-    if let Effect::AddMana { pool, .. } = effect
-        && let Some(label) = mana_payload_label(pool)
-    {
-        return label;
+    if let Effect::AddMana { pool, .. } = effect {
+        return pool.words().replacen("add", "Add", 1);
     }
     // Five abilities that differ only in the face.
     if let Effect::Specialize { into, .. } = effect {
@@ -4663,7 +4058,7 @@ mod tests {
         for k in &kinds {
             for s in &scopes {
                 let spec = EventSpec::new(k.clone(), *s);
-                let label = trigger_event_label(&spec);
+                let label = super::super::trigger_words::trigger_words(&spec);
                 assert!(!label.is_empty(),
                     "label for {:?}/{:?} must not be blank", k, s);
             }
@@ -4671,11 +4066,10 @@ mod tests {
     }
 
     #[test]
-    fn trigger_event_label_fallback_is_scope_aware() {
+    fn a_triggers_words_name_who_it_is_about() {
         use crate::card::{EventKind, EventScope, EventSpec};
-        // A pair with no explicit arm uses the scope-aware fallback.
         let opp = EventSpec::new(EventKind::LifeGained, EventScope::OpponentControl);
-        assert_eq!(trigger_event_label(&opp), "Opp trigger");
+        assert_eq!(super::super::trigger_words::trigger_words(&opp), "Whenever an opponent gains life");
     }
 
     #[test]
@@ -4825,10 +4219,10 @@ mod tests {
         let griffin = state.add_card_to_battlefield(0, catalog::griffin_protector());
         let view = project(&state, 0);
         let vp = view.battlefield.iter().find(|p| p.id == vamp).unwrap();
-        assert!(vp.triggered_ability_labels.iter().any(|s| s.starts_with("Your creature dies:")),
+        assert!(vp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever a creature you control dies,")),
             "death-of-ally trigger labelled: {:?}", vp.triggered_ability_labels);
         let gp = view.battlefield.iter().find(|p| p.id == griffin).unwrap();
-        assert!(gp.triggered_ability_labels.iter().any(|s| s.starts_with("Your ETB:")),
+        assert!(gp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever another creature you control enters,")),
             "ally-ETB trigger labelled: {:?}", gp.triggered_ability_labels);
     }
 
@@ -4840,7 +4234,7 @@ mod tests {
         let id = state.add_card_to_battlefield(0, catalog::sword_of_body_and_mind());
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
-        assert!(perm.triggered_ability_labels.iter().any(|s| s.starts_with("Combat dmg")),
+        assert!(perm.triggered_ability_labels.iter().any(|s| s.contains("deals combat damage to a player,")),
             "equipment-granted combat trigger should appear: {:?}",
             perm.triggered_ability_labels);
     }
@@ -4912,7 +4306,7 @@ mod tests {
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert!(
-            perm.activated_ability_labels.iter().any(|s| s.contains("Deal damage")),
+            perm.activated_ability_labels.iter().any(|s| s.contains("Deal 1 damage")),
             "activated ability should surface: {:?}",
             perm.activated_ability_labels
         );
@@ -4975,9 +4369,6 @@ mod tests {
 
     #[test]
     fn woe_adventure_and_role_labels_are_specific() {
-        use crate::card::Predicate;
-        // Chancellor of Tales' "after Adventure cast" trigger predicate.
-        assert_eq!(predicate_short_label(&Predicate::CastSpellIsAdventure), "after Adventure cast");
         // Asinine Antics / Curse of the Werefox mint an attached Role token —
         // not the generic "Create token" label.
         assert_eq!(
@@ -4998,13 +4389,11 @@ mod tests {
             .map(|a| ability_effect_text(&a.effect))
             .collect();
         assert_eq!(labels, vec!["Add {W}".to_string(), "Add {U}".to_string()]);
-        // A payload whose colour is chosen at activation keeps the generic
-        // wording — there is nothing specific to promise yet.
         let any = Effect::AddMana {
             who: crate::effect::PlayerRef::You,
             pool: crate::effect::ManaPayload::AnyOneColor(Value::Const(1)),
         };
-        assert_eq!(ability_effect_text(&any), "Add mana");
+        assert_eq!(ability_effect_text(&any), "Add one mana of any color");
         // A fixed count renders as repeated pips (Sol Ring's "{T}: Add {C}{C}").
         let two_c = Effect::AddMana {
             who: crate::effect::PlayerRef::You,
@@ -5119,7 +4508,7 @@ mod tests {
             tap_other_filter: None, from_hand: false,
             ..Default::default()
         };
-        let label = ability_cost_label(&ab);
+        let label = ability_cost_label(&ab, None);
         assert!(label.contains("{W}"), "{label} should contain {{W}}");
         assert!(label.contains("{U}"), "{label} should contain {{U}}");
         assert!(label.contains("{B}"), "{label} should contain {{B}}");
@@ -5145,7 +4534,7 @@ mod tests {
             tap_other_filter: None, from_hand: false,
             ..Default::default()
         };
-        assert_eq!(ability_cost_label(&ab_x), "{X}",
+        assert_eq!(ability_cost_label(&ab_x, None), "{X}",
             "X-cost ability renders as {{X}}");
     }
 
@@ -5184,7 +4573,7 @@ mod tests {
             tap_other_filter: None, from_hand: false,
             ..Default::default()
         };
-        let label = ability_cost_label(&ab);
+        let label = ability_cost_label(&ab, None);
         assert!(label.contains("{1}"), "{label} must include the {{1}} cost");
         assert!(label.contains("{T}"), "{label} must include the tap cost");
         assert!(label.contains("Sac"),
@@ -5208,7 +4597,7 @@ mod tests {
             tap_other_filter: None, from_hand: false,
             ..Default::default()
         };
-        let label = ability_cost_label(&petal);
+        let label = ability_cost_label(&petal, None);
         assert!(label.contains("{T}") && label.contains("Sac"),
             "{label} = `{{T}}, Sac`-style for Lotus Petal");
     }
@@ -5223,7 +4612,7 @@ mod tests {
         use crate::mana::{cost, generic};
         // Aether Hub: {T}, Pay {E}: Add any color.
         let hub = ActivatedAbility { tap_cost: true, energy_cost: 1, ..Default::default() };
-        assert!(ability_cost_label(&hub).contains("{E}"), "energy cost shown");
+        assert!(ability_cost_label(&hub, None).contains("{E}"), "energy cost shown");
         // Fauna Shaman: {G}, {T}, Discard a creature card.
         let shaman = ActivatedAbility {
             tap_cost: true,
@@ -5231,18 +4620,18 @@ mod tests {
             discard_cost: Some((R::Creature, 1)),
             ..Default::default()
         };
-        assert!(ability_cost_label(&shaman).contains("Discard a creature card"), "discard cost shown");
+        assert!(ability_cost_label(&shaman, None).contains("Discard a creature card"), "discard cost shown");
         // Hallway Heckler: {T}, Discard a card — any card, not a "permanent".
         let heckler = ActivatedAbility { tap_cost: true, discard_cost: Some((R::Any, 1)), ..Default::default() };
-        assert_eq!(ability_cost_label(&heckler), "{T}, Discard a card");
+        assert_eq!(ability_cost_label(&heckler, None), "{T}, Discard a card");
         let two_artifacts = ActivatedAbility { discard_cost: Some((R::Artifact, 2)), ..Default::default() };
-        assert_eq!(ability_cost_label(&two_artifacts), "Discard 2 artifact cards");
+        assert_eq!(ability_cost_label(&two_artifacts, None), "Discard two artifact cards");
         // Walking Ballista: Remove a +1/+1 counter.
         let ballista = ActivatedAbility {
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
             ..Default::default()
         };
-        assert_eq!(ability_cost_label(&ballista), "Remove a +1/+1 counter");
+        assert_eq!(ability_cost_label(&ballista, None), "Remove a +1/+1 counter");
         // Forensic Researcher: {T}, Collect evidence 3: ...
         let researcher = ActivatedAbility {
             tap_cost: true,
@@ -5250,7 +4639,7 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            ability_cost_label(&researcher).contains("Collect evidence 3"),
+            ability_cost_label(&researcher, None).contains("Collect evidence 3"),
             "collect-evidence cost shown in the tooltip",
         );
     }
@@ -5269,7 +4658,7 @@ mod tests {
             sac_other_filter: Some((R::Creature.and(R::ControlledByYou), 1)),
             ..Default::default()
         };
-        let label = ability_cost_label(&sac_outlet);
+        let label = ability_cost_label(&sac_outlet, None);
         assert!(label.contains("Sacrifice a creature"), "got: {label}");
 
         // "Tap an untapped creature you control: ..." (a tap-outlet).
@@ -5281,7 +4670,7 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            ability_cost_label(&tap_outlet).contains("Tap a creature"),
+            ability_cost_label(&tap_outlet, None).contains("Tap a creature"),
             "tap-other rider should render"
         );
 
@@ -5292,21 +4681,21 @@ mod tests {
             sac_other_filter: Some((R::Artifact, 2)),
             ..Default::default()
         };
-        assert!(ability_cost_label(&sac_two).contains("Sacrifice 2 artifacts"));
+        assert!(ability_cost_label(&sac_two, None).contains("Sacrifice two artifacts"));
 
         // Heritage Druid: "Tap three untapped Elves you control".
         let heritage = ActivatedAbility {
             tap_n_filter: Some((R::HasCreatureType(crate::card::CreatureType::Elf), 3)),
             ..Default::default()
         };
-        assert!(ability_cost_label(&heritage).contains("Tap 3"), "tap-N rider shown");
+        assert!(ability_cost_label(&heritage, None).contains("Tap three Elves"), "tap-N rider shown");
 
         // Quirion Ranger / Wirewood Symbiote: "Return a [permanent] you control".
         let quirion = ActivatedAbility {
             bounce_other_filter: Some((R::HasLandType(crate::card::LandType::Forest), 1)),
             ..Default::default()
         };
-        assert!(ability_cost_label(&quirion).contains("Return a"), "bounce rider shown");
+        assert!(ability_cost_label(&quirion, None).contains("Return a Forest you control to hand"), "bounce rider shown");
     }
 
     /// `return_self_cost` activations (Grinning Ignus, Rootha) must show the
@@ -5320,7 +4709,7 @@ mod tests {
             return_self_cost: true,
             ..Default::default()
         };
-        let label = ability_cost_label(&ignus);
+        let label = ability_cost_label(&ignus, None);
         assert!(label.contains("{R}"), "got: {label}");
         assert!(label.contains("Return this to hand"), "bounce rider shown: {label}");
     }
@@ -5486,7 +4875,7 @@ mod tests {
         };
         let empty = row(&state);
         assert!(empty.gate_blocked, "every graveyard is empty — nothing to target");
-        assert_eq!(empty.gate_label, "a legal target", "and the row says why");
+        assert_eq!(empty.gate_label, "it has a legal target", "and the row says why");
 
         state.add_card_to_graveyard(1, catalog::grizzly_bears());
         assert!(!row(&state).gate_blocked, "a card in a graveyard makes it live again");
@@ -5675,15 +5064,14 @@ mod tests {
 
     #[test]
     fn trigger_event_label_covers_another_attacks() {
-        // Slaughter Singer's `AnotherOfYours` `Attacks` trigger surfaces as
-        // "Another attacks: …".
+        // Slaughter Singer's `AnotherOfYours` `Attacks` trigger surfaces in words.
         let mut state = two_player_game();
         let id = state.add_card_to_battlefield(0, catalog::slaughter_singer());
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert!(
-            perm.triggered_ability_labels.iter().any(|s| s.starts_with("Another attacks")),
-            "expected 'Another attacks' label for Slaughter Singer's Attacks/AnotherOfYours trigger; got {:?}",
+            perm.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever another creature you control attacks")),
+            "expected words for Slaughter Singer's Attacks/AnotherOfYours trigger; got {:?}",
             perm.triggered_ability_labels,
         );
     }
@@ -5691,24 +5079,24 @@ mod tests {
     #[test]
     fn spellcast_trigger_label_distinguishes_creature_cast_from_magecraft() {
         // Halcyon Glaze's "whenever you cast a creature spell" trigger reads
-        // "Creature cast", not "Magecraft" (the instant/sorcery gate).
+        // so, not as the instant/sorcery gate.
         let mut state = two_player_game();
         let glaze = state.add_card_to_battlefield(0, catalog::halcyon_glaze());
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == glaze).unwrap();
         assert!(
-            perm.triggered_ability_labels.iter().any(|s| s.starts_with("Creature cast")),
-            "expected 'Creature cast'; got {:?}",
+            perm.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever you cast a creature spell")),
+            "got {:?}",
             perm.triggered_ability_labels,
         );
-        // A real magecraft card still reads "Magecraft".
+        // A magecraft card names its instants and sorceries.
         let mut s2 = two_player_game();
         let mage = s2.add_card_to_battlefield(0, catalog::leonin_lightscribe());
         let v2 = project(&s2, 0);
         let mp = v2.battlefield.iter().find(|p| p.id == mage).unwrap();
         assert!(
-            mp.triggered_ability_labels.iter().any(|s| s.starts_with("Magecraft")),
-            "expected 'Magecraft'; got {:?}",
+            mp.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever you cast an instant or sorcery spell")),
+            "got {:?}",
             mp.triggered_ability_labels,
         );
     }
@@ -5726,14 +5114,14 @@ mod tests {
     #[test]
     fn trigger_event_label_covers_gy_leaves_your_control() {
         // Spirit Mascot-style "whenever one or more cards leave your
-        // graveyard" should render as "GY leaves" in the view label.
+        // graveyard".
         let mut state = two_player_game();
         let id = state.add_card_to_battlefield(0, catalog::spirit_mascot());
         let view = project(&state, 0);
         let perm = view.battlefield.iter().find(|p| p.id == id).unwrap();
         assert!(
-            perm.triggered_ability_labels.iter().any(|s| s.starts_with("GY leaves")),
-            "expected 'GY leaves' label for Spirit Mascot's CardLeftGraveyard trigger; got {:?}",
+            perm.triggered_ability_labels.iter().any(|s| s.starts_with("Whenever one or more cards leave your graveyard")),
+            "got {:?}",
             perm.triggered_ability_labels,
         );
     }
@@ -6106,8 +5494,8 @@ mod tests {
         let mut g = two_player_game();
         // Vraska hears any damage to a planeswalker, the Apparition its own combat damage.
         for (def, label) in [
-            (catalog::vraska_swarms_eminence(), "Dmg to PW or battle"),
-            (catalog::grateful_apparition(), "Combat dmg to PW"),
+            (catalog::vraska_swarms_eminence(), "a planeswalker or battle is dealt damage"),
+            (catalog::grateful_apparition(), "deals combat damage to a planeswalker"),
         ] {
             let id = g.add_card_to_battlefield(0, def);
             let view = project(&g, 0);

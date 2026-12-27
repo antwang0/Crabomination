@@ -228,9 +228,9 @@ pub fn spawn_ability_menu(
             } else if a.gate_label.is_empty() {
                 String::new()
             } else if a.gate_blocked {
-                format!("  — needs {}", a.gate_label)
+                format!("  — only if {}", a.gate_label)
             } else {
-                format!("  ({})", a.gate_label)
+                format!("  (only if {})", a.gate_label)
             };
             if a.modes.len() > 1 {
                 a.modes

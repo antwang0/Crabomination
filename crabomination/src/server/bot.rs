@@ -5406,6 +5406,7 @@ impl HeuristicBot {
                         .or_else(|| {
                             (self.weights.rating_fixes & RF_ABILITY != 0).then(|| pick_hand_ramp(state, seat)).flatten()
                         })
+                        .or_else(|| super::extra_combat::pick_extra_combat(state, seat))
                         .or_else(|| super::evasion::pick_evasion_grant(state, seat))
                         .or_else(|| super::evasion::pick_haste_grant(state, seat))
                         .or_else(|| super::counter_sink::pick_counter_sink(state, seat))

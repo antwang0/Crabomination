@@ -372,16 +372,16 @@ pub fn razor_barrier() -> CardDefinition {
         "Razor Barrier",
         cost(&[generic(1), w()]),
         false,
-        Effect::ChooseMode(vec![
-            Effect::GrantKeyword {
+        crate::effect::shortcut::your_choice_of([
+            ("Protection from artifacts", Effect::GrantKeyword {
                 what: target_filtered(R::Permanent.and(R::ControlledByYou)),
                 keyword: Keyword::ProtectionFromCardType(CardType::Artifact),
                 duration: Duration::EndOfTurn,
-            },
-            Effect::GrantProtectionFromChosenColor {
+            }),
+            ("Protection from a color", Effect::GrantProtectionFromChosenColor {
                 what: target_filtered(R::Permanent.and(R::ControlledByYou)),
                 duration: Duration::EndOfTurn,
-            },
+            }),
         ]),
     )
 }

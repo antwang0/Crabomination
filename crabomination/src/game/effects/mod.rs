@@ -5323,10 +5323,12 @@ impl GameState {
             }
 
             Effect::MatchingCantBlockThisTurn { filter, live: true } => {
-                let seat_of = |n: u8| match ctx.targets.get(n as usize)? {
+                let seat_of = |n: u8| if n == u8::MAX {
+                    self.resolve_player(&PlayerRef::Triggerer, ctx).map(|p| p as u8)
+                } else { match ctx.targets.get(n as usize)? {
                     Target::Player(p) => Some(*p as u8),
                     Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller as u8),
-                };
+                } };
                 let card_of = |n: u8| match ctx.targets.get(n as usize)? {
                     Target::Permanent(id) => Some(*id),
                     Target::Player(_) => None,
@@ -51731,7 +51733,7 @@ fn target_to_entity(t: &Target) -> EntityRef {
 }
 
 /// UI noun for an `Effect::DistributeCounters` division (Jugan → "+1/+1
-/// counter"). Falls back to the debug name for exotic counter kinds.
+/// counter"); an exotic kind is a bare "counter".
 pub(crate) fn counter_noun(counter: CounterType) -> &'static str {
     match counter {
         CounterType::PlusOnePlusOne => "+1/+1 counter",
@@ -51741,9 +51743,6 @@ pub(crate) fn counter_noun(counter: CounterType) -> &'static str {
     }
 }
 
-/// True if a requirement tree contains `OtherThanSource` anywhere. Used to
-/// apply source-exclusion in hidden-zone searches where the on-card
-/// evaluator can't see the source.
 /// A villainous choice's two buttons, in words where the option has any.
 fn villainous_labels(a: &Effect, b: &Effect) -> Vec<String> {
     let said = |e: &Effect, bare: &str| {
@@ -51754,6 +51753,9 @@ fn villainous_labels(a: &Effect, b: &Effect) -> Vec<String> {
     if a == b { vec!["First option".into(), "Second option".into()] } else { vec![a, b] }
 }
 
+/// True if a requirement tree contains `OtherThanSource` anywhere. Used to
+/// apply source-exclusion in hidden-zone searches where the on-card
+/// evaluator can't see the source.
 fn requirement_mentions_other_than_source(req: &crate::card::SelectionRequirement) -> bool {
     use crate::card::SelectionRequirement as R;
     match req {

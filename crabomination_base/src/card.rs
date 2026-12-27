@@ -5429,6 +5429,11 @@ impl SelectionRequirement {
                 except.extend(card_of(*n));
                 Self::Any
             }
+            // The player a `ForEach` is at (Stand or Fall).
+            Self::ControlledByTriggerPlayer => match seat_of(u8::MAX) {
+                Some(seat) => Self::ControlledBySeat(seat),
+                None => Self::Any.negate(),
+            },
             Self::And(a, b) => a.bind_target_slots(seat_of, card_of, except).and(b.bind_target_slots(seat_of, card_of, except)),
             other => other.clone(),
         }
@@ -6365,7 +6370,14 @@ impl SelectionRequirement {
             S::Noncreature => "noncreature permanent",
             S::IsBasicLand => "basic land",
             S::IsNonbasicLand => "nonbasic land",
+            S::IsToken => "token",
+            S::IsCommander => "commander",
             S::HasCreatureType(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasArtifactSubtype(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasEnchantmentSubtype(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasLandType(t) => return Some(spaced(&format!("{t:?}"))),
+            S::HasPlaneswalkerType(t) => return Some(format!("{t:?} planeswalker")),
+            S::HasCardType(t) => return Some(spaced(&format!("{t:?}")).to_lowercase()),
             // "artifact or enchantment", when both sides have words.
             S::Or(a, b) => {
                 let (a, b) = (a.target_noun()?, b.target_noun()?);
@@ -6382,7 +6394,13 @@ impl SelectionRequirement {
                 let mut parts = Vec::new();
                 self.conjuncts(&mut parts);
                 let kind = |r: &&&S| matches!(r, S::HasCreatureType(_));
-                let noun = parts.iter().filter(|r| !kind(r)).find_map(|r| r.target_noun());
+                let token = parts.iter().any(|r| matches!(r, S::IsToken));
+                let noun = parts.iter().filter(|r| !kind(r) && !(token && matches!(r, S::IsToken))).find_map(|r| r.target_noun());
+                let noun = match noun {
+                    Some(noun) if token => Some(format!("{noun} token")),
+                    None if token => Some("token".to_string()),
+                    noun => noun,
+                };
                 // "another target white creature" leads with it.
                 parts.sort_by_key(|r| !matches!(r, S::OtherThanSource));
                 let mut out: Vec<String> = parts.iter().filter_map(|r| r.quality_before()).collect();
@@ -6401,6 +6419,19 @@ impl SelectionRequirement {
             _ => return None,
         };
         Some(base.to_string())
+    }
+
+    /// Whether [`target_noun`](Self::target_noun) leaves nothing out.
+    pub fn is_fully_named(&self) -> bool {
+        match self {
+            Self::And(a, b) => a.is_fully_named() && b.is_fully_named(),
+            one => {
+                one.target_noun().is_some()
+                    || one.quality_before().is_some()
+                    || one.quality_after().is_some()
+                    || controller_suffix(one).is_some()
+            }
+        }
     }
 
     fn conjuncts<'a>(&'a self, out: &mut Vec<&'a Self>) {
@@ -6424,12 +6455,17 @@ impl SelectionRequirement {
             S::NotToken => "nontoken".into(),
             S::OtherThanSource => "other".into(),
             S::Colorless => "colorless".into(),
+            S::IsSnow => "snow".into(),
+            S::IsModified => "modified".into(),
+            S::IsEquipped => "equipped".into(),
+            S::IsEnchanted => "enchanted".into(),
             S::Multicolored => "multicolored".into(),
             S::HasColor(c) => format!("{c:?}").to_lowercase(),
             S::HasSupertype(t) => format!("{t:?}").to_lowercase(),
             S::Not(inner) => match &**inner {
                 S::HasColor(_) | S::HasSupertype(_) => format!("non{}", inner.quality_before()?),
                 S::HasCreatureType(_) => format!("non-{}", inner.target_noun()?),
+                S::IsToken => "nontoken".into(),
                 S::Artifact | S::Creature | S::Enchantment | S::Land => format!("non{}", inner.target_noun()?),
                 _ => return None,
             },
@@ -6448,6 +6484,16 @@ impl SelectionRequirement {
             S::ManaValueAtMost(n) => format!("with mana value {n} or less"),
             S::ManaValueAtLeast(n) => format!("with mana value {n} or greater"),
             S::HasKeyword(k) => format!("with {}", k.words()),
+            S::HasName(name) => format!("named {name}"),
+            S::WithCounter(kind) => format!("with {} on it", kind.counted(1)),
+            S::WithAnyCounter => "with a counter on it".into(),
+            S::EnteredThisTurn => "that entered this turn".into(),
+            S::AttackedThisTurn => "that attacked this turn".into(),
+            S::FoughtThisTurn => "that fought this turn".into(),
+            S::AttachedToThisSource => "attached to this".into(),
+            S::InYourGraveyard => "in your graveyard".into(),
+            S::InGraveyard => "in a graveyard".into(),
+            S::InOpponentGraveyard => "in an opponent's graveyard".into(),
             _ => return None,
         })
     }

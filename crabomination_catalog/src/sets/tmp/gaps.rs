@@ -558,15 +558,15 @@ pub fn flowstone_sculpture() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::ChooseMode(vec![
-                Effect::AddCounter {
+            effect: crate::effect::shortcut::your_choice_of([
+                ("A +1/+1 counter", Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
-                },
-                grant(Keyword::Flying),
-                grant(Keyword::FirstStrike),
-                grant(Keyword::Trample),
+                }),
+                ("Flying", grant(Keyword::Flying)),
+                ("First strike", grant(Keyword::FirstStrike)),
+                ("Trample", grant(Keyword::Trample)),
             ]),
             ..Default::default()
         }],

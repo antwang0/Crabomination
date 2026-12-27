@@ -149,12 +149,15 @@ pub fn stand_or_fall() -> CardDefinition {
                     },
                     splitter: PlayerRef::You,
                     chooser: PlayerRef::Triggerer,
-                    chosen: Box::new(Effect::Noop),
-                    other: Box::new(Effect::GrantKeyword {
-                        what: other_pile(),
-                        keyword: Keyword::CantBlock,
-                        duration: Duration::EndOfTurn,
+                    // Later arrivals are in neither pile, so they can't block either.
+                    chosen: Box::new(Effect::WithTargets {
+                        what: Selector::SeparatedPile { chosen: true },
+                        body: Box::new(Effect::MatchingCantBlockThisTurn {
+                            filter: R::Creature.and(R::ControlledByTriggerPlayer).unlike_slots(0..64),
+                            live: true,
+                        }),
                     }),
+                    other: Box::new(Effect::Noop),
                 }),
             },
         }],

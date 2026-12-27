@@ -1079,6 +1079,8 @@ fn card_info_lines(name: &str, permanent: Option<&crabomination::net::PermanentV
 /// newer than the table): the type line, keyword reminders, and each ability
 /// phrased from its shape.
 fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool)> {
+    use crabomination::server::view;
+
     let mut lines: Vec<(String, bool)> = Vec::new();
     let types = def
         .card_types
@@ -1125,45 +1127,13 @@ fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool
         }
     }
     for ta in &def.triggered_abilities {
-        let body = ta.effect.effect_short_text();
-        if body.is_empty() {
-            continue;
-        }
-        lines.push((format!("{} {body}.", event_phrase(&ta.event)), true));
+        lines.push((format!("{}.", view::trigger_text(ta)), true));
     }
     for aa in &def.activated_abilities {
-        let body = aa.effect.effect_short_text();
-        if body.is_empty() {
-            continue;
-        }
-        let mut cost = Vec::new();
-        let mana = aa.mana_cost.summary();
-        if !mana.is_empty() {
-            cost.push(mana);
-        }
-        if aa.tap_cost {
-            cost.push("{T}".into());
-        }
-        if aa.life_cost > 0 {
-            cost.push(format!("Pay {} life", aa.life_cost));
-        }
-        if aa.x_life_cost {
-            cost.push("Pay X life".into());
-        }
-        if aa.sac_cost {
-            cost.push("Sacrifice this".into());
-        }
-        if aa.exile_self_cost {
-            cost.push("Exile this from your graveyard".into());
-        }
-        if cost.is_empty() {
-            cost.push("{0}".into());
-        }
-        let mut line = format!("{}: {body}.", cost.join(", "));
-        // Surface the zone / timing restrictions the cost line alone hides
-        // (Unearth, Renew, the SOS graveyard-return cycle, …).
-        if aa.from_graveyard && !aa.exile_self_cost {
-            line.push_str(" (from your graveyard)");
+        let [cost, only_if, body] = view::ability_words(aa, def);
+        let mut line = format!("{cost}: {body}.");
+        if !only_if.is_empty() {
+            line.push_str(&format!(" Activate only if {only_if}."));
         }
         if aa.sorcery_speed {
             line.push_str(" (sorcery speed only)");
@@ -1171,10 +1141,7 @@ fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool
         lines.push((line, true));
     }
     for la in &def.loyalty_abilities {
-        let body = la.effect.effect_short_text();
-        if body.is_empty() {
-            continue;
-        }
+        let body = view::mode_description(&la.effect);
         let cost = if la.x_cost {
             "−X".to_string()
         } else {
@@ -1189,62 +1156,6 @@ fn phrased_lines(def: &crabomination::card::CardDefinition) -> Vec<(String, bool
         }
     }
     lines
-}
-
-/// Phrase a trigger's firing condition ("When this enters," …). Covers the
-/// common event kinds; falls back to a generic "Triggered ability:".
-fn event_phrase(spec: &crabomination::card::EventSpec) -> String {
-    use crabomination::effect::{EventKind as K, EventScope as S};
-    let self_src = matches!(spec.scope, S::SelfSource);
-    match &spec.kind {
-        K::EntersBattlefield if self_src => "When this enters,".into(),
-        K::EntersBattlefield => "Whenever a permanent enters,".into(),
-        K::CreatureDied if self_src => "When this dies,".into(),
-        K::CreatureDied => "Whenever a creature dies,".into(),
-        K::Attacks if self_src => "Whenever this attacks,".into(),
-        K::Attacks => "Whenever a creature attacks,".into(),
-        K::Blocks => "Whenever this blocks,".into(),
-        K::DealsCombatDamageToPlayer if self_src => {
-            "Whenever this deals combat damage to a player,".into()
-        }
-        K::DealsCombatDamageToPlayer => {
-            "Whenever a creature you control deals combat damage to a player,".into()
-        }
-        // Niv-Mizzet, Visionary — the source-and-opponent scope reads as
-        // "a source you control deals noncombat damage to an opponent".
-        K::PlayerDealtNoncombatDamage
-            if matches!(spec.scope, S::YourSourceDamagedOpponent) =>
-        {
-            "Whenever a source you control deals noncombat damage to an opponent,".into()
-        }
-        K::PlayerDealtNoncombatDamage => {
-            "Whenever a player is dealt noncombat damage,".into()
-        }
-        K::SpellCast if self_src => "When you cast this spell,".into(),
-        K::SpellCast => "Whenever a spell is cast,".into(),
-        K::CardDrawn => "Whenever a card is drawn,".into(),
-        K::LandPlayed => "Whenever a land enters,".into(),
-        K::LifeGained if matches!(spec.scope, S::OpponentControl) => {
-            "Whenever an opponent gains life,".into()
-        }
-        K::LifeGained => "Whenever life is gained,".into(),
-        K::LifeLost if matches!(spec.scope, S::OpponentControl) => {
-            "Whenever an opponent loses life,".into()
-        }
-        K::LifeLost => "Whenever a player loses life,".into(),
-        K::YouAttack => "Whenever you attack,".into(),
-        K::AttacksAndIsntBlocked if self_src => "Whenever this attacks and isn't blocked,".into(),
-        K::DealsCombatDamageToCreature => "Whenever this deals combat damage to a creature,".into(),
-        K::DealtDamage if self_src => "Whenever this is dealt damage,".into(),
-        K::CreatureOrArtifactDied => "Whenever a creature or artifact you control dies,".into(),
-        K::ScriedOrSurveiled if self_src => "Whenever you scry or surveil,".into(),
-        K::Proliferated => "Whenever you proliferate,".into(),
-        K::AnyCounterAdded if self_src => "Whenever a counter is put on this,".into(),
-        K::StepBegins(step) => format!("At the beginning of {step:?},").to_lowercase().replacen("at", "At", 1),
-        K::TurnedFaceUp => "When this is turned face up,".into(),
-        K::Transformed => "When this transforms,".into(),
-        _ => "Triggered ability:".into(),
-    }
 }
 
 /// Uppercase the first character (effect phrasings are lowercase fragments).
