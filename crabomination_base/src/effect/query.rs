@@ -2200,7 +2200,7 @@ impl Effect {
             Effect::ReturnSelfTappedWithCounters { .. } => false,
             Effect::ReturnSelfTapped => false,
             Effect::ReturnSelf => false,
-            Effect::ExileAndReturnSelfWithSaddler => false,
+            Effect::ExileAndReturnSelfWithSaddler { .. } => false,
             Effect::ReturnTopCreatureFromGraveyard { .. } => false,
             Effect::Transform { what } => sel_has_target(what),
             Effect::BecomeRenowned { what } | Effect::Harness { what } => sel_has_target(what),
@@ -2719,7 +2719,6 @@ impl Effect {
             | Effect::RedirectYourCombatDamageToTarget { what }
             | Effect::PreventAllDamageFromTargetThisTurn { what, .. }
             | Effect::BottomThenRevealUntilCreature { what }
-            | Effect::ExchangeControlWithSharedType { what }
             | Effect::GainAllActivatedAbilitiesOf { what, .. } => sel_has_target(what),
             Effect::AddManaKeptThisTurn { who, .. }
             | Effect::AddManaKeptThisTurnCount { who, .. }

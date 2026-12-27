@@ -223,14 +223,16 @@ impl GameState {
         {
             return out;
         }
-        let who = self.stack_caster_for_card(card.id).unwrap_or(card.owner);
+        let caster = self.stack_caster_for_card(card.id);
+        let who = caster.unwrap_or(card.owner);
         let has = |having: &crate::card::CardType| {
             card.definition.card_types.contains(having)
                 || (*having == crate::card::CardType::Creature && card.definition.creature_off_battlefield)
         };
         for c in self.battlefield.iter().filter(|c| c.controller == who) {
             for sa in &c.definition.static_abilities {
-                if let SE::OwnedCardsOffBattlefieldHaveCardType { having, add, nonland } = &sa.effect
+                if let SE::OwnedCardsOffBattlefieldHaveCardType { having, add, nonland, spells_only } = &sa.effect
+                    && (caster.is_some() || !*spells_only)
                     && has(having)
                     && !(*nonland && card.definition.card_types.contains(&crate::card::CardType::Land))
                     && !card.definition.card_types.contains(add)

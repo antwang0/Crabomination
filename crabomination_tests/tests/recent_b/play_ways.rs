@@ -24,6 +24,7 @@ fn ways(g: &GameState, id: CardId) -> Vec<PlayWay> {
 }
 
 /// Takes the one way to play `id` whose label holds `says`.
+#[track_caller]
 fn take(g: &mut GameState, id: CardId, says: &str, at: Option<Target>) {
     let found = ways(g, id);
     let way = found.iter().find(|w| w.label.contains(says)).unwrap_or_else(|| panic!("no {says:?} in {found:?}"));
@@ -31,6 +32,7 @@ fn take(g: &mut GameState, id: CardId, says: &str, at: Option<Target>) {
     g.perform_action(way.aimed(at)).expect("offered, so taken");
 }
 
+#[track_caller]
 fn pick(g: &mut GameState, ids: &[CardId]) {
     g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(ids.to_vec()))).expect("answered");
 }
@@ -870,4 +872,172 @@ fn a_person_is_offered_a_granted_crew() {
     assert_eq!(row(&g), (0, false));
     ready(&mut g, 0, catalog::kotori_pilot_prodigy());
     assert_eq!(row(&g), (2, true));
+}
+
+/// Underworld Breach on a card of several faces (2020-01-24 ruling): "you choose how you wish to cast it, then pay the
+/// appropriate cost … plus exiling three cards", which are the caster's to name.
+#[test]
+fn a_given_escape_is_for_every_face() {
+    let table = |def: CardDefinition| {
+        let mut g = person(2);
+        ready(&mut g, 0, catalog::underworld_breach());
+        let id = bury(&mut g, 0, def);
+        let others: Vec<CardId> = (0..4).map(|_| bury(&mut g, 0, catalog::grizzly_bears())).collect();
+        (g, id, others)
+    };
+    let gone = |g: &GameState, ids: &[CardId]| ids.iter().filter(|id| g.exile.iter().any(|c| c.id == **id)).count();
+    // The right half of a split card, which can escape again.
+    let (mut g, fire, others) = table(catalog::fire_ice());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let blue = g.players[0].mana_pool.floating();
+    take(&mut g, fire, "Escape Ice", Some(perm(bear)));
+    let (from, min, max) = asked(&g);
+    assert_eq!((from.len(), min, max), (4, 3, 3));
+    pick(&mut g, &others[1..]);
+    assert_eq!(blue - g.players[0].mana_pool.floating(), 2, "{{1}}{{U}}");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).unwrap().tapped);
+    assert_eq!((gone(&g, &others[1..]), gone(&g, &others[..1])), (3, 0));
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == fire));
+    assert!(ways(&g, fire).is_empty(), "one other card is not three");
+    // An Adventure goes on its adventure.
+    let (mut g, giant, others) = table(catalog::bonecrusher_giant());
+    take(&mut g, giant, "Escape Stomp", Some(Target::Player(1)));
+    pick(&mut g, &others[..3]);
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].life, gone(&g, &others)), (18, 3));
+    assert!(g.exile.iter().any(|c| c.id == giant && c.on_adventure));
+    // A modal back; a transforming one has no cost to escape for.
+    let (mut g, esika, others) = table(catalog::esika_god_of_the_tree());
+    take(&mut g, esika, "Escape The Prismatic Bridge", None);
+    pick(&mut g, &others[..3]);
+    drain_stack(&mut g);
+    assert_eq!((name(&g, esika), gone(&g, &others)), ("The Prismatic Bridge", 3));
+    let (g, delver, _) = table(catalog::delver_of_secrets());
+    assert!(ways(&g, delver).iter().all(|w| !w.label.contains("Escape")));
+}
+
+/// A refused escape moves nothing: no mana for the face, or a card named twice.
+#[test]
+fn a_refused_escape_leaves_the_graveyard_alone() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::underworld_breach());
+    let fire = bury(&mut g, 0, catalog::fire_ice());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let ice = GameAction::CastSplitRight { card_id: fire, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None };
+    flood(&mut g, 0);
+    assert!(g.perform_action(ice.clone()).is_err(), "nothing to exile");
+    for _ in 0..3 {
+        bury(&mut g, 0, catalog::grizzly_bears());
+    }
+    let before: Vec<CardId> = g.players[0].graveyard.iter().map(|c| c.id).collect();
+    g.players[0].mana_pool.empty();
+    assert!(g.perform_action(ice.clone()).is_err(), "no mana");
+    assert_eq!(g.players[0].graveyard.iter().map(|c| c.id).collect::<Vec<_>>(), before);
+    flood(&mut g, 0);
+    g.perform_action(ice).unwrap();
+    assert_eq!(g.players[0].graveyard.len(), 0, "the other three are the cost, and it is on the stack");
+}
+
+/// A pod bot under Underworld Breach escapes what is worth more than the cards it exiles, by whichever face.
+#[test]
+fn a_bot_escapes_under_underworld_breach() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let plays = |def: CardDefinition, fodder: fn() -> CardDefinition| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        ready(&mut g, 0, catalog::underworld_breach());
+        for _ in 0..4 {
+            ready(&mut g, 0, catalog::island());
+            ready(&mut g, 0, catalog::mountain());
+            bury(&mut g, 0, fodder());
+        }
+        ready(&mut g, 1, catalog::serra_angel());
+        let id = bury(&mut g, 0, def);
+        matches!(HeuristicBot::new().next_action(&g, 0), Some(a) if format!("{a:?}").contains(&format!("card_id: {id:?}")))
+    };
+    assert!(plays(catalog::air_elemental(), catalog::memnite));
+    assert!(plays(catalog::brazen_borrower(), catalog::memnite), "Petty Theft on the Angel, or the Borrower");
+    assert!(!plays(catalog::memnite(), catalog::air_elemental), "not a Memnite for three Elementals");
+}
+
+/// CR 709.3a / 712.11b / 715.3a — "you may cast a [kind of] spell from your graveyard" is for any face that is that kind
+/// of spell: Petty Theft under Kess, whose card is a creature's, and no Stomp where a creature spell is wanted.
+#[test]
+fn a_permission_is_for_every_face_it_names() {
+    let theft = |target| move |card_id| GameAction::CastAdventure { card_id, target: Some(target), additional_targets: vec![], mode: None, x_value: None };
+    let right = |target| move |card_id| GameAction::CastSplitRight { card_id, target: Some(target), additional_targets: vec![], mode: None, x_value: None };
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::kess_dissident_mage());
+    let (borrower, fire) = (bury(&mut g, 0, catalog::brazen_borrower()), bury(&mut g, 0, catalog::fire_ice()));
+    flood(&mut g, 0);
+    let mut again = g.clone();
+    g.perform_action(theft(perm(bear))(borrower)).expect("an instant spell");
+    drain_stack(&mut g);
+    assert!(g.players[1].has_in_hand(bear));
+    let at = g.exile.iter().find(|c| c.id == borrower).map(|c| c.on_adventure);
+    assert_eq!(at, Some(true), "{:?}", g.players[0].graveyard.iter().map(|c| c.definition.name).collect::<Vec<_>>());
+    assert!(g.perform_action(right(Target::Player(1))(fire)).is_err(), "once each turn");
+    // The right half of a split card, exiled as Kess says.
+    again.perform_action(right(perm(bear))(fire)).expect("Ice");
+    drain_stack(&mut again);
+    assert!(again.battlefield_find(bear).unwrap().tapped && again.exile.iter().any(|c| c.id == fire));
+
+    // Karador: creature spells only.
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::karador_ghost_chieftain());
+    let giant = bury(&mut g, 0, catalog::bonecrusher_giant());
+    flood(&mut g, 0);
+    assert!(g.perform_action(theft(Target::Player(1))(giant)).is_err());
+
+    // Yawgmoth's Will: anything, as often as there is mana.
+    let mut g = pod(2);
+    let (giant, esika) = (bury(&mut g, 0, catalog::bonecrusher_giant()), bury(&mut g, 0, catalog::esika_god_of_the_tree()));
+    super::cmdr_kit::cast(&mut g, catalog::yawgmoths_will(), &[]);
+    flood(&mut g, 0);
+    g.perform_action(theft(Target::Player(1))(giant)).expect("Stomp");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 18);
+    let bridge = GameAction::CastSpellBack { card_id: esika, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(bridge).expect("the back");
+    drain_stack(&mut g);
+    assert_eq!(name(&g, esika), "The Prismatic Bridge");
+}
+
+/// The client is told of each, and a person's cast through it goes the same way.
+#[test]
+fn a_person_is_offered_the_buried_faces() {
+    let mut g = person(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::kess_dissident_mage());
+    let borrower = bury(&mut g, 0, catalog::brazen_borrower());
+    take(&mut g, borrower, "Cast Petty Theft", Some(perm(bear)));
+    drain_stack(&mut g);
+    assert!(g.players[1].has_in_hand(bear));
+}
+
+/// Each payment a lent card's face takes is offered where the card is, and keeps the target chosen for it.
+#[test]
+fn a_person_is_offered_a_lent_cards_payments() {
+    let offered = |g: &GameState, id: CardId| ways(g, id).into_iter().map(|w| w.label).collect::<Vec<_>>();
+    // Kess, from the graveyard: Capsize bought back is exiled all the same.
+    let mut g = person(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::kess_dissident_mage());
+    let capsize = bury(&mut g, 0, catalog::capsize());
+    take(&mut g, capsize, "Cast with buyback", Some(perm(bear)));
+    drain_stack(&mut g);
+    assert!(g.players[1].has_in_hand(bear));
+    // Future Sight, off the library.
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::future_sight());
+    let burst = g.add_card_to_library(0, catalog::burst_lightning());
+    g.players[0].library.retain(|c| c.id == burst);
+    flood(&mut g, 0);
+    let said = offered(&g, burst);
+    assert!(said.iter().any(|l| l.starts_with("Cast kicked") && l.ends_with("top of your library")), "{said:?}");
+    take(&mut g, burst, "Cast kicked", Some(Target::Player(1)));
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 16);
 }

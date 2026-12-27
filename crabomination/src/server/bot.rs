@@ -14655,6 +14655,7 @@ fn cast_candidates_all<'a>(
     // other recastable card; `would_accept` enforces cost, timing and count.
     gated_block!(mask, spec::GY_ESCAPE, castable, {
     let gy = &state.players[seat].graveyard;
+    let commander = state.commander_game();
     for c in gy.iter() {
         let Some((cost, n, _)) = state.effective_escape_grant(c, seat) else { continue };
         if !colors_coverable(&cost, have_mana.get()) {
@@ -14672,7 +14673,14 @@ fn cast_candidates_all<'a>(
             let Some(cards) = state.auto_escape_cards(seat, c, n) else { continue };
             cards
         } else if fodder.len() < n as usize {
-            continue;
+            // Everything there may escape (Underworld Breach): the cheapest go, for a card worth more than any of them.
+            let given = commander && c.definition.has_escape().is_none();
+            let Some(cards) = given.then(|| state.least_escape_cards(seat, c, n)).flatten() else { continue };
+            let mv = |id: &CardId| gy.iter().find(|o| o.id == *id).map_or(0, |o| o.definition.cost.cmc());
+            if cards.iter().any(|id| mv(id) >= c.definition.cost.cmc().max(1)) {
+                continue;
+            }
+            cards
         } else {
             fodder.sort_by_key(|o| (!o.definition.is_land(), o.definition.cost.cmc(), o.id));
             fodder.iter().take(n as usize).map(|o| o.id).collect()
@@ -14693,6 +14701,21 @@ fn cast_candidates_all<'a>(
         castable.push((action, false));
     }
     });
+    // The other faces of a buried card, by whatever lets it be cast from there (`game/lent_cast.rs`).
+    if state.commander_game() && (facts.grants_escape || facts.grants_gy_cast || !state.turn.graveyard_cast_eot.is_empty()) {
+        for c in state.players[seat].graveyard.iter() {
+            for (face, effect, action) in GameState::other_faces(c) {
+                if !colors_coverable(&face.definition.cost, have_mana.get()) || state.buried_grant(seat, &action).is_none() {
+                    continue;
+                }
+                let needs = effect.requires_target();
+                let (at, more) = if needs { state.auto_targets_for_effect_all_slots(effect, seat, None) } else { (None, vec![]) };
+                if !needs || at.is_some() {
+                    castable.push((crate::game::lent_cast::aimed_face(action, at, more), false));
+                }
+            }
+        }
+    }
 
     // Graveyard casts through a board permission (Muldrotha, Lurrus, Gisa and
     // Geralf, Exploration Broodship) or a graveyard-only alternative cost

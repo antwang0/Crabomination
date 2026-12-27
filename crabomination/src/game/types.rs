@@ -2085,6 +2085,27 @@ impl GameEvent {
     }
 }
 
+/// `$body` for every [`GameAction`] that names a target and further ones; one list, so no reader of it misses a kind of cast.
+macro_rules! with_targets {
+    ($action:expr, |$target:ident, $more:ident| $body:expr, $($rest:tt)*) => {
+        with_targets!(@arms $action, $target, $more, $body, { $($rest)* },
+            CastSpell CastSpellKickers CastSpellKicked CastSpellMultikicked CastBestow CastSpellBuyback
+            CastSpellEntwine CastForetold CastAdventure CastOmen CastGift CastAdventureCreature CastPrototype
+            CastSplitRight CastSplitFused CastAftermath CastSpellCasualty CastSpellBargain CastSpellSpree
+            CastSpellSpliced CastSpellSacrificeReduce CastSpellSquad CastSpellReplicate CastSpellConspire CastPlotted
+            CastSpellBack CastPrepareSpell CastSpellConvoke CastSpellWaterbend CastSpellDelve CastSpellConvokeDelve
+            CastSpellAlternative CastSpellGrantedAlternative CastFlashback CastMayhem CastHarmonize CastDisturb
+            CastRetrace CastEscape CastFlashbackTap CastFromZoneWithoutPaying CastFromCommandZone ActivateAbility
+            ActivateAbilityWaterbend)
+    };
+    (@arms $action:expr, $target:ident, $more:ident, $body:expr, { $($rest:tt)* }, $($cast:ident)+) => {
+        match $action {
+            $(GameAction::$cast { target: $target, additional_targets: $more, .. })|+ => $body,
+            $($rest)*
+        }
+    };
+}
+
 impl GameAction {
     /// True for actions a Revel-in-Silence lock forbids: casting any spell
     /// (every `Cast*` variant) or activating a loyalty ability.
@@ -2188,30 +2209,6 @@ impl GameAction {
                 | A::CastFromZoneWithoutPaying { .. }
                 | A::CastFromCommandZone { .. }
         )
-    }
-
-    /// The card of a cast variant that runs the hand pipeline
-    /// (`cast_spell_with_convoke`) and so can cast a commander from the
-    /// command zone on a hop (CR 903.8; Adventure CR 716.3).
-    /// `CastFromCommandZone` and mutate have their own paths.
-    pub(crate) fn command_zone_hop_card(&self) -> Option<CardId> {
-        use GameAction as A;
-        match self {
-            A::CastSpellKicked { card_id, .. }
-            | A::CastSpellKickers { card_id, .. }
-            | A::CastSpellMultikicked { card_id, .. }
-            | A::CastBestow { card_id, .. }
-            | A::CastSpellWaterbend { card_id, .. }
-            | A::CastSpellConvoke { card_id, .. }
-            | A::CastSpellDelve { card_id, .. }
-            | A::CastSpellConvokeDelve { card_id, .. }
-            | A::CastFaceDown { card_id }
-            | A::CastSpellBack { card_id, .. }
-            | A::CastOmen { card_id, .. }
-            | A::CastSplitRight { card_id, .. }
-            | A::CastAdventure { card_id, .. } => Some(*card_id),
-            _ => None,
-        }
     }
 
     /// The cast card of a `Cast*` action (all but `CastPrepareSpell`, which
@@ -2424,58 +2421,19 @@ impl GameAction {
     }
 
     /// The targets a cast or an activation names: slot 0, then slots 1+.
-    /// Every variant that carries them, so a target-reading gate sees a
-    /// kicked, convoked or flashback cast as it sees `CastSpell`.
     pub fn targets(&self) -> (Option<&Target>, &[Target]) {
-        use GameAction as A;
-        match self {
-            A::CastSpell { target, additional_targets, .. }
-            | A::CastSpellKickers { target, additional_targets, .. }
-            | A::CastSpellKicked { target, additional_targets, .. }
-            | A::CastSpellMultikicked { target, additional_targets, .. }
-            | A::CastBestow { target, additional_targets, .. }
-            | A::CastSpellBuyback { target, additional_targets, .. }
-            | A::CastSpellEntwine { target, additional_targets, .. }
-            | A::CastForetold { target, additional_targets, .. }
-            | A::CastAdventure { target, additional_targets, .. }
-            | A::CastOmen { target, additional_targets, .. }
-            | A::CastGift { target, additional_targets, .. }
-            | A::CastAdventureCreature { target, additional_targets, .. }
-            | A::CastPrototype { target, additional_targets, .. }
-            | A::CastSplitRight { target, additional_targets, .. }
-            | A::CastSplitFused { target, additional_targets, .. }
-            | A::CastAftermath { target, additional_targets, .. }
-            | A::CastSpellCasualty { target, additional_targets, .. }
-            | A::CastSpellBargain { target, additional_targets, .. }
-            | A::CastSpellSpree { target, additional_targets, .. }
-            | A::CastSpellSpliced { target, additional_targets, .. }
-            | A::CastSpellSacrificeReduce { target, additional_targets, .. }
-            | A::CastSpellSquad { target, additional_targets, .. }
-            | A::CastSpellReplicate { target, additional_targets, .. }
-            | A::CastSpellConspire { target, additional_targets, .. }
-            | A::CastPlotted { target, additional_targets, .. }
-            | A::CastSpellBack { target, additional_targets, .. }
-            | A::CastPrepareSpell { target, additional_targets, .. }
-            | A::CastSpellConvoke { target, additional_targets, .. }
-            | A::CastSpellWaterbend { target, additional_targets, .. }
-            | A::CastSpellDelve { target, additional_targets, .. }
-            | A::CastSpellConvokeDelve { target, additional_targets, .. }
-            | A::CastSpellAlternative { target, additional_targets, .. }
-            | A::CastSpellGrantedAlternative { target, additional_targets, .. }
-            | A::CastFlashback { target, additional_targets, .. }
-            | A::CastMayhem { target, additional_targets, .. }
-            | A::CastHarmonize { target, additional_targets, .. }
-            | A::CastDisturb { target, additional_targets, .. }
-            | A::CastRetrace { target, additional_targets, .. }
-            | A::CastEscape { target, additional_targets, .. }
-            | A::CastFlashbackTap { target, additional_targets, .. }
-            | A::CastFromZoneWithoutPaying { target, additional_targets, .. }
-            | A::CastFromCommandZone { target, additional_targets, .. }
-            | A::ActivateAbility { target, additional_targets, .. }
-            | A::ActivateAbilityWaterbend { target, additional_targets, .. } => (target.as_ref(), additional_targets),
-            A::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
+        with_targets!(self, |target, more| (target.as_ref(), more),
+            GameAction::ActivateLoyaltyAbility { target, .. } => (target.as_ref(), &[]),
             _ => (None, &[]),
-        }
+        )
+    }
+
+    /// Slot 0 of [`Self::targets`], to fill in.
+    pub fn target_slot(&mut self) -> Option<&mut Option<Target>> {
+        with_targets!(self, |target, _more| Some(target),
+            GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
+            _ => None,
+        )
     }
 }
 

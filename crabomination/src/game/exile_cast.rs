@@ -12,7 +12,7 @@ use crate::game::types::GameAction;
 impl GameState {
     /// `p`'s usable permission to cast exiled `id`, unless it changes more than
     /// the mana cost: a life toll, a miracle's or Azula's timing, a surcharge,
-    /// snow mana (Draugr Necromancer) or Warped Space's {0} have their own path.
+    /// snow or colorless mana (Draugr Necromancer, Abstruse Appropriation) or Warped Space's {0} have their own path.
     pub(crate) fn exile_hop_permission(&self, p: usize, id: CardId) -> Option<MayPlayPermission> {
         let c = self.exile.iter().find(|c| c.id == id)?;
         let m = c.may_play_until.filter(|m| m.player == p && !m.pay_life && !m.miracle)?;
@@ -20,6 +20,7 @@ impl GameState {
             m.duration,
             MayPlayDuration::HolderTurnsWhileSource { flash: true, .. }
                 | MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { .. }
+                | MayPlayDuration::WhileExiledColorlessAsAny
         );
         (plain
             && c.granted_cast_surcharge_eot.is_none()
@@ -36,23 +37,42 @@ impl GameState {
             && card.granted_alt_cast_cost_eot.as_ref().is_none_or(|c| !c.has_x())
     }
 
+    /// The commander a cast may take out of the command zone on a hop (CR 903.8); an alternative cost there is
+    /// `CastFromCommandZone`'s, and a mutate looks for itself.
+    pub(crate) fn commander_hop_card(action: &GameAction) -> Option<CardId> {
+        use super::lent_cast::{LentKind, lent_kind};
+        if let GameAction::CastSpell { card_id, .. } = action {
+            return Some(*card_id);
+        }
+        let (id, kind) = lent_kind(action)?;
+        let own_door = matches!(action, GameAction::CastSpellAlternative { .. } | GameAction::CastSpellGrantedAlternative { .. } | GameAction::CastMutate { .. });
+        (kind != LentKind::Alternative || !own_door).then_some(id)
+    }
+
     /// The card a hand-pipeline cast names, wherever it is.
     pub(crate) fn hand_cast_card(action: &GameAction) -> Option<CardId> {
         match action {
             GameAction::CastSpell { card_id, .. }
             | GameAction::CastSpellBuyback { card_id, .. }
             | GameAction::CastSpellEntwine { card_id, .. } => Some(*card_id),
-            a => a.command_zone_hop_card(),
+            a => super::lent_cast::lent_kind(a).map(|(id, _)| id),
         }
     }
 
     /// The exiled card a hand-pipeline cast names: a kicker paid from exile, or
     /// the replay of a cast that stopped to ask.
     pub(crate) fn exile_hop_card(&self, p: usize, action: &GameAction) -> Option<CardId> {
+        use super::lent_cast::{LentKind, lent_kind};
         let id = Self::hand_cast_card(action)?;
-        (!self.exile.is_empty()
-            && !self.players[p].has_in_hand(id) && self.exile_hop_permission(p, id).is_some())
-            .then_some(id)
+        if self.exile.is_empty() || self.players[p].has_in_hand(id) {
+            return None;
+        }
+        self.exile_hop_permission(p, id)?;
+        // CR 118.9a — one alternative cost: none beside a permission that has one of its own.
+        let c = self.exile.iter().find(|c| c.id == id)?;
+        let own_cost = c.granted_alt_cast_cost_eot.as_ref() == Some(&c.definition.cost);
+        let another = matches!(lent_kind(action), Some((_, LentKind::Alternative | LentKind::Shape)));
+        (own_cost || !another).then_some(id)
     }
 
     /// Cast exiled `id` by its permission, through the hand pipeline. A cast
@@ -70,9 +90,7 @@ impl GameState {
         card.cast_via_flashback |= m.exile_after;
         card.bottom_on_leave_stack = m.bottom_after;
         self.players[p].hand.push(card);
-        self.casting_hop = Some((id, crate::game::HopFrom::Exile));
-        let r = cast(self);
-        self.casting_hop = None;
+        let r = self.on_a_hop(&original, crate::game::HopFrom::Exile, true, cast);
         if Self::take_card(&mut self.players[p].hand, id).is_some() {
             let at = at.min(self.exile.len());
             self.exile.insert(at, original);

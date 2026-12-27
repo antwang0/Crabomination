@@ -35,7 +35,6 @@ REVIEWED = {
     ("Captured by the Consulate", "triggered"): "\"change the target to\" names the Aura's host, not a target",
     ("Ral Zarek, Guest Lecturer", "loyalty"): G + " (-2); -1 any-number discard is EachPlayer-shaped",
     ("Necrotic Plague", "triggered"): "C: the dying creature's controller picks the host",
-    ("Confusion in the Ranks", "triggered"): "C: the entering permanent's controller picks the swap",
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
     ("Oath of Lieges", "triggered"): "C: OathCatchUp checks 'an opponent with more'",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",

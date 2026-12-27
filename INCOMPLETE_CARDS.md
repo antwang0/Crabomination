@@ -381,7 +381,7 @@ rounded off; no row here.
   Feather, the Redeemed and flashback.
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
-- 🟡 **The rest**: Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
+- 🟡 **The rest**: Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
   trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
   Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
@@ -409,9 +409,9 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves).
 - 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade);
-  All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2; Fortune gone before end of combat (its saddler still blinks).
-- 🟡 **The rest**: Secret Arcade and permanent spells; Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
-  Ral Zarek's uncalled flips; Abstruse Appropriation ({C} only); Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
+  All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2;
+- 🟡 **The rest**: Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
+  Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
   Night Shift of the Living Dead ×2.
 
 ## Pod-deck cards read against their oracle (2026-09-26) — what the fixes left
@@ -599,8 +599,6 @@ Gerrard (I–III are "target creature you control with the greatest power", ship
 Every seated card was read against its rulings; the record is `git show 6736ea3b:INCOMPLETE_CARDS.md`. All ~170 leftover rows were
 read against the code on 2026-12-27: the frozen ones are in `commander_texts.rs`, nearly all the rest were already fixed. Open:
 
-- 🟡 **Confusion in the Ranks**: the permanent is picked on resolution, not targeted.
-- 🟡 **Exotic Pets**: the counters go round-robin over the two Fish, not where you say.
 - 🟡 **Battle for Bretagard** III: no pick among same-named tokens (which names to copy is asked, in the `ForEach` arm).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
@@ -1095,8 +1093,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 |---|---|---|
 | 🟡 Exchange of Words | the swap ends as the enchantment leaves (CR 611.2b, since 2026-12-01) but is baked, not a layer-3 effect: a snapshot reload forgets the record, and a grant baked onto a side mid-exchange is overwritten by the restore | `ColdState::text_exchanges` (`game/text_exchange.rs`, `#[serde(skip)]`) |
 | 🟡 Mikey & Don, Party Planners | "if you cast a creature spell this way" also counts a Mutant, Ninja or Turtle creature cast off the library top through another permission (Vizier of the Menagerie) | the extra counter keys on `R::WasCastFromLibrary`; an uncapped `PlayFromLibraryTop` cast records no granting source |
-| 🟡 Shelob, Child of Ungoliant; Supper for Spiders | the copy / the returned cards enter as the creature and become Food artifacts right after (CR 707.9b / 614.1c want them to enter as Food) | `CreateTokenCopyOf` and `Move` have no type-replacing entry rider; `Effect::BecomeFoodArtifact` rewrites them on the battlefield |
-| 🟡 Chandra, Heart of Fire | −9's "any number" exiles every red instant and sorcery, and the library half is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
+| 🟡 Chandra, Heart of Fire | the library half of the −9 is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
 | 🟡 Verdant Mastery, Fervent Mastery | their picks are still separate searches (two taxes under Leonin Arbiter) | left out of `OneSearch` (`01M3bbRx`): STX cards in the two-player pool |
 | 🟡 Lagrella, the Magpie | the two +1/+1 counters go on as the card returns, not by a separate trigger | fixed 2026-10-30 otherwise: any creature (yours too) may be exiled, and one returning under your control gets the counters (`ExileReturnZone::BattlefieldCountersIfYours`) |
 | 🟡 Fortune's Favor | the opponent's split has no face-down pile — you see both | rides `FactOrFiction` |
@@ -1276,7 +1273,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## The rest of the seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-second, `01WRuXc2Qp`)
 
 - 🟡 Tyvar, the Bellicose: only {T} mana abilities are heard.
-- 🟡 Druid of the Emerald Grove: searches after its roll, not before.
 
 ## Found by the phrase census, still open (2026-12-24, `modern_decks` two-hundred-twenty-third, `01WRuXc2Vx`)
 
@@ -1285,7 +1281,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## A second read of the unseated catalog, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
-- 🟡 Shoreline Scout: forgets an Island that entered this turn and left.
 
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
@@ -1301,9 +1296,8 @@ All 9,884 seated cards that have rulings of their own are read.
 
 - 🟡 Counted or read too late: Show of Confidence (copies).
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II.
-- 🟡 Not simultaneous: Wrath of the Skies (`energy_sweep.rs` knows only the `ForEach` shape), Rescue from the Underworld.
+- 🟡 Not simultaneous: Rescue from the Underworld.
 - 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Curie's copy, Dancer's Chakrams: a ruling's corner each.
-- 🟡 Necrotic Plague: its target isn't announced.
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
 - 🟡 Damping Engine: may be paid twice, with an activated ability.
 - 🟡 Goblin Flectomancer: may change only some targets.

@@ -6992,6 +6992,7 @@ impl GameState {
                     }
                     crate::card::MayPlayDuration::UntilSeatsNextTurn { seat } => next_team.has(seat),
                     crate::card::MayPlayDuration::WhileExiled
+                    | crate::card::MayPlayDuration::WhileExiledColorlessAsAny
                     | crate::card::MayPlayDuration::WhileExiledFromALaterTurn
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControls { .. }
                     | crate::card::MayPlayDuration::WhileExiledIfHolderControlsPlaneswalker { .. }

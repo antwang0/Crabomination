@@ -210,6 +210,7 @@ pub(crate) enum ScratchSave {
     ChosenOpponent(Option<usize>),
     Causer(Option<usize>),
     ChosenCreatureTypes(Vec<crate::card::CreatureType>),
+    UncalledFlips(bool),
     Resolution(Box<(crate::effect::ResolutionCarry, Vec<CardId>, Vec<CardId>)>),
     /// A context pin (`Controller`, `EventAmount`): nothing on `GameState`.
     Nothing,
@@ -1950,6 +1951,9 @@ impl GameState {
                 };
                 ScratchSave::Resolution(Box::new((prev, exiled, moved)))
             }
+            ScratchBinding::UncalledFlips => {
+                ScratchSave::UncalledFlips(std::mem::replace(&mut self.scratch.uncalled_flips, true))
+            }
             ScratchBinding::Controller(_) | ScratchBinding::EventAmount(_) => ScratchSave::Nothing,
         }
     }
@@ -1962,6 +1966,7 @@ impl GameState {
             ScratchSave::ChosenOpponent(prev) => self.scratch.chosen_opponent_scratch = prev,
             ScratchSave::ChosenCreatureTypes(types) => self.scratch.chosen_creature_types_scratch = types,
             ScratchSave::Causer(prev) => self.resolution_causer = prev,
+            ScratchSave::UncalledFlips(prev) => self.scratch.uncalled_flips = prev,
             ScratchSave::Resolution(prev) => {
                 let (carry, exiled, moved) = *prev;
                 if carry.last_exiled.is_some() || !exiled.is_empty() {
@@ -4617,88 +4622,6 @@ impl GameState {
         Ok(())
     }
 
-    /// Confusion in the Ranks — the entering permanent's controller picks a
-    /// permanent another player controls sharing a card type with it, and the
-    /// two swap. The auto-picker takes the highest mana value.
-    #[inline(never)]
-    fn exchange_control_with_shared_type(
-        &mut self,
-        what: &Selector,
-        effect: &Effect,
-        ctx: &EffectContext,
-        events: &mut Vec<GameEvent>,
-    ) -> Result<(), GameError> {
-        let Some(subject) = self
-            .resolve_selector(what, ctx)
-            .into_iter()
-            .find_map(|e| match e {
-                EntityRef::Permanent(c) | EntityRef::Card(c) => Some(c),
-                _ => None,
-            })
-        else {
-            return Ok(());
-        };
-        let types_of = |g: &Self, id: CardId| -> Vec<crate::card::CardType> {
-            g.computed_permanent(id).map(|cp| cp.card_types().clone()).unwrap_or_default()
-        };
-        let Some(owner_seat) = self.battlefield_find(subject).map(|c| c.controller) else {
-            return Ok(());
-        };
-        let types = types_of(self, subject);
-        // Confusion in the Ranks: "its controller chooses target permanent
-        // another player controls that shares a card type with it" — the
-        // entering permanent's controller picks, over computed types (2004
-        // ruling: shared on choosing and on resolution), among permanents
-        // the trigger could target. Chosen on resolution, not when it triggers.
-        let source = ctx.source.unwrap_or(subject);
-        let cands: Vec<(CardId, String)> = self
-            .battlefield
-            .iter()
-            .filter(|c| c.id != subject && c.controller != owner_seat)
-            .map(|c| (c.id, c.definition.name.to_string()))
-            .collect::<Vec<_>>()
-            .into_iter()
-            .filter(|(id, _)| {
-                types_of(self, *id).iter().any(|t| types.contains(t))
-                    && !self.ability_target_newly_untargetable(&Target::Permanent(*id), ctx.controller, source)
-            })
-            .collect();
-        let default = cands
-            .iter()
-            .filter_map(|(id, _)| self.battlefield_find(*id))
-            .max_by_key(|c| c.definition.cost.cmc())
-            .map(|c| c.id);
-        let Some(default) = default else { return Ok(()) };
-        let mut cursor = 0;
-        let partner = self
-            .ask_seat_cards_logged(
-                &mut cursor,
-                owner_seat,
-                "Exchange control with which permanent?".to_string(),
-                source,
-                cands,
-                1,
-                1,
-                PickValue::Gain,
-                effect,
-                vec![default],
-            )
-            .and_then(|v| v.first().copied());
-        let Some(partner) = partner else { return Ok(()) };
-        self.clear_answer_log();
-        self.run_effect(
-            &Effect::ExchangeControl {
-                a: Selector::Target(0),
-                b: Selector::Target(1),
-            },
-            &EffectContext {
-                targets: vec![Target::Permanent(subject), Target::Permanent(partner)],
-                ..ctx.clone()
-            },
-            events,
-        )
-    }
-
     /// Grim Reminder — reveal a nonland card from your library; every opponent
     /// who cast a spell with that name this turn pays for it.
     #[inline(never)]
@@ -6721,16 +6644,13 @@ impl GameState {
                 // (replay + treat as heads if any replay is heads).
                 let n = self.evaluate_value(count, ctx).max(0);
                 for i in 0..n {
-                    if self.flip_one_coin(ctx.controller) {
-                        // CR 705.1 — the controller won this flip; fire any
-                        // "Whenever you win a coin flip" triggers.
-                        events.push(GameEvent::CoinFlipWon { player: ctx.controller });
-                        self.run_effect(on_heads, ctx, events)?;
-                    } else {
-                        // CR 705.1 — the controller lost this flip.
-                        events.push(GameEvent::CoinFlipLost { player: ctx.controller });
-                        self.run_effect(on_tails, ctx, events)?;
+                    let heads = self.flip_one_coin(ctx.controller);
+                    // CR 705.2 — won or lost, if anybody called it.
+                    if !self.scratch.uncalled_flips {
+                        let player = ctx.controller;
+                        events.push(if heads { GameEvent::CoinFlipWon { player } } else { GameEvent::CoinFlipLost { player } });
                     }
+                    self.run_effect(if heads { on_heads } else { on_tails }, ctx, events)?;
                     // The flips after a suspending branch were dropped; the
                     // tail flips the remainder when the answer comes back.
                     if splice_after_suspend(&mut self.suspend_signal, || {
@@ -13217,10 +13137,6 @@ impl GameState {
             }
 
             Effect::ChooseStepToSkipThisTurn { who } => self.choose_step_to_skip(who, ctx, effect),
-
-            Effect::ExchangeControlWithSharedType { what } => {
-                self.exchange_control_with_shared_type(what, effect, ctx, events)
-            }
 
             Effect::SearchRevealPunishSameNameCasters { amount } => {
                 self.search_reveal_punish_same_name(amount, ctx, events)
@@ -20581,18 +20497,16 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileAndReturnSelfWithSaddler => {
+            Effect::ExileAndReturnSelfWithSaddler { riders } => {
                 let Some(src) = ctx.source else { return Ok(()); };
-                // Only blink a source still on the battlefield.
-                let Some(fortune) = self.battlefield_find(src) else { return Ok(()); };
                 // "Up to one creature that saddled it this turn", its
                 // controller's pick; a headless seat takes the first.
                 let saddlers: Vec<CardId> =
-                    fortune.saddled_by.iter().copied().filter(|&cid| self.battlefield_find(cid).is_some()).collect();
+                    riders.iter().copied().filter(|&cid| self.battlefield_find(cid).is_some()).collect();
+                let mut ids: Vec<CardId> = self.battlefield_find(src).map(|c| c.id).into_iter().collect();
                 let saddler = self
                     .person_picks(ctx.controller, Some(src), "Blink which creature that saddled it?", &saddlers, (0, 1), PickValue::Gain)
                     .unwrap_or_else(|| saddlers.first().copied().into_iter().collect());
-                let mut ids = vec![src];
                 ids.extend(saddler);
                 // Exile all, then return each to the battlefield under its
                 // owner's control (a same-resolution flicker).
@@ -45331,14 +45245,13 @@ impl GameState {
                 if self.battlefield_find(host).is_none() {
                     return Ok(());
                 }
-                let Some(owner) =
-                    self.players.iter().position(|pl| pl.graveyard.iter().any(|c| c.id == src))
-                else {
+                if !self.players.iter().any(|pl| pl.graveyard.iter().any(|c| c.id == src)) {
                     return Ok(());
-                };
+                }
+                // CR 110.2a — under the control of whoever controls this ability.
                 self.move_card_to(
                     src,
-                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(owner), tapped: false },
+                    &ZoneDest::Battlefield { controller: PlayerRef::Seat(ctx.controller), tapped: false },
                     ctx,
                     events,
                 );

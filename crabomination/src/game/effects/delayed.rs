@@ -205,6 +205,10 @@ impl crate::game::GameState {
             let bind = |e: &Effect| Box::new(self.bind_delayed_objects(e, source, slot0));
             return Effect::If { cond: cond.clone(), then: bind(then), else_: bind(else_) };
         }
+        if let Effect::ExileAndReturnSelfWithSaddler { .. } = body {
+            let riders = self.battlefield_find(source).map(|c| c.saddled_by.clone()).unwrap_or_default();
+            return Effect::ExileAndReturnSelfWithSaddler { riders };
+        }
         match (object_bound_body(body), slot0) {
             (Some(true), _) if self.battlefield_find(source).is_some() => self.only_while_same_object(source, body.clone()),
             (Some(false), Some(Target::Permanent(id))) if self.battlefield_find(*id).is_some() => {

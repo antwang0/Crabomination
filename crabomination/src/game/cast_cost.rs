@@ -79,44 +79,32 @@ impl GameState {
         if self.scratch.face_for_life && self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop)) {
             return ManaCost::default();
         }
-        if self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
-            return cost.clone();
-        }
-        let card = self.players[p].hand.iter().find(|c| c.id == card_id);
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id && self.lent_for_another_cost(c));
         card.map_or_else(|| cost.clone(), |c| face_cost_from_exile(c, cost))
     }
 
-    /// The top card of `p`'s library, when `action` casts another face of it — an Adventure, an
-    /// Omen, a right half, a modal back — that a "from the top of your library" covers; the life it costs where that is
+    /// The top card of `p`'s library, when `action` casts it otherwise than by its front for its mana
+    /// cost (`lent_cast.rs`) and a "from the top of your library" covers; the life it costs where that is
     /// paid "rather than pay its mana cost" (Bolas's Citadel).
     pub(crate) fn library_top_face_cast(
         &self,
         p: usize,
         action: &super::types::GameAction,
     ) -> Option<(crate::card::CardId, Option<u32>)> {
-        use super::types::GameAction as A;
+        use super::lent_cast::{LentKind, lent_kind};
         use crate::effect::StaticEffect;
-        let (A::CastAdventure { card_id, .. }
-        | A::CastOmen { card_id, .. }
-        | A::CastSplitRight { card_id, .. }
-        | A::CastSpellBack { card_id, .. }) = action
-        else {
+        let (card_id, kind) = lent_kind(action)?;
+        // `library_top_alt.rs` has the alternative costs.
+        if matches!(action, super::types::GameAction::CastSpellAlternative { .. }) {
             return None;
-        };
-        let top = self.players[p].library.first().filter(|c| c.id == *card_id)?;
-        let d = &top.definition;
-        let face = match action {
-            A::CastAdventure { .. } => d.adventure.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
-            A::CastOmen { .. } => d.omen.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
-            A::CastSplitRight { .. } => {
-                d.split.as_ref().filter(|s| !s.aftermath).map(|s| half_spell_probe(top, None, &s.right.cost, &s.right.card_types))
-            }
-            _ => (!d.is_transforming_dfc()).then(|| disturb_probe(top)),
-        }?;
+        }
+        let top = self.players[p].library.first().filter(|c| c.id == card_id)?;
+        let face = Self::as_cast(top, action)?;
         if self.cast_from_zone_blocked(p, &face.definition, crate::card::Zone::Library) {
             return None;
         }
         let covers = self.players[p].play_from_top_this_turn
+            || self.may_play_any_library_top(p)
             || self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
                 c.definition.static_abilities.iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|eff| {
                     match eff {
@@ -129,7 +117,12 @@ impl GameState {
                 })
             });
         if covers {
-            return Some((*card_id, None));
+            return Some((card_id, None));
+        }
+        // Life rather than the mana cost is one alternative cost already (CR 118.9a), and what is added to it is not
+        // told apart from it below.
+        if kind != LentKind::Face {
+            return None;
         }
         let for_life = self.players[p].play_from_top_pay_life_this_turn
             || self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
@@ -137,12 +130,7 @@ impl GameState {
                     matches!(eff, StaticEffect::PlayFromLibraryTopPayLife { filter } if self.library_top_grant_covers(filter, c, &face, p))
                 })
             });
-        // CR 202.3b — a modal back's mana value is its own; the probe carries the front's cost.
-        let mana_value = match action {
-            A::CastSpellBack { .. } => d.back_face.as_ref()?.cost.cmc(),
-            _ => face.definition.cost.cmc(),
-        };
-        for_life.then_some((*card_id, Some(mana_value)))
+        for_life.then_some((card_id, Some(face.definition.cost.cmc())))
     }
 
     /// Cast [`library_top_face_cast`](Self::library_top_face_cast)'s card through the hand

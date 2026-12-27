@@ -323,6 +323,7 @@ mod attached_rename;
 // The Master, Multiplied: your triggers can't remove your creature tokens.
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
+pub(crate) mod lent_cast;
 mod library_top_alt;
 mod live_mana;
 /// What a seat could really pay toward an amount asked as something resolves.
@@ -3265,6 +3266,9 @@ pub struct ResolutionScratch {
     /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
     #[serde(default)]
     pub(crate) pending_cast_forage: Option<Vec<CardId>>,
+    /// The cards a person exiles to escape another face than the front (`lent_cast.rs`). Never snapshots.
+    #[serde(default)]
+    pub(crate) pending_escape_cards: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
     /// of counters from among creatures you control" (Hierophant Bio-Titan):
     /// the count a manual-mana caster chose, then one creature per counter as
@@ -3347,6 +3351,12 @@ pub struct ResolutionScratch {
     /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
     #[serde(skip)]
     pub(crate) named_opponent: Option<(usize, usize)>,
+    /// The cast on its hop is by a permission that asks something else than the mana cost (`lent_cast.rs`).
+    #[serde(skip)]
+    pub(crate) lent_otherwise: bool,
+    /// `ScratchBinding::UncalledFlips`: heads and tails, no winner or loser.
+    #[serde(skip)]
+    pub(crate) uncalled_flips: bool,
     /// Set while the first non-wrapper arm a resumed continuation runs (the
     /// asker the stash was answered for) is on the stack; it spends any stash
     /// it left (`GameState::run_effect`), so a later asker can't read it.
@@ -22488,7 +22498,7 @@ impl GameState {
         .then(|| self.stack.len());
         // CR 903.8 — a hand-pipeline cast variant of a commander still in the
         // command zone runs that pipeline on a hop (`game/helper_cast.rs`).
-        if let Some(id) = Self::hand_cast_card(&action) {
+        if let Some(id) = Self::commander_hop_card(&action) {
             let p = self.priority.player_with_priority;
             if !self.players[p].has_in_hand(id) && self.players[p].command.iter().any(|c| c.id == id) {
                 return self.cast_hopped_from_command_zone(p, id, |g| g.perform_action_dispatch(action));
@@ -22501,6 +22511,11 @@ impl GameState {
         }
         if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
             return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
+        }
+        // A card in the graveyard (`lent_cast.rs`); inside its hop it is in the hand.
+        let actor = self.priority.player_with_priority;
+        if let Some((id, grant)) = self.buried_grant(actor, &action).map(|(c, grant)| (c.id, grant)) {
+            return self.cast_buried(id, grant, |g| g.perform_action_dispatch(action));
         }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
@@ -31481,6 +31496,7 @@ impl GameState {
             || self.scratch.pending_cast_sacrifices.is_some()
             || self.scratch.pending_cast_discards.is_some()
             || self.scratch.pending_cast_forage.is_some()
+            || self.scratch.pending_escape_cards.is_some()
             || self.scratch.pending_cast_counter_plan.is_some()
             || self.scratch.pending_spree_modes.is_some()
             || self.scratch.pending_ability_exile_other.is_some()
@@ -31496,6 +31512,7 @@ impl GameState {
             ("pending_cast_sacrifices", self.scratch.pending_cast_sacrifices.is_some()),
             ("pending_cast_discards", self.scratch.pending_cast_discards.is_some()),
             ("pending_cast_forage", self.scratch.pending_cast_forage.is_some()),
+            ("pending_escape_cards", self.scratch.pending_escape_cards.is_some()),
             ("pending_cast_counter_plan", self.scratch.pending_cast_counter_plan.is_some()),
             ("pending_spree_modes", self.scratch.pending_spree_modes.is_some()),
             ("pending_ability_exile_other", self.scratch.pending_ability_exile_other.is_some()),
@@ -34489,6 +34506,19 @@ impl GameState {
             self.exile_off_stack(card);
             return Ok(events);
         }
+        // CR 716 — an adventure spell goes to exile (not the graveyard) on
+        // resolution, marked so its creature half can be cast from exile. Ahead of a
+        // permission's "exile it instead" (Kess, CR 616.1: its controller's pick), which
+        // would leave it there for good.
+        if card.adventuring {
+            let mut card = card;
+            card.adventuring = false;
+            card.cast_via_flashback = false;
+            card.on_adventure = true;
+            card.controller = caster;
+            self.exile_off_stack(card);
+            return Ok(events);
+        }
         // Flashback (CR 702.34a): a spell cast via its Flashback cost is
         // exiled on resolution instead of going to the graveyard.
         // `cast_flashback` sets `cast_via_flashback = true`; the
@@ -34660,16 +34690,6 @@ impl GameState {
         // CR 702.127e — an Aftermath half (right half cast from the graveyard)
         // is exiled on resolution rather than returning to the graveyard.
         if card.exiled_off_the_stack() {
-            self.exile_off_stack(card);
-            return Ok(events);
-        }
-        // CR 716 — an adventure spell goes to exile (not the graveyard) on
-        // resolution, marked so its creature half can be cast from exile.
-        if card.adventuring {
-            let mut card = card;
-            card.adventuring = false;
-            card.on_adventure = true;
-            card.controller = caster;
             self.exile_off_stack(card);
             return Ok(events);
         }

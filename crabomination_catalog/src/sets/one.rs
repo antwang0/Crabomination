@@ -7719,7 +7719,7 @@ pub fn graaz_unstoppable_juggernaut() -> CardDefinition {
 pub fn encroaching_mycosynth() -> CardDefinition {
     let off_battlefield = |having: CardType| StaticAbility {
         description: "The same is true for permanent spells you control and nonland permanent cards you own that aren't on the battlefield.",
-        effect: StaticEffect::OwnedCardsOffBattlefieldHaveCardType { having, add: CardType::Artifact, nonland: true },
+        effect: StaticEffect::OwnedCardsOffBattlefieldHaveCardType { having, add: CardType::Artifact, nonland: true, spells_only: false },
     };
     let mut static_abilities = vec![StaticAbility {
         description: "Nonland permanents you control are artifacts in addition to their other types.",

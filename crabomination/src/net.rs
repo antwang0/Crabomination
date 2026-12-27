@@ -1439,28 +1439,9 @@ impl PlayWay {
 
     /// The action, at `target`.
     pub fn aimed(&self, at: Option<Target>) -> GameAction {
-        use GameAction as A;
         let mut action = self.action.clone();
-        if let A::CastSpellEntwine { target, .. }
-        | A::CastSpellDelve { target, .. }
-        | A::CastSpellCasualty { target, .. }
-        | A::CastSpellSacrificeReduce { target, .. }
-        | A::CastAftermath { target, .. }
-        | A::CastFlashback { target, .. }
-        | A::CastFlashbackTap { target, .. }
-        | A::CastForetold { target, .. }
-        | A::CastPlotted { target, .. }
-        | A::CastSpellBack { target, .. }
-        | A::CastFromZoneWithoutPaying { target, .. }
-        | A::CastAdventure { target, .. }
-        | A::CastOmen { target, .. }
-        | A::CastSpellKicked { target, .. }
-        | A::CastSpellKickers { target, .. }
-        | A::CastSpellMultikicked { target, .. }
-        | A::CastSpellConvoke { target, .. }
-        | A::CastAdventureCreature { target, .. } = &mut action
-        {
-            *target = at;
+        if let Some(slot) = action.target_slot() {
+            *slot = at;
         }
         action
     }

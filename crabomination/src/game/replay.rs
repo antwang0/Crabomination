@@ -53,6 +53,7 @@ picks! {
     game.pending_ability_tap_other: CardId,
     scratch.pending_cast_sacrifices: Vec<CardId>,
     scratch.pending_cast_discards: Vec<CardId>,
+    scratch.pending_escape_cards: Vec<CardId>,
     scratch.pending_ability_exile_other: Vec<CardId>,
     scratch.pending_ability_sac_any: Vec<CardId>,
     scratch.pending_ability_exile_permanent: CardId,

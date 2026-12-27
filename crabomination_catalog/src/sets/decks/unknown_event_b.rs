@@ -150,11 +150,11 @@ pub fn red_and_black_legac() -> CardDefinition {
     let gold = || mint(n(1), treasure_token());
     CardDefinition {
         as_enters_effect: Some(pick),
-        triggered_abilities: vec![upkeep(Effect::FlipCoin {
+        triggered_abilities: vec![upkeep(crate::effect::shortcut::uncalled(Effect::FlipCoin {
             count: n(1),
             on_heads: Box::new(when(has(Keyword::Deathtouch), gold())),
             on_tails: Box::new(when(has(Keyword::Haste), gold())),
-        })],
+        }))],
         ..creature(
             "Red and Black Legac",
             cost(&[generic(1), crate::mana::hybrid(Color::Black, Color::Red)]),
