@@ -1048,7 +1048,7 @@ pub fn song_of_blood() -> CardDefinition {
         Effect::Seq(vec![
             Effect::Mill { who: Selector::You, amount: Value::Const(4) },
             Effect::PumpAttackersThisTurn {
-                power: Value::CreatureCardsMilledThisEffect,
+                power: Value::CardsMilledThisEffectMatching { filter: R::Creature.and(R::InGraveyard) },
                 toughness: Value::Const(0),
             },
         ]),

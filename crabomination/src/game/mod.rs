@@ -4113,14 +4113,15 @@ pub struct GameState {
     pub(crate) target_slots_scratch: SmallVec<[Option<Target>; 2]>,
     /// CR 700.4 — permanents that hit a graveyard from the battlefield since the
     /// last trigger dispatch: `(card_id, last_controller, is_creature,
-    /// is_artifact, causer)`, `causer` being the `resolution_causer` at death (for
-    /// `Predicate::CausedByOpponentSpellOrAbility` — Sacred Ground). Filled at
+    /// is_artifact, causer, buried)`, `causer` being the `resolution_causer` at death (for
+    /// `Predicate::CausedByOpponentSpellOrAbility` — Sacred Ground), `buried` whether no
+    /// replacement sent it elsewhere (then it only left the battlefield). Filled at
     /// the raw removal chokepoint (`remove_from_battlefield_to_graveyard_raw`),
     /// drained into `GameEvent::PermanentDied` so "creature or artifact you
     /// control dies" triggers (Judge Magister Gabranth, G'raha Tia) see
     /// non-creature deaths. Plain-copied like the field above (PERF `(-280)`).
     #[serde(default)]
-    pub(crate) pending_permanent_deaths: Vec<(CardId, usize, bool, bool, Option<usize>)>,
+    pub(crate) pending_permanent_deaths: Vec<(CardId, usize, bool, bool, Option<usize>, bool)>,
     /// Transient: seats (a [`seat_bit`] mask) whose
     /// `gained_life_earlier_this_turn` flag flips once the current dispatch
     /// batch finishes filter evaluation (drained at the end of
@@ -10366,11 +10367,38 @@ impl GameState {
     /// Record a milled card for `MilledThisTurn` — every
     /// `GameEvent::CardMilled` emission site calls this beside its push, so a
     /// same-resolution read (The Weaver King's mill-then-steal) sees it.
-    pub(crate) fn note_milled(&mut self, seat: usize, card: CardId) {
+    fn note_milled(&mut self, seat: usize, card: CardId) {
         if let Some(pl) = self.players.get_mut(seat) {
             pl.milled_ids_this_turn.insert(card);
             pl.binned_from_library_this_turn.insert(card);
         }
+    }
+
+    /// CR 701.13 — `card`, lifted off `seat`'s library, is milled. `false` when a
+    /// replacement put it elsewhere: it was milled all the same (701.13c).
+    pub(crate) fn mill_card(&mut self, seat: usize, card: CardInstance, events: &mut Vec<GameEvent>) -> bool {
+        let card_id = card.id;
+        let arrived = !self.route_to_graveyard(card, events);
+        if arrived {
+            self.note_milled(seat, card_id);
+            events.push(GameEvent::CardMilled { player: seat, card_id });
+        } else {
+            if let Some(pl) = self.players.get_mut(seat) {
+                pl.milled_ids_this_turn.insert(card_id);
+            }
+            events.push(GameEvent::CardMilledAway { player: seat, card_id });
+        }
+        arrived
+    }
+
+    /// A card "milled this way": in the graveyard, or the exile a replacement
+    /// sent it to (CR 701.13c: any public zone).
+    pub(crate) fn milled_card(&self, id: CardId) -> Option<(usize, &CardInstance)> {
+        self.players
+            .iter()
+            .enumerate()
+            .find_map(|(seat, p)| p.graveyard.iter().find(|c| c.id == id).map(|c| (seat, c)))
+            .or_else(|| self.exile.iter().find(|c| c.id == id).map(|c| (c.owner, c)))
     }
 
     /// Remove one time counter from a suspended card in exile; removing the
@@ -24357,11 +24385,7 @@ impl GameState {
                             break;
                         }
                         let card = self.players[p].library.remove(0);
-                        let cid = card.id;
-                        if !self.route_to_graveyard(card, events) {
-                            self.note_milled(p, cid);
-                            events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                        }
+                        self.mill_card(p, card, events);
                     }
                     DrawOutcome::Drew
                 }
@@ -25155,11 +25179,7 @@ impl GameState {
                 break;
             }
             let card = self.players[p].library.remove(0);
-            let cid = card.id;
-            if !self.route_to_graveyard(card, events) {
-                self.note_milled(p, cid);
-                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-            }
+            self.mill_card(p, card, events);
         }
         // Return the dredge card from the graveyard to its owner's hand.
         if let Some(mut card) = Self::take_card(&mut self.players[p].graveyard, card_id) {
@@ -27051,7 +27071,7 @@ impl GameState {
         }
         // Replay the deaths' causing spell/ability over the dispatch: the
         // batch is synthesized after the resolution that killed them ended.
-        if let Some(causer) = deaths.iter().find_map(|(.., causer)| *causer) {
+        if let Some(causer) = deaths.iter().find_map(|(.., causer, _)| *causer) {
             self.resolution_causer = Some(causer);
         }
         // Empty on most dispatches, and the chain isn't free even then: the filter
@@ -27089,10 +27109,14 @@ impl GameState {
                 .into_iter()
                 // CR 700.4 — a death redirected away from the graveyard (Rest
                 // in Peace, void counters, Kalitas, Pulmonic Sliver) never
-                // happened; skip it, mirroring the `CreatureDied` guard below.
-                .filter(|(card_id, ..)| !self.death_was_replaced(*card_id))
-                .map(|(card_id, controller, is_creature, is_artifact, _)| {
-                    GameEvent::PermanentDied { card_id, controller, is_creature, is_artifact }
+                // happened, mirroring the `CreatureDied` guard below: it left
+                // the battlefield, no more.
+                .map(|(card_id, controller, is_creature, is_artifact, _, buried)| {
+                    if !buried || self.death_was_replaced(card_id) {
+                        GameEvent::PermanentLeftBattlefield { card_id, controller, replaced_death: true }
+                    } else {
+                        GameEvent::PermanentDied { card_id, controller, is_creature, is_artifact }
+                    }
                 })
                 .chain(control_changes.into_iter().map(|(card_id, from, to)| {
                     GameEvent::ControlChanged { card_id, from, to }
@@ -27890,7 +27914,9 @@ impl GameState {
                     let defender = if per_defender {
                         match ev {
                             // "A player mills one or more": one fire per player.
-                            GameEvent::CardMilled { player, .. } => Some(AttackTarget::Player(*player)),
+                            GameEvent::CardMilled { player, .. } | GameEvent::CardMilledAway { player, .. } => {
+                                Some(AttackTarget::Player(*player))
+                            }
                             GameEvent::AttackerDeclared(id) => {
                                 self.attacking.iter().find(|a| a.attacker == *id).map(|a| a.target)
                             }

@@ -4265,7 +4265,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::CreatureLeftWithoutDying { card_id, controller } => {
                 GameEventWire::CreatureLeftWithoutDying { card_id: *card_id, controller: *controller }
             }
-            GameEvent::PermanentLeftBattlefield { card_id, controller } => {
+            GameEvent::PermanentLeftBattlefield { card_id, controller, .. } => {
                 GameEventWire::PermanentLeftBattlefield { card_id: *card_id, controller: *controller }
             }
             GameEvent::PermanentSacrificed { card_id, who } => {
@@ -4359,7 +4359,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::PermanentReturnedToHand { card_id, player } => {
                 GameEventWire::PermanentReturnedToHand { card_id: *card_id, player: *player }
             }
-            GameEvent::CardMilled { player, card_id } => GameEventWire::CardMilled {
+            GameEvent::CardMilled { player, card_id } | GameEvent::CardMilledAway { player, card_id } => GameEventWire::CardMilled {
                 player: *player,
                 card_id: *card_id,
             },

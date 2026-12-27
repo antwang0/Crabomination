@@ -301,7 +301,7 @@ pub fn grubs_command() -> CardDefinition {
                     Effect::Move {
                         what: Selector::MatchingAmong {
                             inner: std::sync::Arc::new(Selector::LastMoved),
-                            filter: R::HasCreatureType(CreatureType::Goblin).and(R::InGraveyard),
+                            filter: R::HasCreatureType(CreatureType::Goblin).and(R::InGraveyard.or(R::InExile)),
                         },
                         to: ZoneDest::Hand(PlayerRef::Target(0)),
                     },

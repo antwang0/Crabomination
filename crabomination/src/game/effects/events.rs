@@ -152,6 +152,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::CardLeftGraveyard { .. } => bits!(K::CardLeftGraveyard),
         E::CardPutIntoGraveyard { .. } => bits!(K::LandPutIntoGraveyard, K::PutIntoGraveyard),
         E::CardMilled { .. } => bits!(K::PutIntoGraveyard, K::CardMilled, K::Milled),
+        E::CardMilledAway { .. } => bits!(K::Milled),
         E::CardSurveiledIntoGraveyard { .. } | E::CardRevealedIntoGraveyard { .. } => bits!(K::CardMilled),
         E::CardPutIntoHandFromGraveyard { .. } => bits!(K::PutIntoHandFromGraveyard),
         E::PermanentExiled { .. } => bits!(K::CardExiled),
@@ -521,7 +522,7 @@ fn reference_event_kind_matches(
         (EventKind::CardMilled, GameEvent::CardMilled { .. }) => true,
         (EventKind::CardMilled, GameEvent::CardSurveiledIntoGraveyard { .. }) => true,
         (EventKind::CardMilled, GameEvent::CardRevealedIntoGraveyard { .. }) => true,
-        (EventKind::Milled, GameEvent::CardMilled { .. }) => true,
+        (EventKind::Milled, GameEvent::CardMilled { .. } | GameEvent::CardMilledAway { .. }) => true,
         (
             EventKind::PermanentDestroyedByEffect,
             GameEvent::PermanentDestroyedByEffect { .. },
@@ -1128,6 +1129,7 @@ fn event_matches_spec_rest(
                     event,
                     GameEvent::CardCycled { card_id, .. }
                     | GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
                     | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
                     | GameEvent::CardRevealedIntoGraveyard { card_id, .. }
                     | GameEvent::CardDiscarded { card_id, .. }
@@ -1230,7 +1232,7 @@ fn event_matches_spec_rest(
             // source is the just-left snapshot the dispatcher's LKI walk hands
             // in (a death is collected before removal instead).
             event,
-            GameEvent::PermanentLeftBattlefield { card_id, .. } if *card_id == source.id
+            GameEvent::PermanentLeftBattlefield { card_id, replaced_death: false, .. } if *card_id == source.id
         ) || matches!(
             // CR 702.122b / 702.171c — "Whenever this creature crews a
             // Vehicle or saddles a Mount": it was tapped to pay the cost.
@@ -1768,6 +1770,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::PoisonAdded { player, .. }
         | GameEvent::PlayerCountersAdded { player, .. }
         | GameEvent::CardMilled { player, .. }
+        | GameEvent::CardMilledAway { player, .. }
         | GameEvent::CardSurveiledIntoGraveyard { player, .. }
         | GameEvent::CardRevealedIntoGraveyard { player, .. }
         | GameEvent::CumulativeUpkeepUnpaid { player, .. }
@@ -1945,6 +1948,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // from a library" — Dreadhound). SelfSource milled triggers match by
         // id in the scope check, so this rebind doesn't affect them.
         GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
         | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
         | GameEvent::CardRevealedIntoGraveyard { card_id, .. } => {
             Some(EntityRef::Card(*card_id))
@@ -2136,6 +2140,7 @@ fn event_card(event: &GameEvent) -> Option<CardId> {
         | GameEvent::CreatureSacrificed { card_id, .. }
         | GameEvent::CardCycled { card_id, .. }
         | GameEvent::CardMilled { card_id, .. }
+        | GameEvent::CardMilledAway { card_id, .. }
         | GameEvent::CardSurveiledIntoGraveyard { card_id, .. }
         | GameEvent::CardRevealedIntoGraveyard { card_id, .. }
         | GameEvent::PermanentSacrificed { card_id, .. }

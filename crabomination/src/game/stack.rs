@@ -4399,12 +4399,8 @@ impl GameState {
                 break;
             }
             let card = self.players[p].library.remove(0);
-            let cid = card.id;
             let is_land = card.definition.card_types.contains(&CardType::Land);
-            if !self.route_to_graveyard(card, &mut events) {
-                self.note_milled(p, cid);
-                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-            }
+            self.mill_card(p, card, &mut events);
             if !is_land {
                 self.players[p].rad_counters = self.players[p].rad_counters.saturating_sub(1);
                 // Strong, the Brutish Thespian — the radiation heals instead.
@@ -10515,18 +10511,20 @@ impl GameState {
                 if card.definition.is_land() {
                     self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
                 }
-                // CR 700.4 — record the death for the batched `PermanentDied`
-                // synthesis (dispatch drains this into "creature or artifact
-                // you control dies" triggers). CreatureDied already covers
-                // creatures at every site; this backfills non-creature deaths.
-                self.pending_permanent_deaths.push((
-                    id,
-                    card.controller,
-                    was_creature,
-                    was_artifact,
-                    self.resolution_causer,
-                ));
             }
+            // CR 700.4 — record the death for the batched `PermanentDied`
+            // synthesis (dispatch drains this into "creature or artifact you
+            // control dies" triggers); one a replacement sent elsewhere has left
+            // the battlefield, no more. CreatureDied already covers creatures at
+            // every site; this backfills non-creature deaths.
+            self.pending_permanent_deaths.push((
+                id,
+                card.controller,
+                was_creature,
+                was_artifact,
+                self.resolution_causer,
+                lands_in_graveyard,
+            ));
             // CR 702.139 — Revolt: a permanent left the battlefield under its
             // controller this turn.
             self.note_permanent_left_battlefield(card.controller, was_creature);

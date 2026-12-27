@@ -3454,23 +3454,13 @@ impl GameState {
                 .scratch.last_moved_cards
                 .iter()
                 .filter(|&&cid| {
-                    self.players.iter().enumerate().any(|(seat, p)| {
-                        p.graveyard.iter().any(|c| {
-                            c.id == cid && self.evaluate_requirement_on_card(filter, c, seat)
-                        })
-                    })
+                    self.milled_card(cid).is_some_and(|(seat, c)| self.evaluate_requirement_on_card(filter, c, seat))
                 })
                 .count() as i32,
             Value::CreatureCardsMilledThisEffect => self
                 .scratch.last_moved_cards
                 .iter()
-                .filter(|&&cid| {
-                    self.players.iter().any(|p| {
-                        p.graveyard
-                            .iter()
-                            .any(|c| c.id == cid && self.computed_is_creature(c))
-                    })
-                })
+                .filter(|&&cid| self.milled_card(cid).is_some_and(|(_, c)| self.computed_is_creature(c)))
                 .count() as i32,
             Value::DistinctManaValuesInExileWithCounter { counter } => {
                 let p = ctx.controller;

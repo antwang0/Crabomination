@@ -3425,7 +3425,9 @@ pub enum GameEvent {
     /// `CreatureDied` doesn't cover. `controller` is its last controller; the
     /// leaver is snapshotted into `died_card_snapshots` so its own leaves
     /// trigger reads LKI.
-    PermanentLeftBattlefield { card_id: CardId, controller: usize },
+    /// `replaced_death`: it would have gone to a graveyard (Rest in Peace); its
+    /// own triggers were collected before it left, as a death's are.
+    PermanentLeftBattlefield { card_id: CardId, controller: usize, replaced_death: bool },
     PumpApplied { card_id: CardId, power: i32, toughness: i32 },
     /// `placer` is the player who put the counters (CR 122.6): the controller
     /// of the resolving spell or ability, `None` outside a resolution — read
@@ -3499,6 +3501,9 @@ pub enum GameEvent {
     /// what `EventScope::YourControl`/`OpponentControl` reads.
     SpellCountered { card_id: CardId, player: usize },
     CardMilled { player: usize, card_id: CardId },
+    /// Milled, and put elsewhere than a graveyard by a replacement (Rest in
+    /// Peace): `EventKind::Milled` alone (CR 701.13c).
+    CardMilledAway { player: usize, card_id: CardId },
     /// A card went from `player`'s hand to their graveyard WITHOUT being
     /// discarded (an effect moved it there). With `CardDiscarded`, the
     /// "put into your graveyard from your hand" family

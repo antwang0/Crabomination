@@ -356,11 +356,7 @@ impl GameState {
                     break;
                 }
                 let card = self.players[p].library.remove(0);
-                let cid = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    self.note_milled(p, cid);
-                    events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                }
+                self.mill_card(p, card, events);
             }
             if !self.damage_is_unpreventable_now(source) {
                 return true;
@@ -457,11 +453,7 @@ impl GameState {
                     break;
                 }
                 let card = self.players[o].library.remove(0);
-                let cid = card.id;
-                if !self.route_to_graveyard(card, events) {
-                    self.note_milled(o, cid);
-                    events.push(GameEvent::CardMilled { player: o, card_id: cid });
-                }
+                self.mill_card(o, card, events);
             }
         }
     }
@@ -4311,6 +4303,7 @@ impl GameState {
         events.push(GameEvent::PermanentLeftBattlefield {
             card_id: was.id,
             controller: was.controller,
+            replaced_death: false,
         });
         self.died_card_snapshots.insert(was.id, was);
     }

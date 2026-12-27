@@ -910,6 +910,7 @@ pub fn march_of_souls() -> CardDefinition {
                 ..Default::default()
             }),
             no_regen: true,
+            buried: false,
         },
     )
 }

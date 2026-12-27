@@ -7641,12 +7641,8 @@ impl GameState {
                         break;
                     }
                     let card = self.players[p].library.remove(0);
-                    let cid = card.id;
                     let milled_insect = self.card_off_battlefield_has_creature_type(&card, CreatureType::Insect);
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                     if !milled_insect {
                         break;
                     }
@@ -10637,10 +10633,7 @@ impl GameState {
                         if self.players[p].library.is_empty() { break; }
                         let card = self.players[p].library.remove(0);
                         let cid = card.id;
-                        if !self.route_to_graveyard(card, events) {
-                            self.note_milled(p, cid);
-                            events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                        }
+                        self.mill_card(p, card, events);
                         self.scratch.last_moved_cards.push(cid);
                     }
                 }
@@ -12208,10 +12201,7 @@ impl GameState {
                             if self.players[p].library.is_empty() { break; }
                             let card = self.players[p].library.remove(0);
                             let cid = card.id;
-                            if !self.route_to_graveyard(card, events) {
-                                self.note_milled(p, cid);
-                                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                            }
+                            self.mill_card(p, card, events);
                             // Stash the milled id so a follow-up
                             // `Selector::LastMoved` in the same Seq can
                             // target the milled card (Tablet of
@@ -12235,10 +12225,7 @@ impl GameState {
                     let cid = card.id;
                     let is_land = card.definition.is_land();
                     let is_creature = self.computed_is_creature(&card);
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                     self.scratch.last_moved_cards.push(cid);
                     // A land creature card is both (Dryad Arbor); a branch that says "otherwise"
                     // is the same body twice and runs once.
@@ -12274,10 +12261,7 @@ impl GameState {
                             ) {
                                 matched += 1;
                             }
-                            if !self.route_to_graveyard(card, events) {
-                                self.note_milled(p, cid);
-                                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                            }
+                            self.mill_card(p, card, events);
                             self.scratch.last_moved_cards.push(cid);
                         }
                     }
@@ -12307,10 +12291,7 @@ impl GameState {
                     if self.players[p].library.is_empty() { break; }
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                     milled.push(cid);
                 }
                 // Candidates: cards milled this way that match `filter`, in the
@@ -12407,10 +12388,7 @@ impl GameState {
                     }
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                     milled.push(cid);
                 }
                 // `take` is read *after* milling (Gather the Pack's spell mastery
@@ -12419,6 +12397,7 @@ impl GameState {
                 let cands: Vec<(CardId, String)> = self.players[p]
                     .graveyard
                     .iter()
+                    .chain(self.exile.iter())
                     .filter(|c| {
                         milled.contains(&c.id)
                             && self.off_battlefield_card_matches(filter, c, p)
@@ -12452,9 +12431,7 @@ impl GameState {
                         let mut ranked: Vec<(CardId, u32)> = cands
                             .iter()
                             .filter_map(|(id, _)| {
-                                let c =
-                                    self.players[p].graveyard.iter().find(|c| c.id == *id)?;
-                                Some((*id, c.definition.cost.cmc()))
+                                Some((*id, self.milled_card(*id)?.1.definition.cost.cmc()))
                             })
                             .collect();
                         ranked.sort_by_key(|r| std::cmp::Reverse(r.1));
@@ -12466,9 +12443,8 @@ impl GameState {
                         let missing = crate::server::bot::missing_colors(self, p, None);
                         if !missing.is_empty()
                             && let Some(i) = ranked.iter().position(|(id, _)| {
-                                self.players[p].graveyard.iter().any(|c| {
-                                    c.id == *id && crate::server::bot::land_covers(&c.definition, missing)
-                                })
+                                self.milled_card(*id)
+                                    .is_some_and(|(_, c)| crate::server::bot::land_covers(&c.definition, missing))
                             })
                         {
                             let land = ranked.remove(i);
@@ -12494,6 +12470,10 @@ impl GameState {
                             {
                                 self.put_in_hand(p, card, crate::card::Zone::Graveyard);
                                 self.note_returned_to_hand_from_graveyard(p, cid, events);
+                                taken += 1;
+                            } else if let Some(i) = self.exile.iter().position(|c| c.id == cid) {
+                                let card = self.exile_remove_at(i);
+                                self.put_in_hand(p, card, crate::card::Zone::Exile);
                                 taken += 1;
                             }
                         }
@@ -16205,10 +16185,10 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::DestroyThenVictimControllersMakeToken { what, definition, no_regen } => {
-                // Terastodon — destroy the chosen permanents, then each one
-                // that actually reached a graveyard pays its controller a
-                // token (indestructible / replaced victims pay nothing).
+            Effect::DestroyThenVictimControllersMakeToken { what, definition, no_regen, buried } => {
+                // Destroy the chosen permanents, then each one destroyed, or with
+                // `buried` each that reached a graveyard, pays its controller a
+                // token (an indestructible victim pays nothing).
                 let mut victims: Vec<(crate::card::CardId, usize)> = self
                     .resolve_selector(what, ctx)
                     .into_iter()
@@ -16221,7 +16201,10 @@ impl GameState {
                 }
                 self.close_death_group();
                 // Read before the sweep: a token destroyed this way was put there too (CR 111.7).
-                victims.retain(|(cid, _)| self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *cid)));
+                victims.retain(|(cid, _)| match buried {
+                    true => self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *cid)),
+                    false => self.battlefield_find(*cid).is_none(),
+                });
                 self.check_state_based_actions_mid_resolution(events);
                 for (_, seat) in victims {
                     {
@@ -25286,9 +25269,11 @@ impl GameState {
                     c.face_down = true;
                 }
                 let binned = if up_to_graveyard { up } else { down };
-                for id in binned {
+                for &id in &binned {
                     self.move_card_to(id, &ZoneDest::Graveyard, ctx, events);
                 }
+                // Exiled again (Rest in Peace) or not, that pile isn't "that pile".
+                self.scratch.exiled_card_ids_this_resolution.retain(|id| !binned.contains(id));
                 Ok(())
             }
 
@@ -33455,10 +33440,7 @@ impl GameState {
                     let card = self.players[p].library.remove(0);
                     let cid = card.id;
                     let is_creature = self.computed_is_creature(&card);
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                     if is_creature {
                         milled.push(cid);
                     }
@@ -38361,50 +38343,30 @@ impl GameState {
                 // through a suspend, and the check reads the resolution's discard
                 // record, which a resume keeps. Both halves name their seat inside
                 // the effect, since a resume comes back under the stack item's
-                // context (`You` = caster). The threshold is that seat's graveyard
-                // before its own discard, which nothing in between can move.
-                let creatures_in_graveyard = |g: &Self, p: usize| {
-                    g.players[p].graveyard.iter().filter(|c| self.computed_is_creature(c)).count()
-                };
+                // context (`You` = caster).
                 let life = *life as i32;
-                let per_seat = |before: usize, p: usize| {
-                    Effect::Seq(vec![
-                        Effect::Discard {
-                            who: Selector::Player(PlayerRef::Seat(p)),
-                            amount: crate::effect::Value::ONE,
-                            random: false,
-                        },
+                let per_seat = |p: usize| Effect::AsPlayer {
+                    who: PlayerRef::Seat(p),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Discard { who: Selector::You, amount: crate::effect::Value::ONE, random: false },
                         Effect::If {
-                            cond: crate::effect::Predicate::SelectorCountAtLeast {
-                                sel: Selector::CardsInZone {
-                                    who: PlayerRef::Seat(p),
-                                    zone: Zone::Graveyard,
-                                    filter: SelectionRequirement::Creature,
-                                },
-                                n: crate::effect::Value::Const(before as i32 + 1),
-                            },
+                            cond: crate::effect::Predicate::SelectorExists(Selector::DiscardedThisResolution {
+                                filter: SelectionRequirement::Creature.and(SelectionRequirement::OwnedByYou),
+                            }),
                             then: Box::new(Effect::Noop),
                             else_: Box::new(Effect::LoseLife {
-                                who: Selector::Player(PlayerRef::Seat(p)),
+                                who: Selector::You,
                                 amount: crate::effect::Value::Const(life),
                             }),
                         },
-                    ])
+                    ])),
                 };
                 let seats = self.apnap_sort(self.living_seats().collect());
-                let before: Vec<usize> =
-                    seats.iter().map(|&p| creatures_in_graveyard(self, p)).collect();
                 for (i, p) in seats.iter().copied().enumerate() {
-                    let sub = EffectContext { controller: p, ..ctx.clone() };
-                    self.run_effect(&per_seat(before[i], p), &sub, events)?;
+                    self.run_effect(&per_seat(p), ctx, events)?;
                     // CR 101.4 — and the seats after a suspending discard.
                     if splice_after_suspend(&mut self.suspend_signal, || {
-                        let rest: Vec<Effect> = seats[i + 1..]
-                            .iter()
-                            .enumerate()
-                            .map(|(k, &q)| per_seat(before[i + 1 + k], q))
-                            .collect();
-                        Effect::seq(rest)
+                        Effect::seq(seats[i + 1..].iter().map(|&q| per_seat(q)).collect())
                     }) {
                         return Ok(());
                     }
@@ -48795,6 +48757,16 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
+                // "From among the milled cards", which a replacement exiled (CR 701.13c).
+                let milled_away = |id: &CardId| {
+                    self.find_card_zone(*id) == Some(crate::card::Zone::Exile)
+                        && self.players.iter().any(|p| p.milled_ids_this_turn.contains(id))
+                };
+                let source_zone = if *source_zone == crate::card::Zone::Graveyard && !remaining.is_empty() && remaining.iter().all(milled_away) {
+                    &crate::card::Zone::Exile
+                } else {
+                    source_zone
+                };
                 let source_for_ask = ctx.source.unwrap_or(CardId(0));
                 // "A spell from each opponent's graveyard" (Jetsam) — a cap on
                 // how many of `remaining` may actually be cast.
@@ -50377,12 +50349,10 @@ impl GameState {
                 .scratch
                 .cards_sacrificed_this_resolution
                 .iter()
+                // Sacrificed is sacrificed, though Rest in Peace exiled it.
                 .filter(|&&id| {
-                    self.players.iter().any(|p| {
-                        p.graveyard
-                            .iter()
-                            .any(|c| c.id == id && self.evaluate_requirement_on_card(filter, c, ctx.controller))
-                    })
+                    self.find_card_in_zones(id)
+                        .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                 })
                 .map(|&id| EntityRef::Card(id))
                 .collect(),
@@ -51007,23 +50977,17 @@ impl GameState {
             }
 
             Selector::DiscardedThisResolution { filter } => {
-                // Walk the IDs captured in `discarded_card_ids_this_resolution`
-                // and look them up in their owner's graveyard (where
-                // `Effect::Discard` moves them). Filter via the card-level
-                // evaluator since the discarded cards aren't on the
-                // battlefield.
-                let ids = self.scratch.discarded_card_ids_this_resolution.clone();
-                let mut out: Vec<EntityRef> = Vec::new();
-                for cid in ids {
-                    let card = self.players.iter()
-                        .find_map(|p| p.graveyard.iter().find(|c| c.id == cid));
-                    if let Some(c) = card
-                        && self.evaluate_requirement_on_card(filter, c, ctx.controller)
-                    {
-                        out.push(EntityRef::Card(cid));
-                    }
-                }
-                out
+                // Wherever a replacement put them, they were discarded
+                // (CR 701.9c): into exile under Rest in Peace, the library
+                // (Nexus of Fate), the battlefield (Dodecapod).
+                let ids = &self.scratch.discarded_card_ids_this_resolution;
+                ids.iter()
+                    .filter(|&&cid| {
+                        self.find_card_in_zones(cid)
+                            .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                    })
+                    .map(|&cid| EntityRef::Card(cid))
+                    .collect()
             }
 
             Selector::ExiledThisResolution { filter } => {
@@ -52066,10 +52030,7 @@ impl GameState {
                                 found += 1;
                             }
                             let cid = card.id;
-                            if !self.route_to_graveyard(card, events) {
-                                self.note_milled(p, cid);
-                                events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                            }
+                            self.mill_card(p, card, events);
                             self.scratch.last_moved_cards.push(cid);
                         }
                     }
@@ -52109,11 +52070,7 @@ impl GameState {
                         colors.push(self.off_battlefield_colors(&card).iter().collect());
                     }
                     types.push(card.definition.card_types.clone());
-                    let cid = card.id;
-                    if !self.route_to_graveyard(card, events) {
-                        self.note_milled(p, cid);
-                        events.push(GameEvent::CardMilled { player: p, card_id: cid });
-                    }
+                    self.mill_card(p, card, events);
                 }
                 let repeat = match axis {
                     MillShareAxis::NonlandColor | MillShareAxis::AnyColor => {

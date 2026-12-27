@@ -1,0 +1,105 @@
+//! `meta_sweep`'s relations for what a trigger is about (CR 608.2h): the card has gone elsewhere since, or never got to the graveyard.
+
+use super::*;
+use crabomination::effect::{PlayerRef, StaticEffect, ZoneDest};
+
+/// The ways seat 1 sets off a trigger that names a card of theirs.
+pub const DOINGS: [&str; 7] = ["entered", "landed", "died", "discarded", "drew", "sacrificed", "borrowed"];
+
+/// `card` goes to seat 0's side of the board, or to `to`, with nothing else happening.
+fn spirit_away(g: &mut GameState, me: usize, card: CardId) {
+    let to = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+    if g.battlefield_find(card).is_some() {
+        upon(g, me, card, Effect::GainControl { what: Selector::Target(0), to: None, duration: crabomination::effect::Duration::Permanent });
+    } else {
+        let _ = g.resolve_effect(&Effect::Move { what: Selector::This, to }, &EffectContext::for_ability(card, me, None));
+    }
+}
+
+/// Seat 1 does `doing` under seat 0's `def`; the card it was about.
+fn done_by(b: &mut Board, doing: &str, owner: usize) -> Option<CardId> {
+    let (me, foe) = (b.me, b.seat[1]);
+    let g = &mut b.g;
+    g.active_player_idx = foe;
+    g.priority.player_with_priority = foe;
+    let said = |g: &mut GameState, e: &Effect, c: CardId, by: usize| {
+        let ev = g.resolve_effect(e, &EffectContext::for_ability(c, by, None)).ok()?;
+        g.dispatch_triggers_for_events(&ev);
+        g.check_state_based_actions();
+        Some(())
+    };
+    let c = match doing {
+        "entered" => { let c = g.add_card_to_hand(foe, catalog::craw_wurm()); arrive(g, foe, c)?; c }
+        "landed" => { let c = g.add_card_to_hand(foe, catalog::mountain()); g.perform_action(GameAction::PlayLand(c)).ok()?; c }
+        "died" => { let c = g.add_card_to_battlefield(foe, catalog::craw_wurm()); said(g, &Effect::Destroy { what: Selector::This }, c, me)?; c }
+        "sacrificed" => { let c = g.add_card_to_battlefield(foe, catalog::ornithopter()); said(g, &Effect::SacrificePermanent { what: Selector::This }, c, foe)?; c }
+        "discarded" => {
+            g.players[foe].hand.clear();
+            let c = g.add_card_to_hand(foe, catalog::craw_wurm());
+            said(g, &Effect::Discard { who: Selector::You, amount: crabomination::effect::Value::ONE, random: true }, c, foe)?;
+            c
+        }
+        "drew" => {
+            let c = g.add_card_to_library(foe, catalog::craw_wurm());
+            let i = g.players[foe].library.iter().position(|x| x.id == c)?;
+            let top = g.players[foe].library.remove(i);
+            g.players[foe].library.insert(0, top);
+            said(g, &Effect::Draw { who: Selector::You, amount: crabomination::effect::Value::ONE }, c, foe)?;
+            c
+        }
+        // Seat 1's cast of `owner`'s card, countered before anything it set off resolves.
+        "borrowed" => {
+            let c = g.add_card_to_hand(foe, catalog::craw_wurm());
+            let i = g.players[foe].hand.iter().position(|x| x.id == c)?;
+            g.players[foe].hand[i].owner = owner;
+            for k in crabomination::mana::Color::ALL { g.players[foe].mana_pool.add(k, 8); }
+            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+            c
+        }
+        _ => return None,
+    };
+    g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)).then_some(c)
+}
+
+/// `traded`: the card seat 1's doing was about is seat 0's before the trigger resolves, or after it.
+/// Only "its controller" and what counts seat 0's board may tell the two apart.
+pub fn traded(def: &CardDefinition, doing: &str) -> Option<Vec<String>> {
+    let run = |first: bool| {
+        let mut b = with(def, doing);
+        let owner = if doing == "borrowed" && first { b.me } else { b.seat[1] };
+        let c = done_by(&mut b, doing, owner)?;
+        if doing == "borrowed" {
+            upon(&mut b.g, owner, c, Effect::CounterSpell { what: Selector::Target(0) });
+            if b.g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == c)) { return None; }
+        } else if first { spirit_away(&mut b.g, b.me, c); }
+        if !drain(&mut b.g) { return None; }
+        if doing != "borrowed" && !first { spirit_away(&mut b.g, b.me, c); }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[c]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `buried`: with every card exiled instead of put into a graveyard, a card does the rest of what it does:
+/// "destroyed", "milled" and "discarded this way" count all the same (CR 614.6, 701.9c).
+pub fn buried(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |peace: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        let mut calm = CardDefinition { name: "Calm", card_types: vec![crabomination::card::CardType::Artifact], keywords: vec![crabomination::card::Keyword::Indestructible], ..Default::default() };
+        if peace {
+            calm.static_abilities = catalog::rest_in_peace().static_abilities.into_iter().filter(|s| !matches!(s.effect, StaticEffect::PumpPT { .. })).collect();
+        }
+        let calm = b.g.add_card_to_battlefield(b.seat[1], calm);
+        if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
+        if !drain(&mut b.g) { return None; }
+        let skip = [b.src, calm];
+        let mut out: Vec<String> = digest(&b.g, &b.seat, &skip).into_iter().filter(|l| !l.starts_with("ex p") && !l.contains(" gy ")).collect();
+        for (l, &s) in b.seat.iter().enumerate() {
+            let mut away: Vec<&str> = b.g.players[s].graveyard.iter().chain(b.g.exile.iter().filter(|c| c.owner == s)).filter(|c| !skip.contains(&c.id)).map(|c| c.definition.name).collect();
+            away.sort_unstable();
+            out.push(format!("p{l} away {}", away.join(",")));
+        }
+        Some(out)
+    };
+    diff(run(false)?, run(true)?)
+}

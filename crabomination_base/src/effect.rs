@@ -13064,9 +13064,9 @@ pub enum Effect {
     /// linked to the source (`Selector::CardExiledWithSource`) — Power Pack.
     ExileRandomFromGraveyardWithSource { who: PlayerRef, filter: SelectionRequirement },
 
-    /// "Destroy `what`. For each permanent put into a graveyard this way, its
-    /// controller creates a token" (Terastodon). Victims that survive the
-    /// destroy (indestructible, a replacement) pay nothing.
+    /// "Destroy `what`. For each creature destroyed this way, its controller
+    /// creates a token" (March of Souls); with `buried`, "for each permanent put
+    /// into a graveyard this way" (Terastodon). Survivors pay nothing.
     DestroyThenVictimControllersMakeToken {
         what: Selector,
         definition: std::sync::Arc<crate::card::TokenDefinition>,
@@ -13074,6 +13074,8 @@ pub enum Effect {
         /// (Terastodon lets its victims regenerate).
         #[serde(default)]
         no_regen: bool,
+        #[serde(default)]
+        buried: bool,
     },
 
     /// CR 615.7 — prevent the next N damage to `target` this turn (Samite

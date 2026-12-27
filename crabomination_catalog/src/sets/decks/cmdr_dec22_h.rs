@@ -1483,7 +1483,7 @@ pub fn lilianas_indignation() -> CardDefinition {
                 who: target_filtered(R::Player),
                 amount: Value::Times(
                     Arc::new(Value::Const(2)),
-                    Arc::new(Value::CreatureCardsMilledThisEffect),
+                    Arc::new(Value::CardsMilledThisEffectMatching { filter: R::Creature.and(R::InGraveyard) }),
                 ),
             },
         ]),
