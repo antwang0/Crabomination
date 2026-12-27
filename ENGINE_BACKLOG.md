@@ -812,12 +812,9 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
   choice's buttons in words; "seek a card of each type" reads every card; Vhati and Sentinel keep the base toughness 7b.
 - ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::CostExiledCards`). Betrothed of Fire's "sacrifice enchanted creature" could never be paid (`R::AttachedToSource` is what is on the source; its host is `R::IsHostOfSource`). Stand or Fall binds creatures that arrive later.
 - ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
-- **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
-  By Elspeth's Command's headless pick may take an empty mode.
-## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine) — what a pod bot does with the abilities it owns
-
 - **OPEN:** Druid of the Emerald Grove searches after its roll.
 
+## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine) — what a pod bot does with the abilities it owns
 
 `unplayed_census.py --dead` names cards whose abilities no bot ever used; `bot_ladder --probe NAMES|@FILE|seated` (`pod/probe.rs`) says which of them are holes:
 three bots, a full board, the card out, and each ability counted by the step it was used in. Of 4,750 abilities 1,560 were never used; most of what is left wants a board the probe has not got.
