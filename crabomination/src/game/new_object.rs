@@ -225,6 +225,12 @@ impl GameState {
                 .unwrap_or_else(|| card.clone());
             was.id = old;
             self.leaves_bf_lki.insert(old, was);
+            // What was attached to it rode the old one (Hateful Eidolon, Cass).
+            if self.auras_at_death.contains_key(&id)
+                && let Some(riders) = self.auras_at_death.remove(&id)
+            {
+                self.auras_at_death.insert(old, riders);
+            }
         }
         for s in hosted {
             if let Some(a) = self.leaves_bf_lki.get_mut(&s) {

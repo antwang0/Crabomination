@@ -10374,15 +10374,16 @@ impl GameState {
         }
     }
 
-    /// CR 701.13 — `card`, lifted off `seat`'s library, is milled. `false` when a
-    /// replacement put it elsewhere: it was milled all the same (701.13c).
+    /// CR 701.17 — `card`, lifted off `seat`'s library, is milled. `false` when a
+    /// replacement put it elsewhere: in exile it was milled all the same
+    /// (701.17c), in the hidden library nothing finds it.
     pub(crate) fn mill_card(&mut self, seat: usize, card: CardInstance, events: &mut Vec<GameEvent>) -> bool {
         let card_id = card.id;
         let arrived = !self.route_to_graveyard(card, events);
         if arrived {
             self.note_milled(seat, card_id);
             events.push(GameEvent::CardMilled { player: seat, card_id });
-        } else {
+        } else if self.exile.iter().any(|c| c.id == card_id) {
             if let Some(pl) = self.players.get_mut(seat) {
                 pl.milled_ids_this_turn.insert(card_id);
             }
@@ -10392,7 +10393,7 @@ impl GameState {
     }
 
     /// A card "milled this way": in the graveyard, or the exile a replacement
-    /// sent it to (CR 701.13c: any public zone).
+    /// sent it to (CR 701.17c: any public zone).
     pub(crate) fn milled_card(&self, id: CardId) -> Option<(usize, &CardInstance)> {
         self.players
             .iter()

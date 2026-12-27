@@ -48757,7 +48757,7 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
-                // "From among the milled cards", which a replacement exiled (CR 701.13c).
+                // "From among the milled cards", which a replacement exiled (CR 701.17c).
                 let milled_away = |id: &CardId| {
                     self.find_card_zone(*id) == Some(crate::card::Zone::Exile)
                         && self.players.iter().any(|p| p.milled_ids_this_turn.contains(id))
@@ -50916,12 +50916,22 @@ impl GameState {
                     // (the on-card evaluator has no source context, so it
                     // can't drop the source itself — e.g. Ichorid exiling a
                     // black creature *other than itself* from its own gy).
-                    let exclude_source = requirement_mentions_other_than_source(filter);
+                    let exclude_source = requirement_mentions(filter, &SelectionRequirement::OtherThanSource);
+                    // Nor whose link it is: "exiled with this" took what any
+                    // other permanent had exiled too (Toluz, Free-for-All).
+                    let linked = matches!(zone, Zone::Exile) && requirement_mentions(filter, &SelectionRequirement::ExiledWithSource);
                     out.extend(
                         cards
                             .into_iter()
                             .filter(|c| {
                                 if !on_bf && exclude_source && ctx.source == Some(c.id) {
+                                    return false;
+                                }
+                                if linked
+                                    && (ctx.source.is_none()
+                                        || c.exiled_with != ctx.source
+                                            && !c.cold_any(|k| k.exiled_by.as_ref().map(|l| l.source) == ctx.source))
+                                {
                                     return false;
                                 }
                                 // CR 111.7 / 111.8 — a token that died is not
@@ -51840,16 +51850,12 @@ fn villainous_labels(a: &Effect, b: &Effect) -> Vec<String> {
 /// True if a requirement tree contains `OtherThanSource` anywhere. Used to
 /// apply source-exclusion in hidden-zone searches where the on-card
 /// evaluator can't see the source.
-fn requirement_mentions_other_than_source(req: &crate::card::SelectionRequirement) -> bool {
+fn requirement_mentions(req: &crate::card::SelectionRequirement, leaf: &crate::card::SelectionRequirement) -> bool {
     use crate::card::SelectionRequirement as R;
     match req {
-        R::OtherThanSource => true,
-        R::And(a, b) | R::Or(a, b) => {
-            requirement_mentions_other_than_source(a)
-                || requirement_mentions_other_than_source(b)
-        }
-        R::Not(inner) => requirement_mentions_other_than_source(inner),
-        _ => false,
+        R::And(a, b) | R::Or(a, b) => requirement_mentions(a, leaf) || requirement_mentions(b, leaf),
+        R::Not(inner) => requirement_mentions(inner, leaf),
+        _ => req == leaf,
     }
 }
 

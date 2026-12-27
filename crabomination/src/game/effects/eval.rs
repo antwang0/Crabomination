@@ -2953,17 +2953,18 @@ impl GameState {
                     self.battlefield.iter().map(|c| c.max_damage_from_single_source()).max().unwrap_or(0);
                 to_players.max(to_permanents) as i32
             }
+            // As they died: one back in play is a new object (CR 400.7).
             Value::CreatureDeathsThisTurnMatching { filter } => self
                 .deaths
                 .creature_deaths_this_turn
                 .iter()
-                .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                .filter(|c| self.evaluate_requirement_on_card_inner(filter, c, ctx.controller))
                 .count() as i32,
             Value::CreatureDeathsThisTurnTotalPower { filter } => self
                 .deaths
                 .creature_deaths_this_turn
                 .iter()
-                .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                .filter(|c| self.evaluate_requirement_on_card_inner(filter, c, ctx.controller))
                 .map(|c| c.power().max(0))
                 .fold(0i32, i32::saturating_add),
             Value::TurnNumber => self.turn_number as i32,
@@ -3171,7 +3172,11 @@ impl GameState {
                 .trigger_source
                 .and_then(|e| e.as_card_id())
                 .and_then(|host| self.auras_at_death.get(&host))
-                .map(|auras| auras.iter().filter(|(_, c)| *c == ctx.controller).count() as i32)
+                // The riders hold what else was attached, too.
+                .map(|riders| {
+                    let aura = |id: CardId| self.find_card_anywhere(id).is_none_or(|a| !a.definition.is_equipment());
+                    riders.iter().filter(|&&(id, c)| c == ctx.controller && aura(id)).count() as i32
+                })
                 .unwrap_or(0),
             Value::CountersOn { what, kind } => self
                 .resolve_selector(what, ctx)
@@ -5861,7 +5866,7 @@ impl GameState {
                 .deaths
                 .creature_deaths_this_turn
                 .iter()
-                .any(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller)),
+                .any(|c| self.evaluate_requirement_on_card_inner(filter, c, ctx.controller)),
             Predicate::DistinctCounterKindsAmongCreaturesAtLeast { who, at_least } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
                 let mut kinds = crate::fxhash::HashSet::default();

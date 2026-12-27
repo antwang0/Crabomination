@@ -3502,7 +3502,7 @@ pub enum GameEvent {
     SpellCountered { card_id: CardId, player: usize },
     CardMilled { player: usize, card_id: CardId },
     /// Milled, and put elsewhere than a graveyard by a replacement (Rest in
-    /// Peace): `EventKind::Milled` alone (CR 701.13c).
+    /// Peace): `EventKind::Milled` alone (CR 701.17c).
     CardMilledAway { player: usize, card_id: CardId },
     /// A card went from `player`'s hand to their graveyard WITHOUT being
     /// discarded (an effect moved it there). With `CardDiscarded`, the

@@ -114,6 +114,9 @@
 //!   meta_sweep annulled  a countered spell did nothing (CR 701.6a)
 //!   meta_sweep traded   a card of seat 1's that set off seat 0's trigger, and is seat 0's before it
 //!                       resolves: "that player" is seat 1 all the same (CR 608.2h)
+//!   meta_sweep cremated, risen  a creature's own "when this dies" though its card was exiled, or raised by
+//!                       seat 1, in response (CR 113.7a)
+//!   meta_sweep unspelled  a trigger off a cast though the spell was countered in response (CR 608.2h)
 //!   meta_sweep buried   with everything exiled that would be put into a graveyard, "destroyed", "milled"
 //!                       and "discarded this way" count the same (CR 614.6)
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
@@ -1341,6 +1344,8 @@ fn main() {
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
                 "traded" => subject::DOINGS.to_vec(),
+                "cremated" | "risen" => vec!["die"],
+                "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
             };
@@ -1409,6 +1414,8 @@ fn main() {
                     "ordered" => if matches!(ev, "etb" | "self") { None } else { undo::ordered(&def, ev) },
                     "echoed" => if ev == "self" { None } else { undo::echoed(&def, ev) },
                     "traded" => subject::traded(&def, ev),
+                    "cremated" | "risen" => subject::after_death(&def, &mode),
+                    "unspelled" => subject::unspelled(&def, ev),
                     "buried" => subject::buried(&def, ev),
                     "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
                     "refused" => undo::refused(&def, ev),

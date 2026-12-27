@@ -1,5 +1,5 @@
 //! Judge questions, fifty-eighth part: discarded, milled, sacrificed or destroyed "this way", with a Rest in Peace in play. The card was
-//! exiled; it was discarded, milled, sacrificed and destroyed all the same (CR 614.6, 701.9c, 701.13c). What was "put into a graveyard this
+//! exiled; it was discarded, milled, sacrificed and destroyed all the same (CR 614.6, 701.9c, 701.17c). What was "put into a graveyard this
 //! way", or "died", was not.
 
 use crabomination::card::{CardDefinition, CardId, CounterType};
@@ -224,4 +224,54 @@ fn a_storm_over_a_borrowed_spell() {
     script(&mut g, [yes()]);
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(found).map(|c| c.controller), Some(1));
+}
+
+/// "Exiled with this" is this permanent's exile, not another's (CR 607.2a): Free-for-All gone, a Banishing Light keeps what it took.
+#[test]
+fn an_exile_of_its_own() {
+    let mut g = pod(2);
+    let angel = ready(&mut g, 1, catalog::serra_angel());
+    let light = cast(&mut g, catalog::banishing_light(), &[]);
+    assert!(exiled(&g, angel));
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    let brawl = cast(&mut g, catalog::free_for_all(), &[]);
+    assert!(exiled(&g, bears));
+    destroy(&mut g, brawl);
+    assert!(in_graveyard(&g, 0, bears) && exiled(&g, angel));
+    destroy(&mut g, light);
+    assert!(on_board(&g, angel));
+}
+
+/// Hateful Eidolon counts Auras, not Equipment; and those that rode the creature though it is back before the draw (CR 400.7).
+#[test]
+fn an_eidolon_counts_auras() {
+    for (rider, drawn) in [(catalog::bonesplitter as fn() -> CardDefinition, 0), (catalog::pacifism, 1)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::hateful_eidolon());
+        let bears = ready(&mut g, 0, catalog::grizzly_bears());
+        let on = ready(&mut g, 0, rider());
+        g.battlefield_find_mut(on).unwrap().attached_to = Some(bears);
+        let had = cards(&g, 0);
+        destroy(&mut g, bears);
+        assert_eq!(cards(&g, 0), had + drawn, "{}", rider().name);
+    }
+}
+
+/// Tobias died this turn, raised by an opponent before his trigger resolves or not.
+#[test]
+fn a_tobias_raised() {
+    let mut g = pod(2);
+    let tobias = ready(&mut g, 0, catalog::tobias_doomed_conqueror());
+    announce(&mut g, 0, catalog::murder(), &[perm(tobias)]);
+    while !in_graveyard(&g, 0, tobias) {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    assert_eq!(g.stack.len(), 1);
+    let raise = Effect::Move {
+        what: Selector::This,
+        to: crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::Seat(1), tapped: false },
+    };
+    g.resolve_effect(&raise, &crabomination::game::effects::EffectContext::for_ability(tobias, 1, None)).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(tokens(&g, 0).len(), 1);
 }

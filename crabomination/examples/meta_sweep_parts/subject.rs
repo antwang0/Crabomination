@@ -103,3 +103,63 @@ pub fn buried(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     };
     diff(run(false)?, run(true)?)
 }
+
+/// `cremated`, `risen`: seat 0's `def` dies with counters on it, and its card is exiled, or put onto seat 1's battlefield, before what
+/// its death set off resolves in one copy, after in the other. Only what speaks of the card in the graveyard may differ (CR 113.7a).
+pub fn after_death(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
+    let run = |first: bool| {
+        let mut b = with(def, "die");
+        let (me, foe, src) = (b.me, b.seat[1], b.src);
+        b.g.battlefield_find_mut(src)?.add_counters(CounterType::PlusOnePlusOne, 3);
+        let ev = b.g.resolve_effect(&Effect::Destroy { what: Selector::This }, &EffectContext::for_ability(src, foe, None)).ok()?;
+        b.g.dispatch_triggers_for_events(&ev);
+        b.g.check_state_based_actions();
+        let buried = |g: &GameState| g.players[me].graveyard.iter().any(|c| c.id == src);
+        if !buried(&b.g) || !b.g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == src)) { return None; }
+        let go = |g: &mut GameState| {
+            if !buried(g) { return; }
+            match how {
+                "risen" => spirit_away(g, foe, src),
+                _ => { let _ = g.resolve_effect(&Effect::Move { what: Selector::This, to: ZoneDest::Exile }, &EffectContext::for_ability(src, me, None)); }
+            }
+            // An arrival's own triggers wait for the check after it.
+            g.check_state_based_actions();
+        };
+        if first { go(&mut b.g); }
+        if !drain(&mut b.g) { return None; }
+        if !first { go(&mut b.g); }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[src]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `unspelled`: seat 0's X spell, kept off the table by a counter before what its casting set off resolves, or after it: "that
+/// spell's mana value", its X, color and the mana spent on it are what they were (CR 608.2h).
+pub fn unspelled(def: &CardDefinition, what: &str) -> Option<Vec<String>> {
+    let run = |first: bool| {
+        let mut b = with(def, what);
+        let (me, foe) = (b.me, b.seat[1]);
+        let g = &mut b.g;
+        for k in crabomination::mana::Color::ALL { g.players[me].mana_pool.add(k, 3); }
+        let (card, target, x_value) = match what {
+            "x spell" => (catalog::blaze(), Some(Target::Player(foe)), Some(4)),
+            "creature" => (catalog::craw_wurm(), None, None),
+            _ => (catalog::sol_ring(), None, None),
+        };
+        let c = g.add_card_to_hand(me, card);
+        g.perform_action(GameAction::CastSpell { card_id: c, target, additional_targets: vec![], mode: None, x_value }).ok()?;
+        if !g.stack.iter().any(|i| matches!(i, StackItem::Trigger { source, .. } if *source == b.src)) { return None; }
+        let counter = |g: &mut GameState| upon(g, foe, c, Effect::CounterSpell { what: Selector::Target(0) });
+        if first { counter(g); }
+        // The triggers above the spell, and no further.
+        for _ in 0..60 {
+            if g.stack.is_empty() || matches!(g.stack.last(), Some(StackItem::Spell { card, .. }) if card.id == c) { break; }
+            pass(g)?;
+        }
+        if !first { counter(g); }
+        if !drain(g) { return None; }
+        Some(digest(&b.g, &b.seat, &[c]))
+    };
+    diff(run(false)?, run(true)?)
+}
