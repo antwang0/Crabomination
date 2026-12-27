@@ -370,9 +370,7 @@ fn a_savra_offering() {
     let savra = ready(&mut g, 0, catalog::savra_queen_of_the_golgari());
     let a = ready(&mut g, 1, catalog::grizzly_bears());
     let b = ready(&mut g, 2, catalog::grizzly_bears());
-    let altar = ready(&mut g, 0, catalog::ashnods_altar());
     script(&mut g, [yes(), yes()]);
-    let _ = altar;
     let sac = Effect::SacrificePermanent { what: Selector::This };
     resolve(&mut g, &sac, savra, 0);
     assert_eq!(life(&g, 0), 20);

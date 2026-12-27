@@ -51591,7 +51591,18 @@ impl GameState {
                         StackItem::Spell { card, caster, .. } if card.id == cid => Some(*caster),
                         _ => None,
                     })
-                    .or_else(|| self.battlefield_find(cid).map(|c| c.controller))
+                    // "That player" cast, drew or discarded it, wherever the
+                    // card has gone since: onto the battlefield under Tergrid's
+                    // controller, or countered into its owner's graveyard. A
+                    // permanent's is whoever controls it now.
+                    .or_else(|| {
+                        let on_field = self.battlefield_find(cid).map(|c| c.controller);
+                        let named = || ctx.event_player.map(usize::from).or(self.trigger_event_player_scratch);
+                        match e {
+                            EntityRef::Card(_) => named().or(on_field),
+                            _ => on_field.or_else(named),
+                        }
+                    })
                     // A just-drawn / discarded card lives in a player's
                     // hand/graveyard/etc. — bind Triggerer to that player
                     // (Sheoldred's "whenever an opponent draws a card, they

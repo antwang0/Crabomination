@@ -263,7 +263,7 @@ pub fn sire_of_stagnation() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "that player" — the land's controller, not every opponent.
                 Effect::ExileTopOfLibrary {
-                    who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                    who: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                     link_to_source: false,
                     face_down: false,

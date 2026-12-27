@@ -458,10 +458,10 @@ pub fn overburden() -> CardDefinition {
             // their pick, to the land's owner.
             effect: crate::effect::shortcut::choose_one_then(
                 Selector::ControlledBy {
-                    who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                    who: PlayerRef::TriggerEventPlayer,
                     filter: R::Land,
                 },
-                PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
+                PlayerRef::TriggerEventPlayer,
                 Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
             ),
         }],

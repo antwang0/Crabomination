@@ -2175,7 +2175,7 @@ pub fn suture_priest() -> CardDefinition {
                 effect: Effect::MayDo {
                     description: "Have that player lose 1 life?".into(),
                     body: Box::new(Effect::LoseLife {
-                        who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                        who: Selector::Player(PlayerRef::TriggerEventPlayer),
                         amount: Value::Const(1),
                     }),
                 },

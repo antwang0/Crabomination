@@ -29849,7 +29849,7 @@ pub fn blood_seeker() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                 }),
             effect: Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
             },
         }],

@@ -266,7 +266,7 @@ pub fn polluted_bonds() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land }),
             effect: Effect::Drain {
-                from: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                from: Selector::Player(PlayerRef::TriggerEventPlayer),
                 to: Selector::You,
                 amount: Value::Const(2),
             },
@@ -1028,7 +1028,7 @@ pub fn the_millennium_calendar() -> CardDefinition {
 /// opponent controls enters, if they had another land enter this turn, they
 /// return a land they control to its owner's hand.
 pub fn confounding_conundrum() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
+    let them = || PlayerRef::TriggerEventPlayer;
     CardDefinition {
         triggered_abilities: vec![
             etb(draw(1)),

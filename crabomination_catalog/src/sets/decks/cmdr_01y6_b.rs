@@ -194,7 +194,7 @@ pub fn leshracs_sigil() -> CardDefinition {
 /// damage to that player unless they put a -1/-1 counter on a creature they
 /// control.
 pub fn tourachs_chant() -> CardDefinition {
-    let that_player = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
+    let that_player = || PlayerRef::TriggerEventPlayer;
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {

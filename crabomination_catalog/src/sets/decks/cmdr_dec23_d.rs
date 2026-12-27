@@ -221,7 +221,7 @@ pub fn natures_wrath() -> CardDefinition {
                         EventKind::EntersBattlefield,
                         EventScope::AnyPlayer,
                         Effect::Sacrifice {
-                            who: player(PlayerRef::ControllerOf(arc(Selector::TriggerSource))),
+                            who: player(PlayerRef::TriggerEventPlayer),
                             count: Value::ONE,
                             filter: caught.clone(),
                         },
@@ -984,7 +984,7 @@ pub fn thelons_chant() -> CardDefinition {
                     EventKind::EntersBattlefield,
                     EventScope::AnyPlayer,
                     Effect::AsPlayer {
-                        who: PlayerRef::ControllerOf(arc(Selector::TriggerSource)),
+                        who: PlayerRef::TriggerEventPlayer,
                         body: Box::new(Effect::If {
                             cond: control(R::Creature),
                             then: Box::new(Effect::MayDoElse {

@@ -76,6 +76,14 @@ impl GameState {
         })
     }
 
+    /// The spell `id` as it was countered this turn, and hasn't been cast again since.
+    pub(crate) fn spell_countered_since(&self, id: CardId) -> Option<&StackItem> {
+        if self.countered_activations_this_turn.is_empty() {
+            return None;
+        }
+        self.spell_to_copy(id).filter(|_| !self.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == id)))
+    }
+
     /// The spell `id` to copy: on the stack, or as it last was there.
     pub(crate) fn spell_to_copy(&self, id: CardId) -> Option<&StackItem> {
         let is_it = |si: &&StackItem| matches!(si, StackItem::Spell { card, .. } if card.id == id);

@@ -204,7 +204,7 @@ pub fn nightshade_harvester() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![opponents_land(Effect::Seq(vec![
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
             Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },

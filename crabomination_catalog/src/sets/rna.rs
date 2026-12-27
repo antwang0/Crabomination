@@ -4412,7 +4412,7 @@ pub fn immolation_shaman() -> CardDefinition {
                         .and(R::OnBattlefield.or(R::PutIntoGraveyardFromBattlefieldThisTurn)),
                 }),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource))),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,
             },
         }],

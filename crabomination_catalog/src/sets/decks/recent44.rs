@@ -219,7 +219,7 @@ pub fn harsh_mentor() -> CardDefinition {
                 },
             ),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Triggerer),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(2),
             },
         }],

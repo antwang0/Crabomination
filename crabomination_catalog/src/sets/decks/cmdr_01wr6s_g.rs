@@ -328,7 +328,7 @@ pub fn kai_winn_faithless_leader() -> CardDefinition {
     let punish = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::OpponentControl)
             .with_filter(Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: R::NamedBySource }),
-        effect: Effect::LoseLife { who: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(3) },
+        effect: Effect::LoseLife { who: Selector::Player(PlayerRef::TriggerEventPlayer), amount: Value::Const(3) },
     };
     CardDefinition {
         supertypes: vec![Supertype::Legendary],

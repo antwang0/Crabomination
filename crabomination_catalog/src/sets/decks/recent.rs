@@ -3759,7 +3759,7 @@ pub fn cemetery_gatekeeper() -> CardDefinition {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer)
                     .with_filter(Predicate::SharesCardTypeWithExiledBySource),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::Triggerer),
+                    to: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                 },
             },
@@ -3769,7 +3769,7 @@ pub fn cemetery_gatekeeper() -> CardDefinition {
                     Predicate::SharesCardTypeWithExiledBySource,
                 ])),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::Triggerer),
+                    to: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                 },
             },

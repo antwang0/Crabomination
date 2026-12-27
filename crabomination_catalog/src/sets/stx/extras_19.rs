@@ -1195,7 +1195,7 @@ pub fn flamescroll_celebrant() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl),
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Triggerer),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(1),
             },
         }],

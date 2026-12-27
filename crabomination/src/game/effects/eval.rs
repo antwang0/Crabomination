@@ -3964,6 +3964,14 @@ impl GameState {
                 .resolve_selector(s, ctx)
                 .into_iter()
                 .find_map(|e| match e {
+                    // CR 202.3e, 608.2h — the spell that set this off, countered
+                    // since: as it was on the stack, its X and half with it.
+                    EntityRef::Card(cid)
+                        if ctx.trigger_source == Some(e)
+                            && let Some(StackItem::Spell { card, x_value, .. }) = self.spell_countered_since(cid) =>
+                    {
+                        Some(Self::spell_mana_value(card, *x_value) as i32)
+                    }
                     EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                         .battlefield_find(cid)
                         // CR 608.2h — a target this resolution removed.

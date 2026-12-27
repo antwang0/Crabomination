@@ -2390,9 +2390,7 @@ pub fn invader_parasite() -> CardDefinition {
                         filter: R::Land.and(R::SameNameAsExiledWithSource),
                     }),
                 effect: Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(
-                        Selector::TriggerSource,
-                    ))),
+                    to: Selector::Player(PlayerRef::TriggerEventPlayer),
                     amount: Value::Const(2),
                 },
             },

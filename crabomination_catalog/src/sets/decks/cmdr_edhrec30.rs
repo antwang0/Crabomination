@@ -117,7 +117,7 @@ pub fn dingus_egg() -> CardDefinition {
 /// Tunnel Ignus — {1}{R} 2/1 Elemental. A land entering under an opponent's
 /// control, if they had another land enter this turn, deals them 3.
 pub fn tunnel_ignus() -> CardDefinition {
-    let them = || PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource));
+    let them = || PlayerRef::TriggerEventPlayer;
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::OpponentControl).with_filter(
