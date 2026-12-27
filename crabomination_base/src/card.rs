@@ -15656,6 +15656,9 @@ struct CardInstanceWire {
     /// [`CardInstance::hand_evidence`]; absent in older snapshots.
     #[serde(default)]
     hand_evidence: u8,
+    /// CR 712.11 — the back face was played as itself: front stashed, not `transformed`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    played_as_back: bool,
     /// The definition the other fields apply over, where `name` alone gives
     /// a different one or none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15850,6 +15853,7 @@ impl CardInstance {
             borrowed_stickers: self.borrowed_stickers.clone(),
             known_to: self.known_to,
             hand_evidence: self.hand_evidence,
+            played_as_back: self.front_face.is_some() && !self.transformed,
             base_def: None,
             live_def: None,
             rest: crate::card_rest::CardRest::of(self),
@@ -15912,6 +15916,8 @@ impl CardInstance {
         if wire.transformed
         {
             c.turn_back_face_up();
+        } else if wire.played_as_back {
+            c.play_back_face();
         }
         // CR 710 — restore a flipped permanent: stash the top, swap the active
         // definition to the flip face.

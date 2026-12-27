@@ -209,7 +209,16 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 💡 **Challenge decks (Face the Hydra, Battle the Horde, Defeat a God) and the Hero's Path cards: 48 cards and three modes missing** (sets `tfth tbth tdag thp1-3`; some thirty creatures more are listed as tokens). Rules read at mtgpl.readthedocs.io
   (`THS_hydra`, `BNG_horde`, `JOU_god`): the Hydra casts its top card a turn and takes damage on a Head of the attacker's choice, two cards are turned up when a Head leaves, no Heads at end of turn wins; the Horde has no life, damage mills it, it casts two a turn
   and one more for each artifact; Xenagos casts two and can't leave while a Reveler is out. **Missing: how many of each card a deck has** (mtg.wiki refuses).
+<<<<<<< HEAD
 - **OPEN:** an escape on Underworld Breach's odd cards; Warping Wurm; Volrath. Pods: seeds 36700-36799 used.
+=======
+- ✅ **CR 712.8a: a land played as a modal card's back forgot its front through a save** (`CardInstanceWire::played_as_back`): after a reload it went to the graveyard as the land. Found by `CRAB_POD_RELOAD=1` pods.
+- **OPEN:** a reload still changes one payment: `CRAB_POD_RELOAD=1 CRAB_POD_SALT=45 bot_ladder --commander --pod-random --seats 6 --seed 36739 --first 0 --games 1`, action 2714, Spoils of War at X = 6: the played copy taps four permanents the
+  reloaded one leaves untapped (the row is cut at its first eight differences; print them all first). The only one in four games, ~13,700 actions, once the back faces were right.
+- 🔎 Slow, not stuck (stacks taken 20 s apart are in different decisions): `CRAB_POD_SALT=45 CRAB_POD_VARIANT=grand bot_ladder --commander --pod-random --seats 3 --seed 36744 --first 1 --games 1`, past 15 minutes with debug assertions at 73 permanents;
+  the layer gather is under every sample.
+- **OPEN:** an escape or an Adventure on Underworld Breach's and Bolas's Citadel's odd cards; Warping Wurm; Volrath. Pods: 36710-36766 on every variant, salted, strict answers (54 clean sets of 15 or 25 games, 0 panics, one real draw; two reload sets and 36744 timed out).
+>>>>>>> 016cb5bebbbb873ca307929207a652b3e6e275fe
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-second, `01WRuXc2D8` routine) — attachments that remember their host, text changed on the stack, words for the rare effects, and 2 MB of trackers retired
 
