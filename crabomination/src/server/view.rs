@@ -4271,6 +4271,7 @@ mod tests {
             trigger_player: None,
             additional_targets: vec![],
             gone: 0,
+            mana_spent_by_color: vec![],
         };
         for (resume, want) in [
             (ResumeContext::Mulligan { player: 0, mulligans_taken: 1, next_player: None }, true),

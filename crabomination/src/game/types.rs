@@ -1874,6 +1874,9 @@ pub enum ResumeContext {
         /// `StackItem::Trigger::gone`, kept across the suspend (CR 400.7).
         #[serde(default)]
         gone: u8,
+        /// The colors an activation was paid in (Illusionary Mask).
+        #[serde(default)]
+        mana_spent_by_color: Vec<(crate::mana::Color, u32)>,
     },
     Ability {
         source: CardId,

@@ -491,6 +491,7 @@ mod tests {
                     trigger_player: None,
                     additional_targets: vec![],
                     gone: 0,
+                    mana_spent_by_color: vec![],
                 },
             }));
             decide_optional_trigger(g, 0, calix, &OptionalKind::MayBody, ask, &EvalWeights::default(), true)

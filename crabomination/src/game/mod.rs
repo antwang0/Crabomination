@@ -31624,8 +31624,12 @@ impl GameState {
                 trigger_player,
                 additional_targets,
                 gone,
+                mana_spent_by_color,
             } => {
                 let mut evs = self.apply_answer_for(controller, in_progress, &answer)?;
+                if !mana_spent_by_color.is_empty() {
+                    self.scratch.activation_mana_colors_scratch = mana_spent_by_color;
+                }
                 // CR 603.10 — re-arm the dying object's LKI scope for the continuation.
                 // `resolve_trigger` kept the `leaves_bf_lki` entries across the suspend for
                 // this, but the scoping flags are per pass: without them a "when this dies"
@@ -35061,6 +35065,7 @@ impl GameState {
                     trigger_player,
                     additional_targets,
                     gone,
+                    mana_spent_by_color: ctx.mana_spent_by_color,
                 },
             }));
         }
