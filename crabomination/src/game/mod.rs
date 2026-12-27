@@ -213,7 +213,7 @@ mod gate_mana;
 mod ghostly_flame;
 mod eldrazi;
 mod fateshift;
-mod spree_targets;
+pub(crate) mod spree_targets;
 // CR 102.2 — "an opponent controls N or more …", read per opponent.
 mod milled_play;
 mod opponent_controls;

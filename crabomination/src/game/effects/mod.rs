@@ -8225,44 +8225,8 @@ impl GameState {
             }
 
             Effect::ChooseMode(modes) => {
-                // CR 702.41c — an entwined spell runs every mode in order;
-                // each target-bearing mode owns the next target slot. A
-                // suspending mode carries the remaining modes as its
-                // continuation (same shape as Seq above).
                 if ctx.entwined {
-                    let mut slot = 0usize;
-                    for (idx, m) in modes.iter().enumerate() {
-                        if m.requires_target() {
-                            let mut sub_ctx = ctx.clone();
-                            sub_ctx.targets =
-                                ctx.targets.get(slot).cloned().into_iter().collect();
-                            self.run_effect(m, &sub_ctx, events)?;
-                            // A parked mode resumes under the whole target
-                            // list: bind it to its own slot.
-                            rewrap_parked(&mut self.suspend_signal, |carried| Effect::BindTargetSlot {
-                                slot: slot as u8,
-                                count: 1,
-                                body: Box::new(carried),
-                            });
-                            slot += 1;
-                        } else {
-                            self.run_effect(m, ctx, events)?;
-                        }
-                        if let Some((_, _, remaining)) = self.suspend_signal.as_deref_mut() {
-                            let tail: Vec<Effect> = modes[idx + 1..].to_vec();
-                            if !tail.is_empty() {
-                                let carried = std::mem::replace(remaining, Effect::Noop);
-                                let mut combined = Vec::with_capacity(tail.len() + 1);
-                                if !matches!(carried, Effect::Noop) {
-                                    combined.push(carried);
-                                }
-                                combined.extend(tail);
-                                *remaining = Effect::seq(combined);
-                            }
-                            return Ok(());
-                        }
-                    }
-                    return Ok(());
+                    return self.run_effect(&crate::game::spree_targets::entwined(effect), ctx, events);
                 }
                 let idx = if ctx.mode == crate::game::types::MODE_PICK_DEFERRED {
                     // A wants_ui trigger controller's pick was deferred from

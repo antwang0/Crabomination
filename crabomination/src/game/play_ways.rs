@@ -147,9 +147,8 @@ impl GameState {
         make: impl Fn(Aimed, bool) -> GameAction,
         out: &mut Vec<PlayWay>,
     ) {
-        // CR 601.2b — a mode is named as the spell is cast: a row for each. Entwine takes them all.
-        let modes = crate::server::view::modal_modes_of(effect).filter(|_| !matches!(make((None, Vec::new()), false), GameAction::CastSpellEntwine { .. }));
-        if let Some(modes) = modes {
+        // CR 601.2b — a mode is named as the spell is cast: a row for each.
+        if let Some(modes) = crate::server::view::modal_modes_of(effect) {
             for (i, mode) in modes.iter().enumerate() {
                 let moded = |aim: Aimed, probe: bool| {
                     let mut action = make(aim, probe);
@@ -181,7 +180,8 @@ impl GameState {
         self.mutate_ways(template, seat, c, WayZone::Hand, out);
         if let Some(cost) = def.has_entwine() {
             let label = format!("Cast with entwine {}", cost.summary());
-            self.offer_cast(template, seat, c, WayZone::Hand, label, &def.effect, |(target, additional_targets), _| {
+            let all = crate::game::spree_targets::entwined(&def.effect);
+            self.offer_cast(template, seat, c, WayZone::Hand, label, &all, |(target, additional_targets), _| {
                 GameAction::CastSpellEntwine { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
         }
@@ -329,9 +329,6 @@ impl GameState {
         if let Some(cost) = def.has_buyback() {
             cast(format!("Cast with buyback {}", cost.summary()), &|(target, additional_targets)| A::CastSpellBuyback { card_id, target, additional_targets, mode, x_value });
         }
-        if let Some(cost) = def.has_entwine() {
-            cast(format!("Cast with entwine {}", cost.summary()), &|(target, additional_targets)| A::CastSpellEntwine { card_id, target, additional_targets, mode, x_value });
-        }
         if let Some(cost) = def.replicate_cost() {
             for times in 1..=3 {
                 cast(format!("Replicate {times} × {}", cost.summary()), &|(target, additional_targets)| A::CastSpellReplicate { card_id, times, target, additional_targets, mode, x_value });
@@ -341,6 +338,12 @@ impl GameState {
             cast("Cast bargained".into(), &|(target, additional_targets)| A::CastSpellBargain { card_id, sacrifice: None, target, additional_targets, mode, x_value });
         }
         self.casualty_ways(template, seat, c, zone, out);
+        if let Some(cost) = def.has_entwine() {
+            let all = crate::game::spree_targets::entwined(&def.effect);
+            let label = format!("Cast with entwine {}", cost.summary());
+            let make = |(target, additional_targets): Aimed, _: bool| A::CastSpellEntwine { card_id, target, additional_targets, mode, x_value };
+            self.offer_cast(template, seat, c, zone, label, &all, make, out);
+        }
         let mut plain = |label: String, act: GameAction| self.offer(template, c, zone, label, false, act.clone(), act, out);
         if let Some(room) = def.room.as_deref() {
             plain(format!("Cast {} {}", room.right.name, room.right.cost.summary()), A::CastRoomDoor { card_id, right: true });

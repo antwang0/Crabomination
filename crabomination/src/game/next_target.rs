@@ -27,6 +27,7 @@ fn announced(g: &GameState, action: &GameAction) -> Option<Effect> {
             modes.sort_unstable();
             Some(Effect::SlotGroups(modes.iter().filter_map(|&i| super::spree_targets::cast_mode(&d.effect, i)).cloned().collect()))
         }
+        A::CastSpellEntwine { .. } => Some(super::spree_targets::entwined(&d.effect)),
         A::CastSpellBack { .. } => d.back_face.as_ref().map(|b| b.effect.clone()),
         // Its later targets are the cast's inside it.
         A::CastSpellKicked { target: None, .. }

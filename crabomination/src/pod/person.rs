@@ -38,6 +38,7 @@ fn check_listed(g: &GameState, action: &GameAction) {
     {
         return;
     }
+    let before = g;
     let mut g = g.clone();
     (g.players[seat].wants_ui, g.players[seat].manual_mana) = (true, true);
     let begun = std::time::Instant::now();
@@ -49,7 +50,19 @@ fn check_listed(g: &GameState, action: &GameAction) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");
         let kind = kind.split([' ', '(', '{']).next().unwrap_or_default();
+        let why = view.hand_refusals.iter().find(|(c, _)| *c == id).map_or("", |(_, why)| why);
+        let alone = {
+            let mut g = g.clone();
+            g.players[seat].let_the_engine_pay();
+            let bots = g.perform_action(action.clone()).err();
+            let mut g = before.clone();
+            g.players[seat].manual_mana = true;
+            (bots, g.perform_action(action.clone()).err())
+        };
+        let tapped = |id| before.battlefield_find(id).is_some_and(|c| c.tapped);
+        let mine = before.battlefield.iter().filter(|c| c.controller == seat && !tapped(c.id)).map(|c| c.definition.name);
         eprintln!("unlisted: {kind} {name} in {:?}", g.find_card_zone(id));
+        eprintln!("  said {why:?}; the engine paying, by hand: {alone:?}; {:?}", mine.collect::<Vec<_>>());
     }
 }
 

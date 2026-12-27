@@ -9519,6 +9519,17 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        let all = crate::game::spree_targets::entwined(&card.definition.effect);
+        let named = target.iter().count() + additional_targets.len();
+        // CR 601.2c — every mode's targets.
+        if all.required_target_slots(None, x_value.unwrap_or(0), false).is_some_and(|n| named < usize::from(n)) {
+            return Err(GameError::TargetRequired);
+        }
+        if self.half_targets_violate(&all, target.as_ref(), &additional_targets, None, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags { entwine: true, ..Default::default() })
     }
 

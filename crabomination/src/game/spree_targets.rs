@@ -18,6 +18,14 @@ pub(crate) fn cast_mode(effect: &Effect, i: u8) -> Option<&Effect> {
     }
 }
 
+/// CR 702.42a — an entwined spell: every mode in order, each on targets of its own.
+pub(crate) fn entwined(effect: &Effect) -> Effect {
+    match effect {
+        Effect::ChooseMode(modes) | Effect::ChooseModesCast { modes, .. } => Effect::SlotGroups(modes.clone()),
+        other => other.clone(),
+    }
+}
+
 pub(crate) fn is_cast_modal(effect: &Effect) -> bool {
     matches!(
         effect,
