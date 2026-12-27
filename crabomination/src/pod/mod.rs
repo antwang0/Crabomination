@@ -49232,13 +49232,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-26 — seed 43 at 4433 -> 4427 actions, same winner and
-        // turns: abb9773f..4cdd74eb (tribute on entry, CR 603.4 rechecks, emblems
-        // that hear combat); not bisected.
+        // Latest: 2026-12-27 — seeds 43 and 4242 finish sooner: 9b958e92, 5ae44ee1
+        // (a pod bot buys a second combat, answers removal from the battlefield and
+        // spends idle mana); 96851f8f still matched. Not bisected between the two.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(1), 58, 2891),
-            (43, Some(0), 83, 4427),
-            (4242, Some(2), 81, 3969),
+            (43, Some(2), 70, 3913),
+            (4242, Some(0), 72, 3583),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

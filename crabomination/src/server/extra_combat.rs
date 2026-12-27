@@ -40,7 +40,7 @@ fn unblocked_damage(state: &GameState, seat: usize, q: usize) -> i32 {
         .collect();
     powers.sort_unstable_by(|a, b| b.cmp(a));
     let blockers = state.battlefield.iter().filter(|c| ready(c, q)).count();
-    powers.into_iter().skip(blockers).sum()
+    powers.into_iter().skip(blockers).fold(0, |sum: i32, p| sum.saturating_add(p))
 }
 
 pub(super) fn pick_extra_combat(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {

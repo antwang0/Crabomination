@@ -785,6 +785,11 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fiftieth, `01WRuXc59o` routine)
+
+`meta_sweep told` read by eye: triggered events (upkeep, attack, dies, cast ..) that did nothing or something else than the text, and the
+clauses `told_rows.py` calls loose; first plays of what it names. Tests `recent_b::told_by_eye_*`. Pod seeds 36200-36259.
+
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-ninth, `01WRuXc2om` routine) — whose side an aim is on, what the menus say, and cards nobody had played
 
 First plays by **rare pairs**: rank untested cards by how few cards share each pair of pieces (effects, filters, fields) and play the top of the list; ~200 played (tests
@@ -810,6 +815,9 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
 - **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
   By Elspeth's Command's headless pick may take an empty mode.
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine) — what a pod bot does with the abilities it owns
+
+- **OPEN:** Druid of the Emerald Grove searches after its roll.
+
 
 `unplayed_census.py --dead` names cards whose abilities no bot ever used; `bot_ladder --probe NAMES|@FILE|seated` (`pod/probe.rs`) says which of them are holes:
 three bots, a full board, the card out, and each ability counted by the step it was used in. Of 4,750 abilities 1,560 were never used; most of what is left wants a board the probe has not got.
