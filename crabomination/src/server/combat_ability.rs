@@ -82,10 +82,14 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
             if ab.tap_cost && c.tapped || !cheap(ab, ours.contains(&c.id)) || !(ab.sac_cost || matters(&ab.effect)) {
                 continue;
             }
-            // Mana the second main phase wants is left alone.
+            // Mana the second main phase wants is left alone: all of it, for an {X} spell.
             let cost = ab.mana_cost.cmc();
-            let spare =
-                *budget.get_or_insert_with(|| mana_upper_bound(state, seat).saturating_sub(own_turn_spell_reserve(state, seat, None)));
+            let spare = *budget.get_or_insert_with(|| {
+                if state.on_active_team(seat) && state.players[seat].hand.iter().any(|c| c.definition.cost.has_x()) {
+                    return 0;
+                }
+                mana_upper_bound(state, seat).saturating_sub(own_turn_spell_reserve(state, seat, None))
+            });
             if cost > spare {
                 continue;
             }

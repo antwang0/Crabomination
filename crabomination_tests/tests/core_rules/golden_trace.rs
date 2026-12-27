@@ -604,7 +604,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // life gift); same winner, not bisected further.
     // 2026-12-26: seat 0 at 1542 / 226 / 42 -> seat 2 at 1887 / 278 / 55 — ~45 more
     // `commander_texts.rs` rows and the rulings fixes behind them; not bisected.
-    (3, 0x903_0001, Some(2), 1887, 278, 55),
+    // 2026-12-27: seat 2 at 1887 / 278 / 55 -> seat 0 at 2124 / 317 / 64 — what a pod bot does with its
+    // permanents' abilities (`server/{seal,idle_value,combat_ability,answer_ability}.rs`); not bisected.
+    (3, 0x903_0001, Some(0), 2124, 317, 64),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

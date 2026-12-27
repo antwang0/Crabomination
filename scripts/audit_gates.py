@@ -42,7 +42,7 @@ REPORT_ONLY = {
     "audit_dropped_may.py", "audit_effect_oracle.py", "audit_free_grants.py",
     "audit_graveyard_take.py", "audit_intervening_if.py", "audit_invented_trigger_dump.py", "audit_keyword_costs.py",
     "audit_missing_static.py", "audit_mv_thresholds.py", "audit_oracle_verbs.py", "audit_panics.py",
-    "audit_pt_thresholds.py", "audit_pt_values.py", "audit_pump_amounts.py", "audit_same_encoding.py", "audit_same_text.py",
+    "audit_pt_thresholds.py", "audit_pt_values.py", "audit_pump_amounts.py", "audit_same_encoding.py",
     "audit_self_restrictions.py", "audit_static_deficit.py", "audit_target_controller.py", "audit_up_to_one.py",
     "audit_when_you_do.py",
     # Its rows are comments and tests in files under constant edit.

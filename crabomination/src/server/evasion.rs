@@ -51,7 +51,8 @@ pub(super) fn pick_evasion_grant(state: &GameState, seat: usize) -> Option<GameA
         .filter(|c| c.controller == seat)
         .flat_map(|c| {
             c.definition.activated_abilities.iter().enumerate().filter_map(move |(i, ab)| {
-                let (keyword, board) = lent(&ab.effect).filter(|_| !ab.sac_cost)?;
+                // An {X} is a size to pay for once the blocks are in (Kessig Wolf Run).
+                let (keyword, board) = lent(&ab.effect).filter(|_| !ab.sac_cost && !ab.mana_cost.has_x())?;
                 Some((c.id, i, keyword, board, ab.tap_cost))
             })
         })

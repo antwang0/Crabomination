@@ -124,7 +124,7 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
             Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) } => {
                 let power = |q: usize| {
                     let theirs = state.battlefield.iter().filter(|c| c.controller == q && c.definition.is_creature());
-                    theirs.map(|c| c.power().max(0)).sum::<i32>()
+                    theirs.map(|c| c.power().max(0)).fold(0i32, |a, b| a.saturating_add(b))
                 };
                 let foes = (0..state.players.len()).filter(|&q| !state.same_team(q, seat) && state.players[q].is_alive());
                 act(c, i, Some(Target::Player(foes.max_by_key(|&q| (power(q), std::cmp::Reverse(q)))?)), None)
