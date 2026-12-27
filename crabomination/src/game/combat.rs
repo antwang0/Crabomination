@@ -5884,6 +5884,7 @@ impl GameState {
             self.scratch.damage_unpreventable_in_effect = false;
         }
 
+        self.push_crown_claims();
         Ok(())
     }
 
@@ -6003,12 +6004,7 @@ impl GameState {
                 && let Some(ctrl) = ctrl
                 && ctrl != seat
             {
-                if self.monarch == Some(seat) {
-                    self.set_monarch(ctrl, events);
-                }
-                if self.initiative == Some(seat) {
-                    self.take_initiative(ctrl, events);
-                }
+                self.claim_by_combat_damage(seat, ctrl, events);
             }
         }
     }
@@ -6949,22 +6945,12 @@ impl GameState {
                 if let Some(cmdr) = self.commander_card_of(atk.id) {
                     self.record_commander_damage(p, cmdr, amount);
                 }
-                // CR 726 — a creature dealing combat damage to the monarch
-                // makes its controller the new monarch.
-                if amount > 0 && self.monarch == Some(p) {
-                    let ctrl = self.battlefield.find_by_id(atk.id).map(|c| c.controller);
-                    if let Some(ctrl) = ctrl
-                        && ctrl != p {
-                            self.set_monarch(ctrl, events);
-                        }
-                }
-                // CR 727.2 — the same handover for the initiative.
-                if amount > 0 && self.initiative == Some(p) {
-                    let ctrl = self.battlefield.find_by_id(atk.id).map(|c| c.controller);
-                    if let Some(ctrl) = ctrl
-                        && ctrl != p {
-                            self.take_initiative(ctrl, events);
-                        }
+                // CR 725.2 / 726.2 — the crown and the initiative.
+                if amount > 0
+                    && (self.monarch == Some(p) || self.initiative == Some(p))
+                    && let Some(ctrl) = self.battlefield.find_by_id(atk.id).map(|c| c.controller)
+                {
+                    self.claim_by_combat_damage(p, ctrl, events);
                 }
                 // Combat damage to a player never reaches the funnel's own call.
                 self.answer_eye_for_an_eye(p, Some(atk.id), amount, events);
@@ -7706,11 +7692,22 @@ impl GameState {
                     continue;
                 }
                 for sa in self.live_statics(c) {
+                    // Dáin's tax is gated on an enduring story.
+                    let Some(tax) = self.active_static_where(&sa.effect, c, |e| {
+                        matches!(
+                            e,
+                            crate::effect::StaticEffect::AttackTaxToController { .. }
+                                | crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }
+                                | crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
+                        )
+                    }) else {
+                        continue;
+                    };
                     if let crate::effect::StaticEffect::AttackTaxToController {
                         amount,
                         protect_planeswalkers,
                         filter,
-                    } = &sa.effect
+                    } = tax
                         && (!at_planeswalker || *protect_planeswalkers)
                         // Elephant Grass — the tax only bites on matching
                         // attackers, and is charged once per such attacker.
@@ -7732,10 +7729,10 @@ impl GameState {
                     }
                     // Norn's Annex — one pip a protected attacker, priced
                     // here as one generic (`attack_phyrexian_pips` pays it).
-                    if matches!(sa.effect, crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }) {
+                    if matches!(tax, crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }) {
                         total_tax += 1;
                     }
-                    if let crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { amount } = &sa.effect
+                    if let crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { amount } = tax
                         && at_planeswalker
                     {
                         let mut ctx = crate::game::effects::EffectContext::for_spell(d, None, 0, 0);

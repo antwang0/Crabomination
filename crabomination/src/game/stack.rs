@@ -1042,7 +1042,8 @@ impl GameState {
                 // So does a type change that reads whose turn it is: Living
                 // metal's Vehicle stops being a creature and its Equipment
                 // falls off (CR 704.5n; six-seat audit pod, seed 3136558).
-                if !self.scratch.phased_since_sweep && self.card_type_change_in_scope() {
+                // And "for as long as this remains tapped" ends as it untaps (Endoskeleton's +0/+3).
+                if !self.scratch.phased_since_sweep && (self.card_type_change_in_scope() || self.tracks_a_tapped_source()) {
                     self.scratch.phased_since_sweep = true;
                 }
                 // CR 801.2c — ranges of influence are determined as each turn
@@ -1514,6 +1515,34 @@ impl GameState {
             self.check_state_based_actions_into(&mut events);
         }
         Ok(events)
+    }
+
+    /// Tapped sources whose untapping would kill their controller's own creature (Endoskeleton's +0/+3).
+    fn creatures_held_up_by_tapped_sources(&self) -> Vec<CardId> {
+        use crate::game::layers::{AffectedPermanents, EffectDuration, Modification};
+        let held = |e: &&crate::game::layers::ContinuousEffect| {
+            let (EffectDuration::WhileSourceTapped, Modification::ModifyPowerToughness(_, t), AffectedPermanents::Specific(ids)) =
+                (&e.duration, &e.modification, &e.affected)
+            else {
+                return false;
+            };
+            let Some(seat) = self.battlefield_find(e.source).map(|c| c.controller) else { return false };
+            *t > 0
+                && ids.iter().filter_map(|id| self.battlefield_find(*id)).any(|c| {
+                    c.controller == seat && self.computed_is_creature(c) && self.effective_toughness(c) - (c.damage as i32) <= *t
+                })
+        };
+        self.continuous_effects.iter().filter(held).map(|e| e.source).collect()
+    }
+
+    /// Does anything last "for as long as" something remains tapped?
+    fn tracks_a_tapped_source(&self) -> bool {
+        use crate::game::layers::EffectDuration as D;
+        let tapped = |d: &D| matches!(d, D::WhileSourceTapped | D::WhileTapped);
+        self.continuous_effects.iter().any(|e| tapped(&e.duration))
+            || self.temporary_control.iter().any(|tc| tc.while_source_tapped)
+            || self.granted_triggers_timed.iter().any(|(_, gs)| gs.iter().any(|g| tapped(&g.expiry)))
+            || self.temporary_copies.iter().any(|tc| tc.duration == crate::effect::Duration::WhileSourceTapped)
     }
 
     /// The active player's unsolved Cases whose "To solve" condition holds.
@@ -5087,7 +5116,9 @@ impl GameState {
                 (t || c.untap_locked_by.is_some(), pr || c.untap_locked_while_present.is_some())
             },
         );
+        let held_up = self.creatures_held_up_by_tapped_sources();
         let any_lock_source = any_tap_lock
+            || !held_up.is_empty()
             || self.temporary_control.iter().any(|tc| tc.while_source_tapped);
         let lock_sources: crate::fxhash::HashSet<crate::card::CardId> = if !any_lock_source {
             crate::fxhash::HashSet::default()
@@ -5101,6 +5132,7 @@ impl GameState {
                         .filter(|tc| tc.while_source_tapped)
                         .filter_map(|tc| tc.source),
                 )
+                .chain(held_up)
                 .filter(|id| {
                     self.battlefield_find(*id).is_some_and(|c| {
                         c.definition.keywords.has_kw(&crate::card::Keyword::MayChooseNotToUntap)

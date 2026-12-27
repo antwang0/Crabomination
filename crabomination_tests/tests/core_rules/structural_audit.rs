@@ -3057,3 +3057,29 @@ fn a_back_face_without_a_cost_has_its_colour() {
     bad.dedup();
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// CR 605.1a: an activated ability without a target that could add mana is a mana ability, whatever
+/// wraps the mana. `effect_could_add_mana` lists the wrappers, and one it misses uses the stack.
+#[test]
+fn cr_605_1a_every_ability_that_adds_mana_is_known_to() {
+    use crabomination::effect::Effect;
+    // Read: a coin, a die or a player's payment decides, and no payment counts on it; a draw (605.1a) or a "when you do".
+    const STACK: [&str; 6] =
+        ["Mana Screw", "Everythingamajig", "Jack-in-the-Mox", "Rhystic Cave", "Selvala, Explorer Returned", "Oyaminartok, Polar Werebear"];
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad: Vec<String> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) || STACK.contains(&def.name) {
+            continue;
+        }
+        let lent = def.equipped_bonus.iter().flat_map(|b| &b.activated_abilities);
+        for a in def.activated_abilities.iter().chain(lent) {
+            let adds = a.effect.any_nested(&|e: &Effect| matches!(e, Effect::AddMana { .. } | Effect::DoubleUnspentMana));
+            if adds && !a.effect.requires_target() && !crabomination::game::actions::effect_could_add_mana(&a.effect) {
+                bad.push(format!("{}: {:.200}", def.name, format!("{:?}", a.effect)));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} abilities that add mana use the stack:\n{}", bad.len(), bad.join("\n"));
+}
