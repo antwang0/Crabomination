@@ -107,7 +107,7 @@ Claimed: pod seeds 33160-33199.
   seat count found all of the above with no panic among them. The fuzzer now keeps its promise and skips a declaration the engine refuses, so a
   combat `REJECT` is a bug again.
 - ~~OPEN: `max_prompt_x` counts sources that can't pay.~~ It is only a first guess; `payable_x` (`x_prompt.rs`) finds the real bound by paying.
-- **OPEN:** Breath of Fury gone in response still owes the sacrifice. (`ExileUpToNFromGraveyards` ranks across graveyards; no card uses it now.)
+- ~~OPEN: Breath of Fury gone in response still owes the sacrifice.~~ (251st) (`ExileUpToNFromGraveyards` ranks across graveyards; no card uses it now.)
 - **Not shown red first:** the "a player who left still counts", learn, explore-to-graveyard, Mangara / Curse / Windbrisk and card-in-hand tests were written after
   their fixes, and the indestructible-target rulings were right already; the rest were seen failing in a sweep.
 
@@ -194,11 +194,22 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine)
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine) — rows left open, five rocks and a lock for the pod bots, 37 playtest and un-set cards
 
-The OPEN rows of the runs before (Caduceus, Breath of Fury, Breach's split cards, Citadel's Adventures, Animate Dead aimed on cast, granted Modular / Cascade,
-Druid of the Emerald Grove, Warping Wurm); abilities no bot uses (Scroll Rack, Memory Jar, Goblin Welder, Rowan, The Chain Veil, group draws); the playtest and un-set cards
-`preview_gaps.py --all` still lists (`decks/playtest_{q..}`). Pod seeds 36700-36999.
+- ✅ **CR 510.2: a shield that depends on your life is read once per damage step** (`ResolutionScratch::combat_seals`): Caduceus at 29 was read again after lifelink in the same step.
+- ✅ **A commander that stopped being one could still go to the command zone** (CR 903.9b): the redirect goes with the designation (`drop_commander_redirects`; The Zassacre Zirl).
+- ✅ Breath of Fury gone in response uses its last host; Druid of the Emerald Grove searches before it rolls. Stale OPEN rows: Animate Dead's aim, granted Modular / Cascade and the two umbra armors were already done.
+- ✅ **Pod bots** (`server/table_rocks.rs`): Temple Bell / Kwain, Memory Jar / Magus of the Wheel, Goblin Welder, Scroll Rack, The Chain Veil. `+noidle` on a `bot_ladder` profile turns the pod-only idle rules off for an A/B (not run).
+- ✅ **A lock names what it would lock** (`names_to_lock`, pods): Meddling Mage named the commonest permanent with any ability, mana lands included; now an opponent's commander, and Pithing Needle an ability that isn't mana.
+- ✅ Avacyn's color is the attackers', not its own hand's. A removal pick goes by worth, not power (`takes_off_the_board`). A small creature whose `{T}` the generic sink would take stays home (`wants_its_tap`: Aladdin).
+- ✅ New rules, each with a card: extra steps after a phase, granted squad, commander-only offspring, jump-start without the exile, Control Point battles, two cards mashed into one creature, a text box taken from another.
+- ✅ 37 cards: `decks/{playtest_q,playtest_r,unsets_b}.rs`. 34 effect wordings beside the two-hundred-fifty-second's.
+- ⚠ **A helper that resolves an effect by hand leaves a Commander game's enters triggers held** (`arrival_triggers.rs`): cast the card in the test instead. ⚠ A card goes to its owner's hand, so "put their card into your hand" (Gifts Given, Spy Eye, Naughty // Nice) can't be written.
+- 💡 **`--probe seated` with this binary, A to B read (700 of ~10,000 rows):** most empty rows want something the probe's board lacks. Arcum Dagsson never aimed at its own artifact creature (fixed). Leads left: Bomat Courier's cash-in, a commander's own `{T}`.
+- 💡 **Challenge decks (Face the Hydra, Battle the Horde, Defeat a God) and the Hero's Path cards: 48 cards and three modes missing** (sets `tfth tbth tdag thp1-3`; some thirty creatures more are listed as tokens). Rules read at mtgpl.readthedocs.io
+  (`THS_hydra`, `BNG_horde`, `JOU_god`): the Hydra casts its top card a turn and takes damage on a Head of the attacker's choice, two cards are turned up when a Head leaves, no Heads at end of turn wins; the Horde has no life, damage mills it, it casts two a turn
+  and one more for each artifact; Xenagos casts two and can't leave while a Reveler is out. **Missing: how many of each card a deck has** (mtg.wiki refuses).
+- **OPEN:** an escape or an Adventure on Underworld Breach's and Bolas's Citadel's odd cards; Warping Wurm; Volrath. Pods: seeds 36700-36799 used.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-second, `01WRuXc2D8` routine) — attachments that remember their host, text changed on the stack, words for the rare effects, and 2 MB of trackers retired
 
@@ -271,7 +282,7 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
   choice's buttons in words; "seek a card of each type" reads every card; Vhati and Sentinel keep the base toughness 7b.
 - ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::CostExiledCards`). Betrothed of Fire's "sacrifice enchanted creature" could never be paid (`R::AttachedToSource` is what is on the source; its host is `R::IsHostOfSource`). Stand or Fall binds creatures that arrive later.
 - ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
-- **OPEN:** Druid of the Emerald Grove searches after its roll.
+- ~~OPEN: Druid of the Emerald Grove searches after its roll.~~ (251st)
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine) — what a pod bot does with the abilities it owns
 

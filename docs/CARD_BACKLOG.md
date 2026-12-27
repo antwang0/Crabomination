@@ -210,6 +210,7 @@ splice on permanents (Lifening Elemental), a new mana symbol ({C/P}, {L}, {D}: K
 Crown, Boulder Jockey), a
 card that changes in the library (Plant a Sapling), "way behind" and "afraid of you" watchers (Knight of Lost Causes, Creepy
 Crawler). `scripts/preview_gaps.py` lists what is missing; it doesn't see a card whose name a token shares (Faerie Dragon).
+Two-hundred-fifty-first: 37 more, `playtest_{q,r}.rs` and `unsets_b.rs`. The Theros challenge decks and Hero's Path cards (48) are still out: ENGINE_BACKLOG has their rules.
 
 **The last paper gaps, closed:** the banned and restricted cards that every earlier list skipped (`decks/restricted.rs`: Balance,
 Fastbond, Paradox Engine, Time Vault, Jeweled Lotus, Hullbreacher), ten new Arena cards (`decks/alchemy_p.rs`), and Hall of

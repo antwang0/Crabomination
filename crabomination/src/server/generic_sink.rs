@@ -36,6 +36,16 @@ fn before_attackers_only(ab: &ActivatedAbility) -> bool {
 /// The best-scoring uncovered activation `seat` can make in its main phase,
 /// if any beats doing nothing.
 pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
+    pick_generic_ability_of(state, seat, w, None)
+}
+
+/// [`pick_generic_ability`] over `only`'s abilities.
+pub(super) fn pick_generic_ability_of(
+    state: &GameState,
+    seat: usize,
+    w: &EvalWeights,
+    only: Option<crate::card::CardId>,
+) -> Option<GameAction> {
     // The post-combat main phase: leftover mana, once a turn, with combat
     // settled — half the probes of asking in both main phases. And the end
     // step of the opponent seated just before us: a creature tapped there
@@ -71,7 +81,7 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
     // Font tokens (Brudiclad; Equipment under Dan Lewis) made each decision
     // 278 probes, ~20 s (pod seed 30300).
     let mut probed: Vec<(&str, bool, Option<crate::card::CardId>)> = Vec::new();
-    for card in state.battlefield.iter().filter(|c| c.controller == seat) {
+    for card in state.battlefield.iter().filter(|c| c.controller == seat && only.is_none_or(|id| c.id == id)) {
         let plain = !card.tapped && !card.face_down && card.counter_sum() == 0 && !card.definition.is_creature();
         if plain {
             let key = (card.definition.name, card.is_token, card.attached_to);
@@ -212,6 +222,26 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
                 {
                     targets.push(Some(Target::Player(seat)));
                 }
+                // "Its controller searches" pays whoever had it: our own cheapest first (Arcum Dagsson).
+                if pod
+                    && let Some(Target::Permanent(id)) = targets[0]
+                    && state.battlefield_find(id).is_some_and(|c| c.controller != seat)
+                    && additional_targets.is_empty()
+                    && x.is_none()
+                    && ab.effect.any_nested(&|e| matches!(e, Effect::MayDoBy { body, .. } if matches!(**body, Effect::Search { .. })))
+                {
+                    let mut own: Vec<_> = state.battlefield.iter().filter(|c| c.controller == seat && c.id != card.id).collect();
+                    own.sort_by_key(|c| (!c.is_token, c.definition.cost.cmc(), c.id));
+                    let aim = |t: crate::card::CardId| GameAction::ActivateAbility {
+                        card_id: card.id,
+                        ability_index: idx,
+                        target: Some(Target::Permanent(t)),
+                        additional_targets: Vec::new(),
+                        x_value: None,
+                        mode: None,
+                    };
+                    targets.extend(own.iter().map(|c| c.id).find(|&t| state.would_accept(aim(t))).map(|t| Some(Target::Permanent(t))));
+                }
                 let mut stop = false;
                 for target in targets {
                     let action = GameAction::ActivateAbility {
@@ -318,6 +348,30 @@ mod tests {
     use super::*;
     use crate::card::{ActivatedAbility, CardDefinition, CardType};
     use crate::effect::{PlayerRef, Selector, Value};
+
+    /// Arcum Dagsson trades its own Memnite for the best artifact in the library, not an opponent's for theirs.
+    #[test]
+    fn arcum_feeds_himself() {
+        use crate::catalog;
+        let mut g = crate::game::multi_player_game(3);
+        g.seat_commanders(0, vec![catalog::arcum_dagsson()]);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        let arcum = g.add_card_to_battlefield(0, catalog::arcum_dagsson());
+        g.clear_sickness(arcum);
+        let mine = g.add_card_to_battlefield(0, catalog::memnite());
+        g.add_card_to_battlefield(1, catalog::memnite());
+        for _ in 0..20 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        g.add_card_to_library(0, catalog::gilded_lotus());
+        let taken = pick_generic_ability(&g, 0, &EvalWeights::default());
+        assert!(
+            matches!(taken, Some(GameAction::ActivateAbility { card_id, target: Some(Target::Permanent(t)), .. }) if card_id == arcum && t == mine),
+            "{taken:?}"
+        );
+    }
 
     /// Steel Hellkite's "{X}: destroy each nonland permanent with mana value X
     /// whose controller it dealt combat damage" asks each mana value on the

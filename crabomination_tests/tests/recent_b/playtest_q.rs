@@ -1,6 +1,6 @@
 //! `decks::playtest_q` — Pride, holiday and playtest cards.
 
-use crabomination::card::{ArtifactSubtype, CounterType, CreatureType, Keyword};
+use crabomination::card::{CounterType, CreatureType, Keyword};
 use crabomination::catalog;
 use crabomination::decision::DecisionAnswer;
 use crabomination::game::{TurnStep, drain_stack};
