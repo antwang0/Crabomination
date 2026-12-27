@@ -14700,37 +14700,22 @@ fn cast_candidates_all<'a>(
         };
         castable.push((action, false));
     }
-    // … and by another of its faces, for an escape it was given.
-    for c in gy.iter().filter(|_| commander) {
-        if state.face_escape(seat, c).is_none() {
-            continue;
-        }
-        let d = &c.definition;
-        let split = d.has_split().filter(|s| !s.aftermath).map(|s| (&s.right.cost, &s.right.effect, 0));
-        let tale = d.has_adventure().map(|a| (&a.cost, &a.effect, 1));
-        let back = d.back_face.as_deref().filter(|b| !b.is_land() && !b.cost.symbols.is_empty()).map(|b| (&b.cost, &b.effect, 2));
-        for (cost, effect, face) in [split, tale, back].into_iter().flatten() {
-            if !colors_coverable(cost, have_mana.get()) {
-                continue;
+    });
+    // The other faces of a buried card, by whatever lets it be cast from there (`game/buried_faces.rs`).
+    if state.commander_game() && (facts.grants_escape || facts.grants_gy_cast || !state.turn.graveyard_cast_eot.is_empty()) {
+        for c in state.players[seat].graveyard.iter() {
+            for (face, effect, action) in GameState::other_faces(c) {
+                if !colors_coverable(&face.definition.cost, have_mana.get()) || state.buried_face_grant(seat, &action).is_none() {
+                    continue;
+                }
+                let needs = effect.requires_target();
+                let (at, more) = if needs { state.auto_targets_for_effect_all_slots(effect, seat, None) } else { (None, vec![]) };
+                if !needs || at.is_some() {
+                    castable.push((crate::game::buried_faces::aimed_face(action, at, more), false));
+                }
             }
-            let (target, additional_targets) = if effect.requires_target() {
-                state.auto_targets_for_effect_all_slots(effect, seat, None)
-            } else {
-                (None, vec![])
-            };
-            if effect.requires_target() && target.is_none() {
-                continue;
-            }
-            let (card_id, mode, x_value) = (c.id, None, None);
-            let action = match face {
-                0 => GameAction::CastSplitRight { card_id, target, additional_targets, mode, x_value },
-                1 => GameAction::CastAdventure { card_id, target, additional_targets, mode, x_value },
-                _ => GameAction::CastSpellBack { card_id, target, additional_targets, mode, x_value },
-            };
-            castable.push((action, false));
         }
     }
-    });
 
     // Graveyard casts through a board permission (Muldrotha, Lurrus, Gisa and
     // Geralf, Exploration Broodship) or a graveyard-only alternative cost

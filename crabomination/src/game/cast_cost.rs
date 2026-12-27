@@ -104,15 +104,7 @@ impl GameState {
             return None;
         };
         let top = self.players[p].library.first().filter(|c| c.id == *card_id)?;
-        let d = &top.definition;
-        let face = match action {
-            A::CastAdventure { .. } => d.adventure.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
-            A::CastOmen { .. } => d.omen.as_ref().map(|a| half_spell_probe(top, Some(a.name), &a.cost, &a.card_types)),
-            A::CastSplitRight { .. } => {
-                d.split.as_ref().filter(|s| !s.aftermath).map(|s| half_spell_probe(top, None, &s.right.cost, &s.right.card_types))
-            }
-            _ => (!d.is_transforming_dfc()).then(|| disturb_probe(top)),
-        }?;
+        let face = Self::other_face(top, action)?;
         if self.cast_from_zone_blocked(p, &face.definition, crate::card::Zone::Library) {
             return None;
         }
@@ -137,12 +129,7 @@ impl GameState {
                     matches!(eff, StaticEffect::PlayFromLibraryTopPayLife { filter } if self.library_top_grant_covers(filter, c, &face, p))
                 })
             });
-        // CR 202.3b — a modal back's mana value is its own; the probe carries the front's cost.
-        let mana_value = match action {
-            A::CastSpellBack { .. } => d.back_face.as_ref()?.cost.cmc(),
-            _ => face.definition.cost.cmc(),
-        };
-        for_life.then_some((*card_id, Some(mana_value)))
+        for_life.then_some((*card_id, Some(face.definition.cost.cmc())))
     }
 
     /// Cast [`library_top_face_cast`](Self::library_top_face_cast)'s card through the hand

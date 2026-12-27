@@ -122,6 +122,7 @@ mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
 mod combat_history;
+pub(crate) mod buried_faces;
 mod camouflage;
 mod mana_from;
 mod lingering_song;
@@ -307,7 +308,6 @@ mod granted_entry;
 mod first_each_turn;
 // CR 702.138 — escape's "exile a permanent you control".
 mod escape_extra;
-mod escape_faces;
 // CR 500.8 — "at the beginning of that combat" (an added one).
 mod added_combat;
 // CR 508.1 — "can't attack you … during their next turn".
@@ -3266,7 +3266,7 @@ pub struct ResolutionScratch {
     /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
     #[serde(default)]
     pub(crate) pending_cast_forage: Option<Vec<CardId>>,
-    /// The cards a person exiles to escape another face than the front (`escape_faces.rs`). Never snapshots.
+    /// The cards a person exiles to escape another face than the front (`buried_faces.rs`). Never snapshots.
     #[serde(default)]
     pub(crate) pending_escape_cards: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
@@ -22480,7 +22480,11 @@ impl GameState {
         if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
             return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
         }
-        let escaping = self.escaping_face(self.priority.player_with_priority, &action).is_some();
+        // Another face of a card in the graveyard (`buried_faces.rs`); inside its hop the card is in the hand.
+        let actor = self.priority.player_with_priority;
+        if let Some((id, grant)) = self.buried_face_grant(actor, &action).map(|(c, grant)| (c.id, grant)) {
+            return self.cast_buried_face(id, grant, |g| g.perform_action_dispatch(action));
+        }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
             GameAction::PlayLandBack(id) => self.play_land_with_face(id, true),
@@ -22553,13 +22557,6 @@ impl GameState {
                 additional_targets,
                 mode,
                 x_value,
-            } if escaping => self.cast_face_by_escape(card_id, |g| g.cast_adventure(card_id, target, additional_targets, mode, x_value)),
-            GameAction::CastAdventure {
-                card_id,
-                target,
-                additional_targets,
-                mode,
-                x_value,
             } => self.cast_adventure(card_id, target, additional_targets, mode, x_value),
             GameAction::CastOmen {
                 card_id,
@@ -22592,9 +22589,6 @@ impl GameState {
                 mode,
                 x_value,
             } => match self.players[self.priority.player_with_priority].graveyard.iter().position(|c| c.id == card_id) {
-                Some(_) if escaping => {
-                    self.cast_face_by_escape(card_id, |g| g.cast_split_half(card_id, target, additional_targets, mode, x_value, false))
-                }
                 Some(at) => self.cast_buried_half(at, target, additional_targets, mode, x_value),
                 None => self.cast_split_half(card_id, target, additional_targets, mode, x_value, false),
             },
@@ -22846,15 +22840,6 @@ impl GameState {
                 x_value,
                 ..
             } => self.cast_from_command_zone(card_id, target, additional_targets, mode, x_value),
-            GameAction::CastSpellBack {
-                card_id,
-                target,
-                additional_targets,
-                mode,
-                x_value,
-            } if escaping => {
-                self.cast_face_by_escape(card_id, |g| g.cast_spell_back_face(card_id, target, additional_targets, mode, x_value))
-            }
             GameAction::CastSpellBack {
                 card_id,
                 target,
@@ -34491,6 +34476,19 @@ impl GameState {
             self.exile_off_stack(card);
             return Ok(events);
         }
+        // CR 716 — an adventure spell goes to exile (not the graveyard) on
+        // resolution, marked so its creature half can be cast from exile. Ahead of a
+        // permission's "exile it instead" (Kess, CR 616.1: its controller's pick), which
+        // would leave it there for good.
+        if card.adventuring {
+            let mut card = card;
+            card.adventuring = false;
+            card.cast_via_flashback = false;
+            card.on_adventure = true;
+            card.controller = caster;
+            self.exile_off_stack(card);
+            return Ok(events);
+        }
         // Flashback (CR 702.34a): a spell cast via its Flashback cost is
         // exiled on resolution instead of going to the graveyard.
         // `cast_flashback` sets `cast_via_flashback = true`; the
@@ -34662,16 +34660,6 @@ impl GameState {
         // CR 702.127e — an Aftermath half (right half cast from the graveyard)
         // is exiled on resolution rather than returning to the graveyard.
         if card.exiled_off_the_stack() {
-            self.exile_off_stack(card);
-            return Ok(events);
-        }
-        // CR 716 — an adventure spell goes to exile (not the graveyard) on
-        // resolution, marked so its creature half can be cast from exile.
-        if card.adventuring {
-            let mut card = card;
-            card.adventuring = false;
-            card.on_adventure = true;
-            card.controller = caster;
             self.exile_off_stack(card);
             return Ok(events);
         }

@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DUMP = os.path.join(ROOT, "target", "debug", "dump_cards")
@@ -103,7 +104,8 @@ def main():
     def run(item):
         name, path, flags = item
         args = [sys.executable, path] + ([dumps[flags]] if flags is not None else []) + ["--gate"]
-        return name, subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+        began = time.perf_counter()
+        return name, subprocess.run(args, capture_output=True, text=True, cwd=ROOT), time.perf_counter() - began
 
     failed = short
     unlisted, stale = unaccounted()
@@ -112,9 +114,9 @@ def main():
     for what in failed:
         print(f"FAIL {what}")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for name, r in pool.map(run, scripts):
+        for name, r, took in pool.map(run, scripts):
             tail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
-            print(f"{'FAIL' if r.returncode else 'ok  '} {name:40} {tail[0][:90]}")
+            print(f"{'FAIL' if r.returncode else 'ok  '} {name:40} {took:5.1f}s {tail[0][:90]}")
             if r.returncode:
                 failed.append(name)
                 if verbose:

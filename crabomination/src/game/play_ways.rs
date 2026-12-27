@@ -6,6 +6,7 @@
 //! ([`GameState::pose_cost_cards`]): which cards escape or delve exiles, who taps, who exerts.
 
 use super::GameState;
+use super::buried_faces::aimed_face;
 use super::types::{Attack, GameAction, GameError, GameEvent, PendingDecision, ResumeContext, Target};
 use crate::card::{CardId, CardInstance, CreatureType, Keyword, KeywordSlice};
 use crate::decision::{Decision, DecisionAnswer, PickValue};
@@ -373,27 +374,7 @@ impl GameState {
                 GameAction::CastAftermath { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
         }
-        if let Some((n, _)) = self.face_escape(seat, c) {
-            let label = |name: &str, cost: &crate::mana::ManaCost| format!("Escape {name}: {}, exile {n}", cost.summary());
-            if let Some(split) = def.has_split().filter(|s| !s.aftermath) {
-                let label = label(def.half_name(1), &split.right.cost);
-                self.offer_cast(template, seat, c, WayZone::Graveyard, label, &split.right.effect, |(target, additional_targets), _| {
-                    GameAction::CastSplitRight { card_id, target, additional_targets, mode: None, x_value: None }
-                }, out);
-            }
-            if let Some(tale) = def.has_adventure() {
-                let label = label(&tale.name, &tale.cost);
-                self.offer_cast(template, seat, c, WayZone::Graveyard, label, &tale.effect, |(target, additional_targets), _| {
-                    GameAction::CastAdventure { card_id, target, additional_targets, mode: None, x_value: None }
-                }, out);
-            }
-            if let Some(back) = def.back_face.as_deref().filter(|b| !b.is_land() && !b.cost.symbols.is_empty()) {
-                let label = label(back.name, &back.cost);
-                self.offer_cast(template, seat, c, WayZone::Graveyard, label, &back.effect, |(target, additional_targets), _| {
-                    GameAction::CastSpellBack { card_id, target, additional_targets, mode: None, x_value: None }
-                }, out);
-            }
-        }
+        self.buried_face_ways(template, seat, c, out);
         // A modal flashback's mode is named as it is cast; the plain ones the client casts itself.
         let flashes = def.has_flashback().is_some() || self.effective_jump_start(c, seat) || self.graveyard_flashback_grant(seat, c).is_some();
         if flashes && crate::server::view::modal_modes_of(&def.effect).is_some() {
@@ -410,6 +391,20 @@ impl GameState {
                     GameAction::CastFlashbackTap { card_id, tap_creatures, target, additional_targets, mode: None, x_value: None }
                 }, out);
             }
+        }
+    }
+
+    /// The other faces of a buried card something lets `seat` cast (`buried_faces.rs`).
+    fn buried_face_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        for (face, effect, action) in Self::other_faces(c) {
+            let Some((_, grant)) = self.buried_face_grant(seat, &action) else { continue };
+            let cost = face.definition.cost.summary();
+            let label = match grant {
+                super::buried_faces::FaceGrant::Escape { cards, .. } => format!("Escape {}: {cost}, exile {cards}", face.definition.name),
+                _ => format!("Cast {} {cost}", face.definition.name),
+            };
+            let aim = |(at, more): Aimed, _: bool| aimed_face(action.clone(), at, more);
+            self.offer_cast(template, seat, c, WayZone::Graveyard, label, effect, aim, out);
         }
     }
 
@@ -585,12 +580,13 @@ impl GameState {
                     None => (*card_id, format!("Exile {n} other cards from your graveyard"), fodder, n as usize, n as usize),
                 }
             }
-            A::CastSplitRight { card_id, .. } | A::CastAdventure { card_id, .. } | A::CastSpellBack { card_id, .. }
+            A::CastSplitRight { .. } | A::CastAdventure { .. } | A::CastOmen { .. } | A::CastSpellBack { .. }
                 if self.scratch.pending_escape_cards.is_none() =>
             {
-                let Some(c) = self.escaping_face(p, action) else { return Ok(false) };
-                let Some((n, _)) = self.face_escape(p, c) else { return Ok(false) };
-                (*card_id, format!("Exile {n} other cards from your graveyard"), self.escape_fodder(p, c), n as usize, n as usize)
+                let Some((c, super::buried_faces::FaceGrant::Escape { cards: n, .. })) = self.buried_face_grant(p, action) else {
+                    return Ok(false);
+                };
+                (c.id, format!("Exile {n} other cards from your graveyard"), self.escape_fodder(p, c), n as usize, n as usize)
             }
             A::CastSpellDelve { card_id, delve_cards, .. } if delve_cards.is_empty() => {
                 let Some(c) = held(card_id) else { return Ok(false) };
@@ -744,7 +740,10 @@ impl GameState {
             && let Some(plain) = plain_cast(&action)
         {
             action = plain;
-        } else if matches!(action, GameAction::CastSplitRight { .. } | GameAction::CastAdventure { .. } | GameAction::CastSpellBack { .. }) {
+        } else if matches!(
+            action,
+            GameAction::CastSplitRight { .. } | GameAction::CastAdventure { .. } | GameAction::CastOmen { .. } | GameAction::CastSpellBack { .. }
+        ) {
             self.scratch.pending_escape_cards = Some(ids.clone());
         } else {
             set_cost_cards(&mut action, ids.clone());

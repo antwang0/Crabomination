@@ -7458,24 +7458,7 @@ impl GameState {
                 Ok(mut evs) => {
                     if !self.players[p].hand.iter().any(|c| c.id == card_id) {
                         self.note_left_graveyard(p, card_id, &mut evs);
-                        self.players[p].graveyard_sac_cast_sources_this_turn.push(grant);
-                        if self.graveyard_grant_exiles(grant) {
-                            self.mark_spell_exiles_on_resolve(card_id);
-                        }
-                        if self.graveyard_grant_enters_tapped(grant) {
-                            self.graveyard_cast_enters_tapped.insert(card_id);
-                        }
-                        if self.graveyard_grant_finality(grant) {
-                            self.stamp_spell_finality(card_id);
-                        }
-                        if let Some(crate::effect::GraveyardPlayRider::PerpetualRat) = self.graveyard_play_rider_of(grant) {
-                            self.make_perpetual_rat(card_id);
-                        } else if let Some(rider) = self.graveyard_play_rider_of(grant) {
-                            self.graveyard_play_riders.push((card_id, rider));
-                        }
-                        if let Some(sacrifice) = &sacrifice {
-                            evs.append(&mut self.sacrifice_for_graveyard_cast(p, grant, sacrifice));
-                        }
+                        self.spend_graveyard_grant(p, card_id, grant, sacrifice.as_ref(), &mut evs);
                         self.entered_from_graveyard_this_turn.insert(card_id);
                     }
                     return Ok(evs);
@@ -7792,12 +7775,17 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> Option<(CardId, Option<crate::card::SelectionRequirement>)> {
+        self.graveyard_cast_source(p, self.players[p].graveyard.iter().find(|c| c.id == card_id)?)
+    }
+
+    /// [`Self::graveyard_sac_cast_grant`] for `card` as the spell it would be: a face of a buried card (`buried_faces.rs`).
+    pub(crate) fn graveyard_cast_source(
+        &self,
+        p: usize,
+        card: &CardInstance,
+    ) -> Option<(CardId, Option<crate::card::SelectionRequirement>)> {
         use crate::effect::StaticEffect;
-        if !self.on_active_team(p) {
-            return None;
-        }
-        let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
-        if self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard) {
+        if !self.on_active_team(p) || self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard) {
             return None;
         }
         let used = &self.players[p].graveyard_sac_cast_sources_this_turn;
@@ -7848,6 +7836,35 @@ impl GameState {
                         _ => None,
                     })
             })
+    }
+
+    /// `card_id` was cast by the once-a-turn permission of `grant`: it is used, and its riders are the spell's.
+    pub(crate) fn spend_graveyard_grant(
+        &mut self,
+        p: usize,
+        card_id: CardId,
+        grant: CardId,
+        sacrifice: Option<&crate::card::SelectionRequirement>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.players[p].graveyard_sac_cast_sources_this_turn.push(grant);
+        if self.graveyard_grant_exiles(grant) {
+            self.mark_spell_exiles_on_resolve(card_id);
+        }
+        if self.graveyard_grant_enters_tapped(grant) {
+            self.graveyard_cast_enters_tapped.insert(card_id);
+        }
+        if self.graveyard_grant_finality(grant) {
+            self.stamp_spell_finality(card_id);
+        }
+        if let Some(crate::effect::GraveyardPlayRider::PerpetualRat) = self.graveyard_play_rider_of(grant) {
+            self.make_perpetual_rat(card_id);
+        } else if let Some(rider) = self.graveyard_play_rider_of(grant) {
+            self.graveyard_play_riders.push((card_id, rider));
+        }
+        if let Some(sacrifice) = sacrifice {
+            events.append(&mut self.sacrifice_for_graveyard_cast(p, grant, sacrifice));
+        }
     }
 
     /// Kess, Dissident Mage — does the graveyard-cast grant on `grant` exile
@@ -7974,7 +7991,7 @@ impl GameState {
 
     /// CR 702.34a's rider on a spell just cast: stamp it so the resolver
     /// exiles it rather than putting it into its owner's graveyard.
-    fn mark_spell_exiles_on_resolve(&mut self, card_id: CardId) {
+    pub(crate) fn mark_spell_exiles_on_resolve(&mut self, card_id: CardId) {
         for si in self.stack.iter_mut() {
             if let StackItem::Spell { card, .. } = si
                 && card.id == card_id
