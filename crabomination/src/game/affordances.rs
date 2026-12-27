@@ -364,7 +364,13 @@ impl GameState {
                 probe = template.clone();
                 let smart_tap = probe.players[acting].smart_tap;
                 probe.players[acting].let_the_engine_pay();
-                result = probe.perform_action_inner(action);
+                result = probe.perform_action_inner(action.clone());
+                // Its spare-the-best order can strand a color the plain order finds (Exotic Orchard).
+                if matches!(result, Err(crate::game::GameError::Mana(_))) {
+                    probe = template.clone();
+                    (probe.players[acting].manual_mana, probe.players[acting].smart_tap) = (false, false);
+                    result = probe.perform_action_inner(action);
+                }
                 probe.players[acting].manual_mana = true;
                 probe.players[acting].smart_tap = smart_tap;
             }
@@ -536,7 +542,21 @@ impl GameState {
                             GameAction::CastSpell { card_id: *id, target, additional_targets: vec![], mode, x_value: Some(1) };
                         Self::accept_on(template, cast)
                     };
+                    // "Choose two", "choose one or both": the modes are asked as it is cast, so any set of them will do.
+                    let modal = || {
+                        let card = self.players[caster].hand.iter().find(|c| c.id == *id)?;
+                        if !crate::game::spree_targets::is_cast_modal(&card.definition.effect) {
+                            return None;
+                        }
+                        let aim = self.auto_cast_aim(card, caster, 0)?;
+                        let (spree_modes, target, additional_targets) = (aim.picks, aim.target, aim.more);
+                        Self::accept_on(
+                            template,
+                            GameAction::CastSpellSpree { card_id: *id, spree_modes, target, additional_targets, x_value: has_x.then_some(0) },
+                        )
+                    };
                     let after = shape(None)
+                        .or_else(modal)
                         .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
                         .or_else(one_target)
                         .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;

@@ -20385,7 +20385,11 @@ impl GameState {
                     // The routes a bot's payment tries past the greedy one (Path of Ancestry, a filter land, Channel): one
                     // that pays is the player's to tap for.
                     let now = self.snapshot_payment_state(payer);
-                    let payable = self.clone().try_pay_after_snapshot_mode_any_life(payer, cost, now, false, kind, None).is_ok();
+                    let payable = [true, false].into_iter().any(|smart| {
+                        let mut dry = self.clone();
+                        (dry.players[payer].manual_mana, dry.players[payer].smart_tap) = (false, smart);
+                        dry.try_pay_after_snapshot_mode_any_life(payer, cost, now.clone(), false, kind, None).is_ok()
+                    });
                     Err(if payable { GameError::ManualTapRequired { cost: cost.summary() } } else { GameError::Mana(e) })
                 }
             };

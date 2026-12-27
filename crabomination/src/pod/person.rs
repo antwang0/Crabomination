@@ -46,7 +46,7 @@ fn check_listed(g: &GameState, action: &GameAction) {
     if begun.elapsed().as_millis() > 100 {
         eprintln!("slow view: {} ms, {} permanents, {} in hand", begun.elapsed().as_millis(), g.battlefield.len(), g.players[seat].hand.len());
     }
-    if !view.offers(id, matches!(action, A::CastSpell { .. } | A::ActivateAbility { .. })) || !way_listed(&view, id, action) {
+    if !view.offers(id, matches!(action, A::CastSpell { .. } | A::ActivateAbility { .. })) || !way_listed(&view, id, action, g.find_card_zone(id)) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");
         let kind = kind.split([' ', '(', '{']).next().unwrap_or_default();
@@ -68,13 +68,28 @@ fn check_listed(g: &GameState, action: &GameAction) {
 
 /// Is this kind of cast of `id` in the list the client offers it from, or one of the engine's play ways? A kind with no
 /// list of its own passes.
-fn way_listed(v: &crate::net::ClientView, id: crate::card::CardId, action: &GameAction) -> bool {
+fn way_listed(v: &crate::net::ClientView, id: crate::card::CardId, action: &GameAction, zone: Option<crate::card::Zone>) -> bool {
     use GameAction as A;
+    use crate::card::Zone;
     let same = |w: &crate::net::PlayWay| w.card == id && std::mem::discriminant(&w.action) == std::mem::discriminant(action);
     if v.play_ways.iter().any(same) {
         return true;
     }
     let list = match action {
+        A::CastSpell { .. } | A::CastFromZoneWithoutPaying { .. } => {
+            let lent = |w: &crate::net::PlayWay| {
+                w.card == id && matches!(w.action, A::CastSpell { .. } | A::CastFromZoneWithoutPaying { .. })
+            };
+            return v.play_ways.iter().any(lent)
+                || v.zone_plays.iter().any(|z| z.card == id)
+                || match zone {
+                    Some(Zone::Hand) => v.castable_hand.contains(&id) || v.free_castable_hand.contains(&id) || v.miracle_hand.contains(&id),
+                    Some(Zone::Graveyard) => v.castable_graveyard.contains(&id) || v.may_play_castable.contains(&id),
+                    Some(Zone::Exile) => v.may_play_castable.contains(&id) || v.castable_plotted.contains(&id),
+                    _ => false,
+                };
+        }
+        A::CastFromCommandZone { .. } => &v.castable_command,
         A::CastSpellKicked { .. } => &v.kickable_hand,
         A::CastSpellKickers { .. } => return v.kicker_option_sets.iter().any(|(c, _)| *c == id),
         A::CastSpellMultikicked { .. } => &v.multikickable_hand,

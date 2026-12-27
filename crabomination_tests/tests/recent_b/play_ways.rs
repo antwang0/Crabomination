@@ -1119,3 +1119,35 @@ fn mana_the_engine_finds_is_there_for_a_person() {
     assert!(g.compute_hand_affordances(0).castable.contains(&titan));
     assert!(matches!(g.perform_action(cast), Err(crabomination::game::GameError::ManualTapRequired { .. })));
 }
+
+/// Each thing that lets a card in the graveyard be cast lists the plain cast of it.
+#[test]
+fn a_permission_for_the_graveyard_lists_the_card() {
+    let listed = |lender: CardDefinition, def: CardDefinition, setup: &dyn Fn(&mut GameState)| {
+        let mut g = person(2);
+        ready(&mut g, 0, lender);
+        setup(&mut g);
+        let id = bury(&mut g, 0, def);
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        flood(&mut g, 0);
+        crabomination::server::view::project(&g, 0).zone_plays.iter().any(|z| z.card == id)
+    };
+    assert!(listed(catalog::kess_dissident_mage(), catalog::divination(), &|_| ()));
+    assert!(!listed(catalog::kess_dissident_mage(), catalog::grizzly_bears(), &|_| ()));
+    assert!(listed(catalog::lurrus_of_the_dream_den(), catalog::grizzly_bears(), &|_| ()));
+    assert!(listed(catalog::karador_ghost_chieftain(), catalog::hill_giant(), &|_| ()));
+    assert!(listed(catalog::muldrotha_the_gravetide(), catalog::hill_giant(), &|_| ()));
+    assert!(listed(catalog::chainer_nightmare_adept(), catalog::hill_giant(), &|g| {
+        g.players[0].graveyard_creature_cast_turn = Some(g.turn_number);
+    }));
+}
+
+/// "Choose one or both" is castable for the half of it that can be: Markov Retribution with no Vampire.
+#[test]
+fn a_modal_spell_is_castable_for_any_of_its_modes() {
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let id = hand(&mut g, 0, catalog::markov_retribution());
+    assert!(g.compute_hand_affordances(0).castable.contains(&id));
+}
