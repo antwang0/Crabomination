@@ -9188,6 +9188,20 @@ impl GameState {
         })
     }
 
+    /// CR 702.166a — may `p` sacrifice `c` to bargain?
+    pub(crate) fn bargains_away(&self, p: usize, c: &CardInstance) -> bool {
+        use crate::card::CardType::{Artifact, Enchantment};
+        let any = |s: &CardInstance| {
+            self.live_statics(s).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ControllerBargainsAnyPermanent))
+        };
+        c.controller == p
+            && self.sacrificeable_for_cost(c)
+            && (c.is_token
+                || self.computed_has_card_type(c, Artifact)
+                || self.computed_has_card_type(c, Enchantment)
+                || self.battlefield.iter().any(|s| s.controller == p && any(s)))
+    }
+
     fn cast_spell_bargain_inner(
         &mut self,
         card_id: CardId,
@@ -9214,14 +9228,7 @@ impl GameState {
         // Pay the optional Bargain cost: sacrifice one artifact / enchantment /
         // token the caster controls.
         if let Some(sac) = sacrifice {
-            let ok = self.battlefield.iter().any(|c| {
-                c.id == sac
-                    && c.controller == p
-                    && self.sacrificeable_for_cost(c)
-                    && (self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                        || self.computed_has_card_type(c, crate::card::CardType::Enchantment)
-                        || c.is_token)
-            });
+            let ok = self.battlefield_find(sac).is_some_and(|c| self.bargains_away(p, c));
             if !ok {
                 return Err(GameError::InvalidTarget);
             }
@@ -16432,6 +16439,10 @@ impl GameState {
         billed: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
         let CastAim { mode, picks, target, more: additional_targets } = aim;
+        // CR 118.9 — nor for free, or for a madness cost, under Htbr.
+        if self.alternative_costs_barred() {
+            return Ok(Vec::new());
+        }
         // ⚠ A cast lock makes this cast impossible, not erroneous. Grafdigger's
         // Cage, Drannith Magistrate and the graveyard locks refuse correctly,
         // but `cast_card_from_zone_spending` reports it as `CardNotInHand`,
@@ -18388,7 +18399,7 @@ impl GameState {
     /// legally target, when an opponent of `actor` has the restriction up.
     /// Empty when the restriction is inactive, so callers can treat "no
     /// candidates" as "no restriction".
-    pub(crate) fn flagbearer_candidates(&self, actor: usize) -> Vec<CardId> {
+    pub(crate) fn flagbearer_candidates(&self, actor: usize) -> Vec<Target> {
         use crate::effect::StaticEffect;
         let restricted = self.battlefield.iter().any(|c| {
             self.live_statics(c)
@@ -18399,14 +18410,18 @@ impl GameState {
         if !restricted {
             return Vec::new();
         }
+        let enrolled = |c: &&CardInstance| {
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::ControllerIsFlagbearer))
+        };
         self.battlefield
             .iter()
             .filter(|c| {
                 self.computed_permanent_on(c)
                     .is_some_and(|cp| cp.subtypes().creature_types.contains(&crate::card::CreatureType::Flagbearer))
-                    && self.check_target_legality(&Target::Permanent(c.id), actor).is_ok()
             })
-            .map(|c| c.id)
+            .map(|c| Target::Permanent(c.id))
+            .chain(self.battlefield.iter().filter(enrolled).map(|c| Target::Player(c.controller)))
+            .filter(|t| self.check_target_legality(t, actor).is_ok())
             .collect()
     }
 
@@ -18430,18 +18445,13 @@ impl GameState {
         if candidates.is_empty() {
             return false;
         }
-        if chosen.iter().any(|t| matches!(t, Target::Permanent(c) if candidates.contains(c))) {
+        if chosen.iter().any(|t| candidates.contains(t)) {
             return false;
         }
         // "If able": only a violation when some declared slot would have
         // accepted a Flagbearer.
         slot_filters.iter().any(|f| {
-            candidates.iter().any(|&fb| match f {
-                Some(filter) => {
-                    self.evaluate_requirement(filter, &Target::Permanent(fb), actor)
-                }
-                None => true,
-            })
+            candidates.iter().any(|fb| f.as_ref().is_none_or(|filter| self.evaluate_requirement(filter, fb, actor)))
         })
     }
 
@@ -28439,6 +28449,12 @@ impl GameState {
             self.tapped_for_cost = tap_n_picks.clone();
         }
         self.tap_as_cost(&tap_n_picks);
+        if ability.remembers_tapped
+            && !tap_n_picks.is_empty()
+            && let Some(c) = self.find_card_anywhere_mut(card_id)
+        {
+            c.tapped_to_pay_this_turn.extend_from_slice(&tap_n_picks);
+        }
 
         // Exile-a-spell-you-control-as-cost (CR 602.5b): with tap/mana/life
         // paid, pull the cost-picked spell off the stack and exile it — it

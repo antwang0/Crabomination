@@ -613,6 +613,8 @@ pub(crate) mod cast_lock {
     pub const GRAVEYARD: u32 = 1 << 14;
     /// Experimental Frenzy (`ControllerCantPlayFromHand`).
     pub const FROM_HAND: u32 = 1 << 15;
+    /// Htbr, Racetrack Referee.
+    pub const ALTERNATIVE: u32 = 1 << 16;
     /// The locks whose gate reads the cast spell's characteristics.
     pub const ANY_CARD: u32 =
         ONE_SPELL | MANA_MAZE | NAME | CHOSEN_COLOR | EVEN_MV | ABOVE_LANDS | DAMPING | MORE_THAN_YOU;
@@ -6667,6 +6669,7 @@ impl GameState {
                     SE::OpponentsWhoAttackedCantCast | SE::OpponentsWhoAttackedYouCantCast => cast_lock::ATTACKED,
                     SE::PlayersActOnlyOnTheirOwnTurn => cast_lock::OWN_TURN_ACT,
                     SE::PlayersCastOnlyOnOwnTurn => cast_lock::OWN_TURN_CAST,
+                    SE::NoAlternativeCosts => cast_lock::ALTERNATIVE,
                     SE::OpponentsCantCastDuringYourTurn
                     | SE::OpponentsCantCastDuringYourTurnWhileAttached
                     | SE::OpponentsCantActDuringYourTurn => {
@@ -6976,6 +6979,9 @@ impl GameState {
                 })
             })
         {
+            return Some(GameError::SilencedThisTurn);
+        }
+        if locks & cast_lock::ALTERNATIVE != 0 && is_cast && self.alternative_costs_barred() && self.skips_mana_cost(action) {
             return Some(GameError::SilencedThisTurn);
         }
         if is_cast && !self.on_active_team(caster) {
@@ -25287,6 +25293,27 @@ impl GameState {
         })
     }
 
+    /// Is anything an Equipment for a while ("until end of turn, this becomes an Equipment artifact")?
+    pub(crate) fn equipment_is_lent(&self) -> bool {
+        use crate::game::layers::Modification::AddArtifactSubtype;
+        let gear = crate::card::ArtifactSubtype::Equipment;
+        self.continuous_effects.iter().any(|e| matches!(&e.modification, AddArtifactSubtype(a) if *a == gear))
+    }
+
+    /// The equip cost of what isn't printed an Equipment and is one now: off a static ([`Self::granted_equipment`]), or for a
+    /// while (Domesticated Watercourse).
+    pub(crate) fn made_equipment(&self, card: &CardInstance) -> Option<crate::mana::ManaCost> {
+        let gear = crate::card::ArtifactSubtype::Equipment;
+        if let Some((equip, _)) = self.granted_equipment(card) {
+            return Some(equip);
+        }
+        if card.definition.is_equipment() || !self.equipment_is_lent() {
+            return None;
+        }
+        let cp = self.computed_permanent_on(card).filter(|cp| cp.subtypes().artifact_subtypes.contains(&gear))?;
+        cp.keywords().iter().find_map(|k| if let Keyword::Equip(c) = k { Some(c.clone()) } else { None })
+    }
+
     /// The cheaper "equip [quality] {N}" a `MatchingArtifactsAreEquipment`
     /// grant carries for `card` (Gemcutter Buccaneer's "equip Pirate {1}").
     fn granted_filtered_equip(
@@ -25406,7 +25433,7 @@ impl GameState {
             return Err(GameError::NotEquipment(equipment));
         }
         // Bludgeon Brawl grants both the subtype and an equip {X} cost.
-        let brawl = self.granted_equipment(&self.battlefield[equip_pos]).map(|(c, _)| c);
+        let brawl = self.made_equipment(&self.battlefield[equip_pos]);
         if !self.battlefield[equip_pos].definition.is_equipment()
             && fortify.is_none()
             && brawl.is_none()
@@ -37772,6 +37799,8 @@ fn static_effect_to_effects(
             // FlagbearersMustBeTargeted — consulted at cast/activation time
             // via `flagbearer_violation`; no layer effect.
             | StaticEffect::FlagbearersMustBeTargeted
+            | StaticEffect::ControllerIsFlagbearer
+            | StaticEffect::ControllerBargainsAnyPermanent
             | StaticEffect::LandsTapColorlessOnly
             // PlayersMaySpendManaAsAnyColor — read by the payment funnel via
             // `relax_cost_colors` (Mycosynth Lattice); no layer effect.
@@ -39047,6 +39076,7 @@ fn static_effect_to_effects(
             // PlayersCastOnlyOnOwnTurn (Dosan) — consulted at the cast
             // dispatch; no layer effect.
             | StaticEffect::PlayersCastOnlyOnOwnTurn
+            | StaticEffect::NoAlternativeCosts
             | StaticEffect::OpponentsCantActDuringYourTurn
             // Void Winnower — cast gate + block-legality gate; no layer effect.
             | StaticEffect::OpponentsCantCastEvenMv

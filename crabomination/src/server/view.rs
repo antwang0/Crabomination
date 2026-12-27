@@ -1674,7 +1674,7 @@ fn equip_label_of(card: &CardInstance, state: &GameState) -> Option<String> {
         return Some(format!("Fortify {}", c.summary()));
     }
     let printed = d.has_equip().or(d.equip_filtered_cost.as_ref().map(|(_, c)| c)).filter(|_| d.is_equipment()).cloned();
-    printed.or_else(|| state.granted_equipment(card).map(|(c, _)| c)).map(|c| format!("Equip {}", c.summary()))
+    printed.or_else(|| state.made_equipment(card)).map(|c| format!("Equip {}", c.summary()))
 }
 
 fn project_permanent(

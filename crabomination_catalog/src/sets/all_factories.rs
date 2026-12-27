@@ -31032,6 +31032,17 @@ static PLAYTEST: &[Factory] = &[
     super::decks::cloak_of_the_philosopher,
     super::decks::lash_of_the_tyrant,
     super::decks::spear_of_the_general,
+    super::decks::the_cinematic_phoenix,
+    super::decks::optimus_prime_inspiring_leader,
+    super::decks::the_legend_of_arena,
+    super::decks::modo_the_gnarled_oracle,
+    super::decks::domesticated_watercourse,
+    super::decks::arteeoh_dread_scavenger,
+    super::decks::htbr_racetrack_referee,
+    super::decks::dan_shrewd_trader,
+    super::decks::enroll_in_the_coalition,
+    super::decks::frie_displaced_in_time,
+    super::decks::the_countess_of_counterspells,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,

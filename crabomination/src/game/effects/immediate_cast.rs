@@ -350,6 +350,9 @@ impl GameState {
         // CR 118.8d — a Spree spell's modes are paid for whatever the cast costs.
         let modes = super::cast_aim::mode_costs(&card_def.effect, &aim.picks);
         let owes_its_own = billed.is_some();
+        if !owes_its_own && self.alternative_costs_barred() {
+            return Ok(());
+        }
         let mut cost = billed.unwrap_or_default();
         cost.symbols.extend(modes.symbols);
         // A free or paid cast is a cast: the caster's taxes and discounts apply (CR 118.9d;

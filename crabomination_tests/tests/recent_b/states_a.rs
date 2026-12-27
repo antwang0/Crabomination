@@ -286,3 +286,28 @@ fn a_flashback_is_captured_by_the_consulate() {
     drain_stack(&mut g);
     assert_eq!((life(&g, 2), on_board(&g, bear)), (20, false));
 }
+
+/// CR 704.5p, 702.16d: what was an Equipment only for a Bludgeon Brawl is attached to nothing without it, or to a creature with
+/// protection from it.
+#[test]
+fn gear_for_a_brawl_falls_off_after_it() {
+    let worn = |part: fn(&mut GameState, crabomination::card::CardId, crabomination::card::CardId)| {
+        let mut g = pod(2);
+        let brawl = ready(&mut g, 0, catalog::bludgeon_brawl());
+        let (ring, bear) = (ready(&mut g, 0, catalog::sol_ring()), ready(&mut g, 0, catalog::grizzly_bears()));
+        flood(&mut g, 0);
+        g.perform_action(GameAction::Equip { equipment: ring, target: bear }).expect("equip {1}");
+        drain_stack(&mut g);
+        assert_eq!(pt(&g, bear), (3, 2));
+        part(&mut g, brawl, bear);
+        (g.battlefield_find(ring).unwrap().attached_to.is_some(), pt(&g, bear))
+    };
+    assert_eq!(worn(|_, _, _| ()), (true, (3, 2)));
+    assert_eq!(worn(|g, brawl, _| destroy(g, brawl)), (false, (2, 2)));
+    let shield = |g: &mut GameState, _, bear| {
+        let kw = crabomination::card::Keyword::ProtectionFromCardType(crabomination::card::CardType::Artifact);
+        resolve(g, &Effect::GrantKeyword { what: Selector::This, keyword: kw, duration: Duration::EndOfTurn }, bear, 0);
+        g.check_state_based_actions();
+    };
+    assert_eq!(worn(shield), (false, (2, 2)));
+}

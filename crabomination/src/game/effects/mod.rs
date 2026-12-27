@@ -50238,7 +50238,7 @@ impl GameState {
                 .collect(),
             Selector::TappedToPayForSourceThisTurn => ctx
                 .source
-                .and_then(|s| self.source_or_last_known(s))
+                .and_then(|s| self.source_or_last_known(s).or_else(|| self.find_card_anywhere(s)))
                 .map(|c| c.tapped_to_pay_this_turn.clone())
                 .unwrap_or_default()
                 .into_iter()

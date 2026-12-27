@@ -689,13 +689,7 @@ impl GameState {
                 (*card_id, format!("Tap {n} to cast it"), self.flashback_tappers(p, c), n, n)
             }
             A::CastSpellBargain { card_id, sacrifice: None, .. } => {
-                use crate::card::CardType::{Artifact, Enchantment};
-                let spare = |b: &&CardInstance| {
-                    b.controller == p
-                        && self.sacrificeable_for_cost(b)
-                        && (b.is_token || self.computed_has_card_type(b, Artifact) || self.computed_has_card_type(b, Enchantment))
-                };
-                let spares = self.battlefield.iter().filter(spare).map(|b| b.id).collect();
+                let spares = self.battlefield.iter().filter(|b| self.bargains_away(p, b)).map(|b| b.id).collect();
                 (*card_id, "Bargain: sacrifice an artifact, enchantment or token".into(), spares, 1, 1)
             }
             A::CastHarmonize { card_id, tap_creature: None, .. } => {
