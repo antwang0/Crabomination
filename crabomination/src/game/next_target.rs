@@ -17,9 +17,20 @@ fn announced(g: &GameState, action: &GameAction) -> Option<Effect> {
         A::CastSplitRight { .. } | A::CastAftermath { .. } => d.split.as_ref().map(|s| s.right.effect.clone()),
         // CR 702.102d — the left half's targets, then the right's.
         A::CastSplitFused { .. } => d.split.as_ref().map(|s| Effect::SlotGroups(vec![d.effect.clone(), s.right.effect.clone()])),
+        A::CastSpellAlternative { card_id, .. } => {
+            let alt = g.effective_alternative_cost(g.priority.player_with_priority, *card_id);
+            Some(alt.and_then(|a| a.effect_override).unwrap_or_else(|| d.effect.clone()))
+        }
+        // The chosen modes' targets, in printed order.
+        A::CastSpellSpree { spree_modes, .. } => {
+            let mut modes = spree_modes.clone();
+            modes.sort_unstable();
+            Some(Effect::SlotGroups(modes.iter().filter_map(|&i| super::spree_targets::cast_mode(&d.effect, i)).cloned().collect()))
+        }
         A::CastSpellBack { .. } => d.back_face.as_ref().map(|b| b.effect.clone()),
         // Its later targets are the cast's inside it.
         A::CastSpellKicked { target: None, .. }
+        | A::CastSpellGrantedAlternative { .. }
         | A::CastEscape { .. }
         | A::CastMayhem { .. }
         | A::CastHarmonize { .. }
@@ -29,7 +40,6 @@ fn announced(g: &GameState, action: &GameAction) -> Option<Effect> {
         | A::CastPlotted { .. }
         | A::CastFromZoneWithoutPaying { .. }
         | A::CastFromCommandZone { .. }
-        | A::CastSpellAlternative { .. }
         | A::CastSpellBuyback { .. }
         | A::CastSpellConvoke { .. }
         | A::CastSpellDelve { .. }

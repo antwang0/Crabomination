@@ -91,7 +91,6 @@ fn way_listed(v: &crate::net::ClientView, id: crate::card::CardId, action: &Game
         | A::CastSpellCasualty { .. }
         | A::CastSpellSacrificeReduce { .. }
         | A::CastSpellDelve { .. }
-        | A::CastSpellConvokeDelve { .. }
         | A::CastMutate { .. }
         | A::CastForetold { .. }
         | A::CastAftermath { .. } => return false,

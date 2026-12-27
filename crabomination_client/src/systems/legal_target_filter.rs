@@ -77,7 +77,6 @@ fn of_the_cast(cv: &ClientView, targeting: &crate::game::TargetingState) -> Opti
         || targeting.pending_gift
         || targeting.pending_reinforce
         || targeting.pending_split
-        || targeting.pending_spree_modes.is_some()
         || targeting.pending_way.is_some()
         || !targeting.pending_kicker_options.is_empty()
         || !matches!(targeting.pending_cast_variant, None | Some(V::CommandZone | V::Buyback));

@@ -371,7 +371,7 @@ rounded off; no row here.
 
 ~95 wrong; about 60 put right (tests `recent_b::seated_rulings`). Open, each needing more than a swap:
 
-- 🟡 **A choice nobody is asked for**: Panglacial Wurm (a person, mid-search);
+- 🟡 **A choice nobody is asked for**: 
   Silent Hallcreeper (mode and target as the trigger goes on the stack);
   Alms Collector ×2; Debt of Loyalty (which shield).
 - 🟡 **A trigger or permission that is a flag**: Timothar ×2 with a token doubler;
@@ -1096,7 +1096,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Chandra, Heart of Fire | the library half of the −9 is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
 | 🟡 Verdant Mastery, Fervent Mastery | their picks are still separate searches (two taxes under Leonin Arbiter) | left out of `OneSearch` (`01M3bbRx`): STX cards in the two-player pool |
 | 🟡 Lagrella, the Magpie | the two +1/+1 counters go on as the card returns, not by a separate trigger | fixed 2026-10-30 otherwise: any creature (yours too) may be exiled, and one returning under your control gets the counters (`ExileReturnZone::BattlefieldCountersIfYours`) |
-| 🟡 Fortune's Favor | the opponent's split has no face-down pile — you see both | rides `FactOrFiction` |
 | 🟡 Primal Surge | a seat past 150 permanents stops putting | the board bound is the engine's, not the card's (`Effect::RepeatWhile`) |
 | 🟡 Baba Lysaga, Night Witch | a headless seat never sacrifices Baba herself (a choosing seat is offered her since 2026-11-29) and sacrifices a full three-type batch or nothing | `distinct_type_sac_batch` is the auto-line |
 | 🟡 Magar of the Magic Strings | a snapshot reload rebuilds the face-down puppet as a plain 2/2 (as it does Missy's Cybermen) | the serde wire stores only `face_down_permanent` |
@@ -1302,10 +1301,9 @@ All 9,884 seated cards that have rulings of their own are read.
 - 🟡 Damping Engine: may be paid twice, with an activated ability.
 - 🟡 Goblin Flectomancer: may change only some targets.
 - 🟡 Rod of Absorption: a static, not a trigger.
-- 🟡 Abstruse Appropriation: any mana pays. Fortune's Favor: both piles are seen.
 - 🟡 Adeline (frozen): */4 is a 7c bonus (what her token attacks is right in Commander games). Jester's Scepter: the exiled card is no cost.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
 
 - 🟡 Temple of Khonshu (MDD): not added. "Unless you control a Dimension": nothing printed says what kind of card a Dimension is.
-- 🟡 Hela // Dark Tutor: the card found goes to hand before "or graveyard" is chosen, and the spell is called Hela on the stack.
+- 🟡 Hela // Dark Tutor: the spell is called Hela on the stack.

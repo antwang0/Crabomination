@@ -438,3 +438,42 @@ fn a_half_sent_without_a_target_is_asked_for_one() {
     assert!(g.perform_action(A::CastAdventure { card_id: theft, target: None, additional_targets: vec![], mode: None, x_value: None }).is_err());
     assert!(g.pending_decision.is_none());
 }
+
+/// The client sends an alternative cost and a spree's modes bare. Each asks for what it aims at as it is cast: a pitched Force
+/// of Will, a cleaved Lunar Rejection (any creature, though the printed text wants a Wolf), the modes picked and no others.
+#[test]
+fn alternative_costs_and_spree_modes_ask_for_their_targets() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let cast = |def: CardDefinition, setup: &dyn Fn(&mut GameState) -> (Option<CardId>, Vec<Target>), act: &dyn Fn(CardId, Option<CardId>) -> A| {
+        let name = def.name;
+        let (mut g, _) = table();
+        let (pitch, want) = setup(&mut g);
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+        let id = hand(&mut g, 0, def);
+        flood(&mut g, 0);
+        g.priority.player_with_priority = 0;
+        g.perform_action(act(id, pitch)).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        for at in &want {
+            let asked = g.pending_decision.as_ref().map(|p| p.decision.clone());
+            assert!(matches!(&asked, Some(Decision::ChooseTarget { legal, .. }) if legal.contains(at)), "{name}: {asked:?}");
+            g.perform_action(A::SubmitDecision(DecisionAnswer::Target(at.clone()))).unwrap();
+        }
+        assert!(g.pending_decision.is_none(), "{name}: {:?}", g.pending_decision);
+        assert!(!g.players[0].has_in_hand(id), "{name}");
+    };
+    let instead = |card_id, pitch_card| A::CastSpellAlternative { card_id, pitch_card, target: None, additional_targets: vec![], mode: None, x_value: None };
+    cast(catalog::force_of_will(), &|g| {
+        let bolt = announce(g, 1, catalog::lightning_bolt(), &[Target::Player(0)]);
+        (Some(hand(g, 0, catalog::counterspell())), vec![perm(bolt)])
+    }, &instead);
+    cast(catalog::lunar_rejection(), &|g| {
+        let bear = ready(g, 1, catalog::grizzly_bears());
+        (None, vec![perm(bear)])
+    }, &instead);
+    let raid = |modes: &'static [u8]| move |card_id, _| A::CastSpellSpree { card_id, spree_modes: modes.to_vec(), target: None, additional_targets: vec![], x_value: None };
+    cast(catalog::requisition_raid(), &|g| {
+        let (signet, breach) = (ready(g, 1, catalog::arcane_signet()), ready(g, 1, catalog::underworld_breach()));
+        (None, vec![perm(signet), perm(breach)])
+    }, &raid(&[0, 1]));
+    cast(catalog::requisition_raid(), &|_| (None, vec![Target::Player(0)]), &raid(&[2]));
+}
