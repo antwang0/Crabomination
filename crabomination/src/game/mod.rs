@@ -169,6 +169,7 @@ mod loyalty_twice_turn;
 mod or_pay;
 mod pay_now;
 mod play_ways;
+pub(crate) mod aims;
 mod zone_plays;
 mod zurs_weirding;
 // CR 106.7 — "could produce" mana.
@@ -1488,6 +1489,8 @@ pub struct HandAffordances {
     pub equip_ready: Vec<CardId>,
     /// Vehicles and Mounts that can be crewed or saddled now.
     pub crew_ready: Vec<CardId>,
+    /// What each live ability and Equipment may be aimed at.
+    pub aims: Vec<crate::net::Aim>,
     /// CR 702.77 — hand cards with a Reinforce ability whose cost is payable
     /// right now (a legal creature target exists), so the client can offer the
     /// from-hand Reinforce activation.

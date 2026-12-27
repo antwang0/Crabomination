@@ -38,7 +38,7 @@ fn getting_through(state: &GameState, seat: usize) -> (i64, Vec<CardId>) {
         .filter(|&id| state.battlefield_find(id).is_some_and(|c| c.controller == seat))
         .collect();
     let power = |&id: &CardId| state.computed_permanent(id).map_or(0, |cp| i64::from(cp.power.max(0)));
-    (through.iter().map(power).sum(), through)
+    (through.iter().map(power).sum::<i64>(), through)
 }
 
 /// Something in hand or in play could use `budget` for more than a turn's size.

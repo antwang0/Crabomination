@@ -1371,7 +1371,7 @@ pub fn hover_card_preview(
         if let Some((card, rect)) = ui_cards.hovered() {
             return Some((card.path.clone(), Some(card.name.clone()), card.id, rect));
         }
-        let (texture, card_id, at) = hovered_cards.iter().next()?;
+        let (texture, card_id, at) = hovered_cards.iter().next().filter(|_| !ui_cards.menu_open())?;
         let card_id = card_id.map(|g| g.0);
         let target = camera
             .single()

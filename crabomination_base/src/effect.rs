@@ -3157,6 +3157,26 @@ pub enum Duration {
     WhileTapped,
 }
 
+impl Duration {
+    /// How long, as an effect's text ends: " until end of turn". Empty when there is no saying it shortly.
+    pub fn words(&self) -> &'static str {
+        match self {
+            Duration::EndOfTurn => " until end of turn",
+            Duration::EndOfCombat => " until end of combat",
+            Duration::UntilYourNextUntap => " until your next untap step",
+            Duration::UntilYourNextUpkeep => " until your next upkeep",
+            Duration::UntilEndOfYourNextUpkeep => " until the end of your next upkeep",
+            Duration::UntilNextTurn => " until your next turn",
+            Duration::UntilEndOfYourNextTurn => " until the end of your next turn",
+            Duration::WhileSourceTapped => " for as long as this is tapped",
+            Duration::WhileSourceAttached => " for as long as this is attached to it",
+            Duration::WhileSourceOnBattlefield => " for as long as this is on the battlefield",
+            Duration::WhileYouControlSource => " for as long as you control this",
+            _ => "",
+        }
+    }
+}
+
 /// CR 122.1b — the keyword counters, as a `Copy` tag a `Duration` can carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KeywordCounterKind {

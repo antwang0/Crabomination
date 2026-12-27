@@ -994,6 +994,7 @@ fn main() {
             )
                 .run_if(in_state(AppState::InGame)),
         )
+        .add_systems(Update, systems::legal_target_filter::ring_the_aimed.run_if(in_state(AppState::InGame)))
         // Battlefield-anchored overlays must run AFTER animate_combat_lurch,
         // which adds the lunge offset to each attacker/blocker's transform. If
         // they run before it (the default unordered placement), they read the
@@ -1008,7 +1009,7 @@ fn main() {
                 draw_stack_arrows,
                 systems::arrows::place_captions.after(draw_stack_arrows),
                 draw_attack_plan_arrows,
-                draw_legal_target_rings,
+                draw_legal_target_rings.after(systems::legal_target_filter::ring_the_aimed),
                 draw_target_arrow,
                 crate::systems::gizmos::draw_drag_arrow,
                 draw_attachment_tethers,
