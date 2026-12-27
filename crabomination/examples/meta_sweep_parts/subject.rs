@@ -62,8 +62,12 @@ fn done_by(b: &mut Board, doing: &str, owner: usize) -> Option<CardId> {
 }
 
 /// `traded`: the card seat 1's doing was about is seat 0's before the trigger resolves, or after it.
-/// Only "its controller" and what counts seat 0's board may tell the two apart.
-pub fn traded(def: &CardDefinition, doing: &str) -> Option<Vec<String>> {
+/// Only "its controller" and what counts seat 0's board may tell the two apart. `vanished`: it is exiled.
+pub fn traded(def: &CardDefinition, doing: &str, how: &str) -> Option<Vec<String>> {
+    let spirit_away = |g: &mut GameState, me: usize, c: CardId| match how {
+        "vanished" => { let _ = g.resolve_effect(&Effect::Move { what: Selector::This, to: ZoneDest::Exile }, &EffectContext::for_ability(c, me, None)); }
+        _ => spirit_away(g, me, c),
+    };
     let run = |first: bool| {
         let mut b = with(def, doing);
         let owner = if doing == "borrowed" && first { b.me } else { b.seat[1] };
@@ -162,4 +166,73 @@ pub fn unspelled(def: &CardDefinition, what: &str) -> Option<Vec<String>> {
         Some(digest(&b.g, &b.seat, &[c]))
     };
     diff(run(false)?, run(true)?)
+}
+
+/// `strangers`: cards lie in exile with another permanent's name on them, or the same cards have
+/// no such tie: "exiled with this" and "the exiled card" are seat 0's `def`'s own (CR 607.2a).
+pub fn strangers(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |tied: bool| {
+        let mut b = with(def, if ev == "self" { "etb" } else { ev });
+        let g = &mut b.g;
+        let holders = [b.me, b.seat[1]].map(|s| g.add_card_to_battlefield(s, CardDefinition { name: "Holder", card_types: vec![crabomination::card::CardType::Artifact], keywords: vec![crabomination::card::Keyword::Indestructible], ..Default::default() }));
+        for &s in &b.seat {
+            for (holder, d) in holders.into_iter().zip([catalog::craw_wurm as Card, catalog::lightning_bolt]) {
+                let c = g.add_card_to_exile(s, d());
+                if tied { g.exile.iter_mut().find(|x| x.id == c)?.exiled_with = Some(holder); }
+            }
+        }
+        match ev {
+            "self" => cast_me(&mut b)?,
+            "dying" => {
+                let e = b.g.resolve_effect(&Effect::Destroy { what: Selector::This }, &EffectContext::for_ability(b.src, b.me, None)).ok()?;
+                b.g.dispatch_triggers_for_events(&e);
+                b.g.check_state_based_actions();
+            }
+            _ => { fire(&mut b, ev)?; }
+        }
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `onloan`: seat 0 casts `def`, which seat 1 owns: only where the card itself goes, and what asks who owns it, may differ (CR 109.5).
+pub fn onloan(def: &CardDefinition) -> Option<Vec<String>> {
+    let run = |lent: bool| {
+        let mut b = with(def, "etb");
+        if lent {
+            let i = b.g.players[b.me].hand.iter().position(|c| c.id == b.src)?;
+            b.g.players[b.me].hand[i].owner = b.seat[1];
+        }
+        cast_me(&mut b)?;
+        if !drain(&mut b.g) { return None; }
+        Some(digest(&b.g, &b.seat, &[b.src]))
+    };
+    diff(run(false)?, run(true)?)
+}
+
+/// `siege`: the attack is on seat 1's planeswalker rather than on seat 1; what says "attacks" and no more hears both (CR 508.1).
+pub fn siege(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |walker: bool| {
+        let mut b = with(def, ev);
+        let (me, foe) = if ev == "o-attack" { (b.seat[1], b.me) } else { (b.me, b.seat[1]) };
+        let g = &mut b.g;
+        g.active_player_idx = me;
+        g.priority.player_with_priority = me;
+        let jace = g.add_card_to_battlefield(foe, catalog::jace_beleren());
+        g.battlefield_find_mut(jace)?.add_counters(CounterType::Loyalty, 20);
+        let body = if ev == "o-attack" {
+            g.battlefield.iter().find(|c| c.controller == me && c.definition.name == "Serra Angel")?.id
+        } else if g.battlefield_find(b.src)?.definition.is_creature() { b.src } else { g.battlefield_find(b.src)?.attached_to? };
+        g.step = TurnStep::DeclareAttackers;
+        let target = if walker { AttackTarget::Planeswalker(jace) } else { AttackTarget::Player(foe) };
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: body, target }])).ok()?;
+        if !drain(g) { return None; }
+        Some(digest(g, &b.seat, &[jace]))
+    };
+    match (run(false), run(true)) {
+        (Some(a), Some(b)) => diff(a, b),
+        (Some(_), None) => Some(vec!["not at a planeswalker".into()]),
+        _ => None,
+    }
 }

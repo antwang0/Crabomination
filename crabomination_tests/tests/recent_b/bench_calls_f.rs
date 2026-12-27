@@ -220,7 +220,10 @@ fn a_storm_over_a_borrowed_spell() {
     flood(&mut g, 1);
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::CastSpell { card_id: bears, target: None, additional_targets: vec![], mode: None, x_value: None }).unwrap();
-    announce(&mut g, 0, catalog::counterspell(), &[perm(bears)]);
+    // Not by a spell from a hand, which the Storm would have too.
+    let counter = Effect::CounterSpell { what: Selector::Target(0) };
+    g.resolve_effect(&counter, &crabomination::game::effects::EffectContext::for_ability(bears, 0, Some(perm(bears)))).unwrap();
+    assert!(in_graveyard(&g, 0, bears));
     script(&mut g, [yes()]);
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(found).map(|c| c.controller), Some(1));

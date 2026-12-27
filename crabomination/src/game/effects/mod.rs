@@ -40593,7 +40593,8 @@ impl GameState {
                 let (caster, types) = match pos.map(|p| &self.stack[p]) {
                     Some(StackItem::Spell { card, caster, .. }) => (*caster, card.definition.card_types.clone()),
                     _ => match self.find_card_anywhere(spell_id) {
-                        Some(c) => (c.owner, c.definition.card_types.clone()),
+                        // "That player" cast it; the card may be somebody else's.
+                        Some(c) => (self.trigger_event_player_scratch.unwrap_or(c.owner), c.definition.card_types.clone()),
                         None => return Ok(()),
                     },
                 };

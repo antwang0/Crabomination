@@ -117,6 +117,10 @@
 //!   meta_sweep cremated, risen  a creature's own "when this dies" though its card was exiled, or raised by
 //!                       seat 1, in response (CR 113.7a)
 //!   meta_sweep unspelled  a trigger off a cast though the spell was countered in response (CR 608.2h)
+//!   meta_sweep vanished  ... or in exile by then
+//!   meta_sweep onloan   a spell of seat 1's that seat 0 casts does what seat 0's own would (CR 109.5)
+//!   meta_sweep siege    an attack on a planeswalker is an attack (CR 508.1)
+//!   meta_sweep strangers  cards another permanent exiled are nothing to this one (CR 607.2a)
 //!   meta_sweep buried   with everything exiled that would be put into a graveyard, "destroyed", "milled"
 //!                       and "discarded this way" count the same (CR 614.6)
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
@@ -1343,8 +1347,9 @@ fn main() {
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
-                "traded" => subject::DOINGS.to_vec(),
+                "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
+                "strangers" => events().into_iter().chain(["dying"]).collect(),
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
@@ -1360,7 +1365,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1413,9 +1418,12 @@ fn main() {
                     "oneless" => if matches!(ev, "etb" | "self") { None } else { undo::oneless(&def, ev) },
                     "ordered" => if matches!(ev, "etb" | "self") { None } else { undo::ordered(&def, ev) },
                     "echoed" => if ev == "self" { None } else { undo::echoed(&def, ev) },
-                    "traded" => subject::traded(&def, ev),
+                    "traded" | "vanished" => subject::traded(&def, ev, &mode),
+                    "onloan" => if ev == "self" { subject::onloan(&def) } else { None },
+                    "siege" => if matches!(ev, "attack" | "o-attack") { subject::siege(&def, ev) } else { None },
                     "cremated" | "risen" => subject::after_death(&def, &mode),
                     "unspelled" => subject::unspelled(&def, ev),
+                    "strangers" => subject::strangers(&def, ev),
                     "buried" => subject::buried(&def, ev),
                     "annulled" => if ev == "self" { undo::annulled(&def) } else { None },
                     "refused" => undo::refused(&def, ev),

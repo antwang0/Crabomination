@@ -11282,7 +11282,10 @@ impl GameState {
     /// `GrantConspireToSpells` static its caster controls (Wort; Rassilon's
     /// for a spell cast from exile).
     pub fn spell_has_conspire(&self, p: usize, card: &CardInstance) -> bool {
-        let in_exile = || self.exile.iter().any(|c| c.id == card.id);
+        // On its way through the hand as well (`lent_cast.rs`).
+        let in_exile = || {
+            self.exile.iter().any(|c| c.id == card.id) || self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
+        };
         card.definition.keywords.has_kw(&crate::card::Keyword::Conspire)
             || self.battlefield.iter().any(|c| {
                 c.controller == p
