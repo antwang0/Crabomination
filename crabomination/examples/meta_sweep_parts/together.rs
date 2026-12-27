@@ -5,13 +5,13 @@ use crabomination::card::Keyword;
 use crabomination::effect::{Duration, PlayerRef, Value, ZoneDest};
 
 /// What `batched`, `paired` and `tokened` do.
-pub const AT_ONCE: [&str; 14] = [
+pub const AT_ONCE: &[&str] = &[
     "die", "o-die", "sacrifice", "o-sacrifice", "enter", "o-enter", "discard", "o-discard", "draw", "o-draw", "exile", "o-exile", "bounce", "o-bounce",
 ];
 
 /// What only `batched` does beside them.
-pub const TWO_OF: [&str; 14] = [
-    "tap", "o-tap", "untap", "o-untap", "counter", "o-counter", "hurt", "o-hurt", "exhume", "o-exhume", "mill", "o-mill", "mint", "o-mint",
+pub const TWO_OF: &[&str] = &[
+    "lands", "o-lands", "drain", "o-drain", "burn", "tap", "o-tap", "untap", "o-untap", "counter", "o-counter", "hurt", "o-hurt", "exhume", "o-exhume", "mill", "o-mill", "mint", "o-mint",
 ];
 
 fn seat_of(b: &Board, doing: &str) -> usize { if doing.starts_with("o-") { b.seat[1] } else { b.me } }
@@ -26,6 +26,12 @@ fn said(g: &mut GameState, seat: usize, effect: Effect) -> Option<()> {
 /// One effect that does `doing` to all of `ids`.
 fn act(g: &mut GameState, doing: &str, seat: usize, ids: Vec<CardId>) -> Option<()> {
     let n = ids.len() as i32;
+    if matches!(doing.trim_start_matches("o-"), "drain" | "burn") {
+        // `ids` are seats here: all of them at once, or the one.
+        let who = if n == 1 { Selector::Player(PlayerRef::Seat(ids[0].0 as usize)) } else { Selector::Player(PlayerRef::EachOpponent) };
+        let amount = Value::ONE;
+        return said(g, seat, if doing.ends_with("burn") { Effect::DealDamage { to: who, amount } } else { Effect::LoseLife { who, amount } });
+    }
     let model = ids[..1].to_vec();
     let what = Selector::ExactObjects(ids);
     let you = || Selector::Player(PlayerRef::You);
@@ -34,7 +40,7 @@ fn act(g: &mut GameState, doing: &str, seat: usize, ids: Vec<CardId>) -> Option<
         "sacrifice" => Effect::SacrificeSelected { what },
         "exile" => Effect::Exile { what },
         "bounce" => Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-        "enter" => Effect::Move { what, to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
+        "enter" | "lands" => Effect::Move { what, to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
         "discard" => Effect::Discard { who: you(), amount: Value::Const(n), random: false },
         "draw" => Effect::Draw { who: you(), amount: Value::Const(n) },
         "tap" => Effect::Tap { what },
@@ -51,9 +57,13 @@ fn act(g: &mut GameState, doing: &str, seat: usize, ids: Vec<CardId>) -> Option<
 /// Two cards of `seat`'s that `doing` can befall.
 fn pair(g: &mut GameState, doing: &str, seat: usize) -> Vec<CardId> {
     if doing.ends_with("discard") { g.players[seat].hand.clear(); }
-    let mut two = [catalog::craw_wurm as Card, catalog::hill_giant].map(|d| match doing.trim_start_matches("o-") {
+    if matches!(doing.trim_start_matches("o-"), "drain" | "burn") {
+        return (0..g.players.len()).filter(|&s| s != seat).map(|s| CardId(s as u32)).collect();
+    }
+    let what = if doing.ends_with("lands") { [catalog::mountain as Card, catalog::forest] } else { [catalog::craw_wurm as Card, catalog::hill_giant] };
+    let mut two = what.map(|d| match doing.trim_start_matches("o-") {
         "die" | "sacrifice" | "exile" | "bounce" => g.add_card_to_battlefield(seat, d()),
-        "enter" | "exhume" => g.add_card_to_graveyard(seat, d()),
+        "enter" | "exhume" | "lands" => g.add_card_to_graveyard(seat, d()),
         "tap" | "untap" | "counter" | "hurt" | "mint" => g.add_card_to_battlefield(seat, d()),
         "mill" => {
             let id = g.add_card_to_library(seat, d());

@@ -383,7 +383,8 @@ pub(crate) fn note_exiled(state: &GameState, events: &[GameEvent]) {
         let mut s = s.borrow_mut();
         let Some(journal) = s.as_mut() else { return };
         for ev in events {
-            if let GameEvent::CardExiledFrom { card_id, from: crate::effect::exile_from::LIBRARY, .. } = ev
+            if let GameEvent::CardExiledFrom { card_id, from, .. } = ev
+                && from & crate::effect::exile_from::LIBRARY != 0
                 && !state.exile.iter().any(|c| c.id == *card_id && c.face_down)
             {
                 journal.push(Seen::ExiledFromLibrary(*card_id));

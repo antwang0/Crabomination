@@ -377,8 +377,7 @@ rounded off; no row here.
 - 🟡 **A trigger or permission that is a flag**: Timothar ×2 with a token doubler;
   Fealty to the Realm.
 - 🟡 **Order and timing**: Tempt with Mayhem; Zndrsplt's Judgment and Divergent
-  Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider);
-  Feather, the Redeemed and flashback.
+  Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider).
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
 - 🟡 **The rest**: Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
@@ -389,7 +388,6 @@ rounded off; no row here.
 ### Unseated cards, fifth reading (ranks 660-1355 by rulings length; 2026-12-26)
 
 - 🟡 **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
-- 🟡 **Dice**: Chicken à la King hears d6s only.
 
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
@@ -408,8 +406,7 @@ About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d
 - 🟡 **A choice nobody is asked for**: Raubahn (no Equipment).
 - 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves).
-- 🟡 **Look-back and simultaneity**: Laelia (each card of a cascade);
-  All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2;
+- 🟡 **Look-back and simultaneity**: All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2;
 - 🟡 **The rest**: Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
   Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
   Night Shift of the Living Dead ×2.
@@ -554,8 +551,6 @@ Ral, Monsoon Mage — a seated commander — had four on his back face. New pass
 | Multiple Choice | X=2 bounced for every opponent (`EachOpponent`) | one chosen player (`HostileOpponent`) |
 
 Residue (open):
-- 🟡 **Zaffai and the Tempests** — the free IS cast is pre-picked at your first main. `ZeroAlternativeCostOncePerYourTurn { IS }` is the fix, but Zaffai is in the SOS pool (frozen for nets).
-- 🟡 **Jadzi, Steward of Fate** — Oracle's Gift counters only the new Fractals; in the cube pool (frozen).
 
 **"Up to one target" shipped as a required target** (CR 601.2c; oracle scan over seated cards, 37 rows).
 `OptionalTargets { min: 0 }` lets a seat name no target, and lets the bot's pickers decline a hostile slot with only
@@ -866,7 +861,6 @@ and two of them are real approximations rather than false positives:
 | Card | Residual |
 | --- | --- |
 | Fiendish Panda | ✅ not a gap: the printed filter is "another target **non-Bear** creature card" and the Panda is a Bear Demon, so the type line already excludes it. |
-| Atzocan Archer / Nessian Wilds Ravager | 🟡 "may have it fight **another** target creature" is narrowed to "a creature you don't control" **on purpose**. The "may" is answered by `optional_trigger_beneficial`, which takes a body with no self-cost; the picker's last-resort rank then hands a mandatory defender slot the bot's *own* creature on a board with no opposing one. A narrowing never allows an illegal play, which is what this class is about. |
 
 Five are allowlisted on the **slot-relative** side because the two slots
 cannot name one object: Pit Fight, Go for Blood's shape, Domri Rade's −2 and

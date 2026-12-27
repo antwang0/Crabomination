@@ -4392,6 +4392,9 @@ pub mod exile_from {
     /// causes cards to be exiled from an opponent's library" — The Madcap
     /// Jester). Emitted only while such a listener is on the battlefield.
     pub const OPPONENT_LIBRARY_BY_YOU: u8 = 16;
+    /// Set beside `LIBRARY` on a card exiled by an "exile cards until" (cascade, discover), which
+    /// takes them one at a time: "one or more cards are put into exile" is each of them.
+    pub const ALONE: u8 = 32;
 }
 
 /// Whose events does this trigger listen for?

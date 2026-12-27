@@ -5,7 +5,23 @@
 //! so a dispatch with no such card in exile pays one word load.
 
 use super::{GameEvent, GameState, TriggerCandidate};
-use crate::effect::TriggerZone;
+use crate::effect::{TriggerZone, exile_from};
+
+/// The card just exiled went by itself: what comes of it doesn't wait for the next ([`exile_from::ALONE`]).
+pub(super) fn exiled_alone(events: &mut [GameEvent]) {
+    let last = events.iter_mut().rev().find_map(|e| match e {
+        GameEvent::CardExiledFrom { from, .. } => Some(from),
+        _ => None,
+    });
+    if let Some(from) = last {
+        *from |= exile_from::ALONE;
+    }
+}
+
+/// Is `ev` an event of its own though a "one or more" trigger hears the whole batch once (CR 603.2c)?
+pub(super) fn happened_alone(ev: &GameEvent) -> bool {
+    matches!(ev, GameEvent::CardExiledFrom { from, .. } if from & exile_from::ALONE != 0)
+}
 
 impl GameState {
     /// Push one candidate per matching event for each exiled card's

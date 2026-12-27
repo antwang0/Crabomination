@@ -28077,7 +28077,7 @@ impl GameState {
                         defenders_fired.push(d);
                         continue;
                     }
-                    if !fanout {
+                    if !fanout && (ta.event.once_per_turn || !exile_triggers::happened_alone(ev)) {
                         break;
                     }
                 }

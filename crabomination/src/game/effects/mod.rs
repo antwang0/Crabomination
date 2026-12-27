@@ -11634,6 +11634,7 @@ impl GameState {
                     .map(|c| (c.id, c.definition.is_land(), c.definition.cost.cmc()))
                 {
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     if !land {
                         hit = Some((id, mv));
                         break;
@@ -17812,6 +17813,7 @@ impl GameState {
                     let is_land =
                         self.players[seat].library.first().is_some_and(|c| c.definition.is_land());
                     self.move_card_to(top, &dest, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     if !is_land {
                         break;
                     }
@@ -17838,6 +17840,7 @@ impl GameState {
                     while let Some(top) = self.players[seat].library.first() {
                         let (id, is_land, mv) = (top.id, top.definition.is_land(), self.zone_mana_value(top));
                         self.move_card_to(id, &ZoneDest::Exile, ctx, events);
+                        crate::game::exile_triggers::exiled_alone(events);
                         if !is_land {
                             hit = Some((id, mv));
                             break;
@@ -18439,6 +18442,7 @@ impl GameState {
                     let is_land = top.definition.card_types.contains(&CardType::Land);
                     let is_perm = top.definition.card_types.iter().any(|t| permanent_types.contains(t));
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     if !is_land && is_perm {
                         hit = Some(cid);
                         break;
@@ -47726,6 +47730,7 @@ impl GameState {
                     let mv = self.zone_mana_value(top);
                     let fits = filter.as_ref().is_none_or(|f| self.evaluate_requirement_on_card(f, top, p));
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     exiled.push(cid);
                     if !is_land && mv < cap && fits {
                         hit = Some(cid);
@@ -48008,6 +48013,7 @@ impl GameState {
                     let cid = top.id;
                     let hit = self.evaluate_requirement_static(filter, &Target::Permanent(cid), p, ctx.source);
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     if !self.scratch.exiled_card_ids_this_resolution.contains(&cid) {
                         self.scratch.exiled_card_ids_this_resolution.push(cid);
                     }
@@ -48042,6 +48048,7 @@ impl GameState {
                     };
                     let mv = self.zone_mana_value(top);
                     self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    crate::game::exile_triggers::exiled_alone(events);
                     exiled.push(cid);
                     if matches && mv <= cap {
                         hit = Some(cid);
@@ -48149,6 +48156,7 @@ impl GameState {
                         let cid = top.id;
                         let is_land = top.definition.card_types.contains(&CardType::Land);
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                        crate::game::exile_triggers::exiled_alone(events);
                         if !is_land {
                             hit = Some(cid);
                             break;
