@@ -147,6 +147,7 @@
 //!   meta_sweep wild     whatever legal answers a person gives, the engine takes them, no card is lost, and the questions end
 //!   meta_sweep midcast  kicked, bought back, entwined .. as an effect resolves, a spell does what it does so from the hand (CR 118.8)
 //!   meta_sweep halved   an object one of whose targets left does to the others what it would have (CR 608.2b)
+//!   meta_sweep carried  a play the client offers can be made, whichever targets are named as it asks (CR 601.2; `EV=die`: from the graveyard; `EV=upkeep`: abilities)
 //!   meta_sweep stacked  an ability activated twice, the first still on the stack, is the ability once and once more
 //!   meta_sweep refused  an action the engine refuses changes no field (CR 733.1)
 //!   meta_sweep lit      what the engine would take, the client offers, and the reverse
@@ -205,6 +206,8 @@ mod wild;
 mod other_ways;
 #[path = "meta_sweep_parts/partly.rs"]
 mod partly;
+#[path = "meta_sweep_parts/carried.rs"]
+mod carried;
 
 #[derive(Clone)]
 struct Yes;
@@ -1353,6 +1356,82 @@ thread_local! {
     static EV: Vec<&'static str> = std::env::var("EV").map_or(vec![], |v| v.leak().split(',').collect());
 }
 
+/// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
+const EVERY_CARD: &[&str] = &[
+    "abled",
+    "agree",
+    "aimed",
+    "ally",
+    "annulled",
+    "arted",
+    "asked",
+    "astray",
+    "blinktgt",
+    "buried",
+    "carried",
+    "coined",
+    "command",
+    "crowned",
+    "denied",
+    "enslaved",
+    "faded",
+    "fizzle",
+    "flashback",
+    "flashed",
+    "free",
+    "halved",
+    "huge",
+    "idle",
+    "infected",
+    "interposed",
+    "interrupted",
+    "keyed",
+    "landed",
+    "lapsed",
+    "leak",
+    "left",
+    "lit",
+    "midcast",
+    "minted",
+    "nextslot",
+    "offturn",
+    "onloan",
+    "orphaned",
+    "owed",
+    "paid",
+    "person",
+    "priced",
+    "recopied",
+    "refused",
+    "reloaded",
+    "resold",
+    "rested",
+    "returned",
+    "rot",
+    "settled",
+    "shed",
+    "singled",
+    "stacked",
+    "strangers",
+    "swamped",
+    "sworn",
+    "textless",
+    "thinned",
+    "tinted",
+    "told",
+    "touched",
+    "twin",
+    "typed",
+    "unveiled",
+    "vain",
+    "veiled",
+    "warded",
+    "whole",
+    "wild",
+    "worded",
+    "zone",
+];
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mode = a[1].clone();
@@ -1424,7 +1503,7 @@ fn main() {
                 if matches!(mode.as_str(), "asked" | "person") && ev == "etb" && def.is_aura() { continue; }
                 if ev.starts_with("act") && def.activated_abilities.is_empty() { continue; }
                 if mode == "subject" && !matches!(ev, "enter" | "land") { continue; }
-                if !matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched" | "landed" | "rot" | "fizzle" | "left" | "twin" | "asked" | "person" | "zone" | "command" | "flashback" | "free" | "blinktgt" | "shed" | "returned" | "thinned" | "vain" | "astray" | "faded" | "crowned" | "agree" | "aimed" | "idle" | "nextslot" | "paid" | "singled" | "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "priced" | "lapsed" | "whole" | "settled" | "leak" | "ally" | "reloaded" | "interrupted" | "annulled" | "refused" | "huge" | "lit" | "worded" | "told" | "buried" | "strangers" | "onloan" | "denied" | "orphaned" | "resold" | "offturn" | "infected" | "warded" | "interposed" | "rested" | "owed" | "midcast" | "halved" | "stacked" | "enslaved" | "coined" | "flashed" | "wild") && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
+                if !EVERY_CARD.contains(&mode.as_str()) && !locks::MODES.contains(&mode.as_str()) && def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() && def.keywords.is_empty() && def.static_abilities.is_empty() { continue; }
                 if trace { eprintln!("{} {ev}", def.name); }
                 let r = catch_unwind(AssertUnwindSafe(|| match mode.as_str() {
                     "lki" => lki(&def, ev, false),
@@ -1506,6 +1585,7 @@ fn main() {
                     "interposed" => together::interposed(&def, ev),
                     "warded" => together::warded(&def, ev),
                     "midcast" => if ev == "self" { partly::midcast(&def) } else { None },
+                    "carried" => carried::carried(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),

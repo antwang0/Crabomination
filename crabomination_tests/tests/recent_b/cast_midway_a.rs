@@ -359,3 +359,51 @@ fn an_entwined_spell_aims_each_of_its_modes() {
     let ring = bury(&mut g, 0, catalog::sol_ring());
     assert!(g.perform_action(entwined(id, Some(Target::Player(0)), vec![perm(ring)])).is_err());
 }
+
+/// CR 602.2b / 601.2c — an ability with two targets is activated by clicking one and being asked for the other. It was refused
+/// (Brass Squire, Goblin Welder, Soul Conduit and some forty more). The second is offered only where it is legal.
+#[test]
+fn an_ability_asks_for_every_target() {
+    let click = |card_id, target| A::ActivateAbility { card_id, ability_index: 0, target: Some(target), additional_targets: vec![], x_value: None, mode: None };
+    let mut g = table();
+    let squire = ready(&mut g, 0, catalog::brass_squire());
+    let axe = ready(&mut g, 0, catalog::bonesplitter());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    assert_eq!(sent(&mut g, click(squire, perm(axe)), &[perm(bear)]), 1);
+    assert_eq!(g.battlefield_find(axe).unwrap().attached_to, Some(bear));
+    let mut g = table();
+    let conduit = ready(&mut g, 0, catalog::soul_conduit());
+    g.players[1].life = 3;
+    let mine = g.players[0].life;
+    assert_eq!(sent(&mut g, click(conduit, Target::Player(0)), &[Target::Player(1)]), 1);
+    assert_eq!((g.players[0].life, g.players[1].life), (3, mine));
+}
+
+/// CR 606.4 — an ultimate of several targets isn't offered, nor asked about, before its loyalty is there.
+#[test]
+fn an_ultimate_is_not_offered_early() {
+    for (loyalty, offered) in [(3, false), (6, true)] {
+        let mut g = table();
+        ready(&mut g, 1, catalog::grizzly_bears());
+        let sorin = walker(&mut g, 0, catalog::sorin_lord_of_innistrad(), loyalty);
+        let live = g.compute_hand_affordances(0).activatable_loyalty;
+        assert_eq!(live.contains(&(sorin, 2)), offered, "at {loyalty}");
+    }
+}
+
+/// CR 601.2b — "target creature card with mana value X in your graveyard": the card says X, and one too dear isn't offered.
+#[test]
+fn a_buried_card_names_its_x() {
+    let mut g = table();
+    let lazav = ready(&mut g, 0, catalog::lazav_the_multifarious());
+    let giant = bury(&mut g, 0, catalog::hill_giant());
+    let wurm = bury(&mut g, 0, catalog::craw_wurm());
+    g.players[0].mana_pool = Default::default();
+    g.players[0].mana_pool.add_colorless(5);
+    g.perform_action(A::ActivateAbility { card_id: lazav, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None }).unwrap();
+    let Some(Decision::ChooseCards { candidates, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else { panic!("which card") };
+    assert_eq!(candidates.iter().map(|c| c.0).collect::<Vec<_>>(), [giant], "not {wurm:?}, for six");
+    g.submit_decision(DecisionAnswer::Cards(vec![giant])).unwrap();
+    drain_stack(&mut g);
+    assert_eq!((pt(&g, lazav), g.players[0].mana_pool.floating()), ((3, 3), 1));
+}

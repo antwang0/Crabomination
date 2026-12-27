@@ -1,0 +1,141 @@
+//! `meta_sweep carried`: every way to play a card that the client offers a person can be carried through. The action goes out as
+//! the client sends it, no target named; each question is answered, with the first of what it offers and again with the last; and
+//! the spell is cast (CR 601.2: a cast that can't be completed was never to be offered).
+
+use super::*;
+
+/// Each way of playing `id` that `seat` is offered.
+fn ways(g: &GameState, seat: usize, id: CardId) -> Vec<(String, GameAction)> {
+    use GameAction as A;
+    let a = g.compute_hand_affordances(seat);
+    let (card_id, target, mode, x_value) = (id, None, None, None);
+    let additional_targets = Vec::new;
+    let mut out: Vec<(String, GameAction)> = vec![];
+    let mut on = |list: &[CardId], name: &str, act: GameAction| if list.contains(&id) { out.push((name.into(), act)); };
+    on(&a.castable, "cast", A::CastSpell { card_id, target, additional_targets: additional_targets(), mode, x_value });
+    on(&a.kickable, "kicked", A::CastSpellKicked { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.buyback, "buyback", A::CastSpellBuyback { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.adventurable, "adventure", A::CastAdventure { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.omenable, "omen", A::CastOmen { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.splittable_right, "right half", A::CastSplitRight { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.squadable, "squad", A::CastSpellSquad { card_id, times: 1, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.replicatable, "replicate", A::CastSpellReplicate { card_id, times: 1, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.multikickable, "multikicked", A::CastSpellMultikicked { card_id, times: 1, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.morphable, "face down", A::CastFaceDown { card_id });
+    on(&a.back_castable, "back", A::CastSpellBack { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.prototypable, "prototype", A::CastPrototype { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    on(&a.free_castable, "free", A::CastFromZoneWithoutPaying { card_id, target: None, additional_targets: additional_targets(), mode, x_value });
+    for list in [&a.alt_castable, &a.dashable, &a.blitzable, &a.warpable] {
+        on(list, "alternative", A::CastSpellAlternative { card_id, pitch_card: None, target: None, additional_targets: additional_targets(), mode, x_value });
+    }
+    if a.bargainable.contains(&id) {
+        let token = g.battlefield.iter().find(|c| c.controller == seat && c.definition.is_artifact()).map(|c| c.id);
+        out.push(("bargained".into(), A::CastSpellBargain { card_id, sacrifice: token, target: None, additional_targets: vec![], mode, x_value }));
+    }
+    for (_, sets) in a.kicker_option_sets.iter().filter(|s| s.0 == id) {
+        for kickers in sets { out.push((format!("kicked {kickers:?}"), A::CastSpellKickers { card_id, kickers: kickers.clone(), target: None, additional_targets: vec![], mode, x_value })); }
+    }
+    for (_, door) in a.room_castable.iter().filter(|r| r.0 == id) { out.push((format!("door {door}"), A::CastRoomDoor { card_id, right: *door == 1 })); }
+    for w in a.play_ways.iter().filter(|w| w.card == id && !matches!(w.action, A::Cycle { .. } | A::Landcycle { .. } | A::SuspendX { .. } | A::Ninjutsu { .. })) {
+        out.push((w.label.clone(), w.action.clone()));
+    }
+    for &(_, ability_index) in a.activatable_abilities.iter().filter(|x| x.0 == id && x.1 < g.find_card_anywhere(id).map_or(0, |c| c.definition.activated_abilities.len())) {
+        out.push((format!("ability {ability_index}"), A::ActivateAbility { card_id, ability_index, target: None, additional_targets: vec![], x_value, mode }));
+    }
+    for &(_, ability_index) in a.activatable_loyalty.iter().filter(|x| x.0 == id) {
+        out.push((format!("loyalty {ability_index}"), A::ActivateLoyaltyAbility { card_id, ability_index, target: None, x_value }));
+    }
+    if a.castable_graveyard.contains(&id) {
+        let d = &g.find_card_anywhere(id).unwrap().definition;
+        let act = if d.has_escape().is_some() {
+            A::CastEscape { card_id, target: None, additional_targets: vec![], mode, x_value, exile_cards: vec![] }
+        } else if d.keywords.iter().any(|k| matches!(k, crabomination::card::Keyword::Disturb(_))) {
+            A::CastDisturb { card_id, target: None, additional_targets: vec![] }
+        } else {
+            A::CastFlashback { card_id, target: None, additional_targets: vec![], mode, x_value }
+        };
+        out.push(("flashback".into(), act));
+    }
+    out
+}
+
+/// `answer`'s, or the last of what is offered.
+fn say(d: &Decision, last: bool) -> DecisionAnswer {
+    match d {
+        Decision::ChooseTarget { legal, .. } if last => DecisionAnswer::Target(legal.last().cloned().unwrap_or(Target::Player(0))),
+        Decision::ChooseCards { candidates, eligible, min, max, .. } => {
+            let ok = |id: &CardId| eligible.as_ref().is_none_or(|e| e.contains(id));
+            let mut ids: Vec<CardId> = candidates.iter().map(|c| c.0).filter(ok).collect();
+            if last { ids.reverse(); }
+            ids.truncate((*min).max(1).min(*max) as usize);
+            DecisionAnswer::Cards(ids)
+        }
+        Decision::ChooseOption { options, .. } if last => DecisionAnswer::Amount(options.len().saturating_sub(1) as u32),
+        Decision::ChooseAmount { max, .. } => DecisionAnswer::Amount((*max).min(if last { 2 } else { 1 })),
+        d => Yes.decide(d),
+    }
+}
+
+pub fn carried(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    if def.is_land() && ev != "upkeep" { return None; }
+    let mut b = with(def, if ev == "upkeep" { ev } else { "etb" });
+    match ev {
+        "self" => {}
+        "upkeep" => b.g.battlefield_find_mut(b.src)?.summoning_sick = false,
+        "die" => {
+            let i = b.g.players[b.me].hand.iter().position(|c| c.id == b.src)?;
+            let c = b.g.players[b.me].hand.remove(i);
+            b.g.players[b.me].graveyard.push(c);
+        }
+        _ => return None,
+    }
+    let p = &mut b.g.players[b.me];
+    for c in crabomination::mana::Color::ALL { p.mana_pool.add(c, 9); }
+    p.mana_pool.add_colorless(20);
+    (p.wants_ui, p.manual_mana) = (true, true);
+    let mut out = vec![];
+    for (name, action) in ways(&b.g, b.me, b.src) {
+        for last in [false, true] {
+            let start = |action: GameAction| {
+                let mut g = b.g.clone();
+                g.decider = Box::new(Yes);
+                let done = g.perform_action(action).map(|_| ()).map_err(|e| format!("{e:?}"));
+                (g, done)
+            };
+            let drive = |(mut g, mut done): (GameState, Result<(), String>)| {
+                let mut asked = 0;
+                while done.is_ok() && let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+                    asked += 1;
+                    if asked > 60 { return Some(format!("asks without end: {d:?}")); }
+                    let a = say(&d, last);
+                    let about = || format!("{d:?}").chars().take(230).collect::<String>();
+                    done = g.submit_decision(a.clone()).map(|_| ()).map_err(|e| format!("{e:?} after {a:?} to {}", about()));
+                }
+                let there = g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == b.src)) || ev == "upkeep" || g.battlefield_find(b.src).is_some();
+                done.err().or_else(|| (!there).then(|| "nothing cast".into()))
+            };
+            let mut wrong = drive(start(action.clone()));
+            // The client asks for the first target of a card's front itself, and of an ability.
+            let index = || name.split(' ').nth(1)?.parse::<usize>().ok();
+            let effect = match name.split(' ').next() {
+                Some("ability") => index().map(|i| &def.activated_abilities[i].effect),
+                Some("loyalty") => index().map(|i| &def.loyalty_abilities[i].effect),
+                _ => Some(&def.effect),
+            }?;
+            if wrong.is_some() && effect.requires_target() && (name.starts_with("ability") || name.starts_with("loyalty") || matches!(name.as_str(), "cast" | "kicked" | "buyback" | "bargained" | "free" | "flashback") || name.starts_with("kicked [")) {
+                let mut legal = b.g.enumerate_legal_targets_with_source(effect, b.me, Some(b.src));
+                if last { legal.reverse(); }
+                let taken = legal.into_iter().find_map(|t| {
+                    let mut aimed = action.clone();
+                    *aimed.target_slot()? = Some(t);
+                    Some(start(aimed)).filter(|s| s.1.is_ok())
+                });
+                if let Some(s) = taken { wrong = drive(s); }
+            }
+            let Some(wrong) = wrong else { continue };
+            out.push(format!("{name}{}: {wrong}", if last { " (last)" } else { "" }));
+            break;
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}

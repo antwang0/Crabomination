@@ -104,7 +104,7 @@ NEVER_ASKS = {
 # when there is none. `argument` is the run call's first argument,
 # whitespace-collapsed.
 ALLOW = {
-    ("CopyCardsAndCastFreeTotalMv", "&Effect::seq(then)"):
+    ("CopyCardsAndCastFreeTotalMv", "&Effect::seq(then"):
         "the arm returns it, and the cards after this one are its last member",
     ("CopyChapterOf", "&Effect::ReflexiveTrigger { body: Box::new(body) }"):
         "pushes a trigger; the chapter asks when that resolves",
