@@ -109,7 +109,7 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
                 act(c, i, None, Some(n as u32))
             }
             Effect::ExileTopOfLibrary { who: Selector::You, link_to_source: false, .. }
-                if plays_off_the_top(c) && state.players[seat].life > SAFE_LIFE =>
+                if plays_off_the_top(state, c) && state.players[seat].life > SAFE_LIFE =>
             {
                 let top = state.players[seat].library.first()?;
                 if state.library_top_playable(seat, top.id) || state.players[seat].library.len() < 20 {
@@ -138,8 +138,12 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
 }
 
 /// "You may cast [spells] from the top of your library."
-fn plays_off_the_top(c: &CardInstance) -> bool {
-    c.definition.static_abilities.iter().any(|s| matches!(s.effect, StaticEffect::PlayFromLibraryTop { .. }))
+fn plays_off_the_top(state: &GameState, c: &CardInstance) -> bool {
+    state
+        .live_statics(c)
+        .iter()
+        .filter_map(|s| state.active_static(&s.effect, c))
+        .any(|e| matches!(e, StaticEffect::PlayFromLibraryTop { .. }))
 }
 
 fn draws_off_life_loss(state: &GameState, seat: usize) -> bool {
@@ -192,7 +196,7 @@ fn pick_guard_untap(state: &GameState, seat: usize) -> Option<GameAction> {
             return None;
         }
         // One that taps itself for this must be the smaller loss.
-        let own = if ab.tap_cost && state.computed_is_creature(c) { c.power() + c.toughness() } else { 0 };
+        let own = if ab.tap_cost && state.computed_is_creature(c) { c.power().saturating_add(c.toughness()) } else { 0 };
         spent.iter().filter(|&&(size, id)| size > own && id != c.id).find_map(|&(_, id)| {
             let action = act(c, i, Some(Target::Permanent(id)), None);
             state.would_accept(action.clone()).then_some(action)

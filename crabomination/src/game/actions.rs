@@ -26512,7 +26512,7 @@ impl GameState {
 
         // Pre-flight remove-ALL-counters gate: "Remove all [kind] counters
         // from this:" needs at least one to pay with (Essence Bottle).
-        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id, &ability) } else { Some(card_id) };
+        let counter_bank = if ability.counters_from_attachment { self.granting_attachment(card_id, ability) } else { Some(card_id) };
         if let Some(kind) = ability.remove_all_counters_cost.as_ref()
             && counter_bank.and_then(|b| self.battlefield_find(b)).map(|c| c.counter_count(*kind)).unwrap_or(0) == 0
         {
@@ -27434,7 +27434,7 @@ impl GameState {
             // instead (CR 702.6e).
             let detach = match self.battlefield.find_by_id(card_id) {
                 Some(c) if c.attached_to.is_some() => Some(card_id),
-                Some(_) => self.granting_attachment(card_id, &ability),
+                Some(_) => self.granting_attachment(card_id, ability),
                 None => None,
             };
             match detach.and_then(|id| self.battlefield.find_by_id_mut(id)) {
@@ -27455,7 +27455,7 @@ impl GameState {
         // "Exile [this Equipment]" as a cost on an ability the Equipment grants
         // its bearer: the cost exiles the granter, not the payer.
         if ability.exile_attachment_cost {
-            let granter = self.granting_attachment(card_id, &ability).ok_or(GameError::SelectionRequirementViolated)?;
+            let granter = self.granting_attachment(card_id, ability).ok_or(GameError::SelectionRequirementViolated)?;
             self.remove_from_battlefield_to_exile(granter);
             events.push(GameEvent::PermanentExiled { card_id: granter });
         }
@@ -27466,7 +27466,7 @@ impl GameState {
         if ability.sac_attachment_cost {
             // CR 701.21a — an opponent's Equipment can't be sacrificed for it.
             let granter = self
-                .granting_attachment(card_id, &ability)
+                .granting_attachment(card_id, ability)
                 .filter(|g| self.battlefield_find(*g).is_some_and(|c| c.controller == p))
                 .ok_or(GameError::SelectionRequirementViolated)?;
             let controller = self
