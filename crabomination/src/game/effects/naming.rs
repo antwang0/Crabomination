@@ -46,8 +46,8 @@ impl GameState {
         if !self.commander_game() {
             return None;
         }
-        let def = &self.battlefield_find(namer)?.definition;
-        let has = |f: fn(&SE) -> bool| def.static_abilities.iter().any(|sa| f(&sa.effect));
+        let source = self.battlefield_find(namer)?;
+        let has = |f: fn(&SE) -> bool| self.live_statics(source).iter().any(|sa| f(&sa.effect));
         let spells = has(|e| {
             matches!(
                 e,
@@ -57,7 +57,7 @@ impl GameState {
                     | SE::OpponentsNamedSpellTax { .. }
                     | SE::EnchantedPlayerNamedSpellTax { .. }
             )
-        }) || def.triggered_abilities.iter().any(|t| {
+        }) || source.definition.triggered_abilities.iter().any(|t| {
             matches!(t.event.filter, Some(crate::effect::Predicate::TriggerObjectNameMatchesNamedCard))
         });
         let abilities = has(|e| {
@@ -84,13 +84,15 @@ impl GameState {
             out.extend(hitters);
         }
         if abilities {
+            let walker = |c: &crate::card::CardInstance| {
+                self.computed_permanent(c.id).is_some_and(|cp| cp.card_types().contains(&crate::card::CardType::Planeswalker))
+            };
             let works = |c: &&crate::card::CardInstance| {
-                let d = &c.definition;
-                d.is_planeswalker()
-                    || d.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
+                walker(c)
+                    || c.definition.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
             };
             let mut working: Vec<_> = board().filter(works).collect();
-            working.sort_by_key(|c| std::cmp::Reverse((c.definition.is_planeswalker(), !c.definition.is_land(), mv(c))));
+            working.sort_by_key(|c| std::cmp::Reverse((walker(c), !c.definition.is_land(), mv(c))));
             out.extend(working);
         }
         if spells {

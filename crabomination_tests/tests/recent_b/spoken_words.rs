@@ -42,7 +42,7 @@ fn rare_effects_speak_as_their_cards_do() {
 }
 
 /// How many activated abilities still go by their effect's name in the code: lower it, never raise it.
-const MUTE: usize = 25;
+const MUTE: usize = 24;
 
 #[test]
 fn few_abilities_have_no_words() {
