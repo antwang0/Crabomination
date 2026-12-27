@@ -20,7 +20,15 @@ impl GameState {
         if lands && c.definition.is_land() {
             return self.zone_play(template, c, false, ZonePlayHow::Land, GameAction::PlayLandFromGraveyard(c.id));
         }
-        if self.graveyard_cast_type_available(seat, c.id).is_some()
+        // Muldrotha; Kess, Lurrus and Karador; Chainer; Noctis; Osteomancer Adept; Coram.
+        let lent = self.graveyard_cast_type_available(seat, c.id).is_some()
+            || self.graveyard_sac_cast_grant(seat, c.id).is_some()
+            || self.graveyard_creature_cast_available(seat, c.id)
+            || self.graveyard_cast_life_surcharge(seat, c.id).is_some()
+            || self.players[seat].forage_graveyard_casts_turn == Some(self.turn_number)
+            || self.milled_play_owner(seat, c.id).is_some();
+        if lent
+            && !c.definition.is_land()
             && let Some(cast) = self.zone_cast(template, seat, c, false)
         {
             return Some(cast);

@@ -1050,3 +1050,104 @@ fn a_spree_spell_is_offered_for_its_later_modes() {
     let raid = hand(&mut g, 0, catalog::requisition_raid());
     assert!(g.compute_hand_affordances(0).spreeable.contains(&raid));
 }
+
+/// A spell is castable if any aim of it is: past the creature whose targeting costs more, and a strive spell at one target.
+#[test]
+fn a_spell_is_castable_at_the_aim_it_can_afford() {
+    let castable = |def: CardDefinition, lands: usize, board: &[(usize, CardDefinition)]| {
+        let mut g = pod(2);
+        (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+        for (seat, def) in board {
+            ready(&mut g, *seat, def.clone());
+        }
+        (0..lands).for_each(|_| _ = ready(&mut g, 0, catalog::island()));
+        let id = hand(&mut g, 0, def);
+        g.priority.player_with_priority = 0;
+        g.compute_hand_affordances(0).castable.contains(&id)
+    };
+    let mine = [(0, catalog::grizzly_bears()), (0, catalog::hill_giant()), (1, catalog::serra_angel())];
+    assert!(castable(catalog::polymorphous_rush(), 3, &mine), "at one of the two");
+    assert!(!castable(catalog::polymorphous_rush(), 2, &mine));
+    let taxed = [(1, catalog::icefall_regent()), (0, catalog::grizzly_bears())];
+    assert!(castable(catalog::claustrophobia(), 3, &taxed), "the Bears cost nothing more");
+    // "Choose two" is asked as it is cast.
+    assert!(castable(catalog::cryptic_command(), 4, &mine));
+    let mut g = pod(2);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    (0..3).for_each(|_| _ = ready(&mut g, 0, catalog::mountain()));
+    ready(&mut g, 1, catalog::serra_angel());
+    let command = hand(&mut g, 0, catalog::mishras_command());
+    assert!(g.compute_hand_affordances(0).castable.contains(&command));
+}
+
+/// CR 903.8 — a commander whose alternative cost is all its owner can pay is offered for it.
+#[test]
+fn a_commander_is_offered_for_its_other_cost() {
+    let mut g = pod(2);
+    g.seat_commanders(0, vec![catalog::blitzwing_cruel_tormentor()]);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    (0..4).for_each(|_| _ = ready(&mut g, 0, catalog::swamp()));
+    g.players[0].mana_pool.empty();
+    let id = g.players[0].command.iter().find(|c| c.definition.name.starts_with("Blitzwing")).unwrap().id;
+    assert!(ways(&g, id).iter().any(|w| w.label.starts_with("Cast for") && w.zone == WayZone::Command), "{:?}", ways(&g, id));
+}
+
+/// CR 601.2c — "X target creature cards" is that many: the second is not one to decline.
+#[test]
+fn exactly_x_targets_are_all_asked_for() {
+    let mut g = person(2);
+    let dead: Vec<CardId> = (0..3).map(|_| bury(&mut g, 0, catalog::grizzly_bears())).collect();
+    let crypt = hand(&mut g, 0, catalog::shattered_crypt());
+    let cast = GameAction::CastSpell { card_id: crypt, target: Some(perm(dead[0])), additional_targets: vec![], mode: None, x_value: Some(2) };
+    g.perform_action(cast).unwrap();
+    assert_eq!(asked(&g), (dead[1..].to_vec(), 1, 1));
+    pick(&mut g, &dead[2..]);
+    drain_stack(&mut g);
+    assert!(g.players[0].has_in_hand(dead[0]) && g.players[0].has_in_hand(dead[2]));
+}
+
+/// CR 601.2g / 106.6 — what the engine could tap for, one who taps their own lands is told to tap for, not that they haven't
+/// the mana: Castle Garenbrig's six, for a creature spell.
+#[test]
+fn mana_the_engine_finds_is_there_for_a_person() {
+    let mut g = pod(2);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    ready(&mut g, 0, catalog::castle_garenbrig());
+    (0..4).for_each(|_| _ = ready(&mut g, 0, catalog::forest()));
+    let titan = hand(&mut g, 0, catalog::primeval_titan());
+    let cast = GameAction::CastSpell { card_id: titan, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.compute_hand_affordances(0).castable.contains(&titan));
+    assert!(matches!(g.perform_action(cast), Err(crabomination::game::GameError::ManualTapRequired { .. })));
+}
+
+/// Each thing that lets a card in the graveyard be cast lists the plain cast of it.
+#[test]
+fn a_permission_for_the_graveyard_lists_the_card() {
+    let listed = |lender: CardDefinition, def: CardDefinition, setup: &dyn Fn(&mut GameState)| {
+        let mut g = person(2);
+        ready(&mut g, 0, lender);
+        setup(&mut g);
+        let id = bury(&mut g, 0, def);
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        flood(&mut g, 0);
+        crabomination::server::view::project(&g, 0).zone_plays.iter().any(|z| z.card == id)
+    };
+    assert!(listed(catalog::kess_dissident_mage(), catalog::divination(), &|_| ()));
+    assert!(!listed(catalog::kess_dissident_mage(), catalog::grizzly_bears(), &|_| ()));
+    assert!(listed(catalog::lurrus_of_the_dream_den(), catalog::grizzly_bears(), &|_| ()));
+    assert!(listed(catalog::karador_ghost_chieftain(), catalog::hill_giant(), &|_| ()));
+    assert!(listed(catalog::muldrotha_the_gravetide(), catalog::hill_giant(), &|_| ()));
+    assert!(listed(catalog::chainer_nightmare_adept(), catalog::hill_giant(), &|g| {
+        g.players[0].graveyard_creature_cast_turn = Some(g.turn_number);
+    }));
+}
+
+/// "Choose one or both" is castable for the half of it that can be: Markov Retribution with no Vampire.
+#[test]
+fn a_modal_spell_is_castable_for_any_of_its_modes() {
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let id = hand(&mut g, 0, catalog::markov_retribution());
+    assert!(g.compute_hand_affordances(0).castable.contains(&id));
+}

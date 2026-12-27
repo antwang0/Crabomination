@@ -9533,6 +9533,17 @@ impl GameState {
         mode: Option<usize>,
         x_value: Option<u32>,
     ) -> Result<Vec<GameEvent>, GameError> {
+        let p = self.priority.player_with_priority;
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
+        let all = card.definition.effect.entwined().unwrap_or_else(|| card.definition.effect.clone());
+        let named = target.iter().count() + additional_targets.len();
+        // CR 601.2c — every mode's targets.
+        if all.required_target_slots(None, x_value.unwrap_or(0), false).is_some_and(|n| named < usize::from(n)) {
+            return Err(GameError::TargetRequired);
+        }
+        if self.half_targets_violate(&all, target.as_ref(), &additional_targets, None, x_value, p, card_id) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         self.cast_spell_with_convoke(card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags { entwine: true, ..Default::default() })
     }
 
@@ -20409,7 +20420,15 @@ impl GameState {
                 Err(e) => {
                     crate::game::pay_census::record_kind(line!(), cost, kind, Some(&e));
                     self.restore_payment_keeping_departed(payer, snapshot, &events);
-                    Err(GameError::Mana(e))
+                    // The routes a bot's payment tries past the greedy one (Path of Ancestry, a filter land, Channel): one
+                    // that pays is the player's to tap for.
+                    let now = self.snapshot_payment_state(payer);
+                    let payable = [true, false].into_iter().any(|smart| {
+                        let mut dry = self.clone();
+                        (dry.players[payer].manual_mana, dry.players[payer].smart_tap) = (false, smart);
+                        dry.try_pay_after_snapshot_mode_any_life(payer, cost, now.clone(), false, kind, None).is_ok()
+                    });
+                    Err(if payable { GameError::ManualTapRequired { cost: cost.summary() } } else { GameError::Mana(e) })
                 }
             };
         }

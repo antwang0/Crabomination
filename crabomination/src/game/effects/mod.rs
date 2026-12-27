@@ -8226,10 +8226,6 @@ impl GameState {
             }
 
             Effect::ChooseMode(modes) => {
-                // CR 702.41c — an entwined spell runs every mode in order;
-                // each target-bearing mode owns the next target slot. A
-                // suspending mode carries the remaining modes as its
-                // continuation (same shape as Seq above).
                 if ctx.entwined {
                     return self.run_effect(&Effect::SlotGroups(modes.clone()), ctx, events);
                 }

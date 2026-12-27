@@ -364,7 +364,13 @@ impl GameState {
                 probe = template.clone();
                 let smart_tap = probe.players[acting].smart_tap;
                 probe.players[acting].let_the_engine_pay();
-                result = probe.perform_action_inner(action);
+                result = probe.perform_action_inner(action.clone());
+                // Its spare-the-best order can strand a color the plain order finds (Exotic Orchard).
+                if matches!(result, Err(crate::game::GameError::Mana(_))) {
+                    probe = template.clone();
+                    (probe.players[acting].manual_mana, probe.players[acting].smart_tap) = (false, false);
+                    result = probe.perform_action_inner(action);
+                }
                 probe.players[acting].manual_mana = true;
                 probe.players[acting].smart_tap = smart_tap;
             }
@@ -538,9 +544,24 @@ impl GameState {
                             GameAction::CastSpell { card_id: *id, target, additional_targets: vec![], mode, x_value: Some(1) };
                         Self::accept_on(template, cast)
                     };
+                    // "Choose two", "choose one or both": the modes are asked as it is cast, so any set of them will do.
+                    let modal = || {
+                        let card = self.players[caster].hand.iter().find(|c| c.id == *id)?;
+                        if !crate::game::spree_targets::is_cast_modal(&card.definition.effect) {
+                            return None;
+                        }
+                        let aim = self.auto_cast_aim(card, caster, 0)?;
+                        let (spree_modes, target, additional_targets) = (aim.picks, aim.target, aim.more);
+                        Self::accept_on(
+                            template,
+                            GameAction::CastSpellSpree { card_id: *id, spree_modes, target, additional_targets, x_value: has_x.then_some(0) },
+                        )
+                    };
                     let after = shape(None)
+                        .or_else(modal)
                         .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
-                        .or_else(one_target)?;
+                        .or_else(one_target)
+                        .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
             };
@@ -549,6 +570,50 @@ impl GameState {
             }
         }
         out
+    }
+
+    /// The picked aim was refused: one that costs less, or that nothing keeps the spell from, may do. A strive spell at one
+    /// target; an Aura at the creature its controller isn't taxed for (Icefall Regent).
+    fn castable_at_another_aim(
+        &self,
+        template: &GameState,
+        card_id: CardId,
+        effect: &Effect,
+        caster: usize,
+        mode: Option<usize>,
+    ) -> Option<GameState> {
+        /// How many of a board's targets are worth a dry run each.
+        const TRIED: usize = 12;
+        let at = |target: Option<crate::game::Target>, additional_targets: Vec<crate::game::Target>| GameAction::CastSpell {
+            card_id,
+            target,
+            additional_targets,
+            mode,
+            x_value: None,
+        };
+        let (picked, more) = self.cast_probe_targets(effect, caster, mode, false);
+        picked.as_ref()?;
+        // Too little mana is the common refusal, and another aim costs as much, unless the aim is what costs.
+        let priced_by_aim = !more.is_empty()
+            || self.battlefield.iter().any(|c| {
+                !c.definition.static_abilities.is_empty()
+                    && self.live_statics(c).iter().any(|sa| crate::effect::static_affects_spell_cost(&sa.effect))
+            });
+        if !priced_by_aim {
+            let mut dry = template.clone();
+            dry.players[caster].let_the_engine_pay();
+            if matches!(dry.perform_action_inner(at(picked.clone(), more.clone())), Err(crate::game::GameError::Mana(_))) {
+                return None;
+            }
+        }
+        let body = match (effect, mode) {
+            (Effect::ChooseMode(modes), Some(m)) => modes.get(m).unwrap_or(effect),
+            _ => effect,
+        };
+        self.enumerate_legal_targets_with_source(body, caster, Some(card_id))
+            .into_iter()
+            .take(TRIED)
+            .find_map(|t| Self::accept_on(template, at(Some(t), Vec::new())))
     }
 
     /// The permanents `caster` controlled untapped in `before` that `after`

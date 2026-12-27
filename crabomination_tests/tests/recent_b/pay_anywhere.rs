@@ -477,3 +477,51 @@ fn alternative_costs_and_spree_modes_ask_for_their_targets() {
     }, &raid(&[0, 1]));
     cast(catalog::requisition_raid(), &|_| (None, vec![Target::Player(0)]), &raid(&[2]));
 }
+
+/// CR 702.42a / 601.2c — an entwined spell has every mode's targets, each mode as many as it names: Blinding Beam's two
+/// creatures and its player, Barbed Lightning's creature and its player.
+#[test]
+fn an_entwined_spell_aims_every_mode() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let entwine = |card_id, targets: &[Target]| A::CastSpellEntwine {
+        card_id, target: targets.first().cloned(), additional_targets: targets.iter().skip(1).cloned().collect(), mode: None, x_value: None,
+    };
+    let beam = |named: &dyn Fn(&Board) -> Vec<Target>| {
+        let (mut g, b) = table();
+        let other = ready(&mut g, 1, catalog::hill_giant());
+        let id = hand(&mut g, 0, catalog::blinding_beam());
+        flood(&mut g, 0);
+        let mut at = vec![perm(b.bear), perm(other)];
+        at.extend(named(&b));
+        let ok = g.perform_action(entwine(id, &at)).is_ok();
+        drain_stack(&mut g);
+        (ok, [b.bear, other].map(|c| g.battlefield_find(c).unwrap().tapped))
+    };
+    assert_eq!(beam(&|_| vec![Target::Player(1)]), (true, [true, true]));
+    assert_eq!(beam(&|_| vec![]), (false, [false, false]), "and whose creatures stay tapped");
+    // A person is asked for each.
+    let (mut g, b) = table();
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    let id = hand(&mut g, 0, catalog::barbed_lightning());
+    flood(&mut g, 0);
+    g.perform_action(entwine(id, &[])).unwrap();
+    for at in [perm(b.bear), Target::Player(1)] {
+        let asked = g.pending_decision.as_ref().map(|p| p.decision.clone());
+        assert!(matches!(&asked, Some(Decision::ChooseTarget { legal, .. }) if legal.contains(&at)), "{asked:?}");
+        g.perform_action(A::SubmitDecision(DecisionAnswer::Target(at))).unwrap();
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(b.bear).is_none());
+    assert_eq!(g.players[1].life, 17);
+    // A bot fills both.
+    let mut g = super::cmdr_kit::edh(2);
+    g.step = crabomination::game::types::TurnStep::PostCombatMain;
+    (0..5).for_each(|_| _ = ready(&mut g, 0, catalog::mountain()));
+    ready(&mut g, 1, catalog::hill_giant());
+    g.players[1].life = 3;
+    hand(&mut g, 0, catalog::barbed_lightning());
+    let act = HeuristicBot::new().next_action(&g, 0);
+    assert!(matches!(&act, Some(A::CastSpellEntwine { target: Some(_), additional_targets, .. }) if additional_targets.len() == 1)
+        || matches!(&act, Some(A::CastSpell { target: Some(Target::Player(1)), .. })), "{act:?}");
+}
