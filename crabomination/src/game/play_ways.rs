@@ -53,12 +53,21 @@ impl GameState {
             self.ninjutsu_ways(template, seat, c, WayZone::Command, &mut out);
             self.mutate_ways(template, seat, c, WayZone::Command, &mut out);
             if me.commanders.contains(&c.id) {
-                self.command_ways(template, seat, c, &mut out);
+                self.payment_ways(template, seat, c, WayZone::Command, &mut out);
             }
         }
         for c in me.graveyard.iter() {
             self.graveyard_ways(template, seat, c, &mut out);
             self.lent_way(template, seat, c, WayZone::Graveyard, "Cast it", &mut out);
+            if self.buried_grant(seat, &plainly(c)).is_some() {
+                self.payment_ways(template, seat, c, WayZone::Graveyard, &mut out);
+            }
+        }
+        // The client has no zone of its own for the library: the label says it.
+        if let Some(c) = me.library.first().filter(|c| self.library_top_face_cast(seat, &plainly(c)).is_some()) {
+            let had = out.len();
+            self.payment_ways(template, seat, c, WayZone::Battlefield, &mut out);
+            out[had..].iter_mut().for_each(|w| w.label.push_str(" · top of your library"));
         }
         for (_, other) in self.players.iter().enumerate().filter(|(i, _)| *i != seat) {
             for c in other.graveyard.iter() {
@@ -67,6 +76,9 @@ impl GameState {
         }
         for c in self.exile.iter() {
             self.exile_ways(template, seat, c, &mut out);
+            if self.exile_hop_permission(seat, c.id).is_some() {
+                self.payment_ways(template, seat, c, WayZone::Exile, &mut out);
+            }
         }
         for c in me.sideboard.iter().filter(|c| c.definition.keywords.has_kw(&Keyword::Companion)) {
             let act = GameAction::CompanionToHand(c.id);
@@ -174,20 +186,7 @@ impl GameState {
             }, out);
         }
         self.delve_way(template, seat, c, WayZone::Hand, out);
-        if let Some(n) = self.casualty_for(seat, def) {
-            let mut named: Vec<(&str, i32)> = Vec::new();
-            for b in self.battlefield.iter().filter(|b| b.controller == seat && self.computed_is_creature(b)) {
-                let power = self.computed_permanent(b.id).map_or(0, |cp| cp.power);
-                if power < n as i32 || named.contains(&(b.definition.name, power)) {
-                    continue;
-                }
-                named.push((b.definition.name, power));
-                let label = format!("Casualty {n}: sacrifice {} ({power} power)", b.definition.name);
-                self.offer_cast(template, seat, c, WayZone::Hand, label, &def.effect, |(target, additional_targets), _| {
-                    GameAction::CastSpellCasualty { card_id, sacrifice: b.id, target, additional_targets, mode: None, x_value: None }
-                }, out);
-            }
-        }
+        self.casualty_ways(template, seat, c, WayZone::Hand, out);
         let fodder = self.reduction_fodder(seat, c);
         if let Some(first) = fodder.first() {
             let from_hand = self.players[seat].has_in_hand(*first);
@@ -229,28 +228,37 @@ impl GameState {
         }
     }
 
-    /// CR 903.8 — the ways to cast a commander that aren't its plain cost: another face, an adventure
-    /// or omen half, kicked, bestowed, face down, with convoke or delve. (An alternative cost is
-    /// `CastFromCommandZone`'s own.)
-    fn command_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
-        let (card_id, def, zone) = (c.id, &c.definition, WayZone::Command);
-        if let Some(back) = def.back_face.as_ref().filter(|b| b.cost.cmc() > 0) {
-            let label = format!("Cast {} {}", back.name, back.cost.summary());
-            self.offer_cast(template, seat, c, zone, label, &back.effect, |(target, additional_targets), _| {
-                GameAction::CastSpellBack { card_id, target, additional_targets, mode: None, x_value: None }
-            }, out);
+    fn casualty_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let (card_id, def) = (c.id, &c.definition);
+        if let Some(n) = self.casualty_for(seat, def) {
+            let mut named: Vec<(&str, i32)> = Vec::new();
+            for b in self.battlefield.iter().filter(|b| b.controller == seat && self.computed_is_creature(b)) {
+                let power = self.computed_permanent(b.id).map_or(0, |cp| cp.power);
+                if power < n as i32 || named.contains(&(b.definition.name, power)) {
+                    continue;
+                }
+                named.push((b.definition.name, power));
+                let label = format!("Casualty {n}: sacrifice {} ({power} power)", b.definition.name);
+                self.offer_cast(template, seat, c, zone, label, &def.effect, |(target, additional_targets), _| {
+                    GameAction::CastSpellCasualty { card_id, sacrifice: b.id, target, additional_targets, mode: None, x_value: None }
+                }, out);
+            }
         }
-        if let Some(half) = def.has_adventure() {
-            let label = format!("Cast {} {}", half.name, half.cost.summary());
-            self.offer_cast(template, seat, c, zone, label, &half.effect, |(target, additional_targets), _| {
-                GameAction::CastAdventure { card_id, target, additional_targets, mode: None, x_value: None }
-            }, out);
+    }
+
+    /// The ways to cast a card out of the hand that aren't its plain cost: another face, kicked, bestowed, face down, with
+    /// convoke or delve; for a commander (CR 903.8, whose alternative cost is `CastFromCommandZone`'s own), and for a card
+    /// a permission lets `seat` cast (`lent_cast.rs`).
+    fn payment_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let (card_id, def) = (c.id, &c.definition);
+        // `buried_face_ways` has the graveyard's.
+        for (face, effect, action) in Self::other_faces(c).into_iter().filter(|_| zone != WayZone::Graveyard) {
+            let label = format!("Cast {} {}", face.definition.name, face.definition.cost.summary());
+            let aim = |(at, more): Aimed, _: bool| aimed_face(action.clone(), at, more);
+            self.offer_cast(template, seat, c, zone, label, effect, aim, out);
         }
-        if let Some(half) = def.has_omen() {
-            let label = format!("Cast {} {}", half.name, half.cost.summary());
-            self.offer_cast(template, seat, c, zone, label, &half.effect, |(target, additional_targets), _| {
-                GameAction::CastOmen { card_id, target, additional_targets, mode: None, x_value: None }
-            }, out);
+        if zone != WayZone::Command {
+            self.lent_payment_ways(template, seat, c, zone, out);
         }
         if let Some(cost) = def.has_kicker() {
             let label = format!("Cast kicked {}", cost.summary());
@@ -278,12 +286,50 @@ impl GameState {
         self.delve_way(template, seat, c, zone, out);
         let helpers = self.convoke_helpers(seat, c);
         if !helpers.is_empty() {
-            let most = helpers.len().min(def.cost.cmc() as usize + self.commander_tax_for(c).0 as usize);
+            let tax = if zone == WayZone::Command { self.commander_tax_for(c).0 } else { 0 };
+            let most = helpers.len().min((def.cost.cmc() + tax) as usize);
             self.offer_cast(template, seat, c, zone, "Cast with convoke".into(), &def.effect, |(target, additional_targets), probe| {
                 let convoke_creatures = if probe { helpers[..most].to_vec() } else { Vec::new() };
                 GameAction::CastSpellConvoke { card_id, target, additional_targets, mode: None, x_value: None, convoke_creatures }
             }, out);
         }
+    }
+
+    /// The payments only a lent card's owner is offered here: the client has the hand's.
+    fn lent_payment_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        use GameAction as A;
+        let (card_id, def, mode, x_value) = (c.id, &c.definition, None, None);
+        let mut cast = |label: String, make: &dyn Fn(Aimed) -> GameAction| {
+            self.offer_cast(template, seat, c, zone, label, &def.effect, |aim, _| make(aim), out);
+        };
+        if let Some(cost) = def.has_buyback() {
+            cast(format!("Cast with buyback {}", cost.summary()), &|(target, additional_targets)| A::CastSpellBuyback { card_id, target, additional_targets, mode, x_value });
+        }
+        if let Some(cost) = def.has_entwine() {
+            cast(format!("Cast with entwine {}", cost.summary()), &|(target, additional_targets)| A::CastSpellEntwine { card_id, target, additional_targets, mode, x_value });
+        }
+        if let Some(cost) = def.replicate_cost() {
+            for times in 1..=3 {
+                cast(format!("Replicate {times} × {}", cost.summary()), &|(target, additional_targets)| A::CastSpellReplicate { card_id, times, target, additional_targets, mode, x_value });
+            }
+        }
+        if def.keywords.has_kw(&Keyword::Bargain) {
+            cast("Cast bargained".into(), &|(target, additional_targets)| A::CastSpellBargain { card_id, sacrifice: None, target, additional_targets, mode, x_value });
+        }
+        self.casualty_ways(template, seat, c, zone, out);
+        let mut plain = |label: String, act: GameAction| self.offer(template, c, zone, label, false, act.clone(), act, out);
+        if let Some(room) = def.room.as_deref() {
+            plain(format!("Cast {} {}", room.right.name, room.right.cost.summary()), A::CastRoomDoor { card_id, right: true });
+        }
+        if let Some(small) = def.prototype.as_deref() {
+            plain(format!("Cast prototyped {}", small.cost.summary()), A::CastPrototype { card_id, target: None, additional_targets: vec![], mode, x_value });
+        }
+        // An alternative cost with an aim of its own (overload has none) is left to the hand.
+        if let Some(alt) = def.alternative_cost.as_ref().filter(|a| !a.from_graveyard && !a.mana_cost.symbols.is_empty()) {
+            let act = A::CastSpellAlternative { card_id, pitch_card: None, target: None, additional_targets: vec![], mode, x_value };
+            plain(format!("Cast for {} instead", alt.mana_cost.summary()), act);
+        }
+        self.mutate_ways(template, seat, c, zone, out);
     }
 
     fn bestow_ways(&self, template: &GameState, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
@@ -755,6 +801,11 @@ impl GameState {
         }
         result
     }
+}
+
+/// A cast of `c` with something added to its cost: what a permission for the card itself covers.
+fn plainly(c: &CardInstance) -> GameAction {
+    GameAction::CastSpellBuyback { card_id: c.id, target: None, additional_targets: Vec::new(), mode: None, x_value: None }
 }
 
 /// `action` with nothing exiled, sacrificed or tapped for it.

@@ -1016,3 +1016,28 @@ fn a_person_is_offered_the_buried_faces() {
     drain_stack(&mut g);
     assert!(g.players[1].has_in_hand(bear));
 }
+
+/// Each payment a lent card's face takes is offered where the card is, and keeps the target chosen for it.
+#[test]
+fn a_person_is_offered_a_lent_cards_payments() {
+    let offered = |g: &GameState, id: CardId| ways(g, id).into_iter().map(|w| w.label).collect::<Vec<_>>();
+    // Kess, from the graveyard: Capsize bought back is exiled all the same.
+    let mut g = person(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::kess_dissident_mage());
+    let capsize = bury(&mut g, 0, catalog::capsize());
+    take(&mut g, capsize, "Cast with buyback", Some(perm(bear)));
+    drain_stack(&mut g);
+    assert!(g.players[1].has_in_hand(bear));
+    // Future Sight, off the library.
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::future_sight());
+    let burst = g.add_card_to_library(0, catalog::burst_lightning());
+    g.players[0].library.retain(|c| c.id == burst);
+    flood(&mut g, 0);
+    let said = offered(&g, burst);
+    assert!(said.iter().any(|l| l.starts_with("Cast kicked") && l.ends_with("top of your library")), "{said:?}");
+    take(&mut g, burst, "Cast kicked", Some(Target::Player(1)));
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 16);
+}
