@@ -3127,6 +3127,21 @@ fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
 
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
+    // `--probe "Card;Card"|@FILE|seated [--seeds 3] [--threads 3]`: which of a permanent's abilities a bot ever uses.
+    if let Some(what) = argv.iter().position(|a| a == "--probe").and_then(|i| argv.get(i + 1)) {
+        let number = |flag: &str, or: u64| {
+            argv.iter().position(|a| a == flag).and_then(|i| argv.get(i + 1)).and_then(|n| n.parse().ok()).unwrap_or(or)
+        };
+        let names: Vec<String> = match what.strip_prefix('@') {
+            Some(path) => std::fs::read_to_string(path).expect("the file of names").lines().map(String::from).collect(),
+            None if what == "seated" => {
+                let decks = crabomination::pod::target_decks();
+                crabomination::pod::probe::with_abilities(decks.iter().flat_map(|d| d.commanders.iter().chain(d.main)))
+            }
+            None => what.split(';').map(String::from).collect(),
+        };
+        return crabomination::pod::probe::report(&names, number("--seeds", 3), number("--threads", 3) as usize);
+    }
     // `--belief-census <sos|fra|cube|pod4|...> [games] [samples]`: how close
     // each redeal's worlds come to the opponent's true hidden cards
     // (`server::posterior::census`), on games between scored bots.

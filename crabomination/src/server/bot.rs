@@ -5271,6 +5271,7 @@ impl HeuristicBot {
                     return Some(trick.into_step());
                 }
                 let last = super::channel::pick_channel(state, seat, &self.weights)
+                    .or_else(|| super::idle_value::pick_through_damage(state, seat, &self.weights))
                     .or_else(|| super::idle_pump::pick_idle_pump(state, seat, &self.weights));
                 Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
             }
@@ -5420,6 +5421,7 @@ impl HeuristicBot {
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::planar_die::pick_paid_roll(state, seat))
                 {
@@ -5446,6 +5448,7 @@ impl HeuristicBot {
                         .or_else(|| super::cycling::pick_cycle(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
                         .or_else(|| super::selection_sink::pick_selection_sink(state, seat))
                         .or_else(|| super::counter_sink::pick_self_counter_sink(state, seat))
@@ -29625,7 +29628,8 @@ fn pick_stack_response_top(state: &GameState, seat: usize, w: &EvalWeights) -> O
     .or_else(|| super::regenerate::pick_regen_response(state, seat).map(Picked::Plain))
     .or_else(|| {
         super::keyword_shield::pick_keyword_shield(state, seat, w.rating_fixes & RF_DUEL_SHIELD != 0).map(Picked::Plain)
-    });
+    })
+    .or_else(|| super::answer_ability::pick_answer_ability(state, seat, w).map(Picked::Plain));
     if picked.is_some() {
         response_census::add(9, 1);
     }
