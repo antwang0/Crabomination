@@ -211,7 +211,7 @@ pub fn warded(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         }
         if ev == "self" { cast_me(&mut b)?; } else { fire(&mut b, ev)?; }
         let aimed = b.g.stack.iter().any(|it| {
-            let (StackItem::Trigger { source: from, target, additional_targets, .. }) = it else {
+            let StackItem::Trigger { source: from, target, additional_targets, .. } = it else {
                 let StackItem::Spell { card, target, additional_targets, .. } = it else { return false };
                 return card.id == b.src && target.iter().chain(additional_targets).any(|t| matches!(t, Target::Permanent(_)));
             };

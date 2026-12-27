@@ -25,7 +25,35 @@ pub(crate) struct WornFace {
     whole: Arc<CardDefinition>,
 }
 
+/// `card` where it is, exiled with what and under which counters, read as the spell `shown` is.
+fn as_face(card: &CardInstance, shown: &CardInstance) -> CardInstance {
+    let mut face = card.clone();
+    face.set_definition(shown.definition.arc());
+    face
+}
+
 impl GameState {
+    /// `SelectionRequirement::CastAs`.
+    pub(crate) fn castable_as(&self, spell: &SelectionRequirement, card: &CardInstance, player: usize) -> bool {
+        self.evaluate_requirement_on_card(spell, card, player) || self.another_face_is(spell, card, player)
+    }
+
+    /// The cards of `cards` that `player` may cast as a spell `fits` allows.
+    pub(crate) fn castable_among<'a>(
+        &self,
+        cards: impl IntoIterator<Item = &'a CardInstance>,
+        fits: &SelectionRequirement,
+        player: usize,
+    ) -> Vec<(CardId, String)> {
+        let spell = SelectionRequirement::Nonland.and(fits.clone());
+        cards.into_iter().filter(|c| self.castable_as(&spell, c, player)).map(|c| (c.id, c.definition.name.to_string())).collect()
+    }
+
+    pub(crate) fn another_face_is(&self, spell: &SelectionRequirement, card: &CardInstance, player: usize) -> bool {
+        self.asks_immediate_cast(player)
+            && Self::other_faces(card).iter().any(|(shown, ..)| self.evaluate_requirement_on_card(spell, &as_face(card, shown), player))
+    }
+
     /// The faces of `card` but its front that `player` could cast for free from `zone` and `fits` allows.
     fn free_faces(&self, card: &CardInstance, player: usize, zone: Zone, fits: &SelectionRequirement) -> Vec<FreeFace> {
         let front = &card.definition;
@@ -48,14 +76,20 @@ impl GameState {
                 shown.controller = card.controller;
                 FreeFace { shown, cast }
             })
-            .filter(|f| self.evaluate_requirement_on_card(fits, &f.shown, player) && self.free_face_castable(&f.shown, player, zone))
+            .filter(|f| self.evaluate_requirement_on_card(fits, &as_face(card, &f.shown), player) && self.free_face_castable(&f.shown, player, zone))
             .collect()
     }
 
     fn free_face_castable(&self, shown: &CardInstance, player: usize, zone: Zone) -> bool {
-        (zone == Zone::Hand || !self.cast_from_zone_blocked(player, &shown.definition, zone))
+        !shown.definition.is_land()
+            && (zone == Zone::Hand || !self.cast_from_zone_blocked(player, &shown.definition, zone))
             && !self.resolution_cast_locked(player, shown)
             && self.auto_cast_aim(shown, player, 0).is_some()
+    }
+
+    /// Whether another face of `id` can be cast by a seat that is asked.
+    pub(crate) fn has_free_face(&self, id: CardId, player: usize, zone: Zone, fits: &SelectionRequirement) -> bool {
+        self.asks_immediate_cast(player) && self.find_card_anywhere(id).is_some_and(|c| !self.free_faces(c, player, zone, fits).is_empty())
     }
 
     /// The face `player` casts `card` by; inner `None`, its front. The dearest leads. `fits` as in
@@ -69,13 +103,42 @@ impl GameState {
         fits: Option<&SelectionRequirement>,
         rerun: &Effect,
     ) -> Option<Option<FreeFace>> {
+        self.ask_free_face_paying(cursor, card, player, zone, fits, None, rerun)
+    }
+
+    /// [`Self::ask_free_face`]; `pays`: for its own mana cost, that much generic less.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn ask_free_face_paying(
+        &mut self,
+        cursor: &mut usize,
+        card: &CardInstance,
+        player: usize,
+        zone: Zone,
+        fits: Option<&SelectionRequirement>,
+        pays: Option<u32>,
+        rerun: &Effect,
+    ) -> Option<Option<FreeFace>> {
         let Some(fits) = fits.filter(|_| self.asks_immediate_cast(player)) else { return Some(None) };
         let mut faces: Vec<Option<FreeFace>> = self.free_faces(card, player, zone, fits).into_iter().map(Some).collect();
         if faces.is_empty() {
             return Some(None);
         }
-        if self.free_face_castable(card, player, zone) {
+        if self.evaluate_requirement_on_card(fits, card, player) && self.free_face_castable(card, player, zone) {
             faces.insert(0, None);
+        }
+        if let Some(less) = pays {
+            // One that can't be paid for is offered only if none can.
+            let can: Vec<bool> = faces
+                .iter()
+                .map(|f| {
+                    let c = f.as_ref().map_or(card, |f| &f.shown);
+                    self.could_pay_cost(player, &self.immediate_cast_bill(c, player, zone, &c.definition.cost, less, (None, &[]), 0))
+                })
+                .collect();
+            if can.contains(&true) {
+                let mut can = can.into_iter();
+                faces.retain(|_| can.next().unwrap_or(false));
+            }
         }
         let of = |f: &Option<FreeFace>| f.as_ref().map_or(card, |f| &f.shown).definition.arc();
         faces.sort_by_key(|f| std::cmp::Reverse(of(f).cost.cmc()));

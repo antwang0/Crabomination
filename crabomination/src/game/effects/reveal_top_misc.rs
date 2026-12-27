@@ -19,17 +19,13 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let p = ctx.controller;
-        let Some(top) = self.players[p].library.first().map(|c| (c.id, c.definition.is_land(), c.printed_cmc()))
-        else {
-            return Ok(());
-        };
-        let (id, is_land, mv) = top;
+        let Some(id) = self.players[p].library.first().map(|c| c.id) else { return Ok(()) };
         let spell_mv = self.evaluate_value(&Value::ManaValueOf(std::sync::Arc::new(Selector::TriggerSource)), ctx).max(0) as u32;
-        if !is_land && mv < spell_mv {
+        if let Some(most) = spell_mv.checked_sub(1) {
             let c = EffectContext { targets: vec![Target::Permanent(id)], ..ctx.clone() };
             let _ = self.run_effect(
                 &Effect::CastWithoutPayingImmediate {
-                    what: Selector::Target(0),
+                    what: crate::effect::shortcut::castable_as(Selector::Target(0), crate::card::SelectionRequirement::ManaValueAtMost(most)),
                     source_zone: crate::card::Zone::Library,
                     exile_after: false,
                     copy: false,

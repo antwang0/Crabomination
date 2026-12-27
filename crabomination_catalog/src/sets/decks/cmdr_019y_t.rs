@@ -681,12 +681,13 @@ pub fn the_dragon_kami_reborn() -> CardDefinition {
             Selector::EachMatching {
                 zone: ZoneRef::Exile,
                 filter: R::HasCardType(CardType::Creature)
+                    .as_a_spell()
                     .and(R::OwnedByYou)
                     .and(R::WithCounter(CounterType::Hatching)),
             },
             PlayerRef::You,
             Effect::CastWithoutPayingImmediate {
-                what: chosen_one(),
+                what: crate::effect::shortcut::castable_as(chosen_one(), R::HasCardType(CardType::Creature)),
                 source_zone: Zone::Exile,
                 exile_after: false,
                 copy: false,

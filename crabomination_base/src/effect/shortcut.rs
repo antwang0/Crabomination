@@ -3655,6 +3655,12 @@ pub fn uncalled(flips: Effect) -> Effect {
     Effect::BindScratch { scratch: crate::effect::ScratchBinding::UncalledFlips, body: Box::new(flips) }
 }
 
+/// The cards of `what` that may be cast as a spell matching `fits`, by whichever face (CR 601.3e): what "cast a [fits] spell
+/// from among them" chooses from, and the `what` of the cast, which is held to those faces.
+pub fn castable_as(what: Selector, fits: crate::card::SelectionRequirement) -> Selector {
+    Selector::MatchingAmong { inner: std::sync::Arc::new(what), filter: fits.as_a_spell() }
+}
+
 pub fn chosen_one() -> Selector { Selector::SeparatedPile { chosen: true } }
 
 /// [`choose_one_then`] for `count` picks (`up_to`: any number to `count`);

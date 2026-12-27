@@ -27,10 +27,16 @@ fn announced(g: &GameState, action: &GameAction) -> Option<Effect> {
             modes.sort_unstable();
             Some(Effect::SlotGroups(modes.iter().filter_map(|&i| super::spree_targets::cast_mode(&d.effect, i)).cloned().collect()))
         }
-        A::CastSpellEntwine { .. } => Some(super::spree_targets::entwined(&d.effect)),
         A::CastSpellBack { .. } => d.back_face.as_ref().map(|b| b.effect.clone()),
-        // Its later targets are the cast's inside it.
-        A::CastSpellKicked { target: None, .. }
+        // Each mode's, in order.
+        A::CastSpellEntwine { .. } => d.effect.entwined().or_else(|| Some(d.effect.clone())),
+        A::CastSpellKicked { .. }
+        | A::CastSpellKickers { .. }
+        | A::CastSpellMultikicked { .. }
+        | A::CastSpellReplicate { .. }
+        | A::CastSpellSquad { .. }
+        | A::CastSpellCasualty { .. }
+        | A::CastSpellBargain { .. }
         | A::CastSpellGrantedAlternative { .. }
         | A::CastEscape { .. }
         | A::CastMayhem { .. }
@@ -68,7 +74,7 @@ impl GameState {
             return false;
         }
         let mode = action.clone().mode_slot().and_then(|m| *m);
-        let kicked = matches!(action, GameAction::CastSpellKicked { .. });
+        let kicked = action.is_kicked();
         let wants = |e: &Effect| {
             action.targets().0.is_some() && !kicked || super::required_target::slot0_required(e, mode, kicked, action.announced_x().unwrap_or(0))
         };

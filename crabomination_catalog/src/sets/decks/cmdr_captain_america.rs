@@ -539,11 +539,11 @@ pub fn scarlet_witch_chaotic_avenger() -> CardDefinition {
                     Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Exile,
-                        filter: R::ExiledWithSource.and(hero().or(R::Noncreature)).and(R::Nonland),
+                        filter: R::ExiledWithSource.and(hero().or(R::Noncreature).as_a_spell()),
                     },
                     PlayerRef::You,
                     Effect::CastWithoutPayingImmediate {
-                        what: chosen_one(),
+                        what: crate::effect::shortcut::castable_as(chosen_one(), hero().or(R::Noncreature)),
                         source_zone: Zone::Exile,
                         exile_after: false,
                         copy: false,
@@ -1036,10 +1036,10 @@ pub fn west_coast_expansion() -> CardDefinition {
                 then: Box::new(may(
                     "Cast a Hero spell from your hand without paying its mana cost?",
                     choose_one_then(
-                        Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter: hero() },
+                        Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter: hero().as_a_spell() },
                         PlayerRef::You,
                         Effect::CastWithoutPayingImmediate {
-                            what: chosen_one(),
+                            what: crate::effect::shortcut::castable_as(chosen_one(), hero()),
                             source_zone: Zone::Hand,
                             exile_after: false,
                             copy: false,

@@ -13985,11 +13985,19 @@ fn cast_candidates_all<'a>(
             (None, vec![])
         };
         let mut offers: Vec<GameAction> = Vec::new();
-        // Every mode's targets (CR 702.42a); none it can't fill.
         if entwine {
-            let all = crate::game::spree_targets::entwined(effect);
-            let (target, additional_targets) = state.auto_targets_for_effect_all_slots(&all, seat, None);
-            offers.push(GameAction::CastSpellEntwine { card_id: c.id, target, additional_targets, mode: None, x_value: None });
+            // CR 702.42b — every mode's targets, in order.
+            let (target, additional_targets) = match effect.entwined() {
+                Some(both) if both.requires_target() => state.auto_targets_for_effect_all_slots(&both, seat, None),
+                _ => (target.clone(), additional_targets.clone()),
+            };
+            offers.push(GameAction::CastSpellEntwine {
+                card_id: c.id,
+                target,
+                additional_targets,
+                mode: None,
+                x_value: None,
+            });
         }
         // CR 702.102 — the fused cast names the left half's slots, then the
         // right half's; the engine reads the right half from slot `L`.

@@ -180,8 +180,8 @@ impl GameState {
         self.mutate_ways(template, seat, c, WayZone::Hand, out);
         if let Some(cost) = def.has_entwine() {
             let label = format!("Cast with entwine {}", cost.summary());
-            let all = crate::game::spree_targets::entwined(&def.effect);
-            self.offer_cast(template, seat, c, WayZone::Hand, label, &all, |(target, additional_targets), _| {
+            let both = def.effect.entwined().unwrap_or_else(|| def.effect.clone());
+            self.offer_cast(template, seat, c, WayZone::Hand, label, &both, |(target, additional_targets), _| {
                 GameAction::CastSpellEntwine { card_id, target, additional_targets, mode: None, x_value: None }
             }, out);
         }
@@ -339,7 +339,7 @@ impl GameState {
         }
         self.casualty_ways(template, seat, c, zone, out);
         if let Some(cost) = def.has_entwine() {
-            let all = crate::game::spree_targets::entwined(&def.effect);
+            let all = def.effect.entwined().unwrap_or_else(|| def.effect.clone());
             let label = format!("Cast with entwine {}", cost.summary());
             let make = |(target, additional_targets): Aimed, _: bool| A::CastSpellEntwine { card_id, target, additional_targets, mode, x_value };
             self.offer_cast(template, seat, c, zone, label, &all, make, out);

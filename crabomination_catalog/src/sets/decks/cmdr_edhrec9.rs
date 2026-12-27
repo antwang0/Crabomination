@@ -624,20 +624,16 @@ pub fn bre_of_clan_stoutarm() -> CardDefinition {
                 .with_filter(Predicate::LifeGainedThisTurnAtLeast { who: PlayerRef::You, at_least: Value::ONE }),
             effect: Effect::Seq(vec![
                 Effect::ExileTopUntilNonland { who: PlayerRef::You },
-                Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::LifeGainedThisTurn(PlayerRef::You),
-                        Value::ManaValueOf(std::sync::Arc::new(dug())),
-                    ),
-                    then: Box::new(Effect::CastWithoutPayingImmediate {
-                        what: dug(),
+                Effect::WithX {
+                    x: Value::LifeGainedThisTurn(PlayerRef::You),
+                    body: Box::new(Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::castable_as(dug(), R::ManaValueAtMostXFromCost),
                         source_zone: Zone::Exile,
                         exile_after: false,
                         copy: false,
                         reduce_generic: 0,
                         pay_own_cost: false,
                     }),
-                    else_: Box::new(Effect::Noop),
                 },
                 // "Otherwise, put it into your hand" — whatever wasn't cast.
                 Effect::Move {

@@ -100,7 +100,8 @@ mod music;
 mod reblock;
 mod spell_copy_others;
 mod hatching;
-mod immediate_cast;
+pub(crate) mod immediate_cast;
+use immediate_cast::Owes;
 mod top_pile;
 mod time_travel;
 pub(crate) mod choose_letter;
@@ -7331,7 +7332,7 @@ impl GameState {
             Effect::MayCastPermanentFromHandFree { max_mv, else_ } => {
                 let cap = self.evaluate_value(max_mv, ctx).max(0) as u32;
                 self.may_cast_from_hand_free(
-                    |c| c.definition.is_permanent() && c.definition.cost.cmc() <= cap,
+                    SelectionRequirement::PermanentCard.and(SelectionRequirement::ManaValueAtMost(cap)),
                     "Cast a permanent spell for free?",
                     else_,
                     ctx,
@@ -7342,7 +7343,6 @@ impl GameState {
 
             Effect::MayCastFromHandFreeMatching { filter, max_mv, else_ } => {
                 let cap = self.evaluate_value(max_mv, ctx);
-                let me = ctx.controller;
                 // CR 601.2b — a filter naming X (Brain in a Jar's "mana value
                 // equal to the number of charge counters", pinned by `WithX`).
                 let with_x = filter.resolve_x(ctx.x_value);
@@ -7362,11 +7362,12 @@ impl GameState {
                 } else {
                     filter
                 };
+                let within = match u32::try_from(cap) {
+                    Ok(cap) => SelectionRequirement::ManaValueAtMost(cap),
+                    Err(_) => SelectionRequirement::Any.negate(),
+                };
                 self.may_cast_from_hand_free(
-                    |c| {
-                        (c.definition.cost.cmc() as i32) <= cap
-                            && crate::game::layers::requirement_matches_card(filter, c, me)
-                    },
+                    filter.clone().and(within),
                     "Cast a spell for free?",
                     else_,
                     ctx,
@@ -8226,7 +8227,7 @@ impl GameState {
 
             Effect::ChooseMode(modes) => {
                 if ctx.entwined {
-                    return self.run_effect(&crate::game::spree_targets::entwined(effect), ctx, events);
+                    return self.run_effect(&Effect::SlotGroups(modes.clone()), ctx, events);
                 }
                 let idx = if ctx.mode == crate::game::types::MODE_PICK_DEFERRED {
                     // A wants_ui trigger controller's pick was deferred from
@@ -18066,14 +18067,15 @@ impl GameState {
 
             Effect::MayCastFromExileFree { filter } => {
                 let src = ctx.source.unwrap_or(CardId(0));
+                // Which exiled cards is the card's; which spells is the face's (CR 601.3e).
+                let spell = SelectionRequirement::Nonland.and(filter.clone());
                 let candidates: Vec<(CardId, String)> = self
                     .exile
                     .iter()
-                    .filter(|c| !c.definition.is_land())
-                    .filter(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                    .filter(|c| self.castable_as(&spell, c, ctx.controller))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
-                self.may_cast_one_free(candidates, crate::card::Zone::Exile, false, src, effect, ctx, events)
+                self.may_cast_one_free(candidates, crate::card::Zone::Exile, false, src, spell, effect, ctx, events)
             }
             Effect::CastUpToFreeFromHandAndGraveyard { count, filter, total_mana_value } => {
                 self.cast_up_to_free_from_hand_and_graveyard(*count, filter, *total_mana_value, false, effect, ctx, events)
@@ -18091,7 +18093,7 @@ impl GameState {
                     .exile
                     .iter()
                     .filter(|c| c.exiled_with == Some(src))
-                    .filter(|c| self.evaluate_requirement_on_card(&filter, c, ctx.controller))
+                    .filter(|c| self.castable_as(&filter, c, ctx.controller))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() {
@@ -21606,6 +21608,13 @@ impl GameState {
                     Some(Target::Permanent(id)) if is_controlled_land(self, *id) => Some(*id),
                     _ => None,
                 };
+                // A land that was the target and left, or changed hands, is no other land.
+                let was_the_land = matches!(ctx.targets.first(), Some(Target::Permanent(id))
+                    if slot0.is_none()
+                        && (crate::game::target_hole::is_hole(&Target::Permanent(*id)) || self.find_card_anywhere(*id).is_some_and(|c| c.definition.is_land())));
+                if was_the_land {
+                    return Ok(());
+                }
                 let land = match slot0.or_else(|| {
                     self.battlefield
                         .iter()
@@ -23390,11 +23399,11 @@ impl GameState {
                 // `filter`) — the caster picks, or declines. The default (a
                 // headless seat's) is the priciest, the whole point of the
                 // trigger. `CastWithoutPayingImmediate` re-checks legality.
+                let spell = SelectionRequirement::Nonland.and(filter.clone().unwrap_or(SelectionRequirement::Any));
                 let nonland: Vec<(CardId, String, u32)> = self.players[p]
                     .hand
                     .iter()
-                    .filter(|c| !c.definition.is_land())
-                    .filter(|c| filter.as_ref().is_none_or(|f| self.evaluate_requirement_on_card(f, c, ctx.controller)))
+                    .filter(|c| self.castable_as(&spell, c, ctx.controller))
                     .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
                     .collect();
                 let Some(best) = nonland.iter().max_by_key(|c| c.2).map(|c| c.0) else {
@@ -23418,7 +23427,7 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 let Some(pick) = picked.first().copied() else { return Ok(()) };
-                self.cast_picked_free(pick, crate::card::Zone::Hand, false, Some(SelectionRequirement::Any), ctx, events)
+                self.cast_picked_free(pick, crate::card::Zone::Hand, false, Some(spell), ctx, events)
             }
 
             Effect::ChangeTargetOfAbility { what } => {
@@ -23932,7 +23941,7 @@ impl GameState {
                     pick = None;
                 }
                 if let Some(cid) = pick {
-                    self.cast_picked_free(cid, zone, false, None, ctx, events)?;
+                    self.cast_picked_free(cid, zone, false, Some(SelectionRequirement::Any), ctx, events)?;
                     if splice_after_suspend(&mut self.suspend_signal, || {
                         if zone == crate::card::Zone::Library {
                             Effect::ShuffleLibrary { who: PlayerRef::Seat(p) }
@@ -30303,7 +30312,7 @@ impl GameState {
                     && !self.cast_from_zone_blocked(ctx.controller, &def, crate::card::Zone::Command)
                 {
                     // "If that spell has {X} in its mana cost, X is 3" (Twenty Lessons, off a `WithX`).
-                    self.cast_copy_of_free(def, false, (ctx.x_value > 0).then_some(ctx.x_value), ctx, events);
+                    self.cast_copy_of_free(def, crate::card::Zone::Hand, (ctx.x_value > 0).then_some(ctx.x_value), ctx, events);
                 }
                 Ok(())
             }
@@ -32270,6 +32279,10 @@ impl GameState {
                 } else {
                     ranked
                 };
+                if self.asks_immediate_cast(ctx.controller) {
+                    let casts = self.copies_named(&picks, ctx.controller);
+                    return self.run_effect(&Effect::seq(casts), ctx, events);
+                }
                 let mut cast = 0;
                 for id in picks {
                     if cast >= *max {
@@ -32290,11 +32303,19 @@ impl GameState {
                     .filter_map(|id| self.find_card_anywhere(id).map(|c| (self.zone_mana_value(c), id)))
                     .collect();
                 ids.sort_by_key(|&(mv, id)| (std::cmp::Reverse(mv), id));
-                for (mv, id) in ids {
+                for (i, &(mv, id)) in ids.iter().enumerate() {
                     let name = self.find_card_anywhere(id).map_or("it", |c| c.definition.name);
                     let prompt = format!("Cast a copy of {name}? (Mana value {mv} of {left} left.)");
                     if mv <= left && self.person_says(ctx.controller, ctx.source, prompt, OptionalKind::CastFree) == Some(false) {
                         continue;
+                    }
+                    if mv <= left && self.asks_immediate_cast(ctx.controller) {
+                        let mut then = self.copies_named(&[id], ctx.controller);
+                        then.push(Effect::CopyCardsAndCastFreeTotalMv {
+                            what: Selector::ExactObjects(ids[i + 1..].iter().map(|x| x.1).collect()),
+                            total: crate::effect::Value::Const((left - mv) as i32),
+                        });
+                        return self.run_effect(&Effect::seq(then), ctx, events);
                     }
                     if mv <= left && self.copy_card_and_cast_free(id, ctx, events) {
                         left -= mv;
@@ -32312,9 +32333,20 @@ impl GameState {
             Effect::CopyCardAndCastFree { what } => {
                 // Reenact the Crime — copy the card wherever it now is and
                 // offer the copy as a free cast (CR 707.12).
-                if let Some(id) = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).next() {
-                    self.copy_card_and_cast_free(id, ctx, events);
+                let Some(id) = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).next() else { return Ok(()) };
+                let hidden = self.find_card_anywhere(id).is_some_and(|c| c.face_up_def.is_some());
+                if let Some(source_zone) = self.find_card_zone(id).filter(|_| !hidden && self.asks_immediate_cast(ctx.controller)) {
+                    let cast = Effect::CastWithoutPayingImmediate {
+                        what: Selector::ExactObjects(vec![id]),
+                        source_zone,
+                        exile_after: false,
+                        copy: true,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    };
+                    return self.run_effect(&cast, ctx, events);
                 }
+                self.copy_card_and_cast_free(id, ctx, events);
                 Ok(())
             }
 
@@ -48611,40 +48643,25 @@ impl GameState {
                 pay_own_cost,
                 copy,
                 reduce_generic,
-            } => self.cast_immediate(
-                what, source_zone, exile_after, pay_own_cost, copy, reduce_generic, None, false, ctx, effect, events,
-            ),
+            } => {
+                let owes = if *pay_own_cost || *reduce_generic > 0 { Owes::Own } else { Owes::Nothing };
+                self.cast_immediate(what, source_zone, exile_after, owes, copy, reduce_generic, ctx, effect, events)
+            }
 
             Effect::CastImmediateAnyManaType { what, source_zone, exile_after } => {
-                // CR 609.4b — any type spends, so the pips as generic; {X} stays {X}.
-                let any_type = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .find_map(|e| e.as_card_id())
-                    .and_then(|id| self.find_card_anywhere(id))
-                    .map(|c| c.definition.cost.payable_with_any_type())
-                    .unwrap_or_default();
-                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&any_type), false, ctx, effect, events)
+                self.cast_immediate(what, source_zone, exile_after, Owes::AnyType, &false, &0, ctx, effect, events)
             }
 
             Effect::CastImmediateForLife { what, source_zone } => {
-                self.cast_immediate(what, source_zone, &false, &false, &false, &0, None, true, ctx, effect, events)
+                self.cast_immediate(what, source_zone, &false, Owes::Life, &false, &0, ctx, effect, events)
             }
 
             Effect::CastCopyForCost { what, source_zone, cost } => {
-                self.cast_immediate(what, source_zone, &false, &false, &true, &0, Some(cost), false, ctx, effect, events)
+                self.cast_immediate(what, source_zone, &false, Owes::Instead(cost), &true, &0, ctx, effect, events)
             }
 
             Effect::CastImmediatePayingExtra { what, source_zone, extra, exile_after } => {
-                let own = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .find_map(|e| e.as_card_id())
-                    .and_then(|id| self.find_card_anywhere(id))
-                    .map(|c| c.definition.cost.clone());
-                let Some(mut total) = own else { return Ok(()) };
-                total.symbols.extend(extra.symbols.iter().cloned());
-                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&total), false, ctx, effect, events)
+                self.cast_immediate(what, source_zone, exile_after, Owes::Extra(extra), &false, &0, ctx, effect, events)
             }
 
             Effect::CastAnyOrderWithoutPaying { what, source_zone, filter, cap, total_mana_value, exile_after } => {
@@ -48689,7 +48706,8 @@ impl GameState {
                     remaining.retain(|id| {
                         self.find_card_zone(*id) == Some(*source_zone)
                             && f.as_ref().is_none_or(|f| {
-                                self.evaluate_requirement_static(f, &Target::Permanent(*id), ctx.controller, ctx.source)
+                                let as_a_spell = SelectionRequirement::CastAs(std::sync::Arc::new(f.clone()));
+                                self.evaluate_requirement_static(&as_a_spell, &Target::Permanent(*id), ctx.controller, ctx.source)
                             })
                     });
                     return self.cast_any_order_asking(
@@ -48819,19 +48837,8 @@ impl GameState {
                 let p = ctx.controller;
                 // An X-relative gate (Arcane Endeavor's "mana value less than
                 // or equal to the other result", bound by `Effect::WithX`).
-                let filter = filter.as_ref().map(|f| f.resolve_x(ctx.x_value));
-                let filter = &filter;
-                let candidates: Vec<(CardId, String)> = self.players[p]
-                    .hand
-                    .iter()
-                    .filter(|c| !c.definition.is_land())
-                    .filter(|c| {
-                        filter
-                            .as_ref()
-                            .is_none_or(|f| self.evaluate_requirement_on_card(f, c, p))
-                    })
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
+                let filter = filter.as_ref().map_or(SelectionRequirement::Any, |f| f.resolve_x(ctx.x_value));
+                let candidates = self.castable_among(self.players[p].hand.iter(), &filter, p);
                 if candidates.is_empty() {
                     return Ok(());
                 }
@@ -48884,7 +48891,7 @@ impl GameState {
                     return Ok(());
                 };
                 if self.asks_immediate_cast(p) {
-                    return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, None, ctx, events);
+                    return self.cast_picked_free(card_id, crate::card::Zone::Hand, false, Some(filter), ctx, events);
                 }
                 let card_def = self
                     .find_card_anywhere(card_id)
@@ -49023,7 +49030,7 @@ impl GameState {
                 copy.is_token = true;
                 self.exile.push(copy);
                 if self.asks_immediate_cast(ctx.controller) {
-                    self.cast_picked_free(new_id, Zone::Exile, false, None, ctx, events)?;
+                    self.cast_picked_free(new_id, Zone::Exile, false, Some(SelectionRequirement::Any), ctx, events)?;
                     if !self.settle_after_park(vec![new_id], ctx.controller, Zone::Exile, crate::effect::UncastDest::Cease) {
                         self.exile.retain(|c| c.id != new_id);
                     }

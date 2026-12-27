@@ -439,7 +439,9 @@ impl GameState {
     pub(crate) fn settle_target_ask(&mut self) -> Result<bool, crate::game::GameError> {
         use crate::decision::{Decision, DecisionAnswer};
         let Some(pd) = self.pending_decision.as_ref() else { return Ok(false) };
-        if !matches!(pd.resume, crate::game::types::ResumeContext::CastExtraTargetPick { .. }) {
+        // A first target in a graveyard is asked for before the mana, too: unanswered, every X looked payable.
+        use crate::game::types::ResumeContext as R;
+        if !matches!(pd.resume, R::CastExtraTargetPick { .. } | R::CastSlot0TargetPick { .. }) {
             return Ok(false);
         }
         let answer = match &pd.decision {

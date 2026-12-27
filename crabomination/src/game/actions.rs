@@ -7148,6 +7148,11 @@ impl GameState {
                 // No X at all: the ordinary cast's own error names what is missing.
                 if let Some(max) = max {
                     let source_name = card.definition.name.to_string();
+                    let def = card.definition.arc();
+                    let act = GameAction::CastSpell { card_id, target: target.clone(), additional_targets: additional_targets.clone(), mode, x_value: None };
+                    if self.pose_card_that_names_x(&act, &def.effect, mode, max)? {
+                        return Ok(vec![]);
+                    }
                     self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                         decision: crate::decision::Decision::ChooseAmount {
                             source: card_id,
@@ -9521,7 +9526,7 @@ impl GameState {
     ) -> Result<Vec<GameEvent>, GameError> {
         let p = self.priority.player_with_priority;
         let card = self.players[p].hand.iter().find(|c| c.id == card_id).ok_or(GameError::CardNotInHand(card_id))?;
-        let all = crate::game::spree_targets::entwined(&card.definition.effect);
+        let all = card.definition.effect.entwined().unwrap_or_else(|| card.definition.effect.clone());
         let named = target.iter().count() + additional_targets.len();
         // CR 601.2c — every mode's targets.
         if all.required_target_slots(None, x_value.unwrap_or(0), false).is_some_and(|n| named < usize::from(n)) {
@@ -11946,6 +11951,9 @@ impl GameState {
             return Err(e);
         }
 
+        // CR 702.42b — entwined, it aims as all its modes.
+        let entwined = if card.entwined { card.definition.effect.entwined() } else { None };
+        let mode = if entwined.is_some() { None } else { mode };
         // CR 601.2c — an opponent's Flagbearer must be chosen if any declared
         // slot could take it (Standard Bearer). Skipped outright for an
         // untargeted spell: `flagbearer_violation` answers `false` for an
@@ -11955,8 +11963,9 @@ impl GameState {
                 target.iter().cloned().chain(additional_targets.iter().cloned()).collect();
             let slots: Vec<Option<crate::card::SelectionRequirement>> = (0..chosen.len())
                 .map(|i| {
-                    card.definition
-                        .effect
+                    entwined
+                        .as_ref()
+                        .unwrap_or(&card.definition.effect)
                         .target_filter_for_slot_in_mode_kicked(i as u8, mode, kicked)
                         .cloned()
                 })
@@ -11972,7 +11981,7 @@ impl GameState {
         // number of / N target …"), the same object can't be chosen twice.
         // Separate "target" clauses (a Seq of single-target effects) may share
         // a target, so this only fires for the divide/support-style effects.
-        if crate::game::cast_target_fit::names_a_target_twice(&card.definition.effect, target.as_ref(), &additional_targets, mode, &card.spree_modes) {
+        if crate::game::cast_target_fit::names_a_target_twice(entwined.as_ref().unwrap_or(&card.definition.effect), target.as_ref(), &additional_targets, mode, &card.spree_modes) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::DuplicateTarget);
@@ -11983,7 +11992,7 @@ impl GameState {
         // second creature): fewer can't be cast. (A lone required slot 0 is
         // checked where it binds.)
         let supplied = usize::from(target.is_some()) + additional_targets.len();
-        let eff = &card.definition.effect;
+        let eff = entwined.as_ref().unwrap_or(&card.definition.effect);
         if eff.min_targets_in_mode(mode).is_some_and(|m| m >= 2 && supplied < usize::from(m))
             // Slot 0 binds on its own; past it, only a cast that stops short of
             // a declared slot can be missing one (one walk on the common path).
@@ -12004,7 +12013,7 @@ impl GameState {
         // So does "destroy X target …" (By Force; Heliod's Intervention's
         // first mode), whose every slot carries the filter.
         let destroy_x = |e: &Effect| matches!(e, Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. });
-        let exactly_x = match &card.definition.effect {
+        let exactly_x = match entwined.as_ref().unwrap_or(&card.definition.effect) {
             Effect::TargetsExactlyX { .. } => true,
             // The one targeting step beside an untargeted rider (Glimpse the
             // Sun God, Dregs of Sorrow).
@@ -12069,6 +12078,7 @@ impl GameState {
             } else {
                 None
             }
+            .or(entwined.as_ref())
             .unwrap_or(&card.definition.effect);
             let slot_bad = |slot: u8, tgt: &Target| {
                 // CR 601.2c — an optional slot left empty ahead of a filled one
@@ -12118,6 +12128,7 @@ impl GameState {
                     } else {
                         None
                     }
+                    .or(entwined.as_ref())
                     .unwrap_or(&card.definition.effect),
                     mode,
                     kicked,
@@ -15154,7 +15165,8 @@ impl GameState {
     /// casts, and by the others off `game/next_target.rs`. `effect` is what `cast` announces.
     /// Returns `true` if it suspended.
     pub(crate) fn pose_extra_cast_target(&mut self, cast: &GameAction, effect: &Effect) -> bool {
-        let Some(card_id) = cast.cast_card_id() else { return false };
+        let ability = matches!(cast, GameAction::ActivateAbility { .. });
+        let Some(card_id) = cast.announced_card() else { return false };
         let (target, additional_targets) = cast.targets();
         let (target, x_value) = (&target.cloned(), cast.announced_x());
         let mode = cast.clone().mode_slot().and_then(|m| *m);
@@ -15168,13 +15180,14 @@ impl GameState {
         let slot_info = if !suppressed && self.seat_prompts(p) {
             self.find_card_anywhere(card_id).and_then(|card| {
                 // CR 205.4e — a legendary sorcery with no legend behind it is refused, not asked about.
-                if !self.legendary_spell_castable(p, &card.definition) {
+                if !ability && !self.legendary_spell_castable(p, &card.definition) {
                     return None;
                 }
                 // "Extra target only on your main phase" spells (Return
                 // to Dust) genuinely cast single-target off-main — don't
                 // prompt for the slot the rules forbid.
-                if card.definition.extra_targets_main_phase_only
+                if !ability
+                    && card.definition.extra_targets_main_phase_only
                     && !(self.on_active_team(p) && self.step.is_main_phase())
                 {
                     return None;
@@ -15185,7 +15198,7 @@ impl GameState {
                 if self.past_cap(effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
-                effect.target_filter_for_slot_in_mode_kicked(slot, mode, matches!(cast, GameAction::CastSpellKicked { .. }))
+                effect.target_filter_for_slot_in_mode_kicked(slot, mode, cast.is_kicked())
                     .map(|f| {
                         (
                             f.resolve_x(x_value.unwrap_or(0)),
@@ -15289,7 +15302,10 @@ impl GameState {
             // player with protection from its type (CR 702.16j), is a prompt
             // whose answer always fails, and a bot recast forever (Arc
             // Lightning at Kor Firewalker, 2026-10-27).
-            let spell = self.find_card_anywhere(card_id).map(|c| Self::other_face(c, cast).unwrap_or_else(|| c.clone()));
+            let spell = self
+                .find_card_anywhere(card_id)
+                .filter(|_| !ability)
+                .map(|c| Self::other_face(c, cast).unwrap_or_else(|| c.clone()));
             // CR 601.2c — "another target" reads the slots already named, as
             // the cast's own check will: Common Goal offered its third slot the
             // creature in its second, and refused it.
@@ -15317,7 +15333,7 @@ impl GameState {
                             && fits(s, t)
                             && match spell.as_ref() {
                                 Some(sp) => s.spell_target_legal(sp, p, t).is_ok(),
-                                None => s.check_target_legality(t, p).is_ok(),
+                                None => s.check_target_legality(t, p).is_ok() && !(ability && s.ability_target_has_protection(t, card_id)),
                             }
                     })
                     .collect()
@@ -16626,14 +16642,15 @@ impl GameState {
             card.cast_via_flashback = true;
         }
         // Bump the "card left graveyard this turn" counter for gy casts.
-        if matches!(source_zone, Zone::Graveyard) {
+        let left_graveyard = source_zone == Zone::Graveyard && !card.is_token;
+        if left_graveyard {
             let owner = card.owner;
             self.players[owner].cards_left_graveyard_this_turn =
                 self.players[owner].cards_left_graveyard_this_turn.saturating_add(1);
         }
 
         let mut events = cost_events;
-        if matches!(source_zone, Zone::Graveyard) {
+        if left_graveyard {
             events.push(GameEvent::CardLeftGraveyard {
                 player: card.owner,
                 card_id,
@@ -19779,6 +19796,9 @@ impl GameState {
         cost_statics: u32,
         x: u32,
     ) -> bool {
+        if self.scratch.cast_midway {
+            return false;
+        }
         let flash_granted = self.flash_granted_for_at(p, card, cost_statics, x);
         let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted);
         // Time Raveler's static holds against any "as though it had flash".
@@ -24601,6 +24621,17 @@ impl GameState {
                 self.payable_x(p, self.max_prompt_x(p, &ability.mana_cost, ability.tap_cost.then_some(card_id)), pays)
             };
             if let Some(max) = max {
+                let act = GameAction::ActivateAbility {
+                    card_id,
+                    ability_index,
+                    target: target.clone(),
+                    additional_targets: additional_targets.clone(),
+                    x_value: None,
+                    mode: asked_mode,
+                };
+                if self.pose_card_that_names_x(&act, &ability.effect, chosen_mode, max)? {
+                    return Ok(());
+                }
                 let source_name = self
                     .find_card_anywhere(card_id)
                     .map(|c| c.definition.name.to_string())
@@ -25238,6 +25269,21 @@ impl GameState {
                 .collect();
             if self.flagbearer_violation(p, &chosen, &slots) {
                 return Err(GameError::InvalidTarget);
+            }
+        }
+        // CR 602.2b / 601.2c — a person is asked for the targets past the one
+        // they clicked: "attach target Equipment to target creature" was refused.
+        if target.is_some() && self.poses_to_person(p) {
+            let act = GameAction::ActivateAbility {
+                card_id,
+                ability_index,
+                target: target.clone(),
+                additional_targets: additional_targets.clone(),
+                x_value,
+                mode: asked_mode,
+            };
+            if self.pose_extra_cast_target(&act, &ability.effect) {
+                return Ok(());
             }
         }
         // Reject when the effect still references a target slot we weren't

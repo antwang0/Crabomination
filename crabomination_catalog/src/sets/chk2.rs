@@ -1882,14 +1882,19 @@ pub fn shell_of_the_last_kappa() -> CardDefinition {
                 mana_cost: cost(&[generic(3)]),
                 tap_cost: true,
                 sac_cost: true,
-                effect: Effect::CastWithoutPayingImmediate {
-                    reduce_generic: 0,
-                                pay_own_cost: false,
-                    what: Selector::CardExiledWithSource,
-                    source_zone: crate::card::Zone::Exile,
-                    exile_after: false,
-                    copy: false,
-                },
+                // "A spell from among" them: one, its caster's pick.
+                effect: crate::effect::shortcut::choose_one_then(
+                    crate::effect::shortcut::castable_as(Selector::CardExiledWithSource, R::Any),
+                    PlayerRef::You,
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::chosen_one(),
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
+                ),
                 ..Default::default()
             },
         ],

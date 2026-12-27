@@ -324,6 +324,7 @@ mod attached_rename;
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 pub(crate) mod lent_cast;
+mod midway;
 pub(crate) mod free_face;
 mod next_target;
 mod library_top_alt;
@@ -2975,6 +2976,9 @@ pub struct ResolutionScratch {
     /// (`announced_division.rs`).
     #[serde(default)]
     pub(crate) resolving_division: Vec<u32>,
+    /// The targets those shares are of.
+    #[serde(default)]
+    pub(crate) resolving_division_of: Vec<Target>,
     /// CR 601.2c — something on the stack awaits a target "of an opponent's
     /// choice" (`announced_pick.rs`).
     #[serde(default)]
@@ -3356,6 +3360,9 @@ pub struct ResolutionScratch {
     /// The cast on its hop is by a permission that asks something else than the mana cost (`lent_cast.rs`).
     #[serde(skip)]
     pub(crate) lent_otherwise: bool,
+    /// A cast an effect makes runs through the hand's pipeline: no question of timing (`midway.rs`).
+    #[serde(skip)]
+    pub(crate) cast_midway: bool,
     /// The card being cast for free by another face than its front (`free_face.rs`).
     #[serde(skip)]
     pub(crate) worn_face: Option<Box<free_face::WornFace>>,
@@ -3468,6 +3475,8 @@ pub(crate) enum HopFrom {
     /// Exiled, with permission to cast it (`game/exile_cast.rs`); the pipeline
     /// reads the permission's cost.
     Exile,
+    /// Out of the hand by an effect as it resolves, for what that asks (`game/midway.rs`).
+    Hand,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -30797,6 +30806,35 @@ impl GameState {
         self.activate_loyalty_ability_picked(card_id, ability_index, target, x_value, None)
     }
 
+    /// What activating `ability` of the permanent at `pos` does to its loyalty, X = `x`: the cost as the statics leave it.
+    fn loyalty_cost_paid(&self, p: usize, pos: usize, ability: &crate::card::LoyaltyAbility, x: u32) -> i32 {
+        let card_id = self.battlefield[pos].id;
+        let loyalty_change = if ability.x_cost { -(x as i32) } else { ability.loyalty_cost };
+        // Carth the Lion — "loyalty abilities you activate cost an
+        // additional [+1]": the cost shifts by +N (a −2 pays as −1).
+        let loyalty_change = loyalty_change
+            + self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p)
+                .flat_map(|c| self.live_statics(c).iter())
+                .filter_map(|sa| match &sa.effect {
+                    crate::effect::StaticEffect::LoyaltyAbilitiesCostExtra(n) => Some(*n),
+                    crate::effect::StaticEffect::MatchingLoyaltyAbilitiesCostExtra { filter, amount } => self
+                        .evaluate_requirement_static(filter, &Target::Permanent(card_id), p, None)
+                        .then_some(*amount),
+                    _ => None,
+                })
+                .sum::<i32>();
+        // CR 606.4 — "if you would put" (Vorinclex, Pir) scales what the cost puts on.
+        if loyalty_change > 0 {
+            let _cost = CounterCostGuard::paid_by(p);
+            self.scaled_counter_count_on(card_id, crate::card::CounterType::Loyalty, loyalty_change as u32) as i32
+        } else {
+            loyalty_change
+        }
+    }
+
     /// `activate_loyalty_ability` with a prompting seat's slot-1+ picks so far
     /// and whether it declined the rest (`ResumeContext::LoyaltyExtraTargetPick`).
     fn activate_loyalty_ability_picked(
@@ -30899,6 +30937,13 @@ impl GameState {
                 },
             }));
             return Ok(vec![]);
+        }
+
+        // CR 606.4 — an ability whose loyalty can't be paid isn't asked about: an
+        // ultimate of several targets was offered at any loyalty.
+        let loyalty = self.battlefield[pos].counter_count(crate::card::CounterType::Loyalty) as i32;
+        if loyalty + self.loyalty_cost_paid(p, pos, &ability, x_value.unwrap_or(0)) < 0 {
+            return Err(GameError::NotEnoughLoyalty(card_id));
         }
 
         // Off-board (graveyard / exile) targets — "return target creature
@@ -31087,40 +31132,12 @@ impl GameState {
         // X via `Value::XFromCost`. Fixed-cost abilities ignore `x_value`.
         let current_loyalty =
             self.battlefield[pos].counter_count(crate::card::CounterType::Loyalty) as i32;
-        let x = if ability.x_cost {
-            // An X past the loyalty there is can't be paid: refuse it.
-            let x = x_value.unwrap_or(0);
-            if x > current_loyalty.max(0) as u32 {
-                return Err(GameError::NotEnoughLoyalty(card_id));
-            }
-            x
-        } else {
-            0
-        };
-        let loyalty_change = if ability.x_cost { -(x as i32) } else { ability.loyalty_cost };
-        // Carth the Lion — "loyalty abilities you activate cost an
-        // additional [+1]": the cost shifts by +N (a −2 pays as −1).
-        let loyalty_change = loyalty_change
-            + self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| self.live_statics(c).iter())
-                .filter_map(|sa| match &sa.effect {
-                    crate::effect::StaticEffect::LoyaltyAbilitiesCostExtra(n) => Some(*n),
-                    crate::effect::StaticEffect::MatchingLoyaltyAbilitiesCostExtra { filter, amount } => self
-                        .evaluate_requirement_static(filter, &Target::Permanent(card_id), p, None)
-                        .then_some(*amount),
-                    _ => None,
-                })
-                .sum::<i32>();
-        // CR 606.4 — "if you would put" (Vorinclex, Pir) scales what the cost puts on.
-        let loyalty_change = if loyalty_change > 0 {
-            let _cost = CounterCostGuard::paid_by(p);
-            self.scaled_counter_count_on(card_id, crate::card::CounterType::Loyalty, loyalty_change as u32) as i32
-        } else {
-            loyalty_change
-        };
+        // An X past the loyalty there is can't be paid: refuse it.
+        let x = if ability.x_cost { x_value.unwrap_or(0) } else { 0 };
+        if x > current_loyalty.max(0) as u32 {
+            return Err(GameError::NotEnoughLoyalty(card_id));
+        }
+        let loyalty_change = self.loyalty_cost_paid(p, pos, &ability, x);
         let new_loyalty = current_loyalty + loyalty_change;
         if new_loyalty < 0 {
             return Err(GameError::NotEnoughLoyalty(card_id));
@@ -32105,7 +32122,7 @@ impl GameState {
             }
             ResumeContext::CastExtraTargetPick { caster, action } => {
                 let mut action = *action;
-                let Some(card_id) = action.cast_card_id() else { return Err(GameError::DecisionAnswerMismatch) };
+                let Some(card_id) = action.announced_card() else { return Err(GameError::DecisionAnswerMismatch) };
                 // An off-board slot answers through the `ChooseCards` modal:
                 // one card is the pick, none the decline.
                 let answer = match answer {
@@ -34077,7 +34094,8 @@ impl GameState {
         // keeps the definition alive past `card`'s move to the graveyard for one
         // refcount bump.
         let def = card.definition.arc();
-        let effect: &Effect = match override_effect.as_ref() {
+        let entwined = if card.entwined && is_initial_pass { def.effect.entwined() } else { None };
+        let effect: &Effect = match override_effect.as_ref().or(entwined.as_ref()) {
             Some(e) => e,
             None => {
                 if let Some(half) = card.alt_spell_half_of(&def) {

@@ -2701,20 +2701,14 @@ pub fn discover_the_impossible() -> CardDefinition {
                         what: picked(),
                         to: ZoneDest::Exile,
                     },
-                    when(
-                        Predicate::EntityMatches {
-                            what: picked(),
-                            filter: castable,
-                        },
-                        Effect::CastWithoutPayingImmediate {
-                            what: picked(),
-                            source_zone: Zone::Exile,
-                            exile_after: false,
-                            copy: false,
-                            reduce_generic: 0,
-                            pay_own_cost: false,
-                        },
-                    ),
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::castable_as(picked(), castable),
+                        source_zone: Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
                     Effect::Move {
                         what: Selector::MatchingAmong {
                             inner: arc(picked()),

@@ -31,9 +31,9 @@ impl GameState {
         .then_some(m)
     }
 
-    /// `card` is being cast from exile for a cost with no {X} in it.
+    /// `card` is being cast by a permission, or an effect, for a cost with no {X} in it.
     pub(crate) fn exile_cast_without_x(&self, card: &CardInstance) -> bool {
-        self.casting_hop == Some((card.id, crate::game::HopFrom::Exile))
+        (self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)) || self.lent_for_another_cost(card))
             && card.granted_alt_cast_cost_eot.as_ref().is_none_or(|c| !c.has_x())
     }
 
