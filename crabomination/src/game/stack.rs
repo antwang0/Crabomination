@@ -8309,6 +8309,10 @@ impl GameState {
         // found it: a protector destroyed below still covers its seat here.
         let cover = if mid_resolution { Default::default() } else { self.loss_cover_at_pass_start() };
 
+        // A challenge deck's seat has no life of its own (`challenge.rs`).
+        if self.challenge.is_some() {
+            self.settle_challenge(events);
+        }
         // CR 904.10 — a face-up non-ongoing scheme is abandoned once no scheme
         // trigger is left on the stack.
         self.sweep_finished_schemes();
@@ -10179,6 +10183,9 @@ impl GameState {
     /// arms should use `remove_to_graveyard_with_triggers` or
     /// `sacrifice_one` instead (audit P3: death-funnel bypass family).
     pub fn remove_from_battlefield_to_graveyard_raw(&mut self, id: CardId) {
+        if self.cant_leave(id) {
+            return;
+        }
         // CR 614 — Lorcan's "if a Warlock you control would die, exile it
         // instead": read while the permanent is still on the battlefield, so
         // the Warlock type Lorcan's own effect gave it is on its type line.
@@ -10650,6 +10657,9 @@ impl GameState {
     /// emitting the leave-the-battlefield events. Used by cost lines that bounce
     /// the source (`ActivatedAbility::bounce_self_cost` — Magosi).
     pub fn remove_from_battlefield_to_hand(&mut self, id: CardId) -> Vec<GameEvent> {
+        if self.cant_leave(id) {
+            return Vec::new();
+        }
         let was = self.dying_snapshot(id);
         let mut events = Vec::new();
         // A creature leaving, read before it goes (CR 608.2h last-known
@@ -10703,6 +10713,9 @@ impl GameState {
     }
 
     pub fn remove_from_battlefield_to_exile(&mut self, id: CardId) {
+        if self.cant_leave(id) {
+            return;
+        }
         let was = self.dying_snapshot(id);
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).

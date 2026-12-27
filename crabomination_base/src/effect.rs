@@ -6353,6 +6353,9 @@ pub enum Effect {
     /// `what` free; each cast spends one of its types
     /// (`Player::free_type_cast_budgets`).
     GrantFreeCastOnePerCardType { what: Selector },
+    /// "Reveal the top `count` cards of the library. The [deck] casts those cards" (the Theros challenge decks): nobody is
+    /// asked whether.
+    CastTopOfLibrary { count: Value },
     /// Yennett: reveal the top card; cast it free if it matches `filter`, else
     /// draw. `land_or_hand` (Ziatora's Envoy): a land may be played instead, and a
     /// miss goes to hand rather than drawing.

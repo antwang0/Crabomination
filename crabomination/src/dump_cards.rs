@@ -354,6 +354,7 @@ fn card_type_str(ct: &CardType) -> &'static str {
         CardType::Scheme => "Scheme",
         CardType::Plane => "Plane",
         CardType::Phenomenon => "Phenomenon",
+        CardType::Hero => "Hero",
     }
 }
 
@@ -365,6 +366,7 @@ fn supertype_str(st: &Supertype) -> &'static str {
         Supertype::World => "World",
         Supertype::Ongoing => "Ongoing",
         Supertype::Host => "Host",
+        Supertype::Elite => "Elite",
     }
 }
 

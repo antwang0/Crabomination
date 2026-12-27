@@ -134,6 +134,7 @@ mod attack_lure;
 mod graveyard_mute;
 // CR 508.1d — the defender-naming requirements, scored together.
 mod attack_requirements;
+pub mod challenge;
 
 mod adventure_grant;
 mod cast_target_fit;
@@ -2780,6 +2781,9 @@ pub struct ColdState {
     /// Cold: only a trigger chain past the exact watch's period writes it.
     #[serde(skip)]
     pub(crate) drain_watch: Option<Box<drain_shortcut::DrainWatch>>,
+    /// The seat a challenge deck plays itself from (`challenge.rs`).
+    #[serde(default)]
+    pub(crate) challenge: Option<challenge::Challenge>,
 }
 
 impl crate::cow::CowRelease for ColdState {}
@@ -8713,6 +8717,11 @@ impl GameState {
         mut to: crate::card::Zone,
     ) -> crate::card::Zone {
         use crate::replacement::{ReplacementSource, MAX_REPLACEMENT_ITERATIONS};
+        if from == crate::card::Zone::Battlefield
+            && let Some(instead) = self.challenge_destination(card_id, to)
+        {
+            to = instead;
+        }
         // The CR 122.1h finality-counter redirect is applied at the call site
         // (`remove_from_battlefield_to_graveyard_raw`, which passes `Zone::Exile`),
         // since the card has already left the battlefield by now.
@@ -24024,6 +24033,10 @@ impl GameState {
                 top.forget_spell_choices();
             }
         }
+        // A challenge deck draws nothing (`challenge.rs`).
+        if self.challenge_seat() == Some(p) {
+            return DrawOutcome::Skipped;
+        }
         // CR 121.2b — a per-turn draw cap applies to *individual* card draws,
         // so it gates every draw source, not just `Effect::Draw`'s count.
         if self.draw_cap_for(p).is_some_and(|cap| self.players[p].cards_drawn_this_turn >= cap) {
@@ -31204,8 +31217,12 @@ impl GameState {
             .command
             .iter()
             .filter(|c| c.definition.is_vanguard() || self.mono_eminence(seat, &c.definition))
+            .chain(self.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_hero()))
             .map(|c| c.definition.hand_modifier)
             .sum();
+        if self.challenge_seat() == Some(seat) {
+            return 0;
+        }
         7u32.saturating_sub(cut).saturating_add_signed(modifier)
     }
 
@@ -38788,6 +38805,7 @@ fn static_effect_to_effects(
             // CR 104.3d — consulted at the loss/win sites, no layer effect.
             | StaticEffect::ControllerCantLoseGame
             | StaticEffect::ControllerCantLose
+            | StaticEffect::CantLeaveWhile { .. }
             | StaticEffect::ControllerCantWinGame
             // CR 615 — read by the combat-damage-to-player path (Thunderstaff).
             | StaticEffect::ReduceCombatDamageToControllerWhileUntapped(_)

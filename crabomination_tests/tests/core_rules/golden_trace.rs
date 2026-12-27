@@ -606,7 +606,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // `commander_texts.rs` rows and the rulings fixes behind them; not bisected.
     // 2026-12-27: seat 2 at 1887 / 278 / 55 -> seat 0 at 2124 / 317 / 64 — what a pod bot does with its
     // permanents' abilities (`server/{seal,idle_value,combat_ability,answer_ability}.rs`); not bisected.
-    (3, 0x903_0001, Some(0), 2124, 317, 64),
+    // 2026-12-27: 2124 / 317 / 64 -> 1477 / 211 / 40 — small creatures the generic sink taps stay home
+    // (`wants_its_tap`), removal is ranked by worth, rocks and locks are played (`table_rocks.rs`); not bisected.
+    (3, 0x903_0001, Some(0), 1477, 211, 40),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

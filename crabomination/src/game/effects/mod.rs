@@ -43200,6 +43200,10 @@ impl GameState {
             Effect::CastTopFreeIfElseDraw { filter, land_or_hand } => {
                 self.cast_top_free_if_else_draw(filter, *land_or_hand, ctx, events)
             }
+            Effect::CastTopOfLibrary { count } => {
+                let count = self.evaluate_value(count, ctx).max(0) as usize;
+                self.cast_top_of_library(count, ctx, events)
+            }
             Effect::PlayTopFreeElseExile => self.play_top_free_else_exile(ctx, events, effect),
             Effect::PlayLandAmongNow { what } => self.play_land_among_now(what, ctx, events, effect),
             Effect::EachPlayerChoosesColorExileOthers => {

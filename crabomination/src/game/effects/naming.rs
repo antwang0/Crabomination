@@ -84,13 +84,13 @@ impl GameState {
             out.extend(hitters);
         }
         if abilities {
+            let walker = |c: &crate::card::CardInstance| self.computed_has_card_type(c, crate::card::CardType::Planeswalker);
             let works = |c: &&crate::card::CardInstance| {
-                let d = &c.definition;
-                d.is_planeswalker()
-                    || d.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
+                walker(c)
+                    || c.definition.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
             };
             let mut working: Vec<_> = board().filter(works).collect();
-            working.sort_by_key(|c| std::cmp::Reverse((c.definition.is_planeswalker(), !c.definition.is_land(), mv(c))));
+            working.sort_by_key(|c| std::cmp::Reverse((walker(c), !self.is_land_now(c), mv(c))));
             out.extend(working);
         }
         if spells {

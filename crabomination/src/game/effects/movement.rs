@@ -3347,6 +3347,10 @@ impl GameState {
         {
             return;
         }
+        // "[This] can't leave the battlefield" (Xenagos Ascended).
+        if !matches!(dest, ZoneDest::Battlefield { .. }) && self.cant_leave(cid) {
+            return;
+        }
         // Worms of the Earth — "lands can't enter the battlefield". The card
         // stays where it is.
         if matches!(dest, ZoneDest::Battlefield { .. })

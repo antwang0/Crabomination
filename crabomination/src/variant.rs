@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog;
 use crate::game::GameState;
+use crate::game::challenge::ChallengeKind;
 
 /// How a table plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -19,6 +20,10 @@ pub enum Variant {
     Planechase,
     Archenemy,
     Emperor,
+    /// The Theros challenge decks (`game/challenge.rs`): one seat's deck plays itself.
+    Hydra,
+    Horde,
+    Xenagos,
 }
 
 /// The archenemy's life, and what the others share.
@@ -28,7 +33,8 @@ const TEAMS: usize = 2;
 const PER_TEAM: usize = 3;
 
 impl Variant {
-    pub const ALL: [Self; 4] = [Self::None, Self::Planechase, Self::Archenemy, Self::Emperor];
+    pub const ALL: [Self; 7] =
+        [Self::None, Self::Planechase, Self::Archenemy, Self::Emperor, Self::Hydra, Self::Horde, Self::Xenagos];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -36,6 +42,9 @@ impl Variant {
             Self::Planechase => "Planechase",
             Self::Archenemy => "Archenemy",
             Self::Emperor => "Emperor",
+            Self::Hydra => "Face the Hydra",
+            Self::Horde => "Battle the Horde",
+            Self::Xenagos => "Defeat a God",
         }
     }
 
@@ -51,6 +60,15 @@ impl Variant {
             Self::Emperor => {
                 "Two teams of three. The emperor sits in the middle, and a team is out when its emperor is. You attack the player beside you, and your spells only reach so far."
             }
+            Self::Hydra => {
+                "A deck that plays itself against everyone else. The Hydra has a Head on the battlefield for every way to bite: attack them, and end a turn with none left. Everyone starts with two Hero cards."
+            }
+            Self::Horde => {
+                "A deck that plays itself against everyone else, after three turns of theirs. Damage to the Horde mills its library: empty it and clear the battlefield. Everyone starts with three Hero cards."
+            }
+            Self::Xenagos => {
+                "A deck that plays itself against everyone else. Xenagos can't leave while a Reveler dances: attack them, then him. Everyone starts with three Hero cards."
+            }
         }
     }
 
@@ -58,7 +76,7 @@ impl Variant {
     /// always for two.
     pub fn seats(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::None | Self::Planechase => 2..=4,
+            Self::None | Self::Planechase | Self::Hydra | Self::Horde | Self::Xenagos => 2..=4,
             Self::Archenemy => 3..=4,
             Self::Emperor => TEAMS * PER_TEAM..=TEAMS * PER_TEAM,
         }
@@ -76,12 +94,22 @@ impl Variant {
     pub fn side(self, seat: usize, lead: usize) -> Option<(usize, bool)> {
         match self {
             Self::None | Self::Planechase => None,
-            Self::Archenemy => Some(if seat == lead { (0, true) } else { (1, false) }),
+            Self::Archenemy | Self::Hydra | Self::Horde | Self::Xenagos => Some(if seat == lead { (0, true) } else { (1, false) }),
             Self::Emperor => {
                 let table = TEAMS * PER_TEAM;
                 let place = (seat + table + PER_TEAM / 2 - lead % table) % table;
                 Some((place / PER_TEAM, place % PER_TEAM == PER_TEAM / 2))
             }
+        }
+    }
+
+    /// The challenge deck a seat plays itself from.
+    pub fn challenge(self) -> Option<ChallengeKind> {
+        match self {
+            Self::Hydra => Some(ChallengeKind::Hydra),
+            Self::Horde => Some(ChallengeKind::Horde),
+            Self::Xenagos => Some(ChallengeKind::Xenagos),
+            _ => None,
         }
     }
 
@@ -94,6 +122,14 @@ impl Variant {
         let seats = game.players.len();
         match self {
             Self::None => {}
+            Self::Hydra | Self::Horde | Self::Xenagos => {
+                let Some(kind) = self.challenge() else { return };
+                let lead = lead.min(seats - 1);
+                game.seat_challenge(kind, lead);
+                for (seat, def) in draw_heroes(kind, lead, seats, &mut rng) {
+                    game.seat_hero(seat, def);
+                }
+            }
             Self::Planechase => {
                 // A pile for everyone, all of it different.
                 let mut planes = catalog::planes();
@@ -128,6 +164,23 @@ impl Variant {
             }
         }
     }
+}
+
+/// The Hero cards every seat but `boss` starts with: as many as it may, all different, drawn at random.
+pub(crate) fn draw_heroes(
+    kind: ChallengeKind,
+    boss: usize,
+    seats: usize,
+    rng: &mut impl rand::Rng,
+) -> Vec<(usize, crate::card::CardDefinition)> {
+    use rand::seq::SliceRandom;
+    let mut out = Vec::new();
+    for seat in (0..seats).filter(|&s| s != boss) {
+        let mut cards = catalog::hero_cards();
+        cards.shuffle(rng);
+        out.extend(cards.into_iter().take(kind.heroes_allowed()).map(|def| (seat, def)));
+    }
+    out
 }
 
 #[cfg(test)]

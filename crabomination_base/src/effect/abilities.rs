@@ -1155,6 +1155,8 @@ pub enum StaticEffect {
     /// game" (Platinum Angel). Consulted by the SBA loss checks,
     /// `lose_to_empty_draw`, and the win/lose one-shot effects.
     ControllerCantLoseGame,
+    /// "[This] can't leave the battlefield as long as a [filter] is on the battlefield" (Xenagos Ascended).
+    CantLeaveWhile { filter: SelectionRequirement },
     /// "You can't lose the game" and no more (Lich's Mastery): an opponent can still win it (CR 104.2b).
     ControllerCantLose,
     /// CR 615 — "As long as this is untapped, if a creature would deal combat

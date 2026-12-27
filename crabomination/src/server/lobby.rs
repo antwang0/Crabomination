@@ -1420,7 +1420,7 @@ impl LobbyManager {
             n => n.clamp(*sizes.start(), *sizes.end()),
         } as u8;
         let lead = match variant {
-            Variant::Archenemy if asked.lead <= seats => asked.lead,
+            Variant::Archenemy | Variant::Hydra | Variant::Horde | Variant::Xenagos if asked.lead <= seats => asked.lead,
             Variant::Emperor => asked.lead.clamp(1, seats),
             _ => 0,
         };
@@ -2497,6 +2497,10 @@ impl LobbyManager {
         };
         // Not before the match has put its decks by: the planes aren't theirs.
         let lead = match usize::from(settings.lead) {
+            // A challenge deck plays itself: a bot's seat, if there is one.
+            0 if settings.variant.challenge().is_some() => {
+                seats.iter().rposition(|s| !matches!(s, SeatSpec::Human(_))).unwrap_or(seats.len() - 1)
+            }
             0 => rand::RngExt::random_range(&mut rand::rng(), 0..state.players.len()),
             seat => seat - 1,
         };

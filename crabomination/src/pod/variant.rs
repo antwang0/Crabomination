@@ -11,6 +11,7 @@ use rand::seq::{IndexedRandom, SliceRandom};
 use crate::card::CardDefinition;
 use crate::catalog;
 use crate::format::Format;
+use crate::game::challenge::ChallengeKind;
 use crate::game::{AttackOption, GameState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,8 @@ pub(crate) enum Variant {
     Planechase,
     /// CR 904, seat 0 the archenemy.
     Archenemy,
+    /// A Theros challenge deck in the last seat (`game/challenge.rs`).
+    Challenge(ChallengeKind),
 }
 
 const ALL: &[(&str, Variant)] = &[
@@ -50,6 +53,9 @@ const ALL: &[(&str, Variant)] = &[
     ("deploy", Variant::DeployCreatures),
     ("planechase", Variant::Planechase),
     ("archenemy", Variant::Archenemy),
+    ("hydra", Variant::Challenge(ChallengeKind::Hydra)),
+    ("horde", Variant::Challenge(ChallengeKind::Horde)),
+    ("xenagos", Variant::Challenge(ChallengeKind::Xenagos)),
 ];
 
 /// Read once; an unknown name stops the run rather than sweeping plain pods.
@@ -141,6 +147,13 @@ impl Variant {
                 }
                 if let Some(team) = g.teams.iter_mut().find(|t| t.members.len() > 1) {
                     team.shared_life = Some(60);
+                }
+            }
+            Variant::Challenge(kind) => {
+                g.seat_challenge(kind, n - 1);
+                let heroes = crate::variant::draw_heroes(kind, n - 1, n, &mut g.rng.draw());
+                for (seat, def) in heroes {
+                    g.seat_hero(seat, def);
                 }
             }
             _ => {}

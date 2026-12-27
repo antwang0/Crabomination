@@ -278,6 +278,8 @@ impl MenuFields {
             Lead::You => 0,
             // In Emperor they are the one beside you.
             Lead::Bot if variant == Variant::Emperor => 1,
+            // A challenge deck plays itself: nobody need sit behind it.
+            Lead::Anyone if variant.challenge().is_some() => seats - 1,
             Lead::Bot => rng.random_range(1..seats),
             Lead::Anyone => rng.random_range(0..seats),
         };

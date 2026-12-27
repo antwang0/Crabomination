@@ -680,6 +680,7 @@ impl GameState {
         // right now (bestowed Aura, de-animated Vehicle) — not "summoning sick".
         if !is_creature_now
             || card.detained_by.is_some()
+            || self.challenge_holds_back(card, kws)
             || card.attack_ban == crate::card::AttackBan::Active
             || self.turn.attack_locks.iter().any(|(f, ctrl, except)| {
                 !except.contains(&id) && self.evaluate_requirement_static_on(f, card, *ctrl, None)
@@ -4412,7 +4413,7 @@ impl GameState {
     /// walkers the bot's pickers may aim at. Reads the *computed* type, so
     /// Luxior's "isn't a planeswalker" closes it (6-seat pod, seed 808174).
     pub(crate) fn walker_open_to(&self, p: usize, pw: &CardInstance, restriction: Option<Option<usize>>) -> bool {
-        self.computed_has_card_type(pw, crate::card::CardType::Planeswalker)
+        (self.computed_has_card_type(pw, crate::card::CardType::Planeswalker) || self.attackable_creature(pw))
             // CR 506.2 — "can't be attacked" (The Aetherspark while attached
             // to a creature).
             && !self.permanent_cant_be_attacked(pw.id)
@@ -6626,7 +6627,12 @@ impl GameState {
         // CR 506.4c — what it attacked is gone, or no longer a planeswalker or battle.
         let still = |id, t| self.battlefield_find(id).is_some_and(|c| self.computed_has_card_type(c, t));
         match target {
-            AttackTarget::Planeswalker(id) if !still(id, crate::card::CardType::Planeswalker) => return 0,
+            AttackTarget::Planeswalker(id)
+                if !still(id, crate::card::CardType::Planeswalker)
+                    && !self.battlefield_find(id).is_some_and(|c| self.attackable_creature(c)) =>
+            {
+                return 0;
+            }
             AttackTarget::Battle(id) if !still(id, crate::card::CardType::Battle) => return 0,
             _ => {}
         }
@@ -7276,6 +7282,9 @@ impl GameState {
             return no(line!());
         }
         if blocker.tapped && !self.tapped_creatures_can_block(blocker.controller) {
+            return no(line!());
+        }
+        if self.challenge_seat() == Some(blocker.controller) {
             return no(line!());
         }
         // CR 701.35 — a detained permanent can't block.

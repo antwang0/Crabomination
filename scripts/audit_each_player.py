@@ -72,6 +72,7 @@ CONTEXT = re.compile(r"Predicate::|condition:|Gift \{|gifted_effect")
 # card name -> why the mismatch is not a gap. Keep this to cases a gate cannot
 # express; a reason that is really a code property belongs in the code.
 ALLOW = {
+    "Swallow the Hero Whole": "a challenge deck's 'each player' is each hero, its opponents",
     "Shroomsday, Feast Spoiler": "a trigger scope too; the `EachOpponent` counts poison among players",
     "Roiling Vortex": (
         "the printed 'each player' is a TRIGGER SCOPE (at the beginning of "

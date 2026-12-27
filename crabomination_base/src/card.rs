@@ -43,6 +43,9 @@ pub enum CardType {
     /// CR 312 — a Phenomenon. Like a Plane, but its "when you encounter this"
     /// trigger leaving the stack makes its controller planeswalk (CR 704.6f).
     Phenomenon,
+    /// The Hero's Path — a Hero card: a permanent its player starts a game
+    /// against a challenge deck with (`game/challenge.rs`).
+    Hero,
 }
 
 /// A set of [`CardType`]s as a bitmask (one `u16`), so a struct carrying a
@@ -61,7 +64,7 @@ impl CardTypeSet {
     /// Every variant, in declaration order. The index into this table **is**
     /// the bit, so appending a `CardType` means appending here too — and
     /// nothing else.
-    const ALL: [CardType; 14] = [
+    const ALL: [CardType; 15] = [
         CardType::Land,
         CardType::Creature,
         CardType::Artifact,
@@ -76,6 +79,7 @@ impl CardTypeSet {
         CardType::Conspiracy,
         CardType::Plane,
         CardType::Phenomenon,
+        CardType::Hero,
     ];
 
     /// The bit for one variant. ⚠ Must agree with [`Self::ALL`]'s order —
@@ -98,6 +102,7 @@ impl CardTypeSet {
             CardType::Conspiracy => 11,
             CardType::Plane => 12,
             CardType::Phenomenon => 13,
+            CardType::Hero => 14,
         }
     }
 
@@ -165,6 +170,8 @@ pub enum Supertype {
     Ongoing,
     /// Unstable — a creature a card with augment can be combined with.
     Host,
+    /// Face the Hydra — the greater Heads.
+    Elite,
 }
 
 /// Creature subtypes (race/class).
@@ -496,6 +503,8 @@ pub enum CreatureType {
     Teddy, Gorilla,
     // Curse of the Fire Penguin.
     Penguin,
+    // The Theros challenge decks.
+    Head, Reveler,
 }
 
 impl CreatureType {
@@ -9581,6 +9590,8 @@ impl CardDefinition {
     pub fn has_command_zone_trigger(&self) -> bool {
         self.triggered_abilities.iter().any(|t| t.event.zone.in_command_zone())
     }
+    /// The Hero's Path — a Hero card.
+    pub fn is_hero(&self) -> bool { self.card_types.contains(&CardType::Hero) }
     /// CR 312.1 — a phenomenon card.
     pub fn is_phenomenon(&self) -> bool { self.card_types.contains(&CardType::Phenomenon) }
     /// CR 904.11 — an "Ongoing Scheme", exempt from the 904.10 sweep.
@@ -9622,6 +9633,7 @@ impl CardDefinition {
                     | CardType::Artifact
                     | CardType::Planeswalker
                     | CardType::Battle
+                    | CardType::Hero
             )
         })
     }

@@ -290,6 +290,7 @@ mod picks_a;
 mod playtest_q;
 mod playtest_r;
 mod unsets_b;
+mod challenge_decks;
 mod unknown_event;
 mod unknown_event_b;
 mod playtest_f;

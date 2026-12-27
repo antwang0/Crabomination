@@ -129,6 +129,7 @@ mod pre_combat_tap;
 #[cfg(test)]
 mod ability_probe;
 mod cycling;
+mod challenge_aim;
 mod channel;
 mod grant_cast;
 mod commander_guard;

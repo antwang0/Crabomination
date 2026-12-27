@@ -3384,6 +3384,7 @@ impl Effect {
             | Effect::OtherChosenPlayerLosesLife { .. }
             | Effect::RotateNonlandPermanents
             | Effect::CastTopFreeIfElseDraw { .. }
+            | Effect::CastTopOfLibrary { .. }
             | Effect::PlayTopFreeElseExile
             | Effect::CopyAllSpellsAndAbilitiesYouControl
             | Effect::CopyOnePerOpponentWithTotalStats
