@@ -940,8 +940,7 @@ pub fn imprison() -> CardDefinition {
 }
 
 /// Takklemaggot — a wasting disease on the host; when it dies its controller
-/// passes it to a creature of their choice. (With no creature left it stays in
-/// the graveyard, where the printed card returns as a pinging non-Aura.)
+/// passes it to a creature of their choice, or with none left is plagued by it.
 pub fn takklemaggot() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -958,9 +957,16 @@ pub fn takklemaggot() -> CardDefinition {
         },
         TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
-            effect: Effect::ReturnSelfAttachedToChoiceOf {
+            effect: Effect::ReturnSelfAttachedElseUnattached {
                 chooser: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::TriggerSource)),
-                filter: R::Creature,
+                gains: Box::new(TriggeredAbility {
+                    event: upkeep(EventScope::AnyPlayer)
+                        .with_filter(Predicate::IsTurnOf(PlayerRef::ChosenPlayerOfSource)),
+                    effect: Effect::DealDamage {
+                        to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                        amount: Value::ONE,
+                    },
+                }),
             },
         }],
         ..aura("Takklemaggot", cost(&[generic(2), b(), b()]), R::Creature)

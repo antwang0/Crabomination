@@ -7,9 +7,9 @@
 //! sweep that ends Assimilation Aegis's copy restores the host the moment
 //! the Equipment unattaches or leaves (CR 611.2c).
 
-use super::{GameState, TempCopy};
+use super::{GameError, GameEvent, GameState, TempCopy};
 use crate::card::{CardId, SelectionRequirement};
-use crate::effect::{Duration, Effect, Selector};
+use crate::effect::{Duration, Effect, PlayerRef, Selector, ZoneDest};
 use crate::game::effects::EffectContext;
 
 impl GameState {
@@ -85,6 +85,81 @@ impl GameState {
             shapeshifter: false,
             until_turn_of: None,
         });
+    }
+
+    /// What the returning Aura `src` could enchant among `filter`, as `picker`
+    /// reads it: never a host protected from it (CR 702.16c).
+    pub(in crate::game) fn hosts_for_returning(
+        &self,
+        src: CardId,
+        filter: &crate::card::SelectionRequirement,
+        picker: usize,
+    ) -> Vec<(CardId, String)> {
+        let me = self.find_card_anywhere(src);
+        self.battlefield
+            .iter()
+            .filter(|c| {
+                c.id != src
+                    && self.evaluate_requirement_static_on(filter, c, picker, Some(src))
+                    && !me.is_some_and(|a| self.protection_bars_attaching(a, a.controller, c.id))
+            })
+            .map(|c| (c.id, c.definition.name.to_string()))
+            .collect()
+    }
+
+    /// `Effect::ReturnSelfAttachedElseUnattached`. The non-Aura it becomes ends
+    /// as it leaves the battlefield, like a copy (CR 400.7).
+    pub(in crate::game) fn return_self_attached_else_unattached(
+        &mut self,
+        chooser: &PlayerRef,
+        gains: &crate::effect::TriggeredAbility,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        use crate::card::SelectionRequirement as R;
+        let Some(src) = ctx.source else { return Ok(()) };
+        let Some(&picker) = self.resolve_players(chooser, ctx).first() else { return Ok(()) };
+        if !self.hosts_for_returning(src, &R::Creature, picker).is_empty() {
+            let attach = Effect::ReturnSelfAttachedToChoiceOf { chooser: chooser.clone(), filter: R::Creature };
+            return self.run_effect(&attach, ctx, events);
+        }
+        // Out of the graveyard, or in place beside its dead host as its sibling does.
+        let here = self.battlefield_find(src).is_some();
+        let card = if here {
+            self.battlefield.find_by_id_mut(src)
+        } else {
+            self.players.iter_mut().find_map(|p| p.graveyard.iter_mut().find(|c| c.id == src))
+        };
+        let Some(card) = card else { return Ok(()) };
+        let original = card.own_definition();
+        let mut def = (*original).clone();
+        def.subtypes.enchantment_subtypes.retain(|t| *t != crate::card::EnchantmentSubtype::Aura);
+        def.effect = Effect::Noop;
+        def.triggered_abilities.push(gains.clone());
+        card.set_definition(std::sync::Arc::new(def));
+        if !here {
+            let to = ZoneDest::Battlefield { controller: PlayerRef::Seat(ctx.controller), tapped: false };
+            self.move_card_to(src, &to, ctx, events);
+        }
+        let Some(card) = self.battlefield.find_by_id_mut(src) else {
+            if let Some(c) = self.players.iter_mut().find_map(|p| p.graveyard.iter_mut().find(|c| c.id == src)) {
+                c.set_definition(original);
+            }
+            return Ok(());
+        };
+        card.attached_to = None;
+        card.chosen_player = Some(picker);
+        self.temporary_copies.push(TempCopy {
+            in_pile: false,
+            card: src,
+            original_name: original.name.to_string(),
+            original: Some(original),
+            duration: Duration::Permanent,
+            source: None,
+            shapeshifter: false,
+            until_turn_of: None,
+        });
+        Ok(())
     }
 
     /// The creature type most common among the cards `seat` owns (board,

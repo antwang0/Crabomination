@@ -22809,6 +22809,17 @@ impl GameState {
                 }
             }
         }
+        // CR 113.6 — a spell's own, while it waits on the stack (Torrent of Lava).
+        if !self.stack.is_empty() {
+            let mut ignored = false;
+            for item in &self.stack {
+                if let StackItem::Spell { card, .. } = item
+                    && (card.definition.is_instant() || card.definition.is_sorcery())
+                {
+                    push_grants(card, &mut ignored);
+                }
+            }
+        }
         // Reduce each `EachPermanent` filter to printed-line tests where the
         // board allows it. Behind the emptiness test so the pools that carry
         // no such static (`fixed`, `sealed`) pay nothing — `(-181)`'s rule.

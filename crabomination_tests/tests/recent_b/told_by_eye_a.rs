@@ -2,7 +2,7 @@
 
 use crabomination::card::{CardDefinition, CardId, CounterType};
 use crabomination::catalog;
-use crabomination::game::GameState;
+use crabomination::game::{GameState, drain_stack};
 use crabomination::game::types::{Target, TurnStep};
 
 use super::judge_kit::*;
@@ -255,4 +255,36 @@ fn mindreaver_heroic_exiles_a_players_top_three() {
     let before = g.players[1].library.len();
     cast(&mut g, catalog::giant_growth(), &[perm(reaver)]);
     assert_eq!(g.players[1].library.len() + 3, before);
+}
+
+/// Takklemaggot with nothing left to enchant: no Aura now, and it bites whoever lost its host, on their upkeep.
+#[test]
+fn takklemaggot_with_no_host_left() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let maggot = cast(&mut g, catalog::takklemaggot(), &[perm(bear)]);
+    cast(&mut g, catalog::murder(), &[perm(bear)]);
+    let c = g.battlefield_find(maggot).expect("back, on nothing");
+    assert!(c.controller == 0 && c.attached_to.is_none() && c.definition.subtypes.enchantment_subtypes.is_empty());
+    let life = [0, 1].map(|s| g.players[s].life);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    assert_eq!([0, 1].map(|s| g.players[s].life), [life[0], life[1] - 1]);
+    // Off the battlefield it is the Aura it was printed as.
+    destroy(&mut g, maggot);
+    let card = g.players[0].graveyard.iter().find(|c| c.id == maggot).unwrap();
+    assert_eq!((card.definition.triggered_abilities.len(), card.definition.subtypes.enchantment_subtypes.len()), (2, 1));
+}
+
+/// CR 113.6 — a spell's own static works from the stack: a creature ducks a point of the Torrent, and of nothing else.
+#[test]
+fn torrent_of_lava_may_be_ducked() {
+    let mut g = pod(2);
+    let [ducks, stands] = [0, 1].map(|_| ready(&mut g, 1, catalog::grizzly_bears()));
+    assert!(!activate_by(&mut g, 1, ducks, 0, &[]), "no Torrent, no ability");
+    announce_x(&mut g, 0, catalog::torrent_of_lava(), &[], Some(2));
+    assert!(activate_by(&mut g, 1, ducks, 0, &[]));
+    drain_stack(&mut g);
+    assert!(on_board(&g, ducks) && !on_board(&g, stands));
+    assert_eq!(g.battlefield_find(ducks).unwrap().damage, 1);
 }

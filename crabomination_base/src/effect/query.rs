@@ -1628,6 +1628,7 @@ impl Effect {
             | Effect::GainTickets { .. }
             | Effect::NextSpellOfChosenTypeHasFlashThisTurn
             | Effect::PreventNextDamageFromSourceThisTurn { .. }
+            | Effect::PreventNextToSelfBySpellNamed { .. }
             | Effect::SacrificeSourceUnlessPayValue { .. }
             | Effect::DestroySourceUnlessPayValue { .. }
             | Effect::AddAttackTaxThisTurn { .. }
@@ -1703,6 +1704,7 @@ impl Effect {
             | Effect::ReturnSelfAttachedToTarget
             | Effect::ReturnSelfAttachedToTrigger
             | Effect::ReturnSelfAttachedToChoiceOf { .. }
+            | Effect::ReturnSelfAttachedElseUnattached { .. }
             | Effect::EachPlayerNamesCard { .. }
             | Effect::EachPlayerRevealTopKeepIfNamed { .. }
             | Effect::RevealTopNamedToHandElse { .. }

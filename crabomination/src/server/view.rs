@@ -2734,7 +2734,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::EachPlayerNamesCard { .. } => "Each player names a card",
         Effect::EachPlayerRevealTopKeepIfNamed { .. } => "Reveal top; keep if named",
         Effect::RevealTopNamedToHandElse { .. } => "Reveal top; named to hand",
-        Effect::ReturnSelfAttachedToChoiceOf { .. } => "Return attached to their choice",
+        Effect::ReturnSelfAttachedToChoiceOf { .. } | Effect::ReturnSelfAttachedElseUnattached { .. } => "Return attached to their choice",
         Effect::ChooseTypeRevealTopPartition { .. } => "Reveal & sort by type",
         Effect::FertileImagination { .. } => "Saprolings per type",
         Effect::GuildFeud => "Duel top creatures",
@@ -2754,6 +2754,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::AnimateAsCreature { .. } => "Animate as a creature",
         Effect::PreventNextDamageFromChosenSource { .. }
         | Effect::PreventNextDamageFromSourceThisTurn { .. }
+        | Effect::PreventNextToSelfBySpellNamed { .. }
         | Effect::PreventNextEventFromChosenSourceAnywhere { .. }
         | Effect::PreventNextFromChosenSourceTo { .. }
         | Effect::PreventNextFromChosenSourceToTeam { .. } => "Prevent damage from a source",

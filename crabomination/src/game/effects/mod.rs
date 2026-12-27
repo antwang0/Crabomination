@@ -45331,18 +45331,7 @@ impl GameState {
                 let Some(&picker) = self.resolve_players(chooser, ctx).first() else {
                     return Ok(());
                 };
-                let me = self.find_card_anywhere(src);
-                let candidates: Vec<(CardId, String)> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.id != src
-                            && self.evaluate_requirement_static_on(filter, c, picker, Some(src))
-                            // CR 702.16c — not a host protected from it.
-                            && !me.is_some_and(|a| self.protection_bars_attaching(a, a.controller, c.id))
-                    })
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
+                let candidates = self.hosts_for_returning(src, filter, picker);
                 if candidates.is_empty() {
                     return Ok(());
                 }
@@ -45371,6 +45360,11 @@ impl GameState {
                 self.enter_attached(src, host, events);
                 Ok(())
             }
+
+            Effect::ReturnSelfAttachedElseUnattached { chooser, gains } => {
+                self.return_self_attached_else_unattached(chooser, gains, ctx, events)
+            }
+            Effect::PreventNextToSelfBySpellNamed { name } => self.prevent_next_to_self_by_spell_named(name, ctx),
 
             Effect::ReturnSelfTransformedAttached => {
                 // Bronzehide Lion: return the dead source from its owner's
