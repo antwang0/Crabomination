@@ -3,9 +3,10 @@
 //! (`lent_cast.rs`), with what the effect leaves to pay in place of its mana cost and no question of timing.
 
 use super::effects::cast_aim::CastAim;
-use super::types::{GameAction, GameError, GameEvent, StackItem};
+use super::types::{GameAction, GameError, GameEvent, StackItem, Target};
 use super::{GameState, HopFrom};
-use crate::card::{CardId, CardInstance, Keyword, KeywordSlice, Zone};
+use crate::card::{AdditionalCastCost, CardId, CardInstance, Keyword, KeywordSlice, Zone};
+use crate::decision::PickValue;
 use crate::effect::Effect;
 use crate::mana::ManaCost;
 
@@ -13,6 +14,8 @@ use crate::mana::ManaCost;
 pub(crate) struct Extra {
     label: String,
     pub action: GameAction,
+    /// What "Kicker—Sacrifice a land" gives up, where its caster chose.
+    gives: Option<Vec<CardId>>,
 }
 
 /// What an effect's cast costs, and where the card is.
@@ -45,7 +48,7 @@ impl GameState {
         let (mode, x_value) = (None, None);
         let more = Vec::new;
         let (mut paid, mut given) = (Vec::new(), Vec::new());
-        let mut pay = |label: String, action: GameAction| paid.push(Extra { label, action });
+        let mut pay = |label: String, action: GameAction| paid.push(Extra { label, action, gives: None });
         let times = |n: u32, cost: &ManaCost| if n == 1 { cost.summary() } else { format!("{} × {n}", cost.summary()) };
         if let Some(cost) = def.has_multikicker() {
             for n in (1..=10).rev() {
@@ -81,7 +84,7 @@ impl GameState {
         if let Some(cost) = def.has_entwine() {
             pay(format!("Entwine {}", cost.summary()), A::CastSpellEntwine { card_id, target: None, additional_targets: more(), mode, x_value });
         }
-        let mut give = |label: String, action: GameAction| given.push(Extra { label, action });
+        let mut give = |label: String, action: GameAction| given.push(Extra { label, action, gives: None });
         if def.kicker_action_cost.is_some() {
             give("Kicked".into(), A::CastSpellKicked { card_id, target: None, additional_targets: more(), mode, x_value });
         }
@@ -119,7 +122,7 @@ impl GameState {
         let (mut paid, mut given) = self.extras_of(spell, cast.player);
         let can = |e: &Extra| {
             self.auto_cast_aim_paid(spell, cast.player, cast.x.unwrap_or(0), &e.action)
-                .is_some_and(|aim| self.clone().cast_midway(spell.id, cast, e.action.clone(), aim).is_ok())
+                .is_some_and(|aim| self.clone().cast_midway(spell.id, cast, e, aim).is_ok())
         };
         paid.retain(can);
         given.retain(can);
@@ -132,11 +135,31 @@ impl GameState {
         options.extend(given.iter().map(|e| e.label.clone()));
         let prompt = format!("Pay an additional cost for {}?", spell.definition.name);
         let at = self.ask_seat_option(cursor, cast.player, prompt, spell.id, options, rerun)?;
-        Some(match at.cmp(&plain) {
-            std::cmp::Ordering::Less => Some(paid.swap_remove(at)),
-            std::cmp::Ordering::Equal => None,
-            std::cmp::Ordering::Greater => Some(given.swap_remove(at - plain - 1)),
-        })
+        let mut extra = match at.cmp(&plain) {
+            std::cmp::Ordering::Less => paid.swap_remove(at),
+            std::cmp::Ordering::Equal => return Some(None),
+            std::cmp::Ordering::Greater => given.swap_remove(at - plain - 1),
+        };
+        // CR 601.2b — which land the kicker takes is its payer's to say.
+        if let (GameAction::CastSpellKicked { .. }, Some(AdditionalCastCost::SacrificePermanent { filter, count })) =
+            (&extra.action, &spell.definition.kicker_action_cost)
+        {
+            let mine: Vec<(CardId, String)> = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == cast.player && self.sacrificeable_for_cost(c))
+                .filter(|c| self.evaluate_requirement_static(filter, &Target::Permanent(c.id), cast.player, Some(spell.id)))
+                .map(|c| (c.id, c.definition.name.to_string()))
+                .collect();
+            if mine.len() > *count as usize && self.poses_to_person(cast.player) {
+                let prompt = format!("Sacrifice for {}'s kicker", spell.definition.name);
+                let first = mine.iter().take(*count as usize).map(|c| c.0).collect();
+                extra.gives = Some(self.ask_seat_cards_logged(
+                    cursor, cast.player, prompt, spell.id, mine, *count, *count, PickValue::Cost, rerun, first,
+                )?);
+            }
+        }
+        Some(Some(extra))
     }
 
     /// Offer `spell`'s optional costs and, one taken, aim and cast it so. `Some(false)`: cast it plainly. `None` is a suspend.
@@ -152,16 +175,16 @@ impl GameState {
         let aim = self.ask_cast_aim_paid(cursor, spell, cast.player, cast.x.unwrap_or(0), Some(&extra.action), rerun)?;
         self.clear_answer_log();
         if let Some(aim) = aim
-            && self.clone().cast_midway(spell.id, cast, extra.action.clone(), aim.clone()).is_ok()
-            && let Ok(cast) = self.cast_midway(spell.id, cast, extra.action, aim)
+            && self.clone().cast_midway(spell.id, cast, &extra, aim.clone()).is_ok()
+            && let Ok(cast) = self.cast_midway(spell.id, cast, &extra, aim)
         {
             events.extend(cast);
         }
         Some(true)
     }
 
-    /// Cast `id` from where it is as `action` says, aimed at `aim`. An `Err` leaves the state half-paid: dry-run it first.
-    pub(crate) fn cast_midway(&mut self, mut id: CardId, cast: &Midway, action: GameAction, aim: CastAim) -> Result<Vec<GameEvent>, GameError> {
+    /// Cast `id` from where it is as `extra` says, aimed at `aim`. An `Err` leaves the state half-paid: dry-run it first.
+    pub(crate) fn cast_midway(&mut self, mut id: CardId, cast: &Midway, extra: &Extra, aim: CastAim) -> Result<Vec<GameEvent>, GameError> {
         use GameAction as A;
         let missing = GameError::CardNotInHand(id);
         let p = cast.player;
@@ -198,7 +221,10 @@ impl GameState {
             self.scratch.pending_spree_modes = Some(aim.picks);
         }
         let (target, more, mode, x) = (aim.target, aim.more, aim.mode, cast.x);
-        let done = self.on_a_hop(&tag, from, true, |g| match action {
+        if extra.gives.is_some() {
+            self.scratch.pending_cast_sacrifices = extra.gives.clone();
+        }
+        let done = self.on_a_hop(&tag, from, true, |g| match extra.action.clone() {
             A::CastSpellKicked { .. } => g.cast_spell_kicked(id, target, more, mode, x),
             A::CastSpellKickers { kickers, .. } => g.cast_spell_kickers(id, kickers, target, more, mode, x),
             A::CastSpellMultikicked { times, .. } => g.cast_spell_multikicked(id, times, target, more, mode, x),

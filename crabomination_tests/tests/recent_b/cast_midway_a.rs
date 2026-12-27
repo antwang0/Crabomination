@@ -473,3 +473,35 @@ fn a_spell_is_offered_at_the_target_it_can_be_paid_for() {
     assert!(lit(catalog::phalanx_formation, 1, 4));
     assert!(!lit(catalog::phalanx_formation, 0, 4));
 }
+
+/// CR 601.2b — "Kicker—Sacrifice a land" midway: the caster says which.
+#[test]
+fn a_kicker_paid_midway_takes_the_land_its_caster_names() {
+    let mut g = table();
+    let lands = [catalog::forest(), catalog::island(), catalog::swamp()].map(|d| ready(&mut g, 0, d));
+    let foe = ready(&mut g, 1, catalog::grizzly_bears());
+    let id = exiled(&mut g, catalog::magma_burst());
+    g.push_stack(TriggerPush::new(foe, 0, cast_it(id, Zone::Exile, false, false)).build());
+    let mut asked = false;
+    for _ in 0..30 {
+        let Some(p) = g.pending_decision.clone() else {
+            if g.stack.is_empty() { break; }
+            g.perform_action(A::PassPriority).unwrap();
+            continue;
+        };
+        let answer = match &p.decision {
+            Decision::ChooseOption { options, .. } => DecisionAnswer::Amount(options.iter().position(|o| o == "Kicked").expect("a kicker") as u32),
+            Decision::ChooseCards { candidates, min, .. } => {
+                asked = true;
+                assert_eq!((candidates.len(), *min), (3, 2));
+                DecisionAnswer::Cards(vec![lands[1], lands[2]])
+            }
+            Decision::ChooseTarget { legal, .. } => DecisionAnswer::Target(legal[0].clone()),
+            Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+            d => AutoDecider.decide(d),
+        };
+        g.submit_decision(answer).unwrap();
+    }
+    assert!(asked);
+    assert!(g.battlefield_find(lands[0]).is_some() && g.battlefield_find(lands[1]).is_none() && g.battlefield_find(lands[2]).is_none());
+}

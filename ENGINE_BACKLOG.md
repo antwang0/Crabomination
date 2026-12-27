@@ -227,7 +227,7 @@ Claimed: pod seeds 37300-37399; tests `recent_b::cast_midway_a`. Relations in `m
 - 🔎 Dry: `stacked` (an ability activated twice in a row, 20 rows, all its discards and once-only text).
 - 💡 `meta_sweep carried` plays the client's part: it is the relation that found what no bot could. ⚠ Its rows for a modal spell sent without a mode, and an X named by a target on the
   battlefield, are its own: the client asks for both itself.
-- Open: a midway cast's "Kicker—Sacrifice a land" gives up the engine's pick; casualty with the creature aimed at is refused (CR 601.2h lets it go);
+- Open: casualty with the creature aimed at is refused (CR 601.2h lets it go);
   Spellweaver Volute's copy is still cast for its controller.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — a permission is for every face and every payment, and a person is asked for the targets the client left out
