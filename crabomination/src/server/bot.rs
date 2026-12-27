@@ -14701,17 +14701,17 @@ fn cast_candidates_all<'a>(
         castable.push((action, false));
     }
     });
-    // The other faces of a buried card, by whatever lets it be cast from there (`game/buried_faces.rs`).
+    // The other faces of a buried card, by whatever lets it be cast from there (`game/lent_cast.rs`).
     if state.commander_game() && (facts.grants_escape || facts.grants_gy_cast || !state.turn.graveyard_cast_eot.is_empty()) {
         for c in state.players[seat].graveyard.iter() {
             for (face, effect, action) in GameState::other_faces(c) {
-                if !colors_coverable(&face.definition.cost, have_mana.get()) || state.buried_face_grant(seat, &action).is_none() {
+                if !colors_coverable(&face.definition.cost, have_mana.get()) || state.buried_grant(seat, &action).is_none() {
                     continue;
                 }
                 let needs = effect.requires_target();
                 let (at, more) = if needs { state.auto_targets_for_effect_all_slots(effect, seat, None) } else { (None, vec![]) };
                 if !needs || at.is_some() {
-                    castable.push((crate::game::buried_faces::aimed_face(action, at, more), false));
+                    castable.push((crate::game::lent_cast::aimed_face(action, at, more), false));
                 }
             }
         }

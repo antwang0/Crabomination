@@ -7075,7 +7075,7 @@ impl GameState {
         {
             let p = self.priority.player_with_priority;
             if let Some(c) = self.players[p].hand.iter().find(|c| c.id == card_id) {
-                if c.definition.no_mana_cost && self.casting_hop != Some((card_id, crate::game::HopFrom::Exile)) {
+                if c.definition.no_mana_cost && !self.lent_for_another_cost(c) {
                     return Err(GameError::NoManaCost);
                 }
                 if c.definition.is_land() {
@@ -7304,22 +7304,7 @@ impl GameState {
                 }
                 Ok(evs) => {
                     self.note_left_graveyard(p, card_id, evs);
-                    self.players[p].graveyard_creature_cast_turn = None;
-                    // The Tomb of Aclazotz — the spell enters with a finality
-                    // counter and is the rider's type in addition.
-                    if let Some(t) = self.players[p].graveyard_creature_cast_rider.take() {
-                        for item in self.stack.iter_mut() {
-                            if let StackItem::Spell { card, .. } = item
-                                && card.id == card_id
-                            {
-                                card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-                                let def = card.definition_make_mut();
-                                if !def.subtypes.creature_types.contains(&t) {
-                                    def.subtypes.creature_types.push(t);
-                                }
-                            }
-                        }
-                    }
+                    self.spend_graveyard_creature_cast(p, card_id);
                     self.entered_from_graveyard_this_turn.insert(card_id);
                 }
             }
@@ -7635,11 +7620,32 @@ impl GameState {
     /// permission can cast now.
     pub(crate) fn graveyard_creature_cast_available(&self, p: usize, card_id: CardId) -> bool {
         self.graveyard_creature_cast_live(p)
-            && self.players[p].graveyard.iter().any(|c| {
-                c.id == card_id
-                    && self.computed_is_creature(c)
-                    && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Graveyard)
-            })
+            && self.players[p].graveyard.iter().any(|c| c.id == card_id && self.graveyard_creature_cast_for(p, c))
+    }
+
+    /// [`Self::graveyard_creature_cast_available`] for `card` as the spell it would be (`lent_cast.rs`).
+    pub(crate) fn graveyard_creature_cast_for(&self, p: usize, card: &CardInstance) -> bool {
+        self.graveyard_creature_cast_live(p)
+            && self.computed_is_creature(card)
+            && !self.cast_from_zone_blocked(p, &card.definition, crate::card::Zone::Graveyard)
+    }
+
+    /// `card_id` was cast by Chainer's or The Tomb of Aclazotz's permission: it is used, and the Tomb's spell enters
+    /// with a finality counter and is the rider's type in addition.
+    pub(crate) fn spend_graveyard_creature_cast(&mut self, p: usize, card_id: CardId) {
+        self.players[p].graveyard_creature_cast_turn = None;
+        let Some(t) = self.players[p].graveyard_creature_cast_rider.take() else { return };
+        for item in self.stack.iter_mut() {
+            if let StackItem::Spell { card, .. } = item
+                && card.id == card_id
+            {
+                card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
+                let def = card.definition_make_mut();
+                if !def.subtypes.creature_types.contains(&t) {
+                    def.subtypes.creature_types.push(t);
+                }
+            }
+        }
     }
 
     /// When `card_id` sits in `p`'s graveyard on `p`'s turn and a
@@ -7652,9 +7658,13 @@ impl GameState {
         p: usize,
         card_id: CardId,
     ) -> Option<Option<crate::card::CardType>> {
+        self.graveyard_cast_type_for(p, self.players[p].graveyard.iter().find(|c| c.id == card_id)?)
+    }
+
+    /// [`Self::graveyard_cast_type_available`] for `card` as the spell it would be (`lent_cast.rs`).
+    pub(crate) fn graveyard_cast_type_for(&self, p: usize, card: &CardInstance) -> Option<Option<crate::card::CardType>> {
         use crate::card::CardType;
         use crate::effect::StaticEffect;
-        let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
         // "You may cast this card from your graveyard" — the card's own (Hogaak).
         if self.live_statics(card).iter().any(|sa| {
             matches!(
@@ -9701,6 +9711,17 @@ impl GameState {
         3u32.saturating_sub(reduction + turn_grant + first)
     }
 
+    /// The zone `card` is being cast from: the hand, or where [`Self::casting_hop`] took it.
+    fn stamp_cast_zone(&self, card: &mut CardInstance) {
+        use crate::game::HopFrom;
+        let hop = self.casting_hop.filter(|(id, _)| *id == card.id).map(|(_, from)| from);
+        card.cast_from_hand = hop.is_none();
+        card.cast_from_exile = hop == Some(HopFrom::Exile);
+        card.cast_from_library = hop == Some(HopFrom::LibraryTop);
+        card.cast_from_graveyard = hop == Some(HopFrom::Graveyard);
+        card.cast_from_command = hop == Some(HopFrom::CommandZone);
+    }
+
     /// CR 702.36b — cast a card with Morph face down as a 2/2 creature for {3}.
     /// The card is set face down (its real definition stashed) before going on
     /// the stack, so it's a nameless colorless 2/2 creature spell and enters the
@@ -9746,10 +9767,7 @@ impl GameState {
             .players[p]
             .remove_from_hand(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
-        if commander_hop {
-            card.cast_from_hand = false;
-            card.cast_from_command = true;
-        }
+        self.stamp_cast_zone(&mut card);
         card.turn_face_down();
         // Panoptic Projektor's discount is spent by this cast.
         if self.players[p].next_face_down_discount_this_turn != 0 {
@@ -10197,11 +10215,7 @@ impl GameState {
         }
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.adventuring = true;
         let mut events = receipt.auto_events;
         if !extra.is_empty() {
@@ -10279,11 +10293,7 @@ impl GameState {
         card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.omen_casting = true;
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -10484,11 +10494,7 @@ impl GameState {
         card.cast_mana_spent_by_color = spent_by_color(&receipt.pool_before, &self.players[p].mana_pool);
         // A hop through the hand (Muldrotha, Chainer, a library-top grant) is
         // a cast from the card's real zone, not from the hand.
-        card.cast_from_hand = self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
         card.split_cast = Some(if fused { 2 } else { 1 });
         let mut events = receipt.auto_events;
         events.push(GameEvent::SpellCast { player: p, card_id, face: CastFace::Front });
@@ -12325,9 +12331,9 @@ impl GameState {
             // or library cast (Gisa and Geralf) hops through this path. {0}
             // is never worse, so it is taken (CR 118.9).
             crate::mana::ManaCost::default()
-        } else if self.casting_hop == Some((card.id, crate::game::HopFrom::Exile)) {
-            // What the permission asks instead of the mana cost: the card's
-            // own, that many mana of any type, or nothing.
+        } else if self.lent_for_another_cost(&card) {
+            // What the permission asks instead of the mana cost: that many
+            // mana of any type, or nothing.
             card.granted_alt_cast_cost_eot.take().unwrap_or_default()
         } else if self.free_next_spell(p, &card).is_some() {
             // Apex Observatory's / World War Hulk's grant — taken for the same reason, and spent
@@ -17491,11 +17497,8 @@ impl GameState {
         let from_hand = zone == AltCastZone::Hand;
         // CR 601.2a — a card a hop moved into the hand to cast (graveyard,
         // library top) was not cast from the hand, as the normal path reads it.
-        card.cast_from_hand = from_hand && self.casting_hop.is_none_or(|(id, _)| id != card_id);
-        card.cast_from_exile = false;
-        card.cast_from_library = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::LibraryTop));
-        card.cast_from_graveyard = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::Graveyard));
-        card.cast_from_command = from_hand && self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
+        self.stamp_cast_zone(&mut card);
+        card.cast_from_hand &= from_hand;
         if alt.evoke_sacrifice {
             card.evoked = true;
         }

@@ -2190,30 +2190,6 @@ impl GameAction {
         )
     }
 
-    /// The card of a cast variant that runs the hand pipeline
-    /// (`cast_spell_with_convoke`) and so can cast a commander from the
-    /// command zone on a hop (CR 903.8; Adventure CR 716.3).
-    /// `CastFromCommandZone` and mutate have their own paths.
-    pub(crate) fn command_zone_hop_card(&self) -> Option<CardId> {
-        use GameAction as A;
-        match self {
-            A::CastSpellKicked { card_id, .. }
-            | A::CastSpellKickers { card_id, .. }
-            | A::CastSpellMultikicked { card_id, .. }
-            | A::CastBestow { card_id, .. }
-            | A::CastSpellWaterbend { card_id, .. }
-            | A::CastSpellConvoke { card_id, .. }
-            | A::CastSpellDelve { card_id, .. }
-            | A::CastSpellConvokeDelve { card_id, .. }
-            | A::CastFaceDown { card_id }
-            | A::CastSpellBack { card_id, .. }
-            | A::CastOmen { card_id, .. }
-            | A::CastSplitRight { card_id, .. }
-            | A::CastAdventure { card_id, .. } => Some(*card_id),
-            _ => None,
-        }
-    }
-
     /// The cast card of a `Cast*` action (all but `CastPrepareSpell`, which
     /// names a battlefield creature), for lock pieces that inspect the
     /// spell's types before payment.

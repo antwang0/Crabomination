@@ -6,7 +6,7 @@
 //! ([`GameState::pose_cost_cards`]): which cards escape or delve exiles, who taps, who exerts.
 
 use super::GameState;
-use super::buried_faces::aimed_face;
+use super::lent_cast::aimed_face;
 use super::types::{Attack, GameAction, GameError, GameEvent, PendingDecision, ResumeContext, Target};
 use crate::card::{CardId, CardInstance, CreatureType, Keyword, KeywordSlice};
 use crate::decision::{Decision, DecisionAnswer, PickValue};
@@ -394,13 +394,13 @@ impl GameState {
         }
     }
 
-    /// The other faces of a buried card something lets `seat` cast (`buried_faces.rs`).
+    /// The other faces of a buried card something lets `seat` cast (`lent_cast.rs`).
     fn buried_face_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
         for (face, effect, action) in Self::other_faces(c) {
-            let Some((_, grant)) = self.buried_face_grant(seat, &action) else { continue };
+            let Some((_, grant)) = self.buried_grant(seat, &action) else { continue };
             let cost = face.definition.cost.summary();
             let label = match grant {
-                super::buried_faces::FaceGrant::Escape { cards, .. } => format!("Escape {}: {cost}, exile {cards}", face.definition.name),
+                super::lent_cast::FaceGrant::Escape { cards, .. } => format!("Escape {}: {cost}, exile {cards}", face.definition.name),
                 _ => format!("Cast {} {cost}", face.definition.name),
             };
             let aim = |(at, more): Aimed, _: bool| aimed_face(action.clone(), at, more);
@@ -583,7 +583,7 @@ impl GameState {
             A::CastSplitRight { .. } | A::CastAdventure { .. } | A::CastOmen { .. } | A::CastSpellBack { .. }
                 if self.scratch.pending_escape_cards.is_none() =>
             {
-                let Some((c, super::buried_faces::FaceGrant::Escape { cards: n, .. })) = self.buried_face_grant(p, action) else {
+                let Some((c, super::lent_cast::FaceGrant::Escape { cards: n, .. })) = self.buried_grant(p, action) else {
                     return Ok(false);
                 };
                 (c.id, format!("Exile {n} other cards from your graveyard"), self.escape_fodder(p, c), n as usize, n as usize)

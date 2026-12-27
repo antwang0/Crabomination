@@ -122,7 +122,6 @@ mod etb_keyword_counters;
 #[doc(hidden)]
 pub mod combat;
 mod combat_history;
-pub(crate) mod buried_faces;
 mod camouflage;
 mod mana_from;
 mod lingering_song;
@@ -324,6 +323,7 @@ mod attached_rename;
 // The Master, Multiplied: your triggers can't remove your creature tokens.
 mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
+pub(crate) mod lent_cast;
 mod library_top_alt;
 mod live_mana;
 /// What a seat could really pay toward an amount asked as something resolves.
@@ -3266,7 +3266,7 @@ pub struct ResolutionScratch {
     /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
     #[serde(default)]
     pub(crate) pending_cast_forage: Option<Vec<CardId>>,
-    /// The cards a person exiles to escape another face than the front (`buried_faces.rs`). Never snapshots.
+    /// The cards a person exiles to escape another face than the front (`lent_cast.rs`). Never snapshots.
     #[serde(default)]
     pub(crate) pending_escape_cards: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
@@ -3351,6 +3351,9 @@ pub struct ResolutionScratch {
     /// `PlayerRef::HostileOpponent` (`name_the_opponent`). Never snapshots.
     #[serde(skip)]
     pub(crate) named_opponent: Option<(usize, usize)>,
+    /// The cast on its hop is by a permission that asks something else than the mana cost (`lent_cast.rs`).
+    #[serde(skip)]
+    pub(crate) lent_otherwise: bool,
     /// `ScratchBinding::UncalledFlips`: heads and tails, no winner or loser.
     #[serde(skip)]
     pub(crate) uncalled_flips: bool,
@@ -22466,7 +22469,7 @@ impl GameState {
         .then(|| self.stack.len());
         // CR 903.8 — a hand-pipeline cast variant of a commander still in the
         // command zone runs that pipeline on a hop (`game/helper_cast.rs`).
-        if let Some(id) = Self::hand_cast_card(&action) {
+        if let Some(id) = Self::commander_hop_card(&action) {
             let p = self.priority.player_with_priority;
             if !self.players[p].has_in_hand(id) && self.players[p].command.iter().any(|c| c.id == id) {
                 return self.cast_hopped_from_command_zone(p, id, |g| g.perform_action_dispatch(action));
@@ -22480,10 +22483,10 @@ impl GameState {
         if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
             return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
         }
-        // Another face of a card in the graveyard (`buried_faces.rs`); inside its hop the card is in the hand.
+        // A card in the graveyard (`lent_cast.rs`); inside its hop it is in the hand.
         let actor = self.priority.player_with_priority;
-        if let Some((id, grant)) = self.buried_face_grant(actor, &action).map(|(c, grant)| (c.id, grant)) {
-            return self.cast_buried_face(id, grant, |g| g.perform_action_dispatch(action));
+        if let Some((id, grant)) = self.buried_grant(actor, &action).map(|(c, grant)| (c.id, grant)) {
+            return self.cast_buried(id, grant, |g| g.perform_action_dispatch(action));
         }
         let events = match action {
             GameAction::PlayLand(id) => self.play_land(id),
