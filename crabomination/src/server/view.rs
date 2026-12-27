@@ -1377,12 +1377,6 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
             .split
             .as_ref()
             .is_some_and(|sp| sp.right.effect.requires_target()),
-        split_fusable: card.definition.split.as_ref().is_some_and(|sp| sp.fuse),
-        split_fused_needs_target: card.definition.split.as_ref().is_some_and(|sp| {
-            sp.fuse
-                && (card.definition.effect.requires_target()
-                    || sp.right.effect.requires_target())
-        }),
         has_gift: card.definition.gift.is_some(),
         gift_label: card
             .definition

@@ -32,7 +32,6 @@ fn ways() -> Vec<(&'static str, fn() -> CardDefinition, Way)> {
         ("spree", catalog::final_showdown, |card_id, _| A::CastSpellSpree { card_id, spree_modes: vec![0], target: None, additional_targets: vec![], x_value: None }),
         ("bestow", catalog::boon_satyr, |card_id, b| A::CastBestow { card_id, target: Some(perm(b.mine[0])), additional_targets: vec![], mode: None, x_value: None }),
         ("prototype", catalog::phyrexian_fleshgorger, |card_id, _| A::CastPrototype { card_id, target: None, additional_targets: vec![], mode: None, x_value: None }),
-        ("fuse", catalog::wear_tear, |card_id, b| A::CastSplitFused { card_id, target: Some(perm(b.rock)), additional_targets: vec![], mode: None, x_value: None }),
         ("door", catalog::bottomless_pool_locker_room, |card_id, _| A::CastRoomDoor { card_id, right: true }),
         ("morph", catalog::exalted_angel, |card_id, _| A::CastFaceDown { card_id }),
         ("mutate", catalog::gemrazer, |card_id, b| A::CastMutate { card_id, target: b.mine[0], on_top: true, x_value: None }),
@@ -295,4 +294,96 @@ fn a_free_cast_is_any_face_its_effect_names() {
     assert_eq!(faces(catalog::brazen_borrower(), None), ["Brazen Borrower", "Petty Theft"]);
     assert!(faces(catalog::brazen_borrower(), Some(R::Creature)).is_empty(), "no instant");
     assert!(faces(catalog::fire_ice(), Some(R::HasCardType(CardType::Instant))).len() == 2);
+}
+
+/// CR 601.2c — a person names one target at a time: whichever way a spell of two is cast, the second is asked for, and what
+/// was chosen for the cast is still so when it is. The client had sent slot 0 alone, and most of these went without.
+#[test]
+fn every_way_to_cast_asks_for_the_next_target() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    use crabomination::game::types::TurnStep;
+    let (target, more, mode, x_value) = (|b: &Board| Some(perm(b.mine[0])), Vec::new, None, None);
+    let prey = |g: &mut GameState| bury(g, 0, catalog::prey_upon());
+    type Setup<'a> = &'a dyn Fn(&mut GameState) -> CardId;
+    type Act<'a> = &'a dyn Fn(CardId, &Board) -> A;
+    let cast: Act = &|card_id, b| A::CastSpell { card_id, target: target(b), additional_targets: more(), mode, x_value };
+    let rows: [(&str, Setup, Act); 9] = [
+        ("the hand", &|g| hand(g, 0, catalog::prey_upon()), cast),
+        ("Kess", &|g| (ready(g, 0, catalog::kess_dissident_mage()), prey(g)).1, cast),
+        ("Future Sight", &|g| {
+            ready(g, 0, catalog::future_sight());
+            let id = g.add_card_to_library(0, catalog::prey_upon());
+            g.players[0].library.retain(|c| c.id == id);
+            id
+        }, cast),
+        ("a permission", &|g| lent(g, catalog::prey_upon(), true, false), cast),
+        ("Underworld Breach", &|g| {
+            ready(g, 0, catalog::underworld_breach());
+            (0..3).for_each(|_| _ = bury(g, 0, catalog::forest()));
+            prey(g)
+        }, &|card_id, b| A::CastEscape { card_id, target: target(b), additional_targets: more(), mode, x_value, exile_cards: vec![] }),
+        ("a free permission", &|g| lent(g, catalog::prey_upon(), false, false), &|card_id, b| {
+            A::CastFromZoneWithoutPaying { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("aftermath", &|g| bury(g, 0, catalog::prepare_fight()), &|card_id, b| {
+            A::CastAftermath { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("a split card's right half", &|g| hand(g, 0, catalog::flesh_blood()), &|card_id, b| {
+            A::CastSplitRight { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+        ("fuse", &|g| hand(g, 0, catalog::armed_dangerous()), &|card_id, b| {
+            A::CastSplitFused { card_id, target: target(b), additional_targets: more(), mode, x_value }
+        }),
+    ];
+    for (from, put, act) in rows {
+        let (mut g, b) = table();
+        g.players[0].wants_ui = true;
+        g.players[0].manual_mana = true;
+        g.step = TurnStep::PreCombatMain;
+        let id = put(&mut g);
+        flood(&mut g, 0);
+        g.perform_action(act(id, &b)).unwrap_or_else(|e| panic!("{from}: {e:?}"));
+        for _ in 0..6 {
+            let Some(p) = g.pending_decision.as_ref() else { break };
+            let answer = match &p.decision {
+                Decision::ChooseTarget { legal, .. } => {
+                    let at = if legal.contains(&perm(b.bear)) { perm(b.bear) } else { legal[0].clone() };
+                    DecisionAnswer::Target(at)
+                }
+                // What an escape exiles.
+                Decision::ChooseCards { candidates, min, .. } => {
+                    DecisionAnswer::Cards(candidates.iter().take(*min as usize).map(|c| c.0).collect())
+                }
+                d => panic!("{from}: {d:?}"),
+            };
+            g.perform_action(A::SubmitDecision(answer)).unwrap_or_else(|e| panic!("{from}: {e:?}"));
+        }
+        let named = g.stack.iter().find_map(|i| match i {
+            crabomination::game::types::StackItem::Spell { target, additional_targets, .. } => {
+                Some((target.clone(), additional_targets.clone()))
+            }
+            _ => None,
+        });
+        assert_eq!(named, Some((target(&b), vec![perm(b.bear)])), "{from}");
+    }
+}
+
+/// CR 702.102 — fused, a split card is two spells' worth of targets, each fit for its own half; from the hand alone.
+#[test]
+fn fuse_is_for_the_hand() {
+    let (mut g, b) = table();
+    let ward = ready(&mut g, 1, catalog::underworld_breach());
+    let id = hand(&mut g, 0, catalog::wear_tear());
+    flood(&mut g, 0);
+    let both = |card_id, second| A::CastSplitFused { card_id, target: Some(perm(b.rock)), additional_targets: vec![perm(second)], mode: None, x_value: None };
+    assert!(g.perform_action(both(id, b.bear)).is_err(), "Tear's target is an enchantment");
+    g.perform_action(both(id, ward)).expect("Wear and Tear");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(b.rock).is_none() && g.battlefield_find(ward).is_none());
+    let (mut g, b) = table();
+    let ward = ready(&mut g, 1, catalog::underworld_breach());
+    let id = lent(&mut g, catalog::wear_tear(), true, false);
+    flood(&mut g, 0);
+    let both = A::CastSplitFused { card_id: id, target: Some(perm(b.rock)), additional_targets: vec![perm(ward)], mode: None, x_value: None };
+    assert!(g.perform_action(both).is_err());
 }

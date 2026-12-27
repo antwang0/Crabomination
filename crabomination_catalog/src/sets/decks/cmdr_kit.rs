@@ -316,6 +316,21 @@ pub fn targets(min: u8, max: u8, filter: R, each: Effect) -> Effect {
     }
 }
 
+/// "Change the text of target [`filter`] by replacing all instances of one color word with another or one basic land type
+/// with another": which kind of word is chosen as it resolves.
+pub fn reword(filter: R, duration: Duration) -> Effect {
+    let what = || Selector::Target(0);
+    targets(
+        1,
+        1,
+        filter,
+        crate::effect::shortcut::your_choice_of([
+            ("A color word", Effect::ReplaceColorWord { what: what(), duration }),
+            ("A basic land type", Effect::ReplaceBasicLandType { what: what(), duration }),
+        ]),
+    )
+}
+
 pub fn shield(target: Selector, amount: i32) -> Effect {
     Effect::PreventNextDamage {
         target,

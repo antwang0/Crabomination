@@ -253,10 +253,9 @@ pub struct TargetingState {
     /// chosen mode indices — the eventual submit routes through
     /// `GameAction::CastSpellSpree`. Set by the spree mode-picker modal.
     pub pending_spree_modes: Option<Vec<u8>>,
-    /// When `Some`, the pending cast is a split-card half (CR 709) — the
-    /// eventual submit routes through `CastSplitRight` / `CastSplitFused`.
-    /// Set by the half-picker modal.
-    pub pending_split: Option<SplitCastChoice>,
+    /// When `true`, the pending cast is a split card's right half (CR 709):
+    /// `CastSplitRight`. Set by the half-picker modal.
+    pub pending_split: bool,
     /// When `true`, the pending cast promises its Gift to an opponent (CR
     /// 702.165) — the eventual submit routes through `GameAction::CastGift`.
     /// Set by the right-click "Cast (promise gift)" affordance.
@@ -395,13 +394,6 @@ impl HandCastVariant {
             Self::Retrace => A::CastRetrace { card_id, target, additional_targets, mode, x_value },
         }
     }
-}
-
-/// Which split-card cast shape the half-picker selected.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SplitCastChoice {
-    Right,
-    Fused,
 }
 
 /// Which pay-N-times cast mechanic the stepper is configuring.

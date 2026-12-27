@@ -976,16 +976,12 @@ pub fn echo_chamber() -> CardDefinition {
 /// Whim of Volrath — {U} Instant, buyback {2}. Rewrite one colour word or one
 /// basic land type on a permanent for the turn.
 pub fn whim_of_volrath() -> CardDefinition {
-    let what = || target_filtered(R::Permanent);
     CardDefinition {
         name: "Whim of Volrath",
         cost: cost(&[u()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Buyback(cost(&[generic(2)]))],
-        effect: Effect::ChooseMode(vec![
-            Effect::ReplaceColorWord { what: what(), duration: Duration::EndOfTurn },
-            Effect::ReplaceBasicLandType { what: what(), duration: Duration::EndOfTurn },
-        ]),
+        effect: crate::sets::decks::cmdr_kit::reword(R::Permanent, Duration::EndOfTurn),
         ..Default::default()
     }
 }

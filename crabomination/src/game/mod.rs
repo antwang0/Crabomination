@@ -325,6 +325,7 @@ mod token_shield;
 // CR 118.9 — an alternative cost for a spell cast off the library top.
 pub(crate) mod lent_cast;
 pub(crate) mod free_face;
+mod next_target;
 mod library_top_alt;
 mod live_mana;
 /// What a seat could really pay toward an amount asked as something resolves.
@@ -22215,15 +22216,19 @@ impl GameState {
     }
 
     /// A declined "up to N targets" slot is scoped to one cast attempt. The
-    /// attempt ends when the cast lands (the card is no longer in the caster's
-    /// hand or graveyard, and nothing more is asked) — everything before that is a replay of the same decision,
+    /// attempt ends when the cast lands (the card is no longer where it was cast
+    /// from, and nothing more is asked) — everything before that is a replay of the same decision,
     /// including the `ManualTapRequired` bounces, so the record has to survive
     /// those.
     fn clear_stale_target_suppression(&mut self) {
+        use crate::card::Zone as CastZone;
         if let Some(declined) = &self.scratch.suppress_extra_target_prompts
             && self.pending_decision.is_none()
             && !self.players[declined.caster].hand.iter().any(|c| c.id == declined.card_id)
-            && !self.players[declined.caster].graveyard.iter().any(|c| c.id == declined.card_id)
+            && !matches!(
+                self.find_card_zone(declined.card_id),
+                Some(CastZone::Graveyard | CastZone::Exile | CastZone::Command | CastZone::Library)
+            )
         {
             self.scratch.suppress_extra_target_prompts = None;
         }
@@ -22492,7 +22497,7 @@ impl GameState {
         if self.zone_cast_target_misfit(&action) {
             return Err(GameError::SelectionRequirementViolated);
         }
-        if self.pose_cast_x(&action) || self.pose_cost_cards(&action)? {
+        if self.pose_cast_x(&action) || self.pose_cost_cards(&action)? || self.asks_next_target(&action) {
             return Ok(Vec::new());
         }
         self.ask_or_pay(&action);
@@ -32096,11 +32101,7 @@ impl GameState {
             }
             ResumeContext::CastExtraTargetPick { caster, action } => {
                 let mut action = *action;
-                let (GameAction::CastSpell { additional_targets, card_id, target, .. }
-                | GameAction::CastFlashback { additional_targets, card_id, target, .. }) = &mut action
-                else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
+                let Some(card_id) = action.cast_card_id() else { return Err(GameError::DecisionAnswerMismatch) };
                 // An off-board slot answers through the `ChooseCards` modal:
                 // one card is the pick, none the decline.
                 let answer = match answer {
@@ -32111,17 +32112,18 @@ impl GameState {
                     other => other,
                 };
                 match answer {
-                    DecisionAnswer::Target(t) => additional_targets.push(t),
+                    DecisionAnswer::Target(t) => action.later_targets().ok_or(GameError::DecisionAnswerMismatch)?.push(t),
                     // "Up to N targets" decline: replay the cast without
                     // appending, suppressing further slot prompts so the
                     // selection ends here — and keep it suppressed for the
                     // manual-tap replays of this same cast.
                     DecisionAnswer::DeclineTarget => {
+                        let (target, more) = action.targets();
                         self.scratch.suppress_extra_target_prompts = Some(DeclinedExtraTargets {
                             caster,
-                            card_id: *card_id,
-                            target: target.clone(),
-                            additional_targets: additional_targets.clone(),
+                            card_id,
+                            target: target.cloned(),
+                            additional_targets: more.to_vec(),
                         });
                     }
                     _ => return Err(GameError::DecisionAnswerMismatch),

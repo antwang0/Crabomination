@@ -1237,7 +1237,7 @@ fn build_pending_cast(
     mode: Option<usize>,
     cast_back: bool,
     pay_times: Option<(u32, crate::game::PayTimesMechanic)>,
-    split: Option<crate::game::SplitCastChoice>,
+    split: bool,
     gift: bool,
     omen: bool,
     kicked: bool,
@@ -1293,19 +1293,16 @@ fn build_pending_cast(
         };
     }
     match (split, pay_times) {
-        (Some(crate::game::SplitCastChoice::Right), _) => GameAction::CastSplitRight {
+        (true, _) => GameAction::CastSplitRight {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
-        (Some(crate::game::SplitCastChoice::Fused), _) => GameAction::CastSplitFused {
-            card_id, target, additional_targets: vec![], mode, x_value: None,
-        },
-        (None, Some((times, mechanic))) => {
+        (false, Some((times, mechanic))) => {
             popups::pay_times_cast_action(mechanic, card_id, times, target, mode)
         }
-        (None, None) if cast_back => GameAction::CastSpellBack {
+        (false, None) if cast_back => GameAction::CastSpellBack {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
-        (None, None) => GameAction::CastSpell {
+        (false, None) => GameAction::CastSpell {
             card_id, target, additional_targets: vec![], mode, x_value: None,
         },
     }
@@ -1446,7 +1443,7 @@ pub(crate) fn may_aim_at_nothing(cv: &crabomination::net::ClientView, targeting:
         };
     }
     // Another face or half aims at something of its own.
-    if targeting.back_face_pending || targeting.pending_omen || targeting.pending_split.is_some() {
+    if targeting.back_face_pending || targeting.pending_omen || targeting.pending_split {
         return false;
     }
     let Some(id) = targeting.pending_card_id else { return false };
@@ -1501,7 +1498,7 @@ pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate
     targeting.pending_prepare_source = None;
     targeting.pending_pay_times = None;
     targeting.pending_spree_modes = None;
-    targeting.pending_split = None;
+    targeting.pending_split = false;
     targeting.pending_gift = false;
     targeting.pending_omen = false;
     targeting.pending_kicked = false;

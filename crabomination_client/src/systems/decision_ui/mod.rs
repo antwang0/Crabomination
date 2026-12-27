@@ -1271,8 +1271,7 @@ pub fn handle_confirm(
                     }
                     if let Some(pc) = pending_cast.0.as_mut()
                         && crate::net_plugin::cast_action_card_id(&pc.action) == *source
-                        && let Some(slot) =
-                            crate::net_plugin::cast_action_target_mut(&mut pc.action)
+                        && let Some(slot) = pc.action.target_slot()
                         && slot.is_none()
                     {
                         *slot = Some(target);

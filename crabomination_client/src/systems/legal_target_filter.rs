@@ -76,7 +76,7 @@ fn of_the_cast(cv: &ClientView, targeting: &crate::game::TargetingState) -> Opti
     let other = targeting.pending_omen
         || targeting.pending_gift
         || targeting.pending_reinforce
-        || targeting.pending_split.is_some()
+        || targeting.pending_split
         || targeting.pending_spree_modes.is_some()
         || targeting.pending_way.is_some()
         || !targeting.pending_kicker_options.is_empty()

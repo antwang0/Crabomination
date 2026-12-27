@@ -187,6 +187,7 @@ impl GameState {
         }
         self.delve_way(template, seat, c, WayZone::Hand, out);
         self.casualty_ways(template, seat, c, WayZone::Hand, out);
+        self.fused_way(template, seat, c, out);
         let fodder = self.reduction_fodder(seat, c);
         if let Some(first) = fodder.first() {
             let from_hand = self.players[seat].has_in_hand(*first);
@@ -226,6 +227,17 @@ impl GameState {
                 }
             }
         }
+    }
+
+    /// CR 702.102a — both halves at once, from the hand only: the left's targets, then the right's.
+    fn fused_way(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let (card_id, def) = (c.id, &c.definition);
+        let Some(right) = def.split.as_ref().filter(|s| s.fuse).map(|s| &s.right) else { return };
+        let both = Effect::SlotGroups(vec![def.effect.clone(), right.effect.clone()]);
+        let label = format!("Cast fused {}{}", def.cost.summary(), right.cost.summary());
+        self.offer_cast(template, seat, c, WayZone::Hand, label, &both, |(target, additional_targets), _| {
+            GameAction::CastSplitFused { card_id, target, additional_targets, mode: None, x_value: None }
+        }, out);
     }
 
     fn casualty_ways(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {

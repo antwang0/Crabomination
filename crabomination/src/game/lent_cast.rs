@@ -20,7 +20,7 @@ pub(crate) enum LentKind {
     Added,
     /// CR 118.9 — instead of the mana cost: overload, evoke, bestow, morph, mutate.
     Alternative,
-    /// The card is another spell at a mana cost of its own: a prototype, a Room's door, a fused split card.
+    /// The card is another spell at a mana cost of its own: a prototype, a Room's door.
     Shape,
     /// Another face of the card.
     Face,
@@ -54,7 +54,7 @@ pub(crate) fn lent_kind(action: &GameAction) -> Option<(CardId, LentKind)> {
         | A::CastBestow { card_id, .. }
         | A::CastFaceDown { card_id }
         | A::CastMutate { card_id, .. } => (*card_id, K::Alternative),
-        A::CastPrototype { card_id, .. } | A::CastRoomDoor { card_id, .. } | A::CastSplitFused { card_id, .. } => (*card_id, K::Shape),
+        A::CastPrototype { card_id, .. } | A::CastRoomDoor { card_id, .. } => (*card_id, K::Shape),
         A::CastSplitRight { card_id, .. } | A::CastAdventure { card_id, .. } | A::CastOmen { card_id, .. } | A::CastSpellBack { card_id, .. } => {
             (*card_id, K::Face)
         }

@@ -815,7 +815,15 @@ pub(crate) fn take_way(
     targeting.pending_way = Some(way.clone());
     // Another half aims at what the catalog's front doesn't: the engine judges the pick.
     use crabomination::game::GameAction as A;
-    let front = !matches!(way.action, A::CastAftermath { .. } | A::CastSpellBack { .. } | A::CastAdventure { .. } | A::CastOmen { .. });
+    let front = !matches!(
+        way.action,
+        A::CastAftermath { .. }
+            | A::CastSpellBack { .. }
+            | A::CastAdventure { .. }
+            | A::CastOmen { .. }
+            | A::CastSplitRight { .. }
+            | A::CastSplitFused { .. }
+    );
     *legal_targets = cv
         .filter(|_| front)
         .and_then(|cv| crate::systems::legal_target_filter::enumerate_for_cast(cv, &way.name, None))

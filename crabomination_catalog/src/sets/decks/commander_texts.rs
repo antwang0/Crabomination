@@ -522,6 +522,11 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 },
             });
         }),
+        ("Dina's Guidance", |d| {
+            // Where the card goes is chosen as it resolves.
+            let find = |to| Effect::Search { who: PlayerRef::You, filter: R::Creature, to };
+            d.effect = your_choice_of([("Hand", find(ZoneDest::Hand(PlayerRef::You))), ("Graveyard", find(ZoneDest::Graveyard))]);
+        }),
         ("Divergent Equation", |d| {
             // "Up to X target instant and/or sorcery cards from your graveyard."
             let card = R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery));
@@ -893,6 +898,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             let effect = std::mem::replace(&mut d.triggered_abilities[0].effect, Effect::Noop);
             d.triggered_abilities[0].effect = Effect::OptionalTargets { min: 0, body: Box::new(effect) };
         }),
+        ("Mind Bend", |d| d.effect = super::cmdr_kit::reword(R::Permanent, Duration::Permanent)),
         ("Mind Roots", |d| {
             // Which land is chosen, and none may be.
             if let Effect::Seq(steps) = &mut d.effect {
@@ -1446,14 +1452,8 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Tormented Pariah", |d| back_is(d, Color::Red)),
         ("Trait Doctoring", |d| {
-            // Which kind of word is chosen on resolution.
-            let (what, duration) = (|| Selector::Target(0), Duration::EndOfTurn);
-            let reword = your_choice_of([
-                ("A color word", Effect::ReplaceColorWord { what: what(), duration }),
-                ("A basic land type", Effect::ReplaceBasicLandType { what: what(), duration }),
-            ]);
             if let Effect::Seq(steps) = &mut d.effect {
-                steps[0] = super::cmdr_kit::targets(1, 1, R::Permanent, reword);
+                steps[0] = super::cmdr_kit::reword(R::Permanent, Duration::EndOfTurn);
             }
         }),
         ("Triumph of Gerrard", |d| {
