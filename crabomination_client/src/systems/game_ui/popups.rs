@@ -1536,13 +1536,9 @@ pub fn spawn_spree_cast_modal(
 }
 
 /// Toggle / confirm / cancel handling for the Spree mode picker. Confirm
-/// submits directly for untargeted spells; targeted ones arm the targeting
-/// cursor with the chosen modes so the click-submit routes through
-/// `CastSpellSpree`.
+/// submits the modes; the engine asks for the targets they want.
 pub fn handle_spree_cast_buttons(
     mut state: ResMut<crate::game::SpreeCastState>,
-    mut targeting: ResMut<TargetingState>,
-    view: Res<CurrentView>,
     outbox: Option<Res<NetOutbox>>,
     toggle_q: Query<(&Interaction, &SpreeModeToggle), Changed<Interaction>>,
     confirm_q: Query<&Interaction, (Changed<Interaction>, With<SpreeConfirmButton>)>,
@@ -1583,19 +1579,7 @@ pub fn handle_spree_cast_buttons(
         if modes.is_empty() {
             return; // CR 702.172: at least one mode must be chosen.
         }
-        let needs_target = view.0.as_ref().is_some_and(|cv| {
-            cv.players.get(cv.your_seat).is_some_and(|p| {
-                p.hand.iter().any(|h| matches!(h,
-                    crabomination::net::HandCardView::Known(k)
-                    if k.id == spell_id && k.needs_target))
-            })
-        });
-        if needs_target {
-            targeting.active = true;
-            targeting.pending_card_id = Some(spell_id);
-            targeting.back_face_pending = false;
-            targeting.pending_spree_modes = Some(modes);
-        } else if let Some(outbox) = &outbox {
+        if let Some(outbox) = &outbox {
             outbox.submit(GameAction::CastSpellSpree {
                 card_id: spell_id, spree_modes: modes, target: None,
                 additional_targets: vec![], x_value: None,

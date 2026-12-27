@@ -1326,56 +1326,26 @@ impl GameState {
         out
     }
 
-    /// CR 702.172 — hand Spree cards the caster could cast right now choosing
-    /// the single cheapest mode. Offered so the client surfaces the per-mode
-    /// cost picker; the actual mode/target choice happens in the UI.
+    /// CR 702.172 — hand Spree cards the caster could cast right now with some
+    /// one mode. Offered so the client surfaces the per-mode cost picker; the
+    /// actual mode/target choice happens in the UI.
     fn spreeable_hand_cards_on(&self, template: &GameState, caster: usize) -> Vec<CardId> {
-        let candidates: Vec<(CardId, usize)> = self.players[caster]
+        use crate::effect::Effect;
+        let castable = |id: CardId, mode: usize, eff: &Effect| {
+            let (target, additional_targets) =
+                if eff.requires_target() { self.cast_probe_targets(eff, caster, None, false) } else { (None, Vec::new()) };
+            let spree_modes = vec![mode as u8];
+            Self::would_accept_on(template, GameAction::CastSpellSpree { card_id: id, spree_modes, target, additional_targets, x_value: None })
+        };
+        self.players[caster]
             .hand
             .iter()
-            .filter_map(|c| match &c.definition.effect {
-                crate::effect::Effect::Spree { modes } | crate::effect::Effect::Tiered { modes }
-                    if !modes.is_empty() =>
-                {
-                    // Probe the cheapest single mode (by mana value).
-                    let cheapest = modes
-                        .iter()
-                        .enumerate()
-                        .min_by_key(|(_, m)| m.cost.cmc())
-                        .map(|(i, _)| i)?;
-                    Some((c.id, cheapest))
-                }
-                _ => None,
+            .filter(|c| match &c.definition.effect {
+                Effect::Spree { modes } | Effect::Tiered { modes } => modes.iter().enumerate().any(|(i, m)| castable(c.id, i, &m.effect)),
+                _ => false,
             })
-            .collect();
-        let mut out = Vec::new();
-        for (id, mode) in candidates {
-            let effect = self.players[caster].hand.iter().find(|c| c.id == id).map(|c| {
-                if let crate::effect::Effect::Spree { modes }
-                | crate::effect::Effect::Tiered { modes } = &c.definition.effect
-                {
-                    modes[mode].effect.clone()
-                } else {
-                    crate::effect::Effect::Noop
-                }
-            });
-            let (target, additional_targets) = match &effect {
-                Some(eff) if eff.requires_target() => {
-                    self.cast_probe_targets(eff, caster, None, false)
-                }
-                _ => (None, Vec::new()),
-            };
-            if Self::would_accept_on(template, GameAction::CastSpellSpree {
-                card_id: id,
-                spree_modes: vec![mode as u8],
-                target,
-                additional_targets,
-                x_value: None,
-            }) {
-                out.push(id);
-            }
-        }
-        out
+            .map(|c| c.id)
+            .collect()
     }
 
     /// CR 702.33c — hand cards with Multikicker the caster could cast paying
@@ -1780,7 +1750,8 @@ impl GameState {
                         Some(first.id)
                     }
                 };
-                let effect = &c.definition.effect;
+                // Cleaved or overloaded, it aims at something else.
+                let effect = alt.effect_override.as_ref().unwrap_or(&c.definition.effect);
                 let (target, additional_targets) =
                     if effect.requires_target() { self.cast_probe_targets(effect, caster, None, false) } else { (None, Vec::new()) };
                 let cast = GameAction::CastSpellAlternative {

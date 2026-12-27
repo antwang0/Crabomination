@@ -15154,7 +15154,7 @@ impl GameState {
         // is replayed once per mana tap, and every one of those replays
         // is the same declined decision.
         let suppressed = self.further_targets_declined(card_id, target.as_ref(), additional_targets);
-        let slot_info = if !suppressed && target.is_some() && self.seat_prompts(p) {
+        let slot_info = if !suppressed && self.seat_prompts(p) {
             self.find_card_anywhere(card_id).and_then(|card| {
                 // CR 205.4e — a legendary sorcery with no legend behind it is refused, not asked about.
                 if !self.legendary_spell_castable(p, &card.definition) {
@@ -15170,11 +15170,11 @@ impl GameState {
                 }
                 // Total: a slot count past `u8` is past every printed cap
                 // (an unbounded slot run once overflowed here).
-                let slot = u8::try_from(1 + additional_targets.len()).ok()?;
+                let slot = u8::try_from(target.iter().count() + additional_targets.len()).ok()?;
                 if self.past_cap(effect, usize::from(slot), x_value.unwrap_or(0), card_id, p) {
                     return None;
                 }
-                effect.target_filter_for_slot_in_mode(slot, mode)
+                effect.target_filter_for_slot_in_mode_kicked(slot, mode, matches!(cast, GameAction::CastSpellKicked { .. }))
                     .map(|f| {
                         (
                             f.resolve_x(x_value.unwrap_or(0)),
@@ -15283,11 +15283,21 @@ impl GameState {
             // the cast's own check will: Common Goal offered its third slot the
             // creature in its second, and refused it.
             self.target_slots_scratch = chosen.iter().map(|t| Some((*t).clone())).collect();
+            let stacked: Vec<Target> = self
+                .stack
+                .iter()
+                .filter(|_| filter.mentions_stack_object())
+                .filter_map(|it| match it {
+                    StackItem::Spell { card, .. } => Some(Target::Permanent(card.id)),
+                    StackItem::Trigger { .. } => None,
+                })
+                .collect();
             let candidates: Vec<Target> = self.with_frozen_layers(|s| {
                 s.battlefield
                     .iter()
                     .map(|c| Target::Permanent(c.id))
                     .chain((0..s.players.len()).map(Target::Player))
+                    .chain(stacked.iter().cloned())
                     .filter(|t| {
                         distinct.is_none_or(|first| !chosen.iter().skip(first).any(|c| *c == t))
                             && (named_controllers.is_empty()

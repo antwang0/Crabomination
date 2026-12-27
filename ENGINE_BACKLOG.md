@@ -198,9 +198,27 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — the 🟡 rows of INCOMPLETE_CARDS (tables from "Exchange of Words" down), the reload mismatch of seed 36739, the last `mb2` / `sld` cards
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-eighth, `01WRuXc4yR` routine) — a spell cast as an effect resolves is a spell
 
-Pod seeds 37000-37099; card files `decks::playtest_{t,u}`; tests `recent_b::{playtest_t,open_rows_d}`.
+Claimed: `Effect::CastWithoutPayingImmediate` for every face, optional additional costs (kicker, buyback, ...) on a cast made while an
+effect resolves; pod seeds 37300-37399; tests `recent_b::cast_midway_{a..}`; new `meta_sweep` relations in `meta_sweep_parts/midway.rs`.
+
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fifth, `01WRuXc3y8` routine) — a permission is for every face and every payment, and a person is asked for the targets the client left out
+
+- ✅ **CR 601.2c: a cast sent without its targets asks a person for them** (`game/next_target.rs`). The client knew only what a card's front aims at: **a targeted Adventure (Stomp), a pitched Force of Will, a cleaved
+  or prowled spell went out aimless and was refused**, a spree asked for a target if any mode had one, and an aftermath, right, fused or escaped spell of two targets went without the second.
+- ✅ **CR 118.9 / 601.2b: a spell cast by a permission is paid for like one from the hand** (`game/lent_cast.rs`): kicked, bought back, overloaded, evoked, convoked, bestowed, morphed … from the graveyard, exile and the library's
+  top. 62 pairs of payment and zone were refused (`recent_b::pay_anywhere` is the matrix); a person's menu lists them (`play_ways.rs`).
+- ✅ **CR 709.3a / 712.11b / 715.3a: a permission is for every face that is such a spell** (Petty Theft under Kess, no Stomp under Karador), an escape something gave a card for each face (Underworld Breach on Ice), and
+  **a cascade, discover, Possibility Storm, Etali or Kaya's emblem too** (`game/free_face.rs`): Stomp off a Bloodbraid Elf, never Tibalt off Valki (CR 702.85a). Bots settle each face.
+- ✅ **CR 702.102: fuse** — a person was never offered a fused spell with targets; each half's targets are checked against that half; from the hand only.
+- ✅ `GameAction::{target_slot, add_target, x_slot}` replace the client's lists of casts by hand; each list lacked some (a right half off `PlayWay::aimed`, X of a kicked spell).
+- ✅ **`CRAB_POD_LISTED=1` asks whether that way of playing the card is listed**, not only the card: spree cards were offered by their cheapest mode alone (Requisition Raid with no artifact in play), cleave by the uncleaved target.
+- ✅ Confusion in the Ranks and Necrotic Plague target; Secret Arcade's and Biotransference's spells change type for everyone; uncalled coins; Fortune's saddler; Panglacial Wurm offered to a person and a pod bot; Dina's Guidance,
+  Mind Bend, Whim of Volrath, Crystal Spray, Dream Cache and Dark Tutor choose as they resolve (CR 608.2d).
+- ✅ The open "reload mismatch" (seed 36739) was the probe's: it answered fewer questions than the game had asked. `CRAB_POD_RELOAD_DUMP` writes both sides of a difference.
+- 💡 `CastWithoutPayingImmediate` (some 90 cards: Galvanoth, Discover the Impossible) still casts the front only: it can't say which spells it allows. `Effect::CastFreeNaming { fits }` can.
+- 💡 A lent spell with both convoke and delve is offered with one of them at a time. Bolas's Citadel takes no kicker. A permission's kicked or overloaded casts aren't among a bot's candidates.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-seventh, `01WRuXc4x2` routine) — what happens at once, and costs paid too late
 
@@ -296,11 +314,9 @@ A short run: its challenge decks were written at the same hour as the two-hundre
 - ⚠ **A helper that resolves an effect by hand leaves a Commander game's enters triggers held** (`arrival_triggers.rs`): cast the card in the test instead. ⚠ A card goes to its owner's hand, so "put their card into your hand" (Gifts Given, Spy Eye, Naughty // Nice) can't be written.
 - 💡 **`--probe seated` with this binary, A to B read (700 of ~10,000 rows):** most empty rows want something the probe's board lacks. Arcum Dagsson never aimed at its own artifact creature (fixed). Leads left: Bomat Courier's cash-in, a commander's own `{T}`.
 - ✅ **CR 712.8a: a land played as a modal card's back forgot its front through a save** (`CardInstanceWire::played_as_back`): after a reload it went to the graveyard as the land. Found by `CRAB_POD_RELOAD=1` pods.
-- **OPEN:** a reload still changes one payment: `CRAB_POD_RELOAD=1 CRAB_POD_SALT=45 bot_ladder --commander --pod-random --seats 6 --seed 36739 --first 0 --games 1`, action 2714, Spoils of War at X = 6: the played copy taps four permanents the
-  reloaded one leaves untapped (the row is cut at its first eight differences; print them all first). The only one in four games, ~13,700 actions, once the back faces were right.
 - 🔎 Slow, not stuck (stacks taken 20 s apart are in different decisions): `CRAB_POD_SALT=45 CRAB_POD_VARIANT=grand bot_ladder --commander --pod-random --seats 3 --seed 36744 --first 1 --games 1`, past 15 minutes with debug assertions at 73 permanents;
   the layer gather is under every sample.
-- **OPEN:** an escape on Underworld Breach's odd cards; Warping Wurm; Volrath. Pods: 36710-36766 on every variant, salted, strict answers (54 clean sets of 15 or 25 games, 0 panics, one real draw; two reload sets and 36744 timed out).
+- **OPEN:** Warping Wurm; Volrath. Pods: 36710-36766 on every variant, salted, strict answers (54 clean sets of 15 or 25 games, 0 panics, one real draw; two reload sets and 36744 timed out).
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-second, `01WRuXc2D8` routine) — attachments that remember their host, text changed on the stack, words for the rare effects, and 2 MB of trackers retired
 
@@ -610,7 +626,6 @@ Tests `recent_b::judge_calls_{k..z,za..ze}`, `core_rules::free_cast_asks` over `
 - ✅ The client's "game you left" could offer an older one: two names given in one second sorted 9 after 10 (`game_record::new_name`).
 - **⚠** A test that puts a permanent straight into a Commander game (`resolve_effect`) hears its entry only at the next `check_state_based_actions`:
   `judge_kit::enters` settles. A duel sweeps mid-resolution, so ask a rules question in `judge_kit::pod`.
-- **OPEN:** an escape given to a split or modal card (Underworld Breach) casts the front only.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-thirty-seventh, `01WRuXc3aQ` routine) — two hundred judge questions, and mana with strings attached
 

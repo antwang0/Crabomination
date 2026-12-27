@@ -2436,9 +2436,15 @@ impl GameAction {
         )
     }
 
-    /// Slots 1+ of [`Self::targets`], to add to.
-    pub fn later_targets(&mut self) -> Option<&mut Vec<Target>> {
-        with_targets!(self, |_target, more| Some(more), _ => None,)
+    /// Name `t` in the first slot of [`Self::targets`] still empty.
+    pub fn add_target(&mut self, t: Target) {
+        with_targets!(self, |target, more| match target {
+                None => *target = Some(t),
+                Some(_) => more.push(t),
+            },
+            GameAction::ActivateLoyaltyAbility { target, .. } => *target = Some(t),
+            _ => {}
+        )
     }
 }
 

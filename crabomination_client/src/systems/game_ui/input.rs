@@ -395,7 +395,6 @@ pub fn handle_game_input(
                         targeting.pending_omen,
                         targeting.pending_kicked,
                         targeting.pending_kicker_options.clone(),
-                        targeting.pending_spree_modes.clone(),
                         targeting.pending_helpers.clone(),
                         targeting.pending_cast_variant,
                         targeting.pending_way.as_ref(),
@@ -438,7 +437,6 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
                             targeting.pending_way.as_ref(),
@@ -528,7 +526,6 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
                             targeting.pending_way.as_ref(),
@@ -583,7 +580,6 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
                             targeting.pending_way.as_ref(),
@@ -645,7 +641,6 @@ pub fn handle_game_input(
                             targeting.pending_omen,
                             targeting.pending_kicked,
                             targeting.pending_kicker_options.clone(),
-                            targeting.pending_spree_modes.clone(),
                             targeting.pending_helpers.clone(),
                             targeting.pending_cast_variant,
                             targeting.pending_way.as_ref(),
@@ -1242,7 +1237,6 @@ fn build_pending_cast(
     omen: bool,
     kicked: bool,
     kicker_options: Vec<u8>,
-    spree_modes: Option<Vec<u8>>,
     helpers: Option<(Vec<CardId>, crate::game::HelperMechanic)>,
     variant: Option<crate::game::HandCastVariant>,
     way: Option<&crabomination::net::PlayWay>,
@@ -1261,11 +1255,6 @@ fn build_pending_cast(
         return popups::helper_cast_action(mechanic, card_id, helpers, target, mode);
     }
     // CR 702.172 — a Spree/Tiered cast carries its chosen mode indices.
-    if let Some(spree_modes) = spree_modes {
-        return GameAction::CastSpellSpree {
-            card_id, spree_modes, target, additional_targets: vec![], x_value: None,
-        };
-    }
     // CR 702.165 — a promised Gift is its own cast action; it can't combine
     // with the split / pay-times / back-face shapes.
     if gift {
@@ -1497,7 +1486,6 @@ pub(super) fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate
     targeting.pending_reconfigure_source = None;
     targeting.pending_prepare_source = None;
     targeting.pending_pay_times = None;
-    targeting.pending_spree_modes = None;
     targeting.pending_split = false;
     targeting.pending_gift = false;
     targeting.pending_omen = false;

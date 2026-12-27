@@ -87,7 +87,11 @@ fn wrapper(action: &mut GameAction) -> Option<Announced<'_>> {
 }
 
 /// `whole` with what the questions so far added to the cast inside it.
-fn graft(mut whole: GameAction, inner: GameAction) -> GameAction {
+fn graft(mut whole: GameAction, mut inner: GameAction) -> GameAction {
+    // Asked of the whole cast (`next_target.rs`), which carries the answer.
+    if std::mem::discriminant(&whole) == std::mem::discriminant(&inner) && wrapper(&mut inner).is_some() {
+        return inner;
+    }
     if let GameAction::CastSpell { target, additional_targets, mode, x_value, .. }
     | GameAction::CastSpellKicked { target, additional_targets, mode, x_value, .. } = inner
         && let Some((t, more, m, x)) = wrapper(&mut whole)

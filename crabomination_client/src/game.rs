@@ -249,10 +249,6 @@ pub struct TargetingState {
     /// routes through the matching `CastSpell*` action. Set by the
     /// pay-times stepper.
     pub pending_pay_times: Option<(u32, PayTimesMechanic)>,
-    /// When `Some`, the pending cast is a Spree/Tiered spell with these
-    /// chosen mode indices — the eventual submit routes through
-    /// `GameAction::CastSpellSpree`. Set by the spree mode-picker modal.
-    pub pending_spree_modes: Option<Vec<u8>>,
     /// When `true`, the pending cast is a split card's right half (CR 709):
     /// `CastSplitRight`. Set by the half-picker modal.
     pub pending_split: bool,

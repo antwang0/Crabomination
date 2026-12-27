@@ -1041,3 +1041,12 @@ fn a_person_is_offered_a_lent_cards_payments() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, 16);
 }
+
+/// CR 702.172 — a Spree spell is castable for any one of its modes: Requisition Raid with no artifact to destroy.
+#[test]
+fn a_spree_spell_is_offered_for_its_later_modes() {
+    let mut g = person(2);
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let raid = hand(&mut g, 0, catalog::requisition_raid());
+    assert!(g.compute_hand_affordances(0).spreeable.contains(&raid));
+}
