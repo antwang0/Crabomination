@@ -5230,6 +5230,9 @@ impl HeuristicBot {
                     {
                         return Some(BotStep::plain(a));
                     }
+                    if let Some(a) = super::combat_ability::pick_combat_ability(state, seat, &self.weights) {
+                        return Some(BotStep::plain(a));
+                    }
                     // Post-block priority: a held pump trick that flips a
                     // fight one of our blockers is losing. `pick_combat_trick`
                     // dry-runs the trick to gate it, so `Probed` carries the
@@ -5272,6 +5275,7 @@ impl HeuristicBot {
                     return Some(trick.into_step());
                 }
                 let last = super::channel::pick_channel(state, seat, &self.weights)
+                    .or_else(|| super::combat_ability::pick_combat_ability(state, seat, &self.weights))
                     .or_else(|| super::idle_value::pick_through_damage(state, seat, &self.weights))
                     .or_else(|| super::idle_pump::pick_idle_pump(state, seat, &self.weights));
                 Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
@@ -5374,6 +5378,12 @@ impl HeuristicBot {
                 {
                     return Some(BotStep::plain(a));
                 }
+                if !state.players[seat].commanders.is_empty()
+                    && state.stack.is_empty()
+                    && let Some(a) = pick_exiled_bomb_cast(state, seat)
+                {
+                    return Some(BotStep::plain(a));
+                }
                 // `RF_ABILITY`: a hand card's destroy ability beats casting
                 // its body when the opponent shows a target worth it.
                 if self.weights.rating_fixes & RF_ABILITY != 0
@@ -5409,7 +5419,9 @@ impl HeuristicBot {
                         .or_else(|| super::room::pick_room_door(state, seat))
                         .or_else(|| super::manland::pick_manland(state, seat))
                         .or_else(|| {
-                            (self.weights.rating_fixes & RF_ABILITY != 0).then(|| pick_hand_ramp(state, seat)).flatten()
+                            (self.weights.rating_fixes & RF_ABILITY != 0 || !state.players[seat].commanders.is_empty())
+                                .then(|| pick_hand_ramp(state, seat))
+                                .flatten()
                         })
                         .or_else(|| super::evasion::pick_evasion_grant(state, seat))
                         .or_else(|| super::evasion::pick_haste_grant(state, seat))
@@ -5421,8 +5433,11 @@ impl HeuristicBot {
                         .or_else(|| super::goad_attach::pick_goad_attach(state, seat))
                         .or_else(|| super::graveyard_hate::pick_sorcery_graveyard_hate(state, seat))
                         .or_else(|| super::grant_cast::pick_grant_cast(state, seat, &self.weights))
+                        .or_else(|| super::graveyard_grant::pick_graveyard_grant(state, seat, self.scored, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::seal::pick_seal(state, seat, &self.weights))
                         .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
+                        .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::planar_die::pick_paid_roll(state, seat))
                 {
@@ -5449,6 +5464,7 @@ impl HeuristicBot {
                         .or_else(|| super::cycling::pick_cycle(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))
+                        .or_else(|| super::seal::pick_seal(state, seat, &self.weights))
                         .or_else(|| super::idle_value::pick_idle_value(state, seat, &self.weights))
                         .or_else(|| super::channel::pick_channel(state, seat, &self.weights))
                         .or_else(|| super::selection_sink::pick_selection_sink(state, seat))
@@ -5460,7 +5476,7 @@ impl HeuristicBot {
                         .or_else(|| super::selection_sink::pick_cash_in(state, seat))
                         .or_else(|| super::graveyard_to_top::pick_graveyard_to_top(state, seat))
                         .or_else(|| super::regrowth_sink::pick_regrowth(state, seat))
-                        .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat))
+                        .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat, &self.weights))
                         .or_else(|| super::graveyard_hate::pick_graveyard_hate(state, seat))
                         .or_else(|| super::land_ramp::pick_land_ramp(state, seat))
                         .or_else(|| super::land_ramp::pick_land_fix(state, seat, &self.weights))
@@ -6314,7 +6330,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
             .attacking
             .iter()
             .filter(|atk| {
-                state.defender_for(atk.target).is_some_and(|d| state.same_team(blocker.controller, d))
+                state.defender_for(atk.target).is_some_and(|d| state.blocks_for(blocker.controller, d))
                     && state.blocker_can_block_attacker(blocker.id, atk.attacker)
             })
             .map(|atk| {
@@ -6365,7 +6381,7 @@ fn forced_blocks(state: &GameState) -> Vec<(CardId, CardId)> {
             .battlefield
             .iter()
             .filter(|c| {
-                state.defender_for(atk.target).is_some_and(|d| state.same_team(c.controller, d))
+                state.defender_for(atk.target).is_some_and(|d| state.blocks_for(c.controller, d))
                     && !used.contains(&c.id)
                     && state.blocker_can_block_attacker(c.id, atk.attacker)
                     && (!all || state.lure_binds(c, atk.attacker))
@@ -12307,10 +12323,9 @@ impl BoardFacts {
             grants_casualty: false,
             grants_artifact_casualty: false,
         };
-        for c in state.battlefield.iter() {
-            if c.controller != seat {
-                continue;
-            }
+        // CR 901.7 — and a face-up plane's, from the command zone.
+        let planes = state.command_zone_sources().filter(|c| c.controller == seat || c.statics_for_each_player());
+        for c in state.battlefield.iter().filter(|c| c.controller == seat).chain(planes) {
             f.repartee = f.repartee
                 || c.definition.triggered_abilities.iter().any(is_repartee_trigger);
             // Exploration Broodship's {8+}: a band's statics while it is lit.
@@ -12369,6 +12384,7 @@ impl BoardFacts {
                     | SE::ZeroCostOncePerTurnMvAtMostSourceCounters(_)
                     // Henzie's granted blitz, Ashling's granted evoke.
                     | SE::GrantBlitzToSpells { .. }
+                    | SE::CreatureSpellsFromHandHaveBlitz { .. }
                     | SE::GrantEvokeToSpells { .. }
                     | SE::GrantEmergeToSpells { .. } => f.grants_alt_cost = true,
                     _ => {}
@@ -15154,7 +15170,7 @@ const RECAST_LOOP_CAP: usize = 12;
 /// Bits over-approximate — each generator still applies its own filter — so a
 /// set bit costs only the walk it always paid. Same device as [`spec`] for
 /// `cast_candidates`, and [`gated_pick`] audits it the same way.
-mod sink {
+pub(super) mod sink {
     // hand
     pub const MORPH: u32 = 1 << 0;
     pub const DISCARD_ACT: u32 = 1 << 1;
@@ -15518,7 +15534,10 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
         m &= !sink::AB_ENERGY;
     }
     // Ghost Ark — an until-end-of-turn unearth grant is the static's twin.
-    gy_ability_grant = gy_ability_grant || state.turn.graveyard_unearth_eot.iter().any(|(p, _, _)| *p == seat);
+    // A plane's (Grixis, Naktamun) is asked about card by card.
+    gy_ability_grant = gy_ability_grant
+        || state.command_zone_sources().next().is_some()
+        || state.turn.graveyard_unearth_eot.iter().any(|(p, _, _)| *p == seat);
     for c in state.players[seat].graveyard.iter() {
         if c.definition.activated_abilities.iter().any(|ab| ab.from_graveyard)
             || c.cold_any(|k| {
@@ -15559,7 +15578,7 @@ fn pick_discard_ability(state: &GameState, seat: usize, probe: &GameState) -> Op
         .find(|a| GameState::would_accept_on(probe, a.clone()))
 }
 
-fn main_phase_action_with(
+pub(super) fn main_phase_action_with(
     state: &GameState,
     seat: usize,
     scored: bool,
@@ -17428,7 +17447,11 @@ fn pick_removal_sacrifice(state: &GameState, seat: usize) -> Option<GameAction> 
     foes.sort_by_key(|(_, pow)| std::cmp::Reverse(*pow));
     let scan = state.grant_scan();
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
-        let src_power = state.computed_permanent_on(card).map(|cp| cp.power).unwrap_or(0);
+        let mut src_power = state.computed_permanent_on(card).map(|cp| cp.power).unwrap_or(0);
+        // A Seal of Cleansing isn't a 0/0 to trade for an Ornithopter.
+        if !state.players[seat].commanders.is_empty() && !card.definition.is_creature() {
+            src_power = 3;
+        }
         for (idx, ab) in usable_abilities(state, card, &scan) {
             if !ab.sac_cost {
                 continue;
@@ -18316,16 +18339,19 @@ pub(super) fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeigh
         // walker at all. Recorded games (2026-08-23): **zero** plus
         // activations against eight minuses, including Ral Zarek spending
         // its last loyalty to strip one card and die.
-        let mut incoming: Vec<i32> = state
+        let from = |who: &dyn Fn(usize) -> bool| -> Vec<i32> {
+            let mut powers: Vec<i32> = state
             .battlefield
             .iter()
-            .filter(|c| !state.same_team(c.controller, seat) && c.definition.is_creature())
+            .filter(|c| !state.same_team(c.controller, seat) && who(c.controller) && c.definition.is_creature())
             // Tapped and summoning-sick both wear off before their next
             // attack; Defender does not.
             .filter(|c| !c.has_keyword(&crate::card::Keyword::Defender))
             .filter_map(|c| state.computed_permanent(c.id).map(|cp| cp.power.max(0)))
             .collect();
-        incoming.sort_unstable_by(|a, b| b.cmp(a));
+            powers.sort_unstable_by(|a, b| b.cmp(a));
+            powers
+        };
         // Each untapped body of ours eats one attacker, biggest first.
         // Creatures we later choose to attack with will not be back to
         // block, so this is an optimistic read — but the term it replaces
@@ -18337,10 +18363,15 @@ pub(super) fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeigh
             .count();
         // Saturating: a pod board can carry a power past `i32::MAX` in sum
         // (5-seat audit sweep seed 1246780 overflowed here).
+        let past = |powers: Vec<i32>, met: usize| powers.iter().skip(met).fold(0i32, |a, p| a.saturating_add(*p));
+        let pod = !state.players[seat].commanders.is_empty();
         let threat: i32 = if w.legacy_cashout {
-            incoming.iter().fold(0i32, |a, p| a.saturating_add(*p))
+            past(from(&|_| true), 0)
+        } else if pod {
+            // Each opponent attacks in its own turn and meets every blocker; the worst of them, not all at once.
+            (0..state.players.len()).map(|q| past(from(&|c| c == q), blockers)).max().unwrap_or(0)
         } else {
-            incoming.iter().skip(blockers).fold(0i32, |a, p| a.saturating_add(*p))
+            past(from(&|_| true), blockers)
         };
         // Plussing is only pointless if the walker dies *even after* the
         // loyalty it would gain.
@@ -18368,6 +18399,19 @@ pub(super) fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeigh
         finalists.retain(|f| !super::loyalty_pick::drop_mana_for_impulse(&effective, &candidates, index_of(f)));
         if w.loyalty_fixes {
             finalists.retain(|f| !super::loyalty_pick::drop_mana_for_plus(&effective, &candidates, index_of(f)));
+        }
+        // Pods: after combat "+3/+3 until end of turn" buys nothing but the loyalty, and lands untapped with an empty
+        // hand no more: whatever else would leave the walker alive is taken (Elspeth's Soldier, Nissa's 4/4).
+        if pod && state.step == TurnStep::PostCombatMain {
+            let wasted = |f: &Finalist| {
+                effective.get(index_of(f)).is_some_and(|ab| super::loyalty_pick::wasted_after_combat(state, seat, &ab.effect))
+            };
+            let better = |f: &Finalist| {
+                !wasted(f) && effective.get(index_of(f)).is_some_and(|ab| !ab.x_cost && current_loyalty + ab.loyalty_cost > 0)
+            };
+            if finalists.iter().any(better) {
+                finalists.retain(|f| !wasted(f));
+            }
         }
         // Pods: an affordable emblem ultimate is taken — its payoff is the
         // rest of the game, which no material eval prices (Ob Nixilis
@@ -21373,7 +21417,7 @@ fn simulate_attack_outcome_from(
 /// not free twice over: it also shares every CoW zone, so the simulation's
 /// next write deep-copies one. Use this wherever an `Err` ends the dry run.
 #[inline]
-fn dry_run(
+pub(super) fn dry_run(
     g: &mut GameState,
     action: GameAction,
 ) -> Result<Vec<crate::game::GameEvent>, crate::game::GameError> {
@@ -23242,7 +23286,7 @@ pub(crate) fn hand_belief(g: &GameState, seat: usize, w: &EvalWeights) -> Option
 /// The state a simulation should start from: the real one, or a redeal of
 /// its hidden zones. `k` indexes the redeal so an averaging caller gets
 /// different hands each time.
-fn sim_start_state(state: &GameState, seat: usize, w: &EvalWeights, k: u8) -> GameState {
+pub(super) fn sim_start_state(state: &GameState, seat: usize, w: &EvalWeights, k: u8) -> GameState {
     let mut g = state.clone();
     if w.determinize > 0 {
         redeal_hidden(&mut g, seat, 0x5EED_0000 ^ k as u64, w);
@@ -27900,6 +27944,10 @@ fn improves_this_turn(
             None => return true,
         };
     }
+    // Something in play gives it haste (Lightning Greaves aside: Akki Drillmaster, Flamekin Village).
+    if super::evasion::pick_haste_grant(&g, seat).is_some() {
+        return true;
+    }
     if w.combat_aware {
         let mut combat_fuel = 256u32;
         // A torn simulation can't answer the question; don't hold on it.
@@ -28912,7 +28960,7 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
 /// action or out of fuel. The block sim's loop with the block declaration
 /// folded in, so a pre-block cast (removal) and a post-block cast (a trick)
 /// are priced by the same walk.
-fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<i32> {
+pub(super) fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<i32> {
     let turn = g.turn_number;
     let mut fuel = 240u32;
     let mut blocks_submitted = false;
@@ -28960,7 +29008,7 @@ fn run_combat_window(g: &mut GameState, seat: usize, w: &EvalWeights) -> Option<
 
 /// Own creatures in this combat (attacking, or blocking) and opposing ones
 /// (attacking us, or blocking ours), for the trick picker's target sets.
-fn combat_creatures(state: &GameState, seat: usize) -> (Vec<CardId>, Vec<CardId>) {
+pub(super) fn combat_creatures(state: &GameState, seat: usize) -> (Vec<CardId>, Vec<CardId>) {
     let mut ours = Vec::new();
     let mut theirs = Vec::new();
     for a in state.attacking() {
@@ -29904,7 +29952,8 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         // These terms are raw card stats; `permanent_value` below is on the
         // profile's scale, so lift them into the same units or a scaled
         // profile would drown the cast's own merits in the target's value.
-        score += 2 * (def.cost.cmc() as i32 + extra_mana as i32) * w.unit;
+        // X off a doubled pool runs past an i32 (Grand Melee audit pod, seed 36610).
+        score += 2 * (def.cost.cmc() as i32 + extra_mana.min(10_000) as i32) * w.unit;
         if w.player_target_arms {
             let mode = match action {
                 GameAction::CastSpell { mode, .. } => *mode,

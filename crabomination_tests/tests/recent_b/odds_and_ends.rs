@@ -47,3 +47,25 @@ fn an_end_step_exile_leaves_the_dead_alone() {
         assert_eq!((in_graveyard(&g, 0, bear), exiled(&g, bear)), (dies, !dies));
     }
 }
+
+/// CR 800.4a / 725.2: whoever dealt the damage has left before the crown changes hands, so it stays where it was.
+#[test]
+fn nobody_who_left_takes_the_crown() {
+    for leaves in [false, true] {
+        let mut g = pod(3);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        (g.monarch, g.initiative) = (Some(1), Some(1));
+        assert!(swing_at(&mut g, bear, crabomination::game::types::AttackTarget::Player(1)));
+        while g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).unwrap();
+        }
+        assert_eq!(g.monarch, Some(1), "a trigger on the stack");
+        if leaves {
+            g.priority.player_with_priority = 0;
+            g.perform_action(GameAction::Concede).unwrap();
+        }
+        settle(&mut g);
+        let holder = if leaves { Some(1) } else { Some(0) };
+        assert_eq!((g.monarch, g.initiative), (holder, holder));
+    }
+}

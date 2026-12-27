@@ -5526,8 +5526,11 @@ impl GameState {
     }
 
     /// CR 726 — make `player` the monarch. No-op if they already are; emits
-    /// `MonarchChanged` on a real change.
+    /// `MonarchChanged` on a real change. Nobody who has left becomes it (CR 800.4a: a claim still on the stack).
     pub fn set_monarch(&mut self, player: usize, events: &mut Vec<GameEvent>) {
+        if !self.players.get(player).is_some_and(|p| p.is_alive()) {
+            return;
+        }
         if self.monarch == Some(player) || self.turn.cant_become_monarch_this_turn.contains(&player) {
             return;
         }
@@ -5585,6 +5588,9 @@ impl GameState {
     /// held it; CR 727.2/727.5 venture into Undercity either way, on the stack
     /// as a sourceless trigger controlled by the new holder.
     pub fn take_initiative(&mut self, player: usize, events: &mut Vec<GameEvent>) {
+        if !self.players.get(player).is_some_and(|p| p.is_alive()) {
+            return;
+        }
         if self.initiative != Some(player) {
             self.initiative = Some(player);
             events.push(GameEvent::InitiativeTaken { player });
@@ -14304,6 +14310,7 @@ impl GameState {
     pub(crate) fn card_color_change_unscoped(&self) -> bool {
         self.continuous_effects.has_family(mod_families::COLOR)
             || self.battlefield.iter().any(card_can_change_colors)
+            || self.command_zone_sources().any(card_can_change_colors)
     }
 
     /// CR 602.5a — is `card_id`'s `{T}`/`{Q}` ability barred right now because
@@ -14476,6 +14483,7 @@ impl GameState {
         // `continuous_effects` half is the list's own fold (`(-208)`).
         self.battlefield.has_land_type_changer(card_can_change_land_types)
             || self.continuous_effects.has_family(mod_families::LAND_TYPE)
+            || self.command_zone_sources().any(card_can_change_land_types)
     }
 
     /// The same device for the layer-4 *creature*-type family: can the gathered
@@ -14494,13 +14502,16 @@ impl GameState {
     }
 
     /// CR 113.6b — a commander whose statics print the command zone (The
-    /// Goblin Mastermind) changes creature types from there.
+    /// Goblin Mastermind) changes creature types from there, as a plane does.
     pub(crate) fn command_zone_changes_creature_types(&self) -> bool {
         self.offboard_keyword_grants
             && self.players.iter().any(|p| {
                 p.command
                     .iter()
-                    .any(|c| c.definition.statics_in_command_zone && card_can_change_creature_types(c))
+                    .any(|c| {
+                        (c.definition.statics_in_command_zone || c.definition.is_plane() || c.definition.is_scheme())
+                            && card_can_change_creature_types(c)
+                    })
             })
     }
 
@@ -15058,7 +15069,10 @@ impl GameState {
             u64::from(self.turn_number)
                 | (self.step as u64) << 32
                 | u64::from(self.current_turn_is_extra) << 40
-                | 1 << 41,
+                | 1 << 41
+                // "During your turn" is the whole team's on a shared one, and the
+                // team's attack is planned a member at a time (`team_attack::pick`).
+                | u64::from(self.shared_team_turns) << 42,
         );
         // The turn registries layer leaves read (`requirement_live_leaves`:
         // "you put a +1/+1 counter on Beast this turn", "gained a counter",
@@ -28325,7 +28339,11 @@ impl GameState {
         // the command zone; a plane's controller is the planar controller (CR
         // 901.6). Lazily: `planar_controller` walks both planar decks and command
         // zones and only a face-up plane needs it.
+        //
+        // The graveyard walk's batch rules: the filter is read before a turn's
+        // one fire is spent, and the kind decides fan-out (CR 603.2c / 603.6).
         let mut planar_controller: Option<usize> = None;
+        let mut cz_once_fired: Vec<(CardId, usize)> = Vec::new();
         for player in &self.players {
             for card in player.command.iter().filter(|c| {
                 c.command_zone_abilities_active() || c.definition.has_command_zone_trigger()
@@ -28339,22 +28357,47 @@ impl GameState {
                 // card functions here; every other card brings only the
                 // triggers that say they do (Eminence).
                 let all_active = card.command_zone_abilities_active();
-                for ta in &card.definition.triggered_abilities {
+                for (trig_idx, ta) in card.definition.triggered_abilities.iter().enumerate() {
                     if !all_active && !ta.event.zone.in_command_zone() {
                         continue;
                     }
+                    let once_key = (card.id, trig_idx);
+                    if ta.event.once_per_turn && self.triggered_once_per_turn_used.contains(&once_key) {
+                        continue;
+                    }
+                    let fanout = crate::game::effects::events::event_kind_fans_out(&ta.event.kind)
+                        && !ta.event.once_per_turn
+                        && !ta.event.once_per_batch;
+                    let mut seen = Vec::new();
                     for ev in events {
                         if is_event_hardcoded(ev, &ta.event) {
                             continue;
                         }
                         if crate::game::effects::event_matches_spec(self, ev, &ta.event, card) {
+                            let subject = crate::game::effects::event_subject(ev, &ta.event.kind);
+                            let actor = crate::game::effects::events::trigger_that_player(self, ev);
+                            if crate::game::effects::events::subject_already_fired(&mut seen, &ta.event.kind, subject) {
+                                continue;
+                            }
+                            if let Some(filter) = &ta.event.filter {
+                                let ctx = crate::game::effects::EffectContext::for_intervening_filter(
+                                    controller,
+                                    card.id,
+                                    subject,
+                                    self.event_amount_in(ev, events),
+                                )
+                                .with_event_player(subject, actor);
+                                if !self.evaluate_predicate(filter, &ctx) {
+                                    continue;
+                                }
+                            }
                             candidates.push(TriggerCandidate {
-                                actor: None,
+                                actor,
                                 source: card.id,
                                 effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                 controller,
                                 filter: ta.event.filter.clone(),
-                                subject: crate::game::effects::event_subject(ev, &ta.event.kind),
+                                subject,
                                 event_amount: self.event_amount_in(ev, events),
                                 triggered_by_leave: crate::game::leave_subject(ev),
                                 triggered_by_etb: matches!(ev, GameEvent::PermanentEntered { .. }),
@@ -28371,11 +28414,19 @@ impl GameState {
                                 damaged_creature_controller: None,
                                 from_mana_ability: false,
                             });
-                            break;
+                            if ta.event.once_per_turn {
+                                cz_once_fired.push(once_key);
+                            }
+                            if !fanout {
+                                break;
+                            }
                         }
                     }
                 }
             }
+        }
+        for key in cz_once_fired {
+            self.triggered_once_per_turn_used.insert(key);
         }
         // CR 702.62b — a suspended card's `TriggerZone::WhileSuspended`
         // triggers function from exile (Nihilith). Most exiled cards carry no

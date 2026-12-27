@@ -1,8 +1,5 @@
-//! Which of its abilities a pod bot uses, given a full board, idle mana and six turns against seats that pass.
-//!
-//!     PROBE=names.txt cargo test -p crabomination_tests --test recent_b -- --ignored --nocapture bot_probe
-//!
-//! One name a line; prints the abilities never activated. `TRACE=1` prints the seat's actions.
+//! What a pod bot does with a full board, idle mana and six turns against seats that pass. For the whole list, `bot_ladder
+//! --probe`.
 
 use std::collections::HashSet;
 
@@ -58,9 +55,6 @@ fn used(def: CardDefinition) -> HashSet<usize> {
             }
             _ => {}
         }
-        if std::env::var_os("TRACE").is_some() && seat == 0 && !matches!(action, None | Some(GameAction::PassPriority)) {
-            println!("t{} {:?} {:?} life {:?}", g.turn_number, g.step, action, g.players.iter().map(|p| p.life).collect::<Vec<_>>());
-        }
         if g.perform_action(action.unwrap_or(GameAction::PassPriority)).is_err() && g.perform_action(GameAction::PassPriority).is_err() {
             break;
         }
@@ -70,25 +64,6 @@ fn used(def: CardDefinition) -> HashSet<usize> {
         }
     }
     out
-}
-
-#[test]
-#[ignore = "a probe: PROBE=names.txt"]
-fn bot_probe() {
-    let Ok(names) = std::env::var("PROBE").map(|p| std::fs::read_to_string(p).unwrap()) else { return };
-    let names: HashSet<&str> = names.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    for f in catalog::all_known_factories() {
-        let def = f();
-        if !names.contains(def.name) {
-            continue;
-        }
-        let used = used(def.clone());
-        let plain = def.activated_abilities.iter().enumerate().map(|(i, a)| (i, &a.effect));
-        let all = plain.chain(def.loyalty_abilities.iter().enumerate().map(|(i, a)| (100 + i, &a.effect)));
-        for (i, e) in all.filter(|(i, _)| !used.contains(i)) {
-            println!("{} #{i}: {}", def.name, e.effect_short_text());
-        }
-    }
 }
 
 /// Krenko stays home to make Goblins; {X}{X} is priced twice; idle mana finds the rest.

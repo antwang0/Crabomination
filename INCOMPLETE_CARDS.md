@@ -388,7 +388,7 @@ rounded off; no row here.
   Feather, the Redeemed and flashback.
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
-- 🟡 **The rest**: Takklemaggot with no host; Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
+- 🟡 **The rest**: Necrotic Plague (a target, not a choice); Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
   trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
   Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
@@ -402,7 +402,7 @@ rounded off; no row here.
 
 - 🟡 **A choice nobody is asked for**: Vault 21, Shadrix's
   modes, Quina-type riders per event.
-- 🟡 **Missing primitive**: Takklemaggot with nothing to enchant, Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
+- 🟡 **Missing primitive**: Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Regicide's color as a target restriction, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
 - 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Court of Locthwain; Mysterious Stranger may name fewer;
@@ -1298,8 +1298,6 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 
 ## Read against the oracle, still open (2026-12-24, `modern_decks` two-hundred-nineteenth, `01WRuXc44v`)
 
-- 🟡 Torrent of Lava: no "{T}: prevent the next 1 damage" while it is on the stack.
-- 🟡 Takklemaggot: with no creature left it stays in the graveyard instead of returning as a pinging non-Aura.
 - 🟡 Spawnsire of Ulamog: no {20} (cards from outside the game; Commander has none, CR 903.11).
 
 ## The most-seated cards, still open (2026-12-24, `modern_decks` two-hundred-twenty-first, `01WRuXc57a`)

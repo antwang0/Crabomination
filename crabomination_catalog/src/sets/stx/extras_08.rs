@@ -1710,7 +1710,7 @@ pub fn witherbloom_necrogale() -> CardDefinition {
                     },
                 },
                 Effect::GrantKeyword {
-                    what: Selector::LastCreatedToken,
+                    what: Selector::LastMoved,
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },

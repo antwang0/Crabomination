@@ -40647,7 +40647,8 @@ pub(crate) fn play_pod_game_observed(
                             .or_else(|| g.defender_for(a.target)),
                     };
                     assert!(
-                        defender.is_none_or(|d| d == bc),
+                        // Its team's where turns are shared (CR 805.10d).
+                        defender.is_none_or(|d| g.blocks_for(bc, d)),
                         "seed {seed}: p{bc}'s {} blocks {:?}, which attacks p{defender:?} (turn {}, {:?}, after {actions} actions)",
                         g.battlefield_find(b).map_or("?", |c| c.definition.name),
                         a.attacker,
@@ -49232,13 +49233,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-27 — seeds 43 and 4242 finish sooner: 9b958e92, 5ae44ee1
-        // (a pod bot buys a second combat, answers removal from the battlefield and
-        // spends idle mana); 96851f8f still matched. Not bisected between the two.
+        // Latest: 2026-12-27 — all three move: a pod bot asks again about abilities
+        // their own generator turned down, breaks its Seals, pings for any amount and
+        // uses a walker after combat (two-hundred-forty-eighth). Not bisected.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(1), 58, 2891),
-            (43, Some(2), 70, 3913),
-            (4242, Some(0), 72, 3583),
+            (0xC0FFEE, Some(1), 77, 4170),
+            (43, Some(2), 57, 3425),
+            (4242, Some(0), 74, 3665),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

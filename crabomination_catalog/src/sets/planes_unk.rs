@@ -18,7 +18,7 @@ use crate::effect::{
     Value, ZoneDest,
 };
 use crate::mana::{Color, ManaCost, cost, generic};
-use crabomination_base::tokens::{food_token, tapped_treasure_token};
+use crabomination_base::tokens::{food_token, map_token, tapped_treasure_token, treasure_token};
 
 fn yours() -> R {
     R::Creature.and(R::ControlledByYou)
@@ -677,5 +677,140 @@ pub fn forbidden_peach_orchard() -> CardDefinition {
                 plus(Selector::LastCreatedToken, count_of(R::HasArtifactSubtype(ArtifactSubtype::Food))),
             ])),
         ],
+    )
+}
+
+/// Bagel Valley — a counter of everything a turn; attacks discover by them, and chaos doubles what has one.
+pub fn bagel_valley() -> CardDefinition {
+    let schmear = || R::WithCounter(CounterType::Everything);
+    let lands = || Selector::EachPermanent(R::Land.and(schmear()));
+    let all_types = "A land with an everything counter on it has all land types.";
+    let mut statics = vec![st(all_types, StaticEffect::GrantAllBasicLandTypes { applies_to: lands() })];
+    statics.extend(
+        LandType::NONBASIC
+            .iter()
+            .map(|&land_type| st(all_types, StaticEffect::LandTypeChanger { applies_to: lands(), land_type, replace: false })),
+    );
+    statics.push(st(
+        "A creature with an everything counter on it has all creature types.",
+        StaticEffect::EveryCreatureType { applies_to: Selector::EachPermanent(R::Creature.and(schmear())) },
+    ));
+    let target = R::Creature.or(R::Land).and(R::ControlledByYou);
+    let [here, each_turn] = arrival_and_upkeep(put(target_filtered(target), CounterType::Everything, n(1)));
+    let marked = Value::CountersOn { what: Arc::new(Selector::EachPermanent(R::Permanent)), kind: CounterType::Everything };
+    plane(
+        "Bagel Valley",
+        statics,
+        vec![
+            here,
+            each_turn,
+            on_you_attack(Effect::Discover { n: marked, filter: None }),
+            chaos(Effect::ForEach {
+                selector: Selector::EachPermanent(schmear().and(R::ControlledByYou)),
+                body: Box::new(copy_of(Selector::TriggerSource)),
+            }),
+        ],
+    )
+}
+
+/// Ureni's Lair — the first of your creatures to come each of your turns is a Dragon; chaos sends them all in.
+pub fn urenis_lair() -> CardDefinition {
+    let it = || Selector::TriggerSource;
+    let mut hatch = when_a(
+        EventKind::EntersBattlefield,
+        EventScope::YourControl,
+        R::Creature,
+        Effect::Seq(vec![
+            Effect::AddKeywordCounter { what: it(), keyword: Keyword::Flying, amount: n(1) },
+            Effect::SetBasePT { what: it(), power: n(5), toughness: n(5), duration: Duration::Permanent },
+            Effect::AddCreatureTypes {
+                what: it(),
+                creature_types: vec![CreatureType::Spirit, CreatureType::Dragon],
+                duration: Duration::Permanent,
+            },
+        ]),
+    );
+    hatch.event = hatch.event.once_per_turn();
+    let dragons = || Selector::EachPermanent(yours().and(R::HasCreatureType(CreatureType::Dragon)));
+    plane(
+        "Ureni's Lair",
+        vec![],
+        vec![hatch, chaos(Effect::Seq(vec![gains(dragons(), Keyword::Menace), gains(dragons(), Keyword::Haste)]))],
+    )
+}
+
+/// Explore the Local Scene — everyone has somewhere to suggest, and a Map to it.
+pub fn explore_the_local_scene() -> CardDefinition {
+    phenomenon(
+        "Explore the Local Scene",
+        each_player(may("Suggest a local restaurant or attraction? You create a Map token.", make(n(1), map_token()))),
+    )
+}
+
+/// You Encounter a Beholder! — a d20 each, two for whoever has their commander about.
+pub fn you_encounter_a_beholder() -> CardDefinition {
+    let roll = |ignore_lowest| Effect::RollDie {
+        sides: 20,
+        count: n(1),
+        modifier: n(0),
+        reroll_at_most: 0,
+        ignore_lowest,
+        results: vec![
+            (1, 9, make(n(1), treasure_token())),
+            (10, 19, draw(1)),
+            (
+                20,
+                20,
+                Effect::Seq(vec![
+                    make(n(1), treasure_token()),
+                    draw(1),
+                    Effect::CastFromHandWithoutPaying { filter: None },
+                ]),
+            ),
+        ],
+        on_doubles: None,
+    };
+    phenomenon(
+        "You Encounter a Beholder!",
+        each_player(Effect::If {
+            cond: Predicate::SelectorExists(Selector::EachPermanent(R::IsCommander.and(R::ControlledByYou).and(R::OwnedByYou))),
+            then: Box::new(roll(1)),
+            else_: Box::new(roll(0)),
+        }),
+    )
+}
+
+/// "Create an Elvish Impersonators token": the card, its dice and all.
+fn impersonators() -> Effect {
+    Effect::TokenOfRandomCard { filter: R::HasName("Elvish Impersonators".into()) }
+}
+
+/// Elvish Impersonation Contest — another King a turn; chaos crowns one, for a Treasure.
+pub fn elvish_impersonation_contest() -> CardDefinition {
+    let [here, each_turn] = arrival_and_upkeep(impersonators());
+    let king = target_filtered(R::HasName("Elvish Impersonators".into()));
+    plane(
+        "Elvish Impersonation Contest",
+        vec![],
+        vec![
+            here,
+            each_turn,
+            chaos(Effect::Seq(vec![
+                Effect::SetBasePT { what: king, power: n(6), toughness: n(6), duration: Duration::Permanent },
+                Effect::CreateToken {
+                    who: PlayerRef::ControllerOf(Arc::new(Selector::Target(0))),
+                    count: n(1),
+                    definition: Arc::new(treasure_token()),
+                },
+            ])),
+        ],
+    )
+}
+
+/// Elvish Impersonation Contest, the phenomenon — one for everybody, and the crown for you.
+pub fn elvish_impersonation_contest_phenomenon() -> CardDefinition {
+    phenomenon(
+        "Elvish Impersonation Contest (Phenomenon)",
+        Effect::Seq(vec![each_player(impersonators()), Effect::BecomeMonarch { who: PlayerRef::You }]),
     )
 }

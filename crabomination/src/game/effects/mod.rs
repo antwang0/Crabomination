@@ -5046,17 +5046,15 @@ impl GameState {
                     answers.push((seat, anted));
                 }
                 self.clear_answer_log();
+                let mut then_each = Vec::new();
                 for (seat, anted) in answers {
                     let moved = anted && self.ante_top_card(seat);
-                    let branch = if moved { then } else { else_ };
-                    if let Some(inner) = branch {
-                        let mut sub = ctx.clone();
-                        sub.controller = seat;
-                        self.run_effect(inner, &sub, events)?;
+                    if let Some(inner) = if moved { then } else { else_ } {
+                        then_each.push(Effect::AsPlayer { who: PlayerRef::Seat(seat), body: inner.clone() });
                     }
                 }
                 self.clear_answer_log();
-                Ok(())
+                self.run_effect(&Effect::seq(then_each), ctx, events)
             }
 
             // CR 407.4 — put the resolved cards into their owners' ante zones.
@@ -9190,11 +9188,12 @@ impl GameState {
                 let Some(seat) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
                 };
-                let sub = EffectContext { controller: seat, ..ctx.clone() };
+                // Either half may ask in its turn, and still of `seat`.
+                let me = PlayerRef::Seat(seat);
                 // CR 118.3 — no way to pay is no choice to pay.
                 if self.may_pay_mana_unpayable(seat, mana_cost) {
                     return match else_ {
-                        Some(e) => self.run_effect(e, &sub, events),
+                        Some(e) => self.run_as_player(&me, e, ctx, events),
                         None => Ok(()),
                     };
                 }
@@ -9215,9 +9214,9 @@ impl GameState {
                 self.clear_answer_log();
                 let pay = yes && self.pay_mana_cost_with_picks(seat, mana_cost, None, events);
                 if pay {
-                    self.run_effect(body, &sub, events)?;
+                    self.run_as_player(&me, body, ctx, events)?;
                 } else if let Some(e) = else_ {
-                    self.run_effect(e, &sub, events)?;
+                    self.run_as_player(&me, e, ctx, events)?;
                 }
                 Ok(())
             }
@@ -25095,8 +25094,7 @@ impl GameState {
                     return Ok(());
                 };
                 self.clear_answer_log();
-                let sub = EffectContext { controller: seat, ..ctx.clone() };
-                self.run_effect(&options[i.min(options.len() - 1)].effect, &sub, events)
+                self.run_as_player(&PlayerRef::Seat(seat), &options[i.min(options.len() - 1)].effect, ctx, events)
             }
             Effect::ChoosePerDistinctPower { filter, up_to, chosen, other } => {
                 self.choose_per_distinct_power(filter, *up_to, chosen, other, ctx, events, effect)
@@ -25638,8 +25636,7 @@ impl GameState {
                 let (id, caster) = (card.id, *caster);
                 *card.bake_grant() = CardDefinition::clone(&def);
                 let aim = Effect::ChooseNewTargetsForSpell { what: Selector::ExactObjects(vec![id]) };
-                let theirs = EffectContext { controller: caster, ..ctx.clone() };
-                self.run_effect(&aim, &theirs, events)
+                self.run_as_player(&PlayerRef::Seat(caster), &aim, ctx, events)
             }
             Effect::CopyChapterOf { what, chapter } => {
                 for e in self.resolve_selector(what, ctx) {
@@ -29304,7 +29301,7 @@ impl GameState {
                     return Ok(());
                 }
                 let Some(seat) = victim else { return Ok(()) };
-                self.run_effect(theirs, &EffectContext { controller: seat, ..ctx.clone() }, events)
+                self.run_as_player(&PlayerRef::Seat(seat), theirs, ctx, events)
             }
 
             Effect::SearchForOtherChosenName => {
@@ -45362,18 +45359,7 @@ impl GameState {
                 let Some(&picker) = self.resolve_players(chooser, ctx).first() else {
                     return Ok(());
                 };
-                let me = self.find_card_anywhere(src);
-                let candidates: Vec<(CardId, String)> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.id != src
-                            && self.evaluate_requirement_static_on(filter, c, picker, Some(src))
-                            // CR 702.16c — not a host protected from it.
-                            && !me.is_some_and(|a| self.protection_bars_attaching(a, a.controller, c.id))
-                    })
-                    .map(|c| (c.id, c.definition.name.to_string()))
-                    .collect();
+                let candidates = self.hosts_for_returning(src, filter, picker);
                 if candidates.is_empty() {
                     return Ok(());
                 }
@@ -45402,6 +45388,11 @@ impl GameState {
                 self.enter_attached(src, host, events);
                 Ok(())
             }
+
+            Effect::ReturnSelfAttachedElseUnattached { chooser, gains } => {
+                self.return_self_attached_else_unattached(chooser, gains, ctx, events)
+            }
+            Effect::PreventNextToSelfBySpellNamed { name } => self.prevent_next_to_self_by_spell_named(name, ctx),
 
             Effect::ReturnSelfTransformedAttached => {
                 // Bronzehide Lion: return the dead source from its owner's

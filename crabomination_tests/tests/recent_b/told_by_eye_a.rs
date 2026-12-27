@@ -2,7 +2,7 @@
 
 use crabomination::card::{CardDefinition, CardId, CounterType};
 use crabomination::catalog;
-use crabomination::game::GameState;
+use crabomination::game::{GameState, drain_stack};
 use crabomination::game::types::{Target, TurnStep};
 
 use super::judge_kit::*;
@@ -244,4 +244,81 @@ fn skyline_savior_returns_the_least() {
     let (angel, land) = (ready(&mut g, 0, catalog::serra_angel()), ready(&mut g, 0, catalog::forest()));
     enters(&mut g, 0, catalog::skyline_savior());
     assert!(on_board(&g, angel) && in_hand(&g, 0, land));
+}
+
+/// Mindreaver's heroic names its player: nothing else on the trigger did, and
+/// a slot nobody declares is a slot nobody is asked for (CR 603.3d).
+#[test]
+fn mindreaver_heroic_exiles_a_players_top_three() {
+    let mut g = pod(2);
+    let reaver = ready(&mut g, 0, catalog::mindreaver());
+    let before = g.players[1].library.len();
+    cast(&mut g, catalog::giant_growth(), &[perm(reaver)]);
+    assert_eq!(g.players[1].library.len() + 3, before);
+}
+
+/// Takklemaggot with nothing left to enchant: no Aura now, and it bites whoever lost its host, on their upkeep.
+#[test]
+fn takklemaggot_with_no_host_left() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let maggot = cast(&mut g, catalog::takklemaggot(), &[perm(bear)]);
+    cast(&mut g, catalog::murder(), &[perm(bear)]);
+    let c = g.battlefield_find(maggot).expect("back, on nothing");
+    assert!(c.controller == 0 && c.attached_to.is_none() && c.definition.subtypes.enchantment_subtypes.is_empty());
+    let life = [0, 1].map(|s| g.players[s].life);
+    until(&mut g, 1, TurnStep::PreCombatMain);
+    until(&mut g, 0, TurnStep::PreCombatMain);
+    assert_eq!([0, 1].map(|s| g.players[s].life), [life[0], life[1] - 1]);
+    // Off the battlefield it is the Aura it was printed as.
+    destroy(&mut g, maggot);
+    let card = g.players[0].graveyard.iter().find(|c| c.id == maggot).unwrap();
+    assert_eq!((card.definition.triggered_abilities.len(), card.definition.subtypes.enchantment_subtypes.len()), (2, 1));
+}
+
+/// CR 113.6 — a spell's own static works from the stack: a creature ducks a point of the Torrent, and of nothing else.
+#[test]
+fn torrent_of_lava_may_be_ducked() {
+    let mut g = pod(2);
+    let [ducks, stands] = [0, 1].map(|_| ready(&mut g, 1, catalog::grizzly_bears()));
+    assert!(!activate_by(&mut g, 1, ducks, 0, &[]), "no Torrent, no ability");
+    announce_x(&mut g, 0, catalog::torrent_of_lava(), &[], Some(2));
+    assert!(activate_by(&mut g, 1, ducks, 0, &[]));
+    drain_stack(&mut g);
+    assert!(on_board(&g, ducks) && !on_board(&g, stands));
+    assert_eq!(g.battlefield_find(ducks).unwrap().damage, 1);
+}
+
+/// "This ability triggers only once each turn", granted by an Aura.
+#[test]
+fn well_rested_rests_once_a_turn() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    cast(&mut g, catalog::well_rested(), &[perm(bear)]);
+    for _ in 0..2 {
+        g.battlefield_find_mut(bear).unwrap().tapped = true;
+        cast(&mut g, catalog::vitalize(), &[]);
+    }
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+}
+
+/// "That player may pay {R}{R} or 2 life": the second question, asked after the
+/// first is declined, is still theirs, and so is the Djinn (CR 608.2d).
+#[test]
+fn emberwilde_djinn_asks_the_same_player_twice() {
+    use crabomination::decision::DecisionAnswer::Bool;
+    let mut g = pod(2);
+    let djinn = ready(&mut g, 0, catalog::emberwilde_djinn());
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::mountain());
+    }
+    let life = [0, 1].map(|s| g.players[s].life);
+    until(&mut g, 0, TurnStep::End);
+    answering(&mut g, 1, &[Bool(false), Bool(true)], |g| {
+        while g.step != TurnStep::Upkeep {
+            g.perform_action(crabomination::game::types::GameAction::PassPriority).unwrap();
+        }
+    });
+    assert_eq!(g.battlefield_find(djinn).unwrap().controller, 1);
+    assert_eq!([0, 1].map(|s| g.players[s].life), [life[0], life[1] - 2]);
 }

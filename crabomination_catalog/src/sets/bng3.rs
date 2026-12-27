@@ -960,7 +960,7 @@ pub fn kiora_the_crashing_wave() -> CardDefinition {
 pub fn mindreaver() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![heroic(Effect::ExileTopOfLibrary {
-            who: Selector::Player(PlayerRef::Target(1)),
+            who: target_filtered(R::Player),
             amount: Value::Const(3),
             link_to_source: true,
             face_down: false,

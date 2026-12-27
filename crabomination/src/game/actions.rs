@@ -12884,6 +12884,40 @@ impl GameState {
         ranked.into_iter().take(count).map(|(id, _)| id).collect()
     }
 
+    /// "Sacrifice a creature: search your library for a creature card with mana value equal to 1 plus the sacrificed
+    /// creature's": the least of `pool` whose step up is there to be found. `None` for any other effect.
+    fn next_step_fodder(&self, seat: usize, effect: &Effect, pool: &[CardId]) -> Option<CardId> {
+        use crate::card::SelectionRequirement as R;
+        fn step(r: &R) -> Option<u32> {
+            match r {
+                R::ManaValueEqualsSacrificedPlus(n) => Some(*n),
+                R::And(a, b) => step(a).or_else(|| step(b)),
+                _ => None,
+            }
+        }
+        fn sought(e: &Effect) -> Option<(&R, u32)> {
+            match e {
+                Effect::Search { filter, .. } => step(filter).map(|n| (filter, n)),
+                Effect::Seq(v) => v.iter().find_map(sought),
+                Effect::MayDo { body, .. } | Effect::OneSearch { body, .. } => sought(body),
+                _ => None,
+            }
+        }
+        if self.players[seat].commanders.is_empty() {
+            return None;
+        }
+        let (filter, up) = sought(effect)?;
+        let wants_creature = filter.mentions(&R::Creature);
+        let there = |mv: u32| {
+            self.players[seat].library.iter().any(|c| {
+                c.definition.cost.cmc() == mv && !c.definition.is_land() && c.definition.is_creature() == wants_creature
+            })
+        };
+        self.auto_pick_lowest_power(pool, pool.len())
+            .into_iter()
+            .find(|id| self.battlefield_find(*id).is_some_and(|c| there(c.definition.cost.cmc() + up)))
+    }
+
     /// The auto-line for a capped "Sacrifice up to `cap` permanents" cost
     /// whose payoff wants card-type breadth (Baba Lysaga): cheapest first
     /// (`auto_pick_lowest_power`'s order), each pick the one adding the most
@@ -22796,6 +22830,17 @@ impl GameState {
                 }
             }
         }
+        // CR 113.6 — a spell's own, while it waits on the stack (Torrent of Lava).
+        if !self.stack.is_empty() {
+            let mut ignored = false;
+            for item in &self.stack {
+                if let StackItem::Spell { card, .. } = item
+                    && (card.definition.is_instant() || card.definition.is_sorcery())
+                {
+                    push_grants(card, &mut ignored);
+                }
+            }
+        }
         // Reduce each `EachPermanent` filter to printed-line tests where the
         // board allows it. Behind the emptiness test so the pools that carry
         // no such static (`fixed`, `sealed`) pay nothing — `(-181)`'s rule.
@@ -25743,6 +25788,10 @@ impl GameState {
             let others: Vec<CardId> = candidates.iter().copied().filter(|&id| id != card_id).collect();
             let auto_pool = if others.len() >= count { &others } else { &candidates };
             let auto_pick = |g: &Self, pool: &[CardId]| -> Vec<CardId> {
+                // Birthing Pod: the least creature that has a next step in the library.
+                if count == 1 && let Some(id) = g.next_step_fodder(p, &ability.effect, pool) {
+                    return vec![id];
+                }
                 if ability.sac_other_mv == SacOtherMv::AboveTarget {
                     let mut by_mv = pool.to_vec();
                     by_mv.sort_by_key(|id| (mv_of(id), *id));

@@ -4,7 +4,8 @@
 //!   an attacker back on guard (Thousand-Year Elixir, Minamo, Saryth);
 //! - there and in the end step before the seat's turn: a look at as many cards as it has artifacts to tap (Glacian),
 //!   Mystic Forge's exile of a top card it can't play, life paid under "whenever you lose life, draw" (Vilis), a permanent
-//!   that draws as it leaves and does nothing by staying (Cryogen Relic);
+//!   that draws as it leaves and does nothing by staying (Cryogen Relic); in that end step energy (Bespoke Battlewagon) and
+//!   the milling of a library that is nearly gone (Ambassador Laquatus);
 //! - once blocks are in: "when this deals combat damage to a player" for an attacker that got through (Vorpal Sword, Herd
 //!   Heirloom), and what may be activated only while attacking (Glint-Horn Buccaneer).
 //!
@@ -19,6 +20,8 @@ use super::bot::{EvalWeights, mana_upper_bound, settle_to_quiescence};
 
 /// Life below which none is paid for cards.
 const SAFE_LIFE: i32 = 15;
+/// A library worth emptying.
+const THIN_LIBRARY: usize = 30;
 /// Lands to have before one is made a creature.
 const LANDS_TO_BEND: usize = 5;
 
@@ -117,6 +120,36 @@ pub(super) fn pick_idle_value(state: &GameState, seat: usize, w: &EvalWeights) -
                 }
                 act(c, i, None, None)
             }
+            // Mindslaver, on whoever has the most to throw away.
+            Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) } => {
+                let power = |q: usize| {
+                    let theirs = state.battlefield.iter().filter(|c| c.controller == q && c.definition.is_creature());
+                    theirs.map(|c| c.power().max(0)).fold(0i32, |a, b| a.saturating_add(b))
+                };
+                let foes = (0..state.players.len()).filter(|&q| !state.same_team(q, seat) && state.players[q].is_alive());
+                act(c, i, Some(Target::Player(foes.max_by_key(|&q| (power(q), std::cmp::Reverse(q)))?)), None)
+            }
+            // Energy keeps; the tap doesn't.
+            Effect::AddEnergy(_) if ab.tap_cost && !after_combat && !costs_a_card(ab) && ab.energy_cost == 0 => act(c, i, None, None),
+            // A library nearly gone is a player nearly out.
+            Effect::Mill { who: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::Player(PlayerRef::Target(0)), .. }
+                if !after_combat && !costs_a_card(ab) && ab.life_cost == 0 && (ab.tap_cost || ab.mana_cost.cmc() > 0) =>
+            {
+                let thin = (0..state.players.len())
+                    .filter(|&q| !state.same_team(q, seat) && state.players[q].is_alive())
+                    .min_by_key(|&q| state.players[q].library.len())
+                    .filter(|&q| state.players[q].library.len() <= THIN_LIBRARY)?;
+                act(c, i, Some(Target::Player(thin)), None)
+            }
+            // Life for spare mana, which the score stops counting well short of a Commander total (Kenrith, Senate Guildmage).
+            Effect::GainLife { who, .. } if !after_combat && super::end_step_ping::costs_only_mana(ab) => {
+                let target = match who {
+                    Selector::You | Selector::Player(PlayerRef::You) => None,
+                    Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::Player(PlayerRef::Target(0)) => Some(Target::Player(seat)),
+                    _ => return None,
+                };
+                act(c, i, target, None)
+            }
             _ if ab.life_cost > 0 && draws_off_life_loss(state, seat) && !costs_a_card(ab) => {
                 if state.players[seat].life - (ab.life_cost as i32) < SAFE_LIFE {
                     return None;
@@ -183,7 +216,7 @@ fn pick_guard_untap(state: &GameState, seat: usize) -> Option<GameAction> {
         .battlefield
         .iter()
         .filter(|c| c.controller == seat && c.tapped && state.computed_is_creature(c))
-        .filter_map(|c| state.computed_permanent(c.id).map(|cp| (cp.power + cp.toughness, c.id)))
+        .filter_map(|c| state.computed_permanent(c.id).map(|cp| (cp.power.saturating_add(cp.toughness), c.id)))
         .collect();
     let threatened = state.battlefield.iter().any(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c));
     if spent.is_empty() || !threatened {
@@ -315,6 +348,18 @@ mod tests {
         assert!(!uses(&g, id), "one card isn't worth a tap");
         put(&mut g, 0, catalog::memnite());
         assert!(uses(&g, id), "Glacian");
+        for def in [catalog::senate_guildmage(), catalog::kenrith_the_returned_king()] {
+            let name = def.name;
+            let mut g = pod(TurnStep::End);
+            let id = put(&mut g, 0, def);
+            assert!(uses(&g, id), "{name}");
+        }
+        let mut g = pod(TurnStep::PostCombatMain);
+        let id = put(&mut g, 0, catalog::mindslaver());
+        put(&mut g, 2, catalog::craw_wurm());
+        let act = HeuristicBot::new().next_action(&g, 0);
+        let theirs = matches!(act, Some(GameAction::ActivateAbility { card_id, target: Some(Target::Player(2)), .. }) if card_id == id);
+        assert!(theirs, "Mindslaver: {act:?}");
         for def in [catalog::cryogen_relic(), catalog::vilis_broker_of_blood(), catalog::mystic_forge()] {
             let name = def.name;
             let mut g = pod(TurnStep::End);

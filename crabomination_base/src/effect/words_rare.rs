@@ -800,6 +800,8 @@ impl Effect {
             }
             E::RedirectUnblockedCombatDamageToSource => "combat damage unblocked creatures would deal to you this turn is dealt to this instead".into(),
             E::ReplaceNextDamageWithDestroy { target } => format!("the next time {} would be dealt damage this turn, destroy it instead", self.on(target)),
+            E::PreventNextToSelfBySpellNamed { name } => format!("prevent the next 1 damage {name} would deal to this this turn"),
+            E::ReturnSelfAttachedElseUnattached { .. } => "return this attached to a creature of that player's choice".into(),
             // Combat.
             E::CantBlockSourceThisTurn { target } => format!("{} can't block this this turn", self.on(target)),
             E::RemoveBlockerThenReblock { what, .. } => format!("{} stops blocking what it blocks, and may block another attacker", self.on(what)),

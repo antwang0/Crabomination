@@ -27,6 +27,7 @@ fn attack_keyword(k: &Keyword) -> bool {
             | Keyword::DoubleStrike
             | Keyword::Lifelink
             | Keyword::CantBeBlockedExceptBy(_)
+            | Keyword::CantBeBlockedByPowerAtMost(_)
     )
 }
 
@@ -49,20 +50,10 @@ pub(super) fn pick_evasion_grant(state: &GameState, seat: usize) -> Option<GameA
         .iter()
         .filter(|c| c.controller == seat)
         .flat_map(|c| {
-            c.definition.activated_abilities.iter().enumerate().filter_map(move |(i, ab)| match &ab.effect {
-                Effect::GrantKeyword { what: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, keyword, duration: Duration::EndOfTurn }
-                    if attack_keyword(keyword) && !ab.sac_cost =>
-                {
-                    Some((c.id, i, keyword, None, ab.tap_cost))
-                }
-                // "All Zombies gain menace until end of turn" (Lord of the
-                // Accursed): bought when one of our ready attackers gains.
-                Effect::GrantKeyword { what: Selector::EachPermanent(filter), keyword, duration: Duration::EndOfTurn }
-                    if attack_keyword(keyword) && !ab.sac_cost =>
-                {
-                    Some((c.id, i, keyword, Some(filter), ab.tap_cost))
-                }
-                _ => None,
+            c.definition.activated_abilities.iter().enumerate().filter_map(move |(i, ab)| {
+                // An {X} is a size to pay for once the blocks are in (Kessig Wolf Run).
+                let (keyword, board) = lent(&ab.effect).filter(|_| !ab.sac_cost && !ab.mana_cost.has_x())?;
+                Some((c.id, i, keyword, board, ab.tap_cost))
             })
         })
         .collect();
@@ -150,6 +141,35 @@ pub(super) fn pick_evasion_grant(state: &GameState, seat: usize) -> Option<GameA
         }
     }
     None
+}
+
+/// The attack keyword `e` gives its target (`None`) or a board-wide set until end of turn, beside whatever else it does
+/// for it (Apocalypse Runner's "gains lifelink and can't be blocked"): the one that gets it through, if it has one.
+/// "All Zombies gain menace" (Lord of the Accursed) is bought when one of our ready attackers gains.
+fn lent(e: &Effect) -> Option<(&Keyword, Option<&crate::card::SelectionRequirement>)> {
+    let to = |what: &Selector| {
+        matches!(what, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } | Selector::EachPermanent(_))
+    };
+    fn board(what: &Selector) -> Option<&crate::card::SelectionRequirement> {
+        match what {
+            Selector::EachPermanent(filter) => Some(filter),
+            _ => None,
+        }
+    }
+    match e {
+        Effect::GrantKeyword { what, keyword, duration: Duration::EndOfTurn } if to(what) && attack_keyword(keyword) => {
+            Some((keyword, board(what)))
+        }
+        Effect::GrantKeywords { what, keywords, duration: Duration::EndOfTurn } if to(what) => {
+            let first = |f: fn(&Keyword) -> bool| keywords.iter().find(|k| f(k));
+            Some((first(|k| *k == Keyword::Unblockable).or_else(|| first(attack_keyword))?, board(what)))
+        }
+        Effect::Seq(v) if v.iter().all(|s| matches!(s, Effect::GrantKeyword { .. } | Effect::PumpPT { .. })) => {
+            let all = || v.iter().filter_map(lent);
+            all().find(|(k, _)| **k == Keyword::Unblockable).or_else(|| all().next())
+        }
+        _ => None,
+    }
 }
 
 /// "This gains [keyword] until end of turn", alone or beside a constant pump

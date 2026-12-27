@@ -7919,6 +7919,10 @@ pub enum Effect {
     /// place (Steam Vines). `filter` is read from the chooser's seat. No-op with
     /// no candidate.
     ReturnSelfAttachedToChoiceOf { chooser: PlayerRef, filter: crate::card::SelectionRequirement },
+    /// `ReturnSelfAttachedToChoiceOf` creature, else: "return this card to the battlefield under your control as a
+    /// non-Aura enchantment. It loses 'enchant creature' and gains `gains`" (Takklemaggot). "That player", the
+    /// chooser, is its `ChosenPlayerOfSource`.
+    ReturnSelfAttachedElseUnattached { chooser: PlayerRef, gains: Box<TriggeredAbility> },
     /// "Return the top creature card of `who`'s graveyard to the battlefield."
     /// Top = most recently put into the graveyard (Mistmoon Griffin). No-op if
     /// the graveyard holds no creature card.
@@ -13076,6 +13080,9 @@ pub enum Effect {
     /// CR 615.7 — Barbed Wire: prevent the next N damage this permanent deals
     /// this turn, a shield keyed to the source.
     PreventNextDamageFromSourceThisTurn { amount: Value },
+    /// CR 615.7 — "prevent the next 1 damage that would be dealt to this creature by `name` this turn", the topmost
+    /// spell of that name (Torrent of Lava, whose ability this is).
+    PreventNextToSelfBySpellNamed { name: String },
     /// CR 615 — "The next time a source of your choice would deal damage to
     /// you this turn, prevent half that damage, rounded down" (Dark Sphere).
     PreventNextHalfDamageToYouThisTurn,
