@@ -105,6 +105,47 @@ fn flag(g: &mut GameState, people: usize, on: bool) {
     }
 }
 
+/// `CRAB_POD_BARE=1`: a cast a person's seat makes is also tried, on a copy, the way the client sends it: one target at most,
+/// none for a kind whose aim the client leaves to the engine (`game/next_target.rs`). One that is refused where the whole
+/// cast isn't goes to stderr as `bare`, and so does how many were tried.
+fn check_bare(g: &GameState, action: &GameAction, people: usize) {
+    use GameAction as A;
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let seat = g.priority.player_with_priority;
+    if !*ON.get_or_init(|| std::env::var_os("CRAB_POD_BARE").is_some()) || seat >= people || !action.is_cast() {
+        return;
+    }
+    let (Some(first), more) = action.targets() else { return };
+    let aimless = matches!(
+        action,
+        A::CastAdventure { .. } | A::CastSpellAlternative { .. } | A::CastSpellGrantedAlternative { .. } | A::CastSpellSpree { .. }
+    );
+    if more.is_empty() && !aimless {
+        return;
+    }
+    static TRIED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let tried = TRIED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    if tried.is_multiple_of(25) {
+        eprintln!("bare casts tried: {tried}");
+    }
+    let mut bare = action.clone();
+    bare.clear_targets();
+    if !aimless {
+        bare.add_target(first.clone());
+    }
+    let paid = |e: &GameError| matches!(e, GameError::ManualTapRequired { .. } | GameError::Mana(_));
+    let run = |action: GameAction| {
+        let mut g = g.clone();
+        flag(&mut g, people, true);
+        g.perform_action(action).and_then(|_| g.settle_target_asks()).err().filter(|e| !paid(e))
+    };
+    if let Some(e) = run(bare.clone())
+        && run(action.clone()).is_none()
+    {
+        eprintln!("bare: {e:?} for {bare:?}, whole {:?}", action.targets());
+    }
+}
+
 /// Run `action` with the first `people` seats asked everything. A person taps
 /// their own lands and a bot doesn't, so a refused one is retried as a bot's, from
 /// the state before it (a refused answer spends its question). Between actions the
@@ -112,6 +153,7 @@ fn flag(g: &mut GameState, people: usize, on: bool) {
 /// without it, and the answers to a person's question with it.
 pub(super) fn perform(g: &mut GameState, action: GameAction, people: usize) -> Result<Vec<GameEvent>, GameError> {
     check_listed(g, &action);
+    check_bare(g, &action, people);
     if people == 0 {
         return g.perform_action(action);
     }

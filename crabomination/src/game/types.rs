@@ -2436,6 +2436,17 @@ impl GameAction {
         )
     }
 
+    /// The action, aimed at nothing yet.
+    pub(crate) fn clear_targets(&mut self) {
+        with_targets!(self, |target, more| {
+                *target = None;
+                more.clear();
+            },
+            GameAction::ActivateLoyaltyAbility { target, .. } => *target = None,
+            _ => {}
+        )
+    }
+
     /// Name `t` in the first slot of [`Self::targets`] still empty.
     pub fn add_target(&mut self, t: Target) {
         with_targets!(self, |target, more| match target {
