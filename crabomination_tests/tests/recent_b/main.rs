@@ -289,6 +289,8 @@ mod playtest_p;
 mod picks_a;
 mod playtest_q;
 mod playtest_s;
+mod bench_calls_a;
+mod bench_calls_b;
 mod playtest_r;
 mod unsets_b;
 mod challenge_decks;

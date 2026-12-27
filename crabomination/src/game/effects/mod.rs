@@ -51604,6 +51604,11 @@ impl GameState {
                     // A card discarded or milled into exile (Rest in Peace)
                     // is still its owner's: Megrim's "that player" read nobody.
                     .or_else(|| self.exile.iter().find(|c| c.id == cid).map(|c| c.owner))
+                    // So is one shuffled away instead (Nexus of Fate), or a
+                    // commander put into the command zone.
+                    .or_else(|| {
+                        self.players.iter().position(|pl| pl.command.iter().chain(&pl.library).any(|c| c.id == cid))
+                    })
                     // A token that died is in no zone (CR 603.10a): its last
                     // controller, from the subject's LKI (Massacre Wurm). A
                     // card in a zone keeps its owner above — Patron of the
