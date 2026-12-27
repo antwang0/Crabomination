@@ -98,19 +98,6 @@ fn it_is_coming() {
 }
 
 #[test]
-fn a_bear_is_crowned() {
-    use crabomination::card::{CreatureType, Supertype};
-    let mut g = pod(2);
-    let bear = ready(&mut g, 0, catalog::grizzly_bears());
-    let held = cards(&g, 0);
-    cast(&mut g, catalog::coronation_of_the_wilds(), &[perm(bear)]);
-    let now = g.computed_permanent(bear).unwrap();
-    assert!(now.subtypes().creature_types.contains(&CreatureType::Noble) && now.subtypes().creature_types.contains(&CreatureType::Bear));
-    assert!(now.supertypes().contains(&Supertype::Legendary));
-    assert_eq!(cards(&g, 0), held + 1);
-}
-
-#[test]
 fn a_growth_goes_the_other_way() {
     let mut g = pod(2);
     let wurm = ready(&mut g, 0, catalog::craw_wurm());

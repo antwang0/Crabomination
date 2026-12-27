@@ -30961,7 +30961,6 @@ static PLAYTEST: &[Factory] = &[
     super::decks::felothar_rights_and_wrongs,
     super::decks::ral_smitten_with_order,
     super::decks::infernal_spawn_of_evil,
-    super::decks::coronation_of_the_wilds,
     super::decks::surprise_nerd,
     super::decks::impatient_iguana,
     super::decks::memory_bank,

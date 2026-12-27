@@ -7,9 +7,9 @@ use crate::card::{
     LoyaltyAbility, PlaneswalkerSubtype, Predicate, SelectionRequirement as R, Supertype, Zone,
 };
 use crate::effect::shortcut::{on_attack, target_any};
-use crate::effect::{Duration, Effect, ManaPayload, OpeningHandEffect, PlayerRef, Selector, StaticEffect, Value, VoteOption, VoteTally};
+use crate::effect::{Effect, OpeningHandEffect, PlayerRef, Selector, StaticEffect, Value, VoteOption, VoteTally};
 use crate::game::types::TurnStep;
-use crate::mana::{ManaCost, b, cost, g, generic, r, u, w};
+use crate::mana::{b, cost, g, generic, r, u, w};
 
 /// Tinfoil Helm — {2} Equipment, equip {2}. +2/+2 and protection from Aliens, Birds, Eldrazi, Lizards, Mutants, Robots, Yetis
 /// and hybrid mana. The wearer damages a player with a conspiracy: draw.
@@ -117,25 +117,6 @@ pub fn infernal_spawn_of_evil() -> CardDefinition {
         activated_abilities: vec![coming],
         ..creature("Infernal Spawn of Evil", cost(&[generic(6), b(), b(), b()]), vec![C::Beast], 7, 7)
     }
-}
-
-/// Coronation of the Wilds — {2}{G} sorcery. A creature of yours is a legendary Noble too, and taps for any color. Draw a card.
-/// 🟡 The Adventure alone: its creature, Keeper of the Crown, costs {L} (mana from a legendary source).
-pub fn coronation_of_the_wilds() -> CardDefinition {
-    let it = || Selector::Target(0);
-    let mana = tap_act(ManaCost::default(), add(ManaPayload::AnyOneColor(n(1))));
-    let crowned = seq(vec![
-        Effect::ChangeSupertype { what: it(), supertype: Supertype::Legendary, gain: true, duration: Duration::Permanent },
-        Effect::AddCreatureTypes { what: it(), creature_types: vec![C::Noble], duration: Duration::Permanent },
-        Effect::GainStaticAbility {
-            what: it(),
-            ability: Box::new(stat(
-                "{T}: Add one mana of any color.",
-                StaticEffect::GrantActivatedAbility { applies_to: Selector::This, ability: mana, condition: None },
-            )),
-        },
-    ]);
-    sorcery("Coronation of the Wilds", cost(&[generic(2), g()]), seq(vec![targets(1, 1, yours(R::Creature), crowned), draw(1)]))
 }
 
 /// Surprise, Nerd! — {4}{B} enchantment, flash. What would get +N/+M until end of turn gets -N/-M.

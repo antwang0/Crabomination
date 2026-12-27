@@ -200,7 +200,7 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 ## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — INCOMPLETE_CARDS' 🟡 rows from "Duel-pool cards" down, the last playtest and un-set cards
 
 Pod seeds 36900-36959. ⚠ **For that session:** its challenge decks (`a5bd3946`: `hero_path.rs`, `Variant::Challenge`, `server/challenge.rs`) met the two-hundred-fifty-fourth's finished ones below at the merge, and those were
-kept: they had difficulties, a lobby protocol, the rulings' tests and 400 pods behind them. Kept from `a5bd3946`: the ten playtest cards, mana burn's treasure, inverted boosts, the starting-player hand card, "Attack
+kept: they had difficulties, a lobby protocol, the rulings' tests and 400 pods behind them. Kept from `a5bd3946`: the nine playtest cards, mana burn's treasure, inverted boosts, the starting-player hand card, "Attack
 All" and a drag aiming at a Head, and Heroes kept out of the deck builder. Work on `game/challenge.rs` as it is now, not on `ChallengeKind::God`.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-fourth, `01WRuXc3c4` routine) — the Theros challenge decks, words for every effect, what a person can attack
@@ -215,6 +215,9 @@ All" and a drag aiming at a Head, and Heroes kept out of the deck builder. Work 
 - ✅ **2,600 phrases that ended in a bare "target"** ("untap target") say "it", or name the target of their own clause; a keyword that states a rule is not "gained" ("gains cant attack"); a drain names who loses; "each opponent" is not "each player".
 - ✅ **Bot:** Earthquake, Hurricane, Rolling Earthquake and Exsanguinate were cast for X = 0 (`x_zero_is_noop` stopped at a `ForEach`); "you may have it fight" is declined when the target is its own.
 - 🔎 Dry: cards whose filter is narrower than the printed "target" (a scan of every `target_filtered` against the oracle, both ways): three rows, two of them already right in `commander_texts.rs`.
+- ✅ Surprise, Nerd! (`inverted_boosts.rs`), "you become the starting player" (`OpeningHandEffect::BecomeStartingPlayer`), Mana Max's Treasures (`mana_burn.rs`), and six more in `playtest_s.rs`.
+- Stale rows: Sunscourge Champion's discard (`commander_texts.rs`), Battle for Bretagard's "nor a decline" (a person was asked all along).
+- ⚠ `preview_gaps.py` prints a card's faces one a line: "Sorcery — Adventure" is half of a card, not one of its own.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine) — rows left open, five rocks and a lock for the pod bots, 37 playtest and un-set cards
 

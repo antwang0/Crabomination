@@ -601,8 +601,7 @@ read against the code on 2026-12-27: the frozen ones are in `commander_texts.rs`
 
 - 🟡 **Confusion in the Ranks**: the permanent is picked on resolution, not targeted.
 - 🟡 **Exotic Pets**: the counters go round-robin over the two Fish, not where you say.
-- 🟡 **Battle for Bretagard** III: no pick among same-named tokens.
-- 🟡 **Coronation of the Wilds**: the Adventure alone; Keeper of the Crown costs {L} (mana from a legendary source), which no pool remembers.
+- 🟡 **Battle for Bretagard** III: no pick among same-named tokens (which names to copy is asked, in the `ForEach` arm).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 
