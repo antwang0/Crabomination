@@ -34790,6 +34790,12 @@ impl GameState {
                 // A bot chooser hands back the least useful match (lowest MV);
                 // a UI opponent is prompted for real.
                 matches.sort_by_key(|(_, _, mv)| *mv);
+                // One card is nobody's choice.
+                if let [(only, ..)] = matches[..] {
+                    self.move_card_to(only, &ZoneDest::Hand(PlayerRef::You), ctx, events);
+                    self.scratch.last_moved_cards.push(only);
+                    return Ok(());
+                }
                 let named = chooser.as_ref().and_then(|who| self.resolve_player(who, ctx)).filter(|&c| c != p);
                 let mut cursor = 0usize;
                 let chooser = match named {

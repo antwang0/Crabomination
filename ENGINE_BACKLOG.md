@@ -246,8 +246,16 @@ Claimed: pod seeds 37200-37299; card file `decks::playtest_v`; tests `recent_b::
 - ✅ **"Put a counter on it. If you do / when you do" where none goes on** (`shortcut::if_counters`: 14 cards), and "you may search. If you do" where nobody may
   (`Predicate::CanSearchLibrary`, `optional_offer_forbidden`): Prishe's Wanderings, Elfhame Sanctuary, Trench Gorger, Unlucky Cabbage Merchant.
 - ✅ `scripts/list_drift.py`: Penance Stare was fenced off as a playtest card and six of Nauctis' as Arena's own; all are in paper sets now.
+- ✅ **CR 603.6c / 603.10a: "exiled from the battlefield" (or a graveyard) looks back**: Ketramose, Captain Marvel, Soulherder and Kaya see what is exiled with them, their own exile too.
+  "Into exile" or "into a graveyard from anywhere" hears an earlier step, not the one its source leaves in (`departed_listeners.rs::looks_no_further`; `mark_death_step` ends a step at any such move).
+- ✅ **CR 603.2c: `CardExiledFrom` and `PutIntoHandFromGraveyard` fire once a card** (Soulherder and Captain Marvel in Commander games, Veteran Ghoulcaller); Sabotage Strategist once a raid.
+- ✅ **Teysa Karlov doubles a death however it is worded** (Edgar, Ajani's Last Stand, Ygra) and no longer a sacrifice trigger (ruling 2019-01-25; `is_a_creatures_death`).
+- ✅ "As though it had flash if you pay {2} more" owes nothing under a Vedalken Orrery (`owes_for_flash`).
+- ✅ **CR 702.140e: a mutated pile kept only the abilities in the four lists of the card beneath**: soulbond, state triggers, loyalty abilities, `*` sizes and "exile it instead" are abilities too
+  (`take_abilities_beneath`). ⏳ "Gets +1/+1 for each" modelled as `DynamicPt` is still lost beneath, and a double-faced card beneath doesn't transform.
+- 💡 `TEXTS=1 meta_sweep MODE` runs a relation on the 250 cards `commander_texts.rs` rewords, in a second or two: no sweep had read them before (it found Soulherder). `ASK=1` seats a person.
 - 🔎 `meta_sweep` relations, new: `batched`, `paired`, `swept`, `lastbreath`, `fallen`, `apnap`, `rested` found the above; `tokened`, `offturn`, `infected`, `warded`,
-  `orphaned`, `resold`, `interposed` and `owed` (what each cost took, against the text: 5,800 cards) are dry.
+  `orphaned`, `resold`, `interposed`, `owed` (what each cost took, against the text: 5,800 cards), `twice`, `enslaved`, `coined`, `flashed`, `merged` and `legion` (`scripts/pair_rows.py`) are dry.
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-sixth, `01WRuXc6r4` routine) — "this way", "that player" and "you may draw", when something else got there first
 

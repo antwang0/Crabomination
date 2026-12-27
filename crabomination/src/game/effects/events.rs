@@ -724,10 +724,13 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             // "to an opponent" twice (Niv-Mizzet, Visionary; Virtue of Courage).
             | EventKind::PlayerDealtNoncombatDamage
             | EventKind::CardExiled
+            // Soulherder and Captain Marvel in a Commander game; Ketramose's "one or more" pins itself.
+            | EventKind::CardExiledFrom(_)
             // CR 603.2 — "whenever a permanent is returned to your hand"
             // (Azorius Aethermage, Warped Devotion, Justice, Stormfront
             // Riders) fires per permanent; a two-creature bounce read 1.
             | EventKind::PermanentReturnedToHand
+            | EventKind::PutIntoHandFromGraveyard
             // One event per investigation, exploit, enlist or die: "whenever
             // you roll a 4 or higher" off three dice fires per die (Mr. House).
             | EventKind::Performed(_)
@@ -736,11 +739,6 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             // fires once per discarding player (Tinybones, Pocket Nuisance —
             // "each opponent discards" read as one trigger).
             | EventKind::DiscardedOneOrMore
-    ) || matches!(
-        // One grant per card (The Madcap Jester's "those cards"); the plain
-        // origin bits keep Ketramose's "one or more" at one per batch.
-        kind,
-        EventKind::CardExiledFrom(crate::effect::exile_from::OPPONENT_LIBRARY_BY_YOU)
     )
 }
 
