@@ -19,7 +19,7 @@ use bevy::prelude::*;
 use crate::ui_button::Interaction;
 use bevy::window::PrimaryWindow;
 use crabomination::card::CardId;
-use crabomination::game::{AttackTarget, TurnStep};
+use crabomination::game::TurnStep;
 use crabomination::net::ClientView;
 
 use crate::card::{BattlefieldCard, CardHovered, GameCardId, HandCard, StackCard};
@@ -171,6 +171,7 @@ pub fn track_drag(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crabomination::game::AttackTarget;
 
     fn permanent(id: u32, controller: usize) -> crabomination::net::PermanentView {
         let mut p = crate::systems::counter_tooltip::tests::make_permanent_view(0, 2);
