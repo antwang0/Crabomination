@@ -354,6 +354,7 @@ fn card_type_str(ct: &CardType) -> &'static str {
         CardType::Scheme => "Scheme",
         CardType::Plane => "Plane",
         CardType::Phenomenon => "Phenomenon",
+        CardType::Hero => "Hero",
     }
 }
 

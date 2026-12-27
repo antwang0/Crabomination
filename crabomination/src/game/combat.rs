@@ -1386,6 +1386,7 @@ impl GameState {
                         || !self.player_in_range_of(p, target_player)
                         // CR 809.3c — Emperor: only the seats either side.
                         || !self.seat_attackable_from(p, target_player)
+                        || self.challenge_hides_behind_its_own(target_player)
                         // "Creatures they control can't attack you this turn"
                         // (Web of Inertia).
                         || self
@@ -1416,8 +1417,8 @@ impl GameState {
                     let b = self
                         .battlefield_find(b_id)
                         .ok_or(GameError::InvalidPlaneswalkerAttackTarget(b_id))?;
-                    let protector = b.protected_by;
-                    if !b.definition.is_battle()
+                    let protector = self.battle_defender(b);
+                    if !(b.definition.is_battle() || self.attacked_directly(b))
                         || self.permanent_cant_be_attacked(b_id)
                         || self.sentinel_bound(atk.attacker)
                         || protector == Some(self.active_player_idx)
@@ -4314,7 +4315,7 @@ impl GameState {
                 (self.battlefield_find(pw).map(|c| c.controller), true)
             }
             crate::game::types::AttackTarget::Battle(b) => {
-                (self.battlefield_find(b).and_then(|c| c.protected_by), false)
+                (self.battlefield_find(b).and_then(|c| self.battle_defender(c)), false)
             }
         };
         let d = defender?;
@@ -4457,6 +4458,7 @@ impl GameState {
             && restriction.is_none_or(|only| only == Some(defender))
             && self.player_in_range_of(seat, defender)
             && self.seat_attackable_from(seat, defender)
+            && !self.challenge_hides_behind_its_own(defender)
             && !self.player_cant_be_attacked_at_all(seat, defender)
     }
 
@@ -6627,6 +6629,8 @@ impl GameState {
         let still = |id, t| self.battlefield_find(id).is_some_and(|c| self.computed_has_card_type(c, t));
         match target {
             AttackTarget::Planeswalker(id) if !still(id, crate::card::CardType::Planeswalker) => return 0,
+            // A Head or Reveler: the damage itself asks (`deal_damage_to_from`).
+            AttackTarget::Battle(id) if self.battlefield_find(id).is_some_and(|c| self.attacked_directly(c)) => return amount,
             AttackTarget::Battle(id) if !still(id, crate::card::CardType::Battle) => return 0,
             _ => {}
         }
@@ -7075,6 +7079,10 @@ impl GameState {
                     }
                 }
                 amount + spill_dealt
+            }
+            AttackTarget::Battle(b_id) if self.battlefield_find(b_id).is_some_and(|c| self.attacked_directly(c)) => {
+                self.deal_rerouted_combat_damage(crate::game::effects::EntityRef::Permanent(b_id), amount, atk.id, events);
+                0
             }
             AttackTarget::Battle(b_id) => {
                 // CR 310.6 — combat damage to a battle removes that many
@@ -7657,7 +7665,7 @@ impl GameState {
             let defender = match atk.target {
                 crate::game::types::AttackTarget::Player(d) => Some(d),
                 crate::game::types::AttackTarget::Planeswalker(pw) => self.battlefield_find(pw).map(|c| c.controller),
-                crate::game::types::AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| c.protected_by),
+                crate::game::types::AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| self.battle_defender(c)),
             };
             let Some(d) = defender else { continue };
             for c in self.battlefield.iter().filter(|c| c.controller == d) {
@@ -7716,7 +7724,7 @@ impl GameState {
                 // The protector's attack taxes apply when attacking their
                 // battle; not a planeswalker for `protect_planeswalkers`.
                 crate::game::types::AttackTarget::Battle(b) => {
-                    (self.battlefield_find(b).and_then(|c| c.protected_by), false)
+                    (self.battlefield_find(b).and_then(|c| self.battle_defender(c)), false)
                 }
             };
             let Some(d) = defender else { continue };

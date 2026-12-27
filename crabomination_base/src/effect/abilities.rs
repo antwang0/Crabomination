@@ -4171,6 +4171,12 @@ pub enum StaticEffect {
     /// "A player losing unspent mana causes that player to lose that much
     /// life" (Yurlok of Scorch Thrash). Global; applied as pools empty.
     PlayersLoseLifeForUnspentMana,
+    /// "Whenever a player loses one or more unspent mana, each of that player's opponents creates a Treasure token" (Mana Max):
+    /// a trigger pushed where the pools empty.
+    UnspentManaBecomesOpponentsTreasure,
+    /// "If a creature would get + some amount of power or toughness until end of turn, instead it gets - that amount"
+    /// (Surprise, Nerd!). Two of them cancel out.
+    BoostsThisTurnInverted,
     /// CR 500.4 exception — "Players don't lose unspent mana as steps and
     /// phases end" (Upwelling). Every player's pool survives step/phase ends
     /// with its colors intact (it still empties at end of turn via cleanup's

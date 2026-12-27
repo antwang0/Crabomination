@@ -9,6 +9,40 @@ use crate::card::CardId;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 
 impl GameState {
+    /// The permanents that pay out for unspent mana (Mana Max), each with its controller.
+    pub(crate) fn unspent_mana_watchers(&self) -> Vec<(CardId, usize)> {
+        let watches = |sa: &crate::card::StaticAbility| {
+            matches!(sa.effect, crate::effect::StaticEffect::UnspentManaBecomesOpponentsTreasure)
+        };
+        self.battlefield.iter().filter(|c| self.live_statics(c).iter().any(watches)).map(|c| (c.id, c.controller)).collect()
+    }
+
+    /// `p` lost unspent mana: each of `watchers` triggers.
+    pub(crate) fn reward_unspent_mana(&mut self, p: usize, watchers: &[(CardId, usize)]) {
+        for &(source, controller) in watchers {
+            let treasure = std::sync::Arc::new(crabomination_base::tokens::treasure_token());
+            let mint = |q| Effect::CreateToken { who: PlayerRef::Seat(q), count: Value::Const(1), definition: treasure.clone() };
+            let effect = Effect::Seq(self.opponents_of(p).into_iter().map(mint).collect());
+            self.push_pending_trigger(
+                super::types::PendingTriggerPush {
+                    source,
+                    controller,
+                    effect,
+                    subject: None,
+                    event_amount: 0,
+                    mode: None,
+                    intervening_if: None,
+                    actor: Some(p),
+                    from_mana_ability: false,
+                    x_value: 0,
+                    converged_value: 0,
+                    mana_spent: 0,
+                },
+                None,
+            );
+        }
+    }
+
     /// Each seat whose pool shrank loses the difference, as a life loss from
     /// `src` (so "whenever a player loses life" listeners see it); the
     /// resulting triggers wait for the next priority (CR 117.5).

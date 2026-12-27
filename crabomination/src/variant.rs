@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog;
 use crate::game::GameState;
+use crate::game::challenge::ChallengeKind;
 
 /// How a table plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -19,6 +20,8 @@ pub enum Variant {
     Planechase,
     Archenemy,
     Emperor,
+    /// A Theros challenge deck, which the last seat plays by itself (`game/challenge.rs`).
+    Challenge(ChallengeKind),
 }
 
 /// The archenemy's life, and what the others share.
@@ -28,7 +31,15 @@ const TEAMS: usize = 2;
 const PER_TEAM: usize = 3;
 
 impl Variant {
-    pub const ALL: [Self; 4] = [Self::None, Self::Planechase, Self::Archenemy, Self::Emperor];
+    pub const ALL: [Self; 7] = [
+        Self::None,
+        Self::Planechase,
+        Self::Archenemy,
+        Self::Emperor,
+        Self::Challenge(ChallengeKind::Hydra),
+        Self::Challenge(ChallengeKind::Horde),
+        Self::Challenge(ChallengeKind::God),
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -36,6 +47,7 @@ impl Variant {
             Self::Planechase => "Planechase",
             Self::Archenemy => "Archenemy",
             Self::Emperor => "Emperor",
+            Self::Challenge(kind) => kind.label(),
         }
     }
 
@@ -51,6 +63,15 @@ impl Variant {
             Self::Emperor => {
                 "Two teams of three. The emperor sits in the middle, and a team is out when its emperor is. You attack the player beside you, and your spells only reach so far."
             }
+            Self::Challenge(ChallengeKind::Hydra) => {
+                "Everyone against a Hydra that plays itself. Attack its Heads directly; two more cards turn up for each that falls. End a turn with none left and you win."
+            }
+            Self::Challenge(ChallengeKind::Horde) => {
+                "Everyone against a Horde of Minotaurs that attacks every turn. Its library is its life. You have three turns before its first."
+            }
+            Self::Challenge(ChallengeKind::God) => {
+                "Everyone against Xenagos, who can't leave while a Reveler dances. Attack them directly, then him."
+            }
         }
     }
 
@@ -58,7 +79,7 @@ impl Variant {
     /// always for two.
     pub fn seats(self) -> std::ops::RangeInclusive<usize> {
         match self {
-            Self::None | Self::Planechase => 2..=4,
+            Self::None | Self::Planechase | Self::Challenge(_) => 2..=4,
             Self::Archenemy => 3..=4,
             Self::Emperor => TEAMS * PER_TEAM..=TEAMS * PER_TEAM,
         }
@@ -69,13 +90,18 @@ impl Variant {
         self.seats().contains(&2)
     }
 
+    /// Whether people can play it at one table: a challenge's last seat is nobody's to sit in.
+    pub fn online(self) -> bool {
+        !matches!(self, Self::Challenge(_))
+    }
+
     /// The side that `seat` is on, and whether it leads it: the archenemy is
     /// the one on theirs, and an emperor sits between their generals. `lead`: the
     /// archenemy, or either of the emperors. `None` where it is everyone for
     /// themselves.
     pub fn side(self, seat: usize, lead: usize) -> Option<(usize, bool)> {
         match self {
-            Self::None | Self::Planechase => None,
+            Self::None | Self::Planechase | Self::Challenge(_) => None,
             Self::Archenemy => Some(if seat == lead { (0, true) } else { (1, false) }),
             Self::Emperor => {
                 let table = TEAMS * PER_TEAM;
@@ -94,6 +120,7 @@ impl Variant {
         let seats = game.players.len();
         match self {
             Self::None => {}
+            Self::Challenge(kind) => game.seat_challenge(seats - 1, kind, kind.usual_level()),
             Self::Planechase => {
                 // A pile for everyone, all of it different.
                 let mut planes = catalog::planes();

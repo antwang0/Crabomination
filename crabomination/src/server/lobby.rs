@@ -1405,7 +1405,8 @@ impl LobbyManager {
         let draft = asked.draft && draft_table::drafts(format);
         let sealed = format == LobbyFormat::Sealed;
         let commander = format == LobbyFormat::Commander;
-        let variant = if commander || asked.variant.for_two() { asked.variant } else { Variant::None };
+        let fits = asked.variant.online() && (commander || asked.variant.for_two());
+        let variant = if fits { asked.variant } else { Variant::None };
         // A draft and Sealed have what most tables have, with planes or not.
         let sizes = variant.seats();
         let usual = match format {

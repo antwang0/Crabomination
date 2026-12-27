@@ -194,9 +194,20 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — INCOMPLETE_CARDS' 🟡 rows from "Duel-pool cards" down, the last playtest and un-set cards
+## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-third, `01WRuXc4YF` routine) — the three Theros challenge decks, the Heroes, and a battle nobody could click
 
-Pod seeds 36900-36959.
+- ✅ **Face the Hydra, Battle the Horde, Defeat a God** (`game/challenge.rs`, `decks/hero_path.rs`): 65 cards, three modes, the last seat playing itself.
+  What had been missing, how many of each card a deck has, is on mtg.wtf (`deck/tfth`, `tbth`, `tdag`; each adds up to 60). The insert's rules are a Vanguard-type
+  card in that seat's command zone; what they replace is `GameState::challenge`: it draws nothing, its lost life is `owed` and settled by the sweep (cards off the
+  Horde's library, damage to a Head), its permanents go to its graveyard and nowhere else, Heads and Revelers are attacked directly (`AttackTarget::Battle` at a creature,
+  `attacked_directly` / `battle_defender`). "Reveal the top card. The Hydra casts it" is `catalog::challenge_casts`, on `CastFreeIfAble`: it may not decline.
+  Local games have them under Variant (`variant::Variant::Challenge`, `online()` is false: the last seat is a bot's); pods under `CRAB_POD_VARIANT=hydra|horde|god`.
+- ✅ **Bots** (`server/challenge.rs`): the challenge attacks only as it must and never blocks ("you make any choices for the Hydra"); its opponents attack with what needn't stay home.
+- ✅ **Client, CR 508.4: a battle could be highlighted as a target of an attack and not clicked** (`attack_on`): the click aimed at planeswalkers alone.
+  A default attack goes at a permanent where no player can be attacked.
+- ✅ A Hero is a card type (`CardType::Hero`), a permanent; Head and Reveler are creature types.
+- ✅ Surprise, Nerd! (`inverted_boosts.rs`), "you become the starting player" (`OpeningHandEffect::BecomeStartingPlayer`), Mana Max's Treasures (`mana_burn.rs`), and seven more in `playtest_s.rs`.
+- ✅ Battle for Bretagard III asks which tokens to copy. Stale row: Sunscourge Champion's discard (`commander_texts.rs`).
 
 ## LANDED 2026-12-27 (`modern_decks` two-hundred-fifty-first, `01WRuXc3pU` routine) — rows left open, five rocks and a lock for the pod bots, 37 playtest and un-set cards
 

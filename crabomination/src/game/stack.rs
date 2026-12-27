@@ -6198,6 +6198,7 @@ impl GameState {
     /// wear-off, 514.3 priority check). See `CleanupOutcome` for how callers
     /// continue.
     pub fn do_cleanup(&mut self, events: &mut Vec<GameEvent>) -> CleanupOutcome {
+        self.challenge_turn_ends();
         // CR 603.7c — this turn's "until end of turn, whenever …" triggers end.
         for p in 0..self.players.len() {
             if self.players[p].emblems.iter().any(|e| e.this_turn) {
@@ -8309,6 +8310,9 @@ impl GameState {
         // found it: a protector destroyed below still covers its seat here.
         let cover = if mid_resolution { Default::default() } else { self.loss_cover_at_pass_start() };
 
+        if self.challenge.is_some() && !mid_resolution && self.pending_decision.is_none() {
+            self.settle_challenge(events);
+        }
         // CR 904.10 — a face-up non-ongoing scheme is abandoned once no scheme
         // trigger is left on the stack.
         self.sweep_finished_schemes();

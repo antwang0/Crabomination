@@ -2072,6 +2072,13 @@ impl GameState {
         {
             return;
         }
+        if self.challenge.is_some()
+            && let EntityRef::Player(p) = ent
+            && let Some(head) = self.head_taking_damage(p, amount)
+        {
+            self.deal_damage_to_from(EntityRef::Permanent(head), amount, source, events);
+            return;
+        }
         // CR 510.2 — combat damage a replacement rerouted here is still combat
         // damage: the noncombat-only arms below skip it, and the caller has
         // already scaled it once (CR 614.5).
@@ -3284,6 +3291,14 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
+        if self.challenge.is_some() {
+            if self.held_by_the_revel(cid) {
+                return;
+            }
+            if let Some(grave) = self.challenge_grave(cid, dest) {
+                return self.move_card_to(cid, &grave, ctx, events);
+            }
+        }
         // CR 607 — the linked-exile stamp, applied after the hop lands.
         if matches!(dest, ZoneDest::ExileWithSourceStamp) {
             self.move_card_to(cid, &ZoneDest::Exile, ctx, events);

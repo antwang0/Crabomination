@@ -3200,7 +3200,8 @@ pub struct PermanentView {
     #[serde(default)]
     pub defending_player: Option<usize>,
     /// CR 310.9 — a battle's protector: the player who defends it, so the
-    /// seat an attack on it is aimed at (CR 508.4). `None` for a non-battle.
+    /// seat an attack on it is aimed at (CR 508.4). A creature attacked directly in a
+    /// challenge (`game/challenge.rs`) has one too; `None` for the rest.
     #[serde(default)]
     pub protected_by: Option<usize>,
 }

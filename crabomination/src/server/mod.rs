@@ -90,6 +90,7 @@ mod lethal_swing;
 mod may_gate;
 mod seal;
 mod sim_answer;
+mod challenge;
 mod combat_ability;
 mod combat_only;
 mod sneak_pick;

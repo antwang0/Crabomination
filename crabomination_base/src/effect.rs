@@ -13879,6 +13879,9 @@ pub enum OpeningHandEffect {
     /// "… and you're not the starting player, you may begin the game with it on the battlefield. If you do, `extra`"
     /// (Gemstone Caverns).
     StartInPlayOnTheDraw { extra: Effect },
+    /// "If this is in your opening hand and you're not the starting player, you may reveal it. If you do, you become the
+    /// starting player" (Impatient Iguana).
+    BecomeStartingPlayer,
     /// "You may reveal [card] from your opening hand. If you do, [body]."
     /// The card stays in hand; we register a `DelayedTrigger` of `kind`
     /// whose effect is `body`. Used by the Chancellors.

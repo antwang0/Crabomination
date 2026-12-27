@@ -21,6 +21,7 @@ impl GameState {
                 .any(|sa| matches!(sa.effect, StaticEffect::PlayersLoseLifeForUnspentMana))
                 .then_some((c.id, c.controller))
         });
+        let hoards = self.unspent_mana_watchers();
         for p in self.resolve_players(who, ctx) {
             let Some(player) = self.players.get(p) else { continue };
             let lost = player.mana_pool.floating();
@@ -31,6 +32,9 @@ impl GameState {
             player.mana_pool.empty();
             player.kept_mana_this_turn = Default::default();
             player.firebending_kept_red = 0;
+            if lost > 0 {
+                self.reward_unspent_mana(p, &hoards);
+            }
             if let Some((src, ctrl)) = burn.filter(|_| lost > 0) {
                 let loss = Effect::LoseLife {
                     who: Selector::Player(PlayerRef::Seat(p)),

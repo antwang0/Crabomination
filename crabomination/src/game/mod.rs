@@ -152,6 +152,7 @@ mod exile_reveal_shared;
 mod target_type_slots;
 mod cast_spell_targets;
 mod noncreature_affinity;
+mod inverted_boosts;
 mod jace_instant_loyalty;
 mod explore;
 mod commander_texts;
@@ -199,6 +200,7 @@ mod declare_attackers_delayed;
 mod cast_copies;
 mod replay;
 mod casualty_copy;
+pub mod challenge;
 mod prevent_attacking;
 mod loss_exile;
 mod chosen_player_loss;
@@ -3988,6 +3990,9 @@ pub struct GameState {
     /// `None` outside the Archenemy variant.
     #[serde(default)]
     pub archenemy: Option<usize>,
+    /// The Theros challenge a seat plays by itself (`game/challenge.rs`).
+    #[serde(default)]
+    pub challenge: Option<challenge::Challenge>,
     /// CR 614 — "permanents enter tapped this turn" (Due Respect). Cleared at
     /// cleanup alongside the other turn-scoped flags.
     #[serde(default)]
@@ -5217,6 +5222,7 @@ impl Clone for GameState {
             shared_team_turns: self.shared_team_turns,
             playing_for_ante: self.playing_for_ante,
             archenemy: self.archenemy,
+            challenge: self.challenge,
             permanents_enter_tapped_this_turn: self.permanents_enter_tapped_this_turn,
             counters_removed_this_effect: self.counters_removed_this_effect,
             counters_removed_as_cost: self.counters_removed_as_cost,
@@ -5452,6 +5458,7 @@ impl GameState {
             shared_team_turns: false,
             playing_for_ante: false,
             archenemy: None,
+            challenge: None,
             permanents_enter_tapped_this_turn: false,
             counters_removed_this_effect: 0,
             counters_removed_as_cost: 0,
@@ -7801,6 +7808,11 @@ impl GameState {
     /// stored for it (a damage shield's `gain_life_to`) changes nothing and emits no event.
     pub fn adjust_life(&mut self, seat: usize, delta: i32) -> i32 {
         if delta == 0 || self.players.get(seat).is_some_and(|p| !p.is_alive()) {
+            return self.effective_life(seat);
+        }
+        // A challenge deck has no life total: what it would lose is settled at the next sweep.
+        if let Some(ch) = self.challenge.as_mut().filter(|ch| ch.seat == seat) {
+            ch.owed = ch.owed.saturating_add(delta.min(0).unsigned_abs());
             return self.effective_life(seat);
         }
         // "Your maximum life total is 10" (You Compleat Me's emblem).
@@ -13131,7 +13143,7 @@ impl GameState {
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
-        if self.players[seat].cant_lose_this_turn || self.cold.planar.cant_lose.contains(&seat) {
+        if self.players[seat].cant_lose_this_turn || self.cold.planar.cant_lose.contains(&seat) || self.is_challenge_seat(seat) {
             return true;
         }
         self.battlefield.iter().any(|src| {
@@ -19580,8 +19592,9 @@ impl GameState {
                 .any(|sa| matches!(sa.effect, StaticEffect::PlayersLoseLifeForUnspentMana))
                 .then_some((c.id, c.controller))
         });
+        let hoards = self.unspent_mana_watchers();
         let before: Vec<u32> =
-            if burn.is_some() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
+            if burn.is_some() || !hoards.is_empty() { self.players.iter().map(|p| p.mana_pool.floating()).collect() } else { Vec::new() };
         for (i, player) in self.players.iter_mut().enumerate() {
             // Read-only fast path. `Player` is a CoW handle, so the first
             // `&mut` field write below deep-copies the whole seat — and this
@@ -19662,6 +19675,11 @@ impl GameState {
                 let kept = std::mem::take(&mut player.kept_mana_this_turn);
                 player.mana_pool.absorb(&kept);
                 player.kept_mana_this_turn = kept;
+            }
+        }
+        for (p, &had) in before.iter().enumerate() {
+            if had > self.players[p].mana_pool.floating() {
+                self.reward_unspent_mana(p, &hoards);
             }
         }
         if let Some((src, ctrl)) = burn {
@@ -21457,7 +21475,7 @@ impl GameState {
             // protector, who defends it with their creatures.
             AttackTarget::Battle(b) => self
                 .battlefield_find(b)
-                .and_then(|c| c.protected_by)
+                .and_then(|c| self.battle_defender(c))
                 .or_else(|| self.recorded_attack_defender(b)),
         }
     }
@@ -24014,6 +24032,10 @@ impl GameState {
         p: usize,
         events: &mut Vec<GameEvent>,
     ) -> DrawOutcome {
+        // "Ignore effects that would cause the Hydra to draw cards."
+        if self.is_challenge_seat(p) {
+            return DrawOutcome::Skipped;
+        }
         // A revealed top only stays public while it stays on top. Guarded:
         // `library_tops_revealed` is a `ColdState` field and the `retain`
         // runs on every draw, for a list that is empty on almost every board.
@@ -31206,7 +31228,14 @@ impl GameState {
             .filter(|c| c.definition.is_vanguard() || self.mono_eminence(seat, &c.definition))
             .map(|c| c.definition.hand_modifier)
             .sum();
-        7u32.saturating_sub(cut).saturating_add_signed(modifier)
+        // The Vanquisher starts on the battlefield (`challenge.rs`).
+        let heroes: i32 = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat && c.definition.card_types.contains(&crate::card::CardType::Hero))
+            .map(|c| c.definition.hand_modifier)
+            .sum();
+        7u32.saturating_sub(cut).saturating_add_signed(modifier + heroes)
     }
 
     /// CR 103.4 — extra opening hands granted by cards outside the game
@@ -32349,6 +32378,7 @@ impl GameState {
                 use crate::effect::OpeningHandEffect as Opening;
                 let (oh, on_the_draw) = match oh {
                     Opening::StartInPlayOnTheDraw { extra } => (Opening::StartInPlay { tapped: false, extra }, true),
+                    Opening::BecomeStartingPlayer => (oh, true),
                     oh => (oh, false),
                 };
                 if on_the_draw && p == self.starting_player || matches!(oh, Opening::MulliganHelper) {
@@ -32367,6 +32397,7 @@ impl GameState {
                 }
                 match oh {
                     Opening::StartInPlayOnTheDraw { .. } => {}
+                    Opening::BecomeStartingPlayer => self.set_starting_player(p),
                     crate::effect::OpeningHandEffect::StartInPlay { tapped, extra } => {
                         // Pull the card out of hand and place it on the
                         // battlefield under its owner's control.
@@ -38855,6 +38886,8 @@ fn static_effect_to_effects(
             | StaticEffect::UnspentManaBecomesBlack
             | StaticEffect::UnspentManaBecomesRed
             | StaticEffect::PlayersLoseLifeForUnspentMana
+            | StaticEffect::UnspentManaBecomesOpponentsTreasure
+            | StaticEffect::BoostsThisTurnInverted
             // Consulted directly at the step/phase pool-empty sites.
             | StaticEffect::ManaPoolsNeverEmpty
             | StaticEffect::UnspentColorManaPersists(_)

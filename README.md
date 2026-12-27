@@ -93,6 +93,8 @@ joining games.
   Vintage, Pauper, or any card there is.
 - **Variant** adds planes with rules of their own (**Planechase**), one player
   against all the others (**Archenemy**), or two teams of three (**Emperor**).
+  Against bots it is also the three Theros challenge decks, which play themselves:
+  **Face the Hydra**, **Battle the Horde** and **Defeat a God**.
 - **Cube** drafts the game's own cube or one of yours: paste its card list.
 
 <br clear="right">

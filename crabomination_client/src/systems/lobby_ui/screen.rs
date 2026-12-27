@@ -469,7 +469,7 @@ fn cards_rule(pool: CardPool) -> String {
 /// and what to call it. `name`: of who is in a seat.
 fn leads(variant: Variant, seats: u8, name: impl Fn(usize) -> Option<String>) -> Vec<(u8, String)> {
     match variant {
-        Variant::None | Variant::Planechase => vec![],
+        Variant::None | Variant::Planechase | Variant::Challenge(_) => vec![],
         Variant::Archenemy => {
             let seat = |n: u8| (n, name(usize::from(n) - 1).unwrap_or_else(|| format!("Seat {n}")));
             std::iter::once((0, "Anyone".to_string())).chain((1..=seats).map(seat)).collect()
@@ -1040,7 +1040,7 @@ fn to_set(format: LobbyFormat, rules: TableSettings, link: &ServerLink, stage: S
     ToSet {
         cards: new && format == LobbyFormat::Constructed,
         cube: new && format == LobbyFormat::Cube,
-        variants: if new { Variant::ALL.into_iter().filter(|v| pod || v.for_two()).collect() } else { vec![] },
+        variants: if new { Variant::ALL.into_iter().filter(|v| v.online() && (pod || v.for_two())).collect() } else { vec![] },
         seats: (open && timer && (pod || made) && sizes.start() < sizes.end()).then_some((seats, sizes)),
         packs: open && packs,
         draft: open && draft,

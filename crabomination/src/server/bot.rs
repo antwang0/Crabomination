@@ -5133,6 +5133,9 @@ impl HeuristicBot {
         if state.player_with_priority() != seat {
             return None;
         }
+        if let Some(step) = super::challenge::next_action(state, seat, &mut self.attackers_declared) {
+            return Some(BotStep::plain(step));
+        }
 
         let is_active = state.on_active_team(seat);
 

@@ -245,7 +245,7 @@ fn combat_step(g: &GameState, seat: usize, kind: Kind, set: &[Member]) -> (Vec<V
             if c.definition.is_planeswalker() {
                 targets.push(AttackTarget::Planeswalker(c.id));
             }
-            if c.definition.card_types.contains(&crate::card::CardType::Battle) {
+            if c.definition.is_battle() || g.attacked_directly(c) {
                 targets.push(AttackTarget::Battle(c.id));
             }
         }

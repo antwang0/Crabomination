@@ -288,6 +288,8 @@ mod playtest_o;
 mod playtest_p;
 mod picks_a;
 mod playtest_q;
+mod hero_path;
+mod playtest_s;
 mod playtest_r;
 mod unsets_b;
 mod unknown_event;

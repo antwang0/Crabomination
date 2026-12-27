@@ -69,10 +69,7 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
         let aimed_at = cv
             .battlefield
             .iter()
-            .filter(|p| {
-                !cv.has_turn(p.controller)
-                    && (p.is_planeswalker() || p.card_types.contains(&crabomination::card::CardType::Battle))
-            })
+            .filter(|p| crate::systems::game_ui::attack_on(cv, p).is_some())
             .map(|p| p.id);
         return Some(cv.legal_attackers.iter().copied().chain(aimed_at).collect());
     }
