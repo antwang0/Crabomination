@@ -118,6 +118,10 @@ impl GameState {
         card: &CardInstance,
         cost_statics: u32,
     ) -> Option<GameError> {
+        // CR 702.103b — a bestowed spell is an Aura spell to what bars creature spells, or any others.
+        if card.bestowed && let Some(face) = card.face_view(true) {
+            return self.cast_lock_for(p, &face, cost_statics);
+        }
         // Ranger-Captain of Eos lock — this player can't cast noncreature
         // spells for the rest of the turn.
         if self.players[p].cant_cast_noncreature_this_turn && !self.computed_is_creature(card) {

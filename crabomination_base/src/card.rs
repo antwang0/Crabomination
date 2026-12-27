@@ -13709,8 +13709,8 @@ impl CardInstance {
             }
         };
         // CR 702.103b — a bestowed spell is an Aura enchantment spell, not a
-        // creature spell, with no creature types.
-        if on_stack && self.bestowed {
+        // creature spell, with no creature types: as it is cast and priced, before it is on the stack, too.
+        if self.bestowed {
             v.card_types.retain(|t| *t != CardType::Creature);
             if !v.card_types.contains(&CardType::Enchantment) {
                 v.card_types.push(CardType::Enchantment);

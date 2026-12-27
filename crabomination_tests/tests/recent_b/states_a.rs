@@ -239,3 +239,50 @@ fn a_trinisphere_counts_no_life() {
         assert_eq!((cast(1), cast(3)), if sphere { (None, Some((4, 0))) } else { (Some((4, 0)), Some((4, 2))) }, "{sphere} {person}");
     }
 }
+
+/// CR 702.103b: a bestowed spell is an Aura spell and no creature spell, from the moment it is priced: Thalia taxes it, a Heartless Summoning
+/// does not discount it, creature-only mana can't pay for it, a Steel Golem lets it be cast.
+#[test]
+fn a_bestowed_spell_is_priced_as_an_aura() {
+    use crabomination::mana::SpendRestriction;
+    // Boon Satyr's bestow is {3}{G}{G}.
+    let set = |with: Option<crabomination::card::CardDefinition>| {
+        let mut g = pod(2);
+        if let Some(d) = with { ready(&mut g, 0, d); }
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let satyr = hand(&mut g, 0, catalog::boon_satyr());
+        g.players[0].mana_pool = ManaPool::default();
+        (g, GameAction::CastBestow { card_id: satyr, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None })
+    };
+    let costs = |with| {
+        let (g, cast) = set(with);
+        (0..9).find(|&n| {
+            let mut g = g.clone();
+            g.players[0].mana_pool.add(Color::Green, n);
+            g.perform_action(cast.clone()).is_ok()
+        })
+    };
+    assert_eq!(costs(None), Some(5));
+    assert_eq!(costs(Some(catalog::thalia_guardian_of_thraben())), Some(6));
+    assert_eq!(costs(Some(catalog::heartless_summoning())), Some(5));
+    assert_eq!(costs(Some(catalog::steel_golem())), Some(5));
+    let (mut g, cast) = set(None);
+    g.players[0].mana_pool.add_restricted(Color::Green, 5, SpendRestriction::CreatureOnly);
+    assert!(g.perform_action(cast).is_err());
+}
+
+/// CR 115.7a: a spell flashed back is redirected as one cast from the hand is.
+#[test]
+fn a_flashback_is_captured_by_the_consulate() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let aura = ready(&mut g, 0, catalog::captured_by_the_consulate());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
+    let bolt = bury(&mut g, 1, catalog::firebolt());
+    (g.active_player_idx, g.priority.player_with_priority) = (1, 1);
+    for c in Color::ALL { g.players[1].mana_pool.add(c, 8); }
+    let cast = GameAction::CastFlashback { card_id: bolt, target: Some(crabomination::game::types::Target::Player(2)), additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(cast).unwrap();
+    drain_stack(&mut g);
+    assert_eq!((life(&g, 2), on_board(&g, bear)), (20, false));
+}

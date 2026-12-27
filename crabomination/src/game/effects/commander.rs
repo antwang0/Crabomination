@@ -369,7 +369,9 @@ impl GameState {
     /// graveyard-cast permission hopped it into hand or it is being cast out
     /// of exile (CR 601.2a).
     pub fn spell_kind_for(&self, seat: usize, card: &CardInstance) -> SpellKind {
-        let mut kind = card.definition.spell_kind();
+        // CR 702.103b — a bestowed spell is no creature spell to creature-only mana.
+        let face = if card.bestowed { card.face_view(true) } else { None };
+        let mut kind = face.as_ref().unwrap_or(card).definition.spell_kind();
         kind.card = Some(card.id.0);
         kind.from_graveyard =
             self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard));

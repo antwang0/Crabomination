@@ -307,6 +307,10 @@ pub fn ways(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         let mut b = with(def, thing);
         let seat = if ev.starts_with("o-") { b.seat[1] } else { b.me };
         let ids = act(&mut b, seat, thing, way)?;
+        if std::env::var_os("DBG").is_some() {
+            eprintln!("== {way}");
+            for i in b.g.stack.iter() { eprintln!("{}", format!("{i:?}").chars().take(700).collect::<String>()); }
+        }
         if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
         let mut out = digest(&b.g, &b.seat, &[ids.clone(), vec![b.src]].concat());
         out.retain(|l| !l.contains(" Craw Wurm") && !(thing == "mill" && (l.contains(" lib ") || l.contains(" gy "))));
