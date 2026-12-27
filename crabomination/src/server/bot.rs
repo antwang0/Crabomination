@@ -5271,7 +5271,7 @@ impl HeuristicBot {
                     return Some(trick.into_step());
                 }
                 let last = super::channel::pick_channel(state, seat, &self.weights)
-                    .or_else(|| super::idle_pump::pick_idle_pump(state, seat));
+                    .or_else(|| super::idle_pump::pick_idle_pump(state, seat, &self.weights));
                 Some(BotStep::plain(last.unwrap_or(GameAction::PassPriority)))
             }
             // Master Warcraft on an opponent's turn: we choose *their*

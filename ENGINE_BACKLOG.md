@@ -805,10 +805,14 @@ First plays by **rare pairs**: rank untested cards by how few cards share each p
 - ✅ `core_rules::target_walkers`: what the slot walker asks of slot 0 the primary walker asks too (~20 effects had one and not the other).
 - ✅ One each: Scarred Puma's partner is judged on the declared batch, and excuses a must-attack; Taigam's rebound; Pearl-Ear's trigger (a spell's targets asked on the stack); Scrying Glass's colour; a villainous
   choice's buttons in words; "seek a card of each type" reads every card; Vhati and Sentinel keep the base toughness 7b.
-- ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::ExiledForCost`). Stand or Fall binds creatures that arrive later.
+- ✅ Dread Defiler drained nothing: it read the sacrificed creature's power for an exiled card (`Selector::CostExiledCards`). Betrothed of Fire's "sacrifice enchanted creature" could never be paid (`R::AttachedToSource` is what is on the source; its host is `R::IsHostOfSource`). Stand or Fall binds creatures that arrive later.
 - ✅ Pod bots: Aggravated Assault after an attack that hurt (`server/extra_combat.rs`); Oran-Rief's counters with a tap nothing wants.
 - **OPEN:** Druid of the Emerald Grove searches after its roll. A Fight for the Throne in a duel: the death watch is set after the fight.
   By Elspeth's Command's headless pick may take an empty mode.
+## CLAIMED 2026-12-27 (`modern_decks` two-hundred-forty-eighth, `01WRuXc3Cx` routine)
+
+What bots never activate (`unplayed_census.py --dead`), the last Mystery Booster 2 cards that need one small rule, first plays of names `a`..`r`
+(longest text first), the two-hundred-forty-seventh's OPEN rows. Pod seeds 35500-35599.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-seventh, `01WRuXc3o8` routine) — statics behind a gate, the mana a card asks after, and whose Equipment it is
 
@@ -827,7 +831,8 @@ The classes paid far better than the cards (tests `recent_b::behind_a_gate`). Po
 - ✅ **A pod bot passed through its own combats.** The active seat's declare-blockers arm answers for the whole window, so `pick_lethal_pump` (and Eiganjo's channel), one chain below, had **never been
   asked**: its unit test called the picker. With a spell on the stack, an attacker's seat and a blocker's passed: no pod bot ever countered a spell cast in combat. Both fixed for Commander seats
   (`answering`; the lethal pump for duels under `duel_pumps` too, which means that flag's 50.1 / 50.2 gate measured nothing: re-gate it). ⚠ **A picker's test drives `HeuristicBot::next_action`
-  through the step, not the picker.** `server/idle_pump.rs`: firebreathing short of lethal, Kessig Wolf Run, Castle Embereth, Mirror Entity, when nothing in hand or in play wants the mana.
+  through the step, not the picker.** `server/idle_pump.rs`: firebreathing short of lethal, Kessig Wolf Run, Castle Embereth, Mirror Entity, when nothing in hand or in play wants the mana. ⚠ **A lookahead settles with `settle_to_quiescence`, never `drain_stack`** (a test helper that unwraps):
+  a trigger asking mid-probe panicked seeds 35439, 35443, 35446.
 - ✅ A copying Aura's host is what it may enchant (`copying_aura_host` wanted a creature: Mechanized Production was never cast); a bot sees a lit station band's permission (Exploration Broodship).
 - 💡 `scripts/unplayed_census.py BIN SEED 90 24 --dead` names both: its list is what to work next (Aggravated Assault, Oran-Rief, Timberwatch Elf, Academy Ruins, Thespian's Stage, Stoneforge Mystic). Probe a
   card by playing whole turns with one bot against seats that pass, never by setting `g.step`.
@@ -916,6 +921,9 @@ method, for the next look: list an enum's variants and grep the *client* for eac
 - ✅ **CR 115.1: aiming an ability, a loyalty ability or an Equipment showed no targets** (`ClientView::aims`, `game/aims.rs`; a test holds each list to what the engine takes). A filter the
   client can't judge hid every target under a "non-", and the click was refused (`legal_target_filter`, now three-valued). Menu rows and prompts in words: `ability_row_text`, `target_noun`.
 - ✅ A deck clock saved and restored within half a second had more time than its limit (rounded up; a test failed one run in fifty).
+- ✅ **CR 602.2b, 107.3a: a person activating any of the ~50 abilities whose X isn't mana got X = 0** ("Sacrifice X creatures", "Remove X counters", energy, life, cards, tapped artifacts:
+  Krav, Marath, Chatterfang, the storage lands). `x_is_not_mana`, `payable_x_of_things`; an X-sized cost added to `ActivatedAbility` goes in both. "X target creatures" spells (Curse of the
+  Swine, By Force, Wake the Dead) and Moxite Refinery weren't offered at all. Found by `CRAB_POD_LISTED`. So was a granted crew or saddle (Kotori), and its row gave the printed number.
 - `CRAB_POD_FUZZ` takes random `play_ways`. `CRAB_POD_LISTED=1`: of the plays a bot makes, which the client would not have offered a person (`ClientView::offers`), to stderr.
 
 ## LANDED 2026-12-26 (`modern_decks` two-hundred-forty-fourth, `01WRuXc4Ee` routine) — three hundred judge questions on stolen, copied, phased and blinked permanents

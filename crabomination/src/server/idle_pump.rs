@@ -6,9 +6,9 @@
 use crate::card::CardId;
 use crate::effect::{ActivatedAbility, Effect, Selector};
 use crate::game::types::{AttackTarget, GameAction, Target, TurnStep};
-use crate::game::{GameState, drain_stack};
+use crate::game::GameState;
 
-use super::bot::mana_upper_bound;
+use super::bot::{EvalWeights, mana_upper_bound, settle_to_quiescence};
 
 /// Changes a creature's size for the turn and costs mana, a tap or both.
 fn pumps(ab: &ActivatedAbility) -> bool {
@@ -56,7 +56,7 @@ pub(super) fn wanted_elsewhere(state: &GameState, seat: usize, budget: u32) -> b
         })
 }
 
-pub(super) fn pick_idle_pump(state: &GameState, seat: usize) -> Option<GameAction> {
+pub(super) fn pick_idle_pump(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     if state.players[seat].commanders.is_empty()
         || state.step != TurnStep::DeclareBlockers
         || !state.on_active_team(seat)
@@ -97,11 +97,7 @@ pub(super) fn pick_idle_pump(state: &GameState, seat: usize) -> Option<GameActio
                 let most = (budget - cost).max(1);
                 let sizes: Vec<Option<u32>> = if scales { (1..=most).rev().take(3).map(Some).collect() } else { vec![None] };
                 let Some(action) = sizes.into_iter().map(with).find(|a| state.would_accept(a.clone())) else { continue };
-                let mut after = state.clone();
-                if after.perform_action(action.clone()).is_err() {
-                    continue;
-                }
-                drain_stack(&mut after);
+                let Some(after) = settle_to_quiescence(state, &action, None, w) else { continue };
                 // Mirror Entity makes the big ones smaller too: nothing of ours may lose toughness.
                 let size = |g: &GameState, id: CardId| g.computed_permanent(id).map(|cp| cp.toughness);
                 let shrinks = |c: &crate::card::CardInstance| {
@@ -126,6 +122,10 @@ mod tests {
     use crate::card::CardDefinition;
     use crate::catalog;
     use crate::game::types::Attack;
+
+    fn pick(g: &GameState) -> Option<GameAction> {
+        pick_idle_pump(g, 0, &EvalWeights::default())
+    }
 
     fn attacking(def: CardDefinition, held: Option<CardDefinition>) -> (GameState, CardId, CardId) {
         let mut g = crate::game::multi_player_game(3);
@@ -153,7 +153,7 @@ mod tests {
             .map(|attacker| Attack { attacker, target: AttackTarget::Player(1) })
             .collect();
         g.perform_action(GameAction::DeclareAttackers(list)).unwrap();
-        drain_stack(&mut g);
+        crate::game::drain_stack(&mut g);
         g.step = TurnStep::DeclareBlockers;
         g.priority.player_with_priority = 0;
         (g, source, wurm)
@@ -163,23 +163,33 @@ mod tests {
     #[test]
     fn firebreathing_takes_idle_mana_only() {
         let (g, dragon, _) = attacking(catalog::shivan_dragon(), None);
-        assert!(matches!(pick_idle_pump(&g, 0), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == dragon));
+        assert!(matches!(pick(&g), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == dragon));
         let (g, ..) = attacking(catalog::shivan_dragon(), Some(catalog::lightning_bolt()));
-        assert_eq!(pick_idle_pump(&g, 0), None);
+        assert_eq!(pick(&g), None);
         let (mut g, dragon, wurm) = attacking(catalog::shivan_dragon(), None);
         g.blocked_attackers.extend([dragon, wurm]);
-        assert_eq!(pick_idle_pump(&g, 0), None);
+        assert_eq!(pick(&g), None);
     }
 
     /// Kessig Wolf Run, a land, puts all of it on one that got through.
     #[test]
     fn a_land_pumps_what_is_unblocked() {
         let (g, run, wurm) = attacking(catalog::kessig_wolf_run(), None);
-        let act = pick_idle_pump(&g, 0);
+        let act = pick(&g);
         assert!(
             matches!(&act, Some(GameAction::ActivateAbility { card_id, target: Some(Target::Permanent(t)), x_value: Some(x), .. })
                 if *card_id == run && *t == wurm && *x >= 3),
             "{act:?}"
         );
+    }
+
+    /// Rings of Brighthearth asks as the pump is activated: the lookahead answers it (it unwrapped a `DecisionPending`,
+    /// pod seed 35446 under fuzz).
+    #[test]
+    fn a_trigger_that_asks_is_answered_in_the_lookahead() {
+        let (mut g, dragon, _) = attacking(catalog::shivan_dragon(), None);
+        g.add_card_to_battlefield(0, catalog::rings_of_brighthearth());
+        g.players[0].wants_ui = true;
+        assert!(matches!(pick(&g), Some(GameAction::ActivateAbility { card_id, .. }) if card_id == dragon));
     }
 }

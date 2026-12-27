@@ -489,7 +489,7 @@ impl GameState {
         // Snapshot what each probe needs up front so the immutable borrow
         // of `self.players[caster].hand` is released before the cloning
         // probes run. The effect is cloned only for targeted non-lands.
-        let hand: Vec<(CardId, bool, Option<_>, usize)> = self.players[caster]
+        let hand: Vec<(CardId, bool, Option<_>, usize, bool)> = self.players[caster]
             .hand
             .iter()
             .map(|c| {
@@ -499,12 +499,12 @@ impl GameState {
                     crate::effect::Effect::ChooseMode(m) => m.len(),
                     _ => 0,
                 };
-                (c.id, is_land, needs_target.then(|| c.definition.effect.clone()), mode_count)
+                (c.id, is_land, needs_target.then(|| c.definition.effect.clone()), mode_count, c.definition.cost.has_x())
             })
             .collect();
 
         let mut out = Vec::new();
-        for (id, is_land, targeted_effect, mode_count) in &hand {
+        for (id, is_land, targeted_effect, mode_count, has_x) in &hand {
             let accepted = if *is_land {
                 Self::would_accept_on(template, GameAction::PlayLand(*id)).then(Vec::new)
             } else {
@@ -527,8 +527,18 @@ impl GameState {
                     };
                     // X from 1 up where the targets name it ("target creature card with mana value X").
                     let names_x = targeted_effect.as_ref().is_some_and(targets_name_x);
+                    // "X target creatures" at one of them (Curse of the Swine).
+                    let one_target = || {
+                        let eff = targeted_effect.as_ref().filter(|_| *has_x)?;
+                        let (target, _) = self.probe_targets(eff, caster, mode, false, None, Some(1));
+                        target.as_ref()?;
+                        let cast =
+                            GameAction::CastSpell { card_id: *id, target, additional_targets: vec![], mode, x_value: Some(1) };
+                        Self::accept_on(template, cast)
+                    };
                     let after = shape(None)
-                        .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))?;
+                        .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
+                        .or_else(one_target)?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
             };
@@ -644,17 +654,22 @@ impl GameState {
         i: usize,
         targeted: Option<&crate::effect::Effect>,
     ) -> bool {
+        let modes = targeted.and_then(super::aims::ability_modes).map_or(0, Vec::len);
         let takes = |x: Option<u32>| {
-            let (target, additional_targets) =
-                targeted.map_or_else(Default::default, |eff| self.probe_targets(eff, seat, None, false, Some(id), x));
-            Self::would_accept_on(
-                template,
-                GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode: None },
-            )
+            std::iter::once(None).chain((0..modes).map(Some)).any(|mode| {
+                let (target, additional_targets) =
+                    targeted.map_or_else(Default::default, |eff| self.probe_targets(eff, seat, mode, false, Some(id), x));
+                Self::would_accept_on(
+                    template,
+                    GameAction::ActivateAbility { card_id: id, ability_index: i, target, additional_targets, x_value: x, mode },
+                )
+            })
         };
-        // "X can't be 0" (Lair of the Hydra).
+        // "X can't be 0" (Lair of the Hydra), nor when it is counters removed from among permanents (Moxite Refinery).
         let needs_x = || {
-            self.battlefield_find(id).and_then(|c| c.definition.activated_abilities.get(i)).is_some_and(|a| a.x_nonzero)
+            self.battlefield_find(id)
+                .and_then(|c| c.definition.activated_abilities.get(i))
+                .is_some_and(|a| a.x_nonzero || a.remove_counter_among_x.is_some())
         };
         takes(None)
             || needs_x() && takes(Some(1))
@@ -2488,8 +2503,8 @@ impl GameState {
     fn crew_ready_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
         let rides = |c: &&CardInstance| {
             c.controller == seat
-                && (c.definition.crew_cost().is_some() && !self.computed_is_creature(c)
-                    || c.definition.saddle_cost().is_some() && !c.saddled)
+                && (self.effective_crew_cost(c.id).is_some() && !self.computed_is_creature(c)
+                    || self.effective_saddle_cost(c.id).is_some() && !c.saddled)
         };
         if !self.battlefield.iter().any(|c| rides(&c)) {
             return Vec::new();
@@ -2508,7 +2523,7 @@ impl GameState {
                 let crew: Vec<CardId> = hands.iter().map(|h| h.1).filter(|&id| id != c.id).collect();
                 (1..=crew.len().min(4)).any(|n| {
                     let crew = crew[..n].to_vec();
-                    let action = if c.definition.crew_cost().is_some() {
+                    let action = if self.effective_crew_cost(c.id).is_some() {
                         GameAction::Crew { vehicle: c.id, crew_creatures: crew }
                     } else {
                         GameAction::Saddle { mount: c.id, creatures: crew }

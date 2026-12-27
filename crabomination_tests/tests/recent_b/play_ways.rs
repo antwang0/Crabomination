@@ -795,3 +795,79 @@ fn a_menu_row_says_what_the_ability_does() {
     assert_eq!(row(catalog::ezuri_renegade_leader(), 1), ezuri);
     assert_eq!(row(catalog::sol_ring(), 0), "Add {C}{C}");
 }
+
+/// CR 602.2b, 107.3a — an activated ability's X is asked for whatever it counts: creatures, counters, life, cards,
+/// tapped artifacts. A person's was 0.
+#[test]
+fn a_person_is_asked_for_an_x_that_is_not_mana() {
+    use crabomination::card::CounterType as K;
+    let mut g = person(2);
+    for _ in 0..3 {
+        ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 0, catalog::sol_ring());
+        bury(&mut g, 0, catalog::grizzly_bears());
+    }
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let at = |id| Some(perm(id));
+    let you = Some(Target::Player(0));
+    for (def, i, counters, target, mode, most) in [
+        (catalog::krav_the_unredeemed(), 0, None, you, None, 4),
+        (catalog::krumar_initiate(), 0, None, None, None, 20),
+        (catalog::painbringer(), 0, None, at(theirs), None, 3),
+        (catalog::secluded_starforge(), 1, None, at(theirs), None, 3),
+        (catalog::dreadship_reef(), 2, Some(K::Storage), None, None, 5),
+        (catalog::marath_will_of_the_wild(), 0, Some(K::PlusOnePlusOne), at(theirs), Some(0), 5),
+        (catalog::moxite_refinery(), 0, Some(K::Charge), at(theirs), Some(1), 5),
+    ] {
+        let mut g = g.clone();
+        let name = def.name;
+        let id = ready(&mut g, 0, def);
+        if let Some(kind) = counters {
+            g.battlefield_find_mut(id).unwrap().add_counters(kind, 5);
+        }
+        let act = GameAction::ActivateAbility {
+            card_id: id, ability_index: i, target, additional_targets: vec![], x_value: None, mode,
+        };
+        g.perform_action(act).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        match g.pending_decision.as_ref().map(|d| &d.decision) {
+            Some(Decision::ChooseAmount { max, .. }) => assert_eq!(*max, most, "{name}"),
+            d => panic!("{name}: {d:?}"),
+        }
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Amount(2))).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+}
+
+/// CR 601.2c — "X target creatures" is castable when there is one, and goes on to X and the other targets.
+#[test]
+fn a_person_is_offered_a_spell_with_x_targets() {
+    for def in [catalog::curse_of_the_swine(), catalog::by_force()] {
+        let mut g = person(2);
+        let kind = if def.name == "By Force" { catalog::sol_ring } else { catalog::grizzly_bears };
+        let id = hand(&mut g, 0, def);
+        let at = [ready(&mut g, 1, kind()), ready(&mut g, 1, kind())];
+        assert!(g.compute_hand_affordances(0).castable.contains(&id));
+        let cast = GameAction::CastSpell {
+            card_id: id, target: Some(perm(at[0])), additional_targets: vec![], mode: None, x_value: None,
+        };
+        g.perform_action(cast).expect("cast");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Amount(2))).expect("X");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(perm(at[1])))).expect("the other");
+        drain_stack(&mut g);
+        assert!(at.iter().all(|&id| !on_board(&g, id)));
+    }
+}
+
+/// CR 702.122a — a Vehicle is offered at the crew it has, granted or printed (Kotori, Pilot Prodigy).
+#[test]
+fn a_person_is_offered_a_granted_crew() {
+    let mut g = person(2);
+    let ship = ready(&mut g, 0, CardDefinition { keywords: vec![], ..catalog::smugglers_copter() });
+    ready(&mut g, 0, catalog::grizzly_bears());
+    let row = |g: &GameState| {
+        let cv = crabomination::server::view::project(g, 0);
+        (cv.battlefield.iter().find(|p| p.id == ship).unwrap().crew_value, cv.crew_ready.contains(&ship))
+    };
+    assert_eq!(row(&g), (0, false));
+    ready(&mut g, 0, catalog::kotori_pilot_prodigy());
+    assert_eq!(row(&g), (2, true));
+}
