@@ -2730,8 +2730,7 @@ pub enum Predicate {
     /// Frodo, Adventurous Hobbit's "two or more times").
     RingTemptedAtLeast { who: PlayerRef, n: u32 },
     /// The source has had a counter put on it this turn
-    /// (`permanents_gained_counter_this_turn`, cleared at cleanup). Fractal
-    /// Tender's end-step rider.
+    /// (any kind, by anyone; `TurnRegistries::counter_batches`) — Wakka.
     SourceGainedCounterThisTurn,
     /// The source has at least `n` `counter` counters (Charitable Levy).
     SourceHasCountersAtLeast { counter: crate::card::CounterType, n: u32 },

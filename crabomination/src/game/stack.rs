@@ -6536,7 +6536,6 @@ impl GameState {
         // Clear the per-turn "permanents gained a counter this turn"
         // tracker (used by Fractal Tender's end-step trigger). Resetting
         // at cleanup is the canonical "until end of turn" scope.
-        clear_turn!(self.permanents_gained_counter_this_turn);
         clear_turn!(self.p1p1_put_this_turn);
         clear_turn!(self.planeswalked_to);
         if self.turn.nothing_enters_from_exile {
@@ -10255,11 +10254,6 @@ impl GameState {
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
-            // Churning Reservoir: an oil-countered permanent bound for a
-            // graveyard flips its controller's oil-activity flag.
-            if card.counter_count(crate::card::CounterType::Oil) > 0 {
-                self.players[card.controller].oil_activity_this_turn = true;
-            }
             // CR 122.1h — Finality counters (and Wilt in the Heat's
             // `dies_to_exile_eot`) redirect a death to exile; checked here
             // because the card is already off the battlefield before
@@ -10518,6 +10512,12 @@ impl GameState {
                 self.deaths.graveyard_from_battlefield_this_turn.insert(id);
                 if card.definition.is_land() {
                     self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
+                }
+                // Churning Reservoir counts anyone's oiled permanent.
+                if card.counter_count(crate::card::CounterType::Oil) > 0 {
+                    for p in self.players.iter_mut() {
+                        p.oil_activity_this_turn = true;
+                    }
                 }
             }
             // CR 700.4 — record the death for the batched `PermanentDied`

@@ -313,7 +313,6 @@ impl GameState {
         use crate::card::CounterType;
         let keep_stun = self.stun_locked_on(card);
         let Some(c) = self.battlefield_find(card) else { return };
-        let owner = c.controller;
         let mut kinds: Vec<(CounterType, u32)> = c.counters.iter().map(|(k, n)| (*k, *n)).collect();
         kinds.retain(|(k, n)| *n > 0 && !k.is_designation() && !(keep_stun && *k == CounterType::Stun));
         let mut left = budget;
@@ -326,9 +325,6 @@ impl GameState {
             if removed > 0 {
                 left -= removed;
                 self.counters_removed_this_effect += removed;
-                if kind == CounterType::Oil {
-                    self.players[owner].oil_activity_this_turn = true;
-                }
                 events.push(GameEvent::CounterRemoved { card_id: card, counter_type: kind, count: removed });
             }
         }

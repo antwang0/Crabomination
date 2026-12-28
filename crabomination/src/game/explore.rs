@@ -91,7 +91,6 @@ impl GameState {
                     count: n,
                     placer: self.resolution_causer,
                 });
-                self.turn.permanents_gained_counter_this_turn.insert(cid);
             }
             if is_land == Some(false) && self.explorer_bins_top(cid, controller) {
                 let card = self.players[controller].library.remove(0);

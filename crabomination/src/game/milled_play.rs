@@ -141,6 +141,13 @@ impl GameState {
         if !self.can_player_play_land(p) {
             return Some(Err(GameError::AlreadyPlayedLand));
         }
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Some(Err(e));
+        }
+        let buried = self.players[owner].graveyard.iter().find(|c| c.id == card_id).cloned()?;
+        if let Err(e) = self.pay_land_toll(p, &buried) {
+            return Some(Err(e));
+        }
         let card = Self::take_card(&mut self.players[owner].graveyard, card_id)?;
         if kagha {
             self.players[p].milled_once_used_this_turn = true;

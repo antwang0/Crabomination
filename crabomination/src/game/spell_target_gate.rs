@@ -132,6 +132,9 @@ impl GameState {
         target: Option<&Target>,
         additional: &[Target],
     ) -> Result<(), GameError> {
-        target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))
+        target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))?;
+        // CR 119.4 — and the life they bill (Terror of the Peaks), which `finalize_cast` pays.
+        let life = super::actions::life_tax_for_spell(self, caster, target, additional);
+        if self.cost_life_payable(caster, life) { Ok(()) } else { Err(GameError::InsufficientLife) }
     }
 }

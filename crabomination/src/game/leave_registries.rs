@@ -42,9 +42,6 @@ impl GameState {
         if self.face_down_revealed_to.iter().any(|(c, _)| *c == id) {
             self.face_down_revealed_to.retain(|(c, _)| *c != id);
         }
-        if self.turn.permanents_gained_counter_this_turn.contains(&id) {
-            self.turn.permanents_gained_counter_this_turn.remove(&id);
-        }
         // "Until end of turn" of the spell it was (`effects/reword.rs`).
         if self.turn.recolored_spells.contains(&id) || self.turn.reworded_spells.contains(&id) {
             self.turn.recolored_spells.retain(|c| *c != id);

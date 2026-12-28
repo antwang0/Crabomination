@@ -324,7 +324,7 @@ impl GameState {
         &mut self,
         caster: usize,
         cast_id: CardId,
-        aim: CastAim,
+        mut aim: CastAim,
         bill: Bill,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -359,8 +359,21 @@ impl GameState {
         // Sproutback Trudge's life-gained discount, a Thalia on the table).
         let Some(card) = self.find_card_anywhere(cast_id) else { return Ok(()) };
         let x = x_value.unwrap_or(0);
-        let discounted =
-            self.immediate_cast_bill(card, caster, cast_zone, &cost, less, (aim.target.as_ref(), &aim.more), x);
+        let bill = |more: &[_]| self.immediate_cast_bill(card, caster, cast_zone, &cost, less, (aim.target.as_ref(), more), x);
+        // CR 601.2f — strive bills each target past the first; as many are named as can be paid for.
+        let mut named = aim.more.len();
+        while card.definition.cost_per_extra_target.is_some()
+            && named > 0
+            && !self.could_pay_cost(caster, &bill(&aim.more[..named]))
+        {
+            named -= 1;
+        }
+        let discounted = bill(&aim.more[..named]);
+        let aim_life =
+            crate::game::actions::life_tax_for_spell(self, caster, aim.target.as_ref(), &aim.more[..named]);
+        if !self.cost_life_payable(caster, life + aim_life) {
+            return Ok(());
+        }
         let kind = self.spell_kind_for(caster, card);
         if !discounted.symbols.is_empty() {
             // Nobody can tap a land mid-resolution, so a pod seat's payment is
@@ -379,6 +392,7 @@ impl GameState {
             }
         }
         self.pay_life_cost(caster, life);
+        aim.more.truncate(named);
         // Paying can take the card with it — a life payment that
         // drops the controller out of a pod removes every card they
         // own (CR 800.4a; pod seed 25048, Emet-Selch recasting Rite
@@ -437,12 +451,12 @@ impl GameState {
             self,
             caster,
             spell,
-            target,
+            (target, more),
             zone == Zone::Graveyard,
             zone == Zone::Exile,
         );
         bill.reduce_generic(discount);
-        crate::game::actions::apply_colored_cost_statics(self, caster, spell, target, &mut bill);
+        crate::game::actions::apply_colored_cost_statics(self, caster, spell, (target, more), &mut bill);
         bill.reduce_generic(less);
         crate::game::actions::apply_spell_cost_floor(self, &mut bill);
         bill

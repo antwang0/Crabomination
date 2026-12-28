@@ -295,7 +295,6 @@ impl GameState {
                     placer: self.resolution_causer,
                 });
             }
-            self.turn.permanents_gained_counter_this_turn.insert(id);
         }
         self.check_state_based_actions_mid_resolution(events);
     }

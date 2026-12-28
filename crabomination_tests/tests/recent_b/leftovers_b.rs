@@ -3,8 +3,9 @@
 use super::judge_kit::*;
 use crabomination::card::{CardDefinition, CardId, CounterType};
 use crabomination::catalog;
-use crabomination::effect::{Effect, Selector};
-use crabomination::game::types::{GameAction as A, StackItem, Target};
+use crabomination::decision::DecisionAnswer;
+use crabomination::effect::{Effect, PlayerRef, Selector};
+use crabomination::game::types::{GameAction as A, StackItem, Target, TurnStep};
 use crabomination::game::{GameState, drain_stack};
 
 fn table() -> GameState {
@@ -170,7 +171,7 @@ fn tempt_with_mayhem_puts_its_casters_copies_on_top() {
     let mut g = pod(3);
     let bolt = announce(&mut g, 0, catalog::lightning_bolt(), &[Target::Player(1)]);
     let tempt = announce(&mut g, 0, catalog::tempt_with_mayhem(), &[Target::Permanent(bolt)]);
-    script(&mut g, [crabomination::decision::DecisionAnswer::Bool(true), crabomination::decision::DecisionAnswer::Bool(true)]);
+    script(&mut g, [DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]);
     while g.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.id == tempt)) {
         g.perform_action(A::PassPriority).unwrap();
     }
@@ -324,7 +325,6 @@ fn the_next_spell_is_the_next_one_however_it_is_cast() {
 /// CR 601.3, 205.4e — "cast this spell only during combat" and a legendary sorcery's legend bind a cast from the graveyard too.
 #[test]
 fn a_cast_window_binds_a_flashback() {
-    use crabomination::game::types::TurnStep;
     let aimed = |g: &mut GameState, card_id, target| does(g, A::CastFlashback { card_id, target, additional_targets: vec![], mode: None, x_value: None });
     let back = |g: &mut GameState, card_id| aimed(g, card_id, None);
     let mut g = table();
@@ -348,4 +348,199 @@ fn a_cast_window_binds_a_flashback() {
     assert!(!aimed(&mut g.clone(), dance, bear.clone()), "main phase");
     g.step = TurnStep::BeginCombat;
     assert!(aimed(&mut g, dance, bear), "combat");
+}
+
+/// CR 305.1, 101.2 — what bars a land, or bills for it, does so from the graveyard too: City in a Bottle, Cornered Market, and a
+/// land with a mana cost.
+#[test]
+fn a_land_from_the_graveyard_is_barred_and_billed_as_from_the_hand() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::crucible_of_worlds());
+    let plays = |g: &GameState, def: crabomination::card::CardDefinition, buried: bool, mana: bool| {
+        let mut g = g.clone();
+        if mana {
+            flood(&mut g, 0);
+        }
+        let id = if buried { bury(&mut g, 0, def) } else { hand(&mut g, 0, def) };
+        g.perform_action(if buried { A::PlayLandFromGraveyard(id) } else { A::PlayLand(id) }).is_ok()
+    };
+    for buried in [false, true] {
+        assert!(plays(&g, catalog::library_of_alexandria(), buried, false));
+        let mut h = g.clone();
+        ready(&mut h, 1, catalog::city_in_a_bottle());
+        assert!(!plays(&h, catalog::library_of_alexandria(), buried, false), "City in a Bottle, {buried}");
+        let mut h = g.clone();
+        ready(&mut h, 1, catalog::cornered_market());
+        ready(&mut h, 1, catalog::mutavault());
+        assert!(!plays(&h, catalog::mutavault(), buried, false), "Cornered Market, {buried}");
+        assert!(plays(&g, catalog::glade_of_the_pump_spells(), buried, true));
+        assert!(!plays(&g, catalog::glade_of_the_pump_spells(), buried, false), "its cost, {buried}");
+    }
+}
+
+/// CR 614.12 — Gather Specimens takes a Dryad Arbor as it is played: a creature that would enter under an opponent's control.
+#[test]
+fn gather_specimens_takes_a_land_creature() {
+    let mut g = pod(2);
+    g.active_player_idx = 1;
+    announce(&mut g, 0, catalog::gather_specimens(), &[]);
+    drain_stack(&mut g);
+    g.priority.player_with_priority = 1;
+    let arbor = hand(&mut g, 1, catalog::dryad_arbor());
+    g.perform_action(A::PlayLand(arbor)).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(arbor).unwrap().controller, 0);
+    assert_eq!(g.players[1].lands_played_this_turn, 1);
+}
+
+/// CR 701.7 — destroyed by an opponent's spell, whichever verb it destroys with: Karmic Justice and Cobra Trap hear Seeds of Innocence.
+#[test]
+fn a_sweep_that_pays_its_victims_still_destroys_them() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::karmic_justice());
+    ready(&mut g, 0, catalog::sol_ring());
+    ready(&mut g, 1, catalog::sol_ring());
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    g.active_player_idx = 1;
+    answering(&mut g, 0, &[DecisionAnswer::Target(Target::Permanent(theirs)), DecisionAnswer::Bool(true)], |g| {
+        cast_by(g, 1, catalog::seeds_of_innocence(), &[]);
+        drain_stack(g);
+    });
+    assert!(g.players[0].noncreature_destroyed_by_opponent_this_turn);
+    assert!(!g.players[1].noncreature_destroyed_by_opponent_this_turn, "its own controller's");
+    assert!(g.battlefield_find(theirs).is_none(), "Karmic Justice's answer");
+}
+
+/// CR 701.34 — a proliferated counter was put on Wakka too.
+#[test]
+fn wakka_counts_a_proliferated_counter() {
+    let mut g = pod(2);
+    let wakka = ready(&mut g, 0, catalog::wakka_devoted_guardian());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.battlefield_find_mut(wakka).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let end = |g: &mut GameState| {
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        drain_stack(g);
+        g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne)
+    };
+    assert_eq!(end(&mut g.clone()), 0);
+    resolve(&mut g, &Effect::Proliferate, wakka, 0);
+    assert_eq!(end(&mut g), 1);
+}
+
+/// Churning Reservoir — "a permanent with an oil counter on it was put into a graveyard this turn", anyone's; a bounce isn't one.
+#[test]
+fn churning_reservoir_counts_anyones_oiled_permanent() {
+    let mut g = pod(2);
+    let reservoir = ready(&mut g, 0, catalog::churning_reservoir());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    put(&mut g, bear, CounterType::Oil, 1);
+    let mints = |g: &mut GameState| {
+        flood(g, 0);
+        activate_by(g, 0, reservoir, 0, &[])
+    };
+    let mut h = g.clone();
+    let home = Effect::Move { what: Selector::ExactObjects(vec![bear]), to: crabomination::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Selector::ExactObjects(vec![bear]).into())) };
+    resolve(&mut h, &home, reservoir, 0);
+    assert!(!mints(&mut h), "bounced");
+    destroy(&mut g, bear);
+    assert!(mints(&mut g));
+}
+
+/// CR 700.13 — a triggered ability that targets an opponent's permanent is a crime, and so is an activated one whose second
+/// target is; one aimed at your own side is not, nor at a card an opponent owns outside a graveyard.
+#[test]
+fn a_crime_by_a_trigger_or_a_second_target() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::gisa_the_hellraiser());
+    let mine = ready(&mut g, 0, catalog::grizzly_bears());
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let zombies = |g: &GameState| of_name(g, "Zombie Rogue").len();
+    let mut h = g.clone();
+    enters(&mut h, 0, catalog::ravenous_chupacabra());
+    assert_eq!(zombies(&h), 2, "the trigger");
+    let tracker = ready(&mut g, 0, catalog::ulvenwald_tracker());
+    let other = ready(&mut g, 0, catalog::grizzly_bears());
+    let fight = |foe: CardId| {
+        let mut g = g.clone();
+        assert!(activate_by(&mut g, 0, tracker, 0, &[Target::Permanent(mine), Target::Permanent(foe)]));
+        drain_stack(&mut g);
+        zombies(&g)
+    };
+    assert_eq!(fight(theirs), 2, "the second target");
+    assert_eq!(fight(other), 0);
+}
+
+/// Terror of the Peaks — "cost an additional 3 life to cast", whatever way the spell is cast, and only from a life total that has it.
+#[test]
+fn terror_of_the_peaks_bills_every_way_to_cast() {
+    for (life, paid) in [(20, true), (2, false)] {
+        let mut g = table();
+        g.players[0].life = life;
+        let terror = Some(Target::Permanent(ready(&mut g, 1, catalog::terror_of_the_peaks())));
+        let giant = hand(&mut g, 0, catalog::bonecrusher_giant());
+        let bolt = bury(&mut g, 0, catalog::firebolt());
+        let zap = hand(&mut g, 0, catalog::shock());
+        for (way, action) in [
+            ("hand", plain(zap, terror.clone(), None)),
+            ("Adventure", adventure(giant, terror.clone())),
+            (
+                "flashback",
+                A::CastFlashback { card_id: bolt, target: terror.clone(), additional_targets: vec![], mode: None, x_value: None },
+            ),
+        ] {
+            let mut g = g.clone();
+            assert_eq!(does(&mut g, action), paid, "{way}");
+            assert_eq!(g.players[0].life, if paid { life - 3 } else { life }, "{way}");
+        }
+    }
+}
+
+/// CR 601.2f — a discount for what a spell targets reads every target: a fight's second creature, each creature Battlefield
+/// Thaumaturge counts, and This Town's {3} once.
+#[test]
+fn a_target_discount_reads_every_target() {
+    use crabomination::game::actions::cost_reduction_for_spell;
+    let mut g = table();
+    let bear = Target::Permanent(ready(&mut g, 0, catalog::grizzly_bears()));
+    let ouphe = Target::Permanent(ready(&mut g, 1, catalog::spellwild_ouphe()));
+    let foe = Target::Permanent(ready(&mut g, 1, catalog::grizzly_bears()));
+    let less = |g: &mut GameState, def: CardDefinition, aims: &[&Target]| {
+        let id = hand(g, 0, def);
+        let card = g.players[0].hand.iter().find(|c| c.id == id).unwrap().clone();
+        let more: Vec<Target> = aims[1..].iter().map(|t| (*t).clone()).collect();
+        cost_reduction_for_spell(g, 0, &card, (Some(aims[0]), &more))
+    };
+    assert_eq!(less(&mut g, catalog::prey_upon(), &[&bear, &ouphe]), 2);
+    assert_eq!(less(&mut g, catalog::prey_upon(), &[&bear, &foe]), 0);
+    assert_eq!(less(&mut g, catalog::this_town_aint_big_enough(), &[&foe, &bear]), 3);
+    ready(&mut g, 0, catalog::battlefield_thaumaturge());
+    assert_eq!(less(&mut g, catalog::prey_upon(), &[&bear, &foe]), 2);
+}
+
+/// CR 601.2f — strive bills a spell cast from the graveyard for its further targets as well.
+#[test]
+fn strive_is_paid_with_flashback() {
+    let mut g = table();
+    g.players[0].mana_pool = Default::default();
+    let fleet = bury(&mut g, 0, catalog::launch_the_fleet());
+    let [a, b] = [0; 2].map(|_| ready(&mut g, 0, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![fleet]) }, CardId(0), 0);
+    let two = |g: &GameState, extra: u32| {
+        let mut g = g.clone();
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+        g.players[0].mana_pool.add_colorless(extra);
+        g.perform_action(A::CastFlashback {
+            card_id: fleet,
+            target: Some(Target::Permanent(a)),
+            additional_targets: vec![Target::Permanent(b)],
+            mode: None,
+            x_value: None,
+        })
+        .is_ok()
+    };
+    assert!(!two(&g, 0));
+    assert!(two(&g, 1));
 }

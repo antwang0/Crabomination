@@ -2,6 +2,7 @@ use super::*;
 use crate::card::{CardType, Keyword};
 use crate::decision::{AmountKind, OptionalKind, PayFor, PickValue};
 use crate::effect::{Effect, ManaPayload};
+use crate::game::cast_cost::Aims;
 use crate::game::effects::cast_aim::CastAim;
 use crate::mana::{Color as ManaColor, ManaSymbol};
 use smallvec::SmallVec;
@@ -1812,26 +1813,11 @@ pub(crate) fn flashback_additional_costs(
 /// `caster` casts with these targets: {N} less per target for the static's
 /// controller, {N} more for an opponent's. Targets count once each however
 /// many slots name them (2022-02-18 ruling).
-pub fn per_target_cost_shift(
-    state: &crate::game::GameState,
-    caster: usize,
-    card: &crate::card::CardInstance,
-    target: Option<&Target>,
-    additional_targets: &[Target],
-) -> (u32, u32) {
-    if target.is_none() && additional_targets.is_empty() {
+pub fn per_target_cost_shift(state: &crate::game::GameState, caster: usize, aims: Aims<'_>) -> (u32, u32) {
+    if aims.iter().next().is_none() {
         return (0, 0);
     }
     let (mut tax, mut less) = (0u32, 0u32);
-    // "Costs {3} less if it targets a permanent you control" (This Town Ain't
-    // Big Enough): any of its targets. `self_cost_reduction_from_card` reads
-    // the first, so only a later one is added here.
-    if let Some((filter, amount)) = &card.definition.self_cost_reduction_if_target {
-        let hit = |t: &Target| state.evaluate_requirement_static(filter, t, caster, Some(card.id));
-        if !target.is_some_and(hit) && additional_targets.iter().any(hit) {
-            less += amount;
-        }
-    }
     for c in state.battlefield.iter().filter(|c| !c.definition.static_abilities.is_empty()) {
         for sa in &c.definition.static_abilities {
             if let Some(crate::effect::StaticEffect::PerTargetSpellCost { yours_less, opponents_more }) =
@@ -1848,13 +1834,7 @@ pub fn per_target_cost_shift(
     if tax == 0 && less == 0 {
         return (0, 0);
     }
-    let mut distinct: Vec<&Target> = Vec::with_capacity(1 + additional_targets.len());
-    for t in target.into_iter().chain(additional_targets) {
-        if !distinct.contains(&t) {
-            distinct.push(t);
-        }
-    }
-    let n = distinct.len() as u32;
+    let n = aims.distinct();
     (tax.saturating_mul(n), less.saturating_mul(n))
 }
 
@@ -2326,7 +2306,7 @@ pub fn colored_cost_reduction_for_spell(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
 ) -> crate::mana::ManaCost {
     use crate::effect::StaticEffect;
     let mut out = crate::mana::ManaCost::default();
@@ -2375,7 +2355,7 @@ pub fn colored_cost_reduction_for_spell(
                 }
                 Some(StaticEffect::FirstCreatureTargetingSpellColoredLess { less })
                     if !state.players[caster].aimed_at_a_creature_this_turn
-                        && target.is_some_and(|t| aims_at_creature(state, t)) =>
+                        && aims.iter().any(|t| aims_at_creature(state, t)) =>
                 {
                     out.symbols.extend(pips_in_cost(card, less));
                 }
@@ -2398,15 +2378,15 @@ pub fn colored_cost_reduction_for_spell(
 /// Both colored cost statics, in order: `ColoredCostReduction`'s pips come
 /// off, then each `PhyrexianPipForSpells` (the Defilers) turns one remaining
 /// pip of its color Phyrexian — the optional "pay 2 life, {C} less".
-pub(crate) fn apply_colored_cost_statics(
+pub(crate) fn apply_colored_cost_statics<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     cost: &mut crate::mana::ManaCost,
 ) {
     use crate::effect::StaticEffect;
-    cost.reduce_by_cost(&colored_cost_reduction_for_spell(state, caster, card, target));
+    cost.reduce_by_cost(&colored_cost_reduction_for_spell(state, caster, card, aims.into()));
     for src in &state.battlefield {
         if src.controller != caster {
             continue;
@@ -2468,15 +2448,15 @@ pub(crate) fn colored_spell_tax_for_spell_over<'a>(
     out
 }
 
-pub fn cost_reduction_for_spell(
+pub fn cost_reduction_for_spell<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
 ) -> u32 {
     let hop = |z| state.casting_hop == Some((card.id, z));
     let (graveyard, exile) = (hop(crate::game::HopFrom::Graveyard), hop(crate::game::HopFrom::Exile));
-    cost_reduction_for_spell_full(state, caster, card, target, graveyard, exile)
+    cost_reduction_for_spell_full(state, caster, card, aims, graveyard, exile)
 }
 
 /// Like `cost_reduction_for_spell`, but `from_graveyard` toggles the
@@ -2516,14 +2496,14 @@ impl crate::game::GameState {
     }
 }
 
-pub fn cost_reduction_for_spell_zoned(
+pub fn cost_reduction_for_spell_zoned<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     from_graveyard: bool,
 ) -> u32 {
-    cost_reduction_for_spell_full(state, caster, card, target, from_graveyard, false)
+    cost_reduction_for_spell_full(state, caster, card, aims, from_graveyard, false)
 }
 
 /// CR 702.41a — the artifacts `caster` controls, by their current types, for
@@ -2540,11 +2520,11 @@ fn artifacts_for_affinity(state: &crate::game::GameState, caster: usize) -> u32 
 /// toggles. Exile-cast paths (foretell / adventure-creature / plotted / impulse
 /// pay-own-cost) pass `from_exile: true` so `ExileCastCostReduction` (Doc
 /// Aurlock) and every zone-agnostic reduction apply.
-pub fn cost_reduction_for_spell_full(
+pub fn cost_reduction_for_spell_full<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: impl Into<Aims<'a>>,
     from_graveyard: bool,
     from_exile: bool,
 ) -> u32 {
@@ -2552,7 +2532,7 @@ pub fn cost_reduction_for_spell_full(
         state,
         caster,
         card,
-        target,
+        aims.into(),
         from_graveyard,
         from_exile,
         state.all_static_sources(),
@@ -2566,13 +2546,13 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
     from_graveyard: bool,
     from_exile: bool,
     srcs: impl Iterator<Item = &'a crate::card::CardInstance>,
 ) -> u32 {
     use crate::effect::StaticEffect;
-    let mut reduction = 0u32;
+    let mut reduction = per_target_cost_shift(state, caster, aims).1;
     // CR 702.125a — a grant that gives the spell undaunted (Durnan): {1} less
     // per opponent, however long ago the granter left.
     if from_exile && card.may_play_until.as_ref().is_some_and(|m| m.undaunted && m.player == caster) {
@@ -2694,12 +2674,12 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     if src.controller == caster
                         && (card.definition.is_instant() || card.definition.is_sorcery()) =>
                 {
-                    let targets_creature = target.is_some_and(|t| {
-                        matches!(t, crate::game::Target::Permanent(id)
-                            if state.battlefield_find(*id).is_some_and(|c| state.computed_is_creature(c)))
-                    });
-                    if targets_creature {
-                        reduction += amount;
+                    let mut seen: SmallVec<[&Target; 4]> = SmallVec::new();
+                    for t in aims.iter().filter(|t| aims_at_creature(state, t)) {
+                        if !seen.contains(&t) {
+                            seen.push(t);
+                            reduction += amount;
+                        }
                     }
                 }
                 // Locket of Yesterdays — {1} less per same-named card in the
@@ -2830,8 +2810,10 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                     if !state.evaluate_requirement_on_card(spell_filter, card, caster) {
                         continue;
                     }
-                    let Some(tgt) = target else { continue };
-                    if state.evaluate_requirement_static(target_filter, tgt, caster, Some(card.id)) {
+                    if aims
+                        .iter()
+                        .any(|t| state.evaluate_requirement_static(target_filter, t, caster, Some(card.id)))
+                    {
                         reduction += amount;
                     }
                 }
@@ -2846,7 +2828,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                             .enchantment_subtypes
                             .contains(&crate::card::EnchantmentSubtype::Aura)
                         && src.attached_to.is_some()
-                        && matches!(target, Some(crate::game::Target::Permanent(pid)) if Some(*pid) == src.attached_to) =>
+                        && aims.iter().any(|t| matches!(t, Target::Permanent(pid) if Some(*pid) == src.attached_to)) =>
                 {
                     reduction += amount;
                 }
@@ -2858,11 +2840,10 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                         !state.same_team(src.controller, caster)
                     } else {
                         *any_caster || src.controller == caster
-                    }) && match target {
-                        Some(crate::game::Target::Permanent(pid)) => *pid == src.id,
-                        Some(crate::game::Target::Player(p)) => src.attached_to_player == Some(*p),
-                        None => false,
-                    } =>
+                    }) && aims.iter().any(|t| match t {
+                        Target::Permanent(pid) => *pid == src.id,
+                        Target::Player(p) => src.attached_to_player == Some(*p),
+                    }) =>
                 {
                     reduction += amount;
                 }
@@ -2932,7 +2913,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
     // nearly every spell in a decision's candidate list has nothing for.
     if card.has_self_cost_reduction() {
         reduction = reduction.saturating_add(self_cost_reduction_from_card(
-            state, caster, card, target,
+            state, caster, card, aims,
         ));
     }
     // One-shot "the next instant or sorcery you cast this turn costs {N}
@@ -3010,7 +2991,7 @@ fn self_cost_reduction_from_card(
     state: &crate::game::GameState,
     caster: usize,
     card: &crate::card::CardInstance,
-    target: Option<&crate::game::Target>,
+    aims: Aims<'_>,
 ) -> u32 {
     use crate::effect::StaticEffect;
     let mut reduction = 0u32;
@@ -3040,8 +3021,7 @@ fn self_cost_reduction_from_card(
     // Card-intrinsic target-conditional reduction (Ride's End): "{amount}
     // less if it targets a permanent matching `filter`." Generic-only.
     if let Some((filter, amount)) = &card.definition.self_cost_reduction_if_target
-        && let Some(tgt) = target
-        && state.evaluate_requirement_static(filter, tgt, caster, Some(card.id))
+        && aims.iter().any(|t| state.evaluate_requirement_static(filter, t, caster, Some(card.id)))
     {
         reduction = reduction.saturating_add(*amount);
     }
@@ -5711,18 +5691,8 @@ impl GameState {
         if !self.can_player_play_land(p) {
             return Err(GameError::AlreadyPlayedLand);
         }
-        // City in a Bottle — a symmetric play-lock binds land plays too.
-        if let Some(c) = self.find_card_anywhere(card_id)
-            && self.play_locked_for_all(p, c)
-        {
-            return Err(GameError::SpellNameLocked);
-        }
-        // Cornered Market — a nonbasic land sharing a nontoken permanent's
-        // name can't be played.
-        if !self.find_card_anywhere(card_id).is_some_and(|c| c.definition.is_basic())
-            && self.name_locked_by_a_permanent(Some(card_id))
-        {
-            return Err(GameError::AlreadyPlayedLand);
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Err(e);
         }
         // CR 401.6 — a PlayFromLibraryTop static (Courser of Kruphix,
         // Oracle of Mul Daya) lets the land be played off the library top.
@@ -5801,17 +5771,9 @@ impl GameState {
             restore(self, card);
             return Err(GameError::NotALand(card_id));
         }
-        // "You have to pay {2}{G} to play this land" (Glade of the Pump Spells, The Bird Pool): a land with a mana cost.
-        if !card.definition.cost.symbols.is_empty() {
-            let toll = card.definition.cost.clone();
-            let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
-            match self.pay_action_mana_for(p, &toll, &kind) {
-                Ok(evs) => self.scratch.pending_cost_events.extend(evs),
-                Err(e) => {
-                    restore(self, card);
-                    return Err(e);
-                }
-            }
+        if let Err(e) = self.pay_land_toll(p, &card) {
+            restore(self, card);
+            return Err(e);
         }
         // The Lost and the Damned reads "enters from anywhere other than your
         // hand"; a land drop from hand is the common case.
@@ -5862,6 +5824,27 @@ impl GameState {
             self.players[p].library_top_grant_used = Some((card_id, source));
         }
         self.place_land_card(p, card, from_hand)
+    }
+
+    /// What bars `p` from playing the land wherever it is: City in a Bottle's lock, and Cornered Market's of a nonbasic that
+    /// shares a nontoken permanent's name.
+    pub(crate) fn land_play_barred(&self, p: usize, card_id: CardId) -> Option<GameError> {
+        let card = self.find_card_anywhere(card_id)?;
+        if self.play_locked_for_all(p, card) {
+            return Some(GameError::SpellNameLocked);
+        }
+        (!card.definition.is_basic() && self.name_locked_by_a_permanent(Some(card_id))).then_some(GameError::AlreadyPlayedLand)
+    }
+
+    /// "You have to pay {2}{G} to play this land" (Glade of the Pump Spells, The Bird Pool): a land with a mana cost.
+    pub(crate) fn pay_land_toll(&mut self, p: usize, card: &CardInstance) -> Result<(), GameError> {
+        if card.definition.cost.symbols.is_empty() {
+            return Ok(());
+        }
+        let kind = crate::mana::SpellKind { not_a_cast_or_activation: true, ..Default::default() };
+        let paid = self.pay_action_mana_for(p, &card.definition.cost.clone(), &kind)?;
+        self.scratch.pending_cost_events.extend(paid);
+        Ok(())
     }
 
     /// CR 702.139 — pay {3} at sorcery speed to move a companion from the
@@ -5966,6 +5949,9 @@ impl GameState {
         {
             return Err(GameError::NotALand(card_id));
         }
+        if let Some(e) = self.land_play_barred(p, card_id) {
+            return Err(e);
+        }
         // Serra Paragon's once-a-turn grant pays for the play only when no
         // unlimited permission (Crucible of Worlds) already does.
         let once_grant = if self.player_may_play_lands_from_graveyard(p) {
@@ -5987,6 +5973,8 @@ impl GameState {
             };
             if unlimited { None } else { self.graveyard_land_play_grant(p, Some(card_id)) }
         };
+        let buried = self.players[p].graveyard.iter().find(|c| c.id == card_id).cloned();
+        self.pay_land_toll(p, &buried.ok_or(GameError::NotALand(card_id))?)?;
         let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
             .ok_or(GameError::NotALand(card_id))?;
         // Kaldring — a land played through an enters-tapped grant.
@@ -6091,6 +6079,12 @@ impl GameState {
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         self.part_from_old_object(&card);
         card.battlefield_timestamp = self.next_timestamp();
+        // CR 614.12 — a land creature "would enter under an opponent's control" too (Gather Specimens on a Dryad Arbor).
+        let player = p;
+        let p = self.apply_etb_control_replacement(&card, player);
+        if p != player {
+            card.controller = p;
+        }
         self.scale_entering_line(&mut card, p);
         self.battlefield.push(card);
         // CR 707.2 — "enter as a copy of any land" (Vesuva) is chosen as it
@@ -6119,11 +6113,11 @@ impl GameState {
                     remaining,
                 },
             }));
-            let mut out = vec![GameEvent::LandPlayed { player: p, card_id, played: true, from_hand }];
+            let mut out = vec![GameEvent::LandPlayed { player, card_id, played: true, from_hand }];
             out.append(&mut paid_events);
             return Ok(out);
         }
-        let mut out = vec![GameEvent::LandPlayed { player: p, card_id, played: true, from_hand }];
+        let mut out = vec![GameEvent::LandPlayed { player, card_id, played: true, from_hand }];
         out.append(&mut paid_events);
         out.append(&mut copy_events);
         out.append(&mut self.finish_land_entry(card_id, p));
@@ -6727,6 +6721,8 @@ impl GameState {
                         _ => None,
                     }
                 }));
+                let aims: Vec<Target> = auto_target.iter().chain(additional.iter()).cloned().collect();
+                became.extend(self.note_crime(controller, &aims));
                 self.dispatch_triggers_for_events(&became);
             }
         }
@@ -10078,11 +10074,11 @@ impl GameState {
         };
         self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
         let reduction =
-            cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
+            cost_reduction_for_spell_full(self, p, &self.exile[pos], (target.as_ref(), &additional_targets), false, true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &foretold, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &foretold, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
         // The spell's own kind, so spend-restricted mana (Niko's "cast spells
@@ -10380,7 +10376,7 @@ impl GameState {
         };
         self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
         let reduction =
-            cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
+            cost_reduction_for_spell_full(self, p, &self.exile[pos], (target.as_ref(), &additional_targets), false, true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
@@ -12464,12 +12460,12 @@ impl GameState {
         // Strive (CR 702.122) / Fireball — per-extra-target surcharge.
         cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
+        let (per_target_tax, _) = per_target_cost_shift(self, p, (target.as_ref(), &additional_targets).into());
         cost.add_generic(per_target_tax);
         // Apply static cost-reduction effects (Killian's "spells that target
         // a creature cost {2} less"). Tax is applied first so reductions
         // never make the spell free of its tax.
-        let mut reduction = cost_reduction_for_spell(self, p, &card, target.as_ref()).saturating_add(per_target_less);
+        let mut reduction = cost_reduction_for_spell(self, p, &card, (target.as_ref(), &additional_targets));
         // "…costs {1} less for each permanent sacrificed this way" — the
         // announced sacrifice count rides the cast's X (Rottenmouth Viper).
         if card.definition.self_cost_reduction_per_sacrificed {
@@ -12482,13 +12478,13 @@ impl GameState {
         debug_assert!(
             cost_statics & cast_static::COLORED_REDUCTION != 0 || self_colored || {
                 let mut probe = cost.clone();
-                apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut probe);
+                apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut probe);
                 probe == cost
             },
             "cast_cost_scan missed a colored cost static",
         );
         if cost_statics & cast_static::COLORED_REDUCTION != 0 || self_colored {
-            apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+            apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         }
         // Colored-aware target-conditional reduction (Brush Off's "{1}{U}
         // less if it targets an instant or sorcery spell") — mandatory per
@@ -12529,12 +12525,12 @@ impl GameState {
 
         // "Pay X life" additional cost — pre-flight before any payment
         // mutation (CR 119.4: paying down to exactly 0 is legal; below is
-        // not). The life itself is paid after the mana receipt succeeds.
-        // Terror of the Peaks' targeting tax is paid with it.
+        // not). The life itself is paid after the mana receipt succeeds,
+        // Terror of the Peaks' targeting tax in `finalize_cast`.
         let pay_x_life: u32 = if card.definition.additional_cost_pay_x_life { x_value.unwrap_or(0) } else { 0 };
-        let pay_x_life =
-            pay_x_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets) + commander_tax_life;
-        if !self.cost_life_payable(p, pay_x_life) {
+        let pay_x_life = pay_x_life + commander_tax_life;
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        if !self.cost_life_payable(p, pay_x_life + aim_life) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::InsufficientLife);
@@ -14149,6 +14145,10 @@ impl GameState {
             card.face_down = false;
         }
         let card_id = card.id;
+        // CR 601.2h — Terror of the Peaks' life, whatever way the spell is cast
+        // (each has asked whether it can be paid).
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        self.pay_life_cost(p, aim_life);
         // CR 601.2d / 608.2h — "where X is … as you cast this spell" is fixed
         // now; the body reads it back as the spell's X.
         let x_value = match &card.definition.x_as_cast {
@@ -14600,8 +14600,8 @@ impl GameState {
 
     /// CR 700.13 — does choosing `t` as a target for a spell/ability cast by
     /// `caster` constitute a crime? True when `t` is an opponent, a permanent
-    /// an opponent controls, a spell an opponent controls, or any card an
-    /// opponent owns (graveyard / hand / library / exile).
+    /// an opponent controls, a spell an opponent controls, or a card in an
+    /// opponent's graveyard (no other zone).
     pub(crate) fn target_is_crime(&self, caster: usize, t: &Target) -> bool {
         match t {
             Target::Player(p) => !self.same_team(*p, caster) && self.players.get(*p).is_some(),
@@ -14616,18 +14616,26 @@ impl GameState {
                         return !self.same_team(*sc, caster);
                     }
                 }
-                self.find_card_anywhere(*id).is_some_and(|c| !self.same_team(c.owner, caster))
+                (0..self.players.len())
+                    .any(|p| !self.same_team(p, caster) && self.players[p].graveyard.iter().any(|c| c.id == *id))
             }
         }
     }
 
-    /// CR 700.13 — dispatch a single `CommittedCrime` event for `caster` if any
-    /// of `targets` qualifies as a crime. Fires once per spell/ability, not per
-    /// qualifying target.
+    /// CR 700.13 — the one crime a spell cast, an ability activated or a
+    /// triggered ability put on the stack by `actor` with `targets` is, if it is.
+    pub(crate) fn note_crime(&mut self, actor: usize, targets: &[Target]) -> Option<GameEvent> {
+        if !targets.iter().any(|t| self.target_is_crime(actor, t)) {
+            return None;
+        }
+        self.players[actor].committed_crime_this_turn = true;
+        Some(GameEvent::CommittedCrime { player: actor })
+    }
+
+    /// [`Self::note_crime`], heard at once.
     pub(crate) fn dispatch_crime_for_targets(&mut self, caster: usize, targets: &[Target]) {
-        if targets.iter().any(|t| self.target_is_crime(caster, t)) {
-            self.players[caster].committed_crime_this_turn = true;
-            self.dispatch_triggers_for_events(&[GameEvent::CommittedCrime { player: caster }]);
+        if let Some(crime) = self.note_crime(caster, targets) {
+            self.dispatch_triggers_for_events(&[crime]);
         }
     }
 
@@ -15055,11 +15063,11 @@ impl GameState {
         let mut cost = disturb_cost;
         // What costs less or more is the back face, and what it aims at.
         self.add_spell_taxes(p, &probe, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &probe, target.as_ref(), true);
+        let reduction = cost_reduction_for_spell_zoned(self, p, &probe, (target.as_ref(), &additional_targets), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &probe, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &probe, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let snapshot = self.snapshot_payment_state(p);
         let forced_only = self.players[p].manual_mana;
@@ -15646,11 +15654,11 @@ impl GameState {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(waterbend));
         }
         self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
+        let reduction = cost_reduction_for_spell_zoned(self, p, &card, (target.as_ref(), &additional_targets), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         // Catalyst Stone — flashback-specific shifts, applied after the
         // generic reductions so the tax can't be reduced away.
         let (fb_less, fb_more) = self.flashback_cost_shift(p, &card);
@@ -15831,11 +15839,11 @@ impl GameState {
         };
         self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction =
-            tap_power + cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
+            tap_power + cost_reduction_for_spell_zoned(self, p, &card, (target.as_ref(), &additional_targets), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
 
         let forced_only = self.players[p].manual_mana;
@@ -15994,11 +16002,11 @@ impl GameState {
             card.definition.cost.clone()
         };
         self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
+        let reduction = cost_reduction_for_spell_zoned(self, p, &card, (target.as_ref(), &additional_targets), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let mut kind = card.definition.spell_kind();
         kind.from_graveyard = true;
@@ -16120,11 +16128,11 @@ impl GameState {
             escape_cost
         };
         self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
-        let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
+        let reduction = cost_reduction_for_spell_zoned(self, p, &card, (target.as_ref(), &additional_targets), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
         let mut kind = card.definition.spell_kind();
@@ -16468,6 +16476,9 @@ impl GameState {
             if let Some(e) = additional_targets.iter().find_map(|t| self.spell_target_legal(spell, p, t).err()) {
                 return Err(e);
             }
+            if !self.cost_life_payable(p, life_tax_for_spell(self, p, target.as_ref(), &additional_targets)) {
+                return Err(GameError::InsufficientLife);
+            }
         }
         // Lift the card out of the named zone. Owner-based zones
         // (graveyard, hand, library) walk all players to locate it.
@@ -16662,14 +16673,14 @@ impl GameState {
                 self,
                 p,
                 card_ref,
-                target.as_ref(),
+                (target.as_ref(), &additional_targets),
                 zone == crate::card::Zone::Graveyard,
                 zone == crate::card::Zone::Exile,
             );
             if less > 0 {
                 cost.reduce_generic(less);
             }
-            apply_colored_cost_statics(self, p, card_ref, target.as_ref(), cost);
+            apply_colored_cost_statics(self, p, card_ref, (target.as_ref(), &additional_targets), cost);
             apply_spell_cost_floor(self, cost);
             // CR 609.4b — snow mana spends as any type on the ice-countered cards
             // Draugr Necromancer lets you cast, colorless as any color on Abstruse
@@ -16981,13 +16992,13 @@ impl GameState {
         // No printed cost: the tax, and whatever else is laid on the cast.
         let mut cost = crate::mana::ManaCost::default();
         let (commander_tax, tax_life) = self.commander_tax_for(&card);
-        let tax_life = tax_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
         if commander_tax > 0 {
             cost.symbols
                 .push(crate::mana::ManaSymbol::Generic(commander_tax));
         }
         // CR 119.4 — life is payable only up to the life total.
-        if !self.cost_life_payable(p, tax_life) {
+        if !self.cost_life_payable(p, tax_life + aim_life) {
             self.players[p].command.push(card);
             self.offboard_keyword_grants = true;
             return Err(GameError::InsufficientLife);
@@ -17003,13 +17014,13 @@ impl GameState {
         }
         cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
+        let (per_target_tax, _) = per_target_cost_shift(self, p, (target.as_ref(), &additional_targets).into());
         cost.add_generic(per_target_tax);
-        let reduction = cost_reduction_for_spell(self, p, &card, target.as_ref()).saturating_add(per_target_less);
+        let reduction = cost_reduction_for_spell(self, p, &card, (target.as_ref(), &additional_targets));
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut cost);
         apply_spell_cost_floor(self, &mut cost);
 
         // Pay. On failure put the card back in the command zone.
@@ -17565,9 +17576,9 @@ impl GameState {
             }
             tax_life
         };
-        let tax_life = tax_life + life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
+        let aim_life = life_tax_for_spell(self, p, target.as_ref(), &additional_targets);
         // CR 119.4 — the alt cost's life and a life-paid tax come out of one total.
-        if !self.cost_life_payable(p, tax_life + alt.life_cost) {
+        if !self.cost_life_payable(p, tax_life + aim_life + alt.life_cost) {
             self.return_from_alt_cast(p, zone, card);
             return Err(GameError::InsufficientLife);
         }
@@ -17581,7 +17592,7 @@ impl GameState {
         }
         mana_cost.symbols.extend(strive_cost_for_spell(&card, additional_targets.len()).symbols);
         mana_cost.symbols.extend(or_pay_cost_symbols(self, p, &card));
-        let (per_target_tax, per_target_less) = per_target_cost_shift(self, p, &card, target.as_ref(), &additional_targets);
+        let (per_target_tax, _) = per_target_cost_shift(self, p, (target.as_ref(), &additional_targets).into());
         mana_cost.add_generic(per_target_tax);
         // CR 601.2f: cost reductions apply uniformly across cast paths
         // (hand cast / flashback / alt-cost), and `cost_reduction_for_
@@ -17590,14 +17601,14 @@ impl GameState {
         // which case the reduction simply no-ops (clamps at zero).
         let dash_less = if alt.dash { self.controller_dash_discount(p) } else { 0 };
         let reduction =
-            cost_reduction_for_spell(self, p, &card, target.as_ref()) + emerge_reduction + per_target_less + dash_less;
+            cost_reduction_for_spell(self, p, &card, (target.as_ref(), &additional_targets)) + emerge_reduction + dash_less;
         if reduction > 0 {
             mana_cost.reduce_generic(reduction);
         }
         // The colored statics too (`ColoredCostReduction`, the Defilers'
         // Phyrexian pips), as the hand and command-zone paths apply them: a
         // commander cast for Fist of Suns' WUBRG under Defiler of Vigor.
-        apply_colored_cost_statics(self, p, &card, target.as_ref(), &mut mana_cost);
+        apply_colored_cost_statics(self, p, &card, (target.as_ref(), &additional_targets), &mut mana_cost);
         // Colored-aware target-conditional reduction — applies uniformly
         // across cast paths (CR 601.2f).
         if let Some((filter, less)) = &card.definition.self_cost_reduction_cost_if_target
@@ -27642,12 +27653,8 @@ impl GameState {
         if let Some((kind, count)) = ability.remove_counter_cost
             && let Some(c) = self.battlefield.find_by_id_mut(card_id)
         {
-            let ctrl = c.controller;
             c.remove_counters(kind, count);
             events.push(GameEvent::CounterRemoved { card_id, counter_type: kind, count });
-            if kind == crate::card::CounterType::Oil {
-                self.players[ctrl].oil_activity_this_turn = true;
-            }
         }
 
         if let Some(kw) = ability.remove_keyword_counter_cost.as_ref()
@@ -28423,12 +28430,7 @@ impl GameState {
             // activation's other events (e.g. a sacrifice-cost death trigger)
             // so `perform_action` dispatches them together, in order, rather
             // than firing this out-of-band mid-activation.
-            if let Some(t) = &ability_target
-                && self.target_is_crime(p, t)
-            {
-                self.players[p].committed_crime_this_turn = true;
-                events.push(GameEvent::CommittedCrime { player: p });
-            }
+            events.extend(self.note_crime(p, &all_targets));
             self.give_priority_after_action(p);
         }
 
