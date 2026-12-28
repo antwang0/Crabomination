@@ -14,7 +14,7 @@ fn mimic(def: &CardDefinition) -> CardDefinition {
     }
 }
 
-/// `ev` is how it enters: `self`, cast or played; `etb`, put onto the battlefield.
+/// `ev` is how it enters: `self`, cast or played; `etb`, put onto the battlefield. Any other comes after that.
 pub fn mimicked(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     if def.enters_as_copy.is_some() || def.is_aura() || !def.is_permanent() { return None; }
     let run = |copy: bool| {
@@ -23,7 +23,7 @@ pub fn mimicked(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         g.decider = Box::new(Yes);
         let model = g.add_card_to_battlefield(b.me, def.clone());
         let src = g.add_card_to_hand(b.me, if copy { mimic(def) } else { def.clone() });
-        if ev == "etb" { put(&mut g, b.me, src)?; }
+        if ev != "self" { put(&mut g, b.me, src)?; }
         else if def.is_land() { g.perform_action(GameAction::PlayLand(src)).ok()?; }
         else {
             for c in crabomination::mana::Color::ALL { g.players[b.me].mana_pool.add(c, 8); }
@@ -40,6 +40,12 @@ pub fn mimicked(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         while let Some(i) = g.stack.iter().position(|i| matches!(i, StackItem::Trigger { source, .. } if *source == model)) { g.stack.remove(i); }
         let mut b = Board { g, me: b.me, src, seat: b.seat };
         if !drain(&mut b.g) { return None; }
+        if !matches!(ev, "etb" | "self") {
+            b.g.battlefield_find(src)?;
+            b.g.clear_sickness(src);
+            let _ = after(&mut b, ev);
+            if !drain(&mut b.g) { return None; }
+        }
         let mut out = digest(&b.g, &b.seat, &[src]);
         out.push(portrait(&b.g, src));
         Some(out)
@@ -137,4 +143,160 @@ pub fn faced(def: &CardDefinition) -> Option<Vec<String>> {
         }
     }
     (!rows.is_empty()).then_some(rows)
+}
+
+/// What the permanent does about an arrival it does whichever way the thing came: cast, put there, or made as a token that copies it.
+/// "Cast", "token" and "nontoken" differ rightly.
+pub fn doorway(def: &CardDefinition) -> Option<Vec<String>> {
+    let entrants: [(&str, Card); 5] = [
+        ("creature", catalog::craw_wurm),
+        ("artifact", catalog::triskelion),
+        ("land", catalog::plains),
+        ("walker", catalog::ajani_goldmane),
+        ("enchantment", catalog::parallax_wave),
+    ];
+    let mut rows = vec![];
+    for seat in 0..2 {
+        for (what, entrant) in entrants {
+            let run = |path: &str| {
+                let mut b = with(def, "upkeep");
+                let who = b.seat[seat];
+                b.g.check_state_based_actions();
+                if !drain(&mut b.g) { return None; }
+                b.g.battlefield_find(b.src)?;
+                let g = &mut b.g;
+                (g.active_player_idx, g.priority.player_with_priority) = (who, who);
+                let id = match path {
+                    "token" => {
+                        let model = g.add_card_to_battlefield(who, entrant());
+                        let known: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+                        let mint = crabomination::effect::shortcut::token_copy_of(crabomination::effect::PlayerRef::You, crabomination::effect::Value::ONE, Selector::ExactObjects(vec![model]));
+                        let e = g.resolve_effect(&mint, &EffectContext::for_spell(who, None, 0, 0)).ok()?;
+                        g.dispatch_triggers_for_events(&e);
+                        // No event: what hears a permanent leave hears nothing.
+                        g.battlefield.retain(|c| c.id != model);
+                        g.check_state_based_actions();
+                        g.battlefield.iter().find(|c| !known.contains(&c.id) && c.is_token && c.definition.name == entrant().name)?.id
+                    }
+                    "put" => {
+                        let c = g.add_card_to_hand(who, entrant());
+                        arrive(g, who, c)?;
+                        c
+                    }
+                    _ => {
+                        let c = g.add_card_to_hand(who, entrant());
+                        if what == "land" { g.perform_action(GameAction::PlayLand(c)).ok()?; }
+                        else {
+                            for m in crabomination::mana::Color::ALL { g.players[who].mana_pool.add(m, 8); }
+                            g.perform_action(GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None }).ok()?;
+                        }
+                        c
+                    }
+                };
+                if !drain(g) { return None; }
+                for p in &mut g.players { p.mana_pool = Default::default(); }
+                let mut out = digest(g, &b.seat, &[id]);
+                out.push(portrait(g, id));
+                Some(out)
+            };
+            let put = run("put");
+            for path in ["cast", "token"] {
+                let d = match (put.clone(), run(path)) {
+                    (Some(a), Some(b)) => diff(a, b),
+                    (None, None) => None,
+                    (a, _) => Some(vec![format!("only {}", if a.is_some() { "put" } else { path })]),
+                };
+                if let Some(d) = d { rows.push(format!("p{seat} {what} put/{path}: {}", d.join(" "))); }
+            }
+        }
+    }
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// Damage a creature deals is heard and replaced alike in combat and out of it, unless "combat" is said (CR 120.2). The creature is
+/// the card itself (`attack`), or a Bears beside it (`damage`); either way it attacked, and the second time it dealt its damage by an effect.
+pub fn struck(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let run = |combat: bool| {
+        let mut b = with(def, "upkeep");
+        let foe = b.seat[1];
+        b.g.battlefield.retain(|c| c.definition.name != "Bonesplitter");
+        let g = &mut b.g;
+        let who = if ev == "attack" { b.src } else { g.battlefield.iter().find(|c| c.controller == b.me && c.definition.name == "Grizzly Bears")?.id };
+        if def.is_creature() || ev == "damage" { g.battlefield_find(who)?; }
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: who, target: AttackTarget::Player(foe) }])).ok()?;
+        if !drain(g) { return None; }
+        if !combat {
+            let amount = g.computed_permanent(who)?.power.max(0);
+            upon(g, b.me, who, Effect::RemoveFromCombat { what: Selector::Target(0) });
+            let hit = Effect::DealDamage { to: Selector::Target(0), amount: crabomination::effect::Value::Const(amount) };
+            let ctx = EffectContext { source: Some(who), ..EffectContext::for_spell(b.me, Some(Target::Player(foe)), 0, 0) };
+            let evs = g.resolve_effect(&hit, &ctx).ok()?;
+            g.dispatch_triggers_for_events(&evs);
+            if !drain(g) { return None; }
+        }
+        for _ in 0..40 { if g.step == TurnStep::PostCombatMain { break; } pass(g)?; }
+        if !drain(g) { return None; }
+        let mut out = digest(g, &b.seat, &[b.src]);
+        out.push(portrait(g, b.src));
+        Some(out)
+    };
+    diff(run(true)?, run(false)?)
+}
+
+/// A creature another permanent gives the card's abilities ("creatures you control have ..") does with them what one printed with
+/// them does (CR 604.3a, 113.1a); `baked`: given them by an effect that has resolved.
+pub fn conferred(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>> {
+    use crabomination::card::{CardType, StaticAbility, StaticEffect};
+    use crabomination::effect::Duration;
+    if !def.is_creature() || def.triggered_abilities.is_empty() && def.activated_abilities.is_empty() { return None; }
+    let bearer = |printed: bool| CardDefinition {
+        name: "Bearer",
+        card_types: vec![CardType::Creature],
+        cost: def.cost.clone(),
+        subtypes: def.subtypes.clone(),
+        color_indicator: def.printed_colors(),
+        power: 2,
+        toughness: 2,
+        triggered_abilities: if printed { def.triggered_abilities.clone() } else { vec![] },
+        activated_abilities: if printed { def.activated_abilities.clone() } else { vec![] },
+        ..Default::default()
+    };
+    let run = |printed: bool| {
+        let mut b = with(&bearer(printed), ev);
+        let what = || Selector::EachPermanent(R::HasName("Bearer".into()));
+        let give = |effect| StaticAbility { description: "", effect };
+        let mut lender = CardDefinition { name: "Lender", card_types: vec![CardType::Enchantment], ..Default::default() };
+        if !printed && how == "conferred" {
+            lender.static_abilities = def.triggered_abilities.iter()
+                .map(|t| give(StaticEffect::GrantTriggeredAbility { filter: R::HasName("Bearer".into()), ability: Box::new(t.clone()) }))
+                .chain(def.activated_abilities.iter().map(|a| give(StaticEffect::GrantActivatedAbility { applies_to: what(), ability: a.clone(), condition: None })))
+                .collect();
+        }
+        b.g.add_card_to_battlefield(b.me, lender);
+        if !printed && how == "baked" {
+            let ctx = EffectContext::for_spell(b.me, Some(Target::Permanent(b.src)), 0, 0);
+            for t in &def.triggered_abilities {
+                b.g.resolve_effect(&Effect::GrantTriggeredAbility { what: Selector::Target(0), trigger: Box::new(t.clone()), duration: Duration::Permanent }, &ctx).ok()?;
+            }
+            for a in &def.activated_abilities {
+                b.g.resolve_effect(&Effect::GainActivatedAbility { what: Selector::Target(0), ability: Box::new(a.clone()), duration: Duration::Permanent }, &ctx).ok()?;
+            }
+        }
+        let done = if ev.starts_with("act") {
+            let i = ev.as_bytes()[3] as usize - b'0' as usize;
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let eff = def.activated_abilities.get(i)?.effect.clone();
+            let (target, additional_targets) = b.g.auto_targets_for_effect_all_slots(&eff, b.me, None);
+            b.g.perform_action(GameAction::ActivateAbility { card_id: b.src, ability_index: i, target, additional_targets, x_value: Some(2), mode: None }).is_ok()
+        } else {
+            after(&mut b, ev).is_some()
+        };
+        if !drain(&mut b.g) { return Some(vec!["stuck".into()]); }
+        let mut out = digest(&b.g, &b.seat, &[]);
+        out.push(portrait(&b.g, b.src));
+        out.push(format!("done {done}"));
+        Some(out)
+    };
+    diff(run(true)?, run(false)?)
 }

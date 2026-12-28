@@ -12558,6 +12558,7 @@ impl GameState {
         if self.battlefield.find_by_id(id).is_some_and(|c| !c.definition.saga_chapters.is_empty()) {
             self.saga_enter_advance(id);
         }
+        self.note_entering_loyalty(id, events);
         self.tally_permanent_entry(id);
         events.push(crate::game::GameEvent::TokenCreated { card_id: id });
         events.push(crate::game::GameEvent::PermanentEntered { card_id: id });
@@ -19404,6 +19405,13 @@ impl GameState {
         }
         self.mark_gone_on_stack(id);
         self.keep_stacked_lki(id);
+    }
+
+    /// CR 608.2h — a delayed trigger about a creature that just died reads it as it was (Infested Thrinax's "equal to its power").
+    fn keep_dead_lki(&mut self, id: CardId) {
+        if let Some(snap) = self.died_card_snapshots.get(&id).cloned() {
+            self.leaves_bf_lki.insert(id, snap);
+        }
     }
 
     /// The snapshot half of [`Self::note_stacked_source_lki`], all a permanent
@@ -26536,8 +26544,11 @@ impl GameState {
                 // `TriggerSource`, "exile it"); `target` still carries its controller.
                 // Its mana value rides as the event amount for
                 // `ManaValueLessThanEventAmount` (Rushed Rebirth).
+                self.keep_dead_lki(cid);
                 let mv = self
-                    .find_card_anywhere(cid)
+                    .died_card_snapshots
+                    .get(&cid)
+                    .or_else(|| self.find_card_anywhere(cid))
                     .map(|c| self.zone_mana_value(c))
                     .unwrap_or(0);
                 // CR 603.7c — a delayed trigger chooses targets as it goes on the stack.
@@ -26908,6 +26919,7 @@ impl GameState {
                     if dt.controller != *controller {
                         continue;
                     }
+                    self.keep_dead_lki(*cid);
                     self.push_stack(
                         TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                             .trigger_source(Some(crate::game::effects::EntityRef::Permanent(*cid)))
@@ -26945,6 +26957,7 @@ impl GameState {
                         if !self.evaluate_requirement_on_card(filt, &snap, dt.controller) {
                             continue;
                         }
+                        self.keep_dead_lki(*cid);
                         self.push_stack(
                             TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                                 .trigger_source(Some(crate::game::effects::EntityRef::Permanent(

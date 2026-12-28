@@ -43,20 +43,28 @@ pub fn nought(def: &CardDefinition) -> Option<Vec<String>> {
             ("destroys nothing", Effect::Destroy { what: Selector::ExactObjects(vec![]) }, None),
         ];
         if let Some(c) = g.battlefield_find_mut(ring) { c.tapped = true; }
-        for (what, effect, target) in events {
+        let happen = |g: &mut GameState, effect: &Effect, target: &Option<Target>, source: CardId| {
+            let ctx = EffectContext { source: Some(source), ..EffectContext::for_spell(seat, target.clone(), 0, 0) };
+            let Ok(ev) = g.resolve_effect(effect, &ctx) else { return };
+            g.dispatch_triggers_for_events(&ev);
+            g.check_state_based_actions();
+        };
+        let before = digest(g, &b.seat, &[]);
+        // All of them on one board; one by one only where something came of it.
+        let mut all = g.clone();
+        for (_, effect, target) in &events {
+            for source in [ring, b.src] { happen(&mut all, effect, target, source); }
+        }
+        if all.stack.is_empty() && diff(before.clone(), digest(&all, &b.seat, &[])).is_none() { continue; }
+        for (what, effect, target) in &events {
             for source in [ring, b.src] {
                 let mut g = g.clone();
-                let before = digest(&g, &b.seat, &[]);
-                let ctx = EffectContext::for_spell(seat, target.clone(), 0, 0);
-                let ctx = EffectContext { source: Some(source), ..ctx };
-                let Ok(ev) = g.resolve_effect(&effect, &ctx) else { continue };
-                g.dispatch_triggers_for_events(&ev);
-                g.check_state_based_actions();
+                happen(&mut g, effect, target, source);
                 let heard: Vec<String> = g.stack.iter().map(|i| match i {
                     StackItem::Trigger { source, .. } => format!("{:?}", g.battlefield_find(*source).map(|c| c.definition.name)),
                     _ => "a spell".into(),
                 }).collect();
-                let changed = diff(before, digest(&g, &b.seat, &[]));
+                let changed = diff(before.clone(), digest(&g, &b.seat, &[]));
                 if !heard.is_empty() || changed.is_some() {
                     rows.push(format!("p{} {what}{}: {} {}", usize::from(seat != me), if source == ring { "" } else { " by it" }, heard.join(","), changed.unwrap_or_default().join(" ")));
                 }

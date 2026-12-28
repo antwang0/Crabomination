@@ -42,6 +42,9 @@
 //!   meta_sweep mimicked  ... and so does a Clone that enters as a copy of it, cast or put there (CR 707.5)
 //!   meta_sweep homecoming  a card returned transformed is one printed as its back that enters (CR 712.14)
 //!   meta_sweep faced     a back, Adventure, Omen or right half cast as itself is a card printed as it alone (CR 712.8b)
+//!   meta_sweep doorway   a permanent treats an arrival alike however it came: put there, cast, a token copy (CR 603.6a, 614.12)
+//!   meta_sweep struck    damage is damage, in combat or by an effect, but for a card that says "combat" (CR 120.2)
+//!   meta_sweep conferred, baked  abilities another permanent gives, or an effect gave, do what printed ones do (CR 113.1a)
 //!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
 //!   meta_sweep touched   ... and nothing done to the original shows on it
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
@@ -1546,6 +1549,8 @@ fn main() {
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
+                "conferred" | "baked" => events().into_iter().chain(["gone", "left", "shot", "tapped"]).collect(),
+                "mimicked" => vec!["etb", "self", "gone", "upkeep", "attack", "act0", "die", "cast"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
                 "swept" => together::SWEEPS.to_vec(),
@@ -1683,8 +1688,11 @@ fn main() {
                     "recopied" | "touched" => if ev == "self" || def.is_aura() { None } else { copied_twice(&def, ev, &mode) },
                     "nought" => if ev == "upkeep" { nought::nought(&def) } else { None },
                     "homecoming" => if ev == "etb" { copies::homecoming(&def) } else { None },
+                    "doorway" => if ev == "upkeep" { copies::doorway(&def) } else { None },
+                    "struck" => if ev == "damage" || ev == "attack" && def.is_creature() { copies::struck(&def, ev) } else { None },
+                    "conferred" | "baked" => if ev == "self" || ev == "etb" && mode == "baked" { None } else { copies::conferred(&def, ev, &mode) },
                     "faced" => if ev == "self" { copies::faced(&def) } else { None },
-                    "mimicked" => if matches!(ev, "etb" | "self") { copies::mimicked(&def, ev) } else { None },
+                    "mimicked" => copies::mimicked(&def, ev),
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);
