@@ -460,12 +460,12 @@ pub fn commander_sofia_daguerre() -> CardDefinition {
             min_targets: 0,
             filter: R::Permanent.and(R::HasSupertype(Supertype::Legendary)),
             effect: Box::new(Effect::Seq(vec![
+                Effect::Destroy { what: Selector::Target(0) },
                 Effect::CreateToken {
                     who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                     count: Value::ONE,
                     definition: Arc::new(junk_token()),
                 },
-                Effect::Destroy { what: Selector::Target(0) },
             ])),
         })],
         ..legend("Commander Sofia Daguerre", cost(&[generic(3), w()]), vec![CreatureType::Human, CreatureType::Pilot], 1, 3)

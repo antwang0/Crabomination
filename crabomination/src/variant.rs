@@ -170,7 +170,7 @@ impl Variant {
             }
             Self::Archenemy => {
                 let lead = lead.min(seats - 1);
-                let mut schemes = catalog::schemes();
+                let mut schemes = [catalog::schemes(), catalog::more_schemes()].concat();
                 schemes.shuffle(&mut rng);
                 game.seat_archenemy(lead, schemes);
                 game.set_starting_player(lead);

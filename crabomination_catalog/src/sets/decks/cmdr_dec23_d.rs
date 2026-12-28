@@ -552,6 +552,7 @@ pub fn hour_of_glory() -> CardDefinition {
     card("Hour of Glory", cost(&[generic(3), b()]), CardType::Instant, {
         let owner = || PlayerRef::ControllerOf(arc(Selector::Target(0)));
         seq(vec![
+            Effect::Exile { what: tgt(R::Creature) },
             when(
                 Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -568,7 +569,6 @@ pub fn hour_of_glory() -> CardDefinition {
                     },
                 ]),
             ),
-            Effect::Exile { what: tgt(R::Creature) },
         ])
     })
 }

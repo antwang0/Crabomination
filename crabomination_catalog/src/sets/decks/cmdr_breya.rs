@@ -377,9 +377,9 @@ pub fn parting_thoughts() -> CardDefinition {
         cost(&[generic(2), b()]),
         CardType::Sorcery,
         Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Creature) },
             Effect::Draw { who: Selector::You, amount: x() },
             Effect::LoseLife { who: Selector::You, amount: x() },
-            Effect::Destroy { what: target_filtered(R::Creature) },
         ]),
     )
 }

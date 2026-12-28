@@ -8330,11 +8330,22 @@ impl GameState {
         seat: usize,
         defs: Vec<crate::card::CardDefinition>,
     ) -> Vec<crate::card::CardId> {
+        let defs = defs.into_iter().map(|def| crate::catalog::commander_text(&def).unwrap_or(def)).collect();
+        self.seat_commander_texts(seat);
+        self.seat_worded_commanders(seat, defs)
+    }
+
+    /// [`Self::seat_commanders`] for a deck already in its Commander wording: a subgame's (CR 730.2d). A wording is an edit, and a
+    /// second one finds nothing to edit, or the wrong thing.
+    pub(crate) fn seat_worded_commanders(
+        &mut self,
+        seat: usize,
+        defs: Vec<crate::card::CardDefinition>,
+    ) -> Vec<crate::card::CardId> {
         let mut ids = Vec::with_capacity(defs.len());
         for def in defs {
             let id = crate::card::CardId(self.next_id);
             self.next_id = self.next_id.saturating_add(1);
-            let def = crate::catalog::commander_text(&def).unwrap_or(def);
             let card = crate::card::CardInstance::new(id, def, seat);
             self.players[seat].command.push(card);
             self.players[seat].commanders.push(id);
@@ -8352,7 +8363,6 @@ impl GameState {
             self.register_commander_redirect(id);
             ids.push(id);
         }
-        self.seat_commander_texts(seat);
         let eminent: (i32, i32) = self.players[seat]
             .command
             .iter()
@@ -10626,8 +10636,14 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.all_static_sources()
             .flat_map(|c| self.live_statics(c))
+            .chain(self.all_emblem_statics().map(|(_, sa)| sa))
             .filter(|sa| matches!(sa.effect, StaticEffect::DoubleDamageDealt))
             .count() as u32
+    }
+
+    /// Every emblem's statics, those that last a turn or until a player's next one among them, with its owner.
+    pub(crate) fn all_emblem_statics(&self) -> impl Iterator<Item = (usize, &crate::card::StaticAbility)> {
+        self.players.iter().enumerate().flat_map(|(q, p)| p.emblems.iter().flat_map(|e| &e.statics).map(move |sa| (q, sa)))
     }
 
     /// CR 614.5 — Solphim-style noncombat doublers that apply to this exact
@@ -11246,6 +11262,7 @@ impl GameState {
             || self.players.iter().any(|p| {
                 p.command.iter().any(|c| c.command_zone_statics_active() && card_can_scale_damage(c))
             })
+            || self.all_emblem_statics().any(|(_, sa)| static_effect_scales_damage(&sa.effect))
     }
 
     pub fn scale_damage_to(
@@ -11306,6 +11323,16 @@ impl GameState {
         let mut amount = amount;
         // Every "that much plus N", kept apart: whether it comes before a doubler is the affected player's choice.
         let mut plus: u32 = 0;
+        // I Call for Slaughter — for the turn, from anything of yours.
+        if let Some((s, _)) = &source_info {
+            for (q, sa) in self.all_emblem_statics() {
+                if let StaticEffect::YourSourcesDealExtraDamage { amount: bonus } = &sa.effect
+                    && q == *s
+                {
+                    plus = plus.saturating_add(*bonus);
+                }
+            }
+        }
         // Mijo — "exactly N" becomes M; the first of several.
         let mut exact: Option<(u32, u32)> = None;
         let mut d = self.damage_doublers();
@@ -11578,6 +11605,11 @@ impl GameState {
                             {
                                 d += 1;
                             }
+                        }
+                        StaticEffect::YourSourcesDealExtraDamage { amount: bonus }
+                            if source_info.as_ref().is_some_and(|(s, _)| *s == c.controller) =>
+                        {
+                            plus = plus.saturating_add(*bonus);
                         }
                         StaticEffect::YourColorSourcesDealExtraDamage { color, amount: bonus, include_self } => {
                             // "Another [color] source you control" → +bonus to
@@ -30992,11 +31024,13 @@ impl GameState {
             // player-per-mode cards print "each mode must target a different
             // player" (Shadrix Silverquill, Vindictive Lich), so a mode left
             // without a fresh player goes untargeted and does nothing.
-            let reuse_ok = !matches!(eff, Effect::ChooseN { .. });
+            // One that repeats its modes (CR 700.2d) gives you each of its gifts.
+            let repeats = matches!(eff, Effect::ChooseN { .. }) && self.source_repeats_modes(source);
+            let reuse_ok = repeats || !matches!(eff, Effect::ChooseN { .. });
             let mut pick = order
                 .clone()
                 .into_iter()
-                .filter(|t| !matches!(t, Target::Player(pl) if used_players.contains(pl)))
+                .filter(|t| repeats || !matches!(t, Target::Player(pl) if used_players.contains(pl)))
                 .find(|t| is_legal(t))
                 .or_else(|| if reuse_ok { order.into_iter().find(|t| is_legal(t)) } else { None });
             // Then a not-yet-claimed permanent, your own preferred. A friendly
@@ -37135,6 +37169,7 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::AddDamageFromColorToPlayers { .. }
         | SE::YourColorSpellDamageDoubled { .. }
         | SE::YourColorSourcesDealExtraDamage { .. }
+        | SE::YourSourcesDealExtraDamage { .. }
         | SE::DoubleDamageFromCreaturesEnteredThisTurn
         | SE::DoubleDamageFromControlledCreatures
         | SE::DoubleDamageFromControlledMatching { .. }
@@ -38322,6 +38357,7 @@ fn static_effect_to_effects(
             | StaticEffect::AddDamageToOpponentsPerCounter { .. }
             | StaticEffect::AddDamageFromColorToPlayers { .. }
             | StaticEffect::YourColorSourcesDealExtraDamage { .. }
+            | StaticEffect::YourSourcesDealExtraDamage { .. }
             | StaticEffect::YourColorSpellDamageDoubled { .. }
             | StaticEffect::ControlledCreatureTypesDealExtraDamage { .. }
             | StaticEffect::OpponentMillDoubled

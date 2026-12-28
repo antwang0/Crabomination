@@ -465,13 +465,13 @@ pub fn niambi_esteemed_speaker() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Seq(vec![
-                Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
         })],

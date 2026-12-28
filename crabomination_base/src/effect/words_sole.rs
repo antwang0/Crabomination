@@ -472,6 +472,8 @@ impl Effect {
             E::ChooseStepToSkipThisTurn { who } => does(self.doer(who), "choose", "draw step, main phase or combat phase and skips it this turn"),
             E::RememberPermanentOnSource { .. } | E::RememberPlayerOnSource { .. } => "this remembers it".into(),
             E::AbandonThisScheme => "abandon this scheme".into(),
+            E::SetSchemeInMotionAgain { .. } => "set that scheme in motion again".into(),
+            E::NextSchemesSetInMotion { count } => format!("the next time you would set a scheme in motion, set {count} in motion instead"),
             E::AnyPlayerMaySacrificeToTopdeckSource { filter } => format!("any player may sacrifice {} to put this on top of its owner's library", with_article(&noun(filter))),
             E::EachPlayerChoosesToDestroy { filter, .. } => format!("each player chooses {}; destroy those chosen", with_article(&noun(filter))),
             E::ChooseOnePerPlayerDestroyRest { keep, of } => {

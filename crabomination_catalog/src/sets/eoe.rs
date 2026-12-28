@@ -4519,8 +4519,11 @@ pub fn desculpting_blast() -> CardDefinition {
         name: "Desculpting Blast",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        // Check "was attacking" before the bounce removes it from combat.
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Nonland),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -4532,10 +4535,6 @@ pub fn desculpting_blast() -> CardDefinition {
                     definition: std::sync::Arc::new(drone),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Nonland),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()
@@ -4682,7 +4681,11 @@ pub fn fallers_faithful() -> CardDefinition {
         toughness: 1,
         // "Up to one": optional, so it never hits its controller's own (CR 601.2c).
         triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
-            // Check the damage state before the creature is destroyed.
+            Effect::Destroy {
+                what: target_filtered(
+                    SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
+                ),
+            },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -4693,11 +4696,6 @@ pub fn fallers_faithful() -> CardDefinition {
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Destroy {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
-                ),
             },
         ])) })],
         ..Default::default()

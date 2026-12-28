@@ -3082,6 +3082,10 @@ pub fn brackish_blunder() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Creature),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -3093,10 +3097,6 @@ pub fn brackish_blunder() -> CardDefinition {
                     definition: std::sync::Arc::new(map_token()),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
         ]),
         ..Default::default()

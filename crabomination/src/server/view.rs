@@ -322,6 +322,10 @@ fn decision_wire(state: &GameState, pd: &crate::game::types::PendingDecision) ->
         DecisionWire::PutOnLibrary { bottom, .. } => {
             *bottom = matches!(pd.resume, ResumeContext::Mulligan { .. });
         }
+        DecisionWire::Mulligan { mulligans_taken, owed, first_draw_skipped, .. } => {
+            *owed = [0, 1].map(|more| state.mulligan_cards_owed(*mulligans_taken + more));
+            *first_draw_skipped = state.skip_first_draw();
+        }
         DecisionWire::SearchLibrary { candidates, library_of, from_top, .. } => {
             if let Some((first, _)) = candidates.first() {
                 *library_of = state.players.iter().position(|p| p.library.iter().any(|c| c.id == *first));

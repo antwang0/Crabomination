@@ -249,13 +249,25 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
   and Desperate Gambit were spent by the first of two simultaneous hits (`drop_spent_one_shots`). Glarecaster's two halves are one charge.
 - ✅ Rows of INCOMPLETE_CARDS: Whispersteel Dagger covers creatures that die later that turn (`CastOneFromGraveyardThisTurn`, on the turn's graveyard grants), Rescue from the Underworld returns both at once,
   Damping Engine is paid once a turn, Romulan Bird-of-Prey reads whether it is a creature, Sylvan Library knows what was drawn, Comeuppance covers a later planeswalker, a stolen Stalking Leonin has no quarry.
+- ✅ **Archenemy: 72 schemes there were none of** (`decks::schemes_b`, tests `recent_b::schemes_b`): the 2010 set's other half and Duskmourn Commander's; "the last two
+  schemes" was said of a list without them. A scheme's statics and triggers work from the command zone wherever a plane's do (`command_zone_abilities_active`), and a static that lasts a turn or until your next
+  one scales damage and doubles lands' mana (`all_emblem_statics`). New: `LockUntilYourNextTurn`, `SetSchemeInMotionAgain`, `NextSchemesSetInMotion`, `MayTapTotalPower`, `EventScope::ChosenPlayerTargeted`.
+  An abandoned scheme is a new object. `Selector::ControlledBy` with an X in its filter matched nothing.
+- ✅ **CR 608.2c: "Destroy target creature. Its controller …": 47 more cards did the second sentence first** (a Soul Warden saw what replaced her enter; Nature's Claim). What a permanent was (attacking, tapped,
+  damaged, whose) is known after it left. `a_removal_pays_last_and_one_search_is_one` finds the next one.
+- ✅ **CR 603.2c: what one sentence exiles is heard leaving once** ("one or more"), and "for each opponent, exile up to one", airbend several and phase out several are one instruction (`at_once::over_all`).
 - ⚡ `structural_audit::every_audit_gate_holds`: the gates that read the source took 674 s of CPU, now about 200: a brace matcher shared by 21 scripts (`scripts/rust_blocks.py`), and three scans that read a
   file once per card.
 - ✅ Temple of Khonshu (always tapped: no card is a Dimension yet), Land Station.
 - 💡 **The relations that paid ask a card that left what is still written on it:** `reprinted` (its definition), `fresh` and `reentered` (every other field), `restarted`, `remanded`. ⚠ A card's definition is
   written with `bake_grant`, never `definition_make_mut` or `set_definition`, unless it is a token or a copy that says so: only a baked one is taken back.
-- 🔎 Dry: `yesterday`, `spent`, `secondcombat`, `richer`, `pinned`, `unmoved`, `renamed` (a fortieth of the catalog each). `conferred`, `baked`, `armed`, `emblemed`, `spelled`: what is left is a scope that no Equipment, Aura or emblem
+- 🔎 Read over the whole catalog and dry since: `witnessed`, `overheard`. Left: Silver Surfer (its lands return tapped, so it goes card by card). Dry: `yesterday`, `spent`, `secondcombat`, `richer`, `pinned`, `unmoved`, `renamed` (a fortieth of the catalog each). `conferred`, `baked`, `armed`, `emblemed`, `spelled`: what is left is a scope that no Equipment, Aura or emblem
   has (an Equipment lending "whenever a creature you control deals combat damage", "when this leaves"; an emblem hearing a spell deal damage).
+- 💡 **Next, unclaimed: Vanguard (CR 902).** 98 avatars aren't in the game (29 of paper's, 69 of Magic Online's; `vanguard.rs` has eight and the shape), and no variant deals them. Schemes left approximate:
+  Bow to My Command asks the active opponent alone for creatures (its whole team may tap); Dance, Pathetic Marionette's revealed creatures wait in exile.
+- **Gates**, on the merged tree: card programs 31,934 / 0 strict, `core_rules` 4,476 / 0 with the audit gates, `suite.sh engine` 1,816 / 0 with the precon sample (on the merge of `86352848`, as are 30 more Archenemy pods; release-fast typecheck clean); client 616 / 0, its opening-hand prompt and settings seen on a screen (not the watcher's Pause);
+  release-fast typecheck clean. Pods with debug assertions and strict answers: seeds 37700-37719 plain (120 games), 37720-37799 with persons playing listed plays (272), 37720-37789 as Archenemy with every
+  scheme (140): 0 panics, 0 stalls. Not run: `--bench`, clippy.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
 
@@ -324,7 +336,7 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ CR 120.1: nothing deals damage to a permanent that is no creature, planeswalker or battle. "Or pay {3}{B}", strive's asking and a graveyard counting itself, on a flashback. A sleeping play permission
   (`MAY_PLAY_DORMANT`) crashed every view of the table.
 - 💡 **What a bot never weighs, held against what the engine offers** (`meta_sweep unbotted | shunned | spurned | hoarded | sided`: cards, ways to play one, zones a permission opens, the one card in hand two rounds later,
-  whose thing each target is). It found the seven rows below; all of it for Commander seats only. ⚠ A switch in `EvalWeights` that a duel profile leaves off is off in the pods too: gate on `commander_game()` beside it.
+  whose thing each target is). It found the rows below; all of it for Commander seats only. ⚠ A switch in `EvalWeights` that a duel profile leaves off is off in the pods too: gate on `commander_game()` beside it.
 - ✅ **Pods: a permission to play a card was never used** (`may_play`, a duel switch): Hostage Taker, Gonti, Thief of Sanity and some forty more; a land so granted out of a graveyard. Nothing was ever plotted, reinforced or bloodrushed.
 - ✅ **Pods: whom an Aura is for** (`server/aura_side.rs`): Presence of Gond, Spawning Grounds, All That Glitters and sixty more went on an opponent's permanent, Hold for Ransom on the caster's. One that helps some hosts and
   cripples the rest goes by the host (Bonds of Faith); "enchant land" finds a land.
@@ -332,6 +344,9 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **Pods: bites were refused as gifts to an opponent's creature** (`slot_is_for_them`: Nature's Way, Domri's Ambush, twenty-odd sorceries). X is a target's mana value (Entrancing Melody), as many as there are (By Force, Selective
   Snare), the cards to give up (Haunting Misery), or only a discount (Torgaar, Dargo). Khalni Hydra's pips count.
 - ✅ **Pods: an instant is weighed against the combat it would decide** (`combat_ability::is_combat_spell`): Turn to Frog, Glorious Charge, Celestial Flare.
+- ✅ **Pods: what the evaluator didn't count was never cast** (`turns_to_come`, `is_noop_cast`'s signature): an extra turn (Time Walk, Expropriate), a goaded creature (Disrupt Decorum), an opponent's missed step, the crown.
+  Final Fortune *was*, and lost its caster the game (`pact_guard`). A token copy goes for the best permanent on the table and never for a legend it has. What takes the blockers away is cast for a lethal swing (`lethal_swing`).
+- ✅ **CR 730.2: a subgame's cards are worded once.** A Commander game's subgame edited each card's Commander text a second time: a panic beside Thunder Brute or Parallax Nexus (pod seeds 37516, 37517), a lost trigger elsewhere.
 - 🔎 Duels have the same holes in `polarity_misaimed`, `target_polarity_misaimed` and `is_beneficial_aura`; left alone while their nets are as trained.
 - 💡 New sweeps: `meta_sweep doubled | second | guised`, `ASK=2` (a person who pays by hand), and `burnt | shrunk | given | raised | flickered`.
 - 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0, a second copy of each static (`second`), a push into a zone round its door.

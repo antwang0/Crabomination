@@ -206,6 +206,23 @@ fn cr_730_2_a_subgame_of_a_commander_game() {
     assert!(first.contains(&0) && first.contains(&1) && !first.contains(&2), "{first:?}");
 }
 
+/// CR 730.2 — the cards of a Commander game's subgame are the cards of its main game: their Commander wording, an edit, was made to them
+/// twice (Parallax Nexus panicked a pod, seed 37516; Aether Figment lost its other trigger).
+#[test]
+fn cr_730_2_a_subgames_cards_are_worded_once() {
+    let mut g = game_with_format(crabomination::format::Format::Commander, 2);
+    for name in ["Parallax Nexus", "Aether Figment", "Overlord of the Balemurk"] {
+        g.add_card_to_library(0, catalog::lookup_by_name(name).unwrap());
+    }
+    g.seat_commanders(0, vec![catalog::grizzly_bears()]);
+    let worded = |g: &GameState| {
+        let mut all: Vec<String> = g.players[0].library.iter().map(|c| format!("{:?}", **c.definition)).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(worded(&g.deal_subgame()), worded(&g));
+}
+
 /// CR 400.7 / 111.7 — a dead token copy of Cavalier of Gales can't be
 /// shuffled into a library, and its dies trigger must not flag the NEXT spell
 /// to resolve for the shuffle either. Pod seed 29444 game 101: a kicked

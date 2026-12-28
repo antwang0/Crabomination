@@ -760,16 +760,16 @@ pub fn dead_reckoning() -> crate::card::CardDefinition {
         effect: Effect::MayDo {
             description: "Put that creature card on top of your library".into(),
             body: Box::new(Effect::If { cond: crate::effect::Predicate::EntityMatches { what: Selector::Target(0), filter: R::InYourGraveyard }, else_: Box::new(Effect::Noop), then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
-                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(R::Creature.and(R::InYourGraveyard)),
                     to: ZoneDest::Library {
                         who: PlayerRef::You,
                         pos: crate::effect::LibraryPosition::Top,
                     },
+                },
+                Effect::DealDamage {
+                    to: Selector::TargetFiltered { slot: 1, filter: R::Creature },
+                    amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])) }),
         },

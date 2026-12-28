@@ -3412,6 +3412,14 @@ pub enum DecisionWire {
         /// renders one button per ID alongside the standard Keep/Mulligan
         /// pair; clicking sends `DecisionAnswer::SerumPowder(id)`.
         serum_powders: Vec<CardId>,
+        /// Cards a keep puts on the bottom, now and after one more mulligan
+        /// (CR 103.5; the first is free in a multiplayer game, 103.5c).
+        #[serde(default)]
+        owed: [usize; 2],
+        /// Whether the starting player skips the first draw (CR 103.8a, not
+        /// in a multiplayer game).
+        #[serde(default)]
+        first_draw_skipped: bool,
     },
     /// "As [card] enters, choose a creature type." Cavern of Souls.
     ChooseCreatureType {
@@ -3620,6 +3628,8 @@ impl From<&Decision> for DecisionWire {
                     hand: hand.iter().map(|(id, n)| (*id, (*n).to_string())).collect(),
                     mulligans_taken: *mulligans_taken,
                     serum_powders: serum_powders.clone(),
+                    owed: [0; 2],
+                    first_draw_skipped: false,
                 }
             }
             Decision::ChooseCreatureType { source, suggestions, excluded } => {

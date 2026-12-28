@@ -860,6 +860,19 @@ impl Effect {
             E::CantCastNoncreatureUntilYourNextTurn { who } => {
                 format!("{} can't cast noncreature spells until your next turn", self.subject(who).unwrap_or_else(|| "you".into()))
             }
+            E::LockUntilYourNextTurn { who, spells, attack } => {
+                let mut cant = Vec::new();
+                if let Some(f) = spells {
+                    cant.push(format!("cast {} spells", card_kind(f)).replace("  ", " "));
+                }
+                if *attack {
+                    cant.push("attack with creatures".into());
+                }
+                format!("{} can't {} until your next turn", self.subject(who).unwrap_or_else(|| "you".into()), cant.join(" or "))
+            }
+            E::MayTapTotalPower { power, then, .. } => {
+                then_say(&format!("that player may tap creatures with total power {power} or greater; if they do"), then)
+            }
             E::ExileUncastNontokenCreaturesThisTurn => "nontoken creatures that weren't cast are exiled instead of entering this turn".into(),
             E::CopyCardsAndCastFreeUpTo { max, .. } => format!("copy the exiled cards; you may cast up to {max} of the copies free"),
             E::GrantEscapeThisTurn { what, .. } | E::GrantEscapeWithCostThisTurn { what, .. } => format!("{} gains escape until end of turn", self.on(what)),

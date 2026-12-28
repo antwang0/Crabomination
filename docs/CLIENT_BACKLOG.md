@@ -213,11 +213,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   first (unchoosable ones folded away, not dimmed in place).
 - ✅ **Scry / surveil / order by drag** (2026-12-25). Seen: per-tile ← → buttons and a
   click-to-toggle "Top" caption. Two rows (top, bottom) and drag between.
-- **Remember a trigger order.** No "always this order" for the same set of
-  sources (grep: nothing stores one).
-- **Ask for attention.** No `request_user_attention` anywhere: a bot search
-  or a remote player ends while the window is behind another and nothing
-  says it is your move (the YourTurn sound cue is the only signal).
+- ✅ **Remember a trigger order**: "Always use this order" (`decision_ui::order`), undone in the Esc menu.
+- ✅ **Ask for attention**: the window asks when a move is yours and it is behind another (`systems::attention`).
 
 **B. Reading the table**
 - ✅ **HUD chips explain themselves on hover** (2026-12-13). A generic
@@ -238,10 +235,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
   of your turn, three lines — played, cast, attacked, life change — from the
   events the log already has. The log itself is half "Step → …" lines in a
   bot pod (seen), which is the event-filter ⏳ below.
-- **Pods: follow the active seat.** Keys 1-6 move the camera; nothing moves
-  it for you. Option: lean toward the active opponent's board on their
-  turn, home on yours. And once you're out (seen): your empty quarter stays
-  reserved — refit to the seats left.
+- 🟡 **Pods: follow the active seat.** ✅ Settings, "Follow the turn (pods)", off by default: the camera leans toward the board of whoever's
+  turn it is (`camera_zoom::lean_pose`, 2026-12-28). Open: once you're out (seen) your empty quarter stays reserved — refit to the seats left.
 - **A place for the player as a target.** Seen (`--combat plan`): attack
   arrows end on a ring floating over the opponent's back-row lands.
 
@@ -249,13 +244,8 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Modern is one matchup.** Read: `build_demo_state()` — BRG combo vs
   Goryo's Vengeance, every game, unless a decklist is imported. A duel deck
   picker like Commander's (stock lists + Your Decks, and the bot's deck).
-- **Sealed: open a pool and build it.** Read: Sealed deals two generated
-  decks (`CRAB_SEALED_DECK` is the only way to bring one). The draft
-  deckbuilder on a six-pack pool, starting from the learned builder's list
-  (`sealed_opponent_build`) with a "Suggest" button.
-- **Opponent strength.** Read (`menu/bots.rs`): one pilot, env vars only.
-  Random, heuristic and the net search all exist; the menu needs the
-  dial (TODO's "Multiple Difficulty Levels" predates the bots).
+- ✅ **Sealed: open a pool and build it** ("Open a Sealed Pool", `deck_builder::NewDeck::Pool`).
+- ✅ **Opponent strength** — see the section below.
 - ✅ **Deck picker rows** (2026-12-25: tiles, without the side pane). Seen: text only, "(GU)" where the client has mana
   pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
   colour filter, and a side pane: commander art, Oracle text, curve, the 99.
@@ -269,8 +259,7 @@ screenshot, "read" = in the code; nothing here was played by hand.
   groups by what they are about (2026-12-25, "Puzzles").
 - ✅ **Win chance over the game** is the strip in a replay's panel (see
   "Replays"), with the turning points under it.
-- **Spectate controls.** A bots-only match follows the Settings speed slider
-  (`systems::watching`); it still has no pause or step. Its replay has both.
+- ✅ **Spectate controls** (2026-12-28): a watched match of bots has Pause (the pass key) and Next Move (`watching::PaceButton`).
 - ✅ **Log: copy / save / search** (2026-12-24, see "Twelve at once").
 - ✅ **Draft** (2026-12-25, without a grade chip). Seen: pick help is a "#12" in small type at the card's foot,
   picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
@@ -284,9 +273,9 @@ screenshot, "read" = in the code; nothing here was played by hand.
 - **Small windows.** Seen at 1280x720: the hint panel's last line runs off
   the bottom edge; a duel hand shows its top half only; in a pod the P/T
   chips are as big as the cards (chips don't scale with card size).
-- **Mulligan prompt.** "Mulligan N — keep this hand?" could count lands /
-  spells and say play or draw.
-- **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
+- ✅ **Mulligan prompt** (2026-12-28): it counts lands, says what a keep and another mulligan put on the bottom, and no longer tells the first
+  player of a pod that they skip a draw (CR 103.5c, 103.8c).
+- ✅ **Raw ids in the log** are names.
 
 ## Code audit, ten areas (2026-11-23) — fixed (the last of it 2026-12-22)
 

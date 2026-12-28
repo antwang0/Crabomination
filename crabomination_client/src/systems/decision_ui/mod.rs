@@ -8,10 +8,10 @@ use bevy::prelude::*;
 use crate::ui_button::{Button, Interaction};
 
 use crabomination::{
-    card::CardId,
+    card::{CardId, CardType},
     decision::DecisionAnswer,
     game::{GameAction, Target},
-    net::DecisionWire,
+    net::{DecisionWire, HandCardView},
 };
 
 use crate::game::{GameLog, LegalTargets};
@@ -460,7 +460,7 @@ pub fn spawn_decision_ui(
                 spawn_card_pick(&mut commands, &asset_server, &ui_fonts, &pick, pending.cancellable);
             }
         }
-        DecisionWire::Mulligan { hand, mulligans_taken, serum_powders, .. } => {
+        DecisionWire::Mulligan { hand, mulligans_taken, serum_powders, owed, first_draw_skipped, .. } => {
             state.spawned_for = Some(key);
             // Whether you're on the play decides how greedy a keep is —
             // it belongs on the mulligan screen, which is where the
@@ -472,15 +472,21 @@ pub fn spawn_decision_ui(
                 .find(|p| p.seat == cv.starting_player)
                 .map(|p| p.name.clone())
                 .unwrap_or_else(|| format!("Player {}", cv.starting_player));
+            let lands = cv.players.iter().find(|p| p.seat == cv.your_seat).map_or(0, |p| {
+                p.hand
+                    .iter()
+                    .filter(|c| matches!(c, HandCardView::Known(k) if k.card_types.contains(&CardType::Land)))
+                    .count()
+            });
             spawn_mulligan_modal(
                 &mut commands,
-                &asset_server,
                 &ui_fonts,
-                hand,
                 *mulligans_taken,
                 serum_powders,
-                on_the_play,
-                &starter,
+                [
+                    (first_turn_line(on_the_play, *first_draw_skipped, &starter), if on_the_play { theme::ACCENT_GOLD } else { theme::ACCENT_BLUE }),
+                    (hand_line(lands, hand.len(), *owed), theme::text_secondary()),
+                ],
             );
         }
         DecisionWire::ChooseColor { legal, .. } => {
@@ -1021,19 +1027,40 @@ fn spawn_damage_assign_modal(
 #[derive(Component, Debug, Clone, Copy)]
 pub struct MulliganSerumPowderButton(pub CardId);
 
+/// CR 103.8a — the player on the play skips their first draw, which is the
+/// whole reason a marginal hand plays differently from each seat; in a
+/// multiplayer game (103.8c) everyone draws.
+fn first_turn_line(on_the_play: bool, draw_skipped: bool, starter: &str) -> String {
+    match (on_the_play, draw_skipped) {
+        (true, true) => "\u{25b6}  You are on the play (no first draw)".into(),
+        (true, false) => "\u{25b6}  You go first (and draw: everyone does)".into(),
+        (false, true) => format!("\u{25c0}  {starter} is on the play — you are on the draw"),
+        (false, false) => format!("\u{25c0}  {starter} goes first"),
+    }
+}
+
+/// What the hand holds, and what keeping it or another mulligan costs.
+fn hand_line(lands: usize, cards: usize, owed: [usize; 2]) -> String {
+    let plural = |n: usize, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
+    let hand = format!("{}, {}", plural(lands, "land"), plural(cards.saturating_sub(lands), "other card"));
+    let cost = |n: usize| if n == 0 { "nothing".to_string() } else { plural(n, "card") };
+    match owed {
+        [0, 0] => format!("{hand}.  The next mulligan is free."),
+        [0, next] => format!("{hand}.  After a mulligan you put {} on the bottom.", cost(next)),
+        [now, next] => format!("{hand}.  Keeping puts {} on the bottom, another mulligan {}.", cost(now), next),
+    }
+}
+
 /// Compact mulligan banner. The hand itself is rendered in 3D on the table —
-/// this banner just shows the prompt and the Keep / Mulligan / Serum Powder
-/// buttons. `serum_powders` is one CardId per Serum-Powder-style helper
+/// this banner just shows the prompt, `notes` and the Keep / Mulligan / Serum
+/// Powder buttons. `serum_powders` is one CardId per Serum-Powder-style helper
 /// currently in hand; renders one button each.
 fn spawn_mulligan_modal(
     commands: &mut Commands,
-    _asset_server: &AssetServer,
     ui_fonts: &UiFonts,
-    _hand: &[(CardId, String)],
     mulligans_taken: usize,
     serum_powders: &[CardId],
-    on_the_play: bool,
-    starter_name: &str,
+    notes: [(String, Color); 2],
 ) {
     let root = commands.spawn((
         Node {
@@ -1073,18 +1100,12 @@ fn spawn_mulligan_modal(
         format!("Mulligan {mulligans_taken} — keep this hand?")
     };
 
-    // CR 103.8a — the player on the play skips their first draw, which is
-    // the whole reason a marginal hand plays differently from each seat.
-    let (play_line, play_color) = if on_the_play {
-        ("\u{25b6}  You are on the play (no first draw)".to_string(), theme::ACCENT_GOLD)
-    } else {
-        (format!("\u{25c0}  {starter_name} is on the play — you are on the draw"), theme::ACCENT_BLUE)
-    };
-
     commands.entity(panel).with_children(|p| {
         p.spawn((Text::default(), ui_fonts.tf(14.0), TextColor(theme::text_secondary()), crate::series::MatchLine));
         p.spawn((Text::new(title), ui_fonts.tf(18.0), TextColor(theme::TEXT_PRIMARY)));
-        p.spawn((Text::new(play_line), ui_fonts.tf(14.0), TextColor(play_color)));
+        for (note, color) in notes {
+            p.spawn((Text::new(note), ui_fonts.tf(14.0), TextColor(color)));
+        }
         p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(16.0), ..default() })
         .with_children(|btns| {
             btns.spawn((
@@ -2572,5 +2593,20 @@ pub fn add_decision_source_header(
             })
             .id();
         commands.entity(panel).insert_children(0, &[header]);
+    }
+}
+
+#[cfg(test)]
+mod mulligan_notes {
+    use super::{first_turn_line, hand_line};
+
+    /// CR 103.5c, 103.8c — in a pod the first mulligan is free and everyone draws.
+    #[test]
+    fn the_opening_hand_prompt_knows_a_pod() {
+        assert!(first_turn_line(true, true, "").contains("no first draw"));
+        assert!(!first_turn_line(true, false, "").contains("no first draw"));
+        assert_eq!(hand_line(1, 7, [0, 0]), "1 land, 6 other cards.  The next mulligan is free.");
+        assert_eq!(hand_line(3, 7, [0, 1]), "3 lands, 4 other cards.  After a mulligan you put 1 card on the bottom.");
+        assert_eq!(hand_line(6, 7, [1, 2]), "6 lands, 1 other card.  Keeping puts 1 card on the bottom, another mulligan 2.");
     }
 }

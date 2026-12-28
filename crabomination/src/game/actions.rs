@@ -4522,8 +4522,8 @@ impl crate::game::GameState {
     /// number" is a thousand.
     pub fn extra_land_plays_per_turn(&self, player: usize) -> u32 {
         use crate::effect::StaticEffect;
-        let planes = self.command_zone_sources().any(|c| c.definition.is_plane());
-        if !planes && !self.battlefield.has_land_play_static() {
+        let offboard = self.command_zone_sources().next().is_some();
+        if !offboard && !self.battlefield.has_land_play_static() {
             return 0;
         }
         self.battlefield
@@ -5216,7 +5216,7 @@ impl crate::game::GameState {
         // common case before the `land_id` lookup's battlefield walk. The
         // lane is a superset, so a board with another mana static walks and
         // collects nothing, as before.
-        let off_board: Vec<(crate::card::CardId, &StaticEffect, usize)> = self.extra_mana_off_board(p);
+        let off_board: Vec<(crate::card::CardId, &StaticEffect, usize)> = self.extra_mana_off_board();
         if self.extra_mana_on_land_tap_this_turn.is_empty() && off_board.is_empty() && !self.board_has_mana_static() {
             return;
         }
@@ -12809,7 +12809,7 @@ impl GameState {
     }
 
     /// [`tap_total_power_picks`](Self::tap_total_power_picks), a person naming who taps.
-    fn person_taps_for_power(&mut self, p: usize, filter: &crate::card::SelectionRequirement, power: u32) -> Option<Vec<CardId>> {
+    pub(crate) fn person_taps_for_power(&mut self, p: usize, filter: &crate::card::SelectionRequirement, power: u32) -> Option<Vec<CardId>> {
         let own = self.tap_total_power_picks(p, filter, power)?;
         let ids: Vec<CardId> = self
             .battlefield
@@ -18510,7 +18510,7 @@ impl GameState {
     pub fn player_has_static_hexproof(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.players.get(player).is_some_and(|p| p.hexproof_until_next_turn || p.hexproof_this_turn)
-            || self.battlefield.iter().any(|c| {
+            || self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
                 c.controller == player
                     && c.definition.static_abilities.iter().any(|sa| {
                         // Gruul Spellbreaker's is "as long as it's your turn".

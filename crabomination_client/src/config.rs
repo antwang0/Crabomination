@@ -200,6 +200,9 @@ pub struct GameplayConfig {
     /// that carry game state (a card to its zone) and damage numerals stay.
     /// Default: false.
     pub reduced_motion: bool,
+    /// In a pod the camera leans toward the board of the player whose turn it
+    /// is (`systems::camera_zoom`). Default: false.
+    pub follow_turn: bool,
     /// Accessibility: the color blind friendly set of colors, and dashed
     /// frames where color alone told two apart (`crate::colors`). Default:
     /// false.
@@ -248,6 +251,7 @@ impl Default for GameplayConfig {
             takebacks: Default::default(),
             bot_strength: Default::default(),
             reduced_motion: false,
+            follow_turn: false,
             color_blind: false,
             high_contrast: false,
             sound_volume: 0.6,

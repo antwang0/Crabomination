@@ -247,6 +247,7 @@ pub(crate) fn trigger_words(event: &EventSpec) -> String {
             let by = causer.map_or_else(|| "a spell or ability".into(), |c| with_article(&format!("{c} spell or ability").replace("spell spell", "spell").replace(" permanent", "")));
             match event.scope {
                 EventScope::YouTargeted => format!("you become the target of {by}"),
+                EventScope::ChosenPlayerTargeted => format!("the chosen player becomes the target of {by}"),
                 EventScope::YourPermanentTargetedByOpponent | EventScope::YouOrYourPermanentTargetedByOpponent => {
                     format!("{} you control becomes the target of {by} an opponent controls", with_article(&noun(event, "permanent")))
                 }

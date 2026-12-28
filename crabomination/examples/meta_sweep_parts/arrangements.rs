@@ -78,19 +78,40 @@ pub fn overtime(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     diff(run(false)?, run(true)?)
 }
 
+/// What a "one or more" watcher counts: an event, once a batch and once each.
+type Heard = (crabomination::card::EventKind, CounterType, CounterType, &'static str);
+
 /// One verb is one event (CR 608.2c): how many batches a "one or more" watcher heard die, leave and arrive, of how many. A row is more
 /// than one batch of something: to be read beside how often the text says so.
 pub fn witnessed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
-    use crabomination::card::{EventKind, EventScope, EventSpec, SelectionRequirement as R, TriggeredAbility};
-    use crabomination::effect::Predicate;
-    const KINDS: [(EventKind, CounterType, CounterType); 3] = [
-        (EventKind::CreatureDied, CounterType::Wreck, CounterType::Story),
-        (EventKind::PermanentLeavesBattlefield, CounterType::Study, CounterType::Page),
-        (EventKind::EntersBattlefield, CounterType::Brick, CounterType::Oil),
+    use crabomination::card::EventKind as K;
+    let kinds = [
+        (K::CreatureDied, CounterType::Wreck, CounterType::Story, "died"),
+        (K::PermanentLeavesBattlefield, CounterType::Study, CounterType::Page, "left"),
+        (K::EntersBattlefield, CounterType::Brick, CounterType::Oil, "came"),
     ];
+    heard(def, ev, &kinds)
+}
+
+/// [`witnessed`] of the cards: discarded, exiled, milled, out of a graveyard, phased out.
+pub fn overheard(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    use crabomination::card::EventKind as K;
+    let kinds = [
+        (K::CardDiscarded, CounterType::Wreck, CounterType::Story, "discarded"),
+        (K::CardExiled, CounterType::Study, CounterType::Page, "exiled"),
+        (K::Milled, CounterType::Brick, CounterType::Oil, "milled"),
+        (K::CardLeftGraveyard, CounterType::Verse, CounterType::Quest, "unburied"),
+        (K::PhasesOut, CounterType::Ice, CounterType::Gold, "phased"),
+    ];
+    heard(def, ev, &kinds)
+}
+
+fn heard(def: &CardDefinition, ev: &str, kinds: &[Heard]) -> Option<Vec<String>> {
+    use crabomination::card::{EventScope, EventSpec, SelectionRequirement as R, TriggeredAbility};
+    use crabomination::effect::Predicate;
     let stranger = Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasName(def.name.into()).negate() };
     let mut triggered_abilities = vec![];
-    for (kind, batch, each) in &KINDS {
+    for (kind, batch, each, _) in kinds {
         for (counter, batched) in [(batch, true), (each, false)] {
             let event = EventSpec::new(kind.clone(), EventScope::AnyPlayer).with_filter(stranger.clone());
             triggered_abilities.push(TriggeredAbility {
@@ -105,10 +126,9 @@ pub fn witnessed(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     if ev == "self" { cast_me(&mut b)?; } else { after(&mut b, ev)?; }
     if !drain(&mut b.g) { return None; }
     let c = b.g.battlefield_find(eye)?;
-    let rows: Vec<String> = KINDS
+    let rows: Vec<String> = kinds
         .iter()
-        .zip(["died", "left", "came"])
-        .map(|((_, batch, each), what)| (what, c.counter_count(*batch), c.counter_count(*each)))
+        .map(|(_, batch, each, what)| (what, c.counter_count(*batch), c.counter_count(*each)))
         .filter(|(_, batches, _)| *batches > 1)
         .map(|(what, batches, all)| format!("{what} {batches} of {all}"))
         .collect();

@@ -249,7 +249,7 @@ fn attacker_decl_facts(kws: &[Keyword]) -> AttackerDeclFacts {
 pub(crate) fn attack_static_scan(state: &GameState) -> u32 {
     use crate::effect::StaticEffect as SE;
     let mut m = 0u32;
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in &card.definition.static_abilities {
             // Classify the innermost effect of a gated static (Queen Mother
             // Ramonda's "as long as you're the monarch"); the gate itself is
@@ -4364,6 +4364,7 @@ impl GameState {
             && self
             .battlefield
             .iter()
+            .chain(self.command_zone_sources())
             .filter(|c| c.controller == d)
             .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
             .filter_map(|(c, sa)| {
@@ -8009,7 +8010,7 @@ impl GameState {
         };
         // CR 113.10b — a stripped listener hears nothing.
         let stripped = self.stripped_permanents();
-        let visit = |c: &crate::card::CardInstance| {
+        let mut visit = |c: &crate::card::CardInstance| {
             if c.controller != damaged_player || stripped.contains(&c.id) {
                 return;
             }
@@ -8030,7 +8031,9 @@ impl GameState {
                 });
             }
         };
-        self.battlefield.for_each_triggerer_or_all(own_grant, visit);
+        self.battlefield.for_each_triggerer_or_all(own_grant, &mut visit);
+        // A scheme's, from the command zone (I Am Untouchable).
+        self.command_zone_sources().for_each(visit);
         // "Whenever combat damage is dealt to you …, if this card is in your
         // graveyard" (Vengeful Pharaoh): the damaged player's graveyard
         // listens too, behind its own trigger lane (PERF `(-210)`'s word).

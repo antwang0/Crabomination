@@ -831,13 +831,13 @@ pub fn healing_technique() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         exile_on_resolve: true,
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-            },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Any.from_your_graveyard()),
                 to: ZoneDest::Hand(PlayerRef::You),
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],

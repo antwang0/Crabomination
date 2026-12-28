@@ -3009,20 +3009,28 @@ fn a_removal_pays_last_and_one_search_is_one() {
         "Beast Within", "Brightglass Gearhulk", "Generous Gift", "Lay Down Arms", "Nature's Claim", "Oust",
         "Path of Peace", "Planar Engineering", "Pongify", "Ranger of Eos", "Rapid Hybridization", "Reality Shift",
         "Smash to Smithereens", "Springbloom Druid", "Tooth and Nail", "Vapor Snag",
-        // Not frozen: "if it was …" reads the target while it is there; Unification prints the draw first.
-        "Faller's Faithful", "Hour of Glory", "Liliana's Defeat", "Prophesied End", "Public Execution",
+        // Unification prints the draw first.
         "Unification",
     ];
     fn removes(e: &Effect) -> bool {
         matches!(
             e,
             Effect::Destroy { what } | Effect::DestroyNoRegen { what } | Effect::Exile { what } | Effect::Move { what, .. }
-                if matches!(what, Selector::TargetFiltered { slot: 0, .. })
+                if matches!(what, Selector::TargetFiltered { slot: 0, .. } | Selector::Target(0))
         )
     }
     fn pays(e: &Effect) -> bool {
+        let pay = matches!(
+            e,
+            Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. } | Effect::GainLife { .. } | Effect::LoseLife { .. }
+                | Effect::Draw { .. } | Effect::Scry { .. } | Effect::Cloak { .. } | Effect::Manifest { .. }
+                | Effect::SearchUpToN { .. } | Effect::Search { .. } | Effect::DealDamage { .. }
+        );
         let s = format!("{e:?}");
-        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))")
+        s.contains("ControllerOf(Target(0))") || s.contains("OwnerOf(Target(0))") || match e {
+            Effect::If { then, else_, .. } => pays(then) || pays(else_),
+            _ => pay && s.contains("Target(0)"),
+        }
     }
     /// Whose library `e` searches, looking inside a condition.
     fn searcher(e: &Effect) -> Option<String> {

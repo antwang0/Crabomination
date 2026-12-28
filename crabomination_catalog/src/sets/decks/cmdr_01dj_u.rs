@@ -172,7 +172,9 @@ pub fn gloomwidows_feast() -> CardDefinition {
         cost(&[generic(3), g()]),
         true,
         Effect::Seq(vec![
-            // The colour is read before the destroy moves the creature.
+            Effect::Destroy {
+                what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -184,9 +186,6 @@ pub fn gloomwidows_feast() -> CardDefinition {
                     definition: Arc::new(spider),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
             },
         ]),
     )

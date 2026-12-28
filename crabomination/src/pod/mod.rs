@@ -1830,8 +1830,8 @@ pub(crate) fn play_pod_game_observed(
                     // CR 122.2 — a card that keeps its counters (Skullbriar),
                     // into the command zone too: only a hand or library strips them.
                     Off::Graveyard => c.definition.keeps_counters_off_battlefield,
-                    // A face-up plane collects its own (Naar Isle, CR 311.4).
-                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane(),
+                    // A face-up plane or scheme collects its own (Naar Isle, CR 311.4; Your Inescapable Doom).
+                    Off::Command => c.definition.keeps_counters_off_battlefield || c.definition.is_plane() || c.definition.is_scheme(),
                     Off::Hand | Off::Library => false,
                 };
                 // Not `damage`: it is cleared as a card enters, not as it

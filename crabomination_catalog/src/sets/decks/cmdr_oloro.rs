@@ -299,8 +299,8 @@ pub fn razor_hippogriff() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
             Effect::Move { what: card(), to: ZoneDest::Hand(PlayerRef::You) },
+            Effect::GainLife { who: Selector::You, amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))) },
         ]))],
         ..creature("Razor Hippogriff", cost(&[generic(3), w(), w()]), vec![CreatureType::Hippogriff], 3, 3)
     }

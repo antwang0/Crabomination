@@ -46,6 +46,8 @@ pub enum SettingRow {
     SortHand,
     Takebacks,
     ReducedMotion,
+    /// The camera leans toward the active player's board (pods).
+    FollowTurn,
     /// The color blind friendly set of colors (`crate::colors`).
     ColorBlind,
     HighContrast,
@@ -77,7 +79,7 @@ impl SettingRow {
     const COLUMNS: [&[(&str, &[SettingRow])]; 2] = [
         &[
             ("Screen", &[Self::WindowMode, Self::Resolution, Self::Maximize, Self::Quality, Self::UiSize]),
-            ("Sound and motion", &[Self::Sound, Self::AnimSpeed, Self::ReducedMotion]),
+            ("Sound and motion", &[Self::Sound, Self::AnimSpeed, Self::ReducedMotion, Self::FollowTurn]),
         ],
         &[
             ("Cards", &[Self::FullArt, Self::WholeCards, Self::SortHand]),
@@ -108,6 +110,7 @@ impl SettingRow {
             Self::SortHand => "Sort hand",
             Self::Takebacks => "Take-backs",
             Self::ReducedMotion => "Reduced motion",
+            Self::FollowTurn => "Follow the turn (pods)",
             Self::ColorBlind => "Color blind friendly",
             Self::HighContrast => "High contrast",
             Self::Sound => "Sound",
@@ -127,6 +130,7 @@ impl SettingRow {
             Self::WinMeter => "Shows how likely you are to win, as the computer sees it.",
             Self::TurnRecap => "What the others did since your last turn. Its key shows it at any time.",
             Self::ReducedMotion => "Fewer shakes, flashes and moving cards.",
+            Self::FollowTurn => "In games of three or more, the camera leans toward whoever's turn it is.",
             _ => return None,
         })
     }
@@ -322,6 +326,7 @@ pub fn update_setting_values(
             SettingRow::SortHand => on_off(play.sort_hand).into(),
             SettingRow::Takebacks => play.takebacks.label().to_string(),
             SettingRow::ReducedMotion => on_off(play.reduced_motion).into(),
+            SettingRow::FollowTurn => on_off(play.follow_turn).into(),
             SettingRow::ColorBlind => on_off(play.color_blind).into(),
             SettingRow::HighContrast => on_off(play.high_contrast).into(),
             SettingRow::Sound => match play.sound_volume {
@@ -460,6 +465,11 @@ pub fn handle_setting_rows(
             SettingRow::ReducedMotion => {
                 gameplay.reduced_motion = !gameplay.reduced_motion;
                 store.0.gameplay.reduced_motion = gameplay.reduced_motion;
+                dirty = true;
+            }
+            SettingRow::FollowTurn => {
+                gameplay.follow_turn = !gameplay.follow_turn;
+                store.0.gameplay.follow_turn = gameplay.follow_turn;
                 dirty = true;
             }
             SettingRow::ColorBlind => {

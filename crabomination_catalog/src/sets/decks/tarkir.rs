@@ -295,15 +295,15 @@ pub fn magmatic_hellkite() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            // The land's controller ramps a stunned basic before the land is
-            // destroyed, so `ControllerOf(target)` still resolves to them; the
-            // net effect matches the printed "destroy, then its controller…".
+            Effect::Destroy {
+                what: target_filtered(opp_land.clone()),
+            },
             Effect::SearchUpToN {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(opp_land.clone()))),
                 filter: basic,
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(
-                        opp_land.clone(),
+                        opp_land,
                     ))),
                     tapped: true,
                 },
@@ -313,9 +313,6 @@ pub fn magmatic_hellkite() -> CardDefinition {
                 what: Selector::LastMoved,
                 kind: CounterType::Stun,
                 amount: Value::Const(1),
-            },
-            Effect::Destroy {
-                what: target_filtered(opp_land),
             },
         ]))],
         ..Default::default()
@@ -3119,6 +3116,10 @@ pub fn sunpearl_kirin() -> CardDefinition {
                 .and(SelectionRequirement::ControlledByYou)
                 .and(SelectionRequirement::OtherThanSource),
             effect: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
                 Effect::If {
                     cond: Predicate::EntityMatches {
                         what: Selector::Target(0),
@@ -3129,10 +3130,6 @@ pub fn sunpearl_kirin() -> CardDefinition {
                         amount: Value::Const(1),
                     }),
                     else_: Box::new(Effect::Noop),
-                },
-                Effect::Move {
-                    what: Selector::Target(0),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },
             ])),
         })],

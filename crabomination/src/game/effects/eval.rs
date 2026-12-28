@@ -5304,6 +5304,7 @@ impl GameState {
                 .seats_over_turn(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].lost_life_this_turn),
+            Predicate::PlayerDrewLastTurn { who } => self.resolve_players(who, ctx).into_iter().any(|p| self.players[p].drew_last_turn),
             Predicate::PlayerLostLifeLastTurn { who } => self
                 .resolve_players(who, ctx)
                 .into_iter()
@@ -9882,7 +9883,10 @@ impl GameState {
                     R::IsRingBearer => self.is_a_ring_bearer(*cid),
                     R::PutOntoBattlefieldBySource => {
                         source.is_some()
-                            && self.battlefield_find(*cid).is_some_and(|c| c.put_onto_battlefield_by == source)
+                            && self
+                                .battlefield_find(*cid)
+                                .or_else(|| self.died_card_snapshots.get(cid))
+                                .is_some_and(|c| c.put_onto_battlefield_by == source)
                     }
                     R::NotSacrificedThisResolution => {
                         !self.scratch.cards_sacrificed_this_resolution.contains(cid)

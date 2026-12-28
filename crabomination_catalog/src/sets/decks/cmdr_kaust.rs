@@ -440,13 +440,13 @@ pub fn unexplained_absence() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Permanent.and(R::Not(std::sync::Arc::new(R::Land))),
                 effect: Box::new(Effect::Seq(vec![
+                    Effect::Exile { what: Selector::Target(0) },
                     Effect::Cloak {
                         who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                         amount: Value::ONE,
                         from_hand: false,
                         under_you: false,
                     },
-                    Effect::Exile { what: Selector::Target(0) },
                 ])),
             }),
         },

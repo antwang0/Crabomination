@@ -1347,13 +1347,13 @@ pub fn silverquill_verdict_b122() -> CardDefinition {
         cost: cost(&[generic(3), w(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-            },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::Creature),
                 to: ZoneDest::Graveyard,
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

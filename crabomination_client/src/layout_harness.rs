@@ -33,7 +33,7 @@
 //! `--game-over` ends the fixture game, client-side, with a win-chance
 //! series behind it;
 //! `--hand N` gives the viewer N cards in hand; `--decision scry|search|
-//! discard|bottom|choose|color|triggers` opens that decision's modal over the
+//! discard|bottom|choose|color|triggers|mulligan` opens that decision's modal over the
 //! board, client-side (`bottom` is the put-back after a mulligan, `choose` a
 //! pick from the graveyard), and
 //! `--hover-card NAME` then hovers the modal's card of that name;
@@ -174,6 +174,7 @@ pub enum HarnessDecision {
     Choose,
     Color,
     Triggers,
+    Mulligan,
 }
 
 impl HarnessDecision {
@@ -186,6 +187,7 @@ impl HarnessDecision {
             "choose" => Some(HarnessDecision::Choose),
             "color" => Some(HarnessDecision::Color),
             "triggers" => Some(HarnessDecision::Triggers),
+            "mulligan" => Some(HarnessDecision::Mulligan),
             _ => None,
         }
     }
@@ -1453,6 +1455,14 @@ pub fn stage_decision_for_screenshot(
         }
         HarnessDecision::Discard => DecisionWire::Discard { player, count: 1, hand: cards },
         HarnessDecision::Bottom => DecisionWire::PutOnLibrary { player, count: 2, hand: cards, bottom: true },
+        HarnessDecision::Mulligan => DecisionWire::Mulligan {
+            player,
+            hand: cards,
+            mulligans_taken: 1,
+            serum_powders: vec![],
+            owed: if cv.players.len() > 2 { [0, 1] } else { [1, 2] },
+            first_draw_skipped: cv.players.len() <= 2,
+        },
         HarnessDecision::Color => {
             use crabomination::mana::Color;
             let legal = vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];

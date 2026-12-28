@@ -2139,8 +2139,8 @@ pub fn assembled_alphas() -> CardDefinition {
 pub fn engulfing_slagwurm() -> CardDefinition {
     let engulf = |them: Selector| {
         Effect::Seq(vec![
-            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Arc::new(them.clone())) },
-            Effect::Destroy { what: them },
+            Effect::Destroy { what: them.clone() },
+            Effect::GainLife { who: Selector::You, amount: Value::ToughnessOf(Arc::new(them)) },
         ])
     };
     CardDefinition {

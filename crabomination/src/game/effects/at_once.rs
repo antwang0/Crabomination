@@ -50,6 +50,11 @@ pub(super) fn over_all<'a>(body: &Effect, targets: impl Iterator<Item = &'a Targ
     | Effect::SacrificePermanent { what }
     | Effect::ExileReturnToOwnerNextEndStep { what, .. }
     | Effect::ExileReturnAtYourNextUpkeep { what }
+    | Effect::ExileUntilSourceLeaves { what, .. }
+    | Effect::ExileWithSource { what }
+    | Effect::ExileLinked { what }
+    | Effect::Airbend { what }
+    | Effect::PhaseOut { what, .. }
     | Effect::Move { what, .. }) = body
     else {
         return None;
@@ -75,6 +80,11 @@ pub(super) fn over_all<'a>(body: &Effect, targets: impl Iterator<Item = &'a Targ
         Effect::SacrificePermanent { .. } => Effect::SacrificePermanent { what },
         Effect::ExileReturnToOwnerNextEndStep { tapped, .. } => Effect::ExileReturnToOwnerNextEndStep { what, tapped: *tapped },
         Effect::ExileReturnAtYourNextUpkeep { .. } => Effect::ExileReturnAtYourNextUpkeep { what },
+        Effect::ExileUntilSourceLeaves { return_to, .. } => Effect::ExileUntilSourceLeaves { what, return_to: *return_to },
+        Effect::ExileWithSource { .. } => Effect::ExileWithSource { what },
+        Effect::ExileLinked { .. } => Effect::ExileLinked { what },
+        Effect::Airbend { .. } => Effect::Airbend { what },
+        Effect::PhaseOut { until_source_leaves, .. } => Effect::PhaseOut { what, until_source_leaves: *until_source_leaves },
         _ => Effect::Move { what, to: to? },
     })
 }
@@ -119,7 +129,8 @@ pub(super) fn each_sacrifices(who: &PlayerRef, body: &Effect, seat: &Selector) -
 /// of each target.
 pub(super) fn move_then<'a>(body: &Effect, targets: impl Iterator<Item = &'a Target>) -> Option<(Effect, Effect)> {
     let Effect::Seq(steps) = body else { return None };
-    let (first @ (Effect::Destroy { .. } | Effect::DestroyNoRegen { .. } | Effect::Exile { .. } | Effect::Move { .. }), rest) = steps.split_first()? else {
+    let (first @ (Effect::Destroy { .. } | Effect::DestroyNoRegen { .. } | Effect::Exile { .. } | Effect::ExileWithSource { .. }
+    | Effect::ExileLinked { .. } | Effect::ExileUntilSourceLeaves { .. } | Effect::Move { .. }), rest) = steps.split_first()? else {
         return None;
     };
     let first = over_all(first, targets)?;

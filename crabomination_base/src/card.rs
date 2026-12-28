@@ -14324,11 +14324,12 @@ impl CardInstance {
 
     /// CR 708 — flip this permanent face down: stash the real definition in
     /// CR 902.5 / 315.5 — this command-zone card's abilities function from
-    /// there. A Vanguard avatar always does; a Conspiracy only while it is
+    /// there. A Vanguard avatar, a plane and a scheme always do; a Conspiracy only while it is
     /// face up (CR 315.5b — a face-down conspiracy has no characteristics).
     pub fn command_zone_abilities_active(&self) -> bool {
         self.definition.is_vanguard()
             || self.definition.is_plane()
+            || self.definition.is_scheme()
             || (self.definition.is_conspiracy() && !self.face_down)
     }
 

@@ -13,7 +13,7 @@
 
 use super::GameState;
 use super::effects::EffectContext;
-use super::types::PendingTriggerPush;
+use super::types::{PendingTriggerPush, Target};
 use crate::decision::{Decision, DecisionAnswer};
 use crate::effect::{Effect, Value};
 
@@ -63,7 +63,19 @@ fn is_modal_instead(effect: &Effect) -> bool {
     }
 }
 
+/// CR 700.2d — "you may choose the same mode more than once" on a trigger: its
+/// `ChooseN` prints each mode as often as it may be chosen.
+fn repeats_modes(effect: &Effect) -> bool {
+    matches!(effect, Effect::ChooseN { modes, .. } if modes.iter().enumerate().any(|(i, m)| modes[..i].contains(m)))
+}
+
 impl GameState {
+    /// Whether `source` prints a [`repeats_modes`] trigger: its modes may name
+    /// one player twice, where "each mode must target a different player" can't.
+    pub(crate) fn source_repeats_modes(&self, source: crate::card::CardId) -> bool {
+        self.find_card_anywhere(source).is_some_and(|c| c.definition.triggered_abilities.iter().any(|t| repeats_modes(&t.effect)))
+    }
+
     /// CR 700.2b — the "instead" condition of a modal trigger is read as the
     /// modes are chosen, as it goes on the stack: the pending trigger becomes
     /// the branch it picks (Captain James T. Kirk's empty hand, Prophetic
@@ -116,24 +128,36 @@ impl GameState {
             _ => return None,
         };
         // CR 603.3c — a mode whose targets can't be chosen can't be chosen.
+        let repeats = repeats_modes(&pending.effect);
         let mut legal = Vec::with_capacity(order.len());
+        // A repeatable kill with only your own to aim at is the last choice.
+        let mut unwanted: Vec<u8> = Vec::new();
         for i in order {
             let Some(m) = modes.get(i as usize) else { continue };
             if m.requires_target() {
                 self.stamp_trigger_subject(m.primary_target_filter(), pending.subject);
-                if self
+                let Some(aim) = self
                     .auto_target_for_effect_avoiding_set_xc(m, pending.controller, &[], pending.x_value, pending.converged_value)
-                    .is_none()
+                else {
+                    continue;
+                };
+                if repeats
+                    && m.permanent_slot_is_hostile(0, None)
+                    && matches!(aim, Target::Permanent(c) if self.battlefield_find(c).is_some_and(|c| self.same_team(c.controller, pending.controller)))
                 {
+                    unwanted.push(i);
                     continue;
                 }
             }
             legal.push(i);
         }
+        legal.append(&mut unwanted);
         let count = cap.min(legal.len());
         // "Choose two" with one legal mode is that one (CR 700.2a's "can't be
         // chosen"), so the default is the first `count` legal picks.
         let default: Vec<u8> = match &pending.effect {
+            // CR 700.2d — "choose three" with one mode out repeats another.
+            Effect::ChooseN { .. } if repeats => legal.iter().copied().take(count).collect(),
             Effect::ChooseN { picks, .. } => legal.iter().copied().filter(|i| picks.contains(i)).take(count).collect(),
             _ => legal.iter().copied().take(count).collect(),
         };

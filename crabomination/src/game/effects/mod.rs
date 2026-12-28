@@ -153,7 +153,7 @@ mod contested_lands;
 mod theft;
 mod stack_and_command;
 mod politics;
-mod targeting;
+pub(crate) mod targeting;
 mod life_rounds;
 mod chosen_losses;
 mod shields;
@@ -14972,6 +14972,8 @@ impl GameState {
                         .resolve_selector(&crate::effect::Selector::BlockedAttacker, ctx)
                         .iter()
                         .find_map(|e| e.as_permanent_id())
+                        // "Whenever a creature attacks and isn't blocked": the one that did.
+                        .or_else(|| ctx.trigger_source.and_then(|e| e.as_permanent_id()))
                     {
                         Some(a) => a,
                         None => return Ok(()),
@@ -22050,6 +22052,7 @@ impl GameState {
                 }
                 let turn = self.turn_number;
                 let mut exiled_any = false;
+                let batch = self.open_exile_batch(ids.iter().copied());
                 for cid in spells.iter().copied().chain(std::mem::take(&mut ids)) {
                     if !spells.contains(&cid) {
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
@@ -22073,6 +22076,7 @@ impl GameState {
                             Some(crate::mana::ManaCost::new(vec![crate::mana::ManaSymbol::Generic(2)]));
                     }
                 }
+                self.close_exile_batch(batch);
                 // CR 701.65b — "whenever you airbend" triggers when one or
                 // more objects were exiled under the instruction.
                 if exiled_any {
@@ -22215,9 +22219,9 @@ impl GameState {
                                     self.saga_chapters_crossed(cid, before, before + n);
                                 }
                             } else if let Some(c) = self.command_card_mut(cid)
-                                && c.definition.is_plane()
+                                && (c.definition.is_plane() || c.definition.is_scheme())
                             {
-                                // CR 901.7 — a face-up plane tallies its own
+                                // CR 901.7 / 904.8 — a face-up plane or scheme tallies its own
                                 // counters from the command zone (Naar Isle).
                                 // A plane only (CR 400.7): a commander that
                                 // went home before a trigger aimed at it
@@ -29000,6 +29004,13 @@ impl GameState {
                     {
                         continue;
                     }
+                    // "A creature put onto the battlefield with this scheme" (My Undead Horde Awakens).
+                    if matches!(to, ZoneDest::Battlefield { .. })
+                        && let Some(src) = ctx.source.filter(|s| self.command_zone_sources().any(|c| c.id == *s))
+                        && let Some(c) = self.battlefield_find_mut(cid)
+                    {
+                        c.put_onto_battlefield_by = Some(src);
+                    }
                     // Stash the moved id so a downstream
                     // `Selector::LastMoved` in the same Seq can target
                     // it (Practiced Scrollsmith's Move → GrantMayPlay
@@ -31670,12 +31681,14 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
+                let batch = self.open_exile_batch(ids.iter().copied());
                 for id in ids {
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
                     if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
                         c.exiled_with = ctx.source;
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -49953,6 +49966,54 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SetSchemeInMotionAgain { what } => {
+                let schemes: Vec<CardId> = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).collect();
+                for id in schemes {
+                    if let Some(player) = self.players.iter().position(|p| p.command.iter().any(|c| c.id == id && c.definition.is_scheme())) {
+                        self.fire_scheme(player, id);
+                        events.push(GameEvent::SchemeSetInMotion { player, card_id: id });
+                    }
+                }
+                Ok(())
+            }
+            Effect::NextSchemesSetInMotion { count } => {
+                self.players[ctx.controller].schemes_next_time = *count;
+                Ok(())
+            }
+            Effect::LockUntilYourNextTurn { who, spells, attack } => {
+                let by = ctx.controller;
+                for seat in self.resolve_selector(who, ctx).into_iter().filter_map(|e| if let EntityRef::Player(p) = e { Some(p) } else { None }) {
+                    if seat != by {
+                        let lock = crate::player::SeatLock { by, spells: spells.clone(), attack: *attack };
+                        self.players[seat].locks_until_turn_of.push(lock);
+                    }
+                }
+                Ok(())
+            }
+            Effect::MayTapTotalPower { who, power, then } => {
+                let creature = SelectionRequirement::Creature;
+                let mut paid = false;
+                for seat in self.resolve_players(who, ctx) {
+                    if self.tap_total_power_picks(seat, &creature, *power).is_none() {
+                        continue;
+                    }
+                    let prompt = format!("Tap creatures with total power {power} or more?");
+                    // A bot always does: its end step is the cheapest time to be tapped out.
+                    if self.person_says(seat, ctx.source, prompt, crate::decision::OptionalKind::MayBody) == Some(false) {
+                        continue;
+                    }
+                    let Some(ids) = self.person_taps_for_power(seat, &creature, *power) else { continue };
+                    for id in ids {
+                        if let Some(c) = self.battlefield_find_mut(id) {
+                            c.tapped = true;
+                            events.push(GameEvent::PermanentTapped { card_id: id, actor: Some(seat), as_attacker: false });
+                        }
+                    }
+                    paid = true;
+                    break;
+                }
+                if paid { self.run_effect(then, ctx, events) } else { Ok(()) }
+            }
             Effect::NoSchemesDuringExtraTurn { who } => {
                 for p in self.resolve_players(who, ctx) {
                     let depth = self.players[p].extra_turns;
@@ -51268,6 +51329,8 @@ impl GameState {
             }
             Selector::ControlledBy { who, filter } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return vec![]; };
+                let at_x = filter.names_x_or_converge().then(|| filter.resolve_x(ctx.x_value));
+                let filter = at_x.as_ref().unwrap_or(filter);
                 self.battlefield
                     .iter()
                     .filter(|c| c.controller == p)
@@ -52192,6 +52255,7 @@ impl GameState {
                     self.battlefield_find(s)
                         .or_else(|| self.died_card_snapshots.get(&s))
                         .or_else(|| self.leaves_bf_lki.get(&s))
+                        .or_else(|| self.command_card(s))
                         .and_then(|c| c.chosen_player)
                         .or_else(|| self.player_awaiting_remembrance(s))
                 })
@@ -52464,7 +52528,13 @@ impl GameState {
                 .filter(|c| self.evaluate_requirement_static(filter, &Target::Permanent(c.id), ctx.controller, ctx.source))
                 .map(|c| EntityRef::Card(c.id))
                 .collect(),
-            ZoneRef::Command => vec![],
+            ZoneRef::Command => self
+                .players
+                .iter()
+                .flat_map(|p| p.command.iter())
+                .filter(|c| self.evaluate_requirement_static(filter, &Target::Permanent(c.id), ctx.controller, ctx.source))
+                .map(|c| EntityRef::Card(c.id))
+                .collect(),
         }
     }
 

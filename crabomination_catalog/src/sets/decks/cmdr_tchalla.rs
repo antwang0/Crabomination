@@ -396,11 +396,11 @@ pub fn king_solomons_frogs() -> CardDefinition {
                     min_targets: 0,
                     filter: R::Permanent.and(R::ControlledByOpponent).and(R::ManaValueAtLeast(3)),
                     effect: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::Target(0) },
                         Effect::Draw {
                             who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0)))),
                             amount: Value::ONE,
                         },
-                        Effect::Exile { what: Selector::Target(0) },
                     ])),
                 }),
             }),

@@ -115,11 +115,11 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
     // The lane's predicate is this match's own arm list, so a clear lane is
     // a zero mask without the walk (PERF `(-240)`); a board with any of the
     // twelve walks as before.
-    if !state.battlefield.has_prevent_static() {
+    if !state.battlefield.has_prevent_static() && state.command_zone_sources().next().is_none() {
         return 0;
     }
     let mut m = 0u32;
-    for card in state.battlefield.iter() {
+    for card in state.battlefield.iter().chain(state.command_zone_sources()) {
         for sa in state.live_statics(card) {
             m |= match sa.effect {
                 SE::DamageCantBePrevented => prevent_static::CANT_PREVENT,
@@ -1199,6 +1199,7 @@ impl GameState {
             let shaved: u32 = self
                 .battlefield
                 .iter()
+                .chain(self.command_zone_sources())
                 .filter(|c| c.controller == p)
                 .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match &sa.effect {

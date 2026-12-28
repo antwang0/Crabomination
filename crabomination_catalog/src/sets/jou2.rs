@@ -359,6 +359,9 @@ pub fn hour_of_need() -> CardDefinition {
         cost(&[generic(1), u()]),
         R::Creature,
         Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::Target(0),
+            },
             Effect::CreateToken {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 count: Value::Const(1),
@@ -375,9 +378,6 @@ pub fn hour_of_need() -> CardDefinition {
                     keywords: vec![Keyword::Flying],
                     ..Default::default()
                 }),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ]),
     )

@@ -2143,6 +2143,8 @@ pub enum Predicate {
     /// ("if you lost life last turn" — Paladin of Atonement). Backed by
     /// `Player.lost_life_last_turn`.
     PlayerLostLifeLastTurn { who: PlayerRef },
+    /// `who` drew a card during the previous turn (Mine Is the Only Truth): `Player.drew_last_turn`.
+    PlayerDrewLastTurn { who: PlayerRef },
     /// True if a permanent was put into the hand of any player matched by
     /// `who` from the battlefield this turn. Backed by
     /// `Player.permanent_to_hand_this_turn` (Barrin, Tolarian Archmage).
@@ -4453,6 +4455,9 @@ pub enum EventScope {
     /// **You** become the target of anyone's spell or ability; a filter says
     /// which (Dormant Gomazoa). `PlayerBecameTarget` only.
     YouTargeted,
+    /// The player the source chose becomes the target of anyone's spell or
+    /// ability (Imprison This Insolent Wretch). `PlayerBecameTarget` only.
+    ChosenPlayerTargeted,
     /// A creature **you control** or a creature **spell** you control becomes
     /// the target of a spell or ability an **opponent** controls (Surrak,
     /// Elusive Hunter). Used with `EventKind::BecameTarget`.
@@ -12438,6 +12443,22 @@ pub enum Effect {
     PowerUpLockedDuringExtraTurn { who: PlayerRef },
     /// "Schemes can't be set in motion that turn" of the extra turn just banked (All in Good Time).
     NoSchemesDuringExtraTurn { who: PlayerRef },
+    /// CR 904.9 — the scheme `what` names is set in motion once more (My Laughter Echoes).
+    SetSchemeInMotionAgain { what: Selector },
+    /// "The next time you would set a scheme in motion, set `count` in motion instead" (Plots That Span Centuries).
+    NextSchemesSetInMotion { count: u32 },
+    /// "Until your next turn, [who] can't cast [`spells`] spells / can't attack with creatures"
+    /// (Know Evil, Choose Your Champion): `Player.locks_until_turn_of`.
+    LockUntilYourNextTurn {
+        who: Selector,
+        #[serde(default)]
+        spells: Option<SelectionRequirement>,
+        #[serde(default)]
+        attack: bool,
+    },
+    /// "[Who] may tap any number of untapped creatures they control with total
+    /// power `power` or greater. If they do, [`then`]" (Bow to My Command).
+    MayTapTotalPower { who: PlayerRef, power: u32, then: Box<Effect> },
     /// Proteus Staff: bottom the target creature; its controller reveals until a
     /// creature card, deploys it, bottoms the rest.
     BottomThenRevealUntilCreature { what: Selector },

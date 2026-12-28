@@ -234,13 +234,14 @@ impl GameState {
         }
         let filter = pending.effect.target_filter_for_slot_in_mode(u8::try_from(slot).ok()?, pending.mode)?.clone();
         let fill = self.auto_extra_targets_for(&pending.effect, pending.source, pending.controller, picked.first().cloned());
+        let again = self.source_repeats_modes(pending.source);
         let mut legal: Vec<Target> = self.with_frozen_layers(|s| {
             s.battlefield
                 .iter()
                 .map(|c| Target::Permanent(c.id))
                 .chain((0..s.players.len()).map(Target::Player))
                 .filter(|t| {
-                    !picked.contains(t)
+                    (again || !picked.contains(t))
                         && s.evaluate_requirement_static(&filter, t, pending.controller, Some(pending.source))
                         && s.check_target_legality(t, pending.controller).is_ok()
                         // CR 702.16b — protection from the trigger's source, as slot 0.

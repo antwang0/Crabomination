@@ -160,6 +160,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         E::CardExiledFrom { from: 0, .. } => bits!(K::CardExiled),
         E::CardExiledFrom { .. } => bits!(K::CardExiledFrom(0)),
         E::BecameTarget { .. } | E::PlayerBecameTarget { .. } => bits!(K::BecameTarget),
+        E::SchemeSetInMotion { .. } => bits!(K::SetInMotion),
         E::ChoseTargets { .. } => bits!(K::ChoseTargets),
         E::CardCycled { .. } => bits!(K::CardCycled),
         E::PermanentDestroyedByEffect { .. } => bits!(K::PermanentDestroyedByEffect),
@@ -224,6 +225,7 @@ fn event_payload_matches(
             spec.scope,
             EventScope::YouOrYourPermanentTargetedByOpponent
                 | EventScope::YouTargeted
+                | EventScope::ChosenPlayerTargeted
                 | EventScope::PlayerOrPermanentTargetedByYourAbility
         ),
         // Bug fix: the self-caused twin is heard only by a self-caused
@@ -458,6 +460,8 @@ fn reference_event_kind_matches(
             GameEvent::OpponentCausedYouToDiscard { .. },
         ) => true,
         (EventKind::DungeonCompleted, GameEvent::DungeonCompleted { .. }) => true,
+        // Its own trigger is `fire_scheme`'s; this is another scheme that hears of it.
+        (EventKind::SetInMotion, GameEvent::SchemeSetInMotion { .. }) => spec.scope != EventScope::SelfSource,
         (EventKind::Proliferated, GameEvent::Proliferated { .. }) => true,
         (EventKind::SagaFinalChapterResolved, GameEvent::SagaFinalChapterResolved { .. }) => true,
         (EventKind::Foraged, GameEvent::Foraged { .. }) => true,
@@ -519,7 +523,10 @@ fn reference_event_kind_matches(
         ) => mask & from != 0,
         (EventKind::BecameTarget, GameEvent::BecameTarget { .. }) => true,
         (EventKind::BecameTarget, GameEvent::PlayerBecameTarget { .. }) => {
-            matches!(spec.scope, EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted)
+            matches!(
+                spec.scope,
+                EventScope::YouOrYourPermanentTargetedByOpponent | EventScope::YouTargeted | EventScope::ChosenPlayerTargeted
+            )
         }
         (EventKind::ChoseTargets, GameEvent::ChoseTargets { .. }) => true,
         (EventKind::CardCycled, GameEvent::CardCycled { .. }) => true,
@@ -1034,6 +1041,7 @@ fn event_matches_spec_rest(
         && spec.scope != EventScope::YourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouOrYourPermanentTargetedByOpponent
         && spec.scope != EventScope::YouTargeted
+        && spec.scope != EventScope::ChosenPlayerTargeted
         && spec.scope != EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         && spec.scope != EventScope::YourCreatureTargeted
         && spec.scope != EventScope::OpponentCreatureTargetedByYou
@@ -1385,6 +1393,9 @@ fn event_matches_spec_rest(
         ),
         EventScope::YouTargeted => {
             matches!(event, GameEvent::PlayerBecameTarget { player, .. } if *player == source.controller)
+        }
+        EventScope::ChosenPlayerTargeted => {
+            matches!(event, GameEvent::PlayerBecameTarget { player, .. } if Some(*player) == source.chosen_player)
         }
         EventScope::YouOrYourPermanentTargetedByOpponent => match event {
             GameEvent::BecameTarget { target, caster, .. } => {
@@ -1985,7 +1996,6 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::PlanarDieRolled { player, .. }
         | GameEvent::Planeswalked { player, .. }
-        | GameEvent::SchemeSetInMotion { player, .. }
         | GameEvent::DieResult { player, .. }
         | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
@@ -2022,7 +2032,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         // now in the controller's graveyard). Used by future "Whenever
         // a player cycles a card" payoffs that introspect the cycled
         // card's printed attributes.
-        GameEvent::CardCycled { card_id, .. } => Some(EntityRef::Card(*card_id)),
+        GameEvent::CardCycled { card_id, .. } | GameEvent::SchemeSetInMotion { card_id, .. } => Some(EntityRef::Card(*card_id)),
         // The subject is the ability's source permanent; `PlayerRef::
         // Triggerer` then resolves to its controller (the activating
         // player — Flamescroll Celebrant's "that player").
@@ -2115,6 +2125,7 @@ pub(crate) fn emblem_event_matches(
         | EventScope::YourPermanentTargetedByOpponent
         | EventScope::YouOrYourPermanentTargetedByOpponent
         | EventScope::YouTargeted
+        | EventScope::ChosenPlayerTargeted
         | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
         | EventScope::YourCreatureTargeted
         | EventScope::OpponentCreatureTargetedByYou

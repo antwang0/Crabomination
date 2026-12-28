@@ -152,6 +152,14 @@ pub struct LoyaltyCopyGrant {
     pub min_mana: u32,
 }
 
+/// One lock of `Effect::LockUntilYourNextTurn`: `spells` can't be cast, and no creature attacks if `attack`, until `by`'s next turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeatLock {
+    pub by: usize,
+    pub spells: Option<crate::card::SelectionRequirement>,
+    pub attack: bool,
+}
+
 /// The rarely-written, heap-owning tail of a seat (rare registries plus the
 /// name), behind one CoW handle so a `PlayerData` unshare bumps a refcount
 /// instead of cloning every collection. `Deref`/`DerefMut` keep
@@ -1001,6 +1009,9 @@ pub struct PlayerData {
     /// last turn" (Paladin of Atonement).
     #[serde(default)]
     pub lost_life_last_turn: bool,
+    /// Drew a card during the turn before this one (Mine Is the Only Truth).
+    #[serde(default)]
+    pub drew_last_turn: bool,
     /// Total life lost this turn (CR 119.3). Bumped alongside
     /// `lost_life_this_turn`, reset with it. Powers `Value::LifeLostThisTurn`
     /// (Spinerock Knoll's "an opponent lost 7 or more life" gate).
@@ -1715,6 +1726,12 @@ pub struct PlayerData {
     pub schemes_locked_extra: u32,
     #[serde(default)]
     pub schemes_locked_turn: Option<u32>,
+    /// How many schemes the next setting in motion is (Plots That Span Centuries); 0 = one.
+    #[serde(default)]
+    pub schemes_next_time: u32,
+    /// What this player can't do until another's next turn (`Effect::LockUntilYourNextTurn`).
+    #[serde(default)]
+    pub locks_until_turn_of: Vec<SeatLock>,
     /// Turns this player has begun this game after the first, bumped by
     /// `advance_turn` as it hands them the turn (`Value::TurnsBegunBy`, which
     /// adds the game's first turn back for the starting seat).
@@ -2116,6 +2133,7 @@ impl Player {
             cast_from_library_top_this_turn: false,
             life_lost_this_turn: 0,
             lost_life_last_turn: false,
+            drew_last_turn: false,
             creatures_that_damaged_me_this_turn: Default::default(),
             creatures_that_combat_damaged_me_this_turn: Default::default(),
             lands_entered_this_turn: 0,
@@ -2295,6 +2313,8 @@ impl Player {
             power_up_locked_turn: None,
             schemes_locked_extra: 0,
             schemes_locked_turn: None,
+            schemes_next_time: 0,
+            locks_until_turn_of: Vec::new(),
             turns_begun: 0,
             cannot_gain_life: false,
             wants_ui: false,

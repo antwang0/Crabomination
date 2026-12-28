@@ -1876,10 +1876,10 @@ pub fn public_execution() -> CardDefinition {
         cost(&[generic(5), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            pump(others_of_its_controller(), -2, 0),
             Effect::Destroy {
                 what: opposing(R::Creature),
             },
+            pump(others_of_its_controller(), -2, 0),
         ]),
     )
 }

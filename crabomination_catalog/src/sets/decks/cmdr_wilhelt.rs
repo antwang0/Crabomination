@@ -366,6 +366,7 @@ pub fn hour_of_eternity() -> CardDefinition {
                 min_targets: 0,
                 filter: R::Creature.and(R::InYourGraveyard),
                 effect: Box::new(Effect::Seq(vec![
+                    Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -386,7 +387,6 @@ pub fn hour_of_eternity() -> CardDefinition {
                         what: Selector::LastCreatedToken,
                         creature_types: vec![CreatureType::Zombie],
                     },
-                    Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile },
                 ])),
             }),
         },

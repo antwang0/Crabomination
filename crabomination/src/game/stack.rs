@@ -1259,8 +1259,12 @@ impl GameState {
                     // action, so it precedes the step triggers.
                     if g.archenemy == Some(g.active_player_idx) {
                         let player = g.active_player_idx;
-                        let scheme = g.set_scheme_in_motion(player);
-                        events.extend(scheme.map(|card_id| GameEvent::SchemeSetInMotion { player, card_id }));
+                        for _ in 0..g.take_schemes_this_time(player) {
+                            let Some(card_id) = g.set_scheme_in_motion(player) else { break };
+                            // Another scheme hears of it (My Laughter Echoes).
+                            g.dispatch_triggers_for_events(&[GameEvent::SchemeSetInMotion { player, card_id }]);
+                            events.push(GameEvent::SchemeSetInMotion { player, card_id });
+                        }
                     }
                 });
                 self.fire_step_triggers(TurnStep::PreCombatMain);
@@ -1638,6 +1642,7 @@ impl GameState {
             EventScope::YourPermanentTargetedByOpponent
             | EventScope::YouOrYourPermanentTargetedByOpponent
             | EventScope::YouTargeted
+            | EventScope::ChosenPlayerTargeted
             | EventScope::YourCreatureOrCreatureSpellTargetedByOpponent
             | EventScope::YourCreatureTargeted
             | EventScope::OpponentCreatureTargetedByYou
@@ -1856,7 +1861,8 @@ impl GameState {
                         );
                         if t.event.kind == kind
                             && (matches!(t.event.scope, EventScope::AnyPlayer)
-                                || (scoped_to_owner && (plane || self.on_active_team(seat))))
+                                || (scoped_to_owner && (plane || self.on_active_team(seat)))
+                                || (t.event.scope == EventScope::OpponentControl && !plane && !self.on_active_team(seat)))
                         {
                             let controller = if plane { active } else { seat };
                             candidates.push((
@@ -2215,6 +2221,21 @@ impl GameState {
         }
         let scheme = self.players[seat].scheme_deck.remove(0);
         let id = scheme.id;
+        self.players[seat].command.push(scheme);
+        self.offboard_keyword_grants = true;
+        self.fire_scheme(seat, id);
+        Some(id)
+    }
+
+    /// "The next time you would set a scheme in motion, set three in motion
+    /// instead": how many this time is, the next one being one again.
+    pub(crate) fn take_schemes_this_time(&mut self, seat: usize) -> u32 {
+        if self.players[seat].schemes_next_time == 0 { 1 } else { std::mem::take(&mut self.players[seat].schemes_next_time) }
+    }
+
+    /// The "when you set this scheme in motion" triggers of the face-up scheme `id`.
+    pub(crate) fn fire_scheme(&mut self, seat: usize, id: CardId) {
+        let Some(scheme) = self.players[seat].command.iter().find(|c| c.id == id) else { return };
         let triggers: Vec<Effect> = scheme
             .definition
             .triggered_abilities
@@ -2222,8 +2243,6 @@ impl GameState {
             .filter(|t| t.event.kind == EventKind::SetInMotion)
             .map(|t| t.effect.clone())
             .collect();
-        self.players[seat].command.push(scheme);
-        self.offboard_keyword_grants = true;
         let queue: Vec<PendingTriggerPush> = triggers
             .into_iter()
             .map(|effect| {
@@ -2247,7 +2266,6 @@ impl GameState {
         if !queue.is_empty() {
             self.drain_trigger_queue(queue);
         }
-        Some(id)
     }
 
     /// CR 901.9 — the roll-the-planar-die special action. Legal only while the
@@ -2484,7 +2502,11 @@ impl GameState {
     pub(crate) fn abandon_scheme(&mut self, scheme: CardId) {
         for seat in 0..self.players.len() {
             if let Some(pos) = self.players[seat].command.iter().position(|c| c.id == scheme) {
-                let card = self.players[seat].command.remove(pos);
+                let mut card = self.players[seat].command.remove(pos);
+                // Turned face down, it is a new object, as a plane is (CR 311.6): no doom counters, nobody chosen.
+                card.enter_as_new_object();
+                card.counters.clear();
+                card.chosen_player = None;
                 self.players[seat].scheme_deck.push(card);
                 return;
             }
@@ -4700,7 +4722,7 @@ impl GameState {
         if self.cant_become_untapped(card_id) {
             return true;
         }
-        self.battlefield.iter().any(|c| {
+        self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
             self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)).any(|effect| match effect {
                 StaticEffect::PreventUntap { applies_to: Selector::This } => c.id == card_id,
                 StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(inner) }
@@ -4722,10 +4744,11 @@ impl GameState {
                         Selector::AttachedTo(inner) if matches!(**inner, Selector::This) => {
                             c.attached_to == Some(card_id)
                         }
-                        Selector::EachPermanent(req) => self.evaluate_requirement(
+                        Selector::EachPermanent(req) => self.evaluate_requirement_static(
                             req,
                             &crate::game::types::Target::Permanent(card_id),
                             c.controller,
+                            Some(c.id),
                         ),
                         _ => false,
                     };
@@ -5054,7 +5077,7 @@ impl GameState {
             // An empty slice answers that without a per-permanent test.
             let prevent_scan: &[crate::card::CardInstance] =
                 if any_static { &self.battlefield } else { &[] };
-            for c in prevent_scan {
+            for c in prevent_scan.iter().chain(self.command_zone_sources()) {
                 // Behind any gate the static wears ("if this Aura has a net counter on it").
                 for effect in self.live_statics(c).iter().filter_map(|sa| self.active_static(&sa.effect, c)) {
                     match effect {
@@ -5775,6 +5798,7 @@ impl GameState {
             pl.steals_opponent_tokens_this_turn = false;
             pl.poison_capped_this_turn = false;
             pl.lost_life_last_turn = pl.lost_life_this_turn;
+            pl.drew_last_turn = pl.cards_drawn_this_turn > 0;
             pl.lost_life_this_turn = false;
             pl.life_lost_this_turn = 0;
             if !damagers.is_empty() || !pl.last_turns_damager_names.is_empty() {
@@ -5817,6 +5841,9 @@ impl GameState {
                 }
             }
             pl.cant_cast_noncreature_this_turn = pl.noncreature_locked_by != 0;
+            if !pl.locks_until_turn_of.is_empty() {
+                pl.locks_until_turn_of.retain(|l| !team.has(l.by));
+            }
             pl.free_spells_from_hand_this_turn = false;
             pl.play_from_graveyard_this_turn = false;
             if pl.used_graveyard_this_turn {

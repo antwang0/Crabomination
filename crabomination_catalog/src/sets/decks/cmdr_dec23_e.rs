@@ -1227,14 +1227,14 @@ pub fn exile() -> CardDefinition {
         cost(&[generic(2), w()]),
         CardType::Instant,
         seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ToughnessOf(arc(Selector::Target(0))),
-            },
             Effect::Exile {
                 what: tgt(R::Creature
                     .and(R::Not(arc(color(Color::White))))
                     .and(R::IsAttacking)),
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::ToughnessOf(arc(Selector::Target(0))),
             },
         ]),
     )

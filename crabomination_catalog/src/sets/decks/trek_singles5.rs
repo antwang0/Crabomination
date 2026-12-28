@@ -233,6 +233,7 @@ pub fn blastoneuron() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
+                Effect::Exile { what: Selector::Target(0) },
                 Effect::CreateTokenCopyOf {
                     who: PlayerRef::You,
                     count: Value::ONE,
@@ -251,7 +252,6 @@ pub fn blastoneuron() -> CardDefinition {
                     enters_with_counters: None,
                     remove_keywords: vec![],
                 },
-                Effect::Exile { what: Selector::Target(0) },
                 Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                 Effect::SacrificeAtNextEndStep { what: Selector::LastCreatedTokens },
             ])),

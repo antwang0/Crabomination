@@ -341,6 +341,8 @@ mod desk_a;
 mod desk_b;
 mod desk_c;
 mod desk_d;
+mod desk_e;
+mod schemes_b;
 mod dropped_clauses;
 mod cmdr_nov26;
 mod cmdr_dune;

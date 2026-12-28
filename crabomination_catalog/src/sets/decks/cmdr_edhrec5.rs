@@ -120,9 +120,7 @@ pub fn sauron_the_necromancer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
-            // CR 707.2 — the copy reads the card's printed values, so it is
-            // minted before the card leaves; the exile follows in the same
-            // resolution.
+            Effect::Exile { what: Selector::Target(0) },
             Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
                 count: Value::ONE,
@@ -139,7 +137,6 @@ pub fn sauron_the_necromancer() -> CardDefinition {
                 enters_with_counters: None,
                 remove_keywords: vec![],
             },
-            Effect::Exile { what: Selector::Target(0) },
             // CR 707.9b — "a Wraith instead of its other creature types".
             Effect::AmendCopiableValues {
                 what: Selector::LastCreatedToken,
