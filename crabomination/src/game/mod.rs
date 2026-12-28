@@ -1608,6 +1608,11 @@ pub struct DamageRedirect {
     /// "All damage … this turn": not consumed by the first event.
     #[serde(default)]
     pub whole_turn: bool,
+    /// As `PreventionShield::{spent, link}`.
+    #[serde(default)]
+    pub spent: bool,
+    #[serde(default)]
+    pub link: Option<CardId>,
 }
 
 /// The per-turn registries an *effect* writes (damage redirects and tallies,
@@ -1752,12 +1757,11 @@ pub struct TurnRegistries {
     /// `GraveyardCardsHaveUnearth` static; cleared at cleanup.
     #[serde(default)]
     pub(crate) graveyard_unearth_eot: Vec<(usize, Vec<CardId>, crate::mana::ManaCost)>,
-    /// `(seat, any_graveyard, filter, exile_after)` — "until end of turn, you
-    /// may cast [filter] spells from your / any graveyard" (Gaea's Will, The
-    /// Great Work III). Re-stamped onto new arrivals at each SBA check;
+    /// "Until end of turn, you may cast [filter] spells from your / any
+    /// graveyard" (Gaea's Will, The Great Work III). Re-stamped onto new arrivals at each SBA check;
     /// cleared at cleanup.
     #[serde(default)]
-    pub(crate) graveyard_cast_eot: Vec<(usize, bool, crate::card::SelectionRequirement, bool)>,
+    pub(crate) graveyard_cast_eot: Vec<graveyard_cast::GraveyardCastGrant>,
     /// Creatures whose next adapt this turn ignores their +1/+1 counters
     /// (Biomancer's Familiar); one entry per waiver, cleared at cleanup.
     #[serde(default)]
@@ -1854,6 +1858,13 @@ pub struct TurnRegistries {
     /// cleared at cleanup.
     #[serde(default)]
     pub next_damage_redirect: Vec<DamageRedirect>,
+    /// A one-shot damage shield, redirect or double met the damage event at
+    /// hand (`GameState::drop_spent_one_shots`).
+    #[serde(default)]
+    pub(crate) one_shots_spent: bool,
+    /// The sources whose `double_next_damage_from` it met.
+    #[serde(default)]
+    pub(crate) doubles_spent: Vec<CardId>,
     /// Taii Wakeen — per-seat bonus added to noncombat damage a source that
     /// seat controls deals this turn. Cleared at cleanup.
     #[serde(default)]
@@ -12822,7 +12833,7 @@ impl GameState {
     /// "exile it instead", a stack sweep, a theft). CR 712.6a — it shows its
     /// front face there: a disturbed back face stayed transformed in exile.
     pub(crate) fn exile_off_stack(&mut self, mut card: crate::card::CardInstance) {
-        card.revert_transform();
+        card.leave_the_stack();
         self.exile.push(card);
     }
 
@@ -12870,12 +12881,10 @@ impl GameState {
         // counterer may play it free"; it is never
         // countered (no `SpellCountered`).
         if self.guile_replaces_counter(&card, counterer) {
-            let mut card = card;
             let card_id = card.id;
             // CR 712.6a — a disturbed back face shows its front in exile
             // (Ghastly Mimicry under Guile, audit sweep seed 3119068).
-            card.revert_transform();
-            self.exile.push(card);
+            self.exile_off_stack(card);
             events.push(crate::game::GameEvent::PermanentExiled { card_id });
             // The offer is made at once and not again: unpaid for, it stays exiled (ruling).
             let ctx = crate::game::effects::EffectContext::for_ability(card_id, counterer, None);
@@ -12906,7 +12915,11 @@ impl GameState {
             self.exile_off_stack(card);
             return;
         }
-        let Some(card) = self.bottom_instead_of_graveyard(card) else { return };
+        let Some(mut card) = self.bottom_instead_of_graveyard(card) else { return };
+        // CR 718.3 — a prototyped spell is the printed card there. (A back face still says where it goes: CR 702.146b.)
+        if card.prototype_printed.is_some() {
+            card.revert_prototype();
+        }
         self.route_to_graveyard(card, events);
     }
 
@@ -21152,23 +21165,29 @@ impl GameState {
         // 727.2 names cards: a token or spell copy is no card and ceases to
         // exist off the battlefield (CR 111.7). Carrying one made it a
         // nontoken card in a library (pod seed 29443 game 259, a Shrine).
-        let collect = |cards: Vec<CardInstance>, owned: &mut Vec<Vec<CardInstance>>| {
-            for c in cards.into_iter().filter(|c| !c.is_token) {
+        let mut collect = |g: &mut Self, cards: Vec<CardInstance>| {
+            let mut printed = Vec::with_capacity(cards.len());
+            for c in cards {
+                g.cards_of(c, &mut printed);
+            }
+            for c in printed {
                 if let Some(bucket) = owned.get_mut(c.owner) {
                     bucket.push(c);
                 }
             }
         };
-        collect(std::mem::take(&mut *self.battlefield), &mut owned);
-        collect(std::mem::take(&mut *self.phased_out), &mut owned);
-        collect(std::mem::take(&mut *self.exile), &mut owned);
-        for si in std::mem::take(&mut *self.stack) {
-            if let crate::game::types::StackItem::Spell { card, .. } = si
-                && let Some(bucket) = owned.get_mut(card.owner)
-            {
-                bucket.push(*card);
-            }
-        }
+        let cards: Vec<_> = std::mem::take(&mut *self.battlefield).into_iter().collect();
+        collect(self, cards);
+        let cards = std::mem::take(&mut *self.phased_out);
+        collect(self, cards);
+        let cards: Vec<_> = std::mem::take(&mut *self.exile).into_iter().collect();
+        collect(self, cards);
+        let spells = std::mem::take(&mut *self.stack);
+        let spells = spells.into_iter().filter_map(|i| match i {
+            StackItem::Spell { card, .. } => Some(*card),
+            _ => None,
+        });
+        collect(self, spells.collect());
         for p in 0..self.players.len() {
             // Re-borrow the seat per zone: `Player` is a CoW handle, so four
             // `&mut` zone borrows can't be live at once.
@@ -21180,7 +21199,8 @@ impl GameState {
                     2 => &mut pl.graveyard,
                     _ => &mut pl.command,
                 };
-                collect(std::mem::take(zone), &mut owned);
+                let cards = std::mem::take(zone);
+                collect(self, cards);
             }
         }
 
@@ -21195,11 +21215,6 @@ impl GameState {
         // antithetic pairing. The decider and the two per-seat pilot flags are the
         // same class: a restart must not change who answers decisions or how a seat
         // taps.
-        let carried: Vec<(bool, bool, bool, bool)> = self
-            .players
-            .iter()
-            .map(|p| (p.smart_tap, p.wants_ui, p.converge_rarest, p.hostile_player_targets))
-            .collect();
         let players: Vec<crate::player::Player> = self
             .players
             .iter()
@@ -21216,19 +21231,35 @@ impl GameState {
                 pl.sideboard = old.sideboard.clone();
                 // CR 728.1 — only the players still in the game start the new one.
                 pl.eliminated = old.eliminated;
+                pl.smart_tap = old.smart_tap;
+                pl.wants_ui = old.wants_ui;
+                pl.manual_mana = old.manual_mana;
+                pl.converge_rarest = old.converge_rarest;
+                pl.hostile_player_targets = old.hostile_player_targets;
+                pl.is_emperor = old.is_emperor;
+                pl.range_of_influence = old.range_of_influence;
+                pl.starting_deck_size = old.starting_deck_size;
+                // The decks beside the deck are the player's still.
+                pl.scheme_deck = old.scheme_deck.clone();
+                pl.planar_deck = old.planar_deck.clone();
+                pl.attraction_deck = old.attraction_deck.clone();
+                pl.attraction_deck.extend(old.attraction_junkyard.iter().cloned());
+                pl.contraption_deck = old.contraption_deck.clone();
+                pl.contraption_deck.extend(old.scrapyard.iter().cloned());
                 pl
             })
             .collect();
         let next_id = self.next_id;
         let attack_option = self.attack_option;
-        let teams = self.teams.clone();
+        let teams = self.teams_at_the_start();
         // The format's table settings (`apply_format`, CR 801 / 805) are not
         // game state either: the new game is played under the same options.
-        let (skip_first_draw, shared_team_turns, range, priority_to_actor) =
-            (self.skip_first_draw, self.shared_team_turns, self.range_of_influence, self.priority_to_actor);
+        let (shared_team_turns, range, priority_to_actor) = (self.shared_team_turns, self.range_of_influence, self.priority_to_actor);
         // The stream's *position*, so the restart's own shuffles continue it
         // rather than starting a new one — the same contract `Clone` states.
         let rng = self.rng.clone();
+        let (attack_adjacent_only, deploy_creatures, playing_for_ante, archenemy) =
+            (self.attack_adjacent_only, self.deploy_creatures, self.playing_for_ante, self.archenemy);
         let decider = std::mem::replace(
             &mut self.decider,
             Box::new(crate::decision::AutoDecider),
@@ -21239,23 +21270,18 @@ impl GameState {
         self.teams = teams;
         self.rng = rng;
         self.decider = decider;
-        self.skip_first_draw = skip_first_draw;
+        // (Spent by the first turn of the game that was.)
+        self.skip_first_draw = self.starting_side_skips_first_draw();
         self.priority_to_actor = priority_to_actor;
         self.shared_team_turns = shared_team_turns;
-        if range.is_some() {
+        if range.is_some() || self.players.iter().any(|p| p.range_of_influence.is_some()) {
             self.range_of_influence = range;
             self.refresh_range_matrix();
         }
-        for (i, (smart_tap, wants_ui, converge_rarest, hostile_player_targets)) in
-            carried.into_iter().enumerate()
-        {
-            if let Some(p) = self.players.get_mut(i) {
-                p.smart_tap = smart_tap;
-                p.converge_rarest = converge_rarest;
-                p.hostile_player_targets = hostile_player_targets;
-                p.wants_ui = wants_ui;
-            }
-        }
+        self.attack_adjacent_only = attack_adjacent_only;
+        self.deploy_creatures = deploy_creatures;
+        self.playing_for_ante = playing_for_ante;
+        self.archenemy = archenemy;
 
         // Every collected card returns as a brand-new object in its owner's
         // library; the deck is then shuffled (CR 103.2).
@@ -21265,7 +21291,28 @@ impl GameState {
             }
             for c in cards {
                 let def = c.definition.arc();
-                let card = CardInstance::new(c.id, def, p);
+                let mut card = CardInstance::new(c.id, def, p);
+                let pl = &mut self.players[p];
+                let is = |t| card.definition.card_types.contains(&t);
+                // What never was in the deck goes where it began the last game.
+                let beside: Option<&mut Vec<CardInstance>> = if is(CardType::Vanguard) || is(CardType::Conspiracy) {
+                    card.face_down = c.face_down;
+                    Some(&mut pl.command)
+                } else if is(CardType::Scheme) {
+                    Some(&mut pl.scheme_deck)
+                } else if is(CardType::Plane) || is(CardType::Phenomenon) {
+                    Some(&mut pl.planar_deck)
+                } else if !card.definition.attraction_lights.is_empty() {
+                    Some(&mut pl.attraction_deck)
+                } else if card.definition.is_contraption_card() {
+                    Some(&mut pl.contraption_deck)
+                } else {
+                    None
+                };
+                if let Some(zone) = beside {
+                    zone.push(card);
+                    continue;
+                }
                 // CR 903.6 / 728.5a — a commander begins the new game in the
                 // command zone, and stays its deck's commander (903.9b's
                 // redirect is re-armed below).
@@ -21284,6 +21331,7 @@ impl GameState {
         }
 
         self.active_player_idx = starter;
+        self.starting_player = starter;
         self.priority = PriorityState::new(starter);
         // CR 103.4 — opening hands. 727.3: a player short of seven cards loses to
         // the empty-library SBA, armed by `draw_one_or_deck` (a bare `draw_one`
@@ -21294,16 +21342,53 @@ impl GameState {
             }
         }
 
-        // 727.5 — the exempt cards never joined a deck; Karn deploys them.
+        // 727.5 — the exempt cards never joined a deck; Karn deploys them, each entering as any permanent does.
+        let mut ids = Vec::with_capacity(exempt.len());
         for c in exempt.into_iter().filter(|c| !c.is_token) {
-            let def = c.definition.arc();
-            let id = c.id;
-            let mut inst = CardInstance::new(id, def, c.owner);
-            inst.controller = starter;
-            inst.battlefield_timestamp = self.next_timestamp();
-            self.battlefield.push(inst);
+            ids.push(c.id);
+            self.exile.push(CardInstance::new(c.id, c.definition.arc(), c.owner));
+        }
+        let ctx = EffectContext::for_spell(starter, None, 0, 0);
+        let there = crate::effect::ZoneDest::Battlefield { controller: crate::effect::PlayerRef::You, tapped: false };
+        for id in ids {
+            self.move_card_to(id, &there, &ctx, events);
         }
         events.push(GameEvent::GameRestarted { starter });
+    }
+
+    /// The teams, each shared life total as it was before the first turn (CR 810.4).
+    pub(crate) fn teams_at_the_start(&self) -> Vec<crate::team::Team> {
+        let mut teams = self.teams.clone();
+        for t in &mut teams {
+            t.shared_life = t.shared_life.map(|_| self.players[t.members[0]].starting_life);
+        }
+        teams
+    }
+
+    /// The cards an object was, as printed: a melded or merged pile apart, a copy, a face-down or a transformed card itself again
+    /// (CR 400.7, 712.4c, 731.3). None for a token.
+    fn cards_of(&mut self, mut card: CardInstance, out: &mut Vec<CardInstance>) {
+        let parts = if card.meld_parts.is_empty() { &mut card.mutate_stack } else { &mut card.meld_parts };
+        if !parts.is_empty() {
+            for part in std::mem::take(parts) {
+                self.cards_of(part, out);
+            }
+            return;
+        }
+        if card.is_token {
+            return;
+        }
+        self.revert_copy_on_leave(&mut card);
+        card.turn_face_up();
+        card.reset_room_doors();
+        card.reset_case();
+        card.undo_licid_aura();
+        card.unchoose_entry_mode();
+        card.revert_baked_grants();
+        card.revert_flip();
+        card.revert_transform();
+        card.revert_prototype();
+        out.push(card);
     }
 
     /// Add a card to the **bottom** of `player_idx`'s library (append). So
@@ -21663,7 +21748,7 @@ impl GameState {
             && self
                 .battlefield
                 .iter()
-                .any(|o| o.attached_to == Some(id) && self.computed_has_card_type(o, crate::card::CardType::Enchantment))
+                .any(|o| o.attached_to == Some(id) && o.is_aura_now())
     }
 
     /// An enchantment other than `source` is attached to `id` (Daybreak Coronet).
@@ -21672,7 +21757,7 @@ impl GameState {
             && self.battlefield.iter().any(|o| {
                 o.attached_to == Some(id)
                     && Some(o.id) != source
-                    && self.computed_has_card_type(o, crate::card::CardType::Enchantment)
+                    && o.is_aura_now()
             })
     }
 
@@ -21683,7 +21768,7 @@ impl GameState {
             && self
                 .battlefield
                 .iter()
-                .any(|o| o.attached_to == Some(id) && o.controller == seat && self.computed_has_card_type(o, crate::card::CardType::Enchantment))
+                .any(|o| o.attached_to == Some(id) && o.controller == seat && o.is_aura_now())
     }
 
     /// CR 509.1a/b — the whole blocker-side half of
@@ -34699,6 +34784,8 @@ impl GameState {
             return Ok(events);
         }
         if card.definition.shuffle_into_library_on_resolve && !card.is_token {
+            let mut card = card;
+            card.leave_the_stack();
             let owner = card.owner;
             self.players[owner].library.push(card);
             self.shuffle_library(owner, &mut events);
@@ -34796,6 +34883,8 @@ impl GameState {
         // it to its owner's library and shuffle instead of the graveyard.
         if self.shuffle_resolving_spell_into_library {
             self.shuffle_resolving_spell_into_library = false;
+            let mut card = card;
+            card.leave_the_stack();
             let owner = card.owner;
             self.players[owner].library.push(card);
             self.shuffle_library(owner, &mut events);
@@ -34804,6 +34893,8 @@ impl GameState {
         // Approach of the Second Sun — "put this card into its owner's
         // library seventh from the top."
         if let Some(from_top) = self.resolving_spell_library_from_top.take() {
+            let mut card = card;
+            card.leave_the_stack();
             let owner = card.owner;
             let idx = (from_top as usize).min(self.players[owner].library.len());
             self.players[owner].library.insert(idx, card);

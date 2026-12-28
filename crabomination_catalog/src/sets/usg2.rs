@@ -6,6 +6,7 @@ use crate::card::{
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype,
     TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::card::{Predicate, WardCost};
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
@@ -646,16 +647,10 @@ pub fn wizard_mentor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Creature.and(R::ControlledByYou)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..creature(

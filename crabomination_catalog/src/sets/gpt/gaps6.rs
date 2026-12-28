@@ -56,12 +56,13 @@ pub fn goblin_flectomancer() -> CardDefinition {
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            effect: Effect::ChooseNewTargetsForSpell {
-                what: target_filtered(
-                    R::IsSpellOnStack.and(
-                        R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+            effect: Effect::MayDo {
+                description: "Change the targets of that spell?".into(),
+                body: Box::new(Effect::ChangeTargetsOfSpell {
+                    what: target_filtered(
+                        R::IsSpellOnStack.and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
                     ),
-                ),
+                }),
             },
             ..Default::default()
         }],

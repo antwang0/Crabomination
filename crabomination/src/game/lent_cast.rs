@@ -225,15 +225,16 @@ impl GameState {
         if self.cast_from_zone_blocked(p, &spell.definition, Zone::Graveyard) {
             return None;
         }
+        let open = |g: &&super::graveyard_cast::GraveyardCastGrant| g.seat == p && g.group.is_none() && g.whose.is_none_or(|w| w == card.owner);
         let this_turn = || {
-            let mut grants = self.turn.graveyard_cast_eot.iter().filter(|(seat, ..)| *seat == p);
-            let &(.., exile_after) = grants.find(|(_, _, filter, _)| self.evaluate_requirement_on_card(filter, &spell, p))?;
-            Some(FaceGrant::ThisTurn { exile_after })
+            let mut grants = self.turn.graveyard_cast_eot.iter().filter(open);
+            let hit = grants.find(|g| self.evaluate_requirement_on_card(&g.filter, &spell, p))?;
+            Some(FaceGrant::ThisTurn { exile_after: hit.exile_after })
         };
         // A permission for the card itself; one a this-turn grant stamped is judged by that grant, on the spell.
         let on_the_card = || {
             let m = lent?;
-            let stamped = self.turn.graveyard_cast_eot.iter().any(|(seat, _, f, _)| *seat == p && self.evaluate_requirement_on_card(f, card, p));
+            let stamped = self.turn.graveyard_cast_eot.iter().filter(open).any(|g| self.evaluate_requirement_on_card(&g.filter, card, p));
             let pays = card.granted_alt_cast_cost_eot.as_ref() == Some(&card.definition.cost);
             (!stamped && (pays || kind == LentKind::Added)).then_some(FaceGrant::Lent { exile_after: m.exile_after })
         };

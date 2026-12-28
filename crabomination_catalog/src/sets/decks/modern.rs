@@ -15,7 +15,7 @@ use crate::card::{
 };
 use crate::card::{CounterType, DynamicPt, EventKind, EventScope, EventSpec};
 use crate::card::{StaticAbility, StaticEffect};
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     each_your_creature, etb, etb_explore, explore, investigate, on_attack, on_dies, on_mutate,
     revolt_value, target_filtered,
 };
@@ -67471,17 +67471,15 @@ pub fn rain_of_salt() -> CardDefinition {
         name: "Rain of Salt",
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::Destroy {
-                what: target_filtered(SelectionRequirement::Land),
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
+        effect: Effect::Destroy {
+            what: both(
+                target_filtered(SelectionRequirement::Land),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Land.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
-            },
-        ]),
+            ),
+        },
         ..Default::default()
     }
 }

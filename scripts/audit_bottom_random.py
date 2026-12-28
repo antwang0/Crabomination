@@ -26,6 +26,7 @@ import json
 import re
 import sys
 from pathlib import Path
+import rust_blocks
 
 import printed_name
 
@@ -45,15 +46,7 @@ def oracle_by_name() -> dict[str, str]:
 
 def _balanced(src: str, open_at: int) -> int:
     """Index of the `}` closing the `{` at `open_at`."""
-    depth = 0
-    for j in range(open_at, len(src)):
-        if src[j] == "{":
-            depth += 1
-        elif src[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return j
-    raise ValueError("unbalanced braces")
+    return rust_blocks.close(src, open_at)
 
 
 def random_helpers(src: str) -> list[str]:

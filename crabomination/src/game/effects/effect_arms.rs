@@ -34,7 +34,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         E::FlipUntilLossThenTokenCopies { .. } | E::RevealUntilCreatureDoubleBasePt { .. }
         | E::CopyAbilityTargetingSourceForEachOtherCreature { .. } | E::CopyActivatedAbilityMayChooseTargets { .. }
         | E::FreeSpellsFromHandThisTurn { .. } | E::PlayFromGraveyardThisTurn { .. } | E::Adapt { .. }
-        | E::AdaptAsThoughNoCounters { .. } | E::CastFromGraveyardsThisTurn { .. }
+        | E::AdaptAsThoughNoCounters { .. } | E::CastFromGraveyardsThisTurn { .. } | E::CastOneFromGraveyardThisTurn { .. }
         | E::ExileYourGraveyardBoundThisTurn { .. } | E::CollisionOfRealms { .. }
         | E::AttackElsewhereUntilYourNextTurn { .. } | E::GlimpseOfTomorrow { .. } | E::GarthOneEye { .. }
         | E::SignalTheClans { .. } | E::UnexpectedResults { .. } | E::YourNoncombatDamageBonusThisTurn { .. }
@@ -524,7 +524,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         | E::MayPayToCopyOntoOtherCreatures { .. } | E::CopyForEachOtherTargetableCreature { .. }
         | E::CopyForChosenOtherTargetableCreature { .. } | E::LookTopExileOneFaceDownWithCounter { .. }
         | E::Demonstrate { .. } | E::RevealTopGreatestMayChangeTargets { .. } | E::ChooseNewTargetsForAnyNumber { .. }
-        | E::ChooseNewTargetsForSpell { .. } | E::GainControlOfSpell { .. } | E::CopySpellUnlessPaid { .. } => 38,
+        | E::ChooseNewTargetsForSpell { .. } | E::ChangeTargetsOfSpell { .. } | E::GainControlOfSpell { .. } | E::CopySpellUnlessPaid { .. } => 38,
         E::NameCreatureType { .. } | E::NameCreatureTypeBy { .. } | E::NameCreatureTypeAmong { .. }
         | E::NamePlaneswalkerType { .. } | E::RememberNamedCard { .. } | E::NameCard { .. }
         | E::NameCardAmongOpponentsHands { .. } | E::BumpSourceChosenNumber { .. } | E::SetSourceChosenNumber { .. }

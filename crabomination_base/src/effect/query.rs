@@ -1500,6 +1500,7 @@ impl Effect {
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
             | Effect::MaySpendManaAsAnyTypeOnOneSpell { who }
+            | Effect::CastOneFromGraveyardThisTurn { who, .. }
             | Effect::MaySpendManaAsAnyColorThisTurn { who } => player_has_target(who),
             Effect::ExchangeOwnership { a, b, .. } => sel_has_target(a) || sel_has_target(b),
             Effect::PlayerMayPayLifeElse { who, else_, .. } => {
@@ -3105,7 +3106,7 @@ impl Effect {
             | Effect::CopySpellAddingTypes { what, .. } => sel_has_target(what),
             Effect::CopySpellForPlayer { what, who } => sel_has_target(what) || player_has_target(who),
             Effect::Connive { what, amount } => sel_has_target(what) || value_has_target(amount),
-            Effect::ChooseNewTargetsForSpell { what } | Effect::GainControlOfSpell { what } => {
+            Effect::ChooseNewTargetsForSpell { what } | Effect::ChangeTargetsOfSpell { what } | Effect::GainControlOfSpell { what } => {
                 sel_has_target(what)
             }
             Effect::CopySpellUnlessPaid { what, count, .. } => {
@@ -6929,6 +6930,7 @@ impl Effect {
                 | Effect::CopySpellUnlessPaid { what, .. }
                 | Effect::CopySpellForEachOtherTarget { what }
                 | Effect::ChooseNewTargetsForSpell { what }
+                | Effect::ChangeTargetsOfSpell { what }
                 | Effect::GainControlOfSpell { what } => sel_find(what, slot),
                 Effect::Sacrifice { who, .. } | Effect::SacrificeGreatestMV { who, .. } => {
                     sel_find(who, slot)

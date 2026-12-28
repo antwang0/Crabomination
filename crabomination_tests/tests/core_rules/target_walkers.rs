@@ -263,7 +263,7 @@ fn a_target_player_effect_offers_no_permanent() {
 #[test]
 fn every_targeting_spell_or_ability_says_what_it_targets() {
     /// Effects whose slot is a spell or ability on the stack.
-    const SPELL_TARGETING: [&str; 16] = [
+    const SPELL_TARGETING: [&str; 17] = [
         "CounterSpell",
         "CounterSpellIfNameExiledWithSource",
         "CounterSpellExileSameNamed",
@@ -280,6 +280,7 @@ fn every_targeting_spell_or_ability_says_what_it_targets() {
         "CopySpell",
         "CounterSpellExileMayPlayFree",
         "ChooseNewTargetsForSpell",
+        "ChangeTargetsOfSpell",
     ];
     fn holds_spell_target(v: &Value) -> bool {
         match v {

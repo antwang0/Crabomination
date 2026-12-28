@@ -8,6 +8,7 @@ use crate::card::{
     EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector, StaticAbility, StaticEffect, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{Duration, Effect, PlayerRef, PlayerStaticTarget, Predicate, RevealMissDest, ZoneDest};
 use crate::game::TurnStep;
@@ -196,8 +197,18 @@ pub fn divergent_transformations() -> CardDefinition {
             cost(&[generic(6), r()]),
             CardType::Instant,
             Effect::Seq(vec![
-                Effect::Exile { what: Selector::TargetFiltered { slot: 0, filter: R::Creature } },
-                Effect::Exile { what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) } },
+                Effect::Exile {
+                    what: both(
+                        Selector::TargetFiltered {
+                            slot: 0,
+                            filter: R::Creature,
+                        },
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: R::Creature.and(R::OtherThanTargetSlot(0)),
+                        },
+                    ),
+                },
                 reveal(0),
                 reveal(1),
             ]),

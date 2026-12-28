@@ -5,6 +5,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, SelectionRequirement as R, StaticAbility, Subtypes,
     TriggeredAbility,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
     shortcut::target_filtered,
@@ -530,17 +531,21 @@ pub fn ashes_to_ashes() -> CardDefinition {
             cost(&[generic(1), b(), b()]),
             Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))),
+                    what: both(
+                        target_filtered(R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact)))),
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: R::Creature
+                                .and(R::Not(std::sync::Arc::new(R::Artifact)))
+                                .and(R::OtherThanTargetSlot(0)),
+                        },
+                    ),
                     to: ZoneDest::Exile,
                 },
-                Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: R::Creature.and(R::Not(std::sync::Arc::new(R::Artifact))).and(R::OtherThanTargetSlot(0)),
-                    },
-                    to: ZoneDest::Exile,
+                Effect::DealDamage {
+                    to: Selector::You,
+                    amount: Value::Const(5),
                 },
-                Effect::DealDamage { to: Selector::You, amount: Value::Const(5) },
             ]),
         )
     }
@@ -552,13 +557,16 @@ pub fn dust_to_dust() -> CardDefinition {
         ..sorcery(
             "Dust to Dust",
             cost(&[generic(1), w(), w()]),
-            Effect::Seq(vec![
-                Effect::Move { what: target_filtered(R::Artifact), to: ZoneDest::Exile },
-                Effect::Move {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Artifact.and(R::OtherThanTargetSlot(0)) },
-                    to: ZoneDest::Exile,
-                },
-            ]),
+            Effect::Move {
+                what: both(
+                    target_filtered(R::Artifact),
+                    Selector::TargetFiltered {
+                        slot: 1,
+                        filter: R::Artifact.and(R::OtherThanTargetSlot(0)),
+                    },
+                ),
+                to: ZoneDest::Exile,
+            },
         )
     }
 }

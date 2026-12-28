@@ -6,7 +6,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StateTriggeredAbility, Subtypes, TriggeredAbility,
     WardCost, Zone,
 };
-use crate::effect::shortcut::{deal, draw, etb, etb_draw, etb_loot, target_filtered};
+use crate::effect::shortcut::{both, deal, draw, etb, etb_draw, etb_loot, target_filtered};
 use crate::effect::{
     Duration, Effect, Predicate, PlayerRef, Selector, StaticEffect, Value, ZoneDest,
 };
@@ -1295,22 +1295,32 @@ pub fn goblin_vandal() -> CardDefinition {
 pub fn goblin_grenadiers() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![crate::effect::shortcut::on_unblocked(Effect::MayDo {
-            description: "Sacrifice Goblin Grenadiers to destroy a creature and a land?"
-                .to_string(),
+            description: "Sacrifice Goblin Grenadiers to destroy a creature and a land?".to_string(),
             body: Box::new(Effect::Seq(vec![
                 Effect::SacrificeSource,
                 // "If you do": a second trigger finds it already gone.
                 Effect::If {
                     cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::Destroy { what: target_filtered(R::Creature) },
-                        Effect::Destroy { what: Selector::TargetFiltered { slot: 1, filter: R::Land } },
-                    ])),
+                    then: Box::new(Effect::Destroy {
+                        what: both(
+                            target_filtered(R::Creature),
+                            Selector::TargetFiltered {
+                                slot: 1,
+                                filter: R::Land,
+                            },
+                        ),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
             ])),
         })],
-        ..creature("Goblin Grenadiers", cost(&[generic(3), r()]), vec![CreatureType::Goblin], 2, 2)
+        ..creature(
+            "Goblin Grenadiers",
+            cost(&[generic(3), r()]),
+            vec![CreatureType::Goblin],
+            2,
+            2,
+        )
     }
 }
 

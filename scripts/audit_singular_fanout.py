@@ -44,6 +44,7 @@ Run: `python3 scripts/audit_singular_fanout.py [--gate]`
 import pathlib
 import re
 import sys
+import rust_blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EFFECTS = ROOT / "crabomination/src/game/effects/mod.rs"
@@ -141,12 +142,7 @@ def effect_bodies(src, names):
     for m in re.finditer(r"Effect::(\w+)\s*\{", src):
         if m.group(1) not in names:
             continue
-        depth, i = 0, m.end() - 1
-        while i < len(src):
-            depth += {"{": 1, "}": -1}.get(src[i], 0)
-            if depth == 0:
-                break
-            i += 1
+        i = rust_blocks.close(src, m.end() - 1)
         yield m.group(1), m.start(), src[m.end() : i]
 
 

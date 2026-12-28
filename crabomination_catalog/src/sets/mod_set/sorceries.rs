@@ -4,6 +4,7 @@ use crate::card::{
     CardDefinition, CardType, Effect, Keyword, LandType,
     SelectionRequirement, Subtypes,
 };
+use crate::effect::shortcut::both;
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{LookPick, Duration, PlayerRef, Selector, Value, ZoneDest};
 use crate::game::effects::treasure_token;
@@ -515,9 +516,7 @@ pub fn wear_down() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Destroy {
-            what: target_filtered(
-                SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment),
-            ),
+            what: target_filtered(SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment)),
         },
         // CR 702.165 — "Gift a card": promised, the opponent draws first and
         // the spell destroys TWO instead of one.
@@ -529,16 +528,15 @@ pub fn wear_down() -> CardDefinition {
                     amount: Value::ONE,
                 },
                 Effect::Destroy {
-                    what: target_filtered(
-                        SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment),
+                    what: both(
+                        target_filtered(SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment)),
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: SelectionRequirement::Artifact
+                                .or(SelectionRequirement::Enchantment)
+                                .and(SelectionRequirement::OtherThanTargetSlot(0)),
+                        },
                     ),
-                },
-                Effect::Destroy {
-                    what: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: SelectionRequirement::Artifact
-                            .or(SelectionRequirement::Enchantment).and(SelectionRequirement::OtherThanTargetSlot(0)),
-                    },
                 },
             ]),
         })),

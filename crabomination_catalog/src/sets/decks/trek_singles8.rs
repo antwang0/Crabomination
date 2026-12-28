@@ -9,7 +9,7 @@ use crate::card::{
     Keyword, LandType, MayPlayDuration, Predicate, SelectionRequirement as R, Selector, StaticAbility, Subtypes, Supertype,
     TokenDefinition, TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     add_any_one_color, blitz, etb, investigate, magecraft, mint_treasures, on_cast_noncreature, on_dies,
     target_filtered,
 };
@@ -650,7 +650,6 @@ pub fn grandmother_goby() -> CardDefinition {
 /// permanent and each other nonland permanent with its mana value to their
 /// owners' hands.
 pub fn mists_of_lorien() -> CardDefinition {
-    let to_hand = ZoneDest::Hand(PlayerRef::OwnerOfMoved);
     CardDefinition {
         name: "Mists of Lórien",
         cost: cost(&[generic(2), u()]),
@@ -658,13 +657,13 @@ pub fn mists_of_lorien() -> CardDefinition {
         keywords: vec![Keyword::Replicate(cost(&[u()]))],
         effect: Effect::WithX {
             x: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Move { what: target_filtered(R::Permanent.and(R::Nonland)), to: to_hand.clone() },
-                Effect::Move {
-                    what: Selector::EachPermanent(R::Permanent.and(R::Nonland).and(R::ManaValueExactlyXFromCost)),
-                    to: to_hand,
-                },
-            ])),
+            body: Box::new(Effect::Move {
+                what: both(
+                    target_filtered(R::Permanent.and(R::Nonland)),
+                    Selector::EachPermanent(R::Permanent.and(R::Nonland).and(R::ManaValueExactlyXFromCost)),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            }),
         },
         ..Default::default()
     }

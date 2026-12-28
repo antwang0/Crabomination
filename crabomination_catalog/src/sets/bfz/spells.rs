@@ -5,7 +5,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EquipBonus, Keyword,
     SelectionRequirement as R, Subtypes, TokenDefinition, Value,
 };
-use crate::effect::shortcut::{awaken, each_your_creature, target_any, target_filtered};
+use crate::effect::shortcut::{both, awaken, each_your_creature, target_any, target_filtered};
 use crate::effect::{LookPick, Duration, Effect, PlayerRef, Selector, ZoneDest};
 use crate::mana::{b, cost, g, generic, r, u, w, x, Color};
 
@@ -247,12 +247,15 @@ pub fn grip_of_desolation() -> CardDefinition {
             "Grip of Desolation",
             cost(&[generic(4), b(), b()]),
             CardType::Instant,
-            Effect::Seq(vec![
-                Effect::Exile { what: target_filtered(R::Creature) },
-                Effect::Exile {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Land },
-                },
-            ]),
+            Effect::Exile {
+                what: both(
+                    target_filtered(R::Creature),
+                    Selector::TargetFiltered {
+                        slot: 1,
+                        filter: R::Land,
+                    },
+                ),
+            },
         )
     }
 }

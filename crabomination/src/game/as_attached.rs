@@ -42,7 +42,7 @@ impl GameState {
             .iter()
             .filter_map(|e| match *e {
                 GameEvent::AttachmentMoved { attachment, attached_to: Some(host) }
-                    if self.battlefield_find(attachment).is_some_and(|c| c.definition.is_aura()) =>
+                    if self.battlefield_find(attachment).is_some_and(|c| c.is_aura_now()) =>
                 {
                     Some(GameEvent::AuraAttached { aura: attachment, attached_to: host })
                 }

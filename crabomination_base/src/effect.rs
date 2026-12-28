@@ -2236,6 +2236,9 @@ pub enum Predicate {
     /// CR 103.1 — `who` took the first turn of the game (Radiant Smite's "if
     /// you weren't the starting player").
     WasStartingPlayer { who: PlayerRef },
+    /// "The player you chose": the ability's controller is who chose for the source (`Effect::RememberPlayerOnSource`), not one who took it
+    /// since, and it isn't a copy nobody chose for (Stalking Leonin).
+    YouChoseForSource,
     /// Arena's actualize: the triggering spell isn't from the starting deck of
     /// the player casting it.
     CastSpellNotFromStartingDeck,
@@ -9330,6 +9333,9 @@ pub enum Effect {
     /// graveyard" (The Great Work III): a turn permission, so later arrivals
     /// count. Own cost; `exile_after` exiles instead of the graveyard.
     CastFromGraveyardsThisTurn { any_graveyard: bool, filter: SelectionRequirement, exile_after: bool },
+    /// "You may cast a [filter] spell from that player's graveyard this turn,
+    /// for mana of any color" — one, whenever it got there (Whispersteel Dagger).
+    CastOneFromGraveyardThisTurn { who: PlayerRef, filter: SelectionRequirement },
     /// Gaea's Will — "If a card would be put into your graveyard from
     /// anywhere this turn, exile it instead" (turn-scoped Rest in Peace,
     /// own cards only).
@@ -10426,6 +10432,9 @@ pub enum Effect {
     /// controller (Redirect). Unlike `CopySpellMayChooseTargets`, mutates the
     /// original.
     ChooseNewTargetsForSpell { what: Selector },
+    /// CR 115.7a — change the targets of a spell: each to another legal one, or
+    /// none of them (Goblin Flectomancer).
+    ChangeTargetsOfSpell { what: Selector },
     /// "You may choose new targets for any number of other spells and/or
     /// abilities" (Boltbender, CR 115.7d): untargeted, so the controller's
     /// pick of which ones — `game/retarget_any.rs` names its policy.

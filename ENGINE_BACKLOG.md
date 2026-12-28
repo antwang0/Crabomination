@@ -198,10 +198,37 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-second, `01WRuXc4Sp` routine)
+## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-second, `01WRuXc4Sp` routine) — a card is what is printed once it has left
 
-Pod seeds 37700-37799; `decks::playtest_z` (Temple of Khonshu, the Unknown Event cards that need one small thing each) and its tests; tests `recent_b::desk_*`; the rest of
-`meta_sweep conferred | baked | armed | emblemed | spelled`.
+Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_rules::cr_recent62`. Relations in `meta_sweep_parts/{earlier,refusals,arrangements}.rs`.
+
+- ✅ **CR 728: a restarted game deals the printed cards** (Karn Liberated). A Clone, a face-down, a transformed, a melded or a mutated permanent stayed what it was, a spell's copy became a card, Attractions,
+  Contraptions, schemes and planes were shuffled into the deck. The starting player is the one who restarted and skips their draw in a duel; a shared life total starts over; emperors, ranges, deploy, ante,
+  a person's mana setting and the decks beside the deck carry over (`cards_of`, `teams_at_the_start`). What Karn deploys enters: a planeswalker died, and nothing triggered.
+- ✅ **CR 730: a subgame** starts at the format's life, with the teams, the variant and the commanders of the main game, and a random player first.
+- ✅ **CR 708.9, 712.6a, 718.3, 400.7: a spell off the stack is the printed card, whatever took it** (`CardInstance::leave_the_stack`): a face-down, prototyped, disturbed or kicked one sent to a hand, a library or exile.
+- ✅ **CR 400.7: what was written on a permanent goes with it**: a Siege's mode (it came back with the old mode and the new one; a Clone of one too), a Licid that was an Aura, Primal Clay's size, a Food made of a
+  creature card, an overload's "each", the sacrifice a spell was cast for, a keyword or a type a spell gained.
+- ✅ **CR 702.103b: a bestowed creature is an Aura** to whatever counts, moves, finds or hears Auras (Kor Spiritdancer, Siona, Fumble, "target Aura"): `is_aura_now`, `is_enchantment_kind`.
+- ✅ Vren counts a creature exiled by any effect, not by a death replaced alone.
+- ✅ **CR 303.4, 301.5: "enchanted" is an Aura on it, "modified" an Equipment or one's own Aura**, not whatever is attached and an enchantment, or an artifact, by an Enchanted Evening or a Mycosynth Lattice.
+- ✅ **CR 400.7: a permanent that comes back did nothing this turn**: not tapped, not attacked "on its own turn", nor dealt or been dealt damage (`forget_damage_history`). An airbent card costs what it says once back in a hand.
+- ✅ **CR 115.7a: "change the targets" is all of them or none** (Goblin Flectomancer; `ChangeTargetsOfSpell`).
+- ✅ **CR 608.2c: one verb is one event.** "Destroy X and Y", "exile / return .. and .." were two steps, so the first of the two never saw the second go (a Blood Artist dying with another creature), and "one or
+  more" heard two batches: 47 cards say it with `shortcut::both`, the frozen ones in `commander_texts` (`one_verb`). "Destroy up to three target creatures" (every `ApplyToTargets` that only moves its target, some
+  260 cards) was one after the other too: `effects/at_once.rs`, in Commander games as `ForEach` is.
+- ✅ **CR 115.7: a later target slot is repointed among its own candidates**; "target player and target creature" offered slot 1 the players of slot 0, so Redirect moved only the first.
+- ✅ **CR 615.8, 614.9: "the next time damage would be dealt" is all of one event**, a combat damage step or one sentence: Glarecaster, Awe Strike, Mirrorwood Treefolk, Kill-Suit Cultist, a Circle of Protection
+  and Desperate Gambit were spent by the first of two simultaneous hits (`drop_spent_one_shots`). Glarecaster's two halves are one charge.
+- ✅ Rows of INCOMPLETE_CARDS: Whispersteel Dagger covers creatures that die later that turn (`CastOneFromGraveyardThisTurn`, on the turn's graveyard grants), Rescue from the Underworld returns both at once,
+  Damping Engine is paid once a turn, Romulan Bird-of-Prey reads whether it is a creature, Sylvan Library knows what was drawn, Comeuppance covers a later planeswalker, a stolen Stalking Leonin has no quarry.
+- ⚡ `structural_audit::every_audit_gate_holds`: the gates that read the source took 674 s of CPU, now about 200: a brace matcher shared by 21 scripts (`scripts/rust_blocks.py`), and three scans that read a
+  file once per card.
+- ✅ Temple of Khonshu (always tapped: no card is a Dimension yet), Land Station.
+- 💡 **The relations that paid ask a card that left what is still written on it:** `reprinted` (its definition), `fresh` and `reentered` (every other field), `restarted`, `remanded`. ⚠ A card's definition is
+  written with `bake_grant`, never `definition_make_mut` or `set_definition`, unless it is a token or a copy that says so: only a baked one is taken back.
+- 🔎 Dry: `yesterday`, `spent`, `secondcombat`, `richer`, `pinned`, `unmoved`, `renamed` (a fortieth of the catalog each). `conferred`, `baked`, `armed`, `emblemed`, `spelled`: what is left is a scope that no Equipment, Aura or emblem
+  has (an Equipment lending "whenever a creature you control deals combat damage", "when this leaves"; an emblem hearing a spell deal damage).
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
 

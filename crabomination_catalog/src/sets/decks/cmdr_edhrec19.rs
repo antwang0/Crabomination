@@ -8,7 +8,7 @@ use crate::card::{
     Keyword, Predicate, SelectionRequirement as R, Selector, StaticAbility, StaticEffect, Subtypes, Supertype,
     TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::{both, etb, target_filtered};
 use crate::effect::{ActivatedAbility, Duration, Effect, LookPick, PlayerRef, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{b, cost, g, generic, r, u, w, ManaCost};
@@ -213,7 +213,11 @@ pub fn the_aesir_escape_valhalla() -> CardDefinition {
                 Effect::Seq(vec![
                     Effect::MoveChosen {
                         from: Selector::take_priciest(
-                            Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::PermanentCard },
+                            Selector::CardsInZone {
+                                who: PlayerRef::You,
+                                zone: Zone::Graveyard,
+                                filter: R::PermanentCard,
+                            },
                             Value::Const(i32::MAX),
                         ),
                         filter: None,
@@ -221,19 +225,26 @@ pub fn the_aesir_escape_valhalla() -> CardDefinition {
                         up_to: false,
                         to: ZoneDest::ExileWithSourceStamp,
                     },
-                    Effect::GainLife { who: Selector::You, amount: mv() },
+                    Effect::GainLife {
+                        who: Selector::You,
+                        amount: mv(),
+                    },
                 ]),
             ),
             (
                 2,
-                Effect::AddCounter { what: target_filtered(mine()), kind: CounterType::PlusOnePlusOne, amount: mv() },
+                Effect::AddCounter {
+                    what: target_filtered(mine()),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: mv(),
+                },
             ),
             (
                 3,
-                Effect::Seq(vec![
-                    Effect::Move { what: exiled(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-                    Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-                ]),
+                Effect::Move {
+                    what: both(exiled(), Selector::This),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
             ),
         ],
     )

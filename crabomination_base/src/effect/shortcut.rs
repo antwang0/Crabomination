@@ -12,6 +12,11 @@ pub fn target_n(n: u8) -> Selector { Selector::Target(n) }
 pub fn target_filtered(filter: SelectionRequirement) -> Selector {
     Selector::TargetFiltered { slot: 0, filter }
 }
+/// "X and Y" under one verb (CR 608.2c): both go at once. Two effects in a
+/// `Seq` go one after the other, and the first doesn't see the second.
+pub fn both(a: Selector, b: Selector) -> Selector {
+    Selector::Both(std::sync::Arc::new(a), std::sync::Arc::new(b))
+}
 /// "Any target" — creature, player or planeswalker; the burn-spell filter
 /// (Lightning Bolt).
 pub fn target_any() -> Selector {

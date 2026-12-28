@@ -9,7 +9,7 @@ use crate::card::{
 };
 use std::sync::Arc;
 use crate::card::{StaticAbility, StaticEffect};
-use crate::effect::shortcut::{etb, exalted, on_attack, target_any, target_filtered};
+use crate::effect::shortcut::{both, etb, exalted, on_attack, target_any, target_filtered};
 use crate::effect::{ActivationTrait, Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -3550,11 +3550,16 @@ pub fn elite_inquisitor() -> CardDefinition {
 /// that creature and this creature.
 pub fn loyal_sentry() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![crate::effect::shortcut::blocks(Effect::Seq(vec![
-            Effect::Destroy { what: Selector::BlockedAttacker },
-            Effect::Destroy { what: Selector::This },
-        ]))],
-        ..creature("Loyal Sentry", cost(&[w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 1)
+        triggered_abilities: vec![crate::effect::shortcut::blocks(Effect::Destroy {
+            what: both(Selector::BlockedAttacker, Selector::This),
+        })],
+        ..creature(
+            "Loyal Sentry",
+            cost(&[w()]),
+            vec![CreatureType::Human, CreatureType::Soldier],
+            1,
+            1,
+        )
     }
 }
 

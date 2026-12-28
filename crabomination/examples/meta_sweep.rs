@@ -179,6 +179,23 @@
 //!                       (`RICH=1`: on a full board, in a turn where much has happened; `EV=worn`: an
 //!                       Aura or Equipment, before and after it is on a 2/2)
 //!   meta_sweep nought   drawing no cards, dealing 0 damage, tapping what is tapped .. is no event (CR 119.8, 120.8, 701.26a)
+//!   meta_sweep yesterday  what was done earlier this turn matters no more than what was done on the last one, but for a card that speaks of the turn
+//!   meta_sweep renamed  by another name a card does the same (CR 201.5)
+//!   meta_sweep richer   everyone 13 life richer: only a card that speaks of life totals cares
+//!   meta_sweep spent    a tapped permanent hears what an untapped one does
+//!   meta_sweep secondcombat  an attack, and anything else, in the turn's second combat phase as in its first (CR 506.1)
+//!   meta_sweep pinned   a counter nobody names on every permanent: only what counts counters cares
+//!   meta_sweep unmoved  every permanent pumped by +0/+0: nothing cares (CR 613.4c)
+//!   meta_sweep declined  what a trigger does though every offer it makes is declined, against never having triggered: to be read
+//!   meta_sweep broke    "if you do" to one who says yes and has nothing to do it with, against never having triggered: to be read
+//!   meta_sweep regenerating  what dies through a regeneration shield (CR 701.19)
+//!   meta_sweep reprinted, restarted  whatever was done to it, a card in its owner's hand, or in a new game, is what is printed (CR 400.7, 728.2)
+//!   meta_sweep fresh, reentered, remanded  ... and nothing it was, was given or did is written on it any more, in a hand, back in play, or as a spell back in hand (CR 400.7)
+//!   meta_sweep newday   every field of the game called ".._this_turn", ".._eot" is empty as the next turn begins (CR 514.2)
+//!   meta_sweep rearranged, renumbered  hands held the other way round, and ids further on, change nothing (CR 402.3)
+//!   meta_sweep designated  it is day, and another seat is the monarch with the initiative: only a card that speaks of them cares
+//!   meta_sweep quickened  a noncreature permanent brought to life does what it did (CR 205.1b)
+//!   meta_sweep overtime  what is in play a turn later, that turn an extra one or after everyone else's ("until your next turn")
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
@@ -240,6 +257,12 @@ mod ways;
 mod copies;
 #[path = "meta_sweep_parts/nought.rs"]
 mod nought;
+#[path = "meta_sweep_parts/earlier.rs"]
+mod earlier;
+#[path = "meta_sweep_parts/arrangements.rs"]
+mod arrangements;
+#[path = "meta_sweep_parts/refusals.rs"]
+mod refusals;
 
 #[derive(Clone)]
 struct Yes;
@@ -516,9 +539,11 @@ fn base() -> &'static Board {
     B.get_or_init(|| board(&catalog::grizzly_bears(), 0, false))
 }
 
-/// The shared board plus `def` on seat 0's battlefield.
-fn with(def: &CardDefinition, ev: &str) -> Board {
-    let b = base();
+/// The shared board plus `def`.
+fn with(def: &CardDefinition, ev: &str) -> Board { place(base(), def, ev) }
+
+/// `b` plus `def` on seat 0's battlefield.
+fn place(b: &Board, def: &CardDefinition, ev: &str) -> Board {
     let mut g = b.g.clone();
     // `ASK=1`: a person sits in seat 0, and is asked.
     static ASK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1493,10 +1518,19 @@ const EVERY_CARD: &[&str] = &[
     "midcast",
     "mimicked",
     "homecoming",
+    "fresh",
+    "reentered",
+    "remanded",
     "faced",
     "minted",
     "minus",
     "nextday",
+    "newday",
+    "rearranged",
+    "renumbered",
+    "designated",
+    "quickened",
+    "overtime",
     "nextslot",
     "offturn",
     "onloan",
@@ -1504,13 +1538,19 @@ const EVERY_CARD: &[&str] = &[
     "owed",
     "paid",
     "person",
+    "pinned",
     "priced",
     "recopied",
     "refused",
+    "regenerating",
     "reloaded",
+    "reprinted",
+    "restarted",
     "resold",
+    "renamed",
     "rested",
     "returned",
+    "richer",
     "rot",
     "settled",
     "shed",
@@ -1538,6 +1578,7 @@ const EVERY_CARD: &[&str] = &[
     "wild",
     "ways",
     "worded",
+    "yesterday",
     "zone",
 ];
 
@@ -1608,6 +1649,7 @@ fn main() {
                 "permits" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
                 "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
+                "fresh" | "reentered" | "remanded" | "reprinted" | "restarted" | "newday" => vec!["etb", "self", "act0", "act1", "attack", "upkeep"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
                 _ => events(),
             };
@@ -1740,6 +1782,24 @@ fn main() {
                     "conferred" | "baked" | "armed" => if ev == "self" || ev == "etb" && mode != "conferred" { None } else { copies::conferred(&def, ev, &mode) },
                     "faced" => if ev == "self" { copies::faced(&def) } else { None },
                     "mimicked" => copies::mimicked(&def, ev),
+                    "declined" => refusals::declined(&def, ev),
+                    "broke" => refusals::broke(&def, ev),
+                    "regenerating" => refusals::regenerating(&def, ev),
+                    "reprinted" | "restarted" => refusals::reprinted(&def, ev, &mode),
+                    "fresh" | "reentered" | "remanded" => refusals::fresh(&def, ev, &mode),
+                    "newday" => refusals::newday(&def, ev),
+                    "rearranged" => arrangements::rearranged(&def, ev),
+                    "renumbered" => arrangements::renumbered(&def, ev),
+                    "designated" => arrangements::designated(&def, ev),
+                    "quickened" => arrangements::quickened(&def, ev),
+                    "overtime" => arrangements::overtime(&def, ev),
+                    "yesterday" => earlier::yesterday(&def, ev),
+                    "renamed" => earlier::renamed(&def, ev),
+                    "richer" => earlier::richer(&def, ev),
+                    "spent" => earlier::spent(&def, ev),
+                    "secondcombat" => earlier::second_combat(&def, ev),
+                    "pinned" => earlier::pinned(&def, ev),
+                    "unmoved" => earlier::unmoved(&def, ev),
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);

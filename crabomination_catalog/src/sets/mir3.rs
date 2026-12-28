@@ -6,7 +6,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, SelectionRequirement as R,
     StaticAbility, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::{on_attack, on_dies, target_any, target_filtered};
+use crate::effect::shortcut::{both, on_attack, on_dies, target_any, target_filtered};
 use crate::effect::{
     Duration, Effect, LibraryPosition, PlayerRef, Predicate, Selector, StaticEffect, Value, ZoneDest,
 };
@@ -894,27 +894,24 @@ pub fn reign_of_terror() -> CardDefinition {
 
 /// Reign of Chaos — {2}{R}{R}: a land and a creature of one colour.
 pub fn reign_of_chaos() -> CardDefinition {
+    let pair = |land, color| {
+        both(
+            target_filtered(R::HasLandType(land)),
+            Selector::TargetFiltered {
+                slot: 1,
+                filter: R::Creature.and(R::HasColor(color)),
+            },
+        )
+    };
     sorcery(
         "Reign of Chaos",
         cost(&[generic(2), r(), r()]),
         Effect::ChooseMode(vec![
             Effect::Destroy {
-                what: Selector::Both(
-                    std::sync::Arc::new(target_filtered(R::HasLandType(LandType::Plains))),
-                    std::sync::Arc::new(Selector::TargetFiltered {
-                        slot: 1,
-                        filter: R::Creature.and(R::HasColor(Color::White)),
-                    }),
-                ),
+                what: pair(LandType::Plains, Color::White),
             },
             Effect::Destroy {
-                what: Selector::Both(
-                    std::sync::Arc::new(target_filtered(R::HasLandType(LandType::Island))),
-                    std::sync::Arc::new(Selector::TargetFiltered {
-                        slot: 1,
-                        filter: R::Creature.and(R::HasColor(Color::Blue)),
-                    }),
-                ),
+                what: pair(LandType::Island, Color::Blue),
             },
         ]),
     )

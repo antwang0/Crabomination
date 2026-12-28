@@ -7645,7 +7645,7 @@ impl GameState {
                 && card.id == card_id
             {
                 card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 if !def.subtypes.creature_types.contains(&t) {
                     def.subtypes.creature_types.push(t);
                 }
@@ -17693,7 +17693,7 @@ impl GameState {
         // effect to the alternative version so it resolves with "each"
         // instead of "target" semantics (or whatever the override says).
         if let Some(override_effect) = alt.effect_override {
-            card.definition_make_mut().effect = override_effect;
+            card.bake_grant().effect = override_effect;
         }
 
         // CR 903.8 — a successful command-zone cast bumps the tax counter,
@@ -26578,6 +26578,13 @@ impl GameState {
             if have < *count {
                 return Err(GameError::SelectionRequirementViolated);
             }
+        }
+
+        // "They haven't already sacrificed a permanent to end the effect this turn" (Damping Engine).
+        if matches!(ability.effect, Effect::IgnoreStaticFromSourceThisTurn)
+            && self.players[p].statics_ignored_this_turn.contains(&card_id)
+        {
+            return Err(GameError::AbilityAlreadyUsedThisTurn);
         }
 
         if let Some(kw) = ability.remove_keyword_counter_cost.as_ref()
