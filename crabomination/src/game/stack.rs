@@ -2496,7 +2496,11 @@ impl GameState {
     pub(crate) fn abandon_scheme(&mut self, scheme: CardId) {
         for seat in 0..self.players.len() {
             if let Some(pos) = self.players[seat].command.iter().position(|c| c.id == scheme) {
-                let card = self.players[seat].command.remove(pos);
+                let mut card = self.players[seat].command.remove(pos);
+                // Turned face down, it is a new object, as a plane is (CR 311.6): no doom counters, nobody chosen.
+                card.enter_as_new_object();
+                card.counters.clear();
+                card.chosen_player = None;
                 self.players[seat].scheme_deck.push(card);
                 return;
             }

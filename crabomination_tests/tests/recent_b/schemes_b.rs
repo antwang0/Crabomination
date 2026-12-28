@@ -674,7 +674,7 @@ fn the_chosen_opponent() {
     until(&mut g, who, TurnStep::Upkeep);
     assert!(tapped(&g, ring));
     cast_by(&mut g, 0, catalog::shock(), &[Target::Player(who)]);
-    assert!(!up(&g));
+    assert!(!up(&g) && g.players[0].scheme_deck[0].chosen_player.is_none());
 
     let mut g = motion(catalog::bow_to_my_command, |_| ());
     let who = g.face_up_schemes(0)[0].chosen_player.unwrap();
