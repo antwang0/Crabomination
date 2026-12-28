@@ -353,15 +353,49 @@ pub fn sided(def: &CardDefinition) -> Option<Vec<String>> {
     (!rows.is_empty()).then_some(rows)
 }
 
-/// The casts of a card in hand that a pod's bot weighs on a rich board; `None` when the engine wouldn't call it castable.
-fn weighed(def: &CardDefinition) -> Option<(Vec<GameAction>, Board)> {
-    if def.is_land() { return None; }
-    let mut b = with(def, "etb");
-    // Something of theirs dead, damaged and attacking apart, what a card can want is here; the stack is empty.
+/// A way of playing it the engine offers a person, from the hand, the graveyard or the command zone, that a pod's bot never weighs.
+pub fn shunned(def: &CardDefinition) -> Option<Vec<String>> {
+    let mut rows = vec![];
+    for zone in ["hand", "graveyard", "command"] {
+        let mut b = with(def, "etb");
+        let g = &mut b.g;
+        if zone != "hand" {
+            let at = g.players[b.me].hand.iter().position(|c| c.id == b.src)?;
+            let card = g.players[b.me].hand.remove(at);
+            if zone == "graveyard" { g.players[b.me].graveyard.push(card); } else {
+                g.players[b.me].commanders.push(b.src);
+                g.players[b.me].command.push(card);
+            }
+        }
+        rich(&mut b);
+        let id = format!("{:?}", b.src);
+        let kind = |a: &GameAction| format!("{a:?}").split([' ', '(']).next().unwrap_or_default().to_string();
+        let weighed: Vec<String> = crabomination::server::bot::cast_proposals(&b.g, b.me)
+            .iter()
+            .filter(|a| format!("{a:?}").contains(&id))
+            .map(kind)
+            .collect();
+        for w in b.g.compute_hand_affordances(b.me).play_ways {
+            let row = format!("{zone} {}", kind(&w.action));
+            if w.card == b.src && !weighed.contains(&kind(&w.action)) && !rows.contains(&row) { rows.push(row); }
+        }
+    }
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// Main phase, mana of every color.
+fn rich(b: &mut Board) {
     for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 6); }
     b.g.step = TurnStep::PreCombatMain;
     b.g.active_player_idx = b.me;
     b.g.priority.player_with_priority = b.me;
+}
+
+/// The casts of a card in hand that a pod's bot weighs on a rich board; `None` when the engine wouldn't call it castable.
+fn weighed(def: &CardDefinition) -> Option<(Vec<GameAction>, Board)> {
+    if def.is_land() { return None; }
+    let mut b = with(def, "etb");
+    rich(&mut b);
     if !b.g.compute_hand_affordances(b.me).castable.contains(&b.src) { return None; }
     let id = format!("card_id: {:?}", b.src);
     let mut weighed = crabomination::server::bot::cast_proposals(&b.g, b.me);

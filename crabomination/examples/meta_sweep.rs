@@ -49,6 +49,7 @@
 //!   meta_sweep guised   beside a bestowed, an impending and a reconfigured
 //!                       creature, a card plays as beside three printed so
 //!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
+//!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
 //!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
@@ -1556,6 +1557,7 @@ const EVERY_CARD: &[&str] = &[
     "doubled",
     "unbotted",
     "sided",
+    "shunned",
     "guised",
     "second",
     "abled",
@@ -1765,6 +1767,7 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
+                    "shunned" => if ev == "etb" { ways::shunned(&def) } else { None },
                     "sided" => if ev == "etb" { ways::sided(&def) } else { None },
                     "unbotted" => if ev == "etb" { ways::unbotted(&def) } else { None },
                     "guised" => states::guised(&def, ev),

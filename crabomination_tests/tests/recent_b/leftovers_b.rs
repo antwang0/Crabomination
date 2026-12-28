@@ -1302,3 +1302,57 @@ fn a_bot_knows_whom_an_aura_is_for() {
         assert_eq!(hosts(theirs()), vec![1], "{}", theirs().name);
     }
 }
+
+/// CR 903.8 — a pod's bot casts its commander every way a card in hand is cast: as its back face, with its kicker paid more than once, and
+/// convoked where something lends it convoke.
+#[test]
+fn a_bot_casts_its_commander_every_way() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::cast_proposals;
+    let ways = |card: CardDefinition, colors: &[Color], set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        let id = g.seat_commanders(0, vec![card])[0];
+        for &c in colors { g.players[0].mana_pool.add(c, 1); }
+        set(&mut g);
+        cast_proposals(&g, 0).into_iter().filter(|a| a.announced_card() == Some(id)).collect::<Vec<_>>()
+    };
+    let all = ways(catalog::esika_god_of_the_tree(), &Color::ALL, &|_| {});
+    assert!(all.iter().any(|a| matches!(a, A::CastSpellBack { .. })), "{all:?}");
+    let all = ways(catalog::batroc_the_leaper(), &[Color::Red; 8], &|_| {});
+    assert!(all.iter().any(|a| matches!(a, A::CastSpellMultikicked { times: 2.., .. })), "{all:?}");
+    let engineer = |g: &mut GameState, owed: u32| {
+        ready(g, 0, catalog::chief_engineer());
+        for _ in 0..4 { ready(g, 0, catalog::grizzly_bears()); }
+        let id = g.players[0].command[0].id;
+        g.commander_cast_count.insert(id, owed);
+    };
+    let helpers = |owed: u32| {
+        ways(catalog::hope_of_ghirapur(), &[], &|g| engineer(g, owed)).iter().find_map(|a| match a {
+            A::CastSpellConvoke { convoke_creatures, .. } => Some(convoke_creatures.len()),
+            _ => None,
+        })
+    };
+    assert_eq!((helpers(0), helpers(1)), (Some(1), Some(3)));
+}
+
+/// CR 702.51 — a pod's bot takes the convoked cast its mana alone won't pay for: from the hand, and its commander.
+#[test]
+fn a_bot_convokes() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for zone in ["hand", "command"] {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        let id = if zone == "hand" {
+            g.add_card_to_hand(0, catalog::emmara_voice_of_the_conclave())
+        } else {
+            g.seat_commanders(0, vec![catalog::emmara_voice_of_the_conclave()])[0]
+        };
+        for c in [Color::Green, Color::White] { g.players[0].mana_pool.add(c, 1); }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        // Something small and castable beside it.
+        g.add_card_to_hand(0, catalog::ornithopter());
+        let picked = HeuristicBot::new().next_action(&g, 0).unwrap();
+        assert_eq!(picked.announced_card(), Some(id), "{zone}: {picked:?}");
+    }
+}

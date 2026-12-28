@@ -12448,109 +12448,52 @@ impl BoardFacts {
     }
 }
 
+/// CR 903.8 — a commander is cast as a card in hand is: as its back face (The Prismatic Bridge), multikicked, bestowed,
+/// convoked by a grant (its own convoke and delve are `helper_cast.rs`'s). The blocks below walk the hand, so each such commander is put into one, alone
+/// and with its tax in its cost, and what they make of it is offered; the pick's dry run settles the price. The plain, the
+/// alternative and the kicked cast have their own loop.
+fn commander_ways(state: &GameState, seat: usize, w: &EvalWeights, out: &mut Vec<(GameAction, bool)>) {
+    let p = &state.players[seat];
+    if p.commanders.is_empty() || p.command.is_empty() {
+        return;
+    }
+    let facts = BoardFacts::gather(state, seat);
+    for c in p.command.iter().filter(|c| p.commanders.contains(&c.id)) {
+        if card_specialties(state, seat, &facts, &c.definition)
+            & !(spec::KICKER | spec::ALT_COST | spec::CONVOKE | spec::DELVE)
+            == 0
+            && !facts.grants_convoke
+            && !facts.grants_delve
+            && !c.definition.has_kicker().is_some_and(|k| k.has_x())
+        {
+            continue;
+        }
+        let (tax, _) = state.commander_tax_for(c);
+        let mut g = state.clone();
+        let q = &mut g.players[seat];
+        let mut card = c.clone();
+        if tax > 0 {
+            card.definition_make_mut().cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+        }
+        q.command.retain(|x| x.id != c.id);
+        q.hand.clear();
+        q.hand.push(card);
+        out.extend(cast_candidates_all(&g, seat, w, None).into_iter().filter_map(|(a, _)| {
+            let its_own_loops = match &a {
+                GameAction::CastSpell { .. } | GameAction::CastSpellAlternative { .. } => true,
+                GameAction::CastSpellKicked { x_value, .. } => x_value.is_none_or(|x| x == 0),
+                _ => false,
+            };
+            (!its_own_loops && a.cast_card_id() == Some(c.id)).then_some((a, false))
+        }));
+    }
+}
+
 /// One walk of `seat`'s hand for every specialty block's entry predicate.
 fn hand_specialties(state: &GameState, seat: usize, facts: &BoardFacts) -> u32 {
-    use crate::card::Keyword;
     let mut m = 0;
     for c in state.players[seat].hand.iter() {
-        let def = &c.definition;
-        for kw in &def.keywords {
-            m |= match kw {
-                Keyword::Delve => spec::DELVE,
-                Keyword::Convoke | Keyword::Improvise | Keyword::TapCreaturesForGeneric => spec::CONVOKE,
-                Keyword::Conspire => spec::CONSPIRE,
-                Keyword::Kicker(_) | Keyword::Offspring(_) => spec::KICKER,
-                Keyword::Multikicker(_) => spec::MULTIKICKER,
-                Keyword::Replicate(_) | Keyword::ReplicateEnergy(_) | Keyword::ReplicateTap(_) => {
-                    spec::REPLICATE
-                }
-                Keyword::Buyback(_) => spec::BUYBACK,
-                Keyword::Entwine(_) => spec::ENTWINE,
-                Keyword::Squad(_) => spec::SQUAD,
-                Keyword::Casualty(_) | Keyword::Bargain => spec::SAC_EXTRA,
-                Keyword::Splice(..) | Keyword::SpliceOntoInstantOrSorcery(_) => spec::SPLICE,
-                _ => 0,
-            };
-        }
-        if def.static_abilities.iter().any(|sa| {
-            matches!(
-                sa.effect,
-                crate::effect::StaticEffect::SacrificeCostReduction { .. }
-                    | crate::effect::StaticEffect::ExileFromHandCostReduction { .. }
-            )
-        }) {
-            m |= spec::SAC_EXTRA;
-        }
-        if def.gift.is_some() {
-            m |= spec::GIFT;
-        }
-        if facts.grants_offspring && def.is_creature() {
-            m |= spec::KICKER;
-        }
-        if facts.grants_squad && def.is_permanent() && !def.is_land() {
-            m |= spec::SQUAD;
-        }
-        if facts.grants_sticker_kicker && def.is_creature() {
-            m |= spec::KICKERS;
-        }
-        if facts.grants_casualty && (def.is_instant() || def.is_sorcery()) {
-            m |= spec::SAC_EXTRA;
-        }
-        if facts.grants_artifact_casualty
-            && def.is_artifact()
-            && !def.supertypes.contains(&crate::card::Supertype::Legendary)
-        {
-            m |= spec::SAC_EXTRA;
-        }
-        // A grant's filter may reach past instants and sorceries ("noncreature
-        // spells" — an artifact too); the block asks `spell_has_conspire`.
-        if facts.grants_conspire && !def.is_land() {
-            m |= spec::CONSPIRE;
-        }
-        if state.players[seat].next_spell_convoke_this_turn || state.players[seat].next_spell_improvise_this_turn {
-            m |= spec::CONVOKE;
-        }
-        // Gorex's filtered delve rides the delve block, and so does every
-        // spell under Teval's grant.
-        if def.graveyard_exile_cost.is_some() || (facts.grants_delve && !def.is_land()) {
-            m |= spec::DELVE;
-        }
-        if matches!(
-            def.effect,
-            Effect::Spree { .. }
-                | Effect::Tiered { .. }
-                | Effect::ChooseModesCast { .. }
-                | Effect::ChooseModesByPoints { .. }
-        ) {
-            m |= spec::SPREE;
-        }
-        if !def.kicker_options.is_empty() {
-            m |= spec::KICKERS;
-        }
-        if def.bestow.is_some() {
-            m |= spec::BESTOW;
-        }
-        if def.adventure.is_some() {
-            m |= spec::ADVENTURE;
-        }
-        if def.omen.is_some() {
-            m |= spec::OMEN;
-        }
-        if def.prototype.is_some() {
-            m |= spec::PROTOTYPE;
-        }
-        if def.split.as_deref().is_some_and(|s| !s.aftermath) {
-            m |= spec::SPLIT;
-        }
-        if def.split.as_deref().is_some_and(|s| s.fuse) {
-            m |= spec::FUSE;
-        }
-        if def.back_face.is_some() {
-            m |= spec::BACK;
-        }
-        if def.alternative_cost.is_some() {
-            m |= spec::ALT_COST;
-        }
+        m |= card_specialties(state, seat, facts, &c.definition);
     }
     // A convoke *grant* is a board property; the block tested it per hand
     // card, which ran a whole-battlefield walk once per card per tick.
@@ -12561,6 +12504,110 @@ fn hand_specialties(state: &GameState, seat: usize, facts: &BoardFacts) -> u32 {
         m |= spec::REPLICATE;
     }
     if facts.grants_alt_cost {
+        m |= spec::ALT_COST;
+    }
+    m
+}
+
+/// One card's part of [`hand_specialties`].
+fn card_specialties(state: &GameState, seat: usize, facts: &BoardFacts, def: &CardDefinition) -> u32 {
+    use crate::card::Keyword;
+    let mut m = 0;
+    for kw in &def.keywords {
+        m |= match kw {
+            Keyword::Delve => spec::DELVE,
+            Keyword::Convoke | Keyword::Improvise | Keyword::TapCreaturesForGeneric => spec::CONVOKE,
+            Keyword::Conspire => spec::CONSPIRE,
+            Keyword::Kicker(_) | Keyword::Offspring(_) => spec::KICKER,
+            Keyword::Multikicker(_) => spec::MULTIKICKER,
+            Keyword::Replicate(_) | Keyword::ReplicateEnergy(_) | Keyword::ReplicateTap(_) => {
+                spec::REPLICATE
+            }
+            Keyword::Buyback(_) => spec::BUYBACK,
+            Keyword::Entwine(_) => spec::ENTWINE,
+            Keyword::Squad(_) => spec::SQUAD,
+            Keyword::Casualty(_) | Keyword::Bargain => spec::SAC_EXTRA,
+            Keyword::Splice(..) | Keyword::SpliceOntoInstantOrSorcery(_) => spec::SPLICE,
+            _ => 0,
+        };
+    }
+    if def.static_abilities.iter().any(|sa| {
+        matches!(
+            sa.effect,
+            crate::effect::StaticEffect::SacrificeCostReduction { .. }
+                | crate::effect::StaticEffect::ExileFromHandCostReduction { .. }
+        )
+    }) {
+        m |= spec::SAC_EXTRA;
+    }
+    if def.gift.is_some() {
+        m |= spec::GIFT;
+    }
+    if facts.grants_offspring && def.is_creature() {
+        m |= spec::KICKER;
+    }
+    if facts.grants_squad && def.is_permanent() && !def.is_land() {
+        m |= spec::SQUAD;
+    }
+    if facts.grants_sticker_kicker && def.is_creature() {
+        m |= spec::KICKERS;
+    }
+    if facts.grants_casualty && (def.is_instant() || def.is_sorcery()) {
+        m |= spec::SAC_EXTRA;
+    }
+    if facts.grants_artifact_casualty
+        && def.is_artifact()
+        && !def.supertypes.contains(&crate::card::Supertype::Legendary)
+    {
+        m |= spec::SAC_EXTRA;
+    }
+    // A grant's filter may reach past instants and sorceries ("noncreature
+    // spells" — an artifact too); the block asks `spell_has_conspire`.
+    if facts.grants_conspire && !def.is_land() {
+        m |= spec::CONSPIRE;
+    }
+    if state.players[seat].next_spell_convoke_this_turn || state.players[seat].next_spell_improvise_this_turn {
+        m |= spec::CONVOKE;
+    }
+    // Gorex's filtered delve rides the delve block, and so does every
+    // spell under Teval's grant.
+    if def.graveyard_exile_cost.is_some() || (facts.grants_delve && !def.is_land()) {
+        m |= spec::DELVE;
+    }
+    if matches!(
+        def.effect,
+        Effect::Spree { .. }
+            | Effect::Tiered { .. }
+            | Effect::ChooseModesCast { .. }
+            | Effect::ChooseModesByPoints { .. }
+    ) {
+        m |= spec::SPREE;
+    }
+    if !def.kicker_options.is_empty() {
+        m |= spec::KICKERS;
+    }
+    if def.bestow.is_some() {
+        m |= spec::BESTOW;
+    }
+    if def.adventure.is_some() {
+        m |= spec::ADVENTURE;
+    }
+    if def.omen.is_some() {
+        m |= spec::OMEN;
+    }
+    if def.prototype.is_some() {
+        m |= spec::PROTOTYPE;
+    }
+    if def.split.as_deref().is_some_and(|s| !s.aftermath) {
+        m |= spec::SPLIT;
+    }
+    if def.split.as_deref().is_some_and(|s| s.fuse) {
+        m |= spec::FUSE;
+    }
+    if def.back_face.is_some() {
+        m |= spec::BACK;
+    }
+    if def.alternative_cost.is_some() {
         m |= spec::ALT_COST;
     }
     m
@@ -12697,6 +12744,7 @@ pub(super) fn cast_candidates<'a>(
     shared: Option<&SweepMana<'a>>,
 ) -> Vec<(GameAction, bool)> {
     let mut out = cast_candidates_all(state, seat, w, shared);
+    commander_ways(state, seat, w, &mut out);
     out.retain(|(a, _)| {
         let GameAction::CastSpell { card_id, .. } = a else { return true };
         state.players[seat]
@@ -30110,6 +30158,13 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
         }
         // Fallback lines (face-down morphs, discard-activated) only appear
         // when nothing else is castable, so their exact rank is moot.
+        GameAction::CastFaceDown { .. } => return 0,
+        // Pods: a convoked cast, and every other way of casting with no arm above, is the card it casts, a shade behind
+        // the plain cast that taps nobody.
+        a if state.commander_game() => match a.cast_card_id() {
+            Some(id) => (id, a.targets().0.cloned(), -1, 0),
+            None => return 0,
+        },
         _ => return 0,
     };
 
@@ -30126,6 +30181,9 @@ fn score_candidate(state: &GameState, seat: usize, action: &GameAction, w: &Eval
     // `find_card_anywhere` doesn't walk the command zone.
     let card = state.find_card_anywhere(card_id).or_else(|| match action {
         GameAction::CastFromCommandZone { .. } | GameAction::CastMutate { .. } => {
+            state.players[seat].command.iter().find(|c| c.id == card_id)
+        }
+        a if state.commander_game() && a.cast_card_id().is_some() => {
             state.players[seat].command.iter().find(|c| c.id == card_id)
         }
         _ => None,

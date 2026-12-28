@@ -2443,7 +2443,6 @@ impl GameAction {
         )
     }
 
-    /// Slot 0 of [`Self::targets`], to fill in.
     /// The card cast, or whose ability is activated.
     pub fn announced_card(&self) -> Option<CardId> {
         match self {
@@ -2457,6 +2456,7 @@ impl GameAction {
         matches!(self, GameAction::CastSpellKicked { .. } | GameAction::CastSpellKickers { .. } | GameAction::CastSpellMultikicked { .. })
     }
 
+    /// Slot 0 of [`Self::targets`], to fill in.
     pub fn target_slot(&mut self) -> Option<&mut Option<Target>> {
         with_targets!(self, |target, _more| Some(target),
             GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
