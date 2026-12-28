@@ -386,12 +386,13 @@ pub fn i_know_all_i_see_all() -> CardDefinition {
 
 /// I Will Savor Your Agony — three of: a creature destroyed, a card, 5 life.
 pub fn i_will_savor_your_agony() -> CardDefinition {
-    let modes = vec![
+    let modes = [
         destroy(tgt(R::Creature)),
         Effect::Draw { who: tgt(R::Player), amount: n(1) },
         Effect::GainLife { who: tgt(R::Player), amount: n(5) },
     ];
-    scheme("I Will Savor Your Agony", Effect::ChooseModesCast { modes, min: 3, max: 3, allow_repeats: true })
+    // "You may choose the same mode more than once": each is printed three times.
+    scheme("I Will Savor Your Agony", Effect::ChooseN { picks: vec![0, 1, 2], modes: [modes.clone(), modes.clone(), modes].concat(), up_to: None })
 }
 
 /// Ignite the Cloneforge! — a copy of an opponent's permanent.

@@ -350,11 +350,34 @@ fn destroyed_exiled_and_taken() {
         ready(g, 0, catalog::llanowar_elves());
     });
     assert_eq!(g.battlefield.len(), 2, "Isamaru costs one");
+}
 
-    let g = motion(catalog::i_will_savor_your_agony, |g| {
-        ready(g, 1, catalog::craw_wurm());
-    });
-    assert!(g.stack.is_empty());
+/// CR 700.2d — I Will Savor Your Agony chooses the same mode more than once, and
+/// two modes may name one player; with no creature of theirs, "choose three"
+/// still takes three.
+#[test]
+fn savored_agony_repeats_a_mode() {
+    let play = |modes: Option<Vec<u8>>, theirs: usize| {
+        let mut drawn = 0;
+        let g = motion(catalog::i_will_savor_your_agony, |g| {
+            drawn = g.players[0].hand.len();
+            ready(g, 0, catalog::grizzly_bears());
+            for _ in 0..theirs {
+                ready(g, 1, catalog::craw_wurm());
+            }
+            if let Some(m) = modes {
+                script(g, [DecisionAnswer::Modes(m)]);
+            }
+        });
+        let board = |p| g.battlefield.iter().filter(|c| c.controller == p).count();
+        (board(0), board(1), g.players[0].hand.len() - drawn, g.players[0].life)
+    };
+    let life = play(Some(vec![1, 4, 7]), 0).3;
+    assert_eq!(play(None, 1), (1, 0, 1, life + 5));
+    assert_eq!(play(Some(vec![0, 3, 6]), 3), (1, 0, 0, life));
+    assert_eq!(play(Some(vec![1, 4, 7]), 1), (1, 1, 3, life));
+    let (mine, _, cards, end) = play(None, 0);
+    assert_eq!((mine, cards as i32 + (end - life) / 5), (1, 3));
 }
 
 /// "Target opponent chooses self or others": option 0 is self, and the others are the rest of the archenemy's opponents.

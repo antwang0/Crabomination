@@ -30887,7 +30887,7 @@ impl GameState {
             // player-per-mode cards print "each mode must target a different
             // player" (Shadrix Silverquill, Vindictive Lich), so a mode left
             // without a fresh player goes untargeted and does nothing.
-            let reuse_ok = !matches!(eff, Effect::ChooseN { .. });
+            let reuse_ok = !matches!(eff, Effect::ChooseN { .. }) || self.source_repeats_modes(source);
             let mut pick = order
                 .clone()
                 .into_iter()

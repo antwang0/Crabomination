@@ -244,8 +244,9 @@ Claimed: pod seeds 37700-37799; tests `recent_b::{desk_a..,playtest_z}`, `core_r
   has (an Equipment lending "whenever a creature you control deals combat damage", "when this leaves"; an emblem hearing a spell deal damage).
 - 💡 **Next, unclaimed: Vanguard (CR 902).** 98 avatars aren't in the game (29 of paper's, 69 of Magic Online's; `vanguard.rs` has eight and the shape), and no variant deals them. Schemes left approximate:
   Bow to My Command asks the active opponent alone for creatures (its whole team may tap); Dance, Pathetic Marionette's revealed creatures wait in exile.
-- **Gates:** on the tree before the last merge: card programs 31,886 / 0 strict, `core_rules` 4,476 / 0 with the audit gates; release-fast typecheck clean. Pods with debug assertions and strict answers: seeds
-  37700-37719 plain, 37720-37799 with persons playing listed plays (`CRAB_POD_BARE LISTED PERSON SALT`, 272 games): 0 panics, 0 stalls, 0 unlisted. Not run: `--bench`, clippy.
+- **Gates**, on the merged tree: card programs 31,919 / 0 strict, `core_rules` 4,476 / 0 with the audit gates; client 616 / 0, its opening-hand prompt and settings seen on a screen (not the watcher's Pause);
+  release-fast typecheck clean. Pods with debug assertions and strict answers: seeds 37700-37719 plain (120 games), 37720-37799 with persons playing listed plays (272), 37720-37789 as Archenemy with every
+  scheme (140): 0 panics, 0 stalls. Not run: `--bench`, clippy.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
 
