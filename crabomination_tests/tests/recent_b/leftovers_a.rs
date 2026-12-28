@@ -151,3 +151,36 @@ fn a_discount_by_mana_value_counts_x() {
     assert!(may(3, 4) && !may(3, 3));
     assert!(may(2, 4) && !may(2, 3));
 }
+
+/// CR 613.7 — a keyword lost this turn and gained afterwards is there: a spell, a counter or an Equipment after a Shadowspear.
+/// "Loses hexproof" takes "hexproof from blue" with it (CR 702.11d).
+#[test]
+fn a_keyword_gained_after_it_was_lost_is_there() {
+    use crabomination::effect::{Duration, Value};
+    let lose = |keyword| Effect::LoseKeyword { what: Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature), keyword, duration: Duration::EndOfTurn };
+    let mut g = pod(2);
+    let it = ready(&mut g, 0, catalog::darksteel_myr());
+    resolve(&mut g, &lose(Keyword::Indestructible), it, 1);
+    resolve(&mut g, &lose(Keyword::Hexproof), it, 1);
+    assert!(!has(&g, it, Keyword::Indestructible));
+    let what = Selector::ExactObjects(vec![it]);
+    for duration in [Duration::EndOfTurn, Duration::Permanent] {
+        let mut g = g.clone();
+        resolve(&mut g, &Effect::GrantKeyword { what: what.clone(), keyword: Keyword::Indestructible, duration }, it, 0);
+        assert!(has(&g, it, Keyword::Indestructible), "{duration:?}");
+        resolve(&mut g, &lose(Keyword::Indestructible), it, 1);
+        assert!(!has(&g, it, Keyword::Indestructible), "lost again");
+    }
+    let mut h = g.clone();
+    resolve(&mut h, &Effect::AddKeywordCounter { what, keyword: Keyword::Indestructible, amount: Value::ONE }, it, 0);
+    assert!(has(&h, it, Keyword::Indestructible), "a counter");
+    let boots = ready(&mut g, 0, catalog::swiftfoot_boots());
+    assert!(equip(&mut g, boots, it));
+    assert!(has(&g, it, Keyword::Hexproof), "Equipment attached since");
+
+    let mut g = pod(2);
+    let knight = ready(&mut g, 0, catalog::knight_of_grace());
+    assert!(has(&g, knight, Keyword::HexproofFromColor(crabomination::mana::Color::Black)));
+    resolve(&mut g, &lose(Keyword::Hexproof), knight, 1);
+    assert!(!has(&g, knight, Keyword::HexproofFromColor(crabomination::mana::Color::Black)));
+}

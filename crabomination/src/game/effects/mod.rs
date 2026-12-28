@@ -20214,36 +20214,10 @@ impl GameState {
                 Ok(())
             }
 
+            // CR 613.7 — at its own timestamp: what gains the keyword afterwards has it.
             Effect::LoseKeyword { what, keyword, duration } => {
-                let ids: Vec<_> = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .filter_map(|e| e.as_permanent_id())
-                    .collect();
-                for cid in ids {
-                    match duration {
-                        Duration::Permanent | Duration::EndOfTurn | Duration::EndOfCombat => {
-                            let Some(c) = self.battlefield_find_mut(cid) else { continue };
-                            let list = if matches!(duration, Duration::Permanent) {
-                                &mut c.removed_keywords
-                            } else {
-                                &mut c.removed_keywords_eot
-                            };
-                            if !list.contains(keyword) {
-                                list.push(keyword.clone());
-                            }
-                        }
-                        // "until your next untap step" (Ertai's Familiar's
-                        // phasing) — the EOT bag ended it a turn early.
-                        other => self.keyword_layer_effect(
-                            cid,
-                            crate::game::layers::Modification::RemoveKeyword(keyword.clone()),
-                            *other,
-                            ctx.controller,
-                            ctx.source.unwrap_or(CardId(0)),
-                        ),
-                    }
-                }
+                let ids = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id()).collect();
+                self.lose_keyword(ids, keyword.clone(), *duration, ctx);
                 Ok(())
             }
 
@@ -20259,22 +20233,13 @@ impl GameState {
                         matches!(k, K::Ward(_)) || k.is_protection() || k.is_hexproof()
                     }
                 };
-                let indefinite = matches!(duration, Duration::Permanent);
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let cp = self.computed_permanent(cid);
                     let walks: Vec<crate::card::Keyword> =
                         cp.iter().flat_map(|cp| cp.keywords().iter()).filter(|k| family(k)).cloned().collect();
-                    let Some(c) = self.battlefield_find_mut(cid) else { continue };
-                    let list = if indefinite {
-                        &mut c.removed_keywords
-                    } else {
-                        &mut c.removed_keywords_eot
-                    };
                     for kw in walks {
-                        if !list.contains(&kw) {
-                            list.push(kw);
-                        }
+                        self.lose_keyword([cid].into_iter().collect(), kw, *duration, ctx);
                     }
                 }
                 Ok(())

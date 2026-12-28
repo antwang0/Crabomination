@@ -20461,6 +20461,31 @@ impl GameState {
         });
     }
 
+    /// `Effect::LoseKeyword` on `ids`, as one layer-6 effect.
+    pub(crate) fn lose_keyword(
+        &mut self,
+        ids: crate::game::layers::AffectedIds,
+        kw: crate::card::Keyword,
+        duration: crate::effect::Duration,
+        ctx: &crate::game::effects::EffectContext,
+    ) {
+        use crate::game::layers::{AffectedPermanents, ContinuousEffect, Layer, Modification};
+        if ids.is_empty() {
+            return;
+        }
+        let duration = self.effect_duration_for(duration, ctx.controller);
+        let timestamp = self.next_timestamp();
+        self.add_continuous_effect(ContinuousEffect {
+            timestamp,
+            source: ctx.source.unwrap_or(CardId(0)),
+            affected: AffectedPermanents::Specific(ids),
+            layer: Layer::L6Ability,
+            sublayer: None,
+            duration,
+            modification: Modification::RemoveKeyword(kw),
+        });
+    }
+
     /// `Effect::GrantKeyword`'s three carriers by duration: the per-instance
     /// EOT bag (end of turn / combat), the printed list (permanent — a
     /// leak-free no-op since indefinite grants don't expire), or a layer-6
@@ -20477,22 +20502,18 @@ impl GameState {
             // "Until end of combat" (CR 511.3) falls to the layer-6 effect
             // below, which ends with the combat phase; the EOT bag lasts the turn.
             Duration::EndOfTurn => self.grant_keyword_eot(cid, kw),
-            // CR 613.7 — a grant after a "loses all abilities" effect outlives
-            // it, which a keyword baked onto the printed list would not (Hellcat,
-            // Undying Vigilante): go in as a later-timestamped layer-6 effect.
-            Duration::Permanent if self.computed_permanent(cid).is_some_and(|c| c.lost_all_abilities) => self
-                .keyword_layer_effect(
-                    cid,
-                    crate::game::layers::Modification::AddKeyword(kw),
-                    Duration::Permanent,
-                    ctx.controller,
-                    ctx.source.unwrap_or(CardId(0)),
-                ),
+            // CR 613.7 — a grant after a "loses all abilities" or a "loses [keyword]" outlives it, which a keyword baked onto
+            // the printed list would not (Hellcat, Undying Vigilante): in as a later-timestamped layer-6 effect.
             Duration::Permanent => {
                 if let Some(c) = self.battlefield_find_mut(cid)
                     && !c.definition.keywords.contains(&kw)
                 {
-                    c.bake_grant().keywords.push(kw);
+                    c.bake_grant().keywords.push(kw.clone());
+                }
+                if self.computed_permanent(cid).is_some_and(|c| !c.keywords().contains(&kw)) {
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let add = crate::game::layers::Modification::AddKeyword(kw);
+                    self.keyword_layer_effect(cid, add, Duration::Permanent, ctx.controller, source);
                 }
             }
             other => self.keyword_layer_effect(
