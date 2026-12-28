@@ -1496,7 +1496,7 @@ fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
 /// A player-facing label for an alternative cost: the mana plus any non-mana
 /// riders (return-to-hand / sacrifice / pitch / life), so a {0}-mana cost like
 /// Escape Detection's "return a blue creature" still reads in the cast prompt.
-fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
+pub(crate) fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mana = format_mana_cost_for_label(&a.mana_cost);
     if !mana.is_empty() {
@@ -1516,6 +1516,9 @@ fn format_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     }
     if let Some((_, n)) = &a.tap_creatures {
         parts.push(format!("Tap {n} creature{}", if *n == 1 { "" } else { "s" }));
+    }
+    for (what, n) in &a.discard_filters {
+        parts.push(format!("Discard {}", super::cost_words::cards(what, *n)));
     }
     if a.life_cost > 0 {
         parts.push(format!("Pay {} life", a.life_cost));

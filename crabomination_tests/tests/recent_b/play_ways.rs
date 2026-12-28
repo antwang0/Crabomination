@@ -8,6 +8,7 @@ use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnS
 use crabomination::game::{GameState, drain_stack};
 use crabomination::net::{PlayWay, WayZone};
 
+use super::cmdr_kit::on_top;
 use super::judge_kit::*;
 
 /// Seat 0 is a person, with mana for anything: every choice made on the way is put to it.
@@ -1241,4 +1242,43 @@ fn a_copier_is_offered_with_a_spell_to_copy() {
         flood(&mut g, 0);
         assert!(offers(&g), "{index}");
     }
+}
+
+/// CR 601.3e: what Sen Triplets and Xanathar let you play is offered, a land and a spell, and no more of their hand once the turn is over.
+#[test]
+fn an_opponents_hand_and_library_are_offered() {
+    use crabomination::effect::{Effect, PlayerRef};
+    let mut g = person(3);
+    let source = ready(&mut g, 0, catalog::sol_ring());
+    let (land, bear) = (hand(&mut g, 1, catalog::forest()), hand(&mut g, 1, catalog::grizzly_bears()));
+    let top = on_top(&mut g, 2, catalog::hill_giant());
+    let zones = |g: &GameState| [land, bear, top].map(|id| ways(g, id).first().map(|w| w.zone));
+    assert_eq!(zones(&g), [None; 3]);
+    let of = |n| PlayerRef::Seat(n);
+    resolve(&mut g, &Effect::MayPlayHandOfThisTurn { who: of(1) }, source, 0);
+    resolve(&mut g, &Effect::MayPlayLibraryTopOfThisTurn { who: of(2) }, source, 0);
+    assert_eq!(zones(&g), [Some(WayZone::TheirHand), Some(WayZone::TheirHand), Some(WayZone::TheirLibrary)]);
+    take(&mut g, bear, "Cast it", None);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().controller, 0);
+}
+
+/// CR 903.8, 118.9: a commander is offered for a cost something gives it, by each card that pays it.
+#[test]
+fn a_commander_is_offered_for_a_lent_cost() {
+    let mut g = person(2);
+    let chief = g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()])[0];
+    let white = hand(&mut g, 0, catalog::serra_angel());
+    hand(&mut g, 0, catalog::grizzly_bears());
+    let labels = |g: &GameState| ways(g, chief).into_iter().map(|w| w.label).collect::<Vec<_>>();
+    assert_eq!(labels(&g), Vec::<String>::new());
+    ready(&mut g, 1, catalog::dream_halls());
+    let said = labels(&g);
+    assert_eq!(said, ["Cast it: Discard a white card"]);
+    take(&mut g, chief, "Discard", None);
+    if g.pending_decision.is_some() {
+        pick(&mut g, &[white]);
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(chief).is_some() && in_graveyard(&g, 0, white));
 }

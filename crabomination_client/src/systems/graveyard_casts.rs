@@ -84,6 +84,8 @@ pub(crate) fn strip_tiles(cv: &ClientView, targeting: &TargetingState, browser_o
         let badge = match w.zone {
             WayZone::Exile => format!("{} · exile", w.label),
             WayZone::TheirGraveyard => format!("{} · their graveyard", w.label),
+            WayZone::TheirHand => format!("{} · their hand", w.label),
+            WayZone::TheirLibrary => format!("{} · their library", w.label),
             WayZone::Outside => format!("{} · sideboard", w.label),
             _ => w.label.clone(),
         };

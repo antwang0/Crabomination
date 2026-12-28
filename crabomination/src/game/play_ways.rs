@@ -73,6 +73,13 @@ impl GameState {
             for c in other.graveyard.iter() {
                 self.lent_way(template, seat, c, WayZone::TheirGraveyard, "Cast it", &mut out);
             }
+            // Sen Triplets; Xanathar, Guild Kingpin.
+            for c in other.hand.iter().filter(|c| self.foreign_hand_seat(seat, c.id).is_some()) {
+                self.their_card_way(template, seat, c, WayZone::TheirHand, &mut out);
+            }
+            if let Some(c) = other.library.first().filter(|c| self.foreign_library_top_seat(seat, c.id).is_some()) {
+                self.their_card_way(template, seat, c, WayZone::TheirLibrary, &mut out);
+            }
         }
         for c in self.exile.iter() {
             self.exile_ways(template, seat, c, &mut out);
@@ -284,18 +291,8 @@ impl GameState {
         }
         if zone != WayZone::Command {
             self.lent_payment_ways(template, seat, c, zone, out);
-        } else if let Some(alt) = def.alternative_cost.as_ref().filter(|a| a.exile_filter.is_none() && !a.mana_cost.symbols.is_empty()) {
-            // Affordable when the printed cost may not be (More Than Meets the Eye).
-            let act = GameAction::CastFromCommandZone {
-                card_id,
-                target: None,
-                additional_targets: vec![],
-                mode: None,
-                x_value: None,
-                alternative: true,
-                pitch_card: None,
-            };
-            self.offer(template, c, zone, format!("Cast for {} instead", self.price(seat, c, zone, &alt.mana_cost)), false, act.clone(), act, out);
+        } else {
+            self.commander_alternative(template, seat, c, out);
         }
         if let Some(cost) = def.has_kicker() {
             let label = format!("Cast kicked {}", cost.summary());
@@ -370,6 +367,35 @@ impl GameState {
             plain(format!("Cast for {} instead", self.price(seat, c, zone, &alt.mana_cost)), act);
         }
         self.mutate_ways(template, seat, c, zone, out);
+    }
+
+    /// CR 903.8, 118.9 — a commander for its own alternative cost (More Than Meets the Eye) or one something gives it (Fist of Suns,
+    /// Dream Halls), for each card of the hand that pays it where one is exiled.
+    fn commander_alternative(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
+        let Some(alt) = self.effective_alternative_cost_in(seat, super::actions::AltCastZone::Command, c.id) else { return };
+        let act = |pitch_card| GameAction::CastFromCommandZone {
+            card_id: c.id,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            alternative: true,
+            pitch_card,
+        };
+        if alt.exile_filter.is_some() {
+            for pitch in self.players[seat].hand.iter() {
+                let act = act(Some(pitch.id));
+                self.offer(template, c, WayZone::Command, format!("Cast by exiling {}", pitch.definition.name), false, act.clone(), act, out);
+            }
+        } else {
+            let mana = self.price(seat, c, WayZone::Command, &alt.mana_cost);
+            let label = match crate::server::view::format_alt_cost_label(&crate::card::AlternativeCost { mana_cost: Default::default(), ..alt.clone() }) {
+                beside if beside.is_empty() => format!("Cast for {mana} instead"),
+                beside if alt.mana_cost.symbols.is_empty() => format!("Cast it: {beside}"),
+                beside => format!("Cast for {mana} + {beside} instead"),
+            };
+            self.offer(template, c, WayZone::Command, label, false, act(None), act(None), out);
+        }
     }
 
     fn bestow_ways(&self, template: &GameState, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
@@ -537,6 +563,18 @@ impl GameState {
         }
         self.offer_cast(template, seat, c, zone, says.into(), &c.definition.effect, |(target, additional_targets), _| {
             GameAction::CastFromZoneWithoutPaying { card_id, target, additional_targets, mode: None, x_value: None }
+        }, out);
+    }
+
+    /// A card in another player's hand, or on their library, that `seat` may play as if it were in their own hand.
+    fn their_card_way(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
+        let card_id = c.id;
+        if c.definition.is_land() {
+            let act = GameAction::PlayLand(card_id);
+            return self.offer(template, c, zone, "Play it".into(), false, act.clone(), act, out);
+        }
+        self.offer_cast(template, seat, c, zone, "Cast it".into(), &c.definition.effect, |(target, additional_targets), _| {
+            GameAction::CastSpell { card_id, target, additional_targets, mode: None, x_value: None }
         }, out);
     }
 

@@ -224,6 +224,10 @@ those about what a permanent has been through were dry.**
   flashback, disturb, harmonize, mayhem, evoke, split halves, activated abilities, equip. `KnownCard::price` puts a gold chip on a hand card that costs other than it prints, and the
   command-zone badge knows more than the commander tax. `labelled` and `tagged` hold it over the catalog; their rows left are X, emerge and a target's own discount.
   The hand menu's morph, bestow, prototype, Adventure, foretell and plot rows are `KnownCard::way_prices`; a loyalty cost shows Carth's [+1] (`loyalty_cost_paid`).
+- ✅ **What the engine takes from a seat is offered to a person** (`meta_sweep offered`, `CRAB_POD_LISTED`; tests `play_ways`): a flashback or harmonize lent until end of turn
+  (**a Snapcaster's spell could not be cast from the client at all**), Scotty's beam, Kaito's abilities on the turn he is no planeswalker, abilities of buried cards and of planeswalkers at "X
+  target creatures" or "mana value X", X = 0 where a token has it, X tapped or exiled (Secluded Starforge, Osgir). What Sen Triplets and Xanathar let you play is a play way of its own (`WayZone::{TheirHand,TheirLibrary}`),
+  a commander's lent cost (Fist of Suns, Dream Halls) another. Twinning Staff and Mirrorpool name a spell on the stack.
 - ✅ Doc Aurlock's plots cost less from the hand, not off the library as Fblthp has it (CR 702.170a, `plot_total`).
 - ✅ Eleven cards, `decks::playtest_w`. Statics for them: `NoAlternativeCosts` (Htbr; CR 118.9), `ControllerIsFlagbearer`, `ControllerBargainsAnyPermanent`; `R::{Bargained,ExiledByWarp}`.
 - ⚠ An Aura or a "creature you don't control" Aura the sweep hangs on your own creature falls off at the first state-based check: `ways` rows of an Aura going are that.
