@@ -88,7 +88,10 @@ impl GameState {
             let leads = self.players[seat].command.iter().filter(|c| self.players[seat].commanders.contains(&c.id));
             let leads: Vec<_> = leads.map(|c| (**c.definition).clone()).collect();
             if !leads.is_empty() {
-                sub.seat_commanders(seat, leads);
+                sub.seat_worded_commanders(seat, leads);
+                // Their eminence is in the starting life brought along.
+                sub.players[seat].starting_life = self.players[seat].starting_life;
+                sub.players[seat].life = self.players[seat].starting_life;
             }
         }
         // The variant is the main game's.

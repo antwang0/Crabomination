@@ -12491,7 +12491,8 @@ impl BoardFacts {
 /// alternative and the kicked cast have their own loop.
 fn commander_ways(state: &GameState, seat: usize, w: &EvalWeights, out: &mut Vec<(GameAction, bool)>) {
     let p = &state.players[seat];
-    if p.commanders.is_empty() || p.command.is_empty() {
+    // At instant speed there is only a commander with flash, and its plain cast is offered.
+    if p.commanders.is_empty() || p.command.is_empty() || !state.can_cast_sorcery_speed(seat) {
         return;
     }
     let facts = BoardFacts::gather(state, seat);
