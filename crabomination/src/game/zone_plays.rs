@@ -16,7 +16,8 @@ impl GameState {
     }
 
     fn buried_play(&self, template: &GameState, seat: usize, c: &CardInstance) -> Option<ZonePlay> {
-        let lands = self.player_may_play_land_from_graveyard(seat, c.id);
+        // Kagha and Coram, of a land milled this turn too.
+        let lands = self.player_may_play_land_from_graveyard(seat, c.id) || self.milled_play_owner(seat, c.id).is_some();
         if lands && c.definition.is_land() {
             return self.zone_play(template, c, false, ZonePlayHow::Land, GameAction::PlayLandFromGraveyard(c.id));
         }

@@ -1207,6 +1207,19 @@ fn a_lent_flashback_is_offered() {
     assert_eq!(shown(&g), (true, Some(1)));
 }
 
+/// CR 107.3a: a spell whose X can't be 0 is offered with the mana for X = 1, and without it not.
+#[test]
+fn a_spell_with_no_x_of_zero_is_offered() {
+    let offered = |lands: usize| {
+        let mut g = person(2);
+        g.players[0].mana_pool = Default::default();
+        for i in 0..lands { ready(&mut g, 0, if i == 0 { catalog::island() } else { catalog::swamp() }); }
+        let id = hand(&mut g, 0, catalog::mind_grind());
+        crabomination::server::view::project(&g, 0).castable_hand.contains(&id)
+    };
+    assert_eq!((offered(2), offered(3)), (false, true));
+}
+
 /// CR 601.2c: "target creature with mana value X" reaches a token at X = 0.
 #[test]
 fn an_x_of_zero_is_an_x() {
@@ -1281,4 +1294,23 @@ fn a_commander_is_offered_for_a_lent_cost() {
     }
     drain_stack(&mut g);
     assert!(g.battlefield_find(chief).is_some() && in_graveyard(&g, 0, white));
+}
+
+/// CR 601.3e: Coram's milled cards are offered out of every graveyard, lands with the spells.
+#[test]
+fn what_coram_digs_up_is_offered() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = person(2);
+    let coram = ready(&mut g, 0, catalog::coram_the_undertaker());
+    let old = bury(&mut g, 1, catalog::forest());
+    let (bear, land) = (on_top(&mut g, 1, catalog::grizzly_bears()), on_top(&mut g, 1, catalog::forest()));
+    let mine = on_top(&mut g, 0, catalog::forest());
+    for (who, n) in [(PlayerRef::Seat(1), 2), (PlayerRef::Seat(0), 1)] {
+        resolve(&mut g, &Effect::Mill { who: Selector::Player(who), amount: Value::Const(n) }, coram, 0);
+    }
+    let offered = |id| !ways(&g, id).is_empty() || g.compute_hand_affordances(0).zone_plays.iter().any(|z| z.card == id);
+    assert_eq!([old, bear, land, mine].map(offered), [false, true, true, true]);
+    let mut h = g.clone();
+    take(&mut h, land, "Play it", None);
+    assert_eq!(h.battlefield_find(land).unwrap().controller, 0);
 }

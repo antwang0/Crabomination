@@ -72,6 +72,10 @@ impl GameState {
         for (_, other) in self.players.iter().enumerate().filter(|(i, _)| *i != seat) {
             for c in other.graveyard.iter() {
                 self.lent_way(template, seat, c, WayZone::TheirGraveyard, "Cast it", &mut out);
+                // Coram, the Undertaker.
+                if self.milled_play_owner(seat, c.id).is_some() {
+                    self.their_card_way(template, seat, c, WayZone::TheirGraveyard, &mut out);
+                }
             }
             // Sen Triplets; Xanathar, Guild Kingpin.
             for c in other.hand.iter().filter(|c| self.foreign_hand_seat(seat, c.id).is_some()) {
@@ -566,11 +570,12 @@ impl GameState {
         }, out);
     }
 
-    /// A card in another player's hand, or on their library, that `seat` may play as if it were in their own hand.
+    /// A card in another player's hand or graveyard, or on their library, that `seat` may play as if it were in their own hand.
     fn their_card_way(&self, template: &GameState, seat: usize, c: &CardInstance, zone: WayZone, out: &mut Vec<PlayWay>) {
         let card_id = c.id;
         if c.definition.is_land() {
-            let act = GameAction::PlayLand(card_id);
+            let buried = zone == WayZone::TheirGraveyard;
+            let act = if buried { GameAction::PlayLandFromGraveyard(card_id) } else { GameAction::PlayLand(card_id) };
             return self.offer(template, c, zone, "Play it".into(), false, act.clone(), act, out);
         }
         self.offer_cast(template, seat, c, zone, "Cast it".into(), &c.definition.effect, |(target, additional_targets), _| {

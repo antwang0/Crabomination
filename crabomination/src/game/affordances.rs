@@ -566,6 +566,8 @@ impl GameState {
                         .or_else(modal)
                         .or_else(|| (0..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
                         .or_else(one_target)
+                        // "X can't be 0" (Mind Grind).
+                        .or_else(|| shape(has_x.then_some(1).filter(|_| !names_x)?.into()))
                         .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;
                     Some(Self::sources_spent(template, &after, caster))
                 })
