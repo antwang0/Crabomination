@@ -198,6 +198,10 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
+## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — the rows the rulings passes left
+
+Claimed: the 🟡 rows of INCOMPLETE_CARDS' five rulings lists; the mb2 rows of `preview_gaps.py` (`decks::playtest_x`); tests `recent_b::leftovers_{a..}`; pod seeds 37500-37599.
+
 ## CLAIMED 2026-12-27 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — what a permanent has been through
 
 Claimed: pod seeds 37400-37499; tests `recent_b::states_{a..}`; `meta_sweep` relations in `meta_sweep_parts/states.rs` (sized, grown, hueless, grounded, turned, anew,
