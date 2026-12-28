@@ -942,3 +942,30 @@ fn a_keyword_given_for_good_is_another_instance() {
     let n = |k: &K| c.keywords().iter().filter(|x| *x == k).count();
     assert_eq!((n(&K::Annihilator(1)), n(&K::Flying)), (2, 1));
 }
+
+/// CR 702.29e — two landcyclings are two: Igneous Pouncer finds a Swamp or a Mountain, a person's pick; a bot's is the one it lacks.
+#[test]
+fn a_card_with_two_landcyclings_uses_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    let pouncer = g.add_card_to_hand(0, catalog::igneous_pouncer());
+    ready(&mut g, 0, catalog::swamp());
+    for d in [catalog::swamp(), catalog::mountain()] { g.add_card_to_library(0, d); }
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.priority.player_with_priority = 0;
+    let found = |g: &GameState| g.players[0].hand.iter().map(|c| c.definition.name).collect::<Vec<_>>();
+    let mut bot = g.clone();
+    bot.perform_action(A::Landcycle { card_id: pouncer }).unwrap();
+    drain_stack(&mut bot);
+    assert_eq!(found(&bot), ["Mountain"]);
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    g.perform_action(A::Landcycle { card_id: pouncer }).unwrap();
+    g.submit_decision(DecisionAnswer::Amount(0)).unwrap();
+    drain_stack(&mut g);
+    if g.pending_decision.is_some() {
+        let swamp = g.players[0].library.iter().find(|c| c.definition.name == "Swamp").map(|c| c.id);
+        g.submit_decision(DecisionAnswer::Search(swamp)).unwrap();
+        drain_stack(&mut g);
+    }
+    assert_eq!(found(&g), ["Swamp"]);
+}

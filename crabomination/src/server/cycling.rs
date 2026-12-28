@@ -50,25 +50,27 @@ pub(super) fn pick_cycle(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
         .find(|a| state.would_accept(a.clone()))
 }
 
-/// A card's landcycling cost and the land it finds (`None`: any basic).
-fn landcycling(d: &crate::card::CardDefinition) -> Option<(crate::mana::ManaCost, Option<crate::card::LandType>)> {
+/// A card's landcycling cost and the lands it finds (`None`: any basic; Igneous Pouncer has two at one cost).
+fn landcycling(d: &crate::card::CardDefinition) -> Option<(crate::mana::ManaCost, Vec<Option<crate::card::LandType>>)> {
     use crate::card::Keyword;
-    d.keywords.iter().find_map(|k| match k {
-        Keyword::Landcycling(mc, lt) => Some((mc.clone(), Some(*lt))),
-        Keyword::Typecycling(spec) => Some((spec.0.clone(), None)),
+    let mut all = d.keywords.iter().filter_map(|k| match k {
+        Keyword::Landcycling(mc, lt) => Some((mc, Some(*lt))),
+        Keyword::Typecycling(spec) => Some((&spec.0, None)),
         _ => None,
-    })
+    });
+    let (cost, first) = all.next()?;
+    Some((cost.clone(), std::iter::once(first).chain(all.map(|(_, lt)| lt)).collect()))
 }
 
-/// Whether landcycling for `lt` finds a land that makes a colour in `missing`.
-fn finds_a_color(state: &GameState, seat: usize, lt: Option<crate::card::LandType>, missing: crate::mana::ColorSet) -> bool {
-    match lt {
+/// Whether landcycling for one of `lts` finds a land that makes a colour in `missing`.
+fn finds_a_color(state: &GameState, seat: usize, lts: &[Option<crate::card::LandType>], missing: crate::mana::ColorSet) -> bool {
+    lts.iter().any(|lt| match *lt {
         Some(lt) => super::bot::land_type_color(lt).is_some_and(|col| missing.contains(col)),
         None => state.players[seat]
             .library
             .iter()
             .any(|l| l.definition.is_basic() && super::bot::land_covers(&l.definition, missing)),
-    }
+    })
 }
 
 /// `play_fixes::KEEP_CYCLER`: landcycling `c` throws away a card the seat's
@@ -86,7 +88,7 @@ pub(super) fn landcycles_a_castable_card(state: &GameState, seat: usize, c: &cra
     }
     let supply = super::bot::seat_color_supply(state, seat);
     let stuck = d.cost.symbols.iter().any(|s| matches!(s, crate::mana::ManaSymbol::Colored(col) if !supply.contains(*col)));
-    !stuck && !finds_a_color(state, seat, lt, super::bot::missing_colors(state, seat, Some(c.id)))
+    !stuck && !finds_a_color(state, seat, &lt, super::bot::missing_colors(state, seat, Some(c.id)))
 }
 
 /// CR 702.29e — a landcycle (`Landcycling` / `Typecycling`, FRA's "basic
@@ -159,7 +161,7 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) ->
                     // over four seeds, 2026-11-18) — a main colour's land
                     // arrives anyway, and the cycled card was a spell.
                     let fixes = !missing.is_empty() && stranded_soon && cycler_stuck && splash()
-                        && finds_a_color(state, seat, lt, missing);
+                        && finds_a_color(state, seat, &lt, missing);
                     (mc, fixes)
                 }
             };

@@ -4,7 +4,7 @@
 //! more than mana.
 
 use super::GameState;
-use crate::card::{AlternativeCost, CardInstance, Keyword, SelectionRequirement};
+use crate::card::{AlternativeCost, CardId, CardInstance, Keyword, SelectionRequirement};
 use crate::mana::ManaCost;
 
 /// What cycling a card costs.
@@ -71,6 +71,46 @@ impl GameState {
             }
             None => crate::effect::shortcut::sneak(lent),
         }
+    }
+
+    /// CR 702.29e — each typecycling `card` has, its own (Igneous Pouncer: two) and the one it was given: cost, what it finds,
+    /// and its name.
+    pub(crate) fn typecyclings(&self, card: &CardInstance) -> Vec<(ManaCost, SelectionRequirement, String)> {
+        use SelectionRequirement as R;
+        let own = card.definition.keywords.iter().filter_map(|kw| match kw {
+            Keyword::Landcycling(mc, lt) => Some((mc.clone(), R::Land.and(R::HasLandType(*lt)), format!("{lt:?}cycling"))),
+            Keyword::Typecycling(spec) => Some((spec.0.clone(), spec.1.clone(), "Typecycling".into())),
+            _ => None,
+        });
+        let lent = self.granted_typecycling_for(card).map(|(mc, find)| (mc, find, "Typecycling".into()));
+        let mut all: Vec<_> = own.collect();
+        all.extend(lent.filter(|(mc, find, _)| !all.iter().any(|(m, f, _)| m == mc && f == find)));
+        all
+    }
+
+    /// The one `p` uses: a person is asked; a bot finds what it has fewest of among those it can pay for and find.
+    pub(crate) fn typecycling_picked(&mut self, p: usize, card_id: CardId) -> Option<(ManaCost, SelectionRequirement)> {
+        let card = self.players[p].hand.iter().find(|c| c.id == card_id)?;
+        let mut all = self.typecyclings(card);
+        if all.len() > 1 {
+            all.retain(|(mc, ..)| self.could_pay_cost(p, &self.cycling_total(p, card_id, mc)));
+        }
+        let named = || all.iter().map(|(mc, _, name)| format!("{name} {}", mc.summary())).collect();
+        let i = match self.person_picks_option(p, Some(card_id), "Which do you cycle it for?", all.len(), named) {
+            Some(i) => i,
+            None if all.len() < 2 => 0,
+            None => {
+                let held = |find: &SelectionRequirement| {
+                    let me = &self.players[p];
+                    let lands = self.battlefield.iter().filter(|c| c.controller == p).chain(me.hand.iter());
+                    let have = lands.filter(|c| self.evaluate_requirement_on_card(find, c, p)).count();
+                    (!me.library.iter().any(|c| self.evaluate_requirement_on_card(find, c, p)), have)
+                };
+                (0..all.len()).min_by_key(|&i| held(&all[i].1))?
+            }
+        };
+        let (mc, find, _) = (i < all.len()).then(|| all.swap_remove(i))?;
+        Some((mc, find))
     }
 
     /// What `p` pays to cycle `card` from their hand, by its own cycling or one it was given.

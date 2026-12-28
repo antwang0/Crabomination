@@ -23771,33 +23771,11 @@ impl GameState {
     /// and discard triggers — typecycling *is* cycling); on the stack, a search
     /// for a card of the keyword's type.
     fn landcycle_card(&mut self, card_id: crate::card::CardId) -> Result<Vec<GameEvent>, GameError> {
-        use crate::card::Keyword;
         let seat = self.player_with_priority();
         if self.cycling_is_shut_off() {
             return Err(GameError::CardNotInHand(card_id));
         }
-        let (cycling_cost, filter) = self.players[seat]
-            .hand
-            .iter()
-            .find(|c| c.id == card_id)
-            .and_then(|c| {
-                c.definition
-                    .keywords
-                    .iter()
-                    .find_map(|kw| match kw {
-                        Keyword::Landcycling(mc, lt) => Some((
-                            mc.clone(),
-                            crate::card::SelectionRequirement::Land
-                                .and(crate::card::SelectionRequirement::HasLandType(*lt)),
-                        )),
-                        Keyword::Typecycling(spec) => {
-                            Some(((**spec).0.clone(), (**spec).1.clone()))
-                        }
-                        _ => None,
-                    })
-                    .or_else(|| self.granted_typecycling_for(c))
-            })
-            .ok_or(GameError::CardNotInHand(card_id))?;
+        let (cycling_cost, filter) = self.typecycling_picked(seat, card_id).ok_or(GameError::CardNotInHand(card_id))?;
         // CR 602.2a / 702.29a — the search is the ability, on the stack; the
         // discard is its cost. `Effect::Search` asks the library locks,
         // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
