@@ -112,6 +112,7 @@
 //!                       (CR 613.1)
 //!   meta_sweep keyed, abled  ... and so does one whose creatures were given eight
 //!                       keywords, or an activated and a triggered ability
+//!   meta_sweep shifted  to a card that names a creature type, a changeling is one (CR 702.73a)
 //!   meta_sweep sized, grown, hueless, grounded  ... every creature 5/5, or 4 bigger, or without flying; everything colorless
 //!   meta_sweep turned   a permanent that transformed is one printed as its back (CR 712.8d)
 //!   meta_sweep anew, nextday  what was used or triggered on an earlier turn is there again on this one (CR 602.5b)
@@ -275,6 +276,8 @@ mod ways;
 mod copies;
 #[path = "meta_sweep_parts/nought.rs"]
 mod nought;
+#[path = "meta_sweep_parts/bench_types.rs"]
+mod bench_types;
 #[path = "meta_sweep_parts/earlier.rs"]
 mod earlier;
 #[path = "meta_sweep_parts/arrangements.rs"]
@@ -1680,6 +1683,7 @@ const EVERY_CARD: &[&str] = &[
     "rot",
     "settled",
     "shed",
+    "shifted",
     "shut",
     "singled",
     "sized",
@@ -1840,6 +1844,7 @@ fn main() {
                     "heard" => if ev == "self" { None } else { aim::heard(&def, ev) },
                     "astray" => leave::astray(&def, ev),
                     "vain" => leave::vain(&def, ev),
+                    "shifted" => bench_types::shifted(&def, ev),
                     "tinted" | "typed" | "arted" | "sworn" | "swamped" | "keyed" | "abled" | "sized" | "grown" | "hueless" | "grounded" => printed::given(&def, ev, &mode),
                     "turned" => if ev == "self" { None } else { states::turned(&def, ev) },
                     "anew" | "nextday" => if matches!(ev, "etb" | "self") { None } else { states::anew(&def, ev, &mode) },
