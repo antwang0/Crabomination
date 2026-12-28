@@ -259,7 +259,18 @@ way of casting, combat damage against the rest, a land from the hand against one
 - ✅ **Tallies off the events**: a counter put on something this turn (Wakka, by proliferate), oil activity (anyone's oiled permanent), "destroyed by an opponent" (Cobra Trap, Karmic Justice, by any verb that destroys).
 - ✅ Tempt with Mayhem's caster's copies resolve first; the foes of a friend-or-foe spell sacrifice at once.
 - 🔧 **`run_effect_body` is 47 functions** behind `effect_arms::arm_group`, and **the pod's deck lists are the crate `crabomination_decks`** (PERF, "the effect match cut in 47").
-- 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0.
+- ✅ **CR 113.2c: what a card has and was given too is two abilities, and its player uses either** (`two_costs.rs`, `escape_extra.rs`): Snapcaster Mage on a Faithless Looting ({R}), Tectonic Reformation on a cycling
+  land, Lorehold's miracle, unearth, mayhem, sneak, madness, two escapes (Uro under Underworld Breach), two alternative costs it was given (Henzie, Fist of Suns), both landcyclings of Igneous Pouncer. The cheaper payable
+  one unasked; a person is asked where more than mana tells them apart. For good, a keyword whose instances each work is another instance (`Keyword::join`): annihilator, prowess, toxic.
+- ✅ **CR 607.2: what a lent escape exiles isn't "exiled with" the spell** (Abdel Adrian made a Soldier of each, Lumbering Battlement +2/+2). A buried card with several things to do has a row for each (`keyword_ways`).
+- ✅ **One road out of the graveyard** (`cast_out_of_graveyard`, nine copies of it before): refused, or stopped to ask, the card lies where it lay. An alternative cost, a modal back, mutate and a lent Adventure left it in hand.
+- ✅ **CR 702.103b: a bestowed permanent is an Aura to whatever asks** (Siona, Kor Spiritdancer, Bruna, Consecrate Land), and it, an attached reconfigure Equipment and an impending Overlord are no creatures to a static
+  read while the layers are gathered (`set_aside_as_creature`: Overwhelming Splendor, Blazethorn Scarecrow).
+- ✅ **A land tapped for mana is what it is now**: Crypt Ghast under Urborg, Nissa under Yavimaya. ⚠ `requirement_matches_card` reads the *printed* card: for one on the battlefield ask `evaluate_requirement_static_on`.
+- ✅ CR 120.1: nothing deals damage to a permanent that is no creature, planeswalker or battle. "Or pay {3}{B}", strive's asking and a graveyard counting itself, on a flashback. A sleeping play permission
+  (`MAY_PLAY_DORMANT`) crashed every view of the table.
+- 💡 New sweeps: `meta_sweep doubled | second | guised`, `ASK=2` (a person who pays by hand), and `burnt | shrunk | given | raised | flickered`.
+- 🔎 Dry: statics behind a "while" wrapper (66 variants, every reader peels), emblem statics (27), a direct `tapped = true`, a shuffle or a counter that goes round its door, a seat that defaults to 0, a second copy of each static (`second`), a push into a zone round its door.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-fifty-ninth, `01WRuXc3oC` routine) — the same thing done another way, and what a label says it costs
 
