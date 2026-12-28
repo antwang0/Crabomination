@@ -358,7 +358,7 @@ fn permitted(def: &CardDefinition, ev: &str) -> Option<Board> {
 
 /// `spurned`: a zone it lets a person play cards from, of which a pod's bot with nothing else to do plays none the whole turn.
 pub fn spurned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
-    use crabomination::server::bot::{Bot, HeuristicBot};
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
     let mut b = permitted(def, ev)?;
     let me = b.me;
     b.g.players[me].hand.clear();
@@ -379,13 +379,14 @@ pub fn spurned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     if open.is_empty() { return None; }
     let p = &mut b.g.players[me];
     (p.wants_ui, p.manual_mana) = (false, false);
-    let mut bots: Vec<HeuristicBot> = (0..b.g.players.len()).map(|_| HeuristicBot::new()).collect();
+    let mut bots: Vec<HeuristicBot> = (0..b.g.players.len()).map(|_| HeuristicBot::with_weights(EvalWeights::commander())).collect();
     let turn = b.g.turn_number;
+    if std::env::var_os("DBG").is_some() { eprintln!("{open:?} {:?}", crabomination::server::bot::cast_proposals(&b.g, me)); }
     for _ in 0..200 {
         if b.g.turn_number != turn || b.g.is_game_over() { break; }
         let Some((_, a)) = (0..bots.len()).find_map(|s| bots[s].next_action(&b.g, s).map(|a| (s, a))) else { break };
         if std::env::var_os("DBG").is_some() { eprintln!("{:?} {a:?}", b.g.step); }
-        let id = match &a { GameAction::PlayLand(id) | GameAction::PlayLandFromGraveyard(id) => Some(*id), a => a.announced_card() };
+        let id = match &a { GameAction::PlayLand(id) | GameAction::PlayLandFromGraveyard(id) | GameAction::Plot { card_id: id } => Some(*id), a => a.announced_card() };
         if let Some(zone) = open.iter().find(|(_, o)| Some(*o) == id).map(|o| o.0) { open.retain(|o| o.0 != zone); }
         if b.g.perform_action(a).is_err() && b.g.perform_action(GameAction::PassPriority).is_err() { break; }
     }

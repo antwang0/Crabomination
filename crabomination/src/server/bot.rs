@@ -7471,7 +7471,9 @@ fn exactly_x_targets(
         Effect::DestroyTargets { filter } => (&20, filter),
         _ => return None,
     };
-    let friendly = friendly.unwrap_or_else(|| body.prefers_friendly_target_for_slot(0, None));
+    let friendly = friendly.unwrap_or_else(|| {
+        body.prefers_friendly_target_for_slot(0, None) && !(state.commander_game() && filter.excludes_your_side())
+    });
     let ok = |t: &Target| {
         state.evaluate_requirement_static(filter, t, seat, Some(source))
             && state.check_target_legality(t, seat).is_ok()
@@ -7501,8 +7503,23 @@ fn exactly_x_targets(
         .into_iter()
         .map(|(_, id)| Target::Permanent(id))
         .chain(players.into_iter().map(Target::Player).filter(|t| ok(t)))
-        .take((x_max as usize).min(*max_targets as usize))
         .collect();
+    // Pods: "of the creature type of your choice", "with different mana values" (Selective Snare, Long Rest) turn on what
+    // is picked already.
+    if state.commander_game() && filter.mentions_cross_slot() {
+        let led_by = |first: &Target| {
+            let mut kept: Vec<Option<Target>> = vec![Some(first.clone())];
+            for t in picks.iter().filter(|t| *t != first) {
+                if state.cross_slot_targets_ok(filter, t, &kept) {
+                    kept.push(Some(t.clone()));
+                }
+            }
+            kept.into_iter().flatten().collect::<Vec<_>>()
+        };
+        // The most of them, the bigger lead on a tie.
+        picks = picks.iter().take(20).map(led_by).rev().max_by_key(Vec::len).unwrap_or_default();
+    }
+    picks.truncate((x_max as usize).min(*max_targets as usize));
     if picks.is_empty() {
         return None;
     }
@@ -8543,6 +8560,16 @@ fn buried_aims(state: &GameState, c: &crate::card::CardInstance, effect: &Effect
     }
 }
 
+/// Pods: a slot that is an opponent's by its words, or by what is done to it. "It deals damage equal to its power to target
+/// creature you don't control" follows a counter on ours, and the whole read as a boon, so no bite was ever cast (Nature's Way,
+/// Venom Blast), nor "tap up to one target creature an opponent controls" (Stunning Shot).
+fn slot_is_for_them(state: &GameState, eff: &Effect, slot: usize, mode: Option<usize>) -> bool {
+    let Ok(slot) = u8::try_from(slot) else { return false };
+    state.commander_game()
+        && (!eff.prefers_friendly_target_for_slot(slot, mode)
+            || eff.target_filter_for_slot_in_mode_kicked(slot, mode, false).is_some_and(|f| f.excludes_your_side()))
+}
+
 /// `target_polarity_guard`: the cast's permanent targets sit on the wrong
 /// side of the table for its effect — a pure boon aimed at an opponent's
 /// permanent, or hostile removal aimed at the caster's own when the slot
@@ -8574,7 +8601,13 @@ fn target_polarity_misaimed(
     }) || stat_change_kills(eff);
     if eff.prefers_friendly_target() {
         return !hostile_leaf
-            && target.into_iter().chain(extras).filter_map(controller_of).any(|c| !state.same_team(c, seat));
+            && target
+                .into_iter()
+                .chain(extras)
+                .enumerate()
+                .filter(|&(i, _)| !slot_is_for_them(state, eff, i, mode))
+                .filter_map(|(_, t)| controller_of(t))
+                .any(|c| !state.same_team(c, seat));
     }
     hostile_leaf
         && target.and_then(controller_of) == Some(seat)
@@ -9134,6 +9167,9 @@ fn polarity_misaimed(state: &GameState, seat: usize, action: &GameAction, any_st
     if view.prefers_friendly_target() && !hostile_to_target(view) && before_damage {
         let theirs_slot = extras.iter().enumerate().any(|(i, t)| {
             let Target::Permanent(id) = t else { return false };
+            if slot_is_for_them(state, view, i + 1, None) {
+                return false;
+            }
             !view.target_filter_for_slot_in_mode_kicked(u8::try_from(i + 1).unwrap_or(u8::MAX), None, false).is_some_and(requirement_restricts_to_your_creatures)
                 && state
                     .battlefield
@@ -13042,6 +13078,7 @@ fn cast_candidates_all<'a>(
         }
         for i in 0..modes.unwrap_or(1) {
             let mode = modes.map(|_| i);
+            let mut x_value = x_value;
             // Pick a target appropriate to the chosen mode (ChooseMode
             // mode-aware filter check happens in the cast paths).
             // Multi-target shapes (Snow Day, Homesickness, Cost of
@@ -13132,9 +13169,28 @@ fn cast_candidates_all<'a>(
                     None => continue,
                 }
             } else if mode_effect.requires_target() {
-                let (t, mut extras) = state.auto_targets_for_effect_all_slots_x(
+                let (mut t, mut extras) = state.auto_targets_for_effect_all_slots_x(
                     mode_effect, seat, mode, false, None, x_value,
                 );
+                // Pods: "target creature with mana value X" (Entrancing Melody, Kaervek's Purge) has one at some X the
+                // mana also pays for: the most there is.
+                if let Some(most) = x_value.filter(|&x| x > 0 && state.commander_game()) {
+                    let friendly = mode_effect.prefers_friendly_target_for_slot(0, mode);
+                    let wanted = |t: &Option<Target>| match t {
+                        Some(Target::Permanent(id)) => {
+                            state.battlefield_find(*id).is_none_or(|p| state.same_team(p.controller, seat) == friendly)
+                        }
+                        Some(_) => true,
+                        None => false,
+                    };
+                    if !wanted(&t) {
+                        let at = |x| state.auto_targets_for_effect_all_slots_x(mode_effect, seat, mode, false, Some(c.id), Some(x));
+                        if let Some((x, aims)) = (0..most).rev().map(|x| (x, at(x))).find(|(_, (t, _))| wanted(t)) {
+                            x_value = Some(x);
+                            (t, extras) = aims;
+                        }
+                    }
+                }
                 // `RF_PICKS`: "up to one target" with nothing to aim at is
                 // still a cast (Tam's Resistance's Empower Jace 4 was never
                 // taken targetless: 0 of 788 casts, 285 empty-board turns).
@@ -25536,7 +25592,7 @@ fn affords_with_fewer_pips(state: &GameState, seat: usize, card: &crate::card::C
     if !state.commander_game() {
         return false;
     }
-    let its_own = card.definition.static_abilities.iter().any(|sa| {
+    let its_own = state.live_statics(card).iter().any(|sa| {
         matches!(sa.effect, S::SelfColoredCostReducedIf { .. } | S::SelfColoredCostReducedPer { .. })
     });
     let lent = |c: &crate::card::CardInstance| {
@@ -26105,6 +26161,12 @@ pub fn max_affordable_x_for_def(
     if !x_relevant(def) {
         return 0;
     }
+    match x_cards_to_give(state, seat, def) {
+        // The cards are the whole of X's price (Haunting Misery), or half of it (Scorched Earth).
+        Some(cards) if !def.cost.has_x() => return cards,
+        Some(cards) => return cards.min(max_x_for_mana(state, seat, def, extra, w)),
+        None => {}
+    }
     // X paid in LIFE, not mana (Toxic Deluge's "pay X life"): enough to clear
     // the toughest opposing creature, keeping five life in hand.
     if def
@@ -26157,6 +26219,34 @@ pub fn max_affordable_x_for_def(
             .count() as u32;
         return fodder.min(answers);
     }
+    max_x_for_mana(state, seat, def, extra, w)
+}
+
+/// Pods: "as an additional cost, discard X cards" / "exile X creature cards from your graveyard": how many the seat will part
+/// with, three out of the hand at most. X was as big as the mana, and the cast refused (Haunting Misery, Sickening Dreams).
+fn x_cards_to_give(state: &GameState, seat: usize, def: &CardDefinition) -> Option<u32> {
+    use crate::card::AdditionalCastCost as A;
+    if !state.commander_game() {
+        return None;
+    }
+    let p = &state.players[seat];
+    let of = |cards: &[crate::card::CardInstance], filter: &crate::card::SelectionRequirement| {
+        cards.iter().filter(|c| state.evaluate_requirement_on_card(filter, c, seat)).count()
+    };
+    // The spell itself is one of the hand.
+    let spell = |filter: &crate::card::SelectionRequirement| {
+        p.hand.iter().any(|c| c.definition.name == def.name && state.evaluate_requirement_on_card(filter, c, seat))
+    };
+    def.additional_cast_cost.iter().find_map(|c| match c {
+        A::DiscardXFromCost => Some((p.hand.len() as u32).saturating_sub(1).min(3)),
+        A::DiscardXMatchingFromCost { filter } => Some((of(&p.hand, filter) as u32).saturating_sub(u32::from(spell(filter))).min(3)),
+        A::ExileFromGraveyardXFromCost { filter } => Some(of(&p.graveyard, filter) as u32),
+        _ => None,
+    })
+}
+
+/// The largest X the seat's mana pays for.
+fn max_x_for_mana(state: &GameState, seat: usize, def: &CardDefinition, extra: u32, w: &EvalWeights) -> u32 {
     // Everything the seat could still produce, not just what's floating --
     // see `available_mana`. Sizing X off the floating pool alone only
     // worked back when the bot tapped out before deciding anything.
@@ -30434,7 +30524,7 @@ fn target_arm_variants(
 
 /// Every cast a bot would weigh in `seat`'s main phase, legal ones only: what `meta_sweep unbotted` holds against the hand.
 pub fn cast_proposals(state: &GameState, seat: usize) -> Vec<GameAction> {
-    cast_candidates(state, seat, &EvalWeights::default(), None)
+    cast_candidates(state, seat, &EvalWeights::commander(), None)
         .into_iter()
         .filter(|(a, ok)| *ok || GameState::would_accept_on(state, a.clone()))
         .map(|(a, _)| a)

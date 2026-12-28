@@ -51,6 +51,7 @@
 //!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
 //!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
 //!   meta_sweep spurned   a zone a permission opens that a bot with nothing else to do plays nothing from
+//!   meta_sweep hoarded   the one card in hand, castable, that its bot has not cast two rounds of the table later
 //!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
@@ -1559,6 +1560,7 @@ const EVERY_CARD: &[&str] = &[
     "unbotted",
     "sided",
     "shunned",
+    "hoarded",
     "guised",
     "second",
     "abled",
@@ -1769,9 +1771,10 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
-                    "shunned" => if ev == "etb" { ways::shunned(&def) } else { None },
-                    "sided" => if ev == "etb" { ways::sided(&def) } else { None },
-                    "unbotted" => if ev == "etb" { ways::unbotted(&def) } else { None },
+                    "hoarded" => if ev == if perm { "etb" } else { "self" } { ways::hoarded(&def) } else { None },
+                    "shunned" => if ev == if perm { "etb" } else { "self" } { ways::shunned(&def) } else { None },
+                    "sided" => if ev == if perm { "etb" } else { "self" } { ways::sided(&def) } else { None },
+                    "unbotted" => if ev == if perm { "etb" } else { "self" } { ways::unbotted(&def) } else { None },
                     "guised" => states::guised(&def, ev),
                     "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),

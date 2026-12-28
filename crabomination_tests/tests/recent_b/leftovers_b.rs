@@ -1427,3 +1427,32 @@ fn a_bot_discards_for_a_combat_trick() {
         );
     }
 }
+
+/// CR 601.2b-c — what a pod's bot announces for spells it never cast: a bite's two targets, one on each side; the X that is a target's mana
+/// value; X targets that share a type; and X cards given up for it.
+#[test]
+fn a_bot_announces_bites_and_exact_xs() {
+    use crabomination::mana::Color;
+    use crabomination::server::bot::cast_proposals;
+    let cast = |card: CardDefinition| {
+        let mut g = super::cmdr_kit::edh(3);
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 3); }
+        let ours = ready(&mut g, 0, catalog::craw_wurm());
+        let theirs: Vec<CardId> =
+            [catalog::serra_angel(), catalog::hill_giant(), catalog::hill_giant()].into_iter().map(|c| ready(&mut g, 1, c)).collect();
+        bury(&mut g, 0, catalog::grizzly_bears());
+        let id = g.add_card_to_hand(0, card);
+        let all: Vec<A> = cast_proposals(&g, 0).into_iter().filter(|a| a.announced_card() == Some(id)).collect();
+        let Some(A::CastSpell { target, additional_targets, x_value, .. }) = all.first().cloned() else { panic!("{all:?}") };
+        let aims: Vec<Target> = target.into_iter().chain(additional_targets).collect();
+        let on = |t: &Target| matches!(t, Target::Permanent(id) if *id == ours) as usize * 10
+            + theirs.iter().position(|id| *t == Target::Permanent(*id)).map_or(0, |i| i + 1);
+        (aims.iter().map(on).collect::<Vec<_>>(), x_value)
+    };
+    for bite in [catalog::natures_way, catalog::venom_blast, catalog::hunters_edge] {
+        assert_eq!(cast(bite()).0, vec![10, 1], "{}", bite().name);
+    }
+    assert_eq!(cast(catalog::entrancing_melody()), (vec![1], Some(5)));
+    assert_eq!(cast(catalog::selective_snare()), (vec![2, 3], Some(2)));
+    assert_eq!(cast(catalog::haunting_misery()).1, Some(1));
+}

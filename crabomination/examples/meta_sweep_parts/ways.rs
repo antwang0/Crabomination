@@ -377,6 +377,8 @@ pub fn shunned(def: &CardDefinition) -> Option<Vec<String>> {
             .collect();
         for w in b.g.compute_hand_affordances(b.me).play_ways {
             let row = format!("{zone} {}", kind(&w.action));
+            // Pickers of their own: `cycling.rs`, `helper_cast.rs`.
+            if matches!(&*kind(&w.action), "Cycle" | "Landcycle" | "CastSpellConvoke" | "CastSpellDelve") { continue; }
             if w.card == b.src && !weighed.contains(&kind(&w.action)) && !rows.contains(&row) { rows.push(row); }
         }
     }
@@ -401,4 +403,30 @@ fn weighed(def: &CardDefinition) -> Option<(Vec<GameAction>, Board)> {
     let mut weighed = crabomination::server::bot::cast_proposals(&b.g, b.me);
     weighed.retain(|a| format!("{a:?}").contains(&id));
     Some((weighed, b))
+}
+
+/// `hoarded`: the one card in hand, castable with the lands out, that a table of bots plays two rounds of without its owner casting it.
+pub fn hoarded(def: &CardDefinition) -> Option<Vec<String>> {
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
+    if def.is_land() { return None; }
+    let mut b = with(def, "etb");
+    let me = b.me;
+    b.g.players[me].hand.retain(|c| c.id == b.src);
+    for land in [catalog::forest, catalog::island, catalog::swamp, catalog::mountain, catalog::plains] as [Card; 5] {
+        for _ in 0..2 { b.g.add_card_to_battlefield(me, land()); }
+    }
+    b.g.step = TurnStep::PreCombatMain;
+    b.g.active_player_idx = me;
+    b.g.priority.player_with_priority = me;
+    if !b.g.compute_hand_affordances(me).castable.contains(&b.src) { return None; }
+    let mut bots: Vec<HeuristicBot> = (0..b.g.players.len()).map(|_| HeuristicBot::with_weights(EvalWeights::commander())).collect();
+    let last = b.g.turn_number + b.g.players.len() as u32 + 1;
+    for _ in 0..3000 {
+        if b.g.turn_number >= last || b.g.is_game_over() { break; }
+        let a = (0..bots.len()).find_map(|s| bots[s].next_action(&b.g, s))?;
+        if std::env::var_os("DBG").is_some() { eprintln!("{} {:?} {a:?}", b.g.turn_number, b.g.step); }
+        if b.g.perform_action(a).is_err() && b.g.perform_action(GameAction::PassPriority).is_err() { return None; }
+        if !b.g.players[me].hand.iter().any(|c| c.id == b.src) { return None; }
+    }
+    Some(vec!["still in hand".into()])
 }
