@@ -43,6 +43,25 @@ fn matters(e: &Effect) -> bool {
     })
 }
 
+/// An instant for a combat whose blocks are in: a pump (whole-team and counted ones too, which `pick_combat_trick` can't
+/// size), a new base power and toughness (Turn to Frog, Square Up), a switch, or a sacrificed attacker (Celestial Flare).
+/// None of the last three was ever cast.
+fn is_combat_spell(e: &Effect) -> bool {
+    use crate::card::SelectionRequirement as R;
+    fn in_combat(f: &R) -> bool {
+        match f {
+            R::IsAttacking | R::IsBlocking => true,
+            R::And(a, b) | R::Or(a, b) => in_combat(a) || in_combat(b),
+            _ => false,
+        }
+    }
+    e.any_nested(&|x| match x {
+        Effect::PumpPT { .. } | Effect::SwitchPT { .. } | Effect::SwitchPowerToughness { .. } | Effect::SetBasePT { .. } => true,
+        Effect::Sacrifice { filter, .. } => in_combat(filter),
+        _ => false,
+    })
+}
+
 /// Paid with mana, a tap, energy or a counter it can run out of; or with its source, when that is in the combat and may
 /// be lost anyway (Bottle Gnomes, blocking).
 fn cheap(ab: &ActivatedAbility, fights: bool) -> bool {
@@ -134,6 +153,32 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
                 }
             }
         }
+    }
+    let mut spells: Vec<&str> = Vec::new();
+    for c in state.players[seat].hand.iter().filter(|c| c.definition.is_instant()) {
+        let effect = &c.definition.effect;
+        if spells.contains(&c.definition.name) || matches!(effect, Effect::ChooseMode(_)) || !is_combat_spell(effect) {
+            continue;
+        }
+        spells.push(c.definition.name);
+        let x_value = super::bot::x_relevant(&c.definition)
+            .then(|| super::bot::max_affordable_x(state, seat, c, w));
+        let cast = |target: Option<Target>| {
+            let additional_targets = match &target {
+                Some(t) => state.auto_extra_targets_for(effect, c.id, seat, Some(t.clone())),
+                None => Vec::new(),
+            };
+            GameAction::CastSpell { card_id: c.id, target, additional_targets, mode: None, x_value }
+        };
+        if !effect.requires_target() {
+            candidates.push(cast(None));
+            continue;
+        }
+        let fighters = theirs.iter().chain(&ours).map(|&id| Target::Permanent(id));
+        let mut foes: Vec<usize> = theirs.iter().filter_map(|&id| state.battlefield_find(id)).map(|p| p.controller).collect();
+        foes.sort_unstable();
+        foes.dedup();
+        candidates.extend(fighters.chain(foes.into_iter().map(Target::Player)).map(|t| cast(Some(t))));
     }
     if candidates.is_empty() {
         return None;

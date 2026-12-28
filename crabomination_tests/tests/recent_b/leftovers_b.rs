@@ -1456,3 +1456,33 @@ fn a_bot_announces_bites_and_exact_xs() {
     assert_eq!(cast(catalog::selective_snare()), (vec![2, 3], Some(2)));
     assert_eq!(cast(catalog::haunting_misery()).1, Some(1));
 }
+
+/// CR 509.4 — a pod's bot casts an instant that decides a combat whose blocks are in: a new base power and toughness on their blocker, a
+/// whole-team pump, and, attacked by a Craw Wurm, the sacrifice of an attacker.
+#[test]
+fn a_bot_casts_an_instant_into_the_combat() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for (card, defends) in
+        [(catalog::turn_to_frog(), false), (catalog::square_up(), false), (catalog::glorious_charge(), false), (catalog::celestial_flare(), true)]
+    {
+        let mut g = super::cmdr_kit::edh(3);
+        let (ours, theirs) = (ready(&mut g, 0, catalog::hill_giant()), ready(&mut g, 1, catalog::hill_giant()));
+        let wurm = ready(&mut g, 1, catalog::craw_wurm());
+        let name = card.name;
+        let id = g.add_card_to_hand(0, card);
+        let active = usize::from(defends);
+        (g.active_player_idx, g.priority.player_with_priority) = (active, active);
+        g.step = TurnStep::DeclareAttackers;
+        let attacker = if defends { wurm } else { ours };
+        g.perform_action(A::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1 - active) }])).unwrap();
+        while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+        g.perform_action(A::DeclareBlockers(if defends { vec![] } else { vec![(theirs, ours)] })).unwrap();
+        g.priority.player_with_priority = 0;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 2); }
+        let mut bot = HeuristicBot::new();
+        let picks: Vec<_> = (0..2).filter_map(|_| bot.next_action(&g, 0)).collect();
+        assert!(picks.iter().any(|a| matches!(a, A::CastSpell { card_id, .. } if *card_id == id)), "{name}: {picks:?}");
+    }
+}
