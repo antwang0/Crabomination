@@ -202,6 +202,39 @@ fn a_changeling_is_of_the_type_protected_from() {
     assert!(on_board(&g, elf));
 }
 
+/// "An Angel card, a Demon card, and/or a Dragon card from among them": a land is none of them, and isn't offered.
+#[test]
+fn one_of_each_kind_offers_those_kinds() {
+    let mut g = pod(2);
+    on_top(&mut g, 0, catalog::island());
+    let [angel, dragon] = [catalog::serra_angel, catalog::shivan_dragon].map(|d| on_top(&mut g, 0, d()));
+    g.players[0].wants_ui = true;
+    let id = hand(&mut g, 0, catalog::kaalia_zenith_seeker());
+    flood(&mut g, 0);
+    let plain = GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+    g.perform_action(plain).unwrap();
+    while g.pending_decision.is_none() {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    let crabomination::decision::Decision::ChooseCards { eligible: Some(mut may), .. } = g.pending_decision.as_ref().unwrap().decision.clone() else {
+        panic!("asked for cards")
+    };
+    may.sort();
+    assert_eq!(may, [angel, dragon]);
+}
+
+/// Nesting Dragon's token is a Dragon Egg.
+#[test]
+fn a_dragon_egg_is_an_egg() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::nesting_dragon());
+    let land = hand(&mut g, 0, catalog::mountain());
+    g.perform_action(GameAction::PlayLand(land)).unwrap();
+    drain_stack(&mut g);
+    let egg = tokens(&g, 0)[0];
+    assert!(g.battlefield_find(egg).unwrap().definition.has_creature_type(crabomination::card::CreatureType::Egg));
+}
+
 /// `a` and `b` fight, by an effect that targets neither.
 fn cast_x_fight(g: &mut GameState, a: CardId, b: CardId) -> bool {
     use crabomination::effect::{Effect, Selector};

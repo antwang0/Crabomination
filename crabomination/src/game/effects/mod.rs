@@ -31231,7 +31231,7 @@ impl GameState {
                 // for the rest-to-graveyard sweep.
                 // The resolving X reaches "mana value X or less" (Genesis
                 // Hydra's cast X; Emergent Woodwurm's `WithX` power).
-                let eligible: Option<Vec<crate::card::CardId>> = pick_filter.as_ref().map(|f| {
+                let met = |f: &SelectionRequirement| {
                     let f = f.resolve_x(ctx.x_value);
                     top_ids
                         .iter()
@@ -31239,8 +31239,13 @@ impl GameState {
                         .filter(|id| {
                             self.evaluate_requirement_static(&f, &Target::Permanent(*id), p, ctx.source)
                         })
-                        .collect()
-                });
+                        .collect::<Vec<_>>()
+                };
+                // "An Angel card, a Demon card, and/or a Dragon card" (Kaalia, Zenith Seeker): what is none of them stays.
+                let eligible: Option<Vec<crate::card::CardId>> = match pick_filter {
+                    Some(f) => Some(met(f)),
+                    None => one_each.iter().cloned().reduce(SelectionRequirement::or).map(|any| met(&any)),
+                };
                 // Show every revealed card; the UI greys the non-eligible
                 // ones (only `eligible` picks are accepted).
                 let candidates: Vec<(crate::card::CardId, String)> = top_ids
