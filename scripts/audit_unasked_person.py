@@ -55,6 +55,7 @@ REVIEWED = {
     "next_modal_slot": WAITS,
     "choose_unchosen_mode_on_push": WAITS,
     "pay_and_cast": MANA,
+    "announced_mana_value": "waits for the X `pose_cast_x` asks for",
     "cast_midway": "the same, and `ask_extra` asked for the cost",
 }
 
@@ -68,7 +69,7 @@ def main():
         heads = [(i, m.group(1)) for i, line in enumerate(lines) if (m := FN.match(line))]
         spans = []
         for (at, name), (end, _) in zip(heads, heads[1:] + [(len(lines), "")]):
-            if name == "run_effect_body":
+            if name.startswith("run_effects_"):
                 arms = [(i, m.group(1)) for i in range(at, end) if (m := ARM.match(lines[i]))]
                 spans += [(a, b, n) for (a, n), (b, _) in zip(arms, arms[1:] + [(end, "")])]
             else:

@@ -63,7 +63,7 @@ def main():
     fns = functions()
     with open(os.path.join(GAME, "effects", "mod.rs"), encoding="utf-8") as f:
         lines = f.read().split("\n")
-    start = next(i for i, line in enumerate(lines) if "fn run_effect_body(" in line)
+    start = next(i for i, line in enumerate(lines) if "fn run_effects_00(" in line)
     heads = [(i, m.group(1)) for i, line in enumerate(lines) if i > start and (m := ARM.match(line))]
     rows = {}
     for (at, name), (end, _) in zip(heads, heads[1:] + [(len(lines), "")]):
