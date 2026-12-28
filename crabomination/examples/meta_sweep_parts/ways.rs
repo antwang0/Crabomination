@@ -323,3 +323,110 @@ pub fn ways(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         (a, _) => Some(vec![format!("only {}", if a.is_some() { first } else { way })]),
     }
 }
+
+/// A card the engine calls castable, on a board with something of everything, that a pod's bot never weighs casting.
+pub fn unbotted(def: &CardDefinition) -> Option<Vec<String>> {
+    let (weighed, _) = weighed(def)?;
+    weighed.is_empty().then(|| vec!["never weighed".into()])
+}
+
+/// Whose thing each target of the casts a pod's bot weighs is: a boon aimed at them, or a curse at itself, is for a reader to spot.
+pub fn sided(def: &CardDefinition) -> Option<Vec<String>> {
+    let (weighed, b) = weighed(def)?;
+    let whose = |t: &Target| match t {
+        Target::Player(p) => if *p == b.me { "me".to_string() } else { "foe".into() },
+        Target::Permanent(id) => {
+            let c = b.g.battlefield_find(*id).or_else(|| b.g.find_card_anywhere(*id));
+            c.map_or("?".into(), |c| format!("{}'s {}", if c.controller == b.me { "my" } else { "foe" }, c.definition.name))
+        }
+    };
+    let mut rows: Vec<String> = weighed
+        .iter()
+        .filter_map(|a| {
+            let (first, rest) = a.targets();
+            let all: Vec<String> = first.into_iter().chain(rest).map(whose).collect();
+            (!all.is_empty()).then(|| all.join(" + "))
+        })
+        .collect();
+    rows.sort();
+    rows.dedup();
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// A way of playing it the engine offers a person, from the hand, the graveyard or the command zone, that a pod's bot never weighs.
+pub fn shunned(def: &CardDefinition) -> Option<Vec<String>> {
+    let mut rows = vec![];
+    for zone in ["hand", "graveyard", "command"] {
+        let mut b = with(def, "etb");
+        let g = &mut b.g;
+        if zone != "hand" {
+            let at = g.players[b.me].hand.iter().position(|c| c.id == b.src)?;
+            let card = g.players[b.me].hand.remove(at);
+            if zone == "graveyard" { g.players[b.me].graveyard.push(card); } else {
+                g.players[b.me].commanders.push(b.src);
+                g.players[b.me].command.push(card);
+            }
+        }
+        rich(&mut b);
+        let id = format!("{:?}", b.src);
+        let kind = |a: &GameAction| format!("{a:?}").split([' ', '(']).next().unwrap_or_default().to_string();
+        let weighed: Vec<String> = crabomination::server::bot::cast_proposals(&b.g, b.me)
+            .iter()
+            .filter(|a| format!("{a:?}").contains(&id))
+            .map(kind)
+            .collect();
+        for w in b.g.compute_hand_affordances(b.me).play_ways {
+            let row = format!("{zone} {}", kind(&w.action));
+            // Pickers of their own: `cycling.rs`, `helper_cast.rs`.
+            if matches!(&*kind(&w.action), "Cycle" | "Landcycle" | "CastSpellConvoke" | "CastSpellDelve") { continue; }
+            if w.card == b.src && !weighed.contains(&kind(&w.action)) && !rows.contains(&row) { rows.push(row); }
+        }
+    }
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// Main phase, mana of every color.
+fn rich(b: &mut Board) {
+    for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 6); }
+    b.g.step = TurnStep::PreCombatMain;
+    b.g.active_player_idx = b.me;
+    b.g.priority.player_with_priority = b.me;
+}
+
+/// The casts of a card in hand that a pod's bot weighs on a rich board; `None` when the engine wouldn't call it castable.
+fn weighed(def: &CardDefinition) -> Option<(Vec<GameAction>, Board)> {
+    if def.is_land() { return None; }
+    let mut b = with(def, "etb");
+    rich(&mut b);
+    if !b.g.compute_hand_affordances(b.me).castable.contains(&b.src) { return None; }
+    let id = format!("card_id: {:?}", b.src);
+    let mut weighed = crabomination::server::bot::cast_proposals(&b.g, b.me);
+    weighed.retain(|a| format!("{a:?}").contains(&id));
+    Some((weighed, b))
+}
+
+/// `hoarded`: the one card in hand, castable with the lands out, that a table of bots plays two rounds of without its owner casting it.
+pub fn hoarded(def: &CardDefinition) -> Option<Vec<String>> {
+    use crabomination::server::bot::{Bot, EvalWeights, HeuristicBot};
+    if def.is_land() { return None; }
+    let mut b = with(def, "etb");
+    let me = b.me;
+    b.g.players[me].hand.retain(|c| c.id == b.src);
+    for land in [catalog::forest, catalog::island, catalog::swamp, catalog::mountain, catalog::plains] as [Card; 5] {
+        for _ in 0..2 { b.g.add_card_to_battlefield(me, land()); }
+    }
+    b.g.step = TurnStep::PreCombatMain;
+    b.g.active_player_idx = me;
+    b.g.priority.player_with_priority = me;
+    if !b.g.compute_hand_affordances(me).castable.contains(&b.src) { return None; }
+    let mut bots: Vec<HeuristicBot> = (0..b.g.players.len()).map(|_| HeuristicBot::with_weights(EvalWeights::commander())).collect();
+    let last = b.g.turn_number + b.g.players.len() as u32 + 1;
+    for _ in 0..3000 {
+        if b.g.turn_number >= last || b.g.is_game_over() { break; }
+        let a = (0..bots.len()).find_map(|s| bots[s].next_action(&b.g, s))?;
+        if std::env::var_os("DBG").is_some() { eprintln!("{} {:?} {a:?}", b.g.turn_number, b.g.step); }
+        if b.g.perform_action(a).is_err() && b.g.perform_action(GameAction::PassPriority).is_err() { return None; }
+        if !b.g.players[me].hand.iter().any(|c| c.id == b.src) { return None; }
+    }
+    Some(vec!["still in hand".into()])
+}

@@ -367,7 +367,7 @@ pub fn nesting_dragon() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(dragon) },
         }],
-        ..token("Dragon Egg", 0, 2, vec![CreatureType::Dragon], vec![Keyword::Defender])
+        ..token("Dragon Egg", 0, 2, vec![CreatureType::Dragon, CreatureType::Egg], vec![Keyword::Defender])
     };
     CardDefinition {
         keywords: vec![Keyword::Flying],

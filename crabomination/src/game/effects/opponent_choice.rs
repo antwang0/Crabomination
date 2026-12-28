@@ -94,7 +94,7 @@ impl GameState {
         let Some(ids) = self.ask_seat_cards_logged(
             &mut cursor,
             chooser,
-            "Choose a permanent for your opponent's spell".into(),
+            if chooser == ctx.controller { "Choose a permanent" } else { "Choose a permanent for your opponent's spell" }.into(),
             source,
             named,
             1,
