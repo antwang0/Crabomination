@@ -1865,19 +1865,11 @@ impl GameState {
             }
         }
         // CR 114 — step-keyed emblem triggers ("at the beginning of your
-        // upkeep, draw a card"). "Your" scope fires only on the emblem
-        // owner's step; `AnyPlayer` fires for every player's step.
+        // upkeep, draw a card", Sorin, Solemn Visitor's "each opponent's").
         for (seat, player) in self.players.iter().enumerate() {
             for em in &player.emblems {
                 for t in &em.triggered {
-                    let scoped_to_owner = matches!(
-                        t.event.scope,
-                        EventScope::YourControl | EventScope::ActivePlayer | EventScope::SelfSource
-                    );
-                    if t.event.kind == kind
-                        && (matches!(t.event.scope, EventScope::AnyPlayer)
-                            || (scoped_to_owner && self.on_active_team(seat)))
-                    {
+                    if t.event.kind == kind && scope_matches(&t.event, seat) {
                         candidates.push((em.source.unwrap_or(CardId(0)), t.effect.clone(), seat, t.event.filter.clone()));
                     }
                 }
@@ -3262,6 +3254,17 @@ impl GameState {
                     self.part_from_old_object(&card);
                     card.battlefield_timestamp = self.next_timestamp();
                     self.battlefield.push(card);
+                    // CR 400.7a — what the permanent spell gained until end of turn, the permanent has (Tyvar Kell's haste).
+                    if self.spell_keyword_grants.iter().any(|(id, _)| *id == card_id) {
+                        let had = std::mem::take(&mut self.spell_keyword_grants);
+                        for (id, kw) in had {
+                            if id == card_id {
+                                self.grant_keyword_eot(id, kw);
+                            } else {
+                                self.spell_keyword_grants.push((id, kw));
+                            }
+                        }
+                    }
                     if let Some((grant_haste, sacrifice_eot)) = resolve_riders {
                         if grant_haste {
                             self.grant_keyword_eot(card_id, crate::card::Keyword::Haste);
@@ -5682,6 +5685,9 @@ impl GameState {
         }
         if !self.rebound_granted_spells.is_empty() {
             self.rebound_granted_spells.clear();
+        }
+        if !self.spell_keyword_grants.is_empty() {
+            self.spell_keyword_grants.clear();
         }
         if !self.convoked_by.is_empty() {
             self.convoked_by.clear();
@@ -9389,7 +9395,7 @@ impl GameState {
                     let Some(bonus) = self.host_bonus(eq) else { continue };
                     let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller_idx));
                     for ta in &bonus.triggered_abilities {
-                        if ta.event.kind == EventKind::CreatureDied && !dies_suppressed {
+                        if hears_its_bearer_die(&ta.event) && !dies_suppressed {
                             die_triggers.push((
                                 src,
                                 ta.effect.clone(),
@@ -11162,7 +11168,7 @@ impl GameState {
                 let Some(bonus) = self.host_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller));
                 for ta in &bonus.triggered_abilities {
-                    if ta.event.kind == EventKind::CreatureDied {
+                    if hears_its_bearer_die(&ta.event) {
                         leave_triggers.push((src, ta.effect.clone(), ctrl, ta.event.filter.clone(), true));
                     }
                 }
@@ -11645,4 +11651,12 @@ fn fp_mix(acc: u64, v: u64) -> u64 {
 #[inline]
 fn fp_pair(lo: u32, hi: u32) -> u64 {
     u64::from(lo) | (u64::from(hi) << 32)
+}
+
+/// Does an ability an Aura or Equipment lends a creature you control hear that creature die: not "another creature", nor "a creature
+/// an opponent controls" (Eternal Thirst)?
+fn hears_its_bearer_die(event: &crate::effect::EventSpec) -> bool {
+    use crate::effect::{EventKind, EventScope};
+    matches!(event.kind, EventKind::CreatureDied | EventKind::CreatureOrArtifactDied | EventKind::PermanentDied)
+        && matches!(event.scope, EventScope::SelfSource | EventScope::YourControl | EventScope::AnyPlayer)
 }

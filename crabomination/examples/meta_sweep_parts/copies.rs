@@ -320,9 +320,11 @@ pub fn emblemed(def: &CardDefinition, ev: &str, how: &str) -> Option<Vec<String>
     use crabomination::effect::PlayerRef;
     let ts: Vec<_> = def.triggered_abilities.iter()
         .filter(|t| !matches!(t.event.scope, EventScope::SelfSource | EventScope::EnchantedBySource | EventScope::AnotherOfYours | EventScope::FromYourGraveyard | EventScope::FromYourGraveyardAnyPlayer))
-        .filter(|t| { let d = format!("{t:?}"); !["This", "Source", "source"].iter().any(|w| d.replace("TriggerSource", "").contains(w)) })
+        // (Variants are capitalized; `per_damage_source` is a field.)
+        .filter(|t| !format!("{t:?}").split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "This" || w.contains("Source") && w != "TriggerSource"))
         .cloned().collect();
     if ts.is_empty() { return None; }
+    if std::env::var_os("DBG").is_some() { eprintln!("{}: {} asked", def.name, ts.len()); }
     let run = |printed: bool| {
         let blank = CardDefinition { name: "Watcher", card_types: vec![CardType::Enchantment], ..Default::default() };
         let mut b = with(&if printed { CardDefinition { triggered_abilities: ts.clone(), ..blank.clone() } } else { blank }, "upkeep");
