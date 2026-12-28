@@ -272,7 +272,7 @@ fn beat(action: &GameAction, state: &GameState) -> Duration {
 /// Whether one more pass resolves the top of the stack.
 fn resolves_the_stack(state: &GameState) -> bool {
     let alive = state.players.iter().filter(|p| !p.eliminated).count();
-    !state.stack.is_empty() && state.priority.consecutive_passes as usize + 1 >= alive
+    !state.stack.is_empty() && state.priority.consecutive_passes + 1 >= alive
 }
 
 impl Bot for PacedBot {
