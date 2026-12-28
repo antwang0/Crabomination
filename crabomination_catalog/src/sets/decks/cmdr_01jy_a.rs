@@ -1319,11 +1319,11 @@ pub fn grand_master_of_flowers() -> CardDefinition {
             },
             StaticAbility {
                 description: "…with flying…",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::Flying, condition: big() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Flying, condition: big() },
             },
             StaticAbility {
                 description: "…and indestructible.",
-                effect: StaticEffect::SelfHasKeywordIf { keyword: Keyword::Indestructible, condition: big() },
+                effect: StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Indestructible, condition: big() },
             },
         ],
         loyalty_abilities: vec![

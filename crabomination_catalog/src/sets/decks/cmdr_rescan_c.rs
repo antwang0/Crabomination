@@ -577,7 +577,7 @@ pub fn ayesha_tanaka_armorer() -> CardDefinition {
         })],
         static_abilities: vec![StaticAbility {
             description: "Ayesha Tanaka can't be blocked as long as defending player controls three or more artifacts.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Unblockable,
                 condition: Predicate::ValueAtLeast(
                     Value::PermanentCountControlledByMatching(PlayerRef::DefendingPlayer, R::Artifact),

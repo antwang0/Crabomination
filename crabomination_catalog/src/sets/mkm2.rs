@@ -213,11 +213,11 @@ pub fn case_of_the_gorgons_kiss() -> CardDefinition {
                     power: 4,
                     toughness: 4,
                 }),
-                always(StaticEffect::SelfHasKeywordIf {
+                always(StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Deathtouch,
                     condition: Predicate::True,
                 }),
-                always(StaticEffect::SelfHasKeywordIf {
+                always(StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Lifelink,
                     condition: Predicate::True,
                 }),

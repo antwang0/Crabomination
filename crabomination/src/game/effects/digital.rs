@@ -554,7 +554,7 @@ impl GameState {
             Selector::CardsInZone { who, zone, filter } if filter.mentions_target_card_types() => {
                 let types = match ctx.targets.first() {
                     Some(crate::game::Target::Permanent(id)) => {
-                        self.find_card_anywhere(*id).map(|c| c.definition.card_types.clone()).unwrap_or_default()
+                        self.card_types_as_it_was(*id)
                     }
                     _ => Vec::new(),
                 };

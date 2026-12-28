@@ -350,7 +350,7 @@ pub fn bolgs_company() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has haste as long as you control another Goblin.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Haste,
                 condition: Predicate::SelectorCountAtLeast { sel: mine(goblin().and(R::OtherThanSource)), n: Value::ONE },
             },

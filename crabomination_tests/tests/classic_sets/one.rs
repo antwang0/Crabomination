@@ -457,7 +457,7 @@ fn tyrranax_rex_keywords() {
     assert!(catalog::tyrranax_rex().keywords.iter().any(|k| matches!(k, Keyword::CantBeCountered)));
 }
 
-/// Thrun has indestructible only on his controller's turn (SelfHasKeywordIf).
+/// Thrun has indestructible only on his controller's turn (SelfHasKeywordWhilePredicate).
 #[test]
 fn thrun_indestructible_only_your_turn() {
     let mut g = two_player_game();

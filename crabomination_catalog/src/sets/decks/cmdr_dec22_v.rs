@@ -1071,7 +1071,7 @@ pub fn expedition_lookout() -> CardDefinition {
             ),
             static_ab(
                 "As long as an opponent has eight or more cards in their graveyard, this creature can't be blocked.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Unblockable, condition: deep() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Unblockable, condition: deep() },
             ),
         ],
         ..creature("Expedition Lookout", cost(&[generic(1), u()]), vec![CreatureType::Merfolk, CreatureType::Rogue], 2, 3)
@@ -1469,7 +1469,7 @@ pub fn warden_of_the_wall() -> CardDefinition {
             ),
             static_ab(
                 "During turns other than yours, this artifact has flying.",
-                StaticEffect::SelfHasKeywordIf { keyword: Keyword::Flying, condition: off_turn() },
+                StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Flying, condition: off_turn() },
             ),
         ],
         activated_abilities: vec![crate::sets::tap_add_colorless()],

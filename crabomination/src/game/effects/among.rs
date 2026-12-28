@@ -17,14 +17,31 @@ impl GameState {
             .collect()
     }
 
+    /// CR 608.2h — the card types of an object: as it is on the battlefield, as it last was there if this resolution
+    /// took it off, or as its card is.
+    pub(crate) fn card_types_as_it_was(&self, id: crate::card::CardId) -> Vec<crate::card::CardType> {
+        if let Some(cp) = self.computed_permanent(id) {
+            return cp.card_types().to_vec();
+        }
+        self.target_lki(id)
+            .or_else(|| self.lki_snapshot(id))
+            .or_else(|| self.find_card_anywhere(id))
+            .map(|c| c.definition.card_types.clone())
+            .unwrap_or_default()
+    }
+
     /// `Value::CardTypesAmong` — CR 205.2a card types, each counted once.
     pub(crate) fn card_types_among(&self, sel: &Selector, ctx: &EffectContext) -> i32 {
         let mut seen: Vec<crate::card::CardType> = Vec::new();
         for id in self.among_card_ids(sel, ctx) {
-            let Some(c) = self.find_card_anywhere(id) else { continue };
-            for t in &c.definition.card_types {
-                if !seen.contains(t) {
-                    seen.push(t.clone());
+            // A card in exile or a graveyard is the card, whatever it was in play.
+            let types = self
+                .computed_permanent(id)
+                .map(|cp| cp.card_types().to_vec())
+                .or_else(|| self.find_card_anywhere(id).map(|c| c.definition.card_types.clone()));
+            for t in types.unwrap_or_default() {
+                if !seen.contains(&t) {
+                    seen.push(t);
                 }
             }
         }
@@ -54,8 +71,7 @@ impl GameState {
         let types: Vec<crate::card::CardType> = self
             .among_card_ids(sel, ctx)
             .into_iter()
-            .filter_map(|id| self.find_card_anywhere(id))
-            .flat_map(|c| c.definition.card_types.clone())
+            .flat_map(|id| self.card_types_as_it_was(id))
             .collect();
         self.opponents_of(ctx.controller).into_iter().filter(|&o| self.players[o].is_alive()).any(|o| {
             self.players[o]

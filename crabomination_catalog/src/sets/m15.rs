@@ -752,7 +752,7 @@ pub fn aeronaut_tinkerer() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This creature has flying as long as you control an artifact.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Flying,
                 condition: Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(R::Artifact.and(R::ControlledByYou)),

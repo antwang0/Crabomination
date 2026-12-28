@@ -368,7 +368,7 @@ pub fn apostle_of_invasion() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Corrupted — has double strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::DoubleStrike,
                 condition: Predicate::CorruptedActive {
                     who: PlayerRef::You,
@@ -407,7 +407,7 @@ pub fn bloated_contaminator() -> CardDefinition {
 pub fn bonepicker_skirge() -> CardDefinition {
     let corrupted_keyword = |keyword: Keyword| StaticAbility {
         description: "Corrupted — has deathtouch and lifelink.",
-        effect: StaticEffect::SelfHasKeywordIf {
+        effect: StaticEffect::SelfHasKeywordWhilePredicate {
             keyword,
             condition: Predicate::CorruptedActive {
                 who: PlayerRef::You,
@@ -739,7 +739,7 @@ pub fn thrun_breaker_of_silence() -> CardDefinition {
         ],
         static_abilities: vec![StaticAbility {
             description: "During your turn, Thrun has indestructible.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Indestructible,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -3308,7 +3308,7 @@ pub fn duelist_of_deep_faith() -> CardDefinition {
         keywords: vec![Keyword::Toxic(1)],
         static_abilities: vec![StaticAbility {
             description: "During your turn, this creature has first strike.",
-            effect: StaticEffect::SelfHasKeywordIf {
+            effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::FirstStrike,
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
@@ -4211,14 +4211,14 @@ pub fn evolved_spinoderm() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Trample as long as it has two or fewer oil counters.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Trample,
                     condition: Predicate::ValueAtMost(oil(), Value::Const(2)),
                 },
             },
             StaticAbility {
                 description: "Otherwise, hexproof.",
-                effect: StaticEffect::SelfHasKeywordIf {
+                effect: StaticEffect::SelfHasKeywordWhilePredicate {
                     keyword: Keyword::Hexproof,
                     condition: Predicate::ValueAtLeast(oil(), Value::Const(3)),
                 },

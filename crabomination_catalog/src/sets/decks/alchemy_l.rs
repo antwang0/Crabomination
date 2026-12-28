@@ -1260,7 +1260,7 @@ pub fn oyaminartok_polar_werebear() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![stat(
             "Oyaminartok has hexproof as long as it hasn't dealt damage yet.",
-            StaticEffect::SelfHasKeywordIf {
+            StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Hexproof,
                 condition: not(Predicate::SourceHasDealtDamage),
             },

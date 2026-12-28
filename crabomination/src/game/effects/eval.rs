@@ -5056,6 +5056,8 @@ impl GameState {
                 // "If the exiled card is a God card": the card in exile, not the
                 // permanent it was (a sleeping God had no God type).
                 let exiled_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InExile);
+                // "If a creature card is put into a graveyard this way" likewise.
+                let buried_card = matches!(filter, SelectionRequirement::And(a, _) if **a == SelectionRequirement::InGraveyard);
                 !ents.is_empty()
                     && ents.into_iter().all(|e| match e {
                         EntityRef::Permanent(cid) | EntityRef::Card(cid)
@@ -5064,6 +5066,14 @@ impl GameState {
                             self.exile
                                 .iter()
                                 .find(|c| c.id == cid)
+                                .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
+                        }
+                        EntityRef::Permanent(cid) | EntityRef::Card(cid)
+                            if buried_card && self.battlefield_find(cid).is_none() =>
+                        {
+                            self.players
+                                .iter()
+                                .find_map(|p| p.graveyard.iter().rev().find(|c| c.id == cid))
                                 .is_some_and(|c| self.evaluate_requirement_on_card(filter, c, ctx.controller))
                         }
                         // CR 608.2h — the sacrificed permanent as it was.

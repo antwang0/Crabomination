@@ -173,7 +173,8 @@ pub fn the_jolly_balloon_man() -> CardDefinition {
                         filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     },
                     extra_creature_types: vec![CreatureType::Balloon],
-                    extra_card_types: Vec::new(),
+                    // "a 1/1 red Balloon creature": of a crewed Vehicle too.
+                    extra_card_types: vec![CardType::Creature],
                     override_pt: Some((1, 1)),
                     override_colors: None,
                     enters_tapped: false,

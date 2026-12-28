@@ -90,7 +90,7 @@ pub fn loopy_lobster() -> CardDefinition {
             body(2, 4, 1),
             body(3, 2, 4),
             body(4, 4, 4),
-            stat("Stage 4 \u{2014} Vigilance.", StaticEffect::SelfHasKeywordIf { keyword: Keyword::Vigilance, condition: stage(4) }),
+            stat("Stage 4 \u{2014} Vigilance.", StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Vigilance, condition: stage(4) }),
         ],
         activated_abilities: vec![
             only_if(stage(3), act(cost(&[u()]), pump(Selector::This, 1, -1))),
@@ -105,7 +105,7 @@ pub fn lazier_goblin() -> CardDefinition {
     let idle = |keyword| {
         stat(
             "This creature can't attack or block unless you have paid its motivate cost.",
-            StaticEffect::SelfHasKeywordIf { keyword, condition: not(Predicate::SourceIsHarnessed) },
+            StaticEffect::SelfHasKeywordWhilePredicate { keyword, condition: not(Predicate::SourceIsHarnessed) },
         )
     };
     CardDefinition {
@@ -202,7 +202,7 @@ pub fn vuzzle_spaceship() -> CardDefinition {
                         or_sacrifice: false,
                     },
                 ),
-                stat("Thrusters [6] \u{2192} Flying", StaticEffect::SelfHasKeywordIf { keyword: Keyword::Flying, condition: hull(6) }),
+                stat("Thrusters [6] \u{2192} Flying", StaticEffect::SelfHasKeywordWhilePredicate { keyword: Keyword::Flying, condition: hull(6) }),
             ],
             triggered_abilities: vec![filtered(on_attack(dmg(tgt(R::any_target()), n(1))), hull(3))],
             ..creature("Vuzzle Spaceship", cost(&[generic(4), r(), r()]), vec![C::Construct], 0, 0)
