@@ -934,7 +934,7 @@ fn project_player(
                 if c.face_down && c.definition.is_conspiracy() && player_seat != viewer_seat {
                     HandCardView::Hidden { id: c.id }
                 } else {
-                    HandCardView::Known(known_card(c))
+                    HandCardView::Known(known_card_in(c, Some(state)))
                 }
             })
             .collect(),
@@ -1158,13 +1158,9 @@ fn known_card(card: &CardInstance) -> KnownCard {
 }
 
 fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) -> KnownCard {
-    // Fluctuator — the label must show what the player will actually pay, typecycling too.
-    let discounted = |mut c: crate::mana::ManaCost| {
-        let discount = state.map_or(0, |st| st.cycling_cost_reduction(card.controller));
-        if discount > 0 {
-            c.reduce_generic(discount);
-        }
-        c
+    let discounted = |c: crate::mana::ManaCost| match state {
+        Some(st) => st.cycling_price(card.owner, card.id, &c),
+        None => c,
     };
     let cycling_cost = card
         .definition
@@ -1245,6 +1241,7 @@ fn known_card_in(card: &CardInstance, state: Option<&crate::game::GameState>) ->
         id: card.id,
         name: card.definition.name.to_string(),
         cost: card.definition.cost.clone(),
+        price: state.filter(|_| !card.face_down).and_then(|st| st.price_where_it_is(card)),
         card_types: card.definition.card_types.clone(),
         needs_target: cursor_needs_target(&card.definition.effect),
         target_optional: card.definition.effect.target_slot_optional(0, None),

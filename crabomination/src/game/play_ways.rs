@@ -197,22 +197,23 @@ impl GameState {
                 GameAction::CastSpellSacrificeReduce { card_id, sacrifices, target, additional_targets, mode: None, x_value: None }
             }, out);
         }
+        let price = |m: &crate::mana::ManaCost| self.cycling_price(seat, card_id, m).summary();
         // CR 702.29 — printed or granted. The probe says whether the mana is there.
         let cycles = def.keywords.iter().find_map(|k| match k {
-            Keyword::Cycling(m) => Some(m.summary()),
+            Keyword::Cycling(m) => Some(price(m)),
             Keyword::CyclingLife(n) => Some(format!("pay {n} life")),
             _ => None,
         });
-        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| m.summary())) {
+        if let Some(cost) = cycles.or_else(|| self.granted_cycling_for(seat, c).map(|m| price(&m))) {
             let act = GameAction::Cycle { card_id, x_value: None };
             self.offer(template, c, WayZone::Hand, format!("Cycle: {cost}"), false, act.clone(), act, out);
         }
         let types = def.keywords.iter().find_map(|k| match k {
-            Keyword::Landcycling(m, _) => Some(m.summary()),
-            Keyword::Typecycling(spec) => Some(spec.0.summary()),
+            Keyword::Landcycling(m, _) => Some(price(m)),
+            Keyword::Typecycling(spec) => Some(price(&spec.0)),
             _ => None,
         });
-        if let Some(cost) = types.or_else(|| self.granted_typecycling_for(c).map(|(m, _)| m.summary())) {
+        if let Some(cost) = types.or_else(|| self.granted_typecycling_for(c).map(|(m, _)| price(&m))) {
             let act = GameAction::Landcycle { card_id };
             self.offer(template, c, WayZone::Hand, format!("Cycle for a card of its type: {cost}"), false, act.clone(), act, out);
         }
@@ -425,6 +426,8 @@ impl GameState {
         };
         let cost = if zone == WayZone::Command { commander() } else { self.hand_ninjutsu_cost(seat, c).or_else(commander) };
         let Some(cost) = cost.filter(|_| !self.attacking().is_empty()) else { return };
+        let mut cost = self.ninjutsu_total(seat, c.id).unwrap_or(cost);
+        cost.gather_generic();
         for a in self.attacking() {
             let Some(b) = self.battlefield_find(a.attacker).filter(|b| b.controller == seat) else { continue };
             let act = GameAction::Ninjutsu { ninja: c.id, returning: b.id };

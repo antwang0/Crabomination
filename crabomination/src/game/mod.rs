@@ -23536,16 +23536,26 @@ impl GameState {
     /// The mana half of a cycling cost, paid: {0} where that may be paid instead, else {X} filled in, Fluctuator's discount off and the
     /// activation tax on.
     fn pay_cycling_mana(&mut self, seat: usize, card_id: CardId, cost: &crate::mana::ManaCost, x: u32) -> Result<Vec<GameEvent>, GameError> {
-        if self.cycling_is_free(seat) {
-            return self.pay_nonmana_activation_tax(seat, card_id);
+        let cost = if cost.has_x() { cost.with_x_value(x) } else { cost.clone() };
+        let total = self.cycling_total(seat, card_id, &cost);
+        if total.symbols.is_empty() && self.cycling_is_free(seat) {
+            return Ok(Vec::new());
         }
-        let mut mc = if cost.has_x() { cost.with_x_value(x) } else { cost.clone() };
-        let discount = self.cycling_cost_reduction(seat);
-        if discount > 0 {
-            mc.reduce_generic(discount);
-        }
-        let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
-        self.pay_action_mana(seat, card_id, &mc)
+        self.pay_action_mana(seat, card_id, &total)
+    }
+
+    /// CR 602.2b, 601.2f: what cycling `card_id` for `cost` takes, an X left as it is.
+    fn cycling_total(&self, seat: usize, card_id: CardId, cost: &crate::mana::ManaCost) -> crate::mana::ManaCost {
+        let mut cost = if self.cycling_is_free(seat) { Default::default() } else { cost.clone() };
+        cost.reduce_generic(self.cycling_cost_reduction(seat));
+        self.with_nonmana_activation_tax(seat, card_id, &cost)
+    }
+
+    /// [`Self::cycling_total`] as a label has it.
+    pub(crate) fn cycling_price(&self, seat: usize, card_id: CardId, cost: &crate::mana::ManaCost) -> crate::mana::ManaCost {
+        let mut price = self.cycling_total(seat, card_id, cost);
+        price.gather_generic();
+        price
     }
 
     /// The discard that is a cycling cost, and what it is besides a discard (CR 702.29c, 701.9).
@@ -26171,6 +26181,54 @@ impl GameState {
         Ok(events)
     }
 
+    /// CR 702.49: what `p` pays to bring `ninja` in from their hand or, for commander ninjutsu, their command zone.
+    pub(crate) fn ninjutsu_total(&self, p: usize, ninja: CardId) -> Option<crate::mana::ManaCost> {
+        // The ninja must carry Ninjutsu and be in `p`'s hand — or, for CR
+        // 702.49d's commander ninjutsu, in their command zone. Clone the cost.
+        let ninjutsu_cost = |c: &crate::card::CardInstance, from_command: bool| {
+            c.definition.keywords.iter().find_map(|kw| match kw {
+                Keyword::Ninjutsu(mc) if !from_command => Some(mc.clone()),
+                Keyword::CommanderNinjutsu(mc) => Some(mc.clone()),
+                _ => None,
+            })
+        };
+        let cost = self.players[p]
+            .hand
+            .iter()
+            .find(|c| c.id == ninja)
+            .and_then(|c| self.hand_ninjutsu_cost(p, c))
+            .or_else(|| {
+                self.players[p]
+                    .command
+                    .iter()
+                    .find(|c| c.id == ninja)
+                    .and_then(|c| {
+                        let mut mc = ninjutsu_cost(c, true)?;
+                        if c.definition.keywords.contains(&Keyword::CommanderNinjutsuTaxed) {
+                            let casts = self.commander_cast_count.get(&c.id).copied().unwrap_or(0);
+                            mc.symbols.push(crate::mana::ManaSymbol::Generic(2 * casts));
+                        }
+                        Some(mc)
+                    })
+            })?;
+        // Silver-Fur Master — "Ninjutsu abilities you activate cost {1} less."
+        let reduction: u32 = self
+            .battlefield
+            .iter()
+            .filter(|s| s.controller == p)
+            .flat_map(|s| self.live_statics(s))
+            .filter_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::NinjutsuCostReduction { amount } => Some(amount),
+                _ => None,
+            })
+            .sum();
+        let mut cost = self.with_nonmana_activation_tax(p, ninja, &cost);
+        if reduction > 0 {
+            cost.reduce_generic(reduction);
+        }
+        Some(cost)
+    }
+
     /// CR 702.49 — Ninjutsu. During the declare-blockers step, the active
     /// player pays the ninjutsu cost and returns an unblocked attacker
     /// (`returning`) to hand as its cost; `ninja` enters from hand tapped and
@@ -26183,7 +26241,6 @@ impl GameState {
         ninja: crate::card::CardId,
         returning: crate::card::CardId,
     ) -> Result<Vec<GameEvent>, GameError> {
-        use crate::card::Keyword;
         // CR 702.49a — "any time an unblocked attacker could be returned":
         // the declare blockers step and every combat step after it (the
         // first-strike and regular damage steps and end of combat).
@@ -26215,50 +26272,7 @@ impl GameState {
         {
             return Err(GameError::InvalidTarget); // blocked — illegal
         }
-        // The ninja must carry Ninjutsu and be in `p`'s hand — or, for CR
-        // 702.49d's commander ninjutsu, in their command zone. Clone the cost.
-        let ninjutsu_cost = |c: &crate::card::CardInstance, from_command: bool| {
-            c.definition.keywords.iter().find_map(|kw| match kw {
-                Keyword::Ninjutsu(mc) if !from_command => Some(mc.clone()),
-                Keyword::CommanderNinjutsu(mc) => Some(mc.clone()),
-                _ => None,
-            })
-        };
-        let cost = self.players[p]
-            .hand
-            .iter()
-            .find(|c| c.id == ninja)
-            .and_then(|c| self.hand_ninjutsu_cost(p, c))
-            .or_else(|| {
-                self.players[p]
-                    .command
-                    .iter()
-                    .find(|c| c.id == ninja)
-                    .and_then(|c| {
-                        let mut mc = ninjutsu_cost(c, true)?;
-                        if c.definition.keywords.contains(&Keyword::CommanderNinjutsuTaxed) {
-                            let casts = self.commander_cast_count.get(&c.id).copied().unwrap_or(0);
-                            mc.symbols.push(crate::mana::ManaSymbol::Generic(2 * casts));
-                        }
-                        Some(mc)
-                    })
-            })
-            .ok_or(GameError::CardNotInHand(ninja))?;
-        // Silver-Fur Master — "Ninjutsu abilities you activate cost {1} less."
-        let reduction: u32 = self
-            .battlefield
-            .iter()
-            .filter(|s| s.controller == p)
-            .flat_map(|s| self.live_statics(s))
-            .filter_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::NinjutsuCostReduction { amount } => Some(amount),
-                _ => None,
-            })
-            .sum();
-        let mut cost = self.with_nonmana_activation_tax(p, ninja, &cost);
-        if reduction > 0 {
-            cost.reduce_generic(reduction);
-        }
+        let cost = self.ninjutsu_total(p, ninja).ok_or(GameError::CardNotInHand(ninja))?;
         // CR 602.2b — mana abilities may be activated while paying, so the
         // cost auto-taps like every other one. Paying out of the pool alone
         // made the ability unreachable for a seat that doesn't pre-float.

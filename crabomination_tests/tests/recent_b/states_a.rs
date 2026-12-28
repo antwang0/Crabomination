@@ -380,3 +380,45 @@ fn an_ability_is_labelled_with_its_price() {
     };
     assert_eq!((table(false), table(true)), ("{3}, {T}".into(), "{5}, {T}".into()));
 }
+
+/// CR 601.2f, 903.8: a card in hand, and a commander, is shown with the price it has now where that isn't what is printed.
+#[test]
+fn a_card_shows_its_price() {
+    let mut g = pod(3);
+    let bear = hand(&mut g, 0, catalog::grizzly_bears());
+    let act = hand(&mut g, 0, catalog::blasphemous_act());
+    let chief = g.seat_commanders(0, vec![catalog::isamaru_hound_of_konda()])[0];
+    let price = |g: &GameState, id| {
+        let v = crabomination::server::view::project(g, 0);
+        v.players[0].hand.iter().chain(&v.players[0].command).find_map(|c| match c {
+            crabomination::net::HandCardView::Known(k) if k.id == id => Some(k.price.as_ref().map(|p| p.summary())),
+            _ => None,
+        }).unwrap()
+    };
+    assert_eq!((price(&g, bear), price(&g, act), price(&g, chief)), (None, None, None));
+    for _ in 0..3 { ready(&mut g, 1, catalog::grizzly_bears()); }
+    assert_eq!(price(&g, act).as_deref(), Some("{5}{R}"));
+    g.commander_cast_count.insert(chief, 2);
+    let printed = g.players[0].command[0].definition.cost.cmc();
+    ready(&mut g, 1, catalog::sphere_of_resistance());
+    assert_eq!((price(&g, bear).as_deref(), price(&g, act).as_deref()), (Some("{2}{G}"), Some("{6}{R}")));
+    let v = crabomination::server::view::project(&g, 0);
+    let crabomination::net::HandCardView::Known(k) = &v.players[0].command[0] else { panic!() };
+    assert_eq!(k.price.as_ref().unwrap().cmc(), printed + 4 + 1);
+}
+
+/// CR 602.2b: cycling and ninjutsu are labelled with their taxes and discounts too.
+#[test]
+fn cycling_is_labelled_with_its_price() {
+    let label = |with: &[fn() -> crabomination::card::CardDefinition]| {
+        let mut g = pod(2);
+        for d in with { ready(&mut g, 0, d()); }
+        let dragon = hand(&mut g, 0, catalog::eternal_dragon());
+        crabomination::server::view::project(&g, 0).players[0].hand.iter().find_map(|c| match c {
+            crabomination::net::HandCardView::Known(k) if k.id == dragon => Some(k.landcycling_cost_label.clone()),
+            _ => None,
+        }).unwrap()
+    };
+    assert_eq!((label(&[]), label(&[catalog::suppression_field])), ("{2}".to_string(), "{4}".to_string()));
+    assert_eq!(label(&[catalog::fluctuator, catalog::suppression_field]), "{2}");
+}

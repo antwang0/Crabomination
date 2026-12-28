@@ -459,6 +459,27 @@ impl GameState {
         price
     }
 
+    /// [`Self::cast_price`] of a card in its owner's hand or command zone, unless it is what is printed.
+    pub(crate) fn price_where_it_is(&self, card: &crate::card::CardInstance) -> Option<ManaCost> {
+        let def = &card.definition;
+        if def.is_land() || def.no_mana_cost {
+            return None;
+        }
+        let owner = &self.players[card.owner];
+        let mut cost = def.cost.clone();
+        let zone = if owner.hand.iter().any(|c| c.id == card.id) {
+            Zone::Hand
+        } else if owner.commanders.contains(&card.id) && owner.command.iter().any(|c| c.id == card.id) {
+            cost.add_generic(self.commander_tax_for(card).0);
+            Zone::Command
+        } else {
+            return None;
+        };
+        let mut printed = def.cost.clone();
+        printed.gather_generic();
+        Some(self.cast_price(card.owner, card, zone, &cost)).filter(|price| *price != printed)
+    }
+
     /// CR 707.12 — copy card `id` wherever it now is and offer the copy as a
     /// free cast (Reenact the Crime, Baron Helmut Zemo). True when the copy
     /// was cast; an uncast copy ceases to exist.
