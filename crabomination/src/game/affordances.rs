@@ -2674,7 +2674,7 @@ impl GameState {
 
 /// True if `effect` is a pure mana ability (CR 605.1a) — it only adds mana
 /// and has no other rider. Excluded from `activatable_permanents`.
-fn is_mana_ability_effect(effect: &Effect) -> bool {
+pub(crate) fn is_mana_ability_effect(effect: &Effect) -> bool {
     match effect {
         Effect::AddMana { .. } => true,
         // CR 605.1a/603.7 — a reflexive "when you do" rider doesn't stop

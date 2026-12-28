@@ -483,6 +483,7 @@ impl GameState {
 
     fn graveyard_ways(&self, template: &GameState, seat: usize, c: &CardInstance, out: &mut Vec<PlayWay>) {
         let (card_id, def) = (c.id, &c.definition);
+        let before = out.len();
         if self.bestows_from_graveyard(seat, card_id) {
             self.bestow_ways(template, c, WayZone::Graveyard, out);
         }
@@ -512,6 +513,85 @@ impl GameState {
                     GameAction::CastFlashbackTap { card_id, tap_creatures, target, additional_targets, mode: None, x_value: None }
                 }, out);
             }
+        }
+        self.keyword_ways(template, seat, c, out.len() > before, out);
+    }
+
+    /// A buried card with more than one thing to do has a row for each: a flashback and Underworld Breach's escape, an escape
+    /// and Muldrotha's leave, embalm and Varolz's scavenge. With one, the client's own click is it (`more`: there are others).
+    fn keyword_ways(&self, template: &GameState, seat: usize, c: &CardInstance, more: bool, out: &mut Vec<PlayWay>) {
+        #[derive(Clone, Copy)]
+        enum Way { Flashback, Mayhem, Harmonize, Disturb, Escape, Retrace, Lent }
+        let (card_id, def) = (c.id, &c.definition);
+        let price = |m: &crate::mana::ManaCost| self.price(seat, c, WayZone::Graveyard, m);
+        let mut ways: Vec<(Way, String)> = Vec::new();
+        let flashback = self
+            .flashback_as_given(seat, c)
+            .or_else(|| c.effective_flashback().cloned())
+            .or_else(|| self.graveyard_flashback_grant(seat, c));
+        // A modal one's rows are out already.
+        if crate::server::view::modal_modes_of(&def.effect).is_none() {
+            if let Some(m) = &flashback {
+                ways.push((Way::Flashback, format!("Flashback {}", price(m))));
+            } else if self.effective_jump_start(c, seat) {
+                ways.push((Way::Flashback, format!("Jump-start {}", price(&def.cost))));
+            }
+        }
+        if let Some(m) = self.effective_mayhem_cost(seat, c).filter(|_| flashback.is_none() && self.players[seat].discarded_this_turn.contains(&card_id)) {
+            ways.push((Way::Mayhem, format!("Mayhem {}", price(&m))));
+        }
+        if let Some(m) = c.effective_harmonize() {
+            ways.push((Way::Harmonize, format!("Harmonize {}", price(m))));
+        }
+        if def.has_disturb() {
+            ways.push((Way::Disturb, "Disturb".into()));
+        }
+        if let Some((m, n)) = self.effective_escape(c, seat) {
+            ways.push((Way::Escape, format!("Escape {}, exile {n}", price(&m))));
+        }
+        if self.effective_retrace(c, seat) {
+            ways.push((Way::Retrace, format!("Retrace {}", price(&def.cost))));
+        }
+        if !def.is_land() && self.buried_leave(seat, c) {
+            ways.push((Way::Lent, format!("Cast it {}", price(&def.cost))));
+        }
+        let granted = self.graveyard_granted_abilities(seat, c);
+        let abilities: Vec<_> = def.activated_abilities.iter().chain(&granted).enumerate().filter(|(_, a)| {
+            a.from_graveyard && !super::affordances::is_mana_ability_effect(&a.effect)
+        }).collect();
+        if usize::from(more) + ways.len() + abilities.len() < 2 {
+            return;
+        }
+        for (way, label) in ways {
+            let effect = match way {
+                Way::Disturb => def.back_face.as_ref().map_or(&def.effect, |b| &b.effect),
+                _ => &def.effect,
+            };
+            self.offer_cast(template, seat, c, WayZone::Graveyard, label, effect, |(target, additional_targets), probe| {
+                let (mode, x_value) = (None, None);
+                match way {
+                    Way::Flashback => GameAction::CastFlashback { card_id, target, additional_targets, mode, x_value },
+                    Way::Mayhem => GameAction::CastMayhem { card_id, target, additional_targets, mode, x_value },
+                    Way::Harmonize => GameAction::CastHarmonize { card_id, tap_creature: None, target, additional_targets, mode, x_value },
+                    Way::Disturb => GameAction::CastDisturb { card_id, target, additional_targets },
+                    Way::Escape => {
+                        let auto = || {
+                            let own = self.effective_escape(c, seat).and_then(|(_, n)| self.auto_escape_cards(seat, c, n));
+                            own.or_else(|| self.lent_escape_cards(seat, c)).unwrap_or_default()
+                        };
+                        GameAction::CastEscape { card_id, exile_cards: if probe { auto() } else { vec![] }, target, additional_targets, mode, x_value }
+                    }
+                    Way::Retrace => GameAction::CastRetrace { card_id, target, additional_targets, mode, x_value },
+                    Way::Lent => GameAction::CastSpell { card_id, target, additional_targets, mode, x_value },
+                }
+            }, out);
+        }
+        for (ability_index, a) in abilities {
+            let [cost, _, effect] = crate::server::view::ability_words(a, def);
+            let needs = a.effect.requires_target();
+            let act = |target, additional_targets| GameAction::ActivateAbility { card_id, ability_index, target, additional_targets, x_value: None, mode: None };
+            let (target, additional_targets) = if needs { self.auto_targets_for_effect_all_slots(&a.effect, seat, None) } else { (None, Vec::new()) };
+            self.offer(template, c, WayZone::Graveyard, format!("{cost}: {effect}"), needs, act(None, Vec::new()), act(target, additional_targets), out);
         }
     }
 

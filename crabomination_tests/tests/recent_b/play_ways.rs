@@ -1314,3 +1314,22 @@ fn what_coram_digs_up_is_offered() {
     take(&mut h, land, "Play it", None);
     assert_eq!(h.battlefield_find(land).unwrap().controller, 0);
 }
+
+/// A buried card with two things to do has a row for each: a flashback under Underworld Breach, Uro under Muldrotha, an embalm
+/// under Varolz. With one, none: the click on it is that.
+#[test]
+fn a_buried_card_lists_each_thing_it_can_do() {
+    let rows = |lender: Option<CardDefinition>, def: CardDefinition| {
+        let mut g = person(2);
+        if let Some(l) = lender { ready(&mut g, 0, l); }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        let id = bury(&mut g, 0, def);
+        for _ in 0..5 { bury(&mut g, 0, catalog::ornithopter()); }
+        flood(&mut g, 0);
+        ways(&g, id).into_iter().map(|w| w.label.split([' ', ':', ',']).next().unwrap_or_default().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(Some(catalog::underworld_breach()), catalog::faithless_looting()), ["Flashback", "Escape"]);
+    assert_eq!(rows(Some(catalog::muldrotha_the_gravetide()), catalog::uro()), ["Escape", "Cast"]);
+    assert_eq!(rows(Some(catalog::varolz_the_scar_striped()), catalog::angel_of_sanctions()).len(), 2);
+    assert!(rows(None, catalog::faithless_looting()).is_empty());
+}

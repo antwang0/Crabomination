@@ -823,6 +823,8 @@ pub(crate) fn take_way(
             | A::CastOmen { .. }
             | A::CastSplitRight { .. }
             | A::CastSplitFused { .. }
+            | A::CastDisturb { .. }
+            | A::ActivateAbility { .. }
     );
     *legal_targets = cv
         .filter(|_| front)
