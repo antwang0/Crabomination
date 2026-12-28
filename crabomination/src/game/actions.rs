@@ -19140,8 +19140,8 @@ impl GameState {
         // Walk printed triggers AND statics-/equip-granted ones (Red Mage's
         // Rapier's "equipped creature has 'whenever you cast a noncreature
         // spell, …'", Sliver-granted Magecraft): granted abilities fire as
-        // though printed on the host. Granted triggers use a sentinel index and
-        // are never once-per-turn.
+        // though printed on the host. A granted trigger's "only once each turn"
+        // slot is its place among the host's grants, past any printed index.
         #[allow(clippy::type_complexity)]
         let mut candidates: Vec<(CardId, usize, Effect, Option<crate::effect::Predicate>, usize, bool)> =
             Vec::new();
@@ -19208,7 +19208,7 @@ impl GameState {
                 .iter()
                 .map(|t| (cid, *t))
                 .chain(equip_granted.iter().map(|(src, t)| (*src, t)));
-            for (src, t) in granted {
+            for (nth, (src, t)) in granted.enumerate() {
                 if t.event.kind == EventKind::SpellCast
                     && (!copy_only || t.event.or_copy)
                     && scope_matches(t.event.scope, c_controller)
@@ -19218,8 +19218,8 @@ impl GameState {
                         c_controller,
                         t.effect.clone(),
                         t.event.filter.clone(),
-                        usize::MAX,
-                        false,
+                        crate::game::GRANTED_CAST_SLOTS + nth,
+                        t.event.once_per_turn,
                     ));
                 }
             }
@@ -19241,7 +19241,7 @@ impl GameState {
                 // CR 113.6b — Eminence: only the triggers that say they
                 // function here do, unless the whole card does (Vanguard).
                 let all_active = c.command_zone_abilities_active();
-                for t in &c.definition.triggered_abilities {
+                for (idx, t) in c.definition.triggered_abilities.iter().enumerate() {
                     if !all_active && !t.event.zone.in_command_zone() {
                         continue;
                     }
@@ -19254,8 +19254,8 @@ impl GameState {
                             seat,
                             t.effect.clone(),
                             t.event.filter.clone(),
-                            usize::MAX,
-                            false,
+                            idx,
+                            t.event.once_per_turn,
                         ));
                     }
                 }
