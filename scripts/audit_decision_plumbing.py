@@ -225,7 +225,7 @@ def main() -> int:
                     best = n
                 else:
                     break
-            if best in ("run_effect", "resolve_effect"):
+            if best in ("run_effect", "resolve_effect") or best.startswith("run_effects_"):
                 arm = None
                 for s, n in arms:
                     if s <= idx:

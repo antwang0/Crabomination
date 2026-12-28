@@ -18475,7 +18475,7 @@ impl GameState {
                 StaticEffect::NoncreatureSpellsCantBeCastIf { min_mana_value, or_has_x } => {
                     mv >= min_mana_value || (or_has_x && has_x)
                 }
-                // Sanctum Prelate — locked only at the exact chosen mana value; X counts (`mana_value_locked`).
+                // Sanctum Prelate — locked only at the exact chosen mana value; X counts (`mana_value_lock`).
                 StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !has_x && c.chosen_number == Some(mv),
                 _ => false,
             })

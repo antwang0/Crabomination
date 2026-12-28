@@ -6868,9 +6868,9 @@ impl GameState {
         }
         if is_cast
             && (locks & cast_lock::MANA_VALUE != 0 || self.players.iter().any(|pl| !pl.opponents_cant_cast_mv.is_empty()))
-            && cast_card.is_some_and(|c| self.mana_value_locked(caster, c, action))
+            && let Some(e) = cast_card.and_then(|c| self.mana_value_lock(caster, c, action))
         {
-            return Some(GameError::SilencedThisTurn);
+            return Some(e);
         }
         // Damping Engine — the player ahead on permanents can't cast artifact,
         // creature or enchantment spells.

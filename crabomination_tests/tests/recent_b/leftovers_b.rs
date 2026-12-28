@@ -325,7 +325,8 @@ fn the_next_spell_is_the_next_one_however_it_is_cast() {
 #[test]
 fn a_cast_window_binds_a_flashback() {
     use crabomination::game::types::TurnStep;
-    let back = |g: &mut GameState, card_id| does(g, A::CastFlashback { card_id, target: None, additional_targets: vec![], mode: None, x_value: None });
+    let aimed = |g: &mut GameState, card_id, target| does(g, A::CastFlashback { card_id, target, additional_targets: vec![], mode: None, x_value: None });
+    let back = |g: &mut GameState, card_id| aimed(g, card_id, None);
     let mut g = table();
     ready(&mut g, 0, catalog::lier_disciple_of_the_drowned());
     let aggression = bury(&mut g, 0, catalog::relentless_assault());
@@ -341,10 +342,10 @@ fn a_cast_window_binds_a_flashback() {
     assert!(!back(&mut h, blast), "no legend");
     let mut g = table();
     let dance = bury(&mut g, 0, catalog::cauldron_dance());
-    bury(&mut g, 0, catalog::grizzly_bears());
+    let bear = Some(Target::Permanent(bury(&mut g, 0, catalog::grizzly_bears())));
     hand(&mut g, 0, catalog::grizzly_bears());
     resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![dance]) }, CardId(0), 0);
-    assert!(!back(&mut g.clone(), dance), "main phase");
+    assert!(!aimed(&mut g.clone(), dance, bear.clone()), "main phase");
     g.step = TurnStep::BeginCombat;
-    assert!(back(&mut g, dance), "combat");
+    assert!(aimed(&mut g, dance, bear), "combat");
 }

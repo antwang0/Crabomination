@@ -217,8 +217,8 @@ impl GameState {
     }
 
     /// The locks that ask a spell's mana value: Void Winnower, Lavinia, Angel of Eternal Dawn, Sanctum Prelate, Living Breakthrough.
-    pub(crate) fn mana_value_locked(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> bool {
-        let Some(mv) = self.announced_mana_value(caster, spell, action) else { return false };
+    pub(crate) fn mana_value_lock(&self, caster: usize, spell: &CardInstance, action: &GameAction) -> Option<GameError> {
+        let mv = self.announced_mana_value(caster, spell, action)?;
         let creature = self.computed_is_creature(spell);
         let mut lands = None;
         let mut above_lands = || {
@@ -227,20 +227,23 @@ impl GameState {
             })
         };
         let theirs = |seat: usize| !self.same_team(seat, caster);
-        self.players.iter().enumerate().any(|(i, pl)| pl.opponents_cant_cast_mv.contains(&mv) && theirs(i))
-            || self.battlefield.iter().any(|c| {
-                self.live_statics(c).iter().any(|sa| {
-                    self.static_active_is(&sa.effect, c, |e| match e {
-                        StaticEffect::OpponentsCantCastEvenMv => mv % 2 == 0 && theirs(c.controller),
-                        StaticEffect::OpponentsCantCastAboveTurnsBegun => mv > self.turns_begun_by(caster) && theirs(c.controller),
-                        StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !creature && c.chosen_number == Some(mv),
-                        _ => false,
-                    }) || (matches!(sa.effect, StaticEffect::OpponentsCantCastNoncreatureAboveLandCount)
-                        && !creature
-                        && theirs(c.controller)
-                        && above_lands())
-                })
+        if self.players.iter().enumerate().any(|(i, pl)| pl.opponents_cant_cast_mv.contains(&mv) && theirs(i)) {
+            return Some(GameError::SpellNameLocked);
+        }
+        let barred = self.battlefield.iter().any(|c| {
+            self.live_statics(c).iter().any(|sa| {
+                self.static_active_is(&sa.effect, c, |e| match e {
+                    StaticEffect::OpponentsCantCastEvenMv => mv % 2 == 0 && theirs(c.controller),
+                    StaticEffect::OpponentsCantCastAboveTurnsBegun => mv > self.turns_begun_by(caster) && theirs(c.controller),
+                    StaticEffect::NoncreatureSpellsWithChosenManaValueCantBeCast => !creature && c.chosen_number == Some(mv),
+                    _ => false,
+                }) || (matches!(sa.effect, StaticEffect::OpponentsCantCastNoncreatureAboveLandCount)
+                    && !creature
+                    && theirs(c.controller)
+                    && above_lands())
             })
+        });
+        barred.then_some(GameError::SilencedThisTurn)
     }
 
     /// CR 101.2 / 608.2 — every lock on a cast made while an effect resolves

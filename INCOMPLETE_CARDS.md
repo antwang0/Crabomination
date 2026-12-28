@@ -522,7 +522,6 @@ on existing primitives. What each rounds off:
 
 | Card | Approximation | What it needs |
 |---|---|---|
-| Mythos of Illuna | the {R}{G} fight runs inside the spell, not as the token's own ETB trigger — no window to respond between entry and fight | a token copy carrying a granted triggered ability |
 | Najeela, the Blade-Blossom | an opponent's Warrior attacking asks the "you may" (its controller gets the token); the headless seat declines | nothing — a strategy choice, noted |
 
 ## Inline approximations in seated cards (2026-12-01, `modern_decks` seventeenth)
