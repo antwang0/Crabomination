@@ -6,7 +6,7 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     SelectionRequirement, Selector, Subtypes, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{draw, etb, lose_life, on_attack, target_filtered};
+use crate::effect::shortcut::{both, draw, etb, lose_life, on_attack, target_filtered};
 use crate::effect::{Effect, PlayerRef, Predicate};
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -730,38 +730,26 @@ pub fn relive_the_past() -> CardDefinition {
             min: 0,
             body: Box::new(Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: SelectionRequirement::Artifact
-                            .and(SelectionRequirement::InYourGraveyard),
-                    },
-                    to: crate::effect::ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
-                },
-                Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 1,
-                        filter: SelectionRequirement::Land
-                            .and(SelectionRequirement::InYourGraveyard),
-                    },
-                    to: crate::effect::ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
-                },
-                Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 2,
-                        filter: SelectionRequirement::HasCardType(CardType::Enchantment)
-                            .and(SelectionRequirement::InYourGraveyard)
-                            .and(SelectionRequirement::Not(std::sync::Arc::new(
-                                SelectionRequirement::HasEnchantmentSubtype(
-                                    crate::card::EnchantmentSubtype::Aura,
-                                ),
-                            ))),
-                    },
+                    what: both(
+                        both(
+                            Selector::TargetFiltered {
+                                slot: 0,
+                                filter: SelectionRequirement::Artifact.and(SelectionRequirement::InYourGraveyard),
+                            },
+                            Selector::TargetFiltered {
+                                slot: 1,
+                                filter: SelectionRequirement::Land.and(SelectionRequirement::InYourGraveyard),
+                            },
+                        ),
+                        Selector::TargetFiltered {
+                            slot: 2,
+                            filter: SelectionRequirement::HasCardType(CardType::Enchantment)
+                                .and(SelectionRequirement::InYourGraveyard)
+                                .and(SelectionRequirement::Not(std::sync::Arc::new(
+                                    SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                                ))),
+                        },
+                    ),
                     to: crate::effect::ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,

@@ -169,6 +169,10 @@ impl GameState {
             c.attacked_this_turn
                 || c.times_attacked_this_turn != 0
                 || c.blocked_this_turn
+                || c.attacked_own_turn
+                || c.attacked_last_turn
+                || c.tapped_this_turn
+                || c.has_damage_history()
                 || c.cold_any(|k| k.combat_defenders.is_some() || k.times_attacked_this_game != 0)
         };
         if self.battlefield_find(id).is_some_and(acted)
@@ -181,6 +185,11 @@ impl GameState {
             }
             c.attacked_players = 0;
             c.blocked_this_turn = false;
+            c.attacked_own_turn = false;
+            c.attacked_last_turn = false;
+            c.tapped_this_turn = false;
+            c.tapped_again_this_turn = false;
+            c.forget_damage_history();
             if c.combat_defenders.is_some() {
                 c.combat_defenders = None;
             }

@@ -275,10 +275,19 @@ impl GameState {
     /// the next end step", CR 603.7): it re-enters uncast, under whatever
     /// entering-copy triggers are out by then (CR 707.2).
     pub(crate) fn doubler_awaits_return(&self, seat: usize) -> bool {
+        let doubles = |id: &CardId| {
+            self.exile.iter().any(|c| c.id == *id && c.owner == seat && !c.is_token && Self::token_multiplier_weight(c) > 0)
+        };
         self.delayed_triggers.iter().any(|d| {
-            matches!(d.target, Some(super::types::Target::Permanent(id))
-                if self.exile.iter().any(|c| c.id == id && c.owner == seat && !c.is_token && Self::token_multiplier_weight(c) > 0))
-                && d.effect.any_nested(&|e| matches!(e, Effect::Move { to: crate::effect::ZoneDest::Battlefield { .. }, .. }))
+            let named = matches!(&d.target, Some(super::types::Target::Permanent(id)) if doubles(id));
+            d.effect.any_nested(&|e| match e {
+                Effect::Move { what, to: crate::effect::ZoneDest::Battlefield { .. } } => {
+                    named
+                        || matches!(what, Selector::MatchingAmong { inner, .. }
+                            if matches!(&**inner, Selector::ExactObjects(ids) if ids.iter().any(doubles)))
+                }
+                _ => false,
+            })
         })
     }
 

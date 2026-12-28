@@ -55,6 +55,7 @@ import json
 import pathlib
 import re
 import sys
+import rust_blocks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "crabomination_catalog" / "src"
@@ -358,15 +359,7 @@ def factory_body(src: str, open_brace_end: int) -> str:
     two or three factories and lent them each other's fields. Three "invented
     Cycling" findings were that bug.
     """
-    depth, j = 1, open_brace_end
-    while j < len(src) and depth:
-        ch = src[j]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-        j += 1
-    return src[open_brace_end:j]
+    return src[open_brace_end : rust_blocks.close(src, open_brace_end - 1) + 1]
 
 
 def card_literal(body: str, name_pos: int) -> str:
@@ -380,17 +373,7 @@ def card_literal(body: str, name_pos: int) -> str:
     start = body.rfind("CardDefinition {", 0, name_pos)
     if start < 0:
         return body
-    i = body.index("{", start)
-    depth, j = 0, i
-    while j < len(body):
-        if body[j] == "{":
-            depth += 1
-        elif body[j] == "}":
-            depth -= 1
-            if depth == 0:
-                break
-        j += 1
-    return body[i : j + 1]
+    return rust_blocks.body(body, body.index("{", start))
 
 
 def scan():

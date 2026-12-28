@@ -202,7 +202,7 @@ impl GameState {
         if let Effect::Attach { what, to: Selector::SeparatedPile { .. } } = chosen {
             let moved = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_permanent_id());
             let auras: Vec<CardId> =
-                moved.filter(|&id| self.battlefield_find(id).is_some_and(crate::game::as_attached::is_aura_now)).collect();
+                moved.filter(|&id| self.battlefield_find(id).is_some_and(|c| c.is_aura_now())).collect();
             if !auras.is_empty() {
                 ids.retain(|&h| auras.iter().any(|&a| self.aura_can_move_to(a, h)));
             }

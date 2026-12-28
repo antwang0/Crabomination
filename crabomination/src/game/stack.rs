@@ -3662,9 +3662,12 @@ impl GameState {
                             self.battlefield.find_by_id_mut(card_id)
                     {
                         aura.attached_to = Some(tid);
-                        // "An Aura you control becomes attached" (Siona); a
-                        // bestowed permanent is one (CR 702.103b).
-                        events.push(GameEvent::AuraAttached { aura: card_id, attached_to: tid });
+                        // CR 303.4 — fire "an Aura you control became attached"
+                        // triggers (Siona); a bestowed creature is one (CR 702.103b).
+                        if self.battlefield.find_by_id(card_id).is_some_and(|c| c.is_aura_now())
+                        {
+                            events.push(GameEvent::AuraAttached { aura: card_id, attached_to: tid });
+                        }
                     }
 
                     // Evoke: schedule a self-sacrifice trigger that resolves
@@ -4214,7 +4217,7 @@ impl GameState {
             match item {
                 StackItem::Spell { card, .. } if !card.is_token => {
                     let cid = card.id;
-                    self.exile.push(*card);
+                    self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
                 StackItem::Trigger { source, activated: false, .. } => self.rearm_state_triggers(source),
@@ -4264,7 +4267,7 @@ impl GameState {
                 && !card.is_token
             {
                 let cid = card.id;
-                self.exile.push(*card);
+                self.exile_off_stack(*card);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
             }
         }
@@ -10783,11 +10786,21 @@ impl GameState {
             if resolved == crate::card::Zone::Exile {
                 self.scratch.exiled_card_ids_this_resolution.push(id);
                 self.note_exiled_mana_value(self.zone_mana_value(&card));
+                // Vren counts it, whatever exiled it.
+                if was_creature {
+                    let pl = &mut self.players[card.controller];
+                    pl.creatures_exiled_from_control_this_turn = pl.creatures_exiled_from_control_this_turn.saturating_add(1);
+                }
             }
             self.place_card_at_resolved_zone(card, resolved);
             self.on_left_battlefield(id, &mut events);
             if let Some((card_id, controller)) = leaver {
                 events.push(GameEvent::CreatureLeftWithoutDying { card_id, controller });
+            }
+            // One of several one effect exiles: heard with the rest of them.
+            if self.scratch.exile_batch.is_some() && self.commander_game() {
+                self.scratch.exile_events.append(&mut events);
+                return;
             }
             let snap = if self.scratch.exile_batch.is_some() { self.died_card_snapshots.get(&id).cloned() } else { None };
             self.dispatch_triggers_for_events(&events);

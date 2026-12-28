@@ -101,14 +101,12 @@ pub fn ajani_strength_of_the_pride() -> CardDefinition {
                 loyalty_cost: 0,
                 effect: Effect::If {
                     cond: fifteen_over_start(),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::Exile { what: Selector::This },
-                        Effect::Exile {
-                            what: Selector::EachPermanent(
-                                R::Artifact.or(R::Creature).and(R::ControlledByOpponent),
-                            ),
-                        },
-                    ])),
+                    then: Box::new(Effect::Exile {
+                        what: crate::effect::shortcut::both(
+                            Selector::This,
+                            Selector::EachPermanent(R::Artifact.or(R::Creature).and(R::ControlledByOpponent)),
+                        ),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
                 x_cost: false,

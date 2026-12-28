@@ -361,7 +361,12 @@ impl GameState {
 
     pub(crate) fn close_exile_batch(&mut self, token: ExileBatchToken) {
         if let Some(outer) = token {
+            let outermost = outer.is_none();
             self.scratch.exile_batch = outer;
+            if outermost && !self.scratch.exile_events.is_empty() {
+                let left = std::mem::take(&mut self.scratch.exile_events);
+                self.dispatch_triggers_for_events(&left);
+            }
             self.close_leave_group();
         }
     }

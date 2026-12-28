@@ -7,6 +7,7 @@ use crate::card::{
     Keyword, Predicate, SelectionRequirement as R, StaticAbility, Subtypes, Supertype,
     TriggeredAbility, TokenDefinition,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, EventKind, EventScope, EventSpec, PlayerRef, Selector, StaticEffect, Value,
     ZoneDest,
@@ -137,16 +138,16 @@ pub fn churning_eddy() -> CardDefinition {
     sorcery(
         "Churning Eddy",
         cost(&[generic(3), u()]),
-        Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-            Effect::Move {
-                what: Selector::TargetFiltered { slot: 1, filter: R::Land },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-        ]),
+        Effect::Move {
+            what: both(
+                target_filtered(R::Creature),
+                Selector::TargetFiltered {
+                    slot: 1,
+                    filter: R::Land,
+                },
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
     )
 }
 

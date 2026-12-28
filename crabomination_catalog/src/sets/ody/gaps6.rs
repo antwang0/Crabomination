@@ -7,6 +7,7 @@ use crate::card::{
     Predicate, SelectionRequirement as R, Subtypes, Supertype, TokenDefinition, TriggeredAbility,
     Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
     shortcut::{draw, target_any, target_filtered},
@@ -463,12 +464,30 @@ pub fn decimate() -> CardDefinition {
     sorcery(
         "Decimate",
         cost(&[generic(2), r(), g()]),
-        Effect::Seq(vec![
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 0, filter: R::Artifact } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 1, filter: R::Creature } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 2, filter: R::Enchantment } },
-            Effect::Destroy { what: Selector::TargetFiltered { slot: 3, filter: R::Land } },
-        ]),
+        Effect::Destroy {
+            what: both(
+                both(
+                    both(
+                        Selector::TargetFiltered {
+                            slot: 0,
+                            filter: R::Artifact,
+                        },
+                        Selector::TargetFiltered {
+                            slot: 1,
+                            filter: R::Creature,
+                        },
+                    ),
+                    Selector::TargetFiltered {
+                        slot: 2,
+                        filter: R::Enchantment,
+                    },
+                ),
+                Selector::TargetFiltered {
+                    slot: 3,
+                    filter: R::Land,
+                },
+            ),
+        },
     )
 }
 

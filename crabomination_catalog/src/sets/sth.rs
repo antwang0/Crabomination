@@ -7,7 +7,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, LandType, SelectionRequirement as R, StaticAbility,
     Subtypes, Supertype, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::{deal, draw, target_filtered, target_n};
+use crate::effect::shortcut::{both, deal, draw, target_filtered, target_n};
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector, StaticEffect, Value, ZoneDest,
 };
@@ -2198,27 +2198,27 @@ pub fn contempt() -> CardDefinition {
             enchantment_subtypes: vec![crate::card::EnchantmentSubtype::Aura],
             ..Default::default()
         },
-        effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
+        effect: Effect::Attach {
+            what: Selector::This,
+            to: target_filtered(R::Creature),
+        },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::Seq(vec![
                     // CR 400.7 — one that died in the combat is a new object: it stays.
                     Effect::Move {
-                        what: Selector::MatchingAmong {
-                            inner: std::sync::Arc::new(Selector::attached_to(Selector::This)),
-                            filter: crate::card::SelectionRequirement::OnBattlefield,
-                        },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::attached_to(
-                            Selector::This,
-                        )))),
-                    },
-                    Effect::Move {
-                        what: Selector::MatchingAmong {
-                            inner: std::sync::Arc::new(Selector::This),
-                            filter: crate::card::SelectionRequirement::OnBattlefield,
-                        },
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))),
+                        what: both(
+                            Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::attached_to(Selector::This)),
+                                filter: crate::card::SelectionRequirement::OnBattlefield,
+                            },
+                            Selector::MatchingAmong {
+                                inner: std::sync::Arc::new(Selector::This),
+                                filter: crate::card::SelectionRequirement::OnBattlefield,
+                            },
+                        ),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                     },
                 ])),
             },

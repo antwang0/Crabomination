@@ -36,6 +36,7 @@ import json
 import pathlib
 import re
 import sys
+import rust_blocks
 
 import printed_name
 
@@ -184,17 +185,7 @@ def _factory_body(src, start):
     belongs to the *next* card is read as this card's body. Shared shape with
     the other `audit_*.py` readers, which hit both independently.
     """
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 
 HELPER_FN = re.compile(r"^(?:pub )?fn (\w+)", re.M)

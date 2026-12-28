@@ -4,7 +4,7 @@ use crate::card::{
     ActivatedAbility, AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType,
     Keyword, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility,
 };
-use crate::effect::shortcut::{draw, target_any, target_filtered};
+use crate::effect::shortcut::{both, draw, target_any, target_filtered};
 use crate::effect::{
     Duration, Effect, MillShareAxis, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
@@ -188,20 +188,26 @@ pub fn carrionette() -> CardDefinition {
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                 cost: crate::card::WardCost::Mana(cost(&[generic(2)])),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Exile {
-                        what: Selector::TargetFiltered {
+                then: Box::new(Effect::Exile {
+                    what: both(
+                        Selector::TargetFiltered {
                             slot: 0,
                             filter: crate::card::SelectionRequirement::Creature,
                         },
-                    },
-                    Effect::Exile { what: Selector::This },
-                ])),
+                        Selector::This,
+                    ),
+                }),
                 if_paid: None,
             },
             ..Default::default()
         }],
-        ..creature("Carrionette", cost(&[generic(1), b()]), vec![CreatureType::Skeleton], 1, 1)
+        ..creature(
+            "Carrionette",
+            cost(&[generic(1), b()]),
+            vec![CreatureType::Skeleton],
+            1,
+            1,
+        )
     }
 }
 

@@ -618,7 +618,7 @@ impl GameState {
                         || self.evaluate_requirement_static(f, &crate::game::types::Target::Permanent(src), 0, None)
                 })
             })
-            .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance, *i))
+            .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance && !sh.spent, *i))
             .map(|(i, _)| i)
     }
 
@@ -1048,7 +1048,8 @@ impl GameState {
             // CR 615.8 — a "next time it would deal damage" shield expires
             // after soaking one instance; the source's other shields stay.
             if shield.one_instance {
-                self.damage_prevented_sources.remove(pos);
+                self.damage_prevented_sources[pos].spent = true;
+                self.note_one_shot_spent(combat);
             }
             if amount > 0 {
                 let (to_player, to_card) = match ent {
@@ -1605,6 +1606,12 @@ impl GameState {
                 .map(|c| PreventionTarget::CreaturesOf(c.controller)),
             _ => None,
         };
+        let walker_of = match ent {
+            EntityRef::Permanent(c) if self.turn.prevention_shields.iter().any(|s| matches!(s.target, PreventionTarget::PlaneswalkersOf(_))) => {
+                self.battlefield_find(c).filter(|c| self.computed_has_card_type(c, crate::card::CardType::Planeswalker)).map(|c| c.controller)
+            }
+            _ => None,
+        };
         let mut remaining = amount;
         let mut prevented = 0u32;
         // CR 615.1 — life gained by `gain_life` shields that soak damage.
@@ -1698,6 +1705,7 @@ impl GameState {
                     || match (s.target, ent) {
                         (PreventionTarget::PlayerAndCreatures(p), EntityRef::Player(q)) => p == q,
                         (PreventionTarget::PlayerAndCreatures(p), _) => creature_key == Some(PreventionTarget::CreaturesOf(p)),
+                        (PreventionTarget::PlaneswalkersOf(p), _) => walker_of == Some(p),
                         _ => false,
                     }
                     || s.target == PreventionTarget::Anything)
@@ -1802,11 +1810,14 @@ impl GameState {
         }
         // Drop spent "next N" shields and used one-event shields.
         let mut idx = 0;
-        self.turn.prevention_shields.retain(|s| {
-            let spent = s.remaining == Some(0) || spent_one_event.contains(&idx);
+        self.turn.prevention_shields.retain_mut(|s| {
+            s.spent |= spent_one_event.contains(&idx);
             idx += 1;
-            !spent
+            s.remaining != Some(0)
         });
+        if !spent_one_event.is_empty() {
+            self.note_one_shot_spent(combat);
+        }
         if prevented > 0 && !replacements_only {
             events.push(GameEvent::DamagePrevented { amount: prevented, to_player, to_card });
         }
@@ -2113,7 +2124,8 @@ impl GameState {
         {
             let r = self.turn.next_damage_redirect[idx];
             if !r.whole_turn {
-                self.turn.next_damage_redirect.remove(idx);
+                self.turn.next_damage_redirect[idx].spent = true;
+                self.note_one_shot_spent(combat);
             }
             let to = r.to;
             self.in_damage_redirect = true;
@@ -2341,15 +2353,15 @@ impl GameState {
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
         // Combat damage took it in `attached_combat_damage_doubling`.
-        let amount = match source
+        let gambits = source
             .filter(|_| !combat)
-            .and_then(|s| self.turn.double_next_damage_from.iter().position(|&d| d == s))
-        {
-            Some(i) => {
-                self.turn.double_next_damage_from.remove(i);
-                amount.saturating_mul(2)
-            }
-            None => amount,
+            .map_or(0, |s| self.turn.double_next_damage_from.iter().filter(|&&d| d == s).count());
+        let amount = if gambits > 0 {
+            self.turn.doubles_spent.extend(source);
+            self.note_one_shot_spent(combat);
+            amount.saturating_mul(1 << gambits.min(31))
+        } else {
+            amount
         };
         // CR 614.5 — Solphim, Mayhem Dominus: a noncombat-only doubler scoped
         // to "a source you control" hitting an opponent / their permanent.

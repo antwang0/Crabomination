@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, ModesWiden, Predicate, SelectionRequirement as R, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value, WardCost,
 };
-use crate::effect::shortcut::{deal, each_opponent, etb, gain_life, on_attack, on_dies, on_exert, on_you_attack, target_filtered, unearth};
+use crate::effect::shortcut::{both, deal, each_opponent, etb, gain_life, on_attack, on_dies, on_exert, on_you_attack, target_filtered, unearth};
 use crate::effect::{Duration, Effect, LookPick, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -1202,16 +1202,19 @@ pub fn lady_sun() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             condition: Some(your_turn_before_attackers()),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-                },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::This))) },
-            ]),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Creature.and(R::OtherThanSource)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
-        ..legend(creature("Lady Sun", cost(&[generic(1), u(), u()]), vec![CreatureType::Human, CreatureType::Advisor], 1, 1))
+        ..legend(creature(
+            "Lady Sun",
+            cost(&[generic(1), u(), u()]),
+            vec![CreatureType::Human, CreatureType::Advisor],
+            1,
+            1,
+        ))
     }
 }
 

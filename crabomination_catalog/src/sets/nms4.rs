@@ -6,6 +6,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, LandType, Predicate, SelectionRequirement as R,
     StaticAbility, StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::{LookPick, 
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest, shortcut::target_filtered,
 };
@@ -51,10 +52,12 @@ pub fn defiant_vanguard() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Destroy { what: Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(Selector::This)) },
-                    Effect::Destroy { what: Selector::This },
-                ])),
+                body: Box::new(Effect::Destroy {
+                    what: both(
+                        Selector::CreaturesBlockedByThisTurn(std::sync::Arc::new(Selector::This)),
+                        Selector::This,
+                    ),
+                }),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -65,11 +68,20 @@ pub fn defiant_vanguard() -> CardDefinition {
                 filter: R::PermanentCard
                     .and(R::HasCreatureType(CreatureType::Rebel))
                     .and(R::ManaValueAtMost(4)),
-                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                to: ZoneDest::Battlefield {
+                    controller: PlayerRef::You,
+                    tapped: false,
+                },
             },
             ..Default::default()
         }],
-        ..creature("Defiant Vanguard", cost(&[generic(2), w()]), vec![CreatureType::Human, CreatureType::Rebel], 2, 2)
+        ..creature(
+            "Defiant Vanguard",
+            cost(&[generic(2), w()]),
+            vec![CreatureType::Human, CreatureType::Rebel],
+            2,
+            2,
+        )
     }
 }
 

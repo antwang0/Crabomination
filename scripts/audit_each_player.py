@@ -48,6 +48,7 @@ import json
 import pathlib
 import re
 import sys
+import rust_blocks
 
 import printed_name
 
@@ -93,17 +94,7 @@ def _factory_body(src, start):
     hidden that way. Brace matching also drops the trailing doc comment that
     belongs to the next card, which had read as a shipped ability.
     """
-    i = src.index("{", start)
-    depth = 0
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[start : i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 def card_bodies():
     out = {}

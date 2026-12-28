@@ -27,7 +27,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.attached_to == Some(victim))
-            .filter(|c| crate::game::as_attached::is_aura_now(c) || c.definition.is_equipment())
+            .filter(|c| c.is_aura_now() || c.definition.is_equipment())
             .map(|c| c.id)
             .collect();
         let me = ctx.controller;

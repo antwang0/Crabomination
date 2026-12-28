@@ -7,7 +7,7 @@ use crate::card::{
     EventScope, EventSpec, Keyword, MayPlayDuration, SelectionRequirement as R, Selector, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, on_attack, target_filtered};
+use crate::effect::shortcut::{both, etb, on_attack, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, VoteOption, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, g, generic, hybrid, r, u, x};
@@ -435,7 +435,10 @@ pub fn twinning_staff() -> CardDefinition {
 /// creatures enter this turn.
 pub fn whiplash_trap() -> CardDefinition {
     CardDefinition {
-        subtypes: Subtypes { spell_subtypes: vec![crate::card::SpellSubtype::Trap], ..Default::default() },
+        subtypes: Subtypes {
+            spell_subtypes: vec![crate::card::SpellSubtype::Trap],
+            ..Default::default()
+        },
         alternative_cost: Some(AlternativeCost {
             mana_cost: cost(&[u()]),
             condition: Some(Predicate::AnOpponentHadCreaturesEnterAtLeast(2)),
@@ -444,16 +447,16 @@ pub fn whiplash_trap() -> CardDefinition {
         ..instant(
             "Whiplash Trap",
             cost(&[generic(3), u(), u()]),
-            Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-                },
-                Effect::Move {
-                    what: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
-                },
-            ]),
+            Effect::Move {
+                what: both(
+                    target_filtered(R::Creature),
+                    Selector::TargetFiltered {
+                        slot: 1,
+                        filter: R::Creature.and(R::OtherThanTargetSlot(0)),
+                    },
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
         )
     }
 }

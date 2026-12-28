@@ -7,7 +7,7 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
     EventSpec, Keyword, SelectionRequirement as R, Selector, Subtypes, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{on_attack, target_filtered};
+use crate::effect::shortcut::{both, on_attack, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, ZoneDest};
 use crate::mana::{b, cost, g, generic, r, u, w};
 
@@ -146,13 +146,8 @@ pub fn twinstrike() -> CardDefinition {
         cost: cost(&[generic(3), b(), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::If {
-            cond: Predicate::HellbentActive {
-                who: PlayerRef::You,
-            },
-            then: Box::new(Effect::Seq(vec![
-                Effect::Destroy { what: t0() },
-                Effect::Destroy { what: t1() },
-            ])),
+            cond: Predicate::HellbentActive { who: PlayerRef::You },
+            then: Box::new(Effect::Destroy { what: both(t0(), t1()) }),
             else_: Box::new(Effect::Seq(vec![
                 Effect::DealDamage {
                     to: t0(),

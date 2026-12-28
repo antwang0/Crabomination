@@ -24067,6 +24067,7 @@ static DECKS: &[Factory] = &[
     super::decks::amazing_spider_girl,
     super::decks::silk_web_weaver,
     super::decks::spider_man_india,
+    super::decks::temple_of_khonshu,
 ];
 static DGM: &[Factory] = &[
     super::dgm::azorius_cluestone,
@@ -31045,6 +31046,7 @@ static PLAYTEST: &[Factory] = &[
     super::decks::inzerva_master_of_insights,
     super::decks::kharis_and_the_beholder,
     super::decks::ersta_friend_to_all,
+    super::decks::land_station,
 ];
 static PLS: &[Factory] = &[
     super::pls::allied_strategies,

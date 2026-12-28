@@ -6,6 +6,7 @@ use crate::card::{
     EventScope, EventSpec, Keyword, LandType, Predicate, SelectionRequirement as R, Selector, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, ZoneDest};
 use crate::mana::{b, cost, g, generic, r, Color, ManaCost};
@@ -148,21 +149,32 @@ pub fn old_growth_troll() -> CardDefinition {
 /// power 2 or less. {3}{G}{G}: return this card and target land card from
 /// your graveyard to the battlefield tapped.
 pub fn sandman_shifting_scoundrel() -> CardDefinition {
-    let lands = || Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: R::Land });
-    let tapped = || ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true };
+    let lands = || {
+        Value::count(Selector::ControlledBy {
+            who: PlayerRef::You,
+            filter: R::Land,
+        })
+    };
+    let tapped = || ZoneDest::Battlefield {
+        controller: PlayerRef::You,
+        tapped: true,
+    };
     CardDefinition {
         keywords: vec![Keyword::CantBeBlockedByPowerAtMost(2)],
         static_abilities: vec![StaticAbility {
             description: "Sandman's power and toughness are each equal to the number of lands you control.",
-            effect: StaticEffect::SelfBasePtFromValue { power: lands(), toughness: lands() },
+            effect: StaticEffect::SelfBasePtFromValue {
+                power: lands(),
+                toughness: lands(),
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), g(), g()]),
             from_graveyard: true,
-            effect: Effect::Seq(vec![
-                Effect::Move { what: target_filtered(R::Land.from_your_graveyard()), to: tapped() },
-                Effect::Move { what: Selector::This, to: tapped() },
-            ]),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Land.from_your_graveyard()), Selector::This),
+                to: tapped(),
+            },
             ..Default::default()
         }],
         ..legend(

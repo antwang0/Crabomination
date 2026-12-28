@@ -41,6 +41,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+import rust_blocks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
@@ -77,20 +78,18 @@ def factories(path):
     src = open(path, encoding="utf-8").read()
     for m in re.finditer(r"pub fn (\w+)\(\) -> CardDefinition \{", src):
         doc = []
-        for line in src[: m.start()].rstrip().split("\n")[::-1]:
-            if line.lstrip().startswith("//"):
-                doc.append(line)
-            else:
+        end = m.start()
+        while end and src[end - 1].isspace():
+            end -= 1
+        while end > 0:
+            begin = src.rfind("\n", 0, end) + 1
+            line = src[begin:end]
+            if not line.lstrip().startswith("//"):
                 break
-        start, depth, i = m.end() - 1, 0, m.end() - 1
-        while i < len(src):
-            if src[i] == "{":
-                depth += 1
-            elif src[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
+            doc.append(line)
+            end = begin - 1
+        start = m.end() - 1
+        i = rust_blocks.close(src, start)
         body = src[start : i + 1]
         fn = m.group(1)
         own = next(

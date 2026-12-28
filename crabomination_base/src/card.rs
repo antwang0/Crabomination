@@ -13108,6 +13108,15 @@ impl CardData {
         self.definition_make_mut()
     }
 
+    /// `def` written into the copiable values of a token, which has no others; onto a card for as long as it is in play (CR 400.7).
+    pub fn amend_definition(&mut self, def: CardDefinition) {
+        if self.is_token {
+            self.set_definition(Arc::new(def));
+        } else {
+            *self.bake_grant() = def;
+        }
+    }
+
     /// Take `face` as the definition under the abilities the permanent gained
     /// (CR 708.8, Arena's specialize): effects on the object, so they stay as
     /// its face changes.
@@ -14565,6 +14574,23 @@ impl CardInstance {
     /// again.
     ///
     /// [`make_licid_aura`]: Self::make_licid_aura
+    pub fn unchoose_entry_mode(&mut self) {
+        let Some(modes) = self.definition.enters_as_choice.as_deref().filter(|m| {
+            let d = &self.definition;
+            m.iter().any(|m| (m.power, m.toughness) == (d.power, d.toughness))
+        }) else {
+            return;
+        };
+        let (keywords, types): (Vec<_>, Vec<_>) =
+            modes.iter().map(|m| (m.keywords.clone(), m.creature_types.clone())).unzip();
+        let (keywords, types) = (keywords.concat(), types.concat());
+        let def = self.definition_make_mut();
+        // (Every such card is printed */*.)
+        (def.power, def.toughness) = (0, 0);
+        def.keywords.retain(|k| !keywords.contains(k));
+        def.subtypes.creature_types.retain(|t| !types.contains(t));
+    }
+
     pub fn undo_licid_aura(&mut self) {
         if self.licid_creature_def.is_none() {
             return;
@@ -14701,6 +14727,70 @@ impl CardInstance {
             self.set_definition(printed);
             self.cast_as_prototype = false;
         }
+    }
+
+    /// Does it remember damage it dealt or was dealt, this turn or this game?
+    pub fn has_damage_history(&self) -> bool {
+        self.dealt_damage_this_turn
+            || self.has_dealt_damage
+            || self.dealt_deathtouch_damage
+            || self.damage_dealt_to_this_turn != 0
+            || self.excess_damage_this_turn != 0
+            || self.combat_damager_controller.is_some()
+            || !self.damaged_by_this_turn.is_empty()
+            || !self.damage_by_source_this_turn.is_empty()
+            || !self.damaged_players_this_game.is_empty()
+            || !self.damaged_permanents_this_game.is_empty()
+            || !self.damage_by_source_name_this_turn.is_empty()
+    }
+
+    /// CR 400.7 — a permanent that enters dealt none and was dealt none. (Until then it is last known information.)
+    pub fn forget_damage_history(&mut self) {
+        if !self.has_damage_history() {
+            return;
+        }
+        self.dealt_damage_this_turn = false;
+        self.dealt_noncombat_damage_this_turn = false;
+        self.has_dealt_damage = false;
+        self.dealt_deathtouch_damage = false;
+        self.damage_dealt_to_this_turn = 0;
+        self.excess_damage_this_turn = 0;
+        self.combat_damager_controller = None;
+        self.damaged_by_this_turn = Default::default();
+        self.damage_by_source_this_turn = Default::default();
+        self.damaged_players_this_game = Default::default();
+        self.damaged_permanents_this_game = Default::default();
+        self.damage_by_source_name_this_turn = Default::default();
+    }
+
+    /// CR 702.103b — an Aura in play: printed one, or a creature that is bestowed.
+    #[inline]
+    pub fn is_aura_now(&self) -> bool {
+        self.bestowed || self.definition.is_aura()
+    }
+
+    /// [`Self::is_aura_now`] for any enchantment subtype.
+    #[inline]
+    pub fn is_enchantment_kind(&self, kind: &EnchantmentSubtype) -> bool {
+        self.definition.subtypes.enchantment_subtypes.contains(kind) || *kind == EnchantmentSubtype::Aura && self.bestowed
+    }
+
+    /// CR 708.9 / 712.6a / 718.3 — a spell that leaves the stack for anywhere but the battlefield is the printed card again: face up,
+    /// by its front, not prototyped.
+    pub fn leave_the_stack(&mut self) {
+        if let Some(real) = &self.face_up_def {
+            let bonus = real.turned_face_up_counters;
+            self.turn_face_up();
+            // (It wasn't turned up: no megamorph counter.)
+            if let Some((kind, n)) = bonus {
+                self.remove_counters(kind, n);
+            }
+        }
+        self.revert_transform();
+        self.revert_prototype();
+        // CR 400.7 — nor kicked, nor of any X, nor what the cast wrote on it (an overload's "each").
+        self.forget_cast_history();
+        self.revert_baked_grants();
     }
 
     /// CR 702.140e — merge `incoming` onto this host permanent. `on_top`
@@ -15010,6 +15100,13 @@ impl CardInstance {
         if self.may_play_until.is_some() {
             self.may_play_until = None;
         }
+        // What it could be cast for where it was (Gonti's any mana), and what more.
+        if self.granted_alt_cast_cost_eot.is_some() {
+            self.granted_alt_cast_cost_eot = None;
+        }
+        if self.granted_cast_surcharge_eot.is_some() {
+            self.granted_cast_surcharge_eot = None;
+        }
     }
 
     /// True if any `cast_history!` field holds a cast's stamp.
@@ -15097,6 +15194,12 @@ impl CardInstance {
     /// `clear_effects_on_zone_change`'s; damage is the entry's (`stack.rs`).
     pub fn leave_battlefield_state(&mut self) {
         self.forget_spell_choices();
+        // CR 400.7 — a Licid that was an Aura is a creature card, and what a Primal Clay was is chosen anew.
+        self.undo_licid_aura();
+        self.unchoose_entry_mode();
+        if self.chosen_mode.is_some() {
+            self.chosen_mode = None;
+        }
         if self.perm_power_bonus != 0 || self.perm_toughness_bonus != 0 {
             self.perm_power_bonus = 0;
             self.perm_toughness_bonus = 0;

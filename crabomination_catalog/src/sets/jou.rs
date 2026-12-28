@@ -6,7 +6,7 @@ use crate::card::{
     EnchantmentSubtype, EquipBonus, Keyword, SelectionRequirement as R, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, heroic, monstrosity, on_becomes_monstrous, target_filtered};
+use crate::effect::shortcut::{both, etb, heroic, monstrosity, on_becomes_monstrous, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w, x};
 
@@ -591,19 +591,20 @@ pub fn hubris() -> CardDefinition {
         "Hubris",
         cost(&[generic(1), u()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Move {
-                what: Selector::MatchingAmong {
-                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(R::Creature)))),
-                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+        Effect::Move {
+            what: both(
+                Selector::MatchingAmong {
+                    inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(target_filtered(
+                        R::Creature,
+                    )))),
+                    filter: crate::card::SelectionRequirement::HasEnchantmentSubtype(
+                        crate::card::EnchantmentSubtype::Aura,
+                    ),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-            Effect::Move {
-                what: Selector::Target(0),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-        ]),
+                Selector::Target(0),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
     )
 }
 

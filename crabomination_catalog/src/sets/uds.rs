@@ -1092,13 +1092,10 @@ pub fn disappear() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::AttachedTo(std::sync::Arc::new(Selector::This)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::AttachedTo(std::sync::Arc::new(Selector::This))))),
-                },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-            ]),
+            effect: Effect::Move {
+                what: crate::effect::shortcut::both(Selector::AttachedTo(std::sync::Arc::new(Selector::This)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..aura("Disappear", cost(&[generic(2), u(), u()]), EquipBonus::default())

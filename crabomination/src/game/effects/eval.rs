@@ -5510,6 +5510,9 @@ impl GameState {
                     _ => false,
                 })
             }
+            Predicate::YouChoseForSource => ctx.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| {
+                c.chosen_player.is_some() && c.remembered_amount == i32::try_from(ctx.controller).ok()
+            }),
             Predicate::WasStartingPlayer { who } => self.resolve_player(who, ctx) == Some(self.starting_player),
             Predicate::YouHaveBegunAnExtraTurnThisGame => {
                 self.players.get(ctx.controller).is_some_and(|p| p.extra_turns_begun > 0)
@@ -9232,11 +9235,7 @@ impl GameState {
                         self.seat_controls_land_type(card.controller, *lt)
                     }
                     R::HasArtifactSubtype(a) => has_atype(a),
-                    // A bestowed card is an Aura (CR 702.103b).
-                    R::HasEnchantmentSubtype(e) => {
-                        card.definition.subtypes.enchantment_subtypes.contains(e)
-                            || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
-                    }
+                    R::HasEnchantmentSubtype(e) => card.is_enchantment_kind(e),
                     R::HasPlaneswalkerType(pw) => card.definition.subtypes.planeswalker_subtypes.contains(pw),
                     R::IsToken => card.is_token,
                     R::RoomDoorUnlocked(bit) => card.unlocked_doors & bit != 0,
@@ -9395,12 +9394,8 @@ impl GameState {
                     // the permanent's own controller controls.
                     R::IsModified => {
                         card.has_any_counter()
-                            || self.battlefield.iter().any(|o| {
-                                o.attached_to == Some(*cid)
-                                    && (self.computed_has_card_type(o, crate::card::CardType::Artifact)
-                                        || (self.computed_has_card_type(o, crate::card::CardType::Enchantment)
-                                            && o.controller == card.controller))
-                            })
+                            || self.attached_equipment_count(*cid) > 0
+                            || self.enchanted_by_aura_of(*cid, card.controller)
                             // CR 603.10a — a death trigger looks back.
                             || (self.battlefield.find_by_id(*cid).is_none()
                                 && self.left_modified_by_attachments(card))
@@ -10619,10 +10614,7 @@ impl GameState {
                 self.seat_controls_land_type(card.controller, *lt)
             }
             R::HasArtifactSubtype(a) => card.definition.subtypes.artifact_subtypes.contains(a),
-            R::HasEnchantmentSubtype(e) => {
-                card.definition.subtypes.enchantment_subtypes.contains(e)
-                    || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
-            }
+            R::HasEnchantmentSubtype(e) => card.is_enchantment_kind(e),
             R::HasPlaneswalkerType(pw) => card.definition.subtypes.planeswalker_subtypes.contains(pw),
             R::HasSpellSubtype(s) => card.definition.subtypes.spell_subtypes.contains(s),
             R::IsToken => card.is_token,

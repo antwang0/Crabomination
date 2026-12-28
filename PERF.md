@@ -2379,6 +2379,22 @@ LLVM, incremental             272 s            41 s     target/debug/incremental
 Code generation is not the bottleneck of an engine edit; the front end is. **Leave incremental on while iterating**, and
 clear its directory only when the disk asks for it.
 
+## Suite time — the audit gates' readers of the source, measured 2026-12-28
+
+`structural_audit::every_audit_gate_holds` runs 95 scripts, four at a time; 57 read the catalog's source themselves. CPU
+seconds of those 57, two or three at a time beside a build (so a ratio, not a wall clock); output of each identical:
+
+| | CPU s | slowest |
+| --- | ---: | --- |
+| before | 674 (two cut off at 60) | `each_opponent` 60+, `synthesised_name` 60+, `another_trigger` 40 |
+| after | 213 | `if_you_do` 19, `another_trigger` 13, `attacking_you` 12 |
+
+- A `while` over characters matched the braces of 38,000 factories in 21 scripts: `scripts/rust_blocks.py` (a regex over
+  braces) does. 20-45 % of each.
+- `each_opponent` searched the whole file for each helper a body calls, `synthesised_name` split all of the file before each
+  factory: both once a file now, 30 s -> 5 s each. `any_number_slots`' leading `[^.\n]*` started at every letter: asked first
+  whether the sentence can hit.
+
 ## Build time and suite time — the test programs evened out, and the suite in two halves, measured 2026-12-25
 
 **`recent_b` was the last thing to finish in every rebuild.** It had 275 k

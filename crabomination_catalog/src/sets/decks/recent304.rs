@@ -5,7 +5,7 @@ use crate::card::{
     CardDefinition, CardType, CreatureType, Keyword, SelectionRequirement as R, Selector, Subtypes,
     Value,
 };
-use crate::effect::shortcut::{draw, target_filtered};
+use crate::effect::shortcut::{both, draw, target_filtered};
 use crate::effect::{Duration, Effect, PlayerRef};
 use crate::mana::{b, cost, g, generic, r, u};
 
@@ -102,20 +102,18 @@ pub fn stomp_and_howl() -> CardDefinition {
         name: "Stomp and Howl",
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
+        effect: Effect::Destroy {
+            what: both(
+                Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Artifact,
                 },
-            },
-            Effect::Destroy {
-                what: Selector::TargetFiltered {
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Enchantment,
                 },
-            },
-        ]),
+            ),
+        },
         ..Default::default()
     }
 }

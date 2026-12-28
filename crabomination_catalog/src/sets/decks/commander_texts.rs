@@ -12,7 +12,7 @@ use crate::card::{
     AdditionalCastCost, CardDefinition, CardType, CounterType, CreatureType, DynamicPt, EquipBonus, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword,
     LandType, SelectionRequirement as R, StaticAbility, StaticEffect, TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{cascade, choose_one_then, chosen_one, on_attack, target_any, tribute, tribute_as_it_enters, your_choice_of};
+use crate::effect::shortcut::{both, cascade, choose_one_then, chosen_one, on_attack, target_any, tribute, tribute_as_it_enters, your_choice_of};
 use crate::effect::{
     CounteredSpellZone, Duration, Effect, ExtraManaKind, LookPick, ManaPayload, PlayerRef, Predicate, Selector, Value, ZoneDest,
 };
@@ -136,6 +136,25 @@ fn grant(d: &mut CardDefinition, i: usize, to: Selector) {
 fn removal_first(d: &mut CardDefinition) {
     let Effect::Seq(v) = &mut d.effect else { unreachable!("{}: one effect", d.name) };
     v.swap(0, 1);
+}
+
+/// "Destroy X and Y": two steps under one verb are one (CR 608.2c).
+fn one_verb(e: &mut Effect) {
+    match e {
+        Effect::OptionalTargets { body, .. } => one_verb(body),
+        Effect::ChooseMode(modes) => modes.iter_mut().for_each(one_verb),
+        Effect::Seq(steps) if steps.len() > 1 => {
+            let one = match (&steps[0], &steps[1]) {
+                (Effect::Destroy { what: a }, Effect::Destroy { what: b }) => Effect::Destroy { what: both(a.clone(), b.clone()) },
+                (Effect::Move { what: a, to: ZoneDest::Hand(_) }, Effect::Move { what: b, to: ZoneDest::Hand(_) }) => {
+                    Effect::Move { what: both(a.clone(), b.clone()), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }
+                }
+                _ => return,
+            };
+            steps.splice(..2, [one]);
+        }
+        _ => {}
+    }
 }
 
 /// "Search for up to two …" is one search (CR 701.19): one ask of each watcher, one shuffle.
@@ -271,6 +290,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 what: tgt(R::Creature.and(R::Artifact.negate()).and(R::HasColor(Color::Black).negate())),
             }
         }),
+        ("Boom // Bust", |d| one_verb(&mut d.effect)),
         ("Borderland Marauder", |d| {
             d.static_abilities.clear();
             d.triggered_abilities.push(on_attack(Effect::PumpPT {
@@ -624,6 +644,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Fanatic of Xenagos", tribute_as_it_enters),
         ("Farhaven Elf", may_search),
         ("Fireball", |d| any_number(&mut d.effect)),
+        ("Force of Vigor", |d| one_verb(&mut d.effect)),
         ("Fork", |d| {
             let copy = std::mem::replace(&mut d.effect, Effect::Noop);
             d.effect = Effect::CopiesAreColor { color: Color::Red, body: Box::new(copy) };
@@ -1121,6 +1142,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         ("Ranger-Captain of Eos", may_search),
         ("Ranging Raptors", may_search),
         ("Rapid Hybridization", removal_first),
+        ("Read the Tides", |d| one_verb(&mut d.effect)),
         ("Reality Shift", removal_first),
         ("Reality Smasher", |d| {
             d.static_abilities.push(StaticAbility {
@@ -1134,6 +1156,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
             {
                 *filter = filter.clone().and(R::OtherThanTargetSlot(0));
             }
+            one_verb(&mut d.effect);
         }),
         ("Reckless Waif", |d| back_is(d, Color::Red)),
         ("Remand", |d| {
@@ -1368,6 +1391,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                 *filter = filter.clone().and(R::OtherThanSource);
             }
         }),
+        ("Sylvan Library", |d| d.as_enters_effect = Some(Effect::WatchHandArrivals)),
         ("Sylvan Ranger", may_search),
         ("Tasigur, the Golden Fang", |d| {
             let pip = || crate::mana::hybrid(Color::Green, Color::Blue);

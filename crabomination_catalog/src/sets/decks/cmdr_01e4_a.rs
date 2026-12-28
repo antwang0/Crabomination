@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, LandType, PlaneswalkerSubtype, SelectionRequirement as R,
     StaticAbility, StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, WardCost, Zone,
 };
-use crate::effect::shortcut::{etb, target_filtered};
+use crate::effect::shortcut::{both, etb, target_filtered};
 use crate::effect::{Duration, Effect, LibraryPosition, ManaPayload, PlayerRef, Predicate, Selector, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w, x};
@@ -5204,9 +5204,15 @@ pub fn shreds_of_sanity() -> CardDefinition {
             Effect::OptionalTargets {
                 min: 0,
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Move { what: gy_slot(0, CardType::Instant), to: ZoneDest::Hand(PlayerRef::You) },
-                    Effect::Move { what: gy_slot(1, CardType::Sorcery), to: ZoneDest::Hand(PlayerRef::You) },
-                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                    Effect::Move {
+                        what: both(gy_slot(0, CardType::Instant), gy_slot(1, CardType::Sorcery)),
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    },
+                    Effect::Discard {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                        random: false,
+                    },
                 ])),
             },
         )

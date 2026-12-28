@@ -248,7 +248,7 @@ impl GameState {
                 card.definition.effect,
                 Effect::WithCastDiscards { .. } | Effect::WithRevealedForCost { .. } | Effect::WithSacrificedPt { .. }
             ) {
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 while let Effect::WithCastDiscards { body, .. }
                 | Effect::WithRevealedForCost { body, .. }
                 | Effect::WithSacrificedPt { body, .. } = &mut def.effect
@@ -280,7 +280,7 @@ impl GameState {
                 } else {
                     Some(discarded.iter().filter_map(|&id| self.find_card_anywhere(id)).map(|c| self.zone_mana_value(c)).sum())
                 };
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithCastDiscards {
                     nonland,
                     body: Box::new(def.effect.clone()),
@@ -292,7 +292,7 @@ impl GameState {
             if costs.iter().any(|c| matches!(c, crate::card::AdditionalCastCost::RevealFromHand { .. }))
                 && let Some((power, mana_value)) = self.revealed_for_cost
             {
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithRevealedForCost { power, mana_value, body: Box::new(def.effect.clone()) };
             }
             // Carry the cost-sacrifice's stats into the spell's resolution
@@ -308,7 +308,7 @@ impl GameState {
                 self.sacrificed_mana_value,
             ) {
                 let sac_card = self.sacrificed_card;
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 def.effect = Effect::WithSacrificedPt {
                     power: pw,
                     total_power: self.sacrificed_total_power,

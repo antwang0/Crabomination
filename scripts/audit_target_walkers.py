@@ -53,6 +53,7 @@ question nobody has answered.
 import re
 import sys
 from pathlib import Path
+import rust_blocks
 
 ROOT = Path(__file__).resolve().parent.parent
 EFFECT = ROOT / "crabomination_base" / "src" / "effect.rs"
@@ -128,16 +129,7 @@ ALLOWED: dict[str, set[str]] = {
 
 def _brace_body(src: str, start: int) -> str:
     """The `{ … }` block starting at or after `start`, brace-matched."""
-    i = src.index("{", start)
-    depth = 0
-    for j in range(i, len(src)):
-        if src[j] == "{":
-            depth += 1
-        elif src[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[i : j + 1]
-    raise ValueError("unbalanced braces")
+    return rust_blocks.body(src, src.index("{", start))
 
 
 def _strip_comments(s: str) -> str:

@@ -7,7 +7,7 @@ use crate::card::{
     ExileReturnZone, Keyword, Predicate, SelectionRequirement as R, StaticAbility, Subtypes,
     Supertype, TokenDefinition, TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     dash, encore, etb, if_discarded, investigate_by, on_attack, on_dies, target_any,
     target_filtered,
 };
@@ -691,21 +691,18 @@ pub fn word_of_undoing() -> CardDefinition {
         "Word of Undoing",
         cost(&[u()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Move {
-                what: Selector::MatchingAmong {
+        Effect::Move {
+            what: both(
+                Selector::MatchingAmong {
                     inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)
                         .and(R::HasColor(Color::White))
                         .and(R::OwnedByYou),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-            Effect::Move {
-                what: target_filtered(R::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-        ]),
+                target_filtered(R::Creature),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
     )
 }
 

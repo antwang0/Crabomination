@@ -6819,7 +6819,7 @@ fn effect_retargets_spell(eff: &Effect) -> bool {
     match eff {
         // Imp's Mischief's "change the target" too (never cast in a 120-game
         // census before this arm).
-        Effect::ChooseNewTargetsForSpell { .. } | Effect::ChangeSpellTarget { .. } => true,
+        Effect::ChooseNewTargetsForSpell { .. } | Effect::ChangeTargetsOfSpell { .. } | Effect::ChangeSpellTarget { .. } => true,
         Effect::Seq(v) => v.first().is_some_and(effect_retargets_spell),
         // A die whose every result retargets (Wyll's Reversal).
         Effect::RollDie { results, .. } => {
