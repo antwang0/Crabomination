@@ -4384,6 +4384,15 @@ impl GameState {
         self.scratch.destroyed_this_resolution.push(cid);
         if let Some(controller) = controller {
             self.scratch.destroyed_controllers_this_resolution.push((controller, is_creature, is_token, is_artifact));
+            // CR 701.7 — "a spell or ability an opponent controls destroys a
+            // permanent you control" (Karmic Justice, Cobra Trap), by any verb
+            // that destroys. Only the cross-team case is told.
+            if let Some(destroyer) = self.resolution_causer.filter(|&d| !self.same_team(controller, d)) {
+                if !is_creature {
+                    self.players[controller].noncreature_destroyed_by_opponent_this_turn = true;
+                }
+                events.push(GameEvent::PermanentDestroyedByEffect { card_id: cid, controller, destroyer, is_creature });
+            }
         }
         true
     }
@@ -8047,7 +8056,6 @@ impl GameState {
                             count: n, placer: self.resolution_causer,
                         });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 Ok(())
             }
@@ -10036,7 +10044,6 @@ impl GameState {
                             card_id: id, counter_type: CounterType::PlusOnePlusOne, count: n, placer: self.resolution_causer,
                         });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(id);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -14324,7 +14331,6 @@ impl GameState {
                             counter_type: CounterType::PlusOnePlusOne,
                             count, placer: self.resolution_causer,
                         });
-                        self.turn.permanents_gained_counter_this_turn.insert(src);
                     }
                 }
                 events.push(GameEvent::BecameMonstrous { card_id: src, n: base });
@@ -16236,28 +16242,7 @@ impl GameState {
                 self.ready_simultaneous_destroy(&mut entities, |e| e.as_permanent_id(), events);
                 for ent in entities {
                     if let Some(cid) = ent.as_permanent_id() {
-                        let victim = self
-                            .battlefield_find(cid)
-                            .map(|c| (c.controller, self.computed_is_creature(c)));
-                        if self.destroy_permanent(cid, no_regen, events)
-                            && let Some((owner, is_creature)) = victim
-                            && !self.same_team(owner, ctx.controller)
-                        {
-                            if !is_creature {
-                                self.players[owner]
-                                    .noncreature_destroyed_by_opponent_this_turn = true;
-                            }
-                            // CR 701.7 — "a spell or ability an opponent
-                            // controls destroys a permanent you control"
-                            // (Karmic Justice). Only the cross-team case is
-                            // emitted, so the scope reads off the victim.
-                            events.push(GameEvent::PermanentDestroyedByEffect {
-                                card_id: cid,
-                                controller: owner,
-                                destroyer: ctx.controller,
-                                is_creature,
-                            });
-                        }
+                        self.destroy_permanent(cid, no_regen, events);
                     }
                 }
                 self.close_death_group();
@@ -22009,7 +21994,6 @@ impl GameState {
                             count: n, placer: self.resolution_causer,
                         });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22069,7 +22053,6 @@ impl GameState {
                     if *kind == CounterType::Lore {
                         self.saga_chapters_crossed(cid, before, before + scaled);
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22154,11 +22137,6 @@ impl GameState {
                                     count: n, placer: self.resolution_causer,
                                 });
                             }
-                            // Track per-turn "this permanent gained counters"
-                            // for Fractal Tender's end-step trigger and any
-                            // future "if you put a counter on this creature
-                            // this turn" payoff.
-                            self.turn.permanents_gained_counter_this_turn.insert(cid);
                         }
                         EntityRef::Player(p) if *kind == CounterType::Poison => {
                             self.add_poison(p, base, self.resolution_causer, events);
@@ -22201,7 +22179,6 @@ impl GameState {
                         c.add_counters(CounterType::PlusOnePlusOne, n);
                         events.push(GameEvent::CounterAdded { card_id: cid, counter_type: CounterType::PlusOnePlusOne, count: n, placer: self.resolution_causer });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22230,7 +22207,6 @@ impl GameState {
                         c.add_counters(*kind, add);
                         events.push(GameEvent::CounterAdded { card_id: cid, counter_type: *kind, count: add, placer: self.resolution_causer });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22259,7 +22235,6 @@ impl GameState {
                             events.push(GameEvent::CounterAdded { card_id: cid, counter_type: kind, count: add, placer: self.resolution_causer });
                         }
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22363,7 +22338,6 @@ impl GameState {
                             counter_type: *kind,
                             count: n, placer: self.resolution_causer,
                         });
-                        self.turn.permanents_gained_counter_this_turn.insert(cid);
                         if !recipients.contains(&cid) {
                             recipients.push(cid);
                         }
@@ -22388,12 +22362,8 @@ impl GameState {
                         && !(*kind == CounterType::Stun
                             && self.battlefield_find(cid).is_some_and(|c| self.stun_counters_stay(c.controller)))
                         && let Some(c) = self.battlefield_find_mut(cid) {
-                            let ctrl = c.controller;
                             let removed = c.remove_counters(*kind, n);
                             if removed > 0 {
-                                if *kind == CounterType::Oil {
-                                    self.players[ctrl].oil_activity_this_turn = true;
-                                }
                                 self.counters_removed_this_effect += removed;
                                 events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: *kind, count: removed });
                             }
@@ -22442,7 +22412,6 @@ impl GameState {
                             }
                             let Some(c) = self.battlefield_find_mut(cid) else { continue };
                             let mut left = budget;
-                            let mut oil_removed = false;
                             let mut taken = 0u32;
                             let mut kinds: Vec<CounterType> =
                                 c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k).collect();
@@ -22460,14 +22429,10 @@ impl GameState {
                                 if removed > 0 {
                                     left -= removed;
                                     taken += removed;
-                                    oil_removed |= kind == CounterType::Oil;
                                     events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
                                 }
                             }
                             self.counters_removed_this_effect += taken;
-                            if oil_removed {
-                                self.players[ctrl].oil_activity_this_turn = true;
-                            }
                         }
                         // CR 122.1 — a player's counters, the remover's
                         // pick: harmful kinds (poison, rad) off a teammate,
@@ -22590,7 +22555,6 @@ impl GameState {
                         c.add_counters(CounterType::PlusOnePlusOne, n);
                         events.push(GameEvent::CounterAdded { card_id: s, counter_type: CounterType::PlusOnePlusOne, count: n, placer: self.resolution_causer });
                     }
-                    self.turn.permanents_gained_counter_this_turn.insert(s);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -22760,9 +22724,6 @@ impl GameState {
                         if let Some(c) = self.battlefield_find_mut(cid) {
                             c.keyword_counters.add(keyword.clone(), n);
                             c.keyword_counters_ts = ts;
-                            // "This permanent gained a counter this turn"
-                            // payoffs count keyword counters too (CR 122.1b).
-                            self.turn.permanents_gained_counter_this_turn.insert(cid);
                             events.push(GameEvent::KeywordCounterAdded {
                                 card_id: cid,
                                 keyword: keyword.clone(),
@@ -22793,7 +22754,6 @@ impl GameState {
                     if total == 0 { continue; }
                     use rand::RngExt;
                     let pick = self.rng.draw().random_range(0..total);
-                    self.turn.permanents_gained_counter_this_turn.insert(cid);
                     if pick < missing_kw.len() {
                         let kw = missing_kw.swap_remove(pick);
                         self.board_instance_keywords = true;
@@ -25710,7 +25670,6 @@ impl GameState {
                                 counter_type: CounterType::PlusOnePlusOne,
                                 count: scaled, placer: self.resolution_causer,
                             });
-                            self.turn.permanents_gained_counter_this_turn.insert(id);
                         }
                     }
                 }
@@ -25783,7 +25742,6 @@ impl GameState {
                     events.push(GameEvent::CounterAdded {
                         card_id: army, counter_type: CounterType::PlusOnePlusOne, count: scaled, placer: self.resolution_causer,
                     });
-                    self.turn.permanents_gained_counter_this_turn.insert(army);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -25970,7 +25928,6 @@ impl GameState {
                     events.push(GameEvent::CounterAdded {
                         card_id: jace, counter_type: CounterType::Loyalty, count: scaled, placer: self.resolution_causer,
                     });
-                    self.turn.permanents_gained_counter_this_turn.insert(jace);
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())
@@ -45042,9 +44999,6 @@ impl GameState {
                 let Some(c) = self.battlefield.find_by_id_mut(cid) else { return Ok(()) };
                 if c.remove_counters(kind, 1) == 0 {
                     return Ok(());
-                }
-                if kind == CounterType::Oil {
-                    self.players[p].oil_activity_this_turn = true;
                 }
                 events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: 1 });
                 self.run_effect(then, ctx, events)

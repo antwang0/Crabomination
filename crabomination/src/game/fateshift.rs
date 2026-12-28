@@ -417,7 +417,7 @@ impl GameState {
             .filter_map(|id| {
                 self.exile.iter().find(|c| c.id == id).or_else(|| self.players[p].graveyard.iter().find(|c| c.id == id))
             })
-            .filter(|c| c.definition.is_land())
+            .filter(|c| c.definition.is_land() && self.land_play_barred(p, c.id).is_none())
             .map(|c| (c.id, c.definition.name.to_string()))
             .collect();
         let Some(first) = lands.first().map(|l| l.0) else { return Ok(()) };

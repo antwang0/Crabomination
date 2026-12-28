@@ -1350,11 +1350,10 @@ fn shadowspear_activation_strips_hexproof_and_indestructible_until_eot() {
     let ability = catalog::shadowspear().activated_abilities[0].effect.clone();
     let ctx = crabomination::game::effects::EffectContext::for_ability(spear, 0, None);
     let _ = g.resolve_effect(&ability, &ctx).unwrap();
-    let c = g.battlefield_find(troll).unwrap();
-    assert!(!c.has_keyword(&Keyword::Hexproof), "hexproof stripped");
-    assert!(!c.has_keyword(&Keyword::Indestructible), "indestructible stripped");
-    assert!(!c.is_indestructible(), "destroyable for the turn");
-    assert!(!g.battlefield_find(ingot).unwrap().has_keyword(&Keyword::Indestructible), "noncreature too");
+    let has = |g: &GameState, id, kw| g.computed_permanent(id).unwrap().keywords().contains(kw);
+    assert!(!has(&g, troll, &Keyword::Hexproof), "hexproof stripped");
+    assert!(!has(&g, ingot, &Keyword::Indestructible), "noncreature too");
+    assert!(g.destroy_permanent(troll, false, &mut Vec::new()), "destroyable for the turn");
 }
 
 #[test]

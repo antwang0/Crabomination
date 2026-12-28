@@ -27,6 +27,7 @@ impl GameState {
         if let Some(t) = target {
             self.dispatch_triggers_for_events(&[GameEvent::BecameTarget { target: t, caster: p, by: Some(source) }]);
             events.push(GameEvent::ChoseTargets { chooser: p, object: source });
+            events.extend(self.note_crime(p, &[Target::Permanent(t)]));
         }
         self.give_priority_after_action(p);
     }

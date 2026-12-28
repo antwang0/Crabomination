@@ -1003,9 +1003,7 @@ pub struct ClientView {
     pub battlefield: Vec<PermanentView>,
     pub stack: Vec<StackItemView>,
     pub pending_decision: Option<PendingDecisionView>,
-    /// Cards currently in the shared exile zone. Always face-up — the
-    /// engine has no face-down exile yet. Defaults to `Vec::new()` for
-    /// snapshot compatibility with older serialized views.
+    /// Cards in the shared exile zone.
     #[serde(default)]
     pub exile: Vec<ExileCardView>,
     /// `None` while the game is ongoing; `Some(None)` = draw; `Some(Some(i))` = seat `i` won.

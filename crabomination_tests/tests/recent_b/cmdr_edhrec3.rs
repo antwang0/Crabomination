@@ -962,6 +962,15 @@ fn rescue_retriever_shields_attacking_soldiers() {
     let bolt = Effect::DealDamage { to: Selector::ExactObjects(vec![vet]), amount: crabomination::card::Value::Const(3) };
     g.resolve_effect(&bolt, &ctx).expect("bolt");
     assert_eq!(g.battlefield_find(vet).unwrap().damage, 0, "prevented");
+    // Combat damage too: a blocker's.
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(bear, vet)])).expect("block");
+    while g.step != TurnStep::PostCombatMain {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.battlefield_find(vet).is_some_and(|c| c.damage == 0), "a blocker's damage");
 }
 
 /// Siege Veteran: a counter at your beginning of combat, and a Soldier

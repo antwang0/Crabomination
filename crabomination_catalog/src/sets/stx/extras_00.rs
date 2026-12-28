@@ -1382,32 +1382,14 @@ pub fn quintorius_field_historian() -> CardDefinition {
 
 // ── Galvanic Iteration ──────────────────────────────────────────────────────
 
-/// Galvanic Iteration — {U}{R} Instant. "Copy target instant or sorcery
-/// spell you control. You may choose new targets for the copy. /
-/// Magecraft — Whenever you cast or copy an instant or sorcery spell,
-/// exile Galvanic Iteration."
-///
-/// ✅ The headline copy half wires faithfully via `Effect::CopySpell`
-/// (push XVII): targets a friendly IS spell on the stack and pushes
-/// one copy above it. The Magecraft self-exile rider is wired via
-/// `exile_on_resolve: true` — casting Galvanic Iteration is itself
-/// casting an instant, so its own Magecraft always fires and the card
-/// routes to exile instead of the graveyard when it resolves,
-/// sequencing after the stack-top copy exactly like the printed rider.
-/// Sole residue: if Iteration is countered it lands in the graveyard,
-/// and a later IS cast won't exile it from there (the engine has no
-/// graveyard-watching self-exile trigger) — a corner with no gameplay
-/// read in this catalog.
+/// Galvanic Iteration — {U}{R} Instant. "When you next cast an instant or
+/// sorcery spell this turn, copy that spell. You may choose new targets for
+/// the copy. / Flashback {1}{U}{R}"
 pub fn galvanic_iteration() -> CardDefinition {
     CardDefinition {
         name: "Galvanic Iteration",
         cost: cost(&[u(), r()]),
         card_types: vec![CardType::Instant],
-        // "When you next cast an instant or sorcery spell this turn, copy that
-        // spell. You may choose new targets for the copy. Flashback {1}{U}{R}"
-        // — shipped as an immediate copy of a spell already on the stack with
-        // no flashback (the `cnt` audit column, 2026-09-10; Teach by Example's
-        // shape), then with flashback at {3} (`audit_keyword_value.py`).
         keywords: vec![Keyword::Flashback(cost(&[generic(1), u(), r()]))],
         effect: Effect::OnYourNextInstantSorceryThisTurn {
             body: Box::new(Effect::CopySpellMayChooseTargets {

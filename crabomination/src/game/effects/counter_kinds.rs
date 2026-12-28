@@ -503,7 +503,6 @@ impl GameState {
     fn take_counters(&mut self, removals: Vec<(CardId, CounterKind, u32)>, events: &mut Vec<GameEvent>) {
         for (id, kind, n) in removals {
             let Some(c) = self.battlefield_find_mut(id) else { continue };
-            let ctrl = c.controller;
             match kind {
                 CounterKind::Plain(k) => {
                     let removed = c.remove_counters(k, n);
@@ -512,9 +511,6 @@ impl GameState {
                     }
                     events.push(GameEvent::CounterRemoved { card_id: id, counter_type: k, count: removed });
                     self.counters_removed_this_effect += removed;
-                    if k == CounterType::Oil {
-                        self.players[ctrl].oil_activity_this_turn = true;
-                    }
                 }
                 CounterKind::Keyword(k) => {
                     let removed = c.keyword_counters.remove_up_to(&k, n);

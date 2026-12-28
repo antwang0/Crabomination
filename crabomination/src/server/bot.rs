@@ -25520,7 +25520,7 @@ fn cost_reduction_audited(
     srcs: &crate::game::actions::CostStaticSources<'_>,
 ) -> u32 {
     let reduction = crate::game::actions::cost_reduction_for_spell_full_over(
-        state, seat, card, None, false, false, srcs.all(),
+        state, seat, card, None.into(), false, false, srcs.all(),
     );
     debug_assert_eq!(
         reduction,

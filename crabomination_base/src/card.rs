@@ -4131,11 +4131,6 @@ pub enum SelectionRequirement {
     /// candidate's.
     PowerAtMostSourceCounters(CounterType),
     WithCounter(CounterType),
-    /// The permanent gained one or more counters this turn
-    /// (`TurnRegistries::permanents_gained_counter_this_turn`) — Kid Loki's
-    /// "creatures you've put +1/+1 counters on this turn", paired with
-    /// `WithCounter`. Live state, so a layer leaf (`requirement_live_leaves`).
-    GainedCounterThisTurn,
     /// "…that you've put one or more +1/+1 counters on this turn" (Kid Loki,
     /// Beast): "you" placed one, read off the dispatched `CounterAdded`
     /// (`TurnRegistries::p1p1_put_this_turn`). A layer leaf, as above.

@@ -6236,8 +6236,7 @@ impl GameState {
             }
             Predicate::SourceGainedCounterThisTurn => {
                 ctx.source
-                    .map(|cid| self.turn.permanents_gained_counter_this_turn.contains(&cid))
-                    .unwrap_or(false)
+                    .is_some_and(|cid| self.turn.counter_batches.iter().any(|&(c, _)| c == cid))
             }
             // An exiled or buried card keeps counters of its own (an egg, a flame).
             // CR 608.2h — of a source that has left, as it last was.
@@ -11238,7 +11237,6 @@ impl GameState {
             R::WithCounter(k) => card.counter_count(*k) > 0,
             R::WithCounterAtLeast(k, n) => card.counter_count(*k) >= *n,
             R::WithAnyCounter => card.has_any_counter(),
-            R::GainedCounterThisTurn => self.turn.permanents_gained_counter_this_turn.contains(&card.id),
             R::YouPutPlusOneCounterOnThisTurn => {
                 self.turn.p1p1_put_this_turn.iter().any(|&(id, p)| id == card.id && p as usize == controller)
             }

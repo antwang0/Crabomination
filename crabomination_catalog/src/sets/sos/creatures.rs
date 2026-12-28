@@ -1879,12 +1879,8 @@ pub fn cuboid_colony() -> CardDefinition {
 /// Fractal Tender — {3}{G}{U}, 3/3 Elf Wizard. Ward {2}. Increment
 /// (whenever you cast a spell, if the mana spent exceeds its power or
 /// toughness, put a +1/+1 counter on it). At each end step, if you put a
-/// counter on it this turn, mint a 0/0 G/U Fractal with three +1/+1
-/// counters. Increment via `increment_self_plus_one()`, the payoff via
-/// `Predicate::SourceGainedCounterThisTurn`. Approximation: printed
-/// "if *you* put a counter on this creature this turn", but
-/// `SourceGainedCounterThisTurn` doesn't check who put the counter —
-/// a counter placed by an opponent also satisfies the gate.
+/// counter on it this turn (frozen: here, if anyone did), a Fractal with
+/// three +1/+1 counters.
 pub fn fractal_tender() -> CardDefinition {
     use crate::card::Predicate;
     use crate::catalog::sets::sos::sorceries::fractal_token;
@@ -1904,14 +1900,6 @@ pub fn fractal_tender() -> CardDefinition {
         keywords: vec![Keyword::Ward(crate::card::WardCost::generic(2))],
         triggered_abilities: vec![
             increment_self_plus_one(),
-            // Push (modern_decks, batch 82): "At the beginning of each
-            // end step, if you put a counter on this creature this turn,
-            // create a 0/0 G/U Fractal token and put three +1/+1
-            // counters on it." Wired as a StepBegins(End)/AnyPlayer
-            // trigger (fires at each end step, matching the printed
-            // "each end step") gated on the new
-            // `Predicate::SourceGainedCounterThisTurn`. The trigger
-            // body mints a Fractal entering with three +1/+1 counters.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                     .with_filter(Predicate::SourceGainedCounterThisTurn),

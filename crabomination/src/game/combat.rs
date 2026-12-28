@@ -5728,6 +5728,8 @@ impl GameState {
                             !g.combat_damage_prevented_creatures.contains(&atk.id)
                             // CR 615 — Iroas shields attacking creatures you control.
                             && !g.damage_to_attacker_prevented(atk.id)
+                            // Rescue Retriever shields your other attacking Soldiers.
+                            && !g.attacking_damage_shielded(atk.id)
                             // CR 615 — Emmara shields your creature tokens.
                             && !g.all_damage_to_creature_token_prevented(atk.id)
                             // CR 615 — Rune-Tail's Essence shields all your creatures.
