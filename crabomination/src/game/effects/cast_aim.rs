@@ -118,6 +118,11 @@ fn menu(effect: &Effect) -> Option<Menu<'_>> {
     }
 }
 
+/// CR 700.2a — does `effect` ask, as it is cast, for modes a plain cast can't name?
+pub(crate) fn names_modes_as_cast(effect: &Effect) -> bool {
+    !matches!(effect, Effect::ChooseMode(_)) && menu(effect).is_some()
+}
+
 /// Is there more to announce for `effect` than slot 0's target?
 pub(crate) fn has_later_choices(effect: &Effect) -> bool {
     menu(effect).is_some() || effect.target_slot_count() > 1
@@ -133,6 +138,13 @@ impl GameState {
     /// [`Self::auto_cast_aim`] for a cast with the optional cost `action` names.
     pub(crate) fn auto_cast_aim_paid(&self, spell: &CardInstance, player: usize, x: u32, action: &GameAction) -> Option<CastAim> {
         self.auto_aim(spell, player, x, Paid::of(action))
+    }
+
+    /// `aim` with its last mode dropped and its targets named anew; `None` when no fewer will do.
+    pub(crate) fn with_a_mode_less(&self, spell: &CardInstance, player: usize, x: u32, aim: &CastAim) -> Option<CastAim> {
+        let least = menu(&spell.definition.effect)?.min.max(1);
+        let (_, rest) = aim.picks.split_last().filter(|(_, rest)| rest.len() >= least)?;
+        self.fill_targets(spell, player, x, rest.to_vec(), Paid::default())
     }
 
     fn auto_aim(&self, spell: &CardInstance, player: usize, x: u32, paid: Paid) -> Option<CastAim> {

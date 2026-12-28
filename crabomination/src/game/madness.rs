@@ -130,6 +130,7 @@ impl GameState {
         let paid;
         let mut tap_events = match self.try_pay_with_auto_tap_kind(p, cost, forced_only, &kind) {
             Ok(receipt) => {
+                self.note_cast_payment_riders(p, &receipt, &kind);
                 self.stamp_spent_colors(p, card_id, &receipt);
                 paid = receipt.pool_before.floating().saturating_sub(self.players[p].mana_pool.floating());
                 self.pay_life_cost(p, receipt.side_effects.life_lost);

@@ -2861,6 +2861,9 @@ pub struct ResolutionScratch {
     /// The spell being announced and its X, for what asks its mana value before it is on the stack (CR 202.3e).
     #[serde(skip)]
     pub(crate) announcing_x: Option<(CardId, u32)>,
+    /// The restricted mana the spell now being cast was paid with, and what the spell is, from its payment to `finalize_cast`.
+    #[serde(skip)]
+    pub(crate) cast_mana: Option<Box<(crate::mana::PaymentSideEffects, crate::mana::SpellKind)>>,
     /// The host an attachment's resolving trigger is about, once the attachment is on nothing (CR 608.2h).
     #[serde(skip)]
     pub(crate) host_then: Option<CardId>,
@@ -22506,6 +22509,8 @@ impl GameState {
         if let Some(e) = rejected {
             return Err(e);
         }
+        let mut action = action;
+        self.trim_zone_cast(&mut action)?;
         if self.zone_cast_target_misfit(&action) {
             return Err(GameError::SelectionRequirementViolated);
         }
@@ -22532,6 +22537,11 @@ impl GameState {
             && let Some(id) = self.exile_hop_card(self.priority.player_with_priority, &action)
         {
             return self.cast_hopped_from_exile(self.priority.player_with_priority, id, |g| g.perform_action_dispatch(action));
+        }
+        if !self.exile.is_empty()
+            && let Some(kept) = self.kept_hop_card(self.priority.player_with_priority, &action)
+        {
+            return self.cast_kept(self.priority.player_with_priority, kept, |g| g.perform_action_dispatch(action));
         }
         if let Some(top) = self.library_top_face_cast(self.priority.player_with_priority, &action) {
             return self.cast_face_off_the_top(self.priority.player_with_priority, top, action);
@@ -31317,7 +31327,9 @@ impl GameState {
         for idx in copies {
             self.announce_new_targets(idx, &[], &mut became);
         }
-        if !became.is_empty() {
+        if !all_targets.is_empty() {
+            became.push(GameEvent::ChoseTargets { chooser: p, object: card_id });
+            became.extend(self.note_crime(p, &all_targets));
             self.dispatch_triggers_for_events(&became);
         }
         self.give_priority_after_action(p);

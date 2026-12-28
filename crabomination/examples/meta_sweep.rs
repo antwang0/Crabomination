@@ -19,6 +19,9 @@
 //!   meta_sweep command  ... or a commander from the command zone (CR 903.8)
 //!   meta_sweep flashback, free  ... or from the graveyard with flashback, or
 //!                       without paying its mana cost as an effect resolves
+//!   meta_sweep escaped, plotted  ... or by an escape, or plotted
+//!                       (`WATCHED=1`, for any of these: among permanents that
+//!                       hear, tax and discount what is cast and aimed)
 //!   meta_sweep blink    a source that left and came back in response is a new
 //!                       object: the same as one back afterwards (CR 400.7)
 //!   meta_sweep blinksubj  ... so is the permanent that entered
@@ -1046,15 +1049,34 @@ fn aimed_or_not(b: &Board, def: &CardDefinition, cast: impl Fn(Option<Target>, V
     if target.is_none() || probe.perform_action(cast(target.clone(), more.clone())).is_ok() { cast(target, more) } else { cast(None, vec![]) }
 }
 
+/// Permanents that hear, tax, and discount what is cast and what it aims at.
+fn watch(b: &mut Board) {
+    use catalog as c;
+    let mine: [Card; 6] = [c::archmage_emeritus, c::gisa_the_hellraiser, c::up_the_beanstalk, c::guttersnipe, c::battlefield_thaumaturge, c::killian_ink_duelist];
+    let theirs: [Card; 5] = [c::terror_of_the_peaks, c::hinata_dawn_crowned, c::thalia_guardian_of_thraben, c::eidolon_of_the_great_revel, c::kopala_warden_of_waves];
+    for (seat, cards) in [(b.seat[0], &mine[..]), (b.seat[1], &theirs[..])] {
+        for card in cards {
+            let id = b.g.add_card_to_battlefield(seat, card());
+            b.g.clear_sickness(id);
+        }
+    }
+}
+
 /// The spell cast from the hand, and from exile by "you may cast that card".
 fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
     if def.is_land() { return None; }
+    // Modes named as it is cast: the plain hand cast names one, an engine's cast what it should.
+    if ["Spree", "Tiered", "ChooseMode", "Escalate"].iter().any(|m| format!("{:?}", def.effect).starts_with(m)) { return None; }
     // An X is 0 without paying, and a permanent has no flashback.
-    if how == "free" && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
+    if matches!(how, "free" | "plotted") && def.cost.has_x() || how == "flashback" && def.is_permanent() { return None; }
     let legend = def.supertypes.contains(&crabomination::card::Supertype::Legendary) && def.is_creature();
     if how == "command" && !legend { return None; }
     let run = |exiled: bool| {
         let mut b = with(def, "etb");
+        if std::env::var_os("WATCHED").is_some() { watch(&mut b); }
+        if how == "escaped" { b.g.add_card_to_battlefield(b.me, catalog::underworld_breach()); }
+        // What the escape exiles, there for it alone.
+        let fuel: Vec<CardId> = if exiled && how == "escaped" { (0..3).map(|_| b.g.add_card_to_graveyard(b.me, catalog::ornithopter())).collect() } else { vec![] };
         if how == "command" {
             // Its owner's commander either way: "if you control your commander".
             b.g.players[b.me].commanders.push(b.src);
@@ -1075,6 +1097,20 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
             b.g.resolve_effect(&Effect::GrantFlashbackThisTurn { what: what() }, &ctx).ok()?;
             for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
             let cast = |target, additional_targets| GameAction::CastFlashback { card_id: b.src, target, additional_targets, mode: None, x_value: Some(2) };
+            let cast = aimed_or_not(&b, def, cast);
+            if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
+        } else if exiled && matches!(how, "escaped" | "plotted") {
+            let ctx = EffectContext::for_spell(b.me, None, 0, 0);
+            let what = || Selector::ExactObjects(vec![b.src]);
+            let to = if how == "plotted" { crabomination::effect::ZoneDest::Exile } else { crabomination::effect::ZoneDest::Graveyard };
+            b.g.resolve_effect(&Effect::Move { what: what(), to }, &ctx).ok()?;
+            for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 8); }
+            let (card_id, mode, x_value) = (b.src, None, Some(2));
+            let cast = |target, additional_targets| match how {
+                "plotted" => GameAction::CastPlotted { card_id, target, additional_targets, mode, x_value },
+                _ => GameAction::CastEscape { card_id, exile_cards: fuel.clone(), target, additional_targets, mode, x_value },
+            };
+            if how == "plotted" { b.g.plotted_cards.insert(b.src); }
             let cast = aimed_or_not(&b, def, cast);
             if let Err(e) = b.g.perform_action(cast) { return Some(vec![format!("refused {e:?}")]); }
         } else if exiled && how == "free" {
@@ -1116,8 +1152,8 @@ fn zone(def: &CardDefinition, how: &str) -> Option<Vec<String>> {
         }
         if !drain(&mut b.g) { return None; }
         // The spell itself goes to exile after a flashback, and mana stays.
-        let skip = if how == "flashback" { vec![b.src] } else { vec![] };
-        if how == "free" { for p in &mut b.g.players { p.mana_pool = Default::default(); } }
+        let skip = match how { "flashback" => vec![b.src], "escaped" => fuel, _ => vec![] };
+        if matches!(how, "free" | "plotted") { for p in &mut b.g.players { p.mana_pool = Default::default(); } }
         Some(digest(&b.g, &b.seat, &skip))
     };
     let (hand, there) = (run(false)?, run(true)?);
@@ -1418,9 +1454,11 @@ const EVERY_CARD: &[&str] = &[
     "faded",
     "fizzle",
     "fees",
+    "escaped",
     "flashback",
     "flashed",
     "free",
+    "plotted",
     "grounded",
     "grown",
     "halved",
@@ -1577,7 +1615,7 @@ fn main() {
                     "shed" => shed(&def, ev),
                     "blinktgt" => changed(&def, ev, "targets", "blink"),
                     "swiped" | "blank" | "phased" => if ev == "self" { None } else { changed(&def, ev, "source", &mode) },
-                    "zone" | "command" | "flashback" | "free" => if ev == "self" { zone(&def, &mode) } else { None },
+                    "zone" | "command" | "flashback" | "free" | "escaped" | "plotted" => if ev == "self" { zone(&def, &mode) } else { None },
                     "theirs" | "own" => if ev == "etb" { beside(&def, usize::from(mode == "theirs"), "") } else { None },
                     "muted" | "masked" | "gone" => match ev {
                         "etb" => beside(&def, 0, &mode),

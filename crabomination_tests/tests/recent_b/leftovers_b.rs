@@ -469,6 +469,11 @@ fn a_crime_by_a_trigger_or_a_second_target() {
         zombies(&g)
     };
     assert_eq!(fight(theirs), 2, "the second target");
+    let mut h = g.clone();
+    let teferi = walker(&mut h, 0, catalog::teferi_hero_of_dominaria(), 4);
+    assert!(loyalty(&mut h, teferi, 1, Some(Target::Permanent(theirs))));
+    drain_stack(&mut h);
+    assert_eq!(zombies(&h), 2, "a loyalty ability");
     assert_eq!(fight(other), 0);
 }
 
@@ -543,4 +548,225 @@ fn strive_is_paid_with_flashback() {
     };
     assert!(!two(&g, 0));
     assert!(two(&g, 1));
+}
+
+/// CR 106.6 — what mana says of the spell it is spent on, it says however the spell is cast: Delighted Halfling's on an escape and
+/// a foretold card, Path of Ancestry's scry on an escaped commander's kin.
+#[test]
+fn mana_riders_follow_the_spell_out_of_any_zone() {
+    use crabomination::mana::{Color, SpendRestriction};
+    let mut g = table();
+    g.players[0].mana_pool = Default::default();
+    let kroxa = bury(&mut g, 0, catalog::kroxa());
+    let fuel: Vec<CardId> = (0..5).map(|_| bury(&mut g, 0, catalog::shock())).collect();
+    for c in [Color::Black, Color::Black, Color::Red] {
+        g.players[0].mana_pool.add(c, 1);
+    }
+    let escape = |g: &GameState, rider: SpendRestriction| {
+        let mut g = g.clone();
+        g.players[0].mana_pool.add_restricted(Color::Red, 1, rider);
+        g.priority.player_with_priority = 0;
+        g.perform_action(A::CastEscape {
+            card_id: kroxa,
+            exile_cards: fuel.clone(),
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .unwrap();
+        g
+    };
+    let locked = |g: &GameState| g.stack.iter().any(|s| matches!(s, StackItem::Spell { uncounterable: true, .. }));
+    assert!(locked(&escape(&g, SpendRestriction::LegendarySpellUncounterable)));
+    let quick = escape(&g, SpendRestriction::CreatureHaste);
+    assert!(!locked(&quick) && quick.players[0].pending_creature_etb_keywords.len() == 1, "Generator Servant");
+}
+
+/// "If you controlled a Dragon as you cast this spell" is asked of a flashback as well (Draconic Roar).
+#[test]
+fn as_you_cast_is_asked_of_a_flashback() {
+    let mut g = table();
+    let roar = bury(&mut g, 0, catalog::draconic_roar());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![roar]) }, CardId(0), 0);
+    let burnt = |g: &GameState, dragon: bool| {
+        let mut g = g.clone();
+        if dragon {
+            ready(&mut g, 0, catalog::shivan_dragon());
+        }
+        let target = Some(Target::Permanent(bear));
+        assert!(does(&mut g, A::CastFlashback { card_id: roar, target, additional_targets: vec![], mode: None, x_value: None }));
+        drain_stack(&mut g);
+        20 - g.players[1].life
+    };
+    assert_eq!((burnt(&g, false), burnt(&g, true)), (0, 3));
+}
+
+/// CR 702.34a, 118.9 — a flashback may be kicked, and delved for: its cost stands for the mana cost, and the rest is paid beside it.
+#[test]
+fn a_flashback_is_kicked_and_delved() {
+    let mut g = table();
+    let bolt = bury(&mut g, 0, catalog::burst_lightning());
+    let cruise = bury(&mut g, 0, catalog::treasure_cruise());
+    let fuel: Vec<CardId> = (0..5).map(|_| bury(&mut g, 0, catalog::shock())).collect();
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let kicked = A::CastSpellKicked { card_id: bolt, target: face(), additional_targets: vec![], mode: None, x_value: None };
+    let delved = A::CastSpellDelve { card_id: cruise, target: None, additional_targets: vec![], mode: None, x_value: None, delve_cards: fuel };
+    assert!(!does(&mut g, kicked.clone()), "no flashback");
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![bolt, cruise]) }, CardId(0), 0);
+    g.players[0].mana_pool = Default::default();
+    let total = g.players[0].mana_pool.total();
+    assert_eq!(total, 0);
+    for (action, mana, spell) in [(kicked, 5, bolt), (delved, 3, cruise)] {
+        for (short, ok) in [(1, false), (0, true)] {
+            let mut g = g.clone();
+            g.priority.player_with_priority = 0;
+            let color = if spell == bolt { crabomination::mana::Color::Red } else { crabomination::mana::Color::Blue };
+            g.players[0].mana_pool.add(color, mana - short);
+            assert_eq!(g.perform_action(action.clone()).is_ok(), ok, "{mana} mana, {short} short");
+            drain_stack(&mut g);
+            assert_eq!(g.exile.iter().any(|c| c.id == spell), ok, "exiled as it leaves the stack");
+            if ok && spell == bolt {
+                assert_eq!(g.players[1].life, 16);
+            }
+        }
+    }
+}
+
+/// CR 700.2a, 601.2b — modes chosen as a spell is cast are chosen, and paid for, out of the graveyard and exile too: Cryptic
+/// Command by flashback does two things, a plotted Spree costs what its modes do.
+#[test]
+fn modes_are_named_by_a_flashback_and_a_plotted_card() {
+    let mut g = table();
+    let command = bury(&mut g, 0, catalog::cryptic_command());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::island());
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![command]) }, CardId(0), 0);
+    let flash = |mode| A::CastFlashback { card_id: command, target: None, additional_targets: vec![], mode, x_value: None };
+    for action in [
+        flash(None),
+        A::CastSpellSpree { card_id: command, spree_modes: vec![1, 3], target: Some(Target::Permanent(bear)), additional_targets: vec![], x_value: None },
+    ] {
+        let mut g = g.clone();
+        assert!(does(&mut g, action));
+        let two = |s: &StackItem| matches!(s, StackItem::Spell { card, .. } if card.spree_modes.len() == 2);
+        assert!(g.stack.iter().any(two));
+        drain_stack(&mut g);
+        assert!(g.exile.iter().any(|c| c.id == command));
+    }
+    let mut g = pod(2);
+    let avarice = g.add_card_to_exile(0, catalog::insatiable_avarice());
+    g.plotted_cards.insert(avarice);
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let you = Some(Target::Player(0));
+    let modes = |spree_modes| A::CastSpellSpree { card_id: avarice, spree_modes, target: you.clone(), additional_targets: vec![], x_value: None };
+    let free = A::CastPlotted { card_id: avarice, target: you.clone(), additional_targets: vec![], mode: None, x_value: None };
+    for (action, mana, ok) in [(free.clone(), 0, false), (modes(vec![1]), 1, false), (modes(vec![1]), 2, true), (free, 2, true)] {
+        let mut g = g.clone();
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool.add(crabomination::mana::Color::Black, mana);
+        assert_eq!(g.perform_action(action).is_ok(), ok, "{mana} mana");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].graveyard.iter().any(|c| c.id == avarice), ok);
+        assert_eq!(g.exile.iter().any(|c| c.id == avarice), !ok);
+    }
+}
+
+/// ... and by an escape and a card a spell lets you cast from exile (Underworld Breach, Light Up the Stage).
+#[test]
+fn modes_are_named_by_an_escape_and_a_lent_card() {
+    let mut g = table();
+    ready(&mut g, 0, catalog::underworld_breach());
+    g.add_card_to_library(0, catalog::island());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let two = |g: &GameState| g.stack.iter().any(|s| matches!(s, StackItem::Spell { card, .. } if card.spree_modes.len() == 2));
+    let mut h = g.clone();
+    let command = bury(&mut h, 0, catalog::cryptic_command());
+    let fuel: Vec<CardId> = (0..4).map(|_| bury(&mut h, 0, catalog::shock())).collect();
+    let exile_cards = fuel[1..].to_vec();
+    let escape = A::CastEscape { card_id: command, exile_cards, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(does(&mut h, escape) && two(&h));
+    let left: Vec<CardId> = h.players[0].graveyard.iter().map(|c| c.id).collect();
+    assert_eq!(left, [fuel[0]]);
+    for def in [catalog::light_up_the_stage(), catalog::yawgmoths_will()] {
+        let mut h = g.clone();
+        let command = if def.name == "Yawgmoth's Will" {
+            bury(&mut h, 0, catalog::cryptic_command())
+        } else {
+            h.players[0].library = Default::default();
+            h.add_card_to_library(0, catalog::cryptic_command())
+        };
+        cast_by(&mut h, 0, def, &[]);
+        let lent = A::CastFromZoneWithoutPaying { card_id: command, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert!(does(&mut h, lent) && two(&h));
+    }
+}
+
+/// CR 601.2c — a spell cast from the graveyard names as many targets as it asks for: both of Prey Upon's, X of Curse of the Swine's.
+#[test]
+fn a_flashback_names_every_target_it_requires() {
+    let mut g = table();
+    let [prey, curse] = [catalog::prey_upon(), catalog::curse_of_the_swine()].map(|d| bury(&mut g, 0, d));
+    let bear = Target::Permanent(ready(&mut g, 0, catalog::grizzly_bears()));
+    let foe = Target::Permanent(ready(&mut g, 1, catalog::grizzly_bears()));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![prey, curse]) }, CardId(0), 0);
+    let cast = |card_id, more: &[&Target], x_value| {
+        let additional_targets = more.iter().map(|t| (*t).clone()).collect();
+        let action = A::CastFlashback { card_id, target: Some(bear.clone()), additional_targets, mode: None, x_value };
+        does(&mut g.clone(), action)
+    };
+    assert!(!cast(prey, &[], None) && cast(prey, &[&foe], None));
+    assert!(!cast(curse, &[], Some(2)) && cast(curse, &[&foe], Some(2)) && !cast(curse, &[&foe], Some(1)));
+}
+
+/// CR 707.10 — a chain spell's copy is a spell copied by the player who paid for it: Archmage Emeritus draws.
+#[test]
+fn a_chain_copy_is_heard_as_a_copy() {
+    let mut g = table();
+    flood(&mut g, 1);
+    ready(&mut g, 1, catalog::archmage_emeritus());
+    for _ in 0..2 {
+        g.add_card_to_library(1, catalog::island());
+    }
+    script(&mut g, [DecisionAnswer::Bool(true), DecisionAnswer::Target(Target::Player(0))]);
+    announce(&mut g, 0, catalog::chain_lightning(), &[Target::Player(1)]);
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].life, g.players[1].hand.len()), (17, 1));
+}
+
+/// CR 601.2f, 118.9d — the other costs a spell prints are paid whatever way it is cast: Hatred's X life by flashback (and no more
+/// than there is), Dargo's sacrifices for his discount by an escape, a waterbend.
+#[test]
+fn printed_additional_costs_are_paid_out_of_any_zone() {
+    use crabomination::mana::Color;
+    let mut g = table();
+    ready(&mut g, 0, catalog::underworld_breach());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let [hatred, dargo, spirit] =
+        [catalog::hatred(), catalog::dargo_the_shipwrecker(), catalog::benevolent_river_spirit()].map(|d| bury(&mut g, 0, d));
+    let fuel: Vec<CardId> = (0..3).map(|_| bury(&mut g, 0, catalog::shock())).collect();
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![hatred]) }, CardId(0), 0);
+    let hate = |x| A::CastFlashback { card_id: hatred, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: Some(x) };
+    assert!(!does(&mut g.clone(), hate(21)));
+    let mut h = g.clone();
+    assert!(does(&mut h, hate(7)));
+    drain_stack(&mut h);
+    assert_eq!((h.players[0].life, h.computed_permanent(bear).unwrap().power), (13, 9));
+    let escape = |g: &GameState, card_id, x_value, color, mana| {
+        let mut g = g.clone();
+        g.priority.player_with_priority = 0;
+        g.players[0].mana_pool = Default::default();
+        g.players[0].mana_pool.add(color, mana);
+        let cast = A::CastEscape { card_id, exile_cards: fuel.clone(), target: None, additional_targets: vec![], mode: None, x_value };
+        g.perform_action(cast).is_ok().then_some(g)
+    };
+    assert!(escape(&g, dargo, Some(1), Color::Red, 4).is_none());
+    assert!(escape(&g, dargo, Some(1), Color::Red, 5).is_some_and(|g| g.battlefield_find(bear).is_none()));
+    // {U}{U}, waterbend {5}.
+    assert!(escape(&g, spirit, None, Color::Blue, 6).is_none() && escape(&g, spirit, None, Color::Blue, 7).is_some());
 }
