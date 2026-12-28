@@ -4814,7 +4814,7 @@ fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &
             *x_value == Some(0)
                 && (((state.players.len() > 2 || w.x0_death_hold) && dies_at_x0(def))
                     || (w.burn_for_lethal && etb_x_damage(def))
-                    || (w.skip_noop_x0 && x_zero_is_noop(&def.effect)))
+                    || (w.skip_noop_x0 && x_zero_is_noop(&def.effect) && !discounts_itself(state, def)))
         }
         GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
             let Some(src) = state.battlefield.find_by_id(*card_id) else {
@@ -4860,7 +4860,7 @@ fn list_fix_rejects(state: &GameState, seat: usize, a: &GameAction, fixes: u64) 
 /// opposing creature, whatever the step.
 fn gives_to_an_opponent(state: &GameState, seat: usize, a: &GameAction) -> bool {
     if let GameAction::CastSpell { card_id, target: Some(Target::Permanent(t)), .. } = a
-        && state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| is_beneficial_aura(&c.definition))
+        && state.players[seat].hand.iter().find(|c| c.id == *card_id).is_some_and(|c| aura_is_boon(state, &c.definition))
         && state.battlefield_find(*t).is_some_and(|c| !state.same_team(c.controller, seat))
     {
         return true;
@@ -9154,7 +9154,7 @@ fn polarity_misaimed(state: &GameState, seat: usize, action: &GameAction, any_st
     if ours {
         return hostile;
     }
-    if any_step && matches!(src, Src::Spell) && is_beneficial_aura(def) && state.computed_is_creature(tcard) {
+    if any_step && matches!(src, Src::Spell) && aura_is_boon(state, def) && state.computed_is_creature(tcard) {
         return true;
     }
     if hostile || !view.prefers_friendly_target() || !state.computed_is_creature(tcard) {
@@ -12926,7 +12926,9 @@ fn cast_candidates_all<'a>(
         {
             continue;
         }
-        if !can_afford_in_state_with(state, seat, c, w, have_mana) {
+        if !can_afford_in_state_with(state, seat, c, w, have_mana)
+            && !(discounts_itself(state, &c.definition) && max_affordable_x(state, seat, c, w) > 0)
+        {
             continue;
         }
         // For modal effects (ChooseMode), enumerate each mode so the bot can
@@ -12965,7 +12967,11 @@ fn cast_candidates_all<'a>(
         }
         // `skip_noop_x0`: an X spell whose every leaf scales with X does
         // nothing at X=0 — the cast waits for a real X.
-        if w.skip_noop_x0 && x_value == Some(0) && x_zero_is_noop(&c.definition.effect) {
+        if w.skip_noop_x0
+            && x_value == Some(0)
+            && x_zero_is_noop(&c.definition.effect)
+            && !discounts_itself(state, &c.definition)
+        {
             menu_census::add(39, 1);
             continue;
         }
@@ -13047,7 +13053,14 @@ fn cast_candidates_all<'a>(
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
                 }
-            } else if is_beneficial_aura(&c.definition) {
+            } else if state.commander_game()
+                && let Some(host) = super::aura_side::split_host(state, seat, c, w)
+            {
+                match host {
+                    Some(t) => (Some(t), Vec::new()),
+                    None => continue,
+                }
+            } else if aura_is_boon(state, &c.definition) {
                 match beneficial_aura_host(state, seat, c, w) {
                     Some(t) => (Some(t), Vec::new()),
                     None => continue,
@@ -13352,7 +13365,7 @@ fn cast_candidates_all<'a>(
         let delve_cards: Vec<CardId> = gy_ids.into_iter().take(take).collect();
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13441,7 +13454,7 @@ fn cast_candidates_all<'a>(
         }
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13489,7 +13502,7 @@ fn cast_candidates_all<'a>(
         let target_effect =
             if gifted.requires_target() { gifted } else { &c.definition.effect };
         let (target, additional_targets) = if target_effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(target_effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(target_effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13748,7 +13761,7 @@ fn cast_candidates_all<'a>(
         }
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13794,7 +13807,7 @@ fn cast_candidates_all<'a>(
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
             let (t, extras) =
-                state.auto_targets_for_effect_all_slots_kicked(effect, seat, None, true, None);
+                state.auto_targets_for_effect_all_slots_kicked(effect, seat, None, true, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13872,7 +13885,7 @@ fn cast_candidates_all<'a>(
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
             let (t, extras) =
-                state.auto_targets_for_effect_all_slots_kicked(effect, seat, None, true, None);
+                state.auto_targets_for_effect_all_slots_kicked(effect, seat, None, true, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13927,7 +13940,7 @@ fn cast_candidates_all<'a>(
     {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13965,7 +13978,7 @@ fn cast_candidates_all<'a>(
     }) {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -13996,7 +14009,7 @@ fn cast_candidates_all<'a>(
     for c in state.players[seat].hand.iter().filter(|c| c.definition.has_buyback().is_some()) {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -14031,7 +14044,7 @@ fn cast_candidates_all<'a>(
         }
         let effect = &def.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -14127,7 +14140,7 @@ fn cast_candidates_all<'a>(
         let Some(fodder) = fodder else { continue };
         let effect = &def.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -14248,7 +14261,7 @@ fn cast_candidates_all<'a>(
     {
         let effect = &c.definition.effect;
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -14276,13 +14289,22 @@ fn cast_candidates_all<'a>(
     gated_block!(mask, spec::BESTOW, castable, {
     let lent = state.players[seat].graveyard.iter().filter(|c| c.definition.bestow.is_some() && state.bestows_from_graveyard(seat, c.id));
     for c in state.players[seat].hand.iter().filter(|c| c.definition.bestow.is_some()).chain(lent) {
-        // Prefer the controller's highest-toughness creature as the host.
-        let host = state
-            .battlefield
-            .iter()
-            .filter(|b| b.controller == seat && b.definition.is_creature())
-            .max_by_key(|b| state.computed_permanent(b.id).map(|cp| cp.toughness).unwrap_or(0))
-            .map(|b| b.id);
+        // Prefer the controller's highest-toughness creature as the host. Pods: a bonus that strips its host (Trickster's
+        // Elk) goes on their best.
+        let host = if state.commander_game() && super::aura_side::is_a_curse(&c.definition) {
+            state
+                .battlefield
+                .iter()
+                .filter(|b| !state.same_team(b.controller, seat) && state.computed_is_creature(b))
+                .max_by_key(|b| (permanent_value(state, b.id, w), std::cmp::Reverse(b.id)))
+        } else {
+            state
+                .battlefield
+                .iter()
+                .filter(|b| b.controller == seat && b.definition.is_creature())
+                .max_by_key(|b| state.computed_permanent(b.id).map(|cp| cp.toughness).unwrap_or(0))
+        }
+        .map(|b| b.id);
         let Some(host) = host else { continue };
         let action = GameAction::CastBestow {
             card_id: c.id,
@@ -14458,7 +14480,7 @@ fn cast_candidates_all<'a>(
         }
         let (target, additional_targets) = if c.definition.effect.requires_target() {
             let (t, extras) =
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -14466,6 +14488,11 @@ fn cast_candidates_all<'a>(
         } else {
             (None, vec![])
         };
+        let x_value = x_relevant(&c.definition)
+            .then(|| max_affordable_x_for_def(state, seat, &c.definition, state.commander_tax_for(c).0, w));
+        if x_value == Some(0) && dies_at_x0(&c.definition) {
+            continue;
+        }
         // CR 601.2f — the same commander for its alternative cost (dash on
         // Zurgo Bellstriker). Offered alongside the regular cast so the
         // valuation picks; CR 903.8's tax rides on both.
@@ -14513,7 +14540,7 @@ fn cast_candidates_all<'a>(
                     target,
                     additional_targets,
                     mode: None,
-                    x_value: None,
+                    x_value,
                     alternative: false,
                     pitch_card: None,
                 },
@@ -14903,7 +14930,7 @@ fn cast_candidates_all<'a>(
             GameAction::PlayLand(c.id)
         } else if c.adventure_of(seat) || c.owner == seat && c.self_exile_castable() {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
+                state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id))
             } else {
                 (None, vec![])
             };
@@ -14912,7 +14939,7 @@ fn cast_candidates_all<'a>(
             }
         } else if state.plotted_cards.contains(&c.id) {
             let (target, additional_targets) = if c.definition.effect.requires_target() {
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
+                state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id))
             } else {
                 (None, vec![])
             };
@@ -14923,7 +14950,7 @@ fn cast_candidates_all<'a>(
             // CR 702.143c — a foretold card, cast for its foretell cost on a
             // later turn (`would_accept` enforces the turn and the timing).
             let (target, additional_targets) = if c.definition.effect.requires_target() {
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
+                state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id))
             } else {
                 (None, vec![])
             };
@@ -14934,7 +14961,7 @@ fn cast_candidates_all<'a>(
             // Dawnhand Dissident's linked exiles: paid casts plus counters
             // (`would_accept` checks the counters and the mana).
             let (target, additional_targets) = if c.definition.effect.requires_target() {
-                state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
+                state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id))
             } else {
                 (None, vec![])
             };
@@ -15010,7 +15037,7 @@ fn cast_candidates_all<'a>(
             continue;
         }
         let (target, additional_targets) = if c.definition.effect.requires_target() {
-            state.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None)
+            state.auto_targets_for_effect_all_slots_sourced(&c.definition.effect, seat, None, state.commander_game().then_some(c.id))
         } else {
             (None, vec![])
         };
@@ -15054,7 +15081,7 @@ fn cast_candidates_all<'a>(
             .and_then(|a| a.effect_override.as_ref())
             .unwrap_or(&c.definition.effect);
         let (target, additional_targets) = if effect.requires_target() {
-            let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+            let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
             if t.is_none() {
                 continue;
             }
@@ -15092,7 +15119,7 @@ fn cast_candidates_all<'a>(
             }
             let effect = &c.definition.effect;
             let (target, additional_targets) = if effect.requires_target() {
-                let (t, extras) = state.auto_targets_for_effect_all_slots(effect, seat, None);
+                let (t, extras) = state.auto_targets_for_effect_all_slots_sourced(effect, seat, None, state.commander_game().then_some(c.id));
                 if t.is_none() {
                     continue;
                 }
@@ -25433,9 +25460,40 @@ fn can_afford_in_state_with(
             "the mana-value gate rejected an affordable spell ({})",
             card.definition.name,
         );
+        return affords_with_fewer_pips(state, seat, card, have);
+    }
+    can_afford_in_state_with_full(state, seat, card, w, have) || affords_with_fewer_pips(state, seat, card, have)
+}
+
+/// Pods: "costs {G} less" and "may pay 2 life for {B}" (Khalni Hydra, Ragemonger, K'rrik) take pips, which neither gate
+/// above sees.
+fn affords_with_fewer_pips(state: &GameState, seat: usize, card: &crate::card::CardInstance, have: &SweepMana<'_>) -> bool {
+    use crate::effect::StaticEffect as S;
+    if !state.commander_game() {
         return false;
     }
-    can_afford_in_state_with_full(state, seat, card, w, have)
+    let its_own = card.definition.static_abilities.iter().any(|sa| {
+        matches!(sa.effect, S::SelfColoredCostReducedIf { .. } | S::SelfColoredCostReducedPer { .. })
+    });
+    let lent = |c: &crate::card::CardInstance| {
+        c.controller == seat
+            && !c.definition.static_abilities.is_empty()
+            && state.live_statics(c).iter().any(|sa| {
+                matches!(
+                    sa.effect,
+                    S::ColoredCostReduction { .. } | S::PhyrexianPipForSpells { .. } | S::PhyrexianPipsForAllSpells { .. }
+                )
+            })
+    };
+    if !its_own && !state.battlefield.iter().any(lent) {
+        return false;
+    }
+    let mut cost = state.relax_cost_colors(&card.definition.cost).into_owned();
+    crate::game::actions::apply_colored_cost_statics(state, seat, card, None, &mut cost);
+    let srcs = have.cost_sources();
+    let extra = crate::game::actions::extra_cost_for_spell_over(state, seat, card, None, &[], srcs.battlefield());
+    let have = &have.get().for_spell(state, seat, card);
+    colors_afford(&cost, have) && total_affords(&cost, have, extra, cost_reduction_audited(state, seat, card, srcs))
 }
 
 /// Is every reduction channel `cost_reduction_for_spell_full_over` reads
@@ -26016,6 +26074,9 @@ pub fn max_affordable_x_for_def(
     // X counted in sacrificed permanents: the seat feeds it only its tokens,
     // and never more than the opponents have nonland permanents to answer.
     if let Some(filter) = sacrifice_any_number_filter(def) {
+        if def.self_cost_reduction_per_sacrificed && state.commander_game() {
+            return discount_sacrifices(state, seat, def, filter, extra);
+        }
         let fodder = state
             .battlefield
             .iter()
@@ -26175,6 +26236,23 @@ fn sacrifice_any_number_filter(def: &CardDefinition) -> Option<&crate::card::Sel
         crate::card::AdditionalCastCost::SacrificeAnyNumber { filter } => Some(filter),
         _ => None,
     })
+}
+
+/// Pods: X is only the discount, so X = 0 is the spell at its full price.
+fn discounts_itself(state: &GameState, def: &CardDefinition) -> bool {
+    def.self_cost_reduction_per_sacrificed && state.commander_game()
+}
+
+/// "Sacrifice any number of creatures. This spell costs {2} less for each" (Torgaar, Dargo): as many tokens as the mana
+/// falls short by, and none when it doesn't.
+fn discount_sacrifices(state: &GameState, seat: usize, def: &CardDefinition, filter: &crate::card::SelectionRequirement, extra: u32) -> u32 {
+    let short = (def.cost.cmc() + extra).saturating_sub(available_mana(state, seat).total);
+    let fodder = |c: &&crate::card::CardInstance| {
+        c.controller == seat && c.is_token && state.evaluate_requirement_static(filter, &Target::Permanent(c.id), seat, None)
+    };
+    short
+        .div_ceil(def.self_cost_reduction_per_sacrificed_amount.max(1))
+        .min(state.battlefield.iter().filter(fodder).count() as u32)
 }
 
 /// A creature with printed toughness 0 whose only toughness is its X
@@ -26889,6 +26967,17 @@ pub(crate) fn is_beneficial_aura(def: &CardDefinition) -> bool {
     net > 0 || (net == 0 && (grants || (!keywords.is_empty() && keyword_value(&keywords, 2, &EvalWeights::default()) > 0)))
 }
 
+/// [`is_beneficial_aura`], and in a pod all else that is a gift to its host ([`super::aura_side`]).
+pub(crate) fn aura_is_boon(state: &GameState, def: &CardDefinition) -> bool {
+    if !state.commander_game() {
+        return is_beneficial_aura(def);
+    }
+    super::aura_side::is_a_boon(def)
+        || is_beneficial_aura(def)
+            // No bonus, and "can't attack or block" beside its granted ability (Hold for Ransom).
+            && !(super::aura_side::is_a_curse(def) && !animates_host(def))
+}
+
 /// What an Aura gives its host — net P/T, keywords, and whether it hands a
 /// creature an ability — over its attach bonus and its host statics (Eldrazi
 /// Conscription, Pilot, Splinter Twin). `None` when it strips abilities, keeps
@@ -26965,7 +27054,7 @@ fn beneficial_aura_host(
     w: &EvalWeights,
 ) -> Option<crate::game::Target> {
     let def = &aura.definition;
-    if !is_beneficial_aura(def) {
+    if !aura_is_boon(state, def) {
         return None;
     }
     let filter = def.effect.primary_target_filter();
@@ -26994,10 +27083,12 @@ fn beneficial_aura_host(
             .max_by_key(|&(gain, value, id)| (gain, value, std::cmp::Reverse(id)))
             .map(|(_, _, id)| crate::game::Target::Permanent(id));
     }
+    // Pods: "enchant land" and the like (Trace of Abundance), and a permanent that is a creature only for now.
+    let enchants_more = state.commander_game();
     let mut hosts: Vec<&crate::card::CardInstance> = state
         .battlefield
         .iter()
-        .filter(|c| c.controller == seat && c.definition.is_creature())
+        .filter(|c| c.controller == seat && (c.definition.is_creature() || enchants_more))
         .collect();
     hosts.sort_by_cached_key(|c| std::cmp::Reverse(permanent_value(state, c.id, w)));
     hosts
@@ -30264,6 +30355,15 @@ fn target_arm_variants(
             }
             v
         })
+        .collect()
+}
+
+/// Every cast a bot would weigh in `seat`'s main phase, legal ones only: what `meta_sweep unbotted` holds against the hand.
+pub fn cast_proposals(state: &GameState, seat: usize) -> Vec<GameAction> {
+    cast_candidates(state, seat, &EvalWeights::default(), None)
+        .into_iter()
+        .filter(|(a, ok)| *ok || GameState::would_accept_on(state, a.clone()))
+        .map(|(a, _)| a)
         .collect()
 }
 

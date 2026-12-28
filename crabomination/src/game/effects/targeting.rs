@@ -553,10 +553,7 @@ impl GameState {
             .unwrap_or((controller + 1) % self.players.len());
         // An Aura says which side it is for in its bonus, not in its `Attach`: one
         // cast for free (cascade, a reanimated Aura's peers) went anywhere.
-        let boon_aura = matches!(eff, Effect::Attach { .. })
-            && avoid_source
-                .and_then(|id| self.find_card_anywhere(id))
-                .is_some_and(|c| crate::server::bot::is_beneficial_aura(&c.definition));
+        let boon_aura = self.puts_a_boon(eff, avoid_source);
         let prefer_friendly = boon_aura || eff.prefers_friendly_target();
         // Pods: a tap or "can't block" on the attack is for the attacked
         // player's blockers (`attack_clear.rs`).
@@ -1275,6 +1272,14 @@ impl GameState {
             if !crate::game::actions::ward_cost_is_trivial(w)))
     }
 
+    /// `eff` attaches an Aura its host is glad of.
+    fn puts_a_boon(&self, eff: &Effect, source: Option<CardId>) -> bool {
+        matches!(eff, Effect::Attach { .. })
+            && source
+                .and_then(|id| self.find_card_anywhere(id))
+                .is_some_and(|c| crate::server::bot::aura_is_boon(self, &c.definition))
+    }
+
     /// Pick legal targets for every slot the effect uses, returning
     /// `(slot 0, Vec<slot 1..>)`, each the best legal pick per
     /// `auto_target_for_effect_avoiding`'s preferences (slots via
@@ -1579,7 +1584,8 @@ impl GameState {
                     // creature", and the whole-effect classifier reads the
                     // gift and calls the whole spell friendly, which had the
                     // bot stunning its own board.
-                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode);
+                    let prefer_friendly = eff.prefers_friendly_target_for_slot(slot, mode)
+                        || self.commander_game() && self.puts_a_boon(eff, source);
                     // A filter that rules out a side settles it: "you don't control"
                     // makes every candidate the wanted one (Hate Mirage's token copies
                     // read as a gift and were never cast), and "you control" the other

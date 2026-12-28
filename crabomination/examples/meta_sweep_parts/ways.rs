@@ -323,3 +323,48 @@ pub fn ways(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
         (a, _) => Some(vec![format!("only {}", if a.is_some() { first } else { way })]),
     }
 }
+
+/// A card the engine calls castable, on a board with something of everything, that a pod's bot never weighs casting.
+pub fn unbotted(def: &CardDefinition) -> Option<Vec<String>> {
+    let (weighed, _) = weighed(def)?;
+    weighed.is_empty().then(|| vec!["never weighed".into()])
+}
+
+/// Whose thing each target of the casts a pod's bot weighs is: a boon aimed at them, or a curse at itself, is for a reader to spot.
+pub fn sided(def: &CardDefinition) -> Option<Vec<String>> {
+    let (weighed, b) = weighed(def)?;
+    let whose = |t: &Target| match t {
+        Target::Player(p) => if *p == b.me { "me".to_string() } else { "foe".into() },
+        Target::Permanent(id) => {
+            let c = b.g.battlefield_find(*id).or_else(|| b.g.find_card_anywhere(*id));
+            c.map_or("?".into(), |c| format!("{}'s {}", if c.controller == b.me { "my" } else { "foe" }, c.definition.name))
+        }
+    };
+    let mut rows: Vec<String> = weighed
+        .iter()
+        .filter_map(|a| {
+            let (first, rest) = a.targets();
+            let all: Vec<String> = first.into_iter().chain(rest).map(whose).collect();
+            (!all.is_empty()).then(|| all.join(" + "))
+        })
+        .collect();
+    rows.sort();
+    rows.dedup();
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// The casts of a card in hand that a pod's bot weighs on a rich board; `None` when the engine wouldn't call it castable.
+fn weighed(def: &CardDefinition) -> Option<(Vec<GameAction>, Board)> {
+    if def.is_land() { return None; }
+    let mut b = with(def, "etb");
+    // Something of theirs dead, damaged and attacking apart, what a card can want is here; the stack is empty.
+    for c in crabomination::mana::Color::ALL { b.g.players[b.me].mana_pool.add(c, 6); }
+    b.g.step = TurnStep::PreCombatMain;
+    b.g.active_player_idx = b.me;
+    b.g.priority.player_with_priority = b.me;
+    if !b.g.compute_hand_affordances(b.me).castable.contains(&b.src) { return None; }
+    let id = format!("card_id: {:?}", b.src);
+    let mut weighed = crabomination::server::bot::cast_proposals(&b.g, b.me);
+    weighed.retain(|a| format!("{a:?}").contains(&id));
+    Some((weighed, b))
+}

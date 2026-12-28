@@ -1237,3 +1237,68 @@ fn a_bot_counts_its_x_targets() {
         for _ in 0..2 { bury(g, 0, catalog::grizzly_bears()); }
     }), (Some(2), 2));
 }
+
+/// CR 601.2f — a pod's bot casts what the card itself discounts: Khalni Hydra's pips, and Torgaar at full price or for as many tokens as
+/// the mana is short.
+#[test]
+fn a_bot_counts_the_spells_own_discount() {
+    use crabomination::server::bot::cast_proposals;
+    let casts = |card: CardDefinition, land: fn() -> CardDefinition, lands: usize, set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        for _ in 0..lands { ready(&mut g, 0, land()); }
+        set(&mut g);
+        let id = g.add_card_to_hand(0, card);
+        cast_proposals(&g, 0)
+            .into_iter()
+            .filter_map(|a| match a { A::CastSpell { card_id, x_value, .. } if card_id == id => Some(x_value), _ => None })
+            .collect::<Vec<_>>()
+    };
+    let elves = |g: &mut GameState| for _ in 0..3 { ready(g, 0, catalog::elvish_mystic()); };
+    assert_eq!(casts(catalog::khalni_hydra(), catalog::forest, 2, &elves), vec![None]);
+    assert_eq!(casts(catalog::khalni_hydra(), catalog::forest, 1, &elves), vec![]);
+    let two_tokens = |g: &mut GameState| {
+        for _ in 0..2 {
+            let id = ready(g, 0, catalog::ornithopter());
+            g.battlefield_find_mut(id).unwrap().is_token = true;
+        }
+    };
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 8, &two_tokens), vec![Some(0)]);
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 5, &two_tokens), vec![Some(2)]);
+    assert_eq!(casts(catalog::torgaar_famine_incarnate(), catalog::swamp, 3, &two_tokens), vec![]);
+}
+
+/// CR 303.4 — a pod's bot enchants its own permanent with an Aura that gives it something, and theirs with one that takes away.
+#[test]
+fn a_bot_knows_whom_an_aura_is_for() {
+    use crabomination::server::bot::cast_proposals;
+    let hosts = |card: CardDefinition| {
+        let mut g = super::cmdr_kit::edh(3);
+        for land in [catalog::plains, catalog::island, catalog::swamp, catalog::mountain, catalog::forest] {
+            for _ in 0..3 { ready(&mut g, 0, land()); }
+        }
+        ready(&mut g, 0, catalog::grizzly_bears());
+        ready(&mut g, 1, catalog::serra_angel());
+        ready(&mut g, 1, catalog::forest());
+        let id = g.add_card_to_hand(0, card);
+        let mut whose: Vec<usize> = cast_proposals(&g, 0)
+            .iter()
+            .filter(|a| a.announced_card() == Some(id))
+            .filter_map(|a| match a.targets().0 { Some(Target::Permanent(t)) => g.battlefield_find(*t).map(|c| c.controller), _ => None })
+            .collect();
+        whose.dedup();
+        whose
+    };
+    for ours in [
+        catalog::presence_of_gond, catalog::commanders_authority, catalog::spawning_grounds, catalog::trace_of_abundance,
+        catalog::all_that_glitters, catalog::lofty_dreams, catalog::firebreathing, catalog::pentarch_ward, catalog::inviolability,
+        catalog::mantle_of_leadership, catalog::gnarled_scarhide,
+    ] {
+        assert_eq!(hosts(ours()), vec![0], "{}", ours().name);
+    }
+    for theirs in [
+        catalog::hold_for_ransom, catalog::bonds_of_faith, catalog::shifting_shadow, catalog::muzzle, catalog::boon_of_emrakul,
+        catalog::spiteful_shadows, catalog::tricksters_elk,
+    ] {
+        assert_eq!(hosts(theirs()), vec![1], "{}", theirs().name);
+    }
+}

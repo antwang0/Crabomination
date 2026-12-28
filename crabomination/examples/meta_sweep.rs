@@ -48,6 +48,8 @@
 //!                       again: leads, where the first found wins
 //!   meta_sweep guised   beside a bestowed, an impending and a reconfigured
 //!                       creature, a card plays as beside three printed so
+//!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
+//!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
@@ -1552,6 +1554,8 @@ fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
     "doubled",
+    "unbotted",
+    "sided",
     "guised",
     "second",
     "abled",
@@ -1761,6 +1765,8 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
+                    "sided" => if ev == "etb" { ways::sided(&def) } else { None },
+                    "unbotted" => if ev == "etb" { ways::unbotted(&def) } else { None },
                     "guised" => states::guised(&def, ev),
                     "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),
