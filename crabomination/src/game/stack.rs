@@ -645,6 +645,25 @@ impl GameState {
         }
     }
 
+    /// CR 614.10 — does "skip your draw step" (Necropotence), a "skip your next draw step"
+    /// charge or an accepted offer (Fasting) skip the one that would begin?
+    fn draw_step_skipped(&mut self, events: &mut Vec<GameEvent>) -> bool {
+        let skip = crate::effect::StaticEffect::ControllerSkipsDrawStep;
+        let always = self
+            .battlefield
+            .iter()
+            .any(|c| self.on_active_team(c.controller) && self.live_statics(c).iter().any(|sa| sa.effect == skip));
+        // CR 614.13 — a charge is only spent when it's the effect doing the skipping.
+        if always {
+            return true;
+        }
+        if let Some(q) = self.active_member_where(|pl| pl.skip_next_draw_step > 0) {
+            self.players[q].skip_next_draw_step -= 1;
+            return true;
+        }
+        self.offer_optional_draw_step_skip(events)
+    }
+
     /// CR 614 — Fasting: "if you would begin your draw step, you may skip
     /// that step instead. If you do, you gain N life." Returns true when the
     /// active player takes the skip; the life rider is paid here.
@@ -904,6 +923,15 @@ impl GameState {
         }
         events.push(GameEvent::StepChanged(next));
 
+        // "Until the end of your next upkeep" (Halfdane) has run out, though the draw step be skipped.
+        if next == TurnStep::Draw {
+            let (team, turn) = (self.turn_team(), self.turn_number);
+            self.continuous_effects.retain(|e| {
+                !matches!(e.duration, crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep { player, installed_turn }
+                    if team.has(player) && turn > installed_turn)
+            });
+        }
+
         // CR 614.10 — skip-step replacements (Eon Hub / Stasis family). A
         // skipped upkeep or draw step never occurs: no turn-based actions,
         // step triggers, or priority — advance straight through. (A skipped
@@ -911,6 +939,17 @@ impl GameState {
         if matches!(next, TurnStep::Upkeep | TurnStep::Draw)
             && self.turn_step_skipped(next)
         {
+            return self.advance_step(events);
+        }
+
+        // CR 103.8a — only the *starting player's first* draw step is
+        // skipped. Consuming the flag unconditionally handed the skip
+        // to whoever reached a draw step first, so a game advanced
+        // past turn 1 (every test fixture) robbed the wrong seat.
+        // Both players still get priority in it: the nets were trained so.
+        let first_draw_skip =
+            next == TurnStep::Draw && std::mem::take(&mut self.skip_first_draw) && self.turn_number == 1;
+        if next == TurnStep::Draw && !first_draw_skip && self.draw_step_skipped(&mut events) {
             return self.advance_step(events);
         }
 
@@ -1091,43 +1130,8 @@ impl GameState {
                 return Ok(events);
             }
             TurnStep::Draw => {
-                // "Until the end of your next upkeep" (Halfdane) has run out.
-                let (team, turn) = (self.turn_team(), self.turn_number);
-                self.continuous_effects.retain(|e| {
-                    !matches!(e.duration, crate::game::layers::EffectDuration::UntilEndOfYourNextUpkeep { player, installed_turn }
-                        if team.has(player) && turn > installed_turn)
-                });
-                // CR 103.8a — only the *starting player's first* draw step is
-                // skipped. Consuming the flag unconditionally handed the skip
-                // to whoever reached a draw step first, so a game advanced
-                // past turn 1 (every test fixture) robbed the wrong seat.
-                let skips_draw_step = self.battlefield.iter().any(|c| {
-                    self.on_active_team(c.controller)
-                        && self.live_statics(c).iter().any(|sa| {
-                            sa.effect == crate::effect::StaticEffect::ControllerSkipsDrawStep
-                        })
-                });
-                let first_draw_skip =
-                    std::mem::take(&mut self.skip_first_draw) && self.turn_number == 1;
-                // CR 614.13 — a "skip your next draw step" charge is only spent
-                // when it's the effect doing the skipping; another skip already
-                // in force leaves the charge waiting for the next draw step.
-                let charge = if first_draw_skip || skips_draw_step {
-                    None
-                } else {
-                    self.active_member_where(|pl| pl.skip_next_draw_step > 0)
-                };
-                let charged_skip = charge.is_some();
-                if let Some(q) = charge {
-                    self.players[q].skip_next_draw_step -= 1;
-                }
-                // CR 614 — Fasting's optional draw-step replacement. Only
-                // asked when the step would otherwise happen; taking it pays
-                // the printed life rider.
-                let optional_skip = !(first_draw_skip || skips_draw_step || charged_skip)
-                    && self.offer_optional_draw_step_skip(&mut events);
-                if first_draw_skip || skips_draw_step || charged_skip || optional_skip {
-                } else {
+                // CR 504.1 — the turn-based draw.
+                if !first_draw_skip {
                     // CR 805.4b / 805.6a — each player on the active team
                     // draws, in seat order. A singleton team is just the
                     // active player.
@@ -1185,7 +1189,9 @@ impl GameState {
                 }
                 // CR 504.1 — "at the beginning of your draw step" triggers go
                 // on the stack after the turn-based draw (Armageddon Clock).
-                self.fire_step_triggers(TurnStep::Draw);
+                if !first_draw_skip {
+                    self.fire_step_triggers(TurnStep::Draw);
+                }
                 self.give_priority_to_active();
             }
             TurnStep::Upkeep => {
@@ -4631,7 +4637,7 @@ impl GameState {
     pub(crate) fn stun_counters_stay(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            !self.same_team(c.controller, seat)
+            self.reaches_foe(c.controller, seat)
                 && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
         })
     }
@@ -4847,7 +4853,7 @@ impl GameState {
             (0..self.players.len())
                 .filter(|&seat| {
                     self.battlefield.iter().any(|c| {
-                        !self.same_team(c.controller, seat)
+                        self.reaches_foe(c.controller, seat)
                             && self.live_statics(c)
                                 .iter()
                                 .any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
@@ -6833,6 +6839,17 @@ impl GameState {
         self.active_member_where(|pl| pl.is_alive() && pl.extra_turns > 0)
     }
 
+    /// CR 614.10a — "skip your next turn" is spent on an extra one too.
+    fn skips_the_turn(&mut self, p: usize) -> bool {
+        let owes = |g: &Self, q: usize| g.players[q].skip_turns > 0;
+        let team = |g: &Self, q| q == p || g.shared_team_turns && g.same_team(q, p);
+        let Some(q) = self.living_seats().find(|&q| team(self, q) && owes(self, q)) else {
+            return false;
+        };
+        self.players[q].skip_turns -= 1;
+        true
+    }
+
     /// The end of the turn: consume extra turns / skip-turn debt, advance the
     /// active player and turn number, and sweep expired play permissions.
     fn end_turn(&mut self) {
@@ -6874,7 +6891,7 @@ impl GameState {
         // belongs to; its Kang lock bit is spent with it either way.
         let mut taken = None;
         while let Some(p) = self.newest_extra_turn() {
-            let denied = self.extra_turn_denied_for(p) || self.offer_turn_skip_to_untap(p);
+            let denied = self.extra_turn_denied_for(p) || self.skips_the_turn(p) || self.offer_turn_skip_to_untap(p);
             let pl = &mut self.players[p];
             let bit = 1u32.checked_shl(pl.extra_turns - 1).unwrap_or(0);
             let locked = pl.power_up_locked_extra & bit != 0;
@@ -9093,28 +9110,7 @@ impl GameState {
         // supertype, all except the one with the newest timestamp go to their
         // owners' graveyards; on a timestamp tie ALL of them go. Unlike the
         // legend rule this is global, not per-controller.
-        let world_victims: Vec<CardId> = {
-            let worlds: Vec<(CardId, u64)> = if scan.world && !mid_resolution {
-                self.battlefield
-                    .iter()
-                    .filter(|c| c.definition.supertypes.contains(&Supertype::World))
-                    .map(|c| (c.id, c.battlefield_timestamp))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            if worlds.len() > 1 {
-                let newest = worlds.iter().map(|&(_, ts)| ts).max().unwrap();
-                let tied = worlds.iter().filter(|&&(_, ts)| ts == newest).count() > 1;
-                worlds
-                    .into_iter()
-                    .filter(|&(_, ts)| tied || ts != newest)
-                    .map(|(id, _)| id)
-                    .collect()
-            } else {
-                Vec::new()
-            }
-        };
+        let world_victims = if scan.world && !mid_resolution { self.world_rule_victims() } else { Vec::new() };
         // CR 704.5k — the world rule's victims go to the graveyard like the
         // legend rule's: a creature among them dies (CR 700.4).
         self.put_legend_rule_victims(world_victims, events);
@@ -9721,6 +9717,8 @@ impl GameState {
                 if let Some(p) = c.attached_to_player {
                     let pl = self.players.get(p)?;
                     let shed = !pl.is_alive()
+                        // CR 801.8 — nor is one out of range.
+                        || !self.player_in_range_of(c.controller, p)
                         || pl.protected_from_everything
                         || pl.protected_from_seat(c.controller)
                         || self.colors_here(c).iter().any(|col| pl.protection_colors_eot.contains(col));
@@ -9728,7 +9726,11 @@ impl GameState {
                 }
                 let host = c.attached_to?;
                 // A missing host is the sweep above's, not this pass's.
-                self.battlefield.find_by_id(host)?;
+                let its = self.battlefield.find_by_id(host)?.controller;
+                // CR 801.8
+                if !self.player_in_range_of(c.controller, its) {
+                    return Some(c.id);
+                }
                 // CR 704.5m — protection ("can't be Enchanted by") sheds an
                 // Aura of a protected quality. CR 702.16k — a
                 // `protection_keeps_auras` Aura (Spectra Ward) makes the host
@@ -9857,6 +9859,8 @@ impl GameState {
                 // Layer-aware: an animated land (Quirion Druid) is a legal
                 // host, and a creature that lost the type stops being one.
                 let is_still_legal = self.permanent_is_creature(attached)
+                    // CR 801.9
+                    && self.object_in_range_of(c.controller, attached)
                     // CR 702.16d — protection sheds it.
                     && !self.protection_bars_attaching(c, c.controller, attached)
                     // CR 301.5c — the printed "only to a [filter]" restriction
@@ -10061,9 +10065,9 @@ impl GameState {
                 newly_eliminated.push(i);
             }
         }
-        // CR 809.5b — a team loses when its emperor loses; the generals go
-        // out with them and leave under the same CR 800.4a rules.
-        newly_eliminated.extend(self.apply_emperor_losses());
+        // CR 809.5b, 810.8a — a team loses with its emperor, or with either of
+        // two who share a life total; they leave under the same CR 800.4a rules.
+        newly_eliminated.extend(self.apply_team_losses());
         if !newly_eliminated.is_empty() {
             self.push_chosen_player_loss_wins(&newly_eliminated);
         }
@@ -10306,7 +10310,7 @@ impl GameState {
             {
                 self.death_replacers(id).find_map(|src| {
                     (src.controller != card.controller
-                        && !self.same_team(src.controller, card.controller)
+                        && self.reaches_foe(src.controller, card.controller)
                         && self.live_statics(src).iter().any(|sa| {
                             matches!(sa.effect, crate::effect::StaticEffect::ExileDyingOpponentCreaturesGrowingThis)
                         }))
@@ -10341,7 +10345,7 @@ impl GameState {
                 && was_creature
             {
                 let opposed = |src: &crate::card::CardInstance| {
-                    src.controller != card.controller && !self.same_team(src.controller, card.controller)
+                    src.controller != card.controller && self.reaches_foe(src.controller, card.controller)
                 };
                 self.death_replacers(id).find_map(|src| {
                     self.live_statics(src).iter().find_map(|sa| match sa.effect {

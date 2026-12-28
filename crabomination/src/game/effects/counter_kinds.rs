@@ -190,7 +190,7 @@ impl GameState {
                 Target::Player(p) => {
                     let pl = &self.players[*p];
                     let good = [pl.energy > 0, pl.experience > 0, pl.tickets > 0].into_iter().filter(|b| *b).count() as i32;
-                    (*p, good - 3 * i32::from(pl.poison_counters > 0) - i32::from(pl.rad_counters > 0))
+                    (*p, good - 3 * i32::from(self.effective_poison(*p) > 0) - i32::from(pl.rad_counters > 0))
                 }
             };
             if self.same_team(seat, controller) { gain } else { -gain }

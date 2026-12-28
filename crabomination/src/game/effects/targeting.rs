@@ -1879,13 +1879,13 @@ impl GameState {
             CounterAim::None => false,
             CounterAim::Strip => {
                 if friendly {
-                    pl.poison_counters == 0 && pl.rad_counters == 0
+                    self.effective_poison(p) == 0 && pl.rad_counters == 0
                 } else {
                     pl.energy == 0 && pl.experience == 0 && pl.tickets == 0
                 }
             }
             CounterAim::AddPresent => {
-                if friendly { pl.experience == 0 && pl.energy == 0 } else { pl.poison_counters == 0 }
+                if friendly { pl.experience == 0 && pl.energy == 0 } else { self.effective_poison(p) == 0 }
             }
         }
     }

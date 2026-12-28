@@ -200,6 +200,7 @@ mod mana_burn;
 mod exile_triggers;
 mod declare_attackers_delayed;
 mod cast_copies;
+mod range;
 mod replay;
 mod casualty_copy;
 pub mod challenge;
@@ -5862,7 +5863,11 @@ impl GameState {
             return;
         }
         let Some(c) = self.battlefield_find_mut(id) else { return };
-        if !c.transformed {
+        if !c.mutate_stack.is_empty() {
+            if !c.transform_pile() {
+                return;
+            }
+        } else if !c.transformed {
             if c.definition.back_face.as_ref().is_none_or(|b| b.is_instant() || b.is_sorcery()) {
                 return;
             }
@@ -6877,7 +6882,7 @@ impl GameState {
         if is_cast && locks & cast_lock::CHOSEN_COLOR != 0 {
             let cast_colors = cast_card.map(|c| self.off_battlefield_colors(c)).unwrap_or_default();
             let locked = self.battlefield.iter().any(|c| {
-                !self.same_team(c.controller, caster)
+                self.reaches_foe(c.controller, caster)
                     && c.chosen_color.is_some_and(|col| cast_colors.contains(col))
                     && self.live_statics(c)
                         .iter()
@@ -6970,7 +6975,7 @@ impl GameState {
                 self.live_statics(c).iter().any(|sa| match sa.effect {
                     StaticEffect::PlayersCantCastDuringCombat => true,
                     StaticEffect::OpponentsCantCastDuringCombat => {
-                        !self.same_team(c.controller, caster)
+                        self.reaches_foe(c.controller, caster)
                     }
                     StaticEffect::DefendingPlayerCantCastWhileAttacking => {
                         self.defending_player_for_source(Some(c.id)) == Some(caster)
@@ -7601,17 +7606,18 @@ impl GameState {
         self.refresh_range_matrix();
     }
 
-    /// CR 809.5b — a team loses when its emperor loses. Returns the seats
-    /// newly knocked out by their emperor's defeat.
-    pub(crate) fn apply_emperor_losses(&mut self) -> Vec<usize> {
-        if !self.players.iter().any(|p| p.is_emperor) {
+    /// CR 809.5b, 810.8a-b — a team loses when its emperor loses, and a team that
+    /// shares its life total when either member does. Returns the seats they take along.
+    pub(crate) fn apply_team_losses(&mut self) -> Vec<usize> {
+        let pooled = self.teams.iter().any(|t| t.shared_life.is_some());
+        if !pooled && !self.players.iter().any(|p| p.is_emperor) {
             return Vec::new();
         }
         let doomed: Vec<usize> = self
             .teams
             .iter()
             .filter(|t| {
-                t.members.iter().any(|&s| self.players[s].is_emperor && self.players[s].eliminated)
+                t.members.iter().any(|&s| (t.shared_life.is_some() || self.players[s].is_emperor) && self.players[s].eliminated)
             })
             .flat_map(|t| t.members.clone())
             .filter(|&s| !self.players[s].eliminated)
@@ -7764,6 +7770,36 @@ impl GameState {
             Some(t) => t.members.iter().map(|&m| self.players[m].poison_counters).sum(),
             None => self.players[seat].poison_counters,
         }
+    }
+
+    /// CR 810 — the seats that share `seat`'s life total and poison with it, itself aside.
+    pub(crate) fn pool_mates(&self, seat: usize) -> impl Iterator<Item = usize> + '_ {
+        let team = self.teams.iter().find(|t| t.shared_life.is_some() && t.members.contains(&seat));
+        team.into_iter().flat_map(|t| t.members.iter().copied()).filter(move |&m| m != seat)
+    }
+
+    /// `who`, one of each team that takes its turns together (CR 805.8: a single effect skips one turn, step or phase of theirs).
+    pub(crate) fn one_a_turn(&self, who: &crate::effect::PlayerRef, ctx: &effects::EffectContext) -> Vec<usize> {
+        let mut told: Vec<usize> = Vec::new();
+        for p in self.resolve_players(who, ctx) {
+            if !(self.shared_team_turns && told.iter().any(|&q| self.same_team(p, q))) {
+                told.push(p);
+            }
+        }
+        told
+    }
+
+    /// CR 810.10b — `seat` loses `n` poison counters: its own first, then its team's. The number lost.
+    pub(crate) fn take_poison(&mut self, seat: usize, n: u32) -> u32 {
+        let mut left = n;
+        for q in std::iter::once(seat).chain(self.pool_mates(seat).collect::<SmallVec<[usize; 4]>>()) {
+            let had = self.players[q].poison_counters;
+            if had > 0 && left > 0 {
+                self.players[q].poison_counters = had.saturating_sub(left);
+                left -= left.min(had);
+            }
+        }
+        n - left
     }
 
     /// CR 704.5a/b/c/u — does a seat stand on a loss the next sweep would act
@@ -8226,7 +8262,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| {
-                !self.same_team(c.controller, victim_seat)
+                self.reaches_foe(c.controller, victim_seat)
                     && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CommanderDamageToOpponentsTripled))
             })
             .count() as u32;
@@ -8977,7 +9013,7 @@ impl GameState {
                     .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsTokensAndCountersHalved))
                     .count() as u32
             };
-            self.battlefield.iter().filter(|c| !self.same_team(c.controller, seat)).map(halves).sum()
+            self.battlefield.iter().filter(|c| self.reaches_foe(c.controller, seat)).map(halves).sum()
         })
     }
 
@@ -9344,7 +9380,7 @@ impl GameState {
         if is_creature
             && kind == CounterType::PlusOnePlusOne
             && self.battlefield.iter().any(|c| {
-                !self.same_team(c.controller, ctrl)
+                self.reaches_foe(c.controller, ctrl)
                     && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::OpponentsCreaturesCantHavePlusOneCounters)
                     })
@@ -9394,12 +9430,12 @@ impl GameState {
                     Some(StaticEffect::CountersByPlacerDoubledOpponentsHalved) => {
                         if c.controller == placer {
                             doubles += 1;
-                        } else if !self.same_team(c.controller, placer) {
+                        } else if self.reaches_foe(c.controller, placer) {
                             halves += 1;
                         }
                     }
                     Some(StaticEffect::CountersByPlacerDoubled) if c.controller == placer => doubles += 1,
-                    Some(StaticEffect::OpponentsTokensAndCountersHalved) if !self.same_team(c.controller, placer) => {
+                    Some(StaticEffect::OpponentsTokensAndCountersHalved) if self.reaches_foe(c.controller, placer) => {
                         halves += 1;
                     }
                     _ => {}
@@ -9572,9 +9608,8 @@ impl GameState {
             self.players[seat].poison_capped_this_turn = true;
         }
         // Melira, Sylvok Outcast — "You can't get poison counters."
-        if n > 0 && self.player_has_static(seat, |se| {
-            matches!(se, crate::effect::StaticEffect::PlayerCannotGetPoison)
-        }) {
+        let immune = |g: &Self, q| g.player_has_static(q, |se| matches!(se, crate::effect::StaticEffect::PlayerCannotGetPoison));
+        if n > 0 && (immune(self, seat) || self.pool_mates(seat).any(|q| immune(self, q))) {
             n = 0;
         }
         if n == 0 {
@@ -10333,7 +10368,7 @@ impl GameState {
             // count comparison still reads `mine`, taken once before any
             // sacrifice, so the answer is unchanged.
             .filter(|c| {
-                !self.same_team(c.controller, p)
+                self.reaches_foe(c.controller, p)
                     && c.definition.static_abilities.iter().any(|sa| {
                         self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::OpponentLandsEnterThenSacrifice))
                     })
@@ -11327,18 +11362,18 @@ impl GameState {
                     let Some(eff) = self.active_static(&sa.effect, c) else { continue };
                     match eff {
                         StaticEffect::DoubleDamageToOpponents
-                            if !self.same_team(c.controller, p) =>
+                            if self.reaches_foe(c.controller, p) =>
                         {
                             d += 1;
                         }
                         StaticEffect::DoubleYourSourcesDamageToOpponents
-                            if !self.same_team(c.controller, p)
+                            if self.reaches_foe(c.controller, p)
                                 && source_info.as_ref().is_some_and(|(s, _)| *s == c.controller) =>
                         {
                             d += 1;
                         }
                         StaticEffect::DoubleDamageToOpponentPlayers
-                            if !self.same_team(c.controller, p) && matches!(ent, EntityRef::Player(_)) =>
+                            if self.reaches_foe(c.controller, p) && matches!(ent, EntityRef::Player(_)) =>
                         {
                             d += 1;
                         }
@@ -11458,7 +11493,7 @@ impl GameState {
                         StaticEffect::NoncreatureSourceDamageBonus { amount: bonus }
                             if source_info.as_ref().is_some_and(|(s, _)| *s == c.controller)
                                 && match ent {
-                                    EntityRef::Player(q) => !self.same_team(c.controller, q),
+                                    EntityRef::Player(q) => self.reaches_foe(c.controller, q),
                                     EntityRef::Permanent(id) => self
                                         .battlefield_find(id)
                                         .is_some_and(|t| self.computed_is_creature(t) || t.definition.is_battle()),
@@ -11472,7 +11507,7 @@ impl GameState {
                             plus = plus.saturating_add(*bonus);
                         }
                         StaticEffect::AddDamageToOpponentsPerCounter { kind }
-                            if !self.same_team(c.controller, p) =>
+                            if self.reaches_foe(c.controller, p) =>
                         {
                             if let Some((src_ctrl, _)) = &source_info
                                 && *src_ctrl == c.controller
@@ -11807,7 +11842,7 @@ impl GameState {
                 } = &sa.effect
                 {
                     let applies = (*tokens || !card.is_token)
-                        && (!opponents_only || !self.same_team(c.controller, owner))
+                        && (!opponents_only || self.reaches_foe(c.controller, owner))
                         // Valgavoth, Terror Eater: "a card you didn't control".
                         && (!stamp_source || card.controller != c.controller)
                         && (!own_only || c.controller == owner)
@@ -11858,7 +11893,7 @@ impl GameState {
             return 0;
         }
         let (mut doublers, mut extra) = (0usize, 0usize);
-        for c in self.battlefield.iter().filter(|c| !self.same_team(c.controller, p)) {
+        for c in self.battlefield.iter().filter(|c| self.reaches_foe(c.controller, p)) {
             for sa in self.live_statics(c) {
                 match sa.effect {
                     StaticEffect::OpponentMillDoubled => doublers += 1,
@@ -11878,7 +11913,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield
             .iter()
-            .filter(|c| !self.same_team(c.controller, seat))
+            .filter(|c| self.reaches_foe(c.controller, seat))
             .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::OpponentsSearchTopN { count } => Some(count as usize),
@@ -12331,7 +12366,7 @@ impl GameState {
                             sa.effect,
                             crate::effect::StaticEffect::OpponentsCantCastFromAnywhereButHand
                         )
-                    }) && !self.same_team(c.controller, caster)
+                    }) && self.reaches_foe(c.controller, caster)
                 }))
     }
 
@@ -13127,6 +13162,11 @@ impl GameState {
     /// dormant) OR an active `StaticEffect::PlayerCannotGainLife` whose `target`
     /// includes `seat`. `adjust_life` drops positive deltas on it.
     pub fn player_cannot_gain_life_now(&self, seat: usize) -> bool {
+        // CR 810.9g — nor can their team.
+        self.cannot_gain_life_alone(seat) || self.pool_mates(seat).any(|q| self.cannot_gain_life_alone(q))
+    }
+
+    fn cannot_gain_life_alone(&self, seat: usize) -> bool {
         use crate::effect::{PlayerStaticTarget, StaticEffect};
         if self.players[seat].life_locked_this_turn || self.players[seat].life_locked_until_next_turn {
             return true;
@@ -13139,7 +13179,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotGainLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                        PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13192,6 +13232,11 @@ impl GameState {
     /// include `seat`. Consulted by `adjust_life` (negative deltas) and
     /// by the lose-life paths (`Effect::LoseLife`, drain-target gates).
     pub fn player_cannot_lose_life_now(&self, seat: usize) -> bool {
+        // CR 810.9h — nor can their team.
+        self.cannot_lose_life_alone(seat) || self.pool_mates(seat).any(|q| self.cannot_lose_life_alone(q))
+    }
+
+    fn cannot_lose_life_alone(&self, seat: usize) -> bool {
         use crate::effect::{PlayerStaticTarget, StaticEffect};
         let pl = &self.players[seat];
         if pl.life_locked_this_turn || pl.life_locked_until_next_turn || pl.cant_lose_life_this_turn {
@@ -13202,7 +13247,7 @@ impl GameState {
                 if let StaticEffect::PlayerCannotLoseLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                        PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13220,6 +13265,11 @@ impl GameState {
     /// opponent's Abyssal-Persecutor static ("your opponents can't lose").
     /// Concession (CR 104.3a) bypasses this.
     pub fn player_cant_lose_game(&self, seat: usize) -> bool {
+        // CR 810.8a — nor can their team.
+        self.cant_lose_game_alone(seat) || self.pool_mates(seat).any(|q| self.cant_lose_game_alone(q))
+    }
+
+    fn cant_lose_game_alone(&self, seat: usize) -> bool {
         if self.players[seat].cant_lose_this_turn || self.cold.planar.cant_lose.contains(&seat) {
             return true;
         }
@@ -13235,7 +13285,7 @@ impl GameState {
         use crate::effect::StaticEffect as S;
         let spares = |e: &S| match e {
             S::ControllerCantLoseGame | S::ControllerCantLose => src.controller == seat,
-            S::ControllerCantWinGame => !self.same_team(src.controller, seat),
+            S::ControllerCantWinGame => self.reaches_foe(src.controller, seat),
             _ => false,
         };
         self.live_statics(src).iter().any(|sa| self.active_static_where(&sa.effect, src, spares).is_some())
@@ -13557,6 +13607,11 @@ impl GameState {
     /// Phyrexian Unlife's static, or a live (gate-open)
     /// `ControllerDoesntLoseForZeroLife` (Pact Weapon while attached).
     pub fn player_zero_life_waived(&self, seat: usize) -> bool {
+        // CR 810.8a — nor for their team.
+        self.zero_life_waived_alone(seat) || self.pool_mates(seat).any(|q| self.zero_life_waived_alone(q))
+    }
+
+    fn zero_life_waived_alone(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect;
         self.player_unlife_active(seat)
             || self.battlefield.iter().any(|src| {
@@ -13586,6 +13641,11 @@ impl GameState {
     /// (`Effect::WinGame`, `WinInsteadOfDrawFromEmpty`); elimination-based
     /// endings are already blocked by the paired can't-lose checks.
     pub fn player_cant_win_game(&self, seat: usize) -> bool {
+        // CR 810.8a — nor can their team.
+        self.cant_win_game_alone(seat) || self.pool_mates(seat).any(|q| self.cant_win_game_alone(q))
+    }
+
+    fn cant_win_game_alone(&self, seat: usize) -> bool {
         use crate::effect::StaticEffect as S;
         if self
             .players
@@ -13598,7 +13658,7 @@ impl GameState {
         self.battlefield.iter().any(|src| {
             let bars = |e: &S| match e {
                 S::ControllerCantWinGame => src.controller == seat,
-                S::ControllerCantLoseGame => !self.same_team(src.controller, seat),
+                S::ControllerCantLoseGame => self.reaches_foe(src.controller, seat),
                 _ => false,
             };
             self.live_statics(src).iter().any(|sa| self.active_static_where(&sa.effect, src, bars).is_some())
@@ -13701,7 +13761,7 @@ impl GameState {
                 if let StaticEffect::CoinFlipAdvantage { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                        PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                         PlayerStaticTarget::EachPlayer => true,
                         PlayerStaticTarget::EnchantedPlayer => {
                             src.attached_to_player == Some(seat)
@@ -13725,7 +13785,7 @@ impl GameState {
                 if let StaticEffect::LifeGainBecomesLoss { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
-                        PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                        PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                         // "A spell or ability would cause its controller": not
                         // combat damage's lifelink (Rain of Gore's ruling).
                         PlayerStaticTarget::EachPlayer if self.resolution_depth > 0 => self.resolution_causer == Some(seat),
@@ -13770,7 +13830,7 @@ impl GameState {
                     if let StaticEffect::LifeGainBonus { target, amount } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                            PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13803,7 +13863,7 @@ impl GameState {
                     if let StaticEffect::LifeGainMultiplier { target, factor } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                            PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -13832,7 +13892,7 @@ impl GameState {
                     StaticEffect::LifeLossMultiplier { target, factor } => {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                            PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => src.attached_to_player == Some(seat),
                         };
@@ -13868,7 +13928,7 @@ impl GameState {
                     if let StaticEffect::CapDrawsPerTurn { target, max } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
-                            PlayerStaticTarget::EachOpponent => !self.same_team(src.controller, seat),
+                            PlayerStaticTarget::EachOpponent => self.reaches_foe(src.controller, seat),
                             PlayerStaticTarget::EachPlayer => true,
                             PlayerStaticTarget::EnchantedPlayer => {
                                 src.attached_to_player == Some(seat)
@@ -15413,6 +15473,9 @@ impl GameState {
             let _changes = gather_partial::install(&changes);
             out.clear();
             out = self.gather_continuous_effects_inner(out);
+        }
+        if self.limited_range() {
+            self.confine_to_ranges(&mut out);
         }
         self.in_layer_gather.store(prev, Ordering::Relaxed);
         // The one chokepoint every gather goes through — see `gather_census`.
@@ -16997,7 +17060,7 @@ impl GameState {
                     .filter(|c| {
                         c.definition.is_land()
                             && c.definition.name == name
-                            && !self.same_team(c.controller, card.controller)
+                            && self.reaches_foe(c.controller, card.controller)
                     })
                     .map(|c| c.id)
                     .collect();
@@ -22180,7 +22243,7 @@ impl GameState {
                         .live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsWhoAttackedYouCantCast))
-                    && !self.same_team(c.controller, caster)
+                    && self.reaches_foe(c.controller, caster)
                     && (pl.attacked_players_this_turn.contains(&c.controller)
                         || pl.attacked_walkers_of_this_turn.contains(&c.controller))
             })
@@ -22202,7 +22265,7 @@ impl GameState {
             !c.definition.static_abilities.is_empty()
                 && c.definition.static_abilities.iter().any(|sa| pred(&sa.effect))
                 && !self.lost_all_abilities(c.id)
-                && !self.same_team(c.controller, seat)
+                && self.reaches_foe(c.controller, seat)
         })
     }
 
@@ -23972,7 +24035,7 @@ impl GameState {
         // difference, through the CR 119 funnel (doublers, can't-gain).
         let delta = 20 - self.effective_life(p);
         self.adjust_life_emit(p, delta, events);
-        self.players[p].poison_counters = 0;
+        self.take_poison(p, u32::MAX);
         retain_cold!(self.commander_damage, |(victim, _), _| *victim != p);
         true
     }

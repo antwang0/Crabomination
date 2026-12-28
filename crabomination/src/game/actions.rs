@@ -2495,7 +2495,7 @@ impl crate::game::GameState {
                         less += amount
                     }
                     Some(StaticEffect::OpponentFlashbackTax { amount })
-                        if !self.same_team(c.controller, p) =>
+                        if self.reaches_foe(c.controller, p) =>
                     {
                         more += amount
                     }
@@ -4614,7 +4614,7 @@ impl crate::game::GameState {
                 .count()
         };
         self.battlefield.iter().any(|src| {
-            !self.same_team(src.controller, player)
+            self.reaches_foe(src.controller, player)
                 && src.definition.static_abilities.iter().any(|sa| {
                     self.static_active_is(&sa.effect, src, |e| matches!(e, crate::effect::StaticEffect::OpponentsWithMoreCantPlayThatType))
                 })
@@ -4689,7 +4689,7 @@ impl crate::game::GameState {
                         size = Some(c.counter_count(kind) as usize);
                     }
                     StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
-                        if !self.same_team(c.controller, player) && self.delirium_active(c.controller) =>
+                        if self.reaches_foe(c.controller, player) && self.delirium_active(c.controller) =>
                     {
                         size = Some(7usize.saturating_sub(self.distinct_card_types_in_graveyard(c.controller)));
                     }
@@ -4700,7 +4700,7 @@ impl crate::game::GameState {
                     StaticEffect::ControllerMaxHandSizeReduced(n) if mine => {
                         size = size.map(|s| s.saturating_sub(n as usize));
                     }
-                    StaticEffect::OpponentsMaxHandSizeReduced(n) if !self.same_team(c.controller, player) => {
+                    StaticEffect::OpponentsMaxHandSizeReduced(n) if self.reaches_foe(c.controller, player) => {
                         size = size.map(|s| s.saturating_sub(n as usize));
                     }
                     _ => {}
@@ -14404,7 +14404,7 @@ impl GameState {
             Target::Player(p) => !self.same_team(*p, caster) && self.players.get(*p).is_some(),
             Target::Permanent(id) => {
                 if let Some(c) = self.battlefield_find(*id) {
-                    return !self.same_team(c.controller, caster);
+                    return self.reaches_foe(c.controller, caster);
                 }
                 for si in &self.stack {
                     if let StackItem::Spell { card, caster: sc, .. } = si
@@ -17940,7 +17940,7 @@ impl GameState {
     pub(crate) fn tomik_locks(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            !self.same_team(c.controller, player)
+            self.reaches_foe(c.controller, player)
                 && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::LandsUntargetableByOpponents)
                 })
@@ -17957,7 +17957,7 @@ impl GameState {
             self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::FlagbearersMustBeTargeted))
-                && !self.same_team(c.controller, actor)
+                && self.reaches_foe(c.controller, actor)
         });
         if !restricted {
             return Vec::new();
@@ -18073,7 +18073,7 @@ impl GameState {
             )
         };
         self.battlefield.iter().any(|c| {
-            self.live_statics(c).iter().any(locks) && !self.same_team(c.controller, player)
+            self.live_statics(c).iter().any(locks) && self.reaches_foe(c.controller, player)
         }) || self.players.iter().enumerate().any(|(q, pl)| {
             !pl.emblems.is_empty()
                 && !self.same_team(q, player)
@@ -18568,8 +18568,8 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersCantSearchLibraries => true,
-                StaticEffect::OpponentsCantSearchAnyLibrary => !self.same_team(c.controller, player),
-                StaticEffect::OpponentsCantSearchLibraries => !any_library && !self.same_team(c.controller, player),
+                StaticEffect::OpponentsCantSearchAnyLibrary => self.reaches_foe(c.controller, player),
+                StaticEffect::OpponentsCantSearchLibraries => !any_library && self.reaches_foe(c.controller, player),
                 _ => false,
             })
         })
@@ -18586,7 +18586,7 @@ impl GameState {
             if self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::ControlOpponentsSearches))
-                && !self.same_team(c.controller, searcher)
+                && self.reaches_foe(c.controller, searcher)
                 && self.players[c.controller].is_alive()
                 && seat.is_none_or(|(ts, _)| c.battlefield_timestamp > ts)
             {
@@ -24539,7 +24539,7 @@ impl GameState {
                             sa.effect,
                             crate::effect::StaticEffect::OpponentsCantActivateArtifactAbilities
                         )
-                    }) && !self.same_team(c.controller, p)
+                    }) && self.reaches_foe(c.controller, p)
                 })
             {
                 return Err(GameError::AbilitySuppressedByNamedCard);

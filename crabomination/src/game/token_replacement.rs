@@ -141,7 +141,7 @@ impl GameState {
             .filter_map(|(c, sa)| {
                 if c.controller != ctrl {
                     return match &sa.effect {
-                        StaticEffect::OpponentsTokenNamedBecomes { name, into } if !self.same_team(c.controller, ctrl) => {
+                        StaticEffect::OpponentsTokenNamedBecomes { name, into } if self.reaches_foe(c.controller, ctrl) => {
                             Some((name.as_str(), into))
                         }
                         _ => None,
@@ -228,7 +228,7 @@ impl GameState {
         let found = self.battlefield.iter().find_map(|c| {
             self.live_statics(c).iter().find_map(|sa| match sa.effect {
                 StaticEffect::TreasuresBecomeLifeLoss { life } => Some((c.controller, c.id, Some(life))),
-                StaticEffect::OpponentsExtraTreasuresBecomeDraws if more && !self.same_team(c.controller, ctrl) => {
+                StaticEffect::OpponentsExtraTreasuresBecomeDraws if more && self.reaches_foe(c.controller, ctrl) => {
                     Some((c.controller, c.id, None))
                 }
                 _ => None,
@@ -252,7 +252,7 @@ impl GameState {
     /// `seat`'s poison counters stay (Quest Compleated Beast).
     pub(crate) fn keeps_poison(&self, seat: usize) -> bool {
         self.battlefield.iter().any(|c| {
-            !self.same_team(c.controller, seat)
+            self.reaches_foe(c.controller, seat)
                 && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsKeepPoison))
         })
     }

@@ -14,7 +14,7 @@ impl GameState {
     /// no source `activate_ability` refuses.
     pub(crate) fn static_locks_mana_of(&self, src: &CardInstance, e: &StaticEffect, c: &CardInstance) -> bool {
         let is = |t: CardType| self.computed_has_card_type(c, t);
-        let theirs = || !self.same_team(src.controller, c.controller);
+        let theirs = || self.reaches_foe(src.controller, c.controller);
         match e {
             StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana => src
                 .cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(c.battlefield_name(), n))),
@@ -79,11 +79,11 @@ impl GameState {
                     perm.is_some_and(|s| self.computed_is_creature(s))
                 }
                 StaticEffect::OpponentsCantActivateArtifactAbilities => {
-                    !self.same_team(c.controller, p)
+                    self.reaches_foe(c.controller, p)
                         && perm.is_some_and(|s| self.computed_has_card_type(s, CardType::Artifact))
                 }
                 StaticEffect::OpponentsCreatureAbilitiesLocked => perm.is_some_and(|s| {
-                    !self.same_team(c.controller, s.controller) && self.computed_is_creature(s)
+                    self.reaches_foe(c.controller, s.controller) && self.computed_is_creature(s)
                 }),
                 StaticEffect::OpponentsCantActDuringYourTurn => {
                     self.on_active_team(c.controller)
@@ -150,7 +150,7 @@ impl GameState {
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
-                let opp_your_turn = self.on_active_team(c.controller) && !self.same_team(c.controller, p);
+                let opp_your_turn = self.on_active_team(c.controller) && self.reaches_foe(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
                     StaticEffect::ActivationTax { amount } => *amount,
@@ -254,7 +254,7 @@ impl GameState {
         }
         self.battlefield
             .iter()
-            .filter(|c| !c.definition.static_abilities.is_empty() && !self.same_team(c.controller, p))
+            .filter(|c| !c.definition.static_abilities.is_empty() && self.reaches_foe(c.controller, p))
             .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.controller, sa)))
             .map(|(ctrl, sa)| match &sa.effect {
                 StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount } if aimed(ctrl, target_filter) => {

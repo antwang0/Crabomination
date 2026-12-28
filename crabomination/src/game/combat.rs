@@ -894,7 +894,7 @@ impl GameState {
                 }
                 // CR 508.1a — Chained Throatseeker: this defender is poisoned.
                 Keyword::CantAttackUnlessDefenderPoisoned
-                    if !defender.is_some_and(|d| self.players.get(d).is_some_and(|pl| pl.poison_counters > 0)) =>
+                    if !defender.is_some_and(|d| d < self.players.len() && self.effective_poison(d) > 0) =>
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
@@ -4589,7 +4589,7 @@ impl GameState {
         use crate::effect::StaticEffect as SE;
         self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
-                SE::OpponentsSkipExtraTurns => !self.same_team(c.controller, seat),
+                SE::OpponentsSkipExtraTurns => self.reaches_foe(c.controller, seat),
                 SE::PlayersSkipExtraTurns => true,
                 _ => false,
             })
@@ -7344,7 +7344,7 @@ impl GameState {
             && self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantBlockWithEvenMv)
-                }) && !self.same_team(c.controller, owner)
+                }) && self.reaches_foe(c.controller, owner)
             })
         {
             return no(line!());
@@ -7355,7 +7355,7 @@ impl GameState {
             && self.battlefield.iter().any(|c| {
                 self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsGoadedCreaturesCantBlock)
-                }) && !self.same_team(c.controller, owner)
+                }) && self.reaches_foe(c.controller, owner)
             })
             && self.is_goaded(blocker)
         {

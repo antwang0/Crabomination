@@ -14853,6 +14853,29 @@ impl CardInstance {
         self.apply_mutate(other, false);
     }
 
+    /// CR 731.2i — a pile transforms by its double-faced cards, each of them. False if it has none that can.
+    pub fn transform_pile(&mut self) -> bool {
+        let mut turned = false;
+        for c in &mut self.mutate_stack {
+            let spell = |d: &CardDefinition| d.is_instant() || d.is_sorcery();
+            if c.transformed {
+                let Some(front) = c.front_face.clone().filter(|f| !spell(f)) else { continue };
+                c.front_face = None;
+                c.set_face_under_grants(front);
+                c.transformed = false;
+                turned = true;
+            } else if c.definition.back_face.as_ref().is_some_and(|b| !spell(b)) {
+                turned |= c.turn_back_face_up();
+            }
+        }
+        if turned {
+            let top = &self.mutate_stack[0];
+            (self.front_face, self.transformed) = (top.front_face.clone(), top.transformed);
+            self.rebuild_mutate_definition();
+        }
+        turned
+    }
+
     /// Recompute the merged permanent's live `definition`: the top card's
     /// characteristics with every component card's abilities unioned in.
     pub fn rebuild_mutate_definition(&mut self) {

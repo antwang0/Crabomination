@@ -63,7 +63,7 @@ impl GameState {
                         crate::effect::StaticEffect::OpponentsCantCastNamed
                     )
                 })
-                && !self.same_team(c.controller, p)
+                && self.reaches_foe(c.controller, p)
         }) {
             return true;
         }
@@ -72,7 +72,7 @@ impl GameState {
         // Exclusion Ritual binds every player, its controller included.
         if self.battlefield.iter().any(|c| {
             self.live_statics(c).iter().any(|sa| match sa.effect {
-                crate::effect::StaticEffect::OpponentsCantCastNamesExiledWithSource => !self.same_team(c.controller, p),
+                crate::effect::StaticEffect::OpponentsCantCastNamesExiledWithSource => self.reaches_foe(c.controller, p),
                 crate::effect::StaticEffect::PlayersCantCastNamesExiledWithSource => true,
                 _ => false,
             })

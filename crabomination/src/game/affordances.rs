@@ -898,7 +898,7 @@ impl GameState {
                 };
                 kws.iter().all(|kw| match kw {
                     Keyword::CantAttackUnlessDefenderPoisoned => (0..self.players.len()).any(|d| {
-                        d != seat && self.players[d].is_alive() && self.players[d].poison_counters > 0
+                        d != seat && self.players[d].is_alive() && self.effective_poison(d) > 0
                     }),
                     Keyword::CantAttackUnlessDefenderIsMonarch => {
                         self.monarch.is_some_and(|m| m != seat && self.players[m].is_alive())

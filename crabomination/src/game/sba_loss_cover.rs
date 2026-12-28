@@ -56,7 +56,9 @@ impl GameState {
             return;
         }
         for idx in 0..self.players.len() {
-            if idx != winner && !(self.same_team(idx, winner) && self.player_cant_lose_game(idx)) {
+            // CR 810.8a — a teammate has won too.
+            // CR 801.14 — and one out of range plays on.
+            if !self.same_team(idx, winner) && self.player_in_range_of(winner, idx) {
                 self.players[idx].eliminated = true;
                 self.players[idx].loss_cause.get_or_insert(crate::player::LossCause::Other);
             }

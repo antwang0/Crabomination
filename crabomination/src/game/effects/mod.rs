@@ -5009,8 +5009,7 @@ impl GameState {
 
             // CR 104.4 — Divine Intervention ends the game with no winner.
             Effect::GameIsADraw => {
-                self.game_over = Some(None);
-                events.push(GameEvent::GameOver { winner: None });
+                self.draw_the_game(ctx.controller, events);
                 Ok(())
             }
 
@@ -18108,11 +18107,14 @@ impl GameState {
                 // it deal no damage (absent trample).
                 for ent in self.resolve_selector(what, ctx) {
                     let EntityRef::Permanent(id) = ent else { continue };
-                    if self.attacking.iter().any(|a| a.attacker == id)
-                        && !self.blocked_attackers.contains(&id)
-                    {
-                        self.blocked_attackers.push(id);
-                        events.push(GameEvent::BecameBlocked { attacker: id });
+                    // CR 702.22i — and so does the rest of its band.
+                    let band = self.attack_bands.iter().filter(|b| b.contains(&id)).flatten().copied().filter(|&m| m != id);
+                    let band: SmallVec<[CardId; 4]> = std::iter::once(id).chain(band).collect();
+                    for id in band {
+                        if self.attacking.iter().any(|a| a.attacker == id) && !self.blocked_attackers.contains(&id) {
+                            self.blocked_attackers.push(id);
+                            events.push(GameEvent::BecameBlocked { attacker: id });
+                        }
                     }
                 }
                 Ok(())
@@ -22549,7 +22551,8 @@ impl GameState {
                             let friendly = self.same_team(p, ctx.controller);
                             let pl = &self.players[p];
                             // [poison, rad | energy, experience, tickets]
-                            let mut n = [pl.poison_counters, pl.rad_counters, pl.energy, pl.experience, pl.tickets];
+                            let poison = self.effective_poison(p);
+                            let mut n = [poison, pl.rad_counters, pl.energy, pl.experience, pl.tickets];
                             let (first, second) = if friendly { (0..2, 2..5) } else { (2..5, 0..2) };
                             let mut left = budget;
                             for i in first.chain(if *only_helpful { 0..0 } else { second }) {
@@ -22557,8 +22560,9 @@ impl GameState {
                                 n[i] -= take;
                                 left -= take;
                             }
+                            self.take_poison(p, poison - n[0]);
                             let pl = &mut self.players[p];
-                            [pl.poison_counters, pl.rad_counters, pl.energy, pl.experience, pl.tickets] = n;
+                            [pl.rad_counters, pl.energy, pl.experience, pl.tickets] = [n[1], n[2], n[3], n[4]];
                             self.counters_removed_this_effect += budget - left;
                         }
                     }
@@ -31610,9 +31614,9 @@ impl GameState {
                     // experience, rad and ticket counters (Mutated Cultist's
                     // "or opponent").
                     if let EntityRef::Player(p) = ent {
+                        removed += self.take_poison(p, u32::MAX);
                         let pl = &mut self.players[p];
                         removed += pl.counter_total();
-                        pl.poison_counters = 0;
                         pl.energy = 0;
                         pl.experience = 0;
                         pl.rad_counters = 0;
@@ -45025,10 +45029,10 @@ impl GameState {
             Effect::RemoveAllPlayerCounters { who } => {
                 for seat in self.resolve_players(who, ctx) {
                     let kept = self.keeps_poison(seat);
-                    let pl = &mut self.players[seat];
-                    if pl.poison_counters != 0 && !kept {
-                        pl.poison_counters = 0;
+                    if !kept {
+                        self.take_poison(seat, u32::MAX);
                     }
+                    let pl = &mut self.players[seat];
                     if pl.energy != 0 {
                         pl.energy = 0;
                     }
@@ -45156,7 +45160,7 @@ impl GameState {
                 if let Some(seat) = self.resolve_player(who, ctx)
                     && !self.keeps_poison(seat)
                 {
-                    self.players[seat].poison_counters = 0;
+                    self.take_poison(seat, u32::MAX);
                 }
                 Ok(())
             }
@@ -47887,7 +47891,7 @@ impl GameState {
                         let pl = &self.players[p];
                         let seat = || Selector::Player(PlayerRef::Seat(p));
                         let mut kinds: Vec<(u8, &str, Effect)> = Vec::new();
-                        if pl.poison_counters > 0 {
+                        if self.effective_poison(p) > 0 {
                             kinds.push((if friendly { 3 } else { 0 }, "poison", Effect::AddPoison { who: seat(), amount: crate::effect::Value::ONE }));
                         }
                         if pl.experience > 0 {
@@ -49891,25 +49895,19 @@ impl GameState {
             Effect::SkipTurns { who, count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }
-                for ent in self.resolve_selector(&Selector::Player(who.clone()), ctx) {
-                    if let EntityRef::Player(p) = ent {
-                        self.players[p].skip_turns =
-                            self.players[p].skip_turns.saturating_add(n);
-                    }
+                for p in self.one_a_turn(who, ctx) {
+                    self.players[p].skip_turns = self.players[p].skip_turns.saturating_add(n);
                 }
                 Ok(())
             }
 
             Effect::SkipNextCombatPhase { who, this_turn } => {
-                for ent in self.resolve_selector(&Selector::Player(who.clone()), ctx) {
-                    if let EntityRef::Player(p) = ent {
-                        if *this_turn {
-                            self.players[p].skip_combat_in_turn = self.turn_number;
-                            continue;
-                        }
-                        self.players[p].skip_next_combat =
-                            self.players[p].skip_next_combat.saturating_add(1);
+                for p in self.one_a_turn(who, ctx) {
+                    if *this_turn {
+                        self.players[p].skip_combat_in_turn = self.turn_number;
+                        continue;
                     }
+                    self.players[p].skip_next_combat = self.players[p].skip_next_combat.saturating_add(1);
                 }
                 Ok(())
             }
@@ -52567,13 +52565,14 @@ impl GameState {
             if pl.eliminated || self.player_counters_locked(i) {
                 continue;
             }
-            let bad = u32::from(pl.poison_counters > 0) + u32::from(pl.rad_counters > 0);
+            let poisoned = self.effective_poison(i) > 0;
+            let bad = u32::from(poisoned) + u32::from(pl.rad_counters > 0);
             let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0) + u32::from(pl.tickets > 0);
             // Poison is a win condition (CR 104.3d): it decides on its own.
             let take = if self.same_team(i, proliferating) {
-                pl.poison_counters == 0 && good > bad
+                !poisoned && good > bad
             } else {
-                pl.poison_counters > 0 || bad > good
+                poisoned || bad > good
             };
             if !take {
                 continue;

@@ -4439,7 +4439,7 @@ impl GameState {
             }
             Value::PoisonCountersOf(p) => self
                 .resolve_player(p, ctx)
-                .map(|p| self.players[p].poison_counters as i32)
+                .map(|p| self.effective_poison(p) as i32)
                 .unwrap_or(0),
             Value::BasePowerOf(what) => self
                 .resolve_selector(what, ctx)
@@ -4458,15 +4458,16 @@ impl GameState {
                 .filter(|p| !p.eliminated)
                 .map(|p| p.counter_total() as i32)
                 .sum(),
-            Value::PoisonCountersAmong(who) => self
-                .resolve_players(who, ctx)
-                .iter()
-                .map(|&p| self.players[p].poison_counters as i32)
-                .sum(),
+            // CR 810.10a — a team's are counted once.
+            Value::PoisonCountersAmong(who) => {
+                let seats = self.resolve_players(who, ctx);
+                let first = |i: usize, p: usize| !self.pool_mates(p).any(|q| seats[..i].contains(&q));
+                seats.iter().enumerate().filter(|&(i, &p)| first(i, p)).map(|(_, &p)| self.effective_poison(p) as i32).sum()
+            }
             Value::PlayersWithPoisonAtLeast { who, at_least } => self
                 .resolve_players(who, ctx)
                 .iter()
-                .filter(|&&p| self.players[p].poison_counters >= *at_least)
+                .filter(|&&p| self.effective_poison(p) >= *at_least)
                 .count() as i32,
             Value::PlayersWhoLostLifeThisTurn => {
                 self.players.iter().filter(|p| p.is_alive() && p.lost_life_this_turn).count() as i32
@@ -6762,7 +6763,7 @@ impl GameState {
             Predicate::CorruptedActive { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return false };
                 self.players.iter().enumerate().any(|(i, pl)| {
-                    i != p && !pl.eliminated && !self.same_team(i, p) && pl.poison_counters >= 3
+                    i != p && !pl.eliminated && !self.same_team(i, p) && self.effective_poison(i) >= 3
                 })
             }
             Predicate::ControlsGreatestPowerCreature { who }
@@ -6858,7 +6859,7 @@ impl GameState {
             }
             Predicate::AnAttackedPlayerHasPoisonAtLeast { at_least } => self.attacking.iter().any(|a| {
                 matches!(a.target, crate::game::types::AttackTarget::Player(p)
-                    if self.players.get(p).is_some_and(|pl| pl.poison_counters >= *at_least))
+                    if p < self.players.len() && self.effective_poison(p) >= *at_least)
             }),
             Predicate::AttackedWithCreatureMatching { who, filter } => {
                 self.attackers_matching_count(who, filter, ctx) > 0
@@ -8262,7 +8263,7 @@ impl GameState {
                 matches!(target, Target::Player(p) if self.players[*p].attacked_this_turn)
             }
             R::PlayerWithPoison(n) => {
-                matches!(target, Target::Player(p) if self.players[*p].poison_counters == *n)
+                matches!(target, Target::Player(p) if self.effective_poison(*p) == *n)
             }
             R::PlayerLostLifeThisTurn => {
                 matches!(target, Target::Player(p) if self.players[*p].lost_life_this_turn)
@@ -8688,7 +8689,7 @@ impl GameState {
                         .unwrap_or(controller),
                     Target::Player(p) => *p,
                 };
-                self.players[owner].poison_counters >= 3
+                self.effective_poison(owner) >= 3
             }
             // "Any other target": a player is never the source (Matoc,
             // Lavamancer; the three earlier `any_target().and(OtherThanSource)`
@@ -10501,7 +10502,7 @@ impl GameState {
                 self.players[card.controller].artifacts_sacrificed_this_turn > 0
             }
             R::ControllersTurn => self.on_active_team(card.controller),
-            R::ControllerCorrupted => self.players[card.controller].poison_counters >= 3,
+            R::ControllerCorrupted => self.effective_poison(card.controller) >= 3,
             R::Land => self.is_land_now(card),
             R::Nonland => !self.is_land_now(card),
             R::Noncreature => !self.computed_is_creature(card),

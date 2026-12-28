@@ -43,7 +43,7 @@ impl GameState {
         let Some(i) = self.players[p].emblems.iter().position(saves) else { return false };
         self.players[p].emblems.remove(i);
         self.players[p].pending_deck_loss = false;
-        self.players[p].poison_counters = 0;
+        self.take_poison(p, u32::MAX);
         let delta = 20 - self.effective_life(p);
         self.adjust_life_emit(p, delta, events);
         let ctx = crate::game::effects::EffectContext::for_ability(crate::card::CardId(0), p, None);
