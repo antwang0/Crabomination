@@ -6429,6 +6429,17 @@ impl GameState {
         out
     }
 
+    /// What a departed permanent listened with, printed or lent to it (CR 603.10a, 113.1a), each with its once-each-turn index:
+    /// a lent one's is past any printed one's. `lent` is its [`statics_granted_dying_triggers`](Self::statics_granted_dying_triggers).
+    pub(crate) fn departed_listeners<'a>(
+        &'a self,
+        snap: &'a CardInstance,
+        lent: &'a [crate::card::TriggeredAbility],
+    ) -> impl Iterator<Item = (usize, &'a crate::card::TriggeredAbility)> + Clone {
+        let given = self.granted_triggers(snap.id).chain(lent).enumerate().map(|(j, t)| (1_000 + j, t));
+        snap.definition.triggered_abilities.iter().enumerate().chain(given)
+    }
+
     /// One grant source's share of
     /// [`statics_granted_dying_triggers`](Self::statics_granted_dying_triggers)
     /// — the abilities it hands `snap`, appended to `out`. The shared body of
@@ -10145,17 +10156,12 @@ impl GameState {
     /// CR 701.28 — a permanent spell cast *converted* (More Than Meets the
     /// Eye) enters with its back face up. Applied at ETB, before the first SBA
     /// sweep, so the back face's characteristics are what the game ever sees.
-    pub(crate) fn apply_cast_converted_etb(
-        &mut self,
-        cid: CardId,
-        events: &mut Vec<crate::game::GameEvent>,
-    ) {
+    pub(crate) fn apply_cast_converted_etb(&mut self, cid: CardId) {
         let Some(card) = self.battlefield_find_mut(cid) else { return };
         if !std::mem::take(&mut card.cast_converted) || card.definition.back_face.is_none() {
             return;
         }
         card.turn_back_face_up();
-        events.push(crate::game::GameEvent::Transformed { card_id: cid });
     }
 
     /// CR 702.183 — a permanent cast for its Impending cost enters with N
@@ -12521,10 +12527,8 @@ impl GameState {
         // Hangarback Walker a bare 0/0.
         self.apply_printed_etb_counters(id, events);
         // CR 702.32a / 702.63a — a token with fading or vanishing enters with
-        // its counters too (a copy's were seeded with the copy, above).
-        if !copied {
-            self.apply_fading_vanishing_etb(id, events);
-        }
+        // its counters too.
+        self.apply_fading_vanishing_etb(id, events);
         // CR 122.1 — Metallic Mimic / Cathars' Crusade / Arlinn-style typed
         // ETB counters apply to minted tokens too (they enter as normal
         // creatures), and so do the creating effect's own "with N counters".
@@ -12571,6 +12575,7 @@ impl GameState {
         if self.battlefield.find_by_id(id).is_some_and(|c| !c.definition.saga_chapters.is_empty()) {
             self.saga_enter_advance(id);
         }
+        self.note_entering_loyalty(id, events);
         self.tally_permanent_entry(id);
         events.push(crate::game::GameEvent::TokenCreated { card_id: id });
         events.push(crate::game::GameEvent::PermanentEntered { card_id: id });
@@ -19417,6 +19422,13 @@ impl GameState {
         }
         self.mark_gone_on_stack(id);
         self.keep_stacked_lki(id);
+    }
+
+    /// CR 608.2h — a delayed trigger about a creature that just died reads it as it was (Infested Thrinax's "equal to its power").
+    fn keep_dead_lki(&mut self, id: CardId) {
+        if let Some(snap) = self.died_card_snapshots.get(&id).cloned() {
+            self.leaves_bf_lki.insert(id, snap);
+        }
     }
 
     /// The snapshot half of [`Self::note_stacked_source_lki`], all a permanent
@@ -26522,8 +26534,11 @@ impl GameState {
                 // `TriggerSource`, "exile it"); `target` still carries its controller.
                 // Its mana value rides as the event amount for
                 // `ManaValueLessThanEventAmount` (Rushed Rebirth).
+                self.keep_dead_lki(cid);
                 let mv = self
-                    .find_card_anywhere(cid)
+                    .died_card_snapshots
+                    .get(&cid)
+                    .or_else(|| self.find_card_anywhere(cid))
                     .map(|c| self.zone_mana_value(c))
                     .unwrap_or(0);
                 // CR 603.7c — a delayed trigger chooses targets as it goes on the stack.
@@ -26894,6 +26909,7 @@ impl GameState {
                     if dt.controller != *controller {
                         continue;
                     }
+                    self.keep_dead_lki(*cid);
                     self.push_stack(
                         TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                             .trigger_source(Some(crate::game::effects::EntityRef::Permanent(*cid)))
@@ -26931,6 +26947,7 @@ impl GameState {
                         if !self.evaluate_requirement_on_card(filt, &snap, dt.controller) {
                             continue;
                         }
+                        self.keep_dead_lki(*cid);
                         self.push_stack(
                             TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                                 .trigger_source(Some(crate::game::effects::EntityRef::Permanent(
@@ -28261,14 +28278,23 @@ impl GameState {
                 // "Whenever you sacrifice a permanent" sees its own sacrifice
                 // (Popular Egotist), "leaves the battlefield without dying" its
                 // own exit (Aang).
-                let own_exit = !is_granted
-                    && matches!(ta.event.scope, crate::effect::EventScope::YourControl | crate::effect::EventScope::AnyPlayer)
-                    && matches!(
+                // A lent "whenever this or another creature dies" sees its own bearer's
+                // death here too (a Background's commander); the printed one is
+                // collected before removal.
+                let own_exit = matches!(ta.event.scope, crate::effect::EventScope::YourControl | crate::effect::EventScope::AnyPlayer)
+                    && (matches!(
                         ta.event.kind,
                         crate::effect::EventKind::PermanentSacrificed
                             | crate::effect::EventKind::CreatureSacrificed
                             | crate::effect::EventKind::CreatureLeavesBattlefieldNotDying
-                    );
+                    ) || is_granted
+                        && matches!(
+                            ta.event.kind,
+                            crate::effect::EventKind::CreatureDied
+                                | crate::effect::EventKind::CreatureOrArtifactDied
+                                | crate::effect::EventKind::PermanentDied
+                                | crate::effect::EventKind::PermanentLeavesBattlefield
+                        ));
                 if !(lki_self || lki_enchanted || lki_self_left || own_exit) {
                     continue;
                 }
@@ -28276,6 +28302,9 @@ impl GameState {
                     if own_exit
                         && !matches!(ev, GameEvent::PermanentSacrificed { card_id, .. }
                             | GameEvent::CreatureSacrificed { card_id, .. }
+                            | GameEvent::CreatureDied { card_id }
+                            | GameEvent::PermanentDied { card_id, .. }
+                            | GameEvent::PermanentLeftBattlefield { card_id, .. }
                             | GameEvent::CreatureLeftWithoutDying { card_id, .. } if *card_id == snap.id)
                     {
                         continue;
@@ -28317,7 +28346,7 @@ impl GameState {
                             event_amount,
                             triggered_by_leave: crate::game::leave_subject(ev),
                             triggered_by_etb: false,
-                            triggered_by_death: false,
+                            triggered_by_death: own_exit && simultaneous_deaths::is_a_creatures_death(ev, all_events),
                             triggered_by_attack: false,
                             triggered_by_land_entry: false,
                             triggered_by_face_up: false,
@@ -34558,7 +34587,6 @@ impl GameState {
             let (owner, cid) = (card.owner, card.id);
             let mut card = card;
             card.turn_back_face_up();
-            events.push(GameEvent::Transformed { card_id: cid });
             self.place_card_in_dest(
                 card,
                 owner,

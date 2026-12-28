@@ -50,6 +50,13 @@
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
 //!   meta_sweep minted   a token copy enters and lives as the card does (CR 707.2)
+//!   meta_sweep mimicked  ... and so does a Clone that enters as a copy of it, cast or put there (CR 707.5)
+//!   meta_sweep homecoming  a card returned transformed is one printed as its back that enters (CR 712.14)
+//!   meta_sweep faced     a back, Adventure, Omen or right half cast as itself is a card printed as it alone (CR 712.8b)
+//!   meta_sweep doorway   a permanent treats an arrival alike however it came: put there, cast, a token copy (CR 603.6a, 614.12)
+//!   meta_sweep struck    damage is damage, in combat or by an effect, but for a card that says "combat" (CR 120.2)
+//!   meta_sweep conferred, baked, armed  abilities another permanent gives, or an effect gave, or an Equipment, do what printed ones do (CR 113.1a)
+//!   meta_sweep emblemed, spelled  an emblem's trigger, or one set up for the turn, does what an enchantment's does (CR 114.4, 603.7a)
 //!   meta_sweep recopied  ... and a copy of a copy as a copy of the card does
 //!   meta_sweep touched   ... and nothing done to the original shows on it
 //!   meta_sweep theirs   seat 0's permanent changes nothing for seat 1's own
@@ -179,6 +186,7 @@
 //!   meta_sweep told     what the card did, in words: `scripts/told_rows.py` reads it beside the text
 //!                       (`RICH=1`: on a full board, in a turn where much has happened; `EV=worn`: an
 //!                       Aura or Equipment, before and after it is on a 2/2)
+//!   meta_sweep nought   drawing no cards, dealing 0 damage, tapping what is tapped .. is no event (CR 119.8, 120.8, 701.26a)
 //!   meta_sweep huge     life and sizes in the billions overflow nothing
 //!   meta_sweep person   ... and as people, who are asked during actions too
 //!
@@ -238,6 +246,10 @@ mod carried;
 mod states;
 #[path = "meta_sweep_parts/ways.rs"]
 mod ways;
+#[path = "meta_sweep_parts/copies.rs"]
+mod copies;
+#[path = "meta_sweep_parts/nought.rs"]
+mod nought;
 
 #[derive(Clone)]
 struct Yes;
@@ -1590,6 +1602,9 @@ const EVERY_CARD: &[&str] = &[
     "left",
     "lit",
     "midcast",
+    "mimicked",
+    "homecoming",
+    "faced",
     "minted",
     "minus",
     "nextday",
@@ -1688,6 +1703,8 @@ fn main() {
             let once = matches!(mode.as_str(), "veiled" | "unveiled" | "textless" | "minted" | "recopied" | "touched");
             let evs = match mode.as_str() {
                 "minted" | "recopied" | "touched" => vec!["etb", "gone", "upkeep"],
+                "conferred" | "baked" | "armed" => events().into_iter().chain(["gone", "left", "shot", "tapped"]).collect(),
+                "mimicked" => vec!["etb", "self", "gone", "upkeep", "attack", "act0", "die", "cast"],
                 "traded" | "vanished" => subject::DOINGS.to_vec(),
                 "cremated" | "risen" => vec!["die"],
                 "swept" => together::SWEEPS.to_vec(),
@@ -1830,6 +1847,14 @@ fn main() {
                     "textless" => if matches!(ev, "etb" | "self") { None } else { stands_for(&def, ev, &mode) },
                     "landed" => if ev == "etb" && !def.is_aura() { landed(&def) } else { None },
                     "recopied" | "touched" => if ev == "self" || def.is_aura() { None } else { copied_twice(&def, ev, &mode) },
+                    "nought" => if ev == "upkeep" { nought::nought(&def) } else { None },
+                    "homecoming" => if ev == "etb" { copies::homecoming(&def) } else { None },
+                    "doorway" => if ev == "upkeep" { copies::doorway(&def) } else { None },
+                    "struck" => if ev == "damage" || ev == "attack" && def.is_creature() { copies::struck(&def, ev) } else { None },
+                    "emblemed" | "spelled" => if matches!(ev, "etb" | "self") || ev.starts_with("act") || matches!(ev, "attack" | "damage" | "blocked" | "o-blocks") { None } else { copies::emblemed(&def, ev, &mode) },
+                    "conferred" | "baked" | "armed" => if ev == "self" || ev == "etb" && mode != "conferred" { None } else { copies::conferred(&def, ev, &mode) },
+                    "faced" => if ev == "self" { copies::faced(&def) } else { None },
+                    "mimicked" => copies::mimicked(&def, ev),
                     "minted" => if ev == "self" || def.is_aura() { None } else { minted(&def, ev) },
                     "stolen" => if ev == "etb" || ev == "self" { None } else { stolen(&def, ev) },
                     _ => { let a = rotated(&def, ev, 0); runs.fetch_add(a.is_some() as usize, std::sync::atomic::Ordering::Relaxed); let b = rotated(&def, ev, 2);

@@ -260,7 +260,8 @@ impl GameState {
             // An attachment's own ability kept in its bonus (Tarrian's Soulcleaver) looks back as its printed ones do.
             let bonus = snap.attached_to.and(snap.definition.equipped_bonus.as_ref()).filter(|b| b.triggers_on_equipment);
             let of_bonus = bonus.iter().flat_map(|b| &b.triggered_abilities).enumerate().map(|(k, t)| (usize::MAX / 4 - k, t));
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate().chain(of_bonus) {
+            let lent = self.statics_granted_dying_triggers(snap);
+            for (idx, ta) in self.departed_listeners(snap, &lent).chain(of_bonus) {
                 // Battlefield abilities only: a graveyard-functioning trigger
                 // (Nether Traitor) wasn't in the graveyard when the others
                 // died, and a command-zone one isn't a permanent's.
@@ -382,7 +383,8 @@ impl GameState {
             if self.battlefield_find(listener).is_some() {
                 continue;
             }
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
+            let lent = self.statics_granted_dying_triggers(snap);
+            for (idx, ta) in self.departed_listeners(snap, &lent) {
                 if !matches!(
                     ta.event.kind,
                     EventKind::PermanentLeavesBattlefield | EventKind::CreatureLeavesBattlefieldNotDying
@@ -499,7 +501,8 @@ impl GameState {
                 .iter()
                 .rposition(|e| matches!(e, GameEvent::PermanentEntered { card_id } if *card_id == listener))
                 .map_or(0, |i| i + 1);
-            for (idx, ta) in snap.definition.triggered_abilities.iter().enumerate() {
+            let lent = self.statics_granted_dying_triggers(snap);
+            for (idx, ta) in self.departed_listeners(snap, &lent) {
                 if !matches!(
                     ta.event.kind,
                     EventKind::PermanentLeavesBattlefield

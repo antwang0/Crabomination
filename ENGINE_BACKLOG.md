@@ -198,10 +198,33 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the mechanics fewest tests name, asked questions
+## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-second, `01WRuXc4Sp` routine)
 
-Claimed: tests `recent_b::thin_ice_{a..}` (forecast, aura swap, ripple, gravestorm, haunt, transfigure and their kin; shared turns, subgames); the writable `unk`, `cmb2`, `hho`, `ugl` rows of
-`preview_gaps.py --all` (`decks::playtest_y`, tests `recent_b::playtest_y`); pod seeds 37600-37699.
+Pod seeds 37700-37799; `decks::playtest_z` (Temple of Khonshu, the Unknown Event cards that need one small thing each) and its tests; tests `recent_b::desk_*`; the rest of
+`meta_sweep conferred | baked | armed | emblemed | spelled`.
+
+## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-first, `01WRuXc5hp` routine) — the same card by another door, and abilities lent out
+
+Claimed: pod seeds 37600-37699; tests `recent_b::{thin_ice_a..e,playtest_y}`. The fewest-tested mechanics (forecast, epic, ripple, gravestorm, offering ..) were asked first:
+**one question found the class** (a Clone of an Etched Oracle caught no sun), and the relations written after it found the rest. `meta_sweep_parts/{copies,nought}.rs`:
+`mimicked`, `homecoming`, `faced`, `doorway`, `struck`, `conferred`, `baked`, `armed`, `emblemed`, `spelled`, `nought`.
+
+- ✅ **CR 707.5 / 616.1c: a permanent that enters as a copy is one before anything else about its entry.** Its "enters with" counters were counted off the Clone: no Triskelion, modular,
+  sunburst, converge, bloodthirst, devour or graft copy had any, and the 0/0s died.
+- ✅ **CR 616.1f / 614.12:** a Vesuva pays for its Lotus Vale, a Metamorph for its Mox Diamond (`copy_entry_refused`), and a Clone of Xantcha is an opponent's.
+- ✅ **CR 712.14: entering back face up isn't transforming** (Cult of the Waxing Moon, Norn's Inquisitor heard Fable of the Mirror-Breaker come back).
+- ✅ **CR 715.3b: an Adventure has none of the creature's text**: Stoke Genius cost less for Hearth Elemental's graveyard (`half_spell_probe`).
+- ✅ **CR 608.2h: a delayed "when that creature dies", "whenever a creature you control dies this turn"** reads the creature as it was (`keep_dead_lki`): Infested Thrinax, End-Blaze Epiphany and
+  Rushed Rebirth read the card in the graveyard, without its counters and pumps, and a Clone as a 0/0.
+- ✅ **CR 603.10a / 113.1a: an ability lent to a creature looks back like a printed one** (`departed_listeners`): Agent of the Iron Throne's commander didn't see itself die, nor what died with it. A
+  lent "whenever you attack" was never heard.
+- ✅ CR 122.6: loyalty counters on a token planeswalker are put on it. CR 702.59a: recover hears your creature die under another player's control. A Copy Enchantment of Oubliette taps what comes back.
+- ✅ **CR 114.4: an emblem hears an opponent's step** (Sorin, Solemn Visitor's never did a thing); `thin_ice_e` asks every kind of emblem trigger, 52 rows.
+- ✅ **CR 400.7a: a permanent keeps until end of turn what its spell gained** (Tyvar Kell's haste); a grant to a spell that was countered no longer waits for its next cast.
+- ✅ **An Aura or Equipment that lends "whenever a permanent (artifact or creature, ..) dies"** hears its bearer die, and one that lends "another creature" or "an opponent's" doesn't (`hears_its_bearer_die`).
+- ✅ Five promo cards, `decks::playtest_y`.
+- 💡 **OPEN, no card needs it today:** an emblem hears `Attacks` only by event (`OpponentControl` and a filter), not the defender-side scopes (`ControllerAttackedByOpponent`, `AnyPlayerAttacks`).
+- 🔎 Dry over the catalog: `nought` (0 rows of 38,000), `struck`, `doorway` and `homecoming` once the above was in. Sampled only: `conferred` 1/40, `baked` 2/40, `armed` 1/40, `emblemed` and `spelled` 6/40.
 
 ## LANDED 2026-12-28 (`modern_decks` two-hundred-sixtieth, `01WRuXc5yS` routine) — a spell on its way to the stack, and the engine cut where it was one piece
 

@@ -1865,19 +1865,11 @@ impl GameState {
             }
         }
         // CR 114 — step-keyed emblem triggers ("at the beginning of your
-        // upkeep, draw a card"). "Your" scope fires only on the emblem
-        // owner's step; `AnyPlayer` fires for every player's step.
+        // upkeep, draw a card", Sorin, Solemn Visitor's "each opponent's").
         for (seat, player) in self.players.iter().enumerate() {
             for em in &player.emblems {
                 for t in &em.triggered {
-                    let scoped_to_owner = matches!(
-                        t.event.scope,
-                        EventScope::YourControl | EventScope::ActivePlayer | EventScope::SelfSource
-                    );
-                    if t.event.kind == kind
-                        && (matches!(t.event.scope, EventScope::AnyPlayer)
-                            || (scoped_to_owner && self.on_active_team(seat)))
-                    {
+                    if t.event.kind == kind && scope_matches(&t.event, seat) {
                         candidates.push((em.source.unwrap_or(CardId(0)), t.effect.clone(), seat, t.event.filter.clone()));
                     }
                 }
@@ -3262,6 +3254,17 @@ impl GameState {
                     self.part_from_old_object(&card);
                     card.battlefield_timestamp = self.next_timestamp();
                     self.battlefield.push(card);
+                    // CR 400.7a — what the permanent spell gained until end of turn, the permanent has (Tyvar Kell's haste).
+                    if self.spell_keyword_grants.iter().any(|(id, _)| *id == card_id) {
+                        let had = std::mem::take(&mut self.spell_keyword_grants);
+                        for (id, kw) in had {
+                            if id == card_id {
+                                self.grant_keyword_eot(id, kw);
+                            } else {
+                                self.spell_keyword_grants.push((id, kw));
+                            }
+                        }
+                    }
                     if let Some((grant_haste, sacrifice_eot)) = resolve_riders {
                         if grant_haste {
                             self.grant_keyword_eot(card_id, crate::card::Keyword::Haste);
@@ -3311,12 +3314,53 @@ impl GameState {
                     // effect never dies as a 0/0, and before the counter specs
                     // below so an enters-with count can read what it did
                     // (Mimeoplasm's three counters per card it exiled).
-                    // A copier's own wait for what it copies (CR 616.1c, 707.6).
+                    // A copier becomes its copy first (CR 616.1c, 707.6).
                     let name_before = self.battlefield.find_by_id(card_id).map(|c| c.definition.name);
-                    let copier = self.battlefield_find(card_id).is_some_and(|c| c.definition.enters_as_copy.is_some());
-                    if !copier {
-                        self.apply_as_enters_replacements(card_id);
+                    // CR 707 — "enters as a copy of [filter]" replacement.
+                    // Before the entering counters: what it copies "enters
+                    // with" them too (CR 707.5, a Clone's Triskelion).
+                    // "Enter tapped as a copy" is the copy replacement's own.
+                    let enters_tapped_as_copy = self
+                        .battlefield_find(card_id)
+                        .and_then(|c| c.definition.enters_as_copy.as_ref())
+                        .is_some_and(|s| s.tapped);
+                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
+                        // CR 616.1c/616.1g — the copy replacement outranks the
+                        // enters-tapped one, so re-decide tappedness against the
+                        // copied characteristics.
+                        self.reapply_enters_tapped_after_copy(card_id);
+                        if enters_tapped_as_copy
+                            && let Some(c) = self.battlefield_find_mut(card_id)
+                        {
+                            c.tapped = true;
+                        }
+                        // CR 306.5b / 310.7 — and the entering counters, for
+                        // the same reason and at the same point.
+                        self.reseed_entering_counters_after_copy(card_id);
+                        if self.copy_entry_refused(card_id, caster, mana_spent == 0, &mut events) {
+                            return Ok(events);
+                        }
+                        // CR 616.1f — a copy of Xantcha is an opponent's too.
+                        self.apply_enters_under_opponent_control(card_id);
+                        enters_spec = self.battlefield_find(card_id).and_then(|c| c.definition.enters_with_counters.clone());
+                        // CR 707.5 — the copy's own ETB triggers fire. The
+                        // list collected above was the copier's (usually
+                        // empty); re-read it from the post-copy definition.
+                        etb_triggers = self
+                            .battlefield
+                            .find_by_id(card_id)
+                            .map(|c| {
+                                c.definition
+                                    .triggered_abilities
+                                    .iter()
+                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
+                                        && matches!(t.event.scope, EventScope::SelfSource))
+                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                     }
+                    self.apply_as_enters_replacements(card_id);
                     if let Some(i) = self.graveyard_play_riders.iter().position(|(id, _)| *id == card_id) {
                         let (_, rider) = self.graveyard_play_riders.remove(i);
                         self.bake_graveyard_play_rider(card_id, rider);
@@ -3538,54 +3582,11 @@ impl GameState {
                     self.apply_fading_vanishing_etb(card_id, &mut events);
                     // CR 701.28 — a spell cast converted (More Than Meets the
                     // Eye) enters with its back face up.
-                    self.apply_cast_converted_etb(card_id, &mut events);
+                    self.apply_cast_converted_etb(card_id);
                     // CR 702.176 — Impending: a permanent cast for its impending
                     // cost enters with N time counters (and isn't a creature
                     // until they tick off).
                     self.apply_impending_etb(card_id, &mut events);
-                    // CR 707 — "enters as a copy of [filter]" replacement.
-                    // Applied here, before the first SBA sweep, so a 0/0
-                    // copier (Clone, Phantasmal Image) never dies as a 0/0.
-                    // "Enter tapped as a copy" is the copy replacement's own.
-                    let enters_tapped_as_copy = self
-                        .battlefield_find(card_id)
-                        .and_then(|c| c.definition.enters_as_copy.as_ref())
-                        .is_some_and(|s| s.tapped);
-                    if self.apply_enters_as_copy(card_id, caster, &mut events) {
-                        // CR 616.1c/616.1g — the copy replacement outranks the
-                        // enters-tapped one, so re-decide tappedness against the
-                        // copied characteristics.
-                        self.reapply_enters_tapped_after_copy(card_id);
-                        if enters_tapped_as_copy
-                            && let Some(c) = self.battlefield_find_mut(card_id)
-                        {
-                            c.tapped = true;
-                        }
-                        // CR 306.5b / 310.7 — and the entering counters, for
-                        // the same reason and at the same point.
-                        self.reseed_entering_counters_after_copy(card_id);
-                        // CR 707.5 — the copy's own ETB triggers fire. The
-                        // list collected above was the copier's (usually
-                        // empty); re-read it from the post-copy definition.
-                        etb_triggers = self
-                            .battlefield
-                            .find_by_id(card_id)
-                            .map(|c| {
-                                c.definition
-                                    .triggered_abilities
-                                    .iter()
-                                    .filter(|t| t.event.kind == EventKind::EntersBattlefield
-                                        && matches!(t.event.scope, EventScope::SelfSource))
-                                    .map(|t| (t.effect.clone(), t.event.filter.clone()))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                    }
-
-                    if copier {
-                        self.apply_as_enters_replacements(card_id);
-                    }
-
                     // Statics-granted ETBs ("Slivers you control have 'When
                     // this enters…'" — Lavabelly) fire as though printed;
                     // gathered now that the entrant is on the battlefield.
@@ -5684,6 +5685,9 @@ impl GameState {
         }
         if !self.rebound_granted_spells.is_empty() {
             self.rebound_granted_spells.clear();
+        }
+        if !self.spell_keyword_grants.is_empty() {
+            self.spell_keyword_grants.clear();
         }
         if !self.convoked_by.is_empty() {
             self.convoked_by.clear();
@@ -9391,7 +9395,7 @@ impl GameState {
                     let Some(bonus) = self.host_bonus(eq) else { continue };
                     let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller_idx));
                     for ta in &bonus.triggered_abilities {
-                        if ta.event.kind == EventKind::CreatureDied && !dies_suppressed {
+                        if hears_its_bearer_die(&ta.event) && !dies_suppressed {
                             die_triggers.push((
                                 src,
                                 ta.effect.clone(),
@@ -11164,7 +11168,7 @@ impl GameState {
                 let Some(bonus) = self.host_bonus(eq) else { continue };
                 let (src, ctrl) = bonus.trigger_binding((eq.id, eq.controller), (id, controller));
                 for ta in &bonus.triggered_abilities {
-                    if ta.event.kind == EventKind::CreatureDied {
+                    if hears_its_bearer_die(&ta.event) {
                         leave_triggers.push((src, ta.effect.clone(), ctrl, ta.event.filter.clone(), true));
                     }
                 }
@@ -11647,4 +11651,12 @@ fn fp_mix(acc: u64, v: u64) -> u64 {
 #[inline]
 fn fp_pair(lo: u32, hi: u32) -> u64 {
     u64::from(lo) | (u64::from(hi) << 32)
+}
+
+/// Does an ability an Aura or Equipment lends a creature you control hear that creature die: not "another creature", nor "a creature
+/// an opponent controls" (Eternal Thirst)?
+fn hears_its_bearer_die(event: &crate::effect::EventSpec) -> bool {
+    use crate::effect::{EventKind, EventScope};
+    matches!(event.kind, EventKind::CreatureDied | EventKind::CreatureOrArtifactDied | EventKind::PermanentDied)
+        && matches!(event.scope, EventScope::SelfSource | EventScope::YourControl | EventScope::AnyPlayer)
 }

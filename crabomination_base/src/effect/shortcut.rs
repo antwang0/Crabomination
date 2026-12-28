@@ -2724,7 +2724,7 @@ pub fn recover(cost: crate::mana::ManaCost) -> TriggeredAbility {
     TriggeredAbility {
         // CR 702.59a — "put into *your* graveyard": only a creature you own
         // arms recover, not any creature dying anywhere.
-        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard)
+        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer)
             .with_filter(recover_subject_is_yours(false)),
         effect: Effect::MayPay {
             description: "Recover".into(),
@@ -3496,7 +3496,7 @@ pub fn recover_paying_half_life() -> TriggeredAbility {
     use crate::card::{EventKind, EventScope, EventSpec};
     use crate::effect::ZoneDest;
     TriggeredAbility {
-        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard)
+        event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer)
             .with_filter(recover_subject_is_yours(true)),
         effect: Effect::MayPayLife {
             description: "Recover: pay half your life, rounded up?".into(),

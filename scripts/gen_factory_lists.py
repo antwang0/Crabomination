@@ -11,7 +11,10 @@ hand-maintained per-set list (the drift that left ~500 cards unregistered).
 Run after adding new card factories:
     python3 scripts/gen_factory_lists.py
 
-Idempotent: rewrites the file in place.
+Idempotent: rewrites the file in place. A factory already listed keeps its
+shelf and its order: which cards of the `alchemy_*` / `playtest_*` files have
+been printed since, and which of the other files' are test cards, is moved by
+hand in the list. A new one is shelved by its file.
 
 Covers `sets::stx` too (superseding `scripts/gen_stx_factory_list.py`,
 which predates the catalog crate move); the registry dedupes by function
@@ -36,6 +39,16 @@ def factories_in(path: Path) -> list[str]:
     return FN_RE.findall(path.read_text(encoding="utf-8"))
 
 
+def listed() -> dict[str, tuple[str, int]]:
+    """`super::..` path -> its list now, and its place in the file."""
+    text = OUT.read_text(encoding="utf-8")
+    was: dict[str, tuple[str, int]] = {}
+    for m in re.finditer(r"^static (\w+): &\[Factory\] = &\[\n(.*?)^\];", text, re.MULTILINE | re.DOTALL):
+        for path in re.findall(r"super::([\w:]+),", m[2]):
+            was[path] = (m[1].lower(), len(was))
+    return was
+
+
 def main() -> None:
     out = [
         "//! Aggregate factory lists for the whole catalog crate.",
@@ -54,46 +67,24 @@ def main() -> None:
         "type Factory = fn() -> CardDefinition;",
         "",
     ]
-    per_set: list[tuple[str, list[str]]] = []
-    digital: list[str] = []
-    playtest: list[str] = []
-    entries = sorted(SETS.iterdir(), key=lambda p: p.name)
-    for entry in entries:
+    was = listed()
+    shelves: dict[str, list[str]] = {}
+    for entry in sorted(SETS.iterdir(), key=lambda p: p.name):
         name = entry.name.removesuffix(".rs")
         if name in EXCLUDE or name == "mod":
             continue
-        if entry.is_dir():
-            fns: list[str] = []
-            for f in sorted(entry.glob("*.rs")):
-                if f.stem == "mod":
-                    continue
-                # Arena's own cards are a set of their own (`is_digital_only`).
-                if f.stem.startswith("alchemy_"):
-                    digital.extend(factories_in(f))
-                    continue
-                # So are the playtest and un-set cards (`is_playtest`).
-                if f.stem.startswith("playtest_"):
-                    playtest.extend(factories_in(f))
-                    continue
-                fns.extend(factories_in(f))
-            mod_rs = entry / "mod.rs"
-            if mod_rs.exists():
-                fns.extend(factories_in(mod_rs))
-        elif entry.suffix == ".rs":
-            fns = factories_in(entry)
-        else:
-            continue
-        if fns:
-            per_set.append((name, fns))
-    per_set.append(("alchemy", digital))
-    per_set.append(("playtest", playtest))
-    per_set.sort()
+        files = sorted(entry.glob("*.rs"), key=lambda f: (f.stem == "mod", f)) if entry.is_dir() else [entry]
+        for f in (f for f in files if f.suffix == ".rs"):
+            # Arena's own cards are a list of their own (`is_digital_only`), as are the test cards (`is_playtest`).
+            by_file = next((s for s in ("alchemy", "playtest") if f.stem.startswith(s + "_")), name)
+            for fn in factories_in(f):
+                path = f"{name}::{fn}"
+                shelves.setdefault(was.get(path, (by_file, 0))[0], []).append(path)
+    per_set = [(n, sorted(fns, key=lambda p: was.get(p, ("", len(was)))[1])) for n, fns in sorted(shelves.items())]
     total = 0
     for name, fns in per_set:
         out.append(f"static {name.upper()}: &[Factory] = &[")
-        for fn in fns:
-            module = "decks" if name in ("alchemy", "playtest") else name
-            out.append(f"    super::{module}::{fn},")
+        out.extend(f"    super::{path}," for path in fns)
         out.append("];")
         total += len(fns)
     out += [

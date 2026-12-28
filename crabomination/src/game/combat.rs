@@ -3031,6 +3031,15 @@ impl GameState {
                 }
             };
             self.battlefield.for_each_triggerer_or_all(own_you_attack_grant, visit);
+            // One another permanent lends ("creatures you control have 'whenever you attack ..'", CR 113.1a).
+            let grants = self.trigger_grant_sources();
+            if grants.iter().any(|g| g.ability.event.kind == EventKind::YouAttack) {
+                for c in &self.battlefield {
+                    for t in self.statics_granted_triggers_with(c, &grants).into_iter().filter(|t| listens(t, c.controller)) {
+                        you_attack.push((c.id, c.controller, t.effect, t.event.filter, None));
+                    }
+                }
+            }
             // "Whenever you attack" from the attacking player's graveyard
             // (Persistent Marshstalker's threshold return), behind the
             // zone's lane like the step and combat-damage walks.

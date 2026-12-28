@@ -4181,7 +4181,7 @@ impl GameState {
                 // in a self-ability ctx on the new permanent: exact for
                 // `Value::Const(N)`; X-on-cast bodies would need the cast-time
                 // x_value plumbed through `move_card_to` (tracked separately).
-                let enters_spec = card.definition.enters_with_counters.clone();
+                let mut enters_spec = card.definition.enters_with_counters.clone();
                 // CR 614.12 — "enters with N counters if you cast it from your
                 // hand" (Patched Plaything) reads the resolving card's cast
                 // zone via `Predicate::CastFromHand`. Capture it before the
@@ -4204,6 +4204,11 @@ impl GameState {
                 let copied = self.apply_enters_as_copy(cid, ctrl, events);
                 if copied {
                     self.reseed_entering_counters_after_copy(cid);
+                    if self.copy_entry_refused(cid, ctrl, true, events) {
+                        return;
+                    }
+                    // CR 707.5 — it enters with what it copies enters with.
+                    enters_spec = self.battlefield_find(cid).and_then(|c| c.definition.enters_with_counters.clone());
                 }
                 // CR 614.12 — the as-enters replacements apply on EVERY
                 // battlefield entry (reanimation, blink, put-onto-the-
@@ -4279,10 +4284,7 @@ impl GameState {
                 }
                 self.note_entering_loyalty(cid, events);
                 // CR 702.32 / 702.63 — Fading / Vanishing enter-with-counters.
-                // A copy's were seeded with the copy, above.
-                if !copied {
-                    self.apply_fading_vanishing_etb(cid, events);
-                }
+                self.apply_fading_vanishing_etb(cid, events);
                 // CR 715.2b — a Saga entering from anywhere (reanimated,
                 // blinked, or a Dominant's exile-and-return-transformed) gets
                 // its first lore counter; the cast path does this itself.
