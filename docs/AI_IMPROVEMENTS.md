@@ -13,7 +13,7 @@ which this list ranks and does not repeat. Everything else is from ML_NOTES x63b
 `MctsConfig::with_play_fixes` and `with_small_margin` (ladder `-pf-wl-anm5-ar`; FRA 52.05 +- 1.10 for the margin alone, on top of a set
 that gated STRONGER; ML_NOTES x63 gate, x64, x67). Since 2026-12-25 with `with_overrule_check` too (`-vf16-vp`, 58.0 +- 1.5; x76), and since 2026-12-26 in FRA
 sealed with `with_wide_check` in its place (`-vf32-vt4-vh6-vm-vg2`, 52.5 +- 1.5 against it; x83), since 2026-12-27 as `with_two_bot_check` (`-vn16` on top, 54.7 +- 1.4
-against that; x86). This branch's versions stay on the ladder, off, and are to be deleted once nothing uses
+against that; x86), and since 2026-12-28 that one in SOS sealed and Cube too (56.2 +- 1.4 and 53.0 +- 1.2 against `-vf16-vp`; x87). This branch's versions stay on the ladder, off, and are to be deleted once nothing uses
 them. "On since 2026-12-23" below means this branch's version was on until the merge.
 
 | Mistake | In the app (`-pf` name) | This branch's version, off |
@@ -261,4 +261,5 @@ look careless and cost nothing.
 one (54), and x80 found no kind of decision that leaks. More hand-written rules won't add much. A better check of the search's own pick
 does: `-vf16-vp` (x76) won 58.0 +- 1.5 of its games against the client's pilot over FRA, SOS and Cube, and a wider one (x83) 52.5 +- 1.5
 against that in FRA. Averaging it with a second look by the net's players (x86) won 54.7 +- 1.4 against x83's. x83's check gained too little to
-prove in SOS (51.0 +- 1.2) and Cube (51.2 +- 1.2). Next in line: x86's check in those two.
+prove in SOS (51.0 +- 1.2) and Cube (51.2 +- 1.2). x86's check won 56.2 +- 1.4 and 53.0 +- 1.2 there (x87).
+Modern and the college decks keep `-vf16-vp`, not measured.

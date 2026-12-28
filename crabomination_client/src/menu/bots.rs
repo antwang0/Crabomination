@@ -213,10 +213,9 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool, strength: BotS
         // 2026-12-23 (ML_NOTES x64): the search overrules the rules at 0.05.
         let cfg = cfg.with_small_margin();
         // 2026-12-25 (ML_NOTES x76): it plays both moves out again before it
-        // does. 2026-12-26 (ML_NOTES x83): in FRA sealed, its four best and
-        // the rules' at every decision; 2026-12-27 (x86) by two kinds of
-        // player.
-        let cfg = if fra && limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
+        // does. 2026-12-28 (ML_NOTES x86, x87): in Sealed and Cube, its four
+        // best and the rules' at every decision, by two kinds of player.
+        let cfg = if limited { cfg.with_two_bot_check() } else { cfg.with_overrule_check() };
         if evid { cfg.with_evidence_redeal() } else { cfg }
     } else {
         cfg
