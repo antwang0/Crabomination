@@ -28,6 +28,7 @@ impl GameState {
             return;
         }
         let Some(id) = action.cast_card_id() else { return };
+        self.ask_granted_alt(p, id, action);
         let card = self.find_card_anywhere(id);
         let twice = matches!(action, GameAction::CastFlashback { .. })
             .then(|| card.and_then(|c| self.second_flashback_question(p, c)))
@@ -35,6 +36,24 @@ impl GameState {
         let asked = twice.or_else(|| card?.definition.additional_cast_cost.iter().find_map(|cost| self.or_pay_question(p, card?, cost)));
         let Some(question) = asked else { return };
         self.scratch.or_pay = self.person_says(p, Some(id), question, OptionalKind::Neutral);
+    }
+
+    /// CR 118.9a — of several alternative costs given to the spell, the one its caster names (Henzie's blitz beside Fist of Suns).
+    fn ask_granted_alt(&mut self, p: usize, id: crate::card::CardId, action: &GameAction) {
+        use super::actions::AltCastZone as Z;
+        let zone = match action {
+            GameAction::CastFromCommandZone { alternative: true, .. } => Z::Command,
+            GameAction::CastSpellGrantedAlternative { .. } => Z::Hand,
+            GameAction::CastSpellAlternative { .. } => Z::Hand,
+            _ => return,
+        };
+        let printed = self.find_card_anywhere(id).is_some_and(|c| c.definition.alternative_cost.is_some());
+        if printed && !matches!(action, GameAction::CastSpellGrantedAlternative { .. }) {
+            return;
+        }
+        let all: Vec<_> = (0..8).map_while(|n| self.granted_alternative_nth(p, zone, id, n)).collect();
+        let named = || all.iter().map(crate::server::view::named_alt_cost_label).collect();
+        self.scratch.granted_alt = self.person_picks_option(p, Some(id), "Which alternative cost?", all.len(), named);
     }
 
     /// CR 601.2b — "sacrifice a creature or discard a card": the option `p` names, else

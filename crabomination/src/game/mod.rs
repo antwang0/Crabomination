@@ -2835,6 +2835,9 @@ pub struct ResolutionScratch {
     /// Which half of "sacrifice a creature or pay {3}" the person casting now pays (`or_pay.rs`).
     #[serde(skip)]
     pub(crate) or_pay: Option<bool>,
+    /// Which of several granted alternative costs the person casting now picked.
+    #[serde(skip)]
+    pub(crate) granted_alt: Option<usize>,
     /// How deep the resolving search itself says it goes (`Effect::SearchTopThird`).
     #[serde(skip)]
     pub(crate) search_depth: Option<usize>,

@@ -969,3 +969,31 @@ fn a_card_with_two_landcyclings_uses_either() {
     }
     assert_eq!(found(&g), ["Swamp"]);
 }
+
+/// CR 118.9a — of two alternative costs it was given (Henzie's blitz, Fist of Suns), a spell is cast for the one its caster names;
+/// unasked, for one they can pay.
+#[test]
+fn a_spell_given_two_alternative_costs_takes_either() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    for d in [catalog::henzie_toolbox_torre(), catalog::fist_of_suns()] { ready(&mut g, 0, d); }
+    let wurm = g.add_card_to_hand(0, catalog::craw_wurm());
+    g.priority.player_with_priority = 0;
+    let cast = A::CastSpellAlternative { card_id: wurm, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None };
+    let blitzed = |g: &GameState| g.computed_permanent(wurm).unwrap().keywords().contains(&crabomination::card::Keyword::Haste);
+    let mut bot = g.clone();
+    for c in Color::ALL { bot.players[0].mana_pool.add(c, 1); }
+    bot.perform_action(cast.clone()).unwrap();
+    drain_stack(&mut bot);
+    assert!(!blitzed(&bot), "five mana, one of each: Fist of Suns");
+    (g.players[0].wants_ui, g.players[0].manual_mana) = (true, true);
+    for c in Color::ALL { g.players[0].mana_pool.add(c, 4); }
+    g.perform_action(cast).unwrap();
+    for (pick, blitz) in [(0, true), (1, false)] {
+        let mut g = g.clone();
+        g.submit_decision(DecisionAnswer::Amount(pick)).unwrap();
+        while g.pending_decision.is_some() { g.submit_decision(DecisionAnswer::Bool(true)).unwrap(); }
+        drain_stack(&mut g);
+        assert_eq!(blitzed(&g), blitz);
+    }
+}

@@ -44,6 +44,8 @@
 //!                       the battlefield does; "if you cast it" differs rightly
 //!   meta_sweep doubled  a keyword printed twice, printed and given, or given
 //!                       twice, is two instances (CR 113.2c; one row an event)
+//!   meta_sweep second   what a static changes that a second copy doesn't change
+//!                       again: leads, where the first found wins
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
 //!   meta_sweep raised, flickered  ... or from the graveyard, or exiled and back
@@ -1536,6 +1538,7 @@ fn other_faces(def: &CardDefinition) -> Vec<CardDefinition> {
 /// The relations a card without an ability can break too. (One a line: two sessions add to it at once.)
 const EVERY_CARD: &[&str] = &[
     "doubled",
+    "second",
     "abled",
     "agree",
     "aimed",
@@ -1738,6 +1741,7 @@ fn main() {
                     "burnt" | "shrunk" | "given" => if ev == "etb" { perished(&def, &mode) } else { None },
                     "raised" | "flickered" => if ev == "etb" { raised(&def, &mode) } else { None },
                     "doubled" => twice::doubled(&def, ev),
+                    "second" => if ev == "etb" { twice::second(&def) } else { None },
                     "quit" => leave::quit(&def, ev),
                     "parted" => leave::parted(&def, ev),
                     "returned" => if matches!(ev, "etb" | "self") { None } else { leave::returned(&def, ev) },

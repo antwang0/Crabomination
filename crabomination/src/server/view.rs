@@ -1466,7 +1466,7 @@ fn format_mana_cost_for_label(c: &crate::mana::ManaCost) -> String {
 /// `format_alt_cost_label` led by the mechanic the cost belongs to, where
 /// the cost says ("Dash {2}{R}", "Blitz {3}{R}"): what tells two alternative
 /// costs of one card apart (`KnownCard::alt_cost_choice`).
-fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
+pub(crate) fn named_alt_cost_label(a: &crate::card::AlternativeCost) -> String {
     let mechanic = if a.dash {
         "Dash"
     } else if a.blitz {

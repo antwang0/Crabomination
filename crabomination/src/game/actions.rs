@@ -653,21 +653,50 @@ impl GameState {
     /// The alternative cost a permanent `p` controls grants the spell
     /// `card_id`, the card's printed one aside (CR 118.9a: a caster with
     /// both picks one — `GameAction::CastSpellGrantedAlternative`).
+    /// One of several (Henzie's blitz, Fist of Suns) is the one a person picked ([`Self::ask_or_pay`]), else the first `p`
+    /// has the mana for.
     pub(crate) fn granted_alternative_cost_in(
         &self,
         p: usize,
         zone: AltCastZone,
         card_id: CardId,
     ) -> Option<crate::card::AlternativeCost> {
+        if let Some(picked) = self.scratch.granted_alt {
+            return self.granted_alternative_nth(p, zone, card_id, picked);
+        }
+        let first = self.granted_alternative_nth(p, zone, card_id, 0)?;
+        let mut others = (1..8).map_while(|n| self.granted_alternative_nth(p, zone, card_id, n)).peekable();
+        if others.peek().is_none() || self.could_pay_cost(p, &first.mana_cost) {
+            return Some(first);
+        }
+        others.find(|alt| self.could_pay_cost(p, &alt.mana_cost)).or(Some(first))
+    }
+
+    /// The granted alternative costs in order, `skip` of them passed over.
+    pub(crate) fn granted_alternative_nth(
+        &self,
+        p: usize,
+        zone: AltCastZone,
+        card_id: CardId,
+        mut skip: usize,
+    ) -> Option<crate::card::AlternativeCost> {
+        macro_rules! offer {
+            ($alt:expr) => {
+                match skip {
+                    0 => return Some($alt),
+                    _ => skip -= 1,
+                }
+            };
+        }
         // CR 702.152 — Henzie: "[filter] spells you cast have blitz", the
         // blitz cost being the spell's own mana cost.
         if let Some(granted) = self.granted_blitz(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         // CR 702.76 — Hunting Velociraptor: "[filter] spells you cast have
         // prowl [cost]". The prowl gate reads the spell's own creature types.
         if let Some(granted) = self.granted_prowl(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         // CR 702.173 — Ezio: "Assassin spells you cast have freerunning {B}{B}".
         if let Some(card) = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)
@@ -682,7 +711,7 @@ impl GameState {
                 })
             })
         {
-            return Some(crate::effect::shortcut::freerunning(cost));
+            offer!(crate::effect::shortcut::freerunning(cost));
         }
         // CR 702.188 — Amazing Spider-Man: "each legendary spell you cast
         // that's one or more colors has web-slinging {G}{W}{U}".
@@ -698,15 +727,15 @@ impl GameState {
                 })
             })
         {
-            return Some(cost);
+            offer!(cost);
         }
         // CR 702.74 — Ashling: "Elemental permanent spells you cast from
         // your hand gain evoke {4}".
         if let Some(granted) = self.granted_emerge(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         if let Some(granted) = self.granted_evoke(p, zone, card_id) {
-            return Some(granted);
+            offer!(granted);
         }
         let five_color = self.battlefield.iter().any(|c| {
             c.controller == p
@@ -717,7 +746,7 @@ impl GameState {
                     })
         });
         if five_color {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 mana_cost: crate::mana::cost(&[
                     crate::mana::w(),
                     crate::mana::u(),
@@ -741,7 +770,7 @@ impl GameState {
                 })
         });
         if generic_alt {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 mana_cost: crate::mana::cost(&[crate::mana::generic(card.definition.cost.cmc())]),
                 ..Default::default()
             });
@@ -757,7 +786,7 @@ impl GameState {
             })
         });
         if let Some(mana_cost) = fixed_alt {
-            return Some(crate::card::AlternativeCost { mana_cost, ..Default::default() });
+            offer!(crate::card::AlternativeCost { mana_cost, ..Default::default() });
         }
         // Tannuk, Steadfast Second — "[filter] cards in your hand have warp
         // [cost]".
@@ -777,7 +806,7 @@ impl GameState {
                     _ => None,
                 })
         {
-            return Some(crate::card::AlternativeCost { mana_cost: warp, warp: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { mana_cost: warp, warp: true, ..Default::default() });
         }
         // Rooftop Storm — "you may pay {0} rather than pay the mana cost for
         // Zombie creature spells you cast": any zone, so a Zombie commander
@@ -794,7 +823,7 @@ impl GameState {
                     })
             })
         {
-            return Some(crate::card::AlternativeCost::default());
+            offer!(crate::card::AlternativeCost::default());
         }
         // Nissa, Worldsoul Speaker — energy rather than mana for [filter]
         // spells (CR 118.9); only offered when the seat has the energy.
@@ -809,12 +838,12 @@ impl GameState {
             })
         });
         if let Some((energy, flash)) = energy_alt {
-            return Some(crate::card::AlternativeCost { energy_cost: energy, flash, ..Default::default() });
+            offer!(crate::card::AlternativeCost { energy_cost: energy, flash, ..Default::default() });
         }
         // Marshland Bloodcaster — the next spell this turn may be paid for
         // with life equal to its mana value.
         if self.players[p].life_alt_next_spell_this_turn {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 life_cost: card.definition.cost.cmc(),
                 ..Default::default()
             });
@@ -833,7 +862,7 @@ impl GameState {
                     })
             })
         {
-            return Some(crate::card::AlternativeCost {
+            offer!(crate::card::AlternativeCost {
                 life_cost: card.definition.cost.cmc(),
                 your_turn_only: true,
                 once_per_turn_grant: true,
@@ -858,7 +887,7 @@ impl GameState {
                     })
             }).count() > zeroed
         {
-            return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
         // Darksteel Monolith — once each turn, {0} for a matching spell cast
         // from hand; One with the Multiverse's also covers the library top
@@ -883,7 +912,7 @@ impl GameState {
                     })
             }).count()) > zeroed
         {
-            return Some(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
+            offer!(crate::card::AlternativeCost { once_per_turn_zero: true, ..Default::default() });
         }
         // Weftwalking — anyone's first spell on their own turn, whoever controls it.
         if self.on_active_team(p)
@@ -894,7 +923,7 @@ impl GameState {
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::FirstSpellOnOwnTurnFree))
             })
         {
-            return Some(crate::card::AlternativeCost::default());
+            offer!(crate::card::AlternativeCost::default());
         }
         // Dream Halls — every seat may discard a card sharing a colour with
         // the spell instead of paying for it. Colourless spells share no
@@ -914,10 +943,8 @@ impl GameState {
                 .into_iter()
                 .map(crate::card::SelectionRequirement::HasColor)
                 .reduce(|a, b| a.or(b))?;
-            return Some(crate::card::AlternativeCost {
-                discard_filters: vec![(filter, 1)],
-                ..Default::default()
-            });
+            return (skip == 0)
+                .then(|| crate::card::AlternativeCost { discard_filters: vec![(filter, 1)], ..Default::default() });
         }
         None
     }
