@@ -117,6 +117,8 @@ fn arteeoh_trades_and_copies() {
     assert_eq!((owner(ring), owner(mox)), (1, 0));
     let squirrel = tokens(&g, 0)[0];
     assert_eq!((named(&g, "Sol Ring"), pt(&g, squirrel)), (2, (1, 1)));
+    let cp = g.computed_permanent(squirrel).unwrap();
+    assert!(cp.colors.contains(Color::Green) && cp.card_types().contains(&CardType::Artifact), "in addition");
 }
 
 /// CR 118.9: an alternative cost, or none, is refused; a kicker, or an adventure's own cost, isn't one.

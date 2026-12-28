@@ -153,6 +153,15 @@ pub fn arteeoh_dread_scavenger() -> CardDefinition {
         enters_with_counters: None,
         remove_keywords: vec![],
     };
+    let green = Effect::AmendCopiableValues {
+        what: Selector::LastCreatedToken,
+        name: None,
+        set_creature_types: None,
+        add_creature_types: vec![],
+        legendary: false,
+        add_colors: vec![Color::Green],
+        set_card_types: None,
+    };
     let swap = Effect::ExchangeControl {
         a: Selector::TargetFiltered { slot: 0, filter: other() },
         b: Selector::TargetFiltered { slot: 1, filter: other().and(R::OtherThanTargetSlot(0)) },
@@ -161,7 +170,7 @@ pub fn arteeoh_dread_scavenger() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Deathtouch],
         triggered_abilities: vec![on_self(
             EventKind::DealsCombatDamageToPlayer,
-            may("Exchange control of the two artifacts?", seq(vec![swap, Effect::Reflexive { body: Box::new(nest) }])),
+            may("Exchange control of the two artifacts?", seq(vec![swap, Effect::Reflexive { body: Box::new(seq(vec![nest, green])) }])),
         )],
         ..also(CardType::Artifact, legend(creature("Arteeoh, Dread Scavenger", cost(&[generic(1), b(), g(), u()]), vec![C::Robot], 3, 3)))
     }
