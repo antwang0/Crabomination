@@ -157,10 +157,7 @@ impl GameState {
         // chosen"), so the default is the first `count` legal picks.
         let default: Vec<u8> = match &pending.effect {
             // CR 700.2d — "choose three" with one mode out repeats another.
-            Effect::ChooseN { picks, .. } if repeats => {
-                let (first, rest): (Vec<u8>, Vec<u8>) = legal.iter().partition(|i| picks.contains(i));
-                first.into_iter().chain(rest).take(count).collect()
-            }
+            Effect::ChooseN { .. } if repeats => legal.iter().copied().take(count).collect(),
             Effect::ChooseN { picks, .. } => legal.iter().copied().filter(|i| picks.contains(i)).take(count).collect(),
             _ => legal.iter().copied().take(count).collect(),
         };

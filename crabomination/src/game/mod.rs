@@ -30887,11 +30887,13 @@ impl GameState {
             // player-per-mode cards print "each mode must target a different
             // player" (Shadrix Silverquill, Vindictive Lich), so a mode left
             // without a fresh player goes untargeted and does nothing.
-            let reuse_ok = !matches!(eff, Effect::ChooseN { .. }) || self.source_repeats_modes(source);
+            // One that repeats its modes (CR 700.2d) gives you each of its gifts.
+            let repeats = matches!(eff, Effect::ChooseN { .. }) && self.source_repeats_modes(source);
+            let reuse_ok = repeats || !matches!(eff, Effect::ChooseN { .. });
             let mut pick = order
                 .clone()
                 .into_iter()
-                .filter(|t| !matches!(t, Target::Player(pl) if used_players.contains(pl)))
+                .filter(|t| repeats || !matches!(t, Target::Player(pl) if used_players.contains(pl)))
                 .find(|t| is_legal(t))
                 .or_else(|| if reuse_ok { order.into_iter().find(|t| is_legal(t)) } else { None });
             // Then a not-yet-claimed permanent, your own preferred. A friendly
