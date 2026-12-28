@@ -1178,3 +1178,67 @@ fn a_loyalty_ability_that_names_x_is_offered() {
     // +2 always; the −X with a creature card he has the loyalty for.
     assert_eq!([None, Some(catalog::grizzly_bears()), Some(catalog::craw_wurm())].map(offered), [1, 2, 1]);
 }
+
+/// CR 606.1: Kaito's loyalty abilities are offered on the turn he is a creature and no planeswalker.
+#[test]
+fn a_ninja_keeps_his_loyalty_abilities() {
+    let mut g = person(2);
+    let kaito = ready(&mut g, 0, catalog::kaito_bane_of_nightmares());
+    assert!(!g.computed_permanent(kaito).unwrap().card_types().contains(&crabomination::card::CardType::Planeswalker));
+    let offered = g.compute_hand_affordances(0).activatable_loyalty;
+    assert!(offered.contains(&(kaito, 0)) && offered.contains(&(kaito, 1)));
+}
+
+/// CR 702.34a: a flashback, or a harmonize, lent until end of turn is offered to a person with its cost (Snapcaster Mage, Songcrafter Mage).
+#[test]
+fn a_lent_flashback_is_offered() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = person(2);
+    let mage = ready(&mut g, 0, catalog::snapcaster_mage());
+    let bolt = bury(&mut g, 0, catalog::lightning_bolt());
+    let shown = |g: &GameState| {
+        let v = crabomination::server::view::project(g, 0);
+        let card = v.players[0].graveyard.iter().find(|c| c.id == bolt).unwrap().clone();
+        (v.castable_graveyard.contains(&bolt), card.flashback_cost.map(|c| c.cmc()))
+    };
+    assert_eq!(shown(&g), (false, None));
+    resolve(&mut g, &Effect::GrantFlashbackThisTurn { what: Selector::ExactObjects(vec![bolt]) }, mage, 0);
+    assert_eq!(shown(&g), (true, Some(1)));
+}
+
+/// CR 601.2c: "target creature with mana value X" reaches a token at X = 0.
+#[test]
+fn an_x_of_zero_is_an_x() {
+    let mut g = person(2);
+    let bearer = ready(&mut g, 0, catalog::plaguebearer());
+    ready(&mut g, 1, catalog::ornithopter());
+    assert!(g.compute_hand_affordances(0).activatable_abilities.contains(&(bearer, 0)));
+    // Osgir's X is the mana value of what is there to exile.
+    let osgir = ready(&mut g, 0, catalog::osgir_the_reconstructor());
+    let offers = |g: &GameState| g.compute_hand_affordances(0).activatable_abilities.contains(&(osgir, 1));
+    assert!(!offers(&g));
+    bury(&mut g, 0, catalog::mind_stone());
+    assert!(offers(&g));
+    // And "tap X untapped artifacts" is one to be named where none does nothing.
+    let forge = ready(&mut g, 0, catalog::secluded_starforge());
+    assert!(!g.compute_hand_affordances(0).activatable_abilities.contains(&(forge, 1)));
+    ready(&mut g, 0, catalog::sol_ring());
+    assert!(g.compute_hand_affordances(0).activatable_abilities.contains(&(forge, 1)));
+}
+
+/// CR 115.1: Twinning Staff and Mirrorpool copy a spell of yours on the stack: offered then, and aimed at no card that isn't there.
+#[test]
+fn a_copier_is_offered_with_a_spell_to_copy() {
+    for (d, index) in [(catalog::twinning_staff(), 0), (catalog::mirrorpool(), 1)] {
+        let mut g = person(2);
+        let copier = ready(&mut g, 0, d);
+        g.battlefield_find_mut(copier).unwrap().tapped = false;
+        bury(&mut g, 0, catalog::lightning_bolt());
+        let offers = |g: &GameState| g.compute_hand_affordances(0).activatable_abilities.contains(&(copier, index));
+        assert!(!offers(&g));
+        let bolt = hand(&mut g, 0, catalog::lightning_bolt());
+        g.perform_action(GameAction::CastSpell { card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None }).unwrap();
+        flood(&mut g, 0);
+        assert!(offers(&g), "{index}");
+    }
+}

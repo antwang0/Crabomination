@@ -274,3 +274,51 @@ pub fn tagged(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     }
     (!out.is_empty()).then_some(out)
 }
+
+/// `offered`: what the engine takes from a seat, at some target, mode and X, is in what the client offers a person there (CR 601.2, 602.2).
+pub fn offered(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let mut b = with(def, if ev == "die" { "etb" } else { ev });
+    let (me, src) = (b.me, b.src);
+    if ev == "die" {
+        let i = b.g.players[me].hand.iter().position(|c| c.id == src)?;
+        let c = b.g.players[me].hand.remove(i);
+        b.g.players[me].graveyard.push(c);
+    }
+    if ev == "upkeep" { b.g.battlefield_find_mut(src)?.attached_to = None; }
+    let p = &mut b.g.players[me];
+    for c in crabomination::mana::Color::ALL { p.mana_pool.add(c, 9); }
+    p.mana_pool.add_colorless(20);
+    (p.wants_ui, p.manual_mana) = (true, true);
+    let g = &b.g;
+    let mut acts: Vec<(String, GameAction)> = activations(g, me, src, def).into_iter().filter(|(n, _)| !n.starts_with("mana")).collect();
+    let modes = |e: &Effect| if let Effect::ChooseMode(m) = e { (0..m.len()).map(Some).chain([None]).collect() } else { vec![None] };
+    for x in [None, Some(1), Some(2)] {
+        for (i, a) in def.activated_abilities.iter().enumerate().filter(|(_, a)| !format!("{:?}", a.effect).contains("Mana")) {
+            for mode in modes(&a.effect) {
+                let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(&a.effect, me, mode, Some(src));
+                acts.push((format!("ability {i}"), GameAction::ActivateAbility { card_id: src, ability_index: i, target, additional_targets, x_value: x, mode }));
+            }
+        }
+        if ev != "etb" { continue; }
+        for mode in modes(&def.effect) {
+            let (target, additional_targets) = g.auto_targets_for_effect_all_slots_sourced(&def.effect, me, mode, Some(src));
+            acts.push(("cast".into(), GameAction::CastSpell { card_id: src, target, additional_targets, mode, x_value: x }));
+        }
+    }
+    let v = crabomination::server::view::project(g, me);
+    let mut out: Vec<String> = vec![];
+    for (what, a) in acts {
+        let listed = match &a {
+            GameAction::ActivateAbility { ability_index, .. } => {
+                [&v.activatable_abilities, &v.activatable_graveyard].iter().any(|l| l.contains(&(src, *ability_index))) || v.hand_activatable.contains(&src)
+            }
+            GameAction::ActivateLoyaltyAbility { ability_index, .. } => v.activatable_loyalty.contains(&(src, *ability_index)),
+            _ => v.offers(src, true),
+        };
+        if listed || out.iter().any(|o| o.starts_with(&what)) { continue; }
+        let mut h = g.clone();
+        (h.players[me].wants_ui, h.players[me].manual_mana) = (false, false);
+        if h.perform_action(a.clone()).is_ok() { out.push(format!("{what}: {}", format!("{a:?}").chars().take(230).collect::<String>())); }
+    }
+    (!out.is_empty()).then_some(out)
+}

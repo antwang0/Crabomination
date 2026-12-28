@@ -564,7 +564,7 @@ impl GameState {
                     };
                     let after = shape(None)
                         .or_else(modal)
-                        .or_else(|| (1..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
+                        .or_else(|| (0..=PROBED_X).filter(|_| names_x).find_map(|x| shape(Some(x))))
                         .or_else(one_target)
                         .or_else(|| self.castable_at_another_aim(template, *id, targeted_effect.as_ref()?, caster, mode))?;
                     Some(Self::sources_spent(template, &after, caster))
@@ -717,7 +717,7 @@ impl GameState {
     }
 
     /// Would the engine take ability `i` of `id` from `seat` in some shape: at the targets picked for it, and where that is
-    /// refused, at those an X from 1 up names ("target creature card with mana value X").
+    /// refused, at those an X names ("target creature card with mana value X").
     fn ability_probe_accepts(
         &self,
         template: &GameState,
@@ -737,17 +737,18 @@ impl GameState {
                 )
             })
         };
-        // "X can't be 0" (Lair of the Hydra), nor when it is counters removed from among permanents (Moxite Refinery).
+        // "X can't be 0" (Lair of the Hydra), nor when it is counters removed from among permanents (Moxite Refinery); it may be what
+        // is there to exile (Osgir's "an artifact card with mana value X").
         let needs_x = || {
             targeted.is_some_and(counts_targets_by_x)
                 || self
                     .find_card_anywhere(id)
                     .and_then(|c| c.definition.activated_abilities.get(i))
-                    .is_some_and(|a| a.x_nonzero || a.remove_counter_among_x.is_some())
+                    .is_some_and(|a| a.x_nonzero || a.tap_n_x || a.remove_counter_among_x.is_some() || a.mana_cost.has_x())
         };
         takes(None)
-            || needs_x() && takes(Some(1))
-            || targeted.is_some_and(targets_name_x) && (1..=PROBED_X).any(|x| takes(Some(x)))
+            || needs_x() && (1..=PROBED_X).any(|x| takes(Some(x)))
+            || targeted.is_some_and(targets_name_x) && (0..=PROBED_X).any(|x| takes(Some(x)))
     }
 
     /// `(graveyard card, ability index)` for each `from_graveyard` activated
@@ -794,7 +795,12 @@ impl GameState {
         let walkers: Vec<(CardId, Vec<LoyaltyProbe>)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == seat && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+            // Kaito, Bane of Nightmares has his though he is no planeswalker on your turn (CR 606.1).
+            .filter(|c| {
+                c.controller == seat
+                    && (!c.definition.loyalty_abilities.is_empty()
+                        || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+            })
             .map(|c| {
                 let abilities = super::effective_loyalty_abilities(self, c)
                     .into_iter()
@@ -2222,17 +2228,19 @@ impl GameState {
                 (None, Vec::new())
             };
             let id = card.id;
-            let flashback = def.has_flashback().is_some()
+            // Printed, or lent until end of turn (Snapcaster Mage).
+            let flashback = card.effective_flashback().is_some()
                 || self.effective_jump_start(card, seat)
                 || def.keywords.contains(&Keyword::GraveyardCast)
-                || self.graveyard_flashback_grant(seat, card).is_some();
+                || self.graveyard_flashback_grant(seat, card).is_some()
+                || self.graveyard_beam_me_up_grant(seat, card);
             let mayhem = self.effective_mayhem_cost(seat, card).is_some()
                 && self.players[seat].discarded_this_turn.contains(&id);
             let action = if flashback {
                 GameAction::CastFlashback { card_id: id, target, additional_targets, mode: None, x_value: None }
             } else if mayhem {
                 GameAction::CastMayhem { card_id: id, target, additional_targets, mode: None, x_value: None }
-            } else if def.harmonize_cost().is_some() {
+            } else if card.effective_harmonize().is_some() {
                 GameAction::CastHarmonize {
                     card_id: id, tap_creature: None, target, additional_targets, mode: None, x_value: None,
                 }

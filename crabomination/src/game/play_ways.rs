@@ -467,7 +467,7 @@ impl GameState {
         }
         self.buried_face_ways(template, seat, c, out);
         // A modal flashback's mode is named as it is cast; the plain ones the client casts itself.
-        let flashes = def.has_flashback().is_some() || self.effective_jump_start(c, seat) || self.graveyard_flashback_grant(seat, c).is_some();
+        let flashes = c.effective_flashback().is_some() || self.effective_jump_start(c, seat) || self.graveyard_flashback_grant(seat, c).is_some();
         if flashes && crate::server::view::modal_modes_of(&def.effect).is_some() {
             self.offer_cast(template, seat, c, WayZone::Graveyard, "Flashback".into(), &def.effect, |(target, additional_targets), _| {
                 GameAction::CastFlashback { card_id, target, additional_targets, mode: None, x_value: None }

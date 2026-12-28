@@ -1547,8 +1547,7 @@ fn graveyard_entry(
         // cost) to instants/sorceries in the graveyard. Catalyst Stone shifts
         // what is paid, so surface the adjusted cost.
         flashback_cost: card
-            .definition
-            .has_flashback()
+            .effective_flashback()
             .cloned()
             .or_else(|| {
                 (state.effective_jump_start(card, seat)
@@ -1556,6 +1555,7 @@ fn graveyard_entry(
                 .then(|| card.definition.cost.clone())
             })
             .or_else(|| state.graveyard_flashback_grant(seat, card))
+            .or_else(|| state.graveyard_beam_me_up_grant(seat, card).then(|| card.definition.cost.clone()))
             .map(|mut c| {
                 let (less, more) = state.flashback_cost_shift(seat, card);
                 if more > 0 {
@@ -1583,7 +1583,7 @@ fn graveyard_entry(
         mayhem_cost: state.effective_mayhem_cost(seat, card).filter(|_| {
             state.players[seat].discarded_this_turn.contains(&card.id)
         }).map(|c| priced(&c)),
-        harmonize_cost: card.definition.harmonize_cost().map(priced),
+        harmonize_cost: card.effective_harmonize().map(priced),
         scavenge_cost: state.effective_scavenge_cost(seat, card),
         // Printed then granted, so `index` is what `ActivateAbility` takes;
         // only the ones usable from here.

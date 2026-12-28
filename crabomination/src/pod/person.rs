@@ -46,7 +46,8 @@ fn check_listed(g: &GameState, action: &GameAction) {
     if begun.elapsed().as_millis() > 100 {
         eprintln!("slow view: {} ms, {} permanents, {} in hand", begun.elapsed().as_millis(), g.battlefield.len(), g.players[seat].hand.len());
     }
-    if !view.offers(id, matches!(action, A::CastSpell { .. } | A::CastSpellSpree { .. } | A::ActivateAbility { .. })) || !way_listed(&view, id, action, g.find_card_zone(id)) {
+    // The client goes by the card's own waterbend (`KnownCard::has_waterbend`).
+    if !matches!(action, A::CastSpellWaterbend { .. }) && (!view.offers(id, matches!(action, A::CastSpell { .. } | A::CastSpellSpree { .. } | A::ActivateAbility { .. })) || !way_listed(&view, id, action, g.find_card_zone(id))) {
         let name = g.find_card_anywhere(id).map_or("?", |c| c.definition.name);
         let kind = format!("{action:?}");
         let kind = kind.split([' ', '(', '{']).next().unwrap_or_default();
