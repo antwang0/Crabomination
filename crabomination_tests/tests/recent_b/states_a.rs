@@ -311,3 +311,72 @@ fn gear_for_a_brawl_falls_off_after_it() {
     };
     assert_eq!(worn(shield), (false, (2, 2)));
 }
+
+/// CR 601.2b, 601.2f: {2/G}{2/G} paid {G}{G} is two mana, and a Trinisphere asks for the third.
+#[test]
+fn a_trinisphere_counts_a_twobrid_as_it_is_paid() {
+    for (sphere, green, red, left) in [
+        (false, 2, 0, Some(0)), (true, 2, 0, None), (true, 3, 0, Some(0)), (true, 1, 2, Some(0)), (true, 0, 3, None), (true, 0, 4, Some(0)),
+    ] {
+        let mut g = pod(2);
+        if sphere { ready(&mut g, 1, catalog::trinisphere()); }
+        let card = hand(&mut g, 0, catalog::wildgrowth_archaic());
+        g.players[0].mana_pool = ManaPool::default();
+        g.players[0].mana_pool.add(Color::Green, green);
+        g.players[0].mana_pool.add(Color::Red, red);
+        let cast = GameAction::CastSpell { card_id: card, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let paid = g.perform_action(cast).is_ok().then(|| g.players[0].mana_pool.total());
+        assert_eq!(paid, left, "{sphere} {green} {red}");
+    }
+}
+
+/// CR 601.2f: a way to cast is offered at the price it takes, taxes and discounts in it.
+#[test]
+fn a_label_names_what_is_paid() {
+    use crabomination::net::HandCardView;
+    let labels = |with: Option<crabomination::card::CardDefinition>| {
+        let mut g = pod(2);
+        if let Some(d) = with { ready(&mut g, 1, d); }
+        let lark = hand(&mut g, 0, catalog::vesperlark());
+        let bolt = bury(&mut g, 0, catalog::firebolt());
+        let spy = bury(&mut g, 0, catalog::baithook_angler());
+        let v = crabomination::server::view::project(&g, 0);
+        let me = &v.players[0];
+        let evoke = me.hand.iter().find_map(|c| match c { HandCardView::Known(k) if k.id == lark => Some(k.alt_cost_label.clone()), _ => None });
+        let grave = |id| me.graveyard.iter().find(|c| c.id == id).unwrap();
+        let mana = |c: &Option<crabomination::mana::ManaCost>| c.as_ref().unwrap().cmc();
+        (evoke.unwrap(), mana(&grave(bolt).flashback_cost), mana(&grave(spy).disturb_cost))
+    };
+    assert_eq!(labels(None), ("{1}{W}".into(), 5, 2));
+    assert_eq!(labels(Some(catalog::sphere_of_resistance())), ("{2}{W}".into(), 6, 3));
+    assert_eq!(labels(Some(catalog::helm_of_awakening())), ("{W}".into(), 4, 1));
+    // The back of an Angler is an Aura-less creature: Thalia lets it be, and taxes the Firebolt.
+    assert_eq!(labels(Some(catalog::thalia_guardian_of_thraben())), ("{1}{W}".into(), 6, 2));
+}
+
+/// CR 602.2b, 601.2f: an ability is labelled with what it takes, equip among them.
+#[test]
+fn an_ability_is_labelled_with_its_price() {
+    let labels = |with: Option<(usize, crabomination::card::CardDefinition)>| {
+        let mut g = pod(2);
+        if let Some((seat, d)) = with { ready(&mut g, seat, d); }
+        let (hatchling, maul) = (ready(&mut g, 0, catalog::figure_of_destiny()), ready(&mut g, 0, catalog::loxodon_warhammer()));
+        let v = crabomination::server::view::project(&g, 0);
+        let at = |id| v.battlefield.iter().find(|c| c.id == id).unwrap();
+        (at(hatchling).abilities[2].cost_label.clone(), at(maul).equip_label.clone())
+    };
+    let six = "{R/W}{R/W}{R/W}{R/W}{R/W}{R/W}";
+    assert_eq!(labels(None), (six.into(), "Equip {3}".into()));
+    assert_eq!(labels(Some((1, catalog::suppression_field()))), (format!("{{2}}{six}"), "Equip {5}".into()));
+    assert_eq!(labels(Some((0, catalog::auriok_steelshaper()))), (six.into(), "Equip {2}".into()));
+    let table = |with: bool| {
+        let mut g = pod(2);
+        let table = ready(&mut g, 0, catalog::bargaining_table());
+        g.players[1].hand.clear();
+        for _ in 0..3 { hand(&mut g, 1, catalog::island()); }
+        if with { ready(&mut g, 1, catalog::suppression_field()); }
+        let v = crabomination::server::view::project(&g, 0);
+        v.battlefield.iter().find(|c| c.id == table).unwrap().abilities[0].cost_label.clone()
+    };
+    assert_eq!((table(false), table(true)), ("{3}, {T}".into(), "{5}, {T}".into()));
+}

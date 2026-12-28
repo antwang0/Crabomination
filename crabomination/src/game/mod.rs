@@ -219,7 +219,7 @@ pub(crate) mod spree_targets;
 mod milled_play;
 mod opponent_controls;
 mod creature_type;
-mod cast_cost;
+pub(crate) mod cast_cost;
 mod cast_locks;
 mod spell_target_gate;
 mod own_creature_target;
@@ -282,6 +282,7 @@ mod draw_batch;
 mod library_arrivals;
 mod crew_loyalty;
 mod action_bounds;
+mod ability_cost;
 mod activation_locks;
 pub(crate) mod ability_strip;
 mod keyword_stack;
@@ -25396,6 +25397,25 @@ impl GameState {
                 _ => false,
             })
         })
+    }
+
+    /// What `gear`'s equip (or fortify) for `printed` is offered at: the taxes and discounts that ask nothing of the host.
+    pub(crate) fn equip_price(&self, gear: &CardInstance, printed: &crate::mana::ManaCost) -> crate::mana::ManaCost {
+        let (p, id) = (gear.controller, gear.id);
+        let mut cost = printed.clone();
+        if gear.definition.has_fortify().is_none() {
+            if let Some(granted) = self.granted_equip_cost(p).filter(|g| g.cmc() < cost.cmc()) {
+                cost = granted;
+            }
+            // It can't wear itself, so no host's own discount is asked for.
+            cost.reduce_generic(self.equip_cost_reduction_for(p, id, id));
+            if self.equipment_equips_free(p, id) {
+                cost = Default::default();
+            }
+        }
+        let mut cost = self.with_nonmana_activation_tax(p, id, &cost);
+        cost.gather_generic();
+        cost
     }
 
     /// CR 702.6 — Activate an Equipment's equip ability onto a creature its

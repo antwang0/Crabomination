@@ -147,9 +147,8 @@ thread_local! {
     static HEARD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `barred`: whichever way a card is cast, a rule about casting is asked: its name forbidden (Meddling Mage), one spell a turn (Rule of
-/// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere). A row is a way round one (CR 601.2a, 601.2f, 601.3).
-pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
+/// The card in `zone`, castable from it, by a person with mana to spare, and the ways it can be.
+fn rig(def: &CardDefinition, zone: &str) -> Option<(Board, Vec<(String, GameAction)>)> {
     if def.is_land() && def.back_face.is_none() { return None; }
     let mut b = with(def, "etb");
     let (me, id) = (b.me, b.src);
@@ -182,25 +181,35 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
     if zone == "command" {
         list.push(("command".into(), GameAction::CastFromCommandZone { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None, alternative: false, pitch_card: None }));
     }
-    // The spell's name and what it took, once it is on the stack.
-    let cast = |lock: Option<(CardDefinition, Option<&'static str>)>, action: &GameAction| {
-        let mut g = b.g.clone();
-        g.decider = Box::new(Yes);
-        if let Some((lock, name)) = lock {
-            let c = g.add_card_to_battlefield(b.seat[1], lock);
-            g.battlefield_find_mut(c)?.named_card = name.map(Into::into);
-            if name.is_none() && g.battlefield_find(c)?.definition.name == "Rule of Law" { g.players[me].spells_cast_this_game_turn = 1; }
-        }
-        let had = g.players[me].mana_pool.total();
-        g.perform_action(action.clone()).ok()?;
-        for _ in 0..40 {
-            let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else { break };
-            g.submit_decision(say(&d, false)).ok()?;
-        }
-        HEARD.set(g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if g.battlefield_find(*source).is_some_and(|c| c.definition.name == "Monastery Swiftspear"))).count());
-        let name = g.stack.iter().find_map(|i| match i { StackItem::Spell { card, .. } if card.id == id => Some(if card.face_down { "" } else { card.definition.name }), _ => None })?;
-        Some((name, had.saturating_sub(g.players[me].mana_pool.total())))
-    };
+    Some((b, list))
+}
+
+/// The spell's name and what it took, once it is on the stack, with `lock` in play.
+fn spent(b: &Board, lock: Option<(CardDefinition, Option<&'static str>)>, action: &GameAction) -> Option<(&'static str, u32)> {
+    let (me, id) = (b.me, b.src);
+    let mut g = b.g.clone();
+    g.decider = Box::new(Yes);
+    if let Some((lock, name)) = lock {
+        let c = g.add_card_to_battlefield(b.seat[1], lock);
+        g.battlefield_find_mut(c)?.named_card = name.map(Into::into);
+        if name.is_none() && g.battlefield_find(c)?.definition.name == "Rule of Law" { g.players[me].spells_cast_this_game_turn = 1; }
+    }
+    let had = g.players[me].mana_pool.total();
+    g.perform_action(action.clone()).ok()?;
+    for _ in 0..40 {
+        let Some(d) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else { break };
+        g.submit_decision(say(&d, false)).ok()?;
+    }
+    HEARD.set(g.stack.iter().filter(|i| matches!(i, StackItem::Trigger { source, .. } if g.battlefield_find(*source).is_some_and(|c| c.definition.name == "Monastery Swiftspear"))).count());
+    let name = g.stack.iter().find_map(|i| match i { StackItem::Spell { card, .. } if card.id == id => Some(if card.face_down { "" } else { card.definition.name }), _ => None })?;
+    Some((name, had.saturating_sub(g.players[me].mana_pool.total())))
+}
+
+/// `barred`: whichever way a card is cast, a rule about casting is asked: its name forbidden (Meddling Mage), one spell a turn (Rule of
+/// Law), {1} more (Sphere of Resistance), three mana at the least (Trinisphere). A row is a way round one (CR 601.2a, 601.2f, 601.3).
+pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
+    let (b, list) = rig(def, zone)?;
+    let cast = |lock, action: &GameAction| spent(&b, lock, action);
     let mut out = vec![];
     for (what, action) in list {
         if what.starts_with("ability") || what.starts_with("loyalty") { continue; }
@@ -225,6 +234,37 @@ pub fn barred(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
         match cast(Some((catalog::trinisphere(), None)), &action) {
             Some((_, m)) if m == n.max(3) => {}
             m => out.push(format!("{what}: {n}, under a Trinisphere {:?}", m.map(|m| m.1))),
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// `labelled`: the price a way to cast is offered at is the price it takes, with nothing about, {1} more on every spell, or {1} less.
+pub fn labelled(def: &CardDefinition, zone: &str) -> Option<Vec<String>> {
+    let (b, _) = rig(def, zone)?;
+    let mut out = vec![];
+    for (about, extra) in [("", None), ("Sphere", Some(catalog::sphere_of_resistance())), ("Helm", Some(catalog::helm_of_awakening()))] {
+        let mut b = Board { g: b.g.clone(), ..b };
+        if let Some(d) = extra { b.g.add_card_to_battlefield(b.seat[1], d); }
+        let view = crabomination::server::view::project(&b.g, b.me);
+        let hand = view.players.iter().find(|p| p.seat == b.me)?.hand.iter().find_map(|c| match c {
+            crabomination::net::HandCardView::Known(k) if k.id == b.src => Some(k.clone()),
+            _ => None,
+        });
+        for (what, action) in ways(&b.g, b.me, b.src) {
+            // These name what is paid beside the cost.
+            if ["Cast kicked", "Cast with", "Replicate"].iter().any(|w| what.starts_with(w)) { continue; }
+            let label = match (&hand, what.as_str()) {
+                (Some(k), "alternative") => k.alt_cost_label.clone(),
+                (Some(k), "right half") => k.split_right_cost_label.clone(),
+                (_, "face down") => format!("{{{}}}", view.face_down_cast_cost),
+                _ => what.clone(),
+            };
+            // The last run of symbols in the label, if it is plain mana.
+            let Some(from) = label.rfind("{").and_then(|end| label[..end].rfind(|c: char| c == ' ').map(|i| i + 1).or(Some(0))) else { continue };
+            let price: u32 = label[from..].split(['{', '}']).filter(|t| !t.is_empty() && !t.contains(' ')).map(|t| t.parse().unwrap_or(if t == "X" { 0 } else { 1 })).sum();
+            let Some((_, n)) = spent(&b, None, &action) else { continue };
+            if n != price { out.push(format!("{what} [{label}] {about}: takes {n}")); }
         }
     }
     (!out.is_empty()).then_some(out)
