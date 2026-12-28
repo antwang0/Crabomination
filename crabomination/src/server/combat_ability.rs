@@ -117,6 +117,24 @@ pub(super) fn pick_combat_ability(state: &GameState, seat: usize, w: &EvalWeight
             }
         }
     }
+    // Out of the hand: reinforce (CR 702.77), bloodrush and the like. The card discarded is in the score.
+    for c in state.players[seat].hand.iter() {
+        if c.definition.keywords.iter().any(|k| matches!(k, K::Reinforce(..))) {
+            candidates.extend(ours.iter().map(|&t| GameAction::Reinforce { card_id: c.id, target: Target::Permanent(t) }));
+        }
+        for (ability_index, ab) in c.definition.activated_abilities.iter().enumerate() {
+            if ab.from_hand && ab.discard_self_cost && !ab.sorcery_speed && !ab.mana_cost.has_x() && matters(&ab.effect) {
+                let activation = |target| GameAction::ActivateAbility {
+                    card_id: c.id, ability_index, target, additional_targets: Vec::new(), x_value: None, mode: None,
+                };
+                if ab.effect.requires_target() {
+                    candidates.extend(ours.iter().chain(&theirs).map(|&t| activation(Some(Target::Permanent(t)))));
+                } else {
+                    candidates.push(activation(None));
+                }
+            }
+        }
+    }
     if candidates.is_empty() {
         return None;
     }

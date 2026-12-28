@@ -323,8 +323,8 @@ pub fn offered(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// `permits`: after what it does, every other card the engine now lets a seat play, from any player's zones, is offered to a person there.
-pub fn permits(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+/// The permission a card gives, given: a main phase, an empty stack and mana for anything. `None` for a card that gives none.
+fn permitted(def: &CardDefinition, ev: &str) -> Option<Board> {
     let said = format!("{def:?}");
     if !["MayPlay", "PlayFrom", "CastFrom", "Flashback", "Harmonize", "LibraryTop", "FromTop", "FromGraveyard", "HandOf", "Playable", "Escape", "Retrace", "Foretell", "Plot"].iter().any(|w| said.contains(w)) {
         return None;
@@ -353,6 +353,52 @@ pub fn permits(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
     p.mana_pool.add_colorless(20);
     p.lands_played_this_turn = 0;
     (p.wants_ui, p.manual_mana) = (true, true);
+    Some(b)
+}
+
+/// `spurned`: a zone it lets a person play cards from, of which a pod's bot with nothing else to do plays none the whole turn.
+pub fn spurned(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut b = permitted(def, ev)?;
+    let me = b.me;
+    b.g.players[me].hand.clear();
+    let v = crabomination::server::view::project(&b.g, me);
+    // A Giant Growth is held for a fight.
+    let there = |g: &GameState| {
+        let mut there: Vec<(&'static str, CardId)> = g.exile.iter().map(|c| ("exile", c.id)).collect();
+        for (i, p) in g.players.iter().enumerate() {
+            let mine = i == me;
+            there.extend(p.graveyard.iter().map(|c| (if mine { "graveyard" } else { "their graveyard" }, c.id)));
+            there.extend(p.library.first().map(|c| (if mine { "library" } else { "their library" }, c.id)));
+            if !mine { there.extend(p.hand.iter().map(|c| ("their hand", c.id))); }
+        }
+        there
+    };
+    let mut open: Vec<(&str, CardId)> = there(&b.g);
+    open.retain(|(_, id)| *id != b.src && v.offers(*id, true) && b.g.find_card_anywhere(*id).is_some_and(|c| c.definition.name != "Giant Growth"));
+    if open.is_empty() { return None; }
+    let p = &mut b.g.players[me];
+    (p.wants_ui, p.manual_mana) = (false, false);
+    let mut bots: Vec<HeuristicBot> = (0..b.g.players.len()).map(|_| HeuristicBot::new()).collect();
+    let turn = b.g.turn_number;
+    for _ in 0..200 {
+        if b.g.turn_number != turn || b.g.is_game_over() { break; }
+        let Some((_, a)) = (0..bots.len()).find_map(|s| bots[s].next_action(&b.g, s).map(|a| (s, a))) else { break };
+        if std::env::var_os("DBG").is_some() { eprintln!("{:?} {a:?}", b.g.step); }
+        let id = match &a { GameAction::PlayLand(id) | GameAction::PlayLandFromGraveyard(id) => Some(*id), a => a.announced_card() };
+        if let Some(zone) = open.iter().find(|(_, o)| Some(*o) == id).map(|o| o.0) { open.retain(|o| o.0 != zone); }
+        if b.g.perform_action(a).is_err() && b.g.perform_action(GameAction::PassPriority).is_err() { break; }
+    }
+    let mut rows: Vec<String> = open.iter().map(|(z, id)| format!("{z}: {}", b.g.find_card_anywhere(*id).map_or("?", |c| c.definition.name))).collect();
+    rows.sort();
+    rows.dedup();
+    (!rows.is_empty()).then_some(rows)
+}
+
+/// `permits`: after what it does, every other card the engine now lets a seat play, from any player's zones, is offered to a person there.
+pub fn permits(def: &CardDefinition, ev: &str) -> Option<Vec<String>> {
+    let b = permitted(def, ev)?;
+    let me = b.me;
     let g = &b.g;
     let mut there: Vec<(&str, CardId)> = g.exile.iter().map(|c| ("exile", c.id)).collect();
     for (i, p) in g.players.iter().enumerate() {

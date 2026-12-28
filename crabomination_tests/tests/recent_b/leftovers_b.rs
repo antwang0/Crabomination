@@ -1356,3 +1356,74 @@ fn a_bot_convokes() {
         assert_eq!(picked.announced_card(), Some(id), "{zone}: {picked:?}");
     }
 }
+
+/// CR 702.170 / 601.3e — a pod's bot plots with idle mana, from the hand and off the library (Fblthp), and plays what a permission lets
+/// it: Hostage Taker's catch out of exile, and a milled land out of the graveyard (Tablet of Discovery).
+#[test]
+fn a_bot_plots_and_plays_by_permission() {
+    use crabomination::card::MayPlayDuration;
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let table = |mana: &[(Color, u32)], set: &dyn Fn(&mut GameState) -> CardId| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for &(c, n) in mana { g.players[0].mana_pool.add(c, n); }
+        let id = set(&mut g);
+        (HeuristicBot::new().next_action(&g, 0).unwrap(), id)
+    };
+    let may_play = |g: &mut GameState, id: CardId| {
+        let grant = Effect::GrantMayPlay {
+            what: Selector::ExactObjects(vec![id]), duration: MayPlayDuration::EndOfThisTurn, to_owner: false, exile_after: false,
+            pay_own_cost: true, any_color: false,
+        };
+        resolve(g, &grant, CardId(0), 0);
+    };
+    // {3}{G}{G}, and plot {3}{G}.
+    let (a, id) = table(&[(Color::Green, 4)], &|g| g.add_card_to_hand(0, catalog::railway_brawler()));
+    assert_eq!(a, A::Plot { card_id: id });
+    let (a, id) = table(&[(Color::Green, 2)], &|g| {
+        ready(g, 0, catalog::fblthp_lost_on_the_range());
+        let id = g.next_id();
+        g.players[0].add_to_library_top(id, catalog::grizzly_bears());
+        id
+    });
+    assert_eq!(a, A::Plot { card_id: id });
+    let (a, id) = table(&[(Color::White, 5)], &|g| {
+        let id = g.add_card_to_exile(1, catalog::serra_angel());
+        may_play(g, id);
+        id
+    });
+    assert!(matches!(a, A::CastFromZoneWithoutPaying { card_id, .. } if card_id == id), "{a:?}");
+    let (a, id) = table(&[], &|g| {
+        let id = bury(g, 0, catalog::forest());
+        may_play(g, id);
+        id
+    });
+    assert!(matches!(a, A::PlayLand(land) | A::PlayLandFromGraveyard(land) if land == id), "{a:?}");
+}
+
+/// CR 702.77 / 702.112 — a pod's bot with its Hill Giant in a fight with another reinforces it, or bloodrushes, once blocks are in.
+#[test]
+fn a_bot_discards_for_a_combat_trick() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    use crabomination::mana::Color;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    for card in [catalog::mosquito_guard, catalog::slaughterhorn] {
+        let mut g = super::cmdr_kit::edh(3);
+        let (ours, theirs) = (ready(&mut g, 0, catalog::hill_giant()), ready(&mut g, 1, catalog::hill_giant()));
+        let id = g.add_card_to_hand(0, card());
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(A::DeclareAttackers(vec![Attack { attacker: ours, target: AttackTarget::Player(1) }])).unwrap();
+        while g.step != TurnStep::DeclareBlockers { g.perform_action(A::PassPriority).unwrap(); }
+        g.perform_action(A::DeclareBlockers(vec![(theirs, ours)])).unwrap();
+        g.priority.player_with_priority = 0;
+        for c in Color::ALL { g.players[0].mana_pool.add(c, 1); }
+        let mut bot = HeuristicBot::new();
+        let picks: Vec<_> = (0..2).map(|_| bot.next_action(&g, 0)).collect();
+        assert!(
+            picks.iter().flatten().any(|a| matches!(a,
+                A::Reinforce { card_id, .. } | A::ActivateAbility { card_id, .. } if *card_id == id)),
+            "{}: {picks:?}", card().name
+        );
+    }
+}

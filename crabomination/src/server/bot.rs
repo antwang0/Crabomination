@@ -5414,6 +5414,7 @@ impl HeuristicBot {
                 if matches!(action.action, GameAction::PassPriority)
                     && state.stack.is_empty()
                     && let Some(a) = super::foretell::pick_foretell(state, seat)
+                        .or_else(|| super::foretell::pick_plot(state, seat))
                         .or_else(|| super::suspend::pick_suspend_x(state, seat))
                         .or_else(|| super::suspend::pick_companion(state, seat))
                         .or_else(|| super::suspend::pick_turn_up_for_x(state, seat))
@@ -12905,7 +12906,7 @@ fn cast_candidates_all<'a>(
         } else {
             0
         }
-        | if w.may_play { may_play_specialty(state, seat) } else { 0 }
+        | if w.may_play || state.commander_game() { may_play_specialty(state, seat) } else { 0 }
         | if facts.prepared { spec::PREPARED } else { 0 }
         | if (facts.grants_gy_cast
             && (state.on_active_team(seat) || facts.grants_gy_cast_any_turn)
@@ -15071,7 +15072,8 @@ fn cast_candidates_all<'a>(
     // Lands are skipped: a land is *played*, not cast, so
     // `CastFromZoneWithoutPaying` rejects one, and the impulse-exile land
     // grant already has its own `PlayLand` path in `pick_main_phase_action`.
-    if w.may_play {
+    // Pods: always (Hostage Taker, Gonti and Thief of Sanity never cast what they took).
+    if w.may_play || state.commander_game() {
     gated_block!(mask, spec::MAY_PLAY, castable, {
     for c in state
         .exile
@@ -15941,6 +15943,20 @@ pub(super) fn main_phase_action_with(
         let action = GameAction::PlayLand(land.id);
         if let Some(g) = GameState::accept_on(state, action.clone()) {
             return BotStep { action, settled: Some(Box::new(g)) };
+        }
+    }
+
+    // Pods: the same grant on a land in a graveyard (Tablet of Discovery, Ark of Hunger).
+    if can_play_land
+        && state.commander_game()
+        && let Some(land) = state.players.iter().flat_map(|p| p.graveyard.iter()).find(|c| {
+            c.definition.is_land() && c.cold_any(|k| k.may_play_until.is_some_and(|perm| perm.player == seat))
+        })
+    {
+        for action in [GameAction::PlayLand(land.id), GameAction::PlayLandFromGraveyard(land.id)] {
+            if let Some(g) = GameState::accept_on(state, action.clone()) {
+                return BotStep { action, settled: Some(Box::new(g)) };
+            }
         }
     }
 

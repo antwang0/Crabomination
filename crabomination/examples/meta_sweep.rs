@@ -50,6 +50,7 @@
 //!                       creature, a card plays as beside three printed so
 //!   meta_sweep unbotted  castable from the hand, and no play of a pod's bot
 //!   meta_sweep shunned   a way of playing it that is offered to a person and never weighed by one
+//!   meta_sweep spurned   a zone a permission opens that a bot with nothing else to do plays nothing from
 //!   meta_sweep sided     whose things a pod's bot aims its casts at
 //!   meta_sweep burnt, shrunk, given  a creature dead of damage, of no toughness, or
 //!                       sacrificed leaves what a destroyed one does
@@ -1574,6 +1575,7 @@ const EVERY_CARD: &[&str] = &[
     "tagged",
     "offered",
     "permits",
+    "spurned",
     "blinktgt",
     "buried",
     "carried",
@@ -1725,7 +1727,7 @@ fn main() {
                 "ways" => ways::events(),
                 "barred" | "labelled" => carried::ZONES.to_vec(),
                 "tagged" => vec!["upkeep"],
-                "permits" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
+                "permits" | "spurned" => vec!["upkeep", "etb", "damage", "act0", "act1", "act2"],
                 "shut" | "fees" | "offered" => vec!["upkeep", "etb", "die"],
                 "unspelled" => vec!["x spell", "creature", "artifact"],
                 _ if once => vec!["gone", "shot", "tapped", "upkeep", "attack", "enter", "die", "cast", "act0"],
@@ -1845,6 +1847,7 @@ fn main() {
                     "tagged" => states::tagged(&def, ev),
                     "offered" => states::offered(&def, ev),
                     "permits" => states::permits(&def, ev),
+                    "spurned" => states::spurned(&def, ev),
                     "halved" => partly::halved(&def, ev),
                     "stacked" => partly::stacked(&def, ev),
                     "buried" => subject::buried(&def, ev),
