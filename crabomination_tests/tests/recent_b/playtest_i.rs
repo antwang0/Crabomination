@@ -117,10 +117,11 @@ fn gomif_goes_past_max_speed() {
         p.speed = 4;
     }
     g.active_player_idx = 0;
-    g.adjust_life(1, -1);
+    cast(&mut g, catalog::shock(), &[Target::Player(1)]);
     assert_eq!((g.players[0].speed, pt(&g, gomif)), (5, (5, 2)));
     g.active_player_idx = 1;
-    g.adjust_life(0, -1);
+    let hurt = crabomination::effect::Effect::LoseLife { who: crabomination::effect::Selector::You, amount: crabomination::effect::Value::ONE };
+    resolve(&mut g, &hurt, gomif, 0);
     assert_eq!(g.players[1].speed, 4);
 }
 

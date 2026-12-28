@@ -280,15 +280,7 @@ pub fn norwood_priestess() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
                 filter: R::Creature.and(R::HasColor(Color::Green)),

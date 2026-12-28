@@ -51,22 +51,6 @@ fn kathril_keywords() -> Vec<Keyword> {
     ]
 }
 
-/// "This has [kw] as long as [count] ≥ 1", one static per keyword.
-fn keyword_while(kws: Vec<Keyword>, count: impl Fn(R) -> Value) -> Vec<StaticAbility> {
-    kws.into_iter()
-        .map(|kw| StaticAbility {
-            description: "Has this keyword while a matching creature card is there.",
-            effect: StaticEffect::PumpTeamIf {
-                condition: Predicate::ValueAtLeast(count(R::Creature.and(R::HasKeyword(kw.clone()))), Value::ONE),
-                applies_to: Selector::This,
-                power: 0,
-                toughness: 0,
-                keywords: vec![kw],
-            },
-        })
-        .collect()
-}
-
 /// Kathril, Aspect Warper — entering, a counter of each listed keyword a
 /// creature card in your graveyard has, on a creature you control; a +1/+1
 /// counter on Kathril per counter placed.
@@ -483,7 +467,10 @@ pub fn soulflayer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Delve],
         links_delved_cards: true,
-        static_abilities: keyword_while(kws, Value::CardsExiledWithSourceMatching),
+        static_abilities: vec![StaticAbility {
+            description: "Has each listed keyword a creature card exiled with its delve ability has.",
+            effect: StaticEffect::GainKeywordsOfCards { from: KeywordDonors::CreatureCardsExiledWithSource, keywords: kws },
+        }],
         ..creature("Soulflayer", cost(&[generic(4), b(), b()]), vec![CreatureType::Demon], 4, 4)
     }
 }

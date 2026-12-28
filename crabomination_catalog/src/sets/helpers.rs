@@ -706,3 +706,31 @@ pub fn shuffle_back(max: u8) -> Effect {
         Effect::ShuffleLibrary { who: PlayerRef::Target(0) },
     ])
 }
+
+/// `steps` of the turn's first combat phase, or of the phases before it (CR 506.8d).
+fn before_first_combat_reaches(steps: &[crate::game::types::TurnStep]) -> Predicate {
+    Predicate::All(vec![Predicate::IsFirstCombatPhaseThisTurn, crate::effect::shortcut::cast_in_steps(steps)])
+}
+
+/// "… only before attackers are declared": before the turn's first declare attackers step begins (CR 506.8a).
+pub fn before_attackers() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat])
+}
+
+/// "… only during your turn, before attackers are declared."
+pub fn your_turn_before_attackers() -> Predicate {
+    Predicate::All(vec![Predicate::IsTurnOf(PlayerRef::You), before_attackers()])
+}
+
+/// "… only before blockers are declared" (CR 506.8b).
+pub fn before_blockers() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat, DeclareAttackers])
+}
+
+/// "… only before the combat damage step", a first-strike one included (CR 510.4).
+pub fn before_combat_damage() -> Predicate {
+    use crate::game::types::TurnStep::*;
+    before_first_combat_reaches(&[Untap, Upkeep, Draw, PreCombatMain, BeginCombat, DeclareAttackers, DeclareBlockers])
+}

@@ -542,6 +542,7 @@ impl Effect {
             E::CopySpellForEachOtherTarget { .. } => "copy the spell for each other target it could have".into(),
             E::SetSourceChosenNumber(n) => format!("its number becomes {n}"),
             E::BumpSourceChosenNumber => "its number goes up by one".into(),
+            E::IncreaseSpeed => "your speed increases by 1".into(),
             E::EndMonarchy => "there is no monarch any more".into(),
             E::WarpWorld { .. } => "each player shuffles their permanents into their library and puts permanents from that many cards onto the battlefield".into(),
             _ => self.spell_words(),

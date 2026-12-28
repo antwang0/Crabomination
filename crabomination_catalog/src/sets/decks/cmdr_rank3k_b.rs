@@ -8,7 +8,6 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, on_attack, on_dies, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
-use crate::game::types::TurnStep;
 use crate::mana::{b, cost, g, generic, r, u, w, Color, ManaCost};
 use std::sync::Arc;
 
@@ -143,15 +142,7 @@ pub fn xiahou_dun_the_one_eyed() -> CardDefinition {
         keywords: vec![Keyword::Horsemanship],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Move {
                 what: target_filtered(R::HasColor(Color::Black).and(R::InYourGraveyard)),
                 to: ZoneDest::Hand(PlayerRef::You),

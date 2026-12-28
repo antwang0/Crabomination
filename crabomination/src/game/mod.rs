@@ -8064,25 +8064,29 @@ impl GameState {
             self.players[seat].life_lost_this_turn =
                 self.players[seat].life_lost_this_turn.saturating_add(delta.unsigned_abs());
             self.wake_opponent_life_loss_grants(seat);
-            // CR 702.179 — the active player's speed increases by 1 (capped at
-            // 4), once on their own turn, the first time an opponent loses life.
+            // CR 702.179d — "whenever one or more opponents lose life during your turn, if your speed is
+            // less than 4, your speed increases by 1", once each turn: a trigger with no source.
             for active in self.active_team_members() {
                 if active < self.players.len()
-                    && self.players[active].speed >= 1
                     && !self.players[active].speed_increased_this_turn
-                    && (self.players[active].speed < 4
-                        || self.battlefield.iter().any(|c| {
-                            c.controller == active
-                                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpeedUncapped))
-                        }))
+                    && self.speed_can_increase(active)
                     && !self.same_team(seat, active)
                 {
-                    self.players[active].speed += 1;
                     self.players[active].speed_increased_this_turn = true;
+                    let up = crate::game::types::TriggerPush::new(CardId(0), active, crate::effect::Effect::IncreaseSpeed).build();
+                    self.scratch.pending_cost_triggers.push(up);
                 }
             }
         }
         new_total
+    }
+
+    /// CR 702.179d-e — `seat` has a speed, and it isn't at its most.
+    pub(crate) fn speed_can_increase(&self, seat: usize) -> bool {
+        let uncapped = |c: &CardInstance| {
+            c.controller == seat && self.live_statics(c).iter().any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpeedUncapped))
+        };
+        self.players[seat].speed >= 1 && (self.players[seat].speed < 4 || self.battlefield.iter().any(uncapped))
     }
 
     /// Like [`adjust_life`] but returns the *applied* delta — after the
@@ -17029,6 +17033,11 @@ impl GameState {
                     use crate::effect::KeywordDonors as D;
                     let donors: Vec<&crate::card::CardInstance> = match *from {
                         D::ExiledWithSource => self.exile.iter().filter(|c| c.exiled_with == Some(card.id)).collect(),
+                        D::CreatureCardsExiledWithSource => self
+                            .exile
+                            .iter()
+                            .filter(|c| c.exiled_with == Some(card.id) && self.computed_is_creature(c))
+                            .collect(),
                         // CR 111.8 — a token in a graveyard is no card.
                         D::CreatureCardsInGraveyards => self
                             .players

@@ -6643,6 +6643,8 @@ pub enum Effect {
         #[serde(default)]
         up_to: bool,
     },
+    /// CR 702.179d — your speed increases by 1, to 4 at most: what a player's speed triggers.
+    IncreaseSpeed,
     /// CR 702.179f — if `who`'s speed is greater than each other player's,
     /// reduce it by 1, not below 1 (Spikeshell Harrier).
     ReduceSpeedIfFastest { who: PlayerRef },

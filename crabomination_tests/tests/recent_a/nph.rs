@@ -813,6 +813,7 @@ fn omen_machine_plays_the_exiled_card() {
         g.players[0].library.clear();
         let id = g.add_card_to_library(0, top);
         g.add_card_to_library(0, catalog::island());
+        g.turn_number = 3;
         g.step = TurnStep::Upkeep;
         let _ = g.advance_step(Vec::new());
         drain_stack(&mut g);

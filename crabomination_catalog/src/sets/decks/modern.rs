@@ -57629,7 +57629,6 @@ pub fn conspicuous_snoop() -> CardDefinition {
 /// opponent discards two. Only during your turn, before combat.
 pub fn cao_cao_lord_of_wei() -> CardDefinition {
     use crate::card::ActivatedAbility;
-    use crate::game::types::TurnStep;
     CardDefinition {
         name: "Cao Cao, Lord of Wei",
         cost: cost(&[generic(3), b(), b()]),
@@ -57643,16 +57642,7 @@ pub fn cao_cao_lord_of_wei() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    // "before attackers are declared" includes beginning of combat.
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Discard {
                 who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(2),

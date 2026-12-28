@@ -32,21 +32,8 @@ fn draw(n: i32) -> Effect {
     Effect::Draw { who: Selector::You, amount: Value::Const(n) }
 }
 
-/// "Activate only during your turn, before attackers are declared."
-fn before_attackers() -> Option<Predicate> {
-    Some(Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::Upkeep),
-            Predicate::CurrentStepIs(TurnStep::Draw),
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::BeginCombat),
-        ]),
-    ]))
-}
-
 fn tap_before_attackers(effect: Effect) -> ActivatedAbility {
-    ActivatedAbility { tap_cost: true, condition: before_attackers(), effect, ..Default::default() }
+    ActivatedAbility { tap_cost: true, condition: Some(crate::sets::your_turn_before_attackers()), effect, ..Default::default() }
 }
 
 fn advisor() -> Vec<CreatureType> {

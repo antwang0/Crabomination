@@ -5897,6 +5897,8 @@ pub struct LoyaltyAbility {
 pub enum KeywordDonors {
     /// Cards exiled with the source (Death-Mask Duplicant).
     ExiledWithSource,
+    /// Creature cards exiled with the source (Soulflayer).
+    CreatureCardsExiledWithSource,
     /// Creature cards in any graveyard (Cairn Wanderer).
     CreatureCardsInGraveyards,
     /// Exiled creature cards with a counter of this kind (Rayami's blood).

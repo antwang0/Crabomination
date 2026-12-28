@@ -461,6 +461,8 @@ fn steps_of(p: &Predicate, steps: &mut Vec<TurnStep>, yours: &mut bool) -> Optio
         }
         Predicate::CurrentStepIs(step) => steps.push(*step),
         Predicate::IsTurnOf(PlayerRef::You) => *yours = true,
+        // The first combat of the turn is the one meant (CR 506.8d).
+        Predicate::IsFirstCombatPhaseThisTurn => {}
         _ => return None,
     }
     Some(())
@@ -486,6 +488,10 @@ fn when_words(p: &Predicate) -> Option<String> {
             format!("it's {your}, before attackers are declared")
         }
         _ if has(TurnStep::BeginCombat) && has(TurnStep::EndCombat) && !has(TurnStep::PreCombatMain) => "it's combat".into(),
+        _ if has(TurnStep::Upkeep) && has(TurnStep::DeclareAttackers) && !has(TurnStep::CombatDamage) => {
+            let point = if has(TurnStep::DeclareBlockers) { "the combat damage step" } else { "blockers are declared" };
+            format!("it's {your}, before {point}")
+        }
         _ if has(TurnStep::Upkeep) && has(TurnStep::DeclareAttackers) && !has(TurnStep::EndCombat) => {
             format!("it's {your}, before the end of combat")
         }

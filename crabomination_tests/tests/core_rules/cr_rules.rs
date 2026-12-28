@@ -6590,21 +6590,32 @@ fn cr_702_179_speed_increments_once_per_turn_capped_at_four() {
     let mut g = two_player_game();
     g.active_player_idx = 0;
     g.players[0].speed = 1; // engine already running
-    // First opponent life loss this turn → 1 → 2.
-    g.adjust_life(1, -3);
+    let lose = |g: &mut GameState, who: usize| {
+        let lost = crabomination::effect::Effect::LoseLife {
+            who: crabomination::effect::Selector::Player(crabomination::effect::PlayerRef::Seat(who)),
+            amount: crabomination::effect::Value::Const(3),
+        };
+        let ev = g.resolve_effect(&lost, &crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None)).unwrap();
+        g.dispatch_triggers_for_events(&ev);
+        let waiting = g.stack.len();
+        drain_stack(g);
+        waiting
+    };
+    // First opponent life loss this turn → 1 → 2, by a trigger.
+    assert_eq!(lose(&mut g, 1), 1);
     assert_eq!(g.players[0].speed, 2, "first opp life-loss bumps speed");
     // A second loss the same turn does nothing (once per turn).
-    g.adjust_life(1, -3);
+    assert_eq!(lose(&mut g, 1), 0);
     assert_eq!(g.players[0].speed, 2, "only once per turn");
     // From speed 4 it never rises further, even on a fresh turn.
     g.players[0].speed = 4;
     g.players[0].speed_increased_this_turn = false;
-    g.adjust_life(1, -3);
+    assert_eq!(lose(&mut g, 1), 0);
     assert_eq!(g.players[0].speed, 4, "capped at maximum speed 4");
     // The active player's *own* life loss never bumps their speed.
     g.players[0].speed = 1;
     g.players[0].speed_increased_this_turn = false;
-    g.adjust_life(0, -3);
+    assert_eq!(lose(&mut g, 0), 0);
     assert_eq!(g.players[0].speed, 1, "your own life loss doesn't advance your engine");
 }
 

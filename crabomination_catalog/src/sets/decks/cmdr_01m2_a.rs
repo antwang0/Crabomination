@@ -1810,19 +1810,10 @@ pub fn shu_elite_infantry() -> CardDefinition {
 /// Shu Farmer — {1}{W} 1/1 Human. {T}: gain 1 life, only during your turn
 /// before attackers are declared.
 pub fn shu_farmer() -> CardDefinition {
-    use crate::game::types::TurnStep as S;
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(
-                    [S::Upkeep, S::Draw, S::PreCombatMain, S::BeginCombat]
-                        .into_iter()
-                        .map(Predicate::CurrentStepIs)
-                        .collect(),
-                ),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],

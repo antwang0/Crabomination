@@ -574,19 +574,7 @@ pub fn during_combat() -> Predicate {
     ])
 }
 
-/// "Activate only during your turn, before attackers are declared."
-pub fn your_turn_before_attackers() -> Predicate {
-    Predicate::All(vec![
-        your_turn(),
-        cast_in_steps(&[
-            TurnStep::Untap,
-            TurnStep::Upkeep,
-            TurnStep::Draw,
-            TurnStep::PreCombatMain,
-            TurnStep::BeginCombat,
-        ]),
-    ])
-}
+pub use crate::sets::your_turn_before_attackers;
 
 /// "… only during the declare attackers step and only if you've been attacked this step."
 pub fn when_attacked() -> Predicate {

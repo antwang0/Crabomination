@@ -551,7 +551,7 @@ pub fn rapid_fire() -> CardDefinition {
         name: "Rapid Fire",
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Instant],
-        cast_only_before_blockers: true,
+        cast_condition: Some(crate::sets::before_blockers()),
         effect: Effect::Seq(vec![
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature),

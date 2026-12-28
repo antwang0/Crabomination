@@ -55,19 +55,6 @@ fn counter_unless(n: u32) -> Effect {
     }
 }
 
-/// "Activate only during your turn, before attackers are declared."
-fn your_turn_before_attackers() -> Predicate {
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::Upkeep),
-            Predicate::CurrentStepIs(TurnStep::Draw),
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::BeginCombat),
-        ]),
-    ])
-}
-
 /// "At the beginning of your end step, if …" (an intervening if, CR 603.4).
 fn your_end_step_if(cond: Predicate, effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
@@ -416,7 +403,7 @@ pub fn coastal_wizard() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(your_turn_before_attackers()),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Move {
                 what: both(target_filtered(R::Creature.and(R::OtherThanSource)), Selector::This),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

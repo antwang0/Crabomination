@@ -2164,6 +2164,7 @@ fn malignant_growth_bills_the_extra_draws() {
         g.add_card_to_library(1, catalog::grizzly_bears());
     }
     g.active_player_idx = 1;
+    g.turn_number = 2;
     g.step = TurnStep::Upkeep;
     while g.step != TurnStep::PreCombatMain {
         g.perform_action(GameAction::PassPriority).expect("pass");

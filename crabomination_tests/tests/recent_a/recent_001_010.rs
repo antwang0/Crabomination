@@ -2649,13 +2649,19 @@ mod recent {
         g.active_player_idx = 0;
         g.players[0].speed = 1;
         g.adjust_life(1, -1); // opponent loses life on your turn → +1
+        g.dispatch_triggers_for_events(&[]);
+        drain_stack(&mut g);
         assert_eq!(g.players[0].speed, 2);
         g.adjust_life(1, -3); // same turn → no further bump
+        g.dispatch_triggers_for_events(&[]);
+        drain_stack(&mut g);
         assert_eq!(g.players[0].speed, 2);
         // A player with no speed yet isn't started by a life-loss event.
         g.active_player_idx = 1;
         g.players[1].speed_increased_this_turn = false;
         g.adjust_life(0, -1);
+        g.dispatch_triggers_for_events(&[]);
+        drain_stack(&mut g);
         assert_eq!(g.players[1].speed, 0, "no speed yet → life loss doesn't start it");
     }
 
@@ -2666,6 +2672,8 @@ mod recent {
         g.active_player_idx = 0;
         g.players[0].speed = 4;
         g.adjust_life(1, -1);
+        g.dispatch_triggers_for_events(&[]);
+        drain_stack(&mut g);
         assert_eq!(g.players[0].speed, 4);
     }
 

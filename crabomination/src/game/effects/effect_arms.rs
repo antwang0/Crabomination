@@ -287,7 +287,7 @@ pub(super) fn arm_group(effect: &Effect) -> u8 {
         | E::Incubate { .. } | E::Amass { .. } | E::LoyaltyAbilitiesTwiceThisTurn { .. }
         | E::JaceLoyaltyAtInstantSpeedThisTurn { .. } | E::SpellBecomesCopyOf { .. } | E::CopyChapterOf { .. }
         | E::EndMonarchy { .. } | E::BecomeCopyOfRandomCard { .. } | E::StakeLife { .. } | E::ResetCommanderTax { .. }
-        | E::ForgetCommanderDamage { .. } | E::ReduceSpeedIfFastest { .. } | E::EmpowerJace { .. }
+        | E::ForgetCommanderDamage { .. } | E::ReduceSpeedIfFastest { .. } | E::IncreaseSpeed { .. } | E::EmpowerJace { .. }
         | E::CreateTokenAttacking { .. } | E::JoinCombatAttacking { .. } | E::JoinCombatAttackingPlayer { .. }
         | E::JoinCombatAttackingChosen { .. } | E::JoinCombatAttackingUntapped { .. }
         | E::TokenCopyAttackingUntilEndOfCombat { .. } | E::TokenCopyTappedAttacking { .. } | E::Myriad { .. }

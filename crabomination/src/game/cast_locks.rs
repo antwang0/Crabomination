@@ -328,7 +328,7 @@ impl GameState {
 
     /// When in the turn, and beside whom, `p` may cast `def` at all: "cast this spell only during combat" (Cauldron Dance), "..
     /// before blockers are declared" (Blaze of Glory), ".. after" (Flash Foliage), ".. before attackers are declared" (Master
-    /// Warcraft: up to an attacker on the board), ".. before combat or during combat before blockers are declared" (Berserker's
+    /// Warcraft: up to the declare attackers step, CR 506.8a), ".. before combat or during combat before blockers are declared" (Berserker's
     /// Frenzy); CR 205.4e, a legendary instant or sorcery.
     pub(crate) fn cast_window_open(&self, p: usize, def: &crate::card::CardDefinition) -> bool {
         use crate::TurnStep as S;
@@ -336,9 +336,9 @@ impl GameState {
         let early = || matches!(self.step, S::Untap | S::Upkeep | S::Draw | S::PreCombatMain | S::BeginCombat | S::DeclareAttackers);
         !(def.cast_only_during_combat && !combat
             || def.cast_only_after_blockers && !(combat && self.blockers_declared)
-            || def.cast_only_before_blockers && (!combat || self.blockers_declared)
-            || def.cast_only_before_attackers && !(self.attacking.is_empty() && early())
-            || def.cast_only_before_blockers_step && (self.blockers_declared || !early()))
+            || def.cast_only_before_blockers && !matches!(self.step, S::BeginCombat | S::DeclareAttackers)
+            || def.cast_only_before_attackers && !(early() && self.step != S::DeclareAttackers && self.combat_phases_this_turn <= 1)
+            || def.cast_only_before_blockers_step && !early())
             && self.legendary_spell_castable(p, def)
     }
 

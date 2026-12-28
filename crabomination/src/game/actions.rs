@@ -1001,6 +1001,11 @@ pub fn is_mana_ability_public(effect: &Effect) -> bool {
 
 /// CR 605.1a — an activated ability is a mana ability when it could add mana
 /// to a player's pool, doesn't require a target, and isn't a loyalty ability.
+/// Circling Vultures' "you may discard this card" (CR 116.2e): a cost and nothing for it.
+fn special_discard(a: &crate::effect::ActivatedAbility) -> bool {
+    a.discard_self_cost && matches!(a.effect, Effect::Noop)
+}
+
 /// A mana ability resolves immediately, without the stack and without a
 /// priority round.
 ///
@@ -22539,7 +22544,7 @@ impl GameState {
             | A::ActivateAbilityWaterbend { card_id, ability_index, .. } => {
                 // Allow mana abilities (CR 702.61b).
                 let ability = self.ability_named(*card_id, *ability_index);
-                !ability.is_some_and(|a| is_mana_ability(&a.effect))
+                !ability.is_some_and(|a| is_mana_ability(&a.effect) || special_discard(&a))
             }
             _ => false,
         }
@@ -24272,6 +24277,13 @@ impl GameState {
             && !ability.effect.requires_target()
             && ability.effect.target_filter_for_slot_in_mode(0, chosen_mode).is_none();
         let (target, additional_targets) = if stray { (None, Vec::new()) } else { (target, additional_targets) };
+
+        // CR 116.2e — "you may discard Circling Vultures any time you could cast
+        // an instant" is a special action: no activation, nothing on the stack.
+        if special_discard(ability) && self.players[p].hand.iter().any(|c| c.id == card_id) {
+            self.discard_card_not_effect(p, card_id, events);
+            return Ok(());
+        }
 
         // CR 733.3 — before any cost is paid, so a rejected announcement
         // leaves no trace. Not for a mana ability: the auto-tapper announces

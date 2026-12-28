@@ -7493,8 +7493,8 @@ pub struct CardDefinition {
     #[serde(default)]
     pub ante_only: bool,
     /// "Cast this spell only before attackers are declared" (Master Warcraft).
-    /// Gated in the cast-timing check: legal until the Declare Attackers step
-    /// has produced attackers.
+    /// Gated in the cast-timing check: legal until the turn's first declare
+    /// attackers step begins (CR 506.8a, 506.8d).
     #[serde(default)]
     pub cast_only_before_attackers: bool,
     /// "Cast this spell only before combat or during combat before blockers

@@ -916,6 +916,64 @@ impl GameState {
         self.damage_is_unpreventable(source, combat_masked(prevent_static_scan(self), combat))
     }
 
+    /// "If damage would be dealt to this while it has a [kind] counter, prevent that damage and remove
+    /// that many counters" (Polukranos, Unchained): whether it applies to `amount` for `cid`. The counters
+    /// go though the damage can't be prevented (CR 615.12).
+    fn shed_counters_for_damage(
+        &mut self,
+        cid: crate::card::CardId,
+        amount: u32,
+        combat: bool,
+        prevented: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
+        if amount == 0 {
+            return false;
+        }
+        let Some((kind, single, deal_removed, or_sacrifice)) = self.battlefield_find(cid).and_then(|c| {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
+                crate::effect::StaticEffect::PreventDamageByRemovingCounters { kind, single, even_without, deal_removed, or_sacrifice } => {
+                    (even_without || c.counter_count(kind) > 0 || combat && self.scratch.combat_counter_shed.contains(&cid))
+                        .then_some((kind, single, deal_removed, or_sacrifice))
+                }
+                _ => None,
+            })
+        }) else {
+            return false;
+        };
+        if prevented {
+            events.push(GameEvent::DamagePrevented { amount, to_player: None, to_card: Some(cid) });
+        }
+        // Damage dealt together is one event: one counter, not one a source.
+        if single && combat {
+            if self.scratch.combat_counter_shed.contains(&cid) {
+                return true;
+            }
+            self.scratch.combat_counter_shed.push(cid);
+        }
+        // CR 122.8-style bookkeeping: the counters removed are an event
+        // (Protean Hydra's "whenever a +1/+1 counter is removed").
+        if let Some(c) = self.battlefield_find_mut(cid) {
+            let had = c.counter_count(kind);
+            c.remove_counters(kind, if single { 1 } else { amount });
+            let removed = had - c.counter_count(kind);
+            let controller = c.controller;
+            if removed > 0 {
+                events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
+                // CR 603.12 — Magma Pummeler's "when counters are removed
+                // this way, it deals that much damage to any target".
+                if deal_removed {
+                    self.queue_prevention_reflexive_damage(cid, controller, removed, false);
+                }
+            }
+            // Underdark Beholder: "If you can't, sacrifice it."
+            if or_sacrifice && removed < amount {
+                self.sacrifice_by(&EffectContext::for_ability(cid, controller, None), cid, controller, events);
+            }
+        }
+        true
+    }
+
     /// [`apply_prevention_shields`](Self::apply_prevention_shields) with
     /// [`prevent_static_scan`]'s mask: each battlefield-static leg of the
     /// funnel is skipped when no permanent carries its family. See
@@ -952,6 +1010,11 @@ impl GameState {
                         placer: self.resolution_causer,
                     });
                 }
+            }
+            if let EntityRef::Permanent(cid) = ent
+                && statics & prevent_static::REMOVE_COUNTERS != 0
+            {
+                self.shed_counters_for_damage(cid, amount, combat, false, events);
             }
             // A redirection or "destroy it instead" prevents nothing, so it still applies.
             return if self.turn.prevention_shields.iter().any(replaces_damage) {
@@ -1404,58 +1467,10 @@ impl GameState {
                 return 1;
             }
         }
-        // "If damage would be dealt to this while it has a [kind] counter,
-        // prevent that damage and remove that many counters" (Polukranos,
-        // Unchained). Prevents the whole event; removes min(amount, counters).
-        if statics & prevent_static::REMOVE_COUNTERS != 0
-            && let EntityRef::Permanent(cid) = ent
-            && amount > 0
-            && let Some((kind, single, deal_removed, or_sacrifice)) = self.battlefield_find(cid).and_then(|c| {
-                self.live_statics(c).iter().find_map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::PreventDamageByRemovingCounters {
-                        kind,
-                        single,
-                        even_without,
-                        deal_removed,
-                        or_sacrifice,
-                    } => (even_without || c.counter_count(kind) > 0 || combat && self.scratch.combat_counter_shed.contains(&cid))
-                        .then_some((kind, single, deal_removed, or_sacrifice)),
-                    _ => None,
-                })
-            })
+        if let EntityRef::Permanent(cid) = ent
+            && statics & prevent_static::REMOVE_COUNTERS != 0
+            && self.shed_counters_for_damage(cid, amount, combat, true, events)
         {
-            events.push(GameEvent::DamagePrevented {
-                amount,
-                to_player: None,
-                to_card: Some(cid),
-            });
-            // Damage dealt together is one event: one counter, not one a source.
-            if single && combat {
-                if self.scratch.combat_counter_shed.contains(&cid) {
-                    return 0;
-                }
-                self.scratch.combat_counter_shed.push(cid);
-            }
-            // CR 122.8-style bookkeeping: the counters removed are an event
-            // (Protean Hydra's "whenever a +1/+1 counter is removed").
-            if let Some(c) = self.battlefield_find_mut(cid) {
-                let had = c.counter_count(kind);
-                c.remove_counters(kind, if single { 1 } else { amount });
-                let removed = had - c.counter_count(kind);
-                let controller = c.controller;
-                if removed > 0 {
-                    events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
-                    // CR 603.12 — Magma Pummeler's "when counters are removed
-                    // this way, it deals that much damage to any target".
-                    if deal_removed {
-                        self.queue_prevention_reflexive_damage(cid, controller, removed, false);
-                    }
-                }
-                // Underdark Beholder: "If you can't, sacrifice it."
-                if or_sacrifice && removed < amount {
-                    self.sacrifice_by(&EffectContext::for_ability(cid, controller, None), cid, controller, events);
-                }
-            }
             return 0;
         }
         // Phyrexian Vindicator — "If damage would be dealt to this creature,

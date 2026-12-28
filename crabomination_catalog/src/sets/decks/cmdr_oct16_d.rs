@@ -94,18 +94,7 @@ pub fn cinderbones() -> CardDefinition {
 /// "{T}: 1 damage to any target", optionally gated to "only during your turn,
 /// before attackers are declared".
 fn pinger(name: &'static str, types: Vec<CreatureType>, before_attackers: bool) -> CardDefinition {
-    let condition = before_attackers.then(|| {
-        Predicate::All(vec![
-            Predicate::IsTurnOf(PlayerRef::You),
-            Predicate::Any(vec![
-                Predicate::CurrentStepIs(TurnStep::Untap),
-                Predicate::CurrentStepIs(TurnStep::Upkeep),
-                Predicate::CurrentStepIs(TurnStep::Draw),
-                Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                Predicate::CurrentStepIs(TurnStep::BeginCombat),
-            ]),
-        ])
-    });
+    let condition = before_attackers.then(crate::sets::your_turn_before_attackers);
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

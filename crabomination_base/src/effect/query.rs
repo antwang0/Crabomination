@@ -2707,7 +2707,7 @@ impl Effect {
             Effect::CopyNextInstantSorceryThisTurn { .. } => false,
             Effect::ShuffleLibrary { who } | Effect::ExchangeGreatest { with: who, .. } => player_has_target(who),
             Effect::ReduceSpeedIfFastest { who } => player_has_target(who),
-            Effect::ResetCommanderTax | Effect::EndMonarchy | Effect::RetireCommanders | Effect::AdditionalStepAfterPhase { .. } => false,
+            Effect::IncreaseSpeed | Effect::ResetCommanderTax | Effect::EndMonarchy | Effect::RetireCommanders | Effect::AdditionalStepAfterPhase { .. } => false,
             Effect::BecomeCopyOfRandomCard { what, .. }
             | Effect::SpellBecomesCopyOf { what, .. }
             | Effect::CopyChapterOf { what, .. } => sel_has_target(what),

@@ -362,7 +362,7 @@ pub fn ordruun_mentor() -> CardDefinition {
 pub fn nettling_imp() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![only_if(
-            Predicate::All(vec![not(your_turn()), before_attackers()]),
+            Predicate::All(vec![not(your_turn()), crate::sets::before_attackers()]),
             tap_act(
                 cost(&[]),
                 seq(vec![
@@ -1802,21 +1802,6 @@ fn pick_four(lands: Selector, who: PlayerRef) -> Effect {
 
 fn blue_or_black() -> R {
     color(Color::Blue).or(color(Color::Black))
-}
-
-/// Before the active player's attackers are declared.
-fn before_attackers() -> Predicate {
-    Predicate::Any(
-        [
-            TurnStep::Untap,
-            TurnStep::Upkeep,
-            TurnStep::Draw,
-            TurnStep::PreCombatMain,
-            TurnStep::BeginCombat,
-        ]
-        .map(Predicate::CurrentStepIs)
-        .to_vec(),
-    )
 }
 
 fn aimed() -> R {

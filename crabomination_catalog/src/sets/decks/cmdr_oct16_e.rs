@@ -1180,20 +1180,6 @@ pub fn the_falcon_sam_wilson() -> CardDefinition {
 
 // ── Lady Sun ────────────────────────────────────────────────────────────────
 
-/// "Activate only during your turn, before attackers are declared."
-fn your_turn_before_attackers() -> Predicate {
-    Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::You),
-        Predicate::Any(vec![
-            Predicate::CurrentStepIs(TurnStep::Untap),
-            Predicate::CurrentStepIs(TurnStep::Upkeep),
-            Predicate::CurrentStepIs(TurnStep::Draw),
-            Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-            Predicate::CurrentStepIs(TurnStep::BeginCombat),
-        ]),
-    ])
-}
-
 /// Lady Sun — {1}{U}{U} legendary 1/1 Human Advisor. {T}: return Lady Sun and
 /// another target creature to their owners' hands; only during your turn,
 /// before attackers are declared.
@@ -1201,7 +1187,7 @@ pub fn lady_sun() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(your_turn_before_attackers()),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::Move {
                 what: both(target_filtered(R::Creature.and(R::OtherThanSource)), Selector::This),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

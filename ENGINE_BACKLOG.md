@@ -198,10 +198,26 @@ end is done; `anom`-style keyword statistics over the whole dump found one card 
 - 5κ. **Gates (two-hundred-thirty-fifth, `01WRuXc3q8`):** `crabomination_tests` 33,010 / 0 strict (precon long pole excluded; goldens and pod digests unchanged); the other crates (client excluded) 2,121 / 0; release-fast typecheck clean. Pods with debug assertions on (`opt-level=1`), seeds 34620-34655, 2-8 seats, the unseated catalog dealt in, half of them conceding: 10,346 games, **1 panic** (34637, fixed and replayed), 0 stalls. Not run: `--bench`, the client, clippy. Next pod seeds: past 34799.
 - 5θ. **Gates (two-hundred-thirty-fourth, `01WRuXc6Hz`), on `97cf0871`:** `crabomination_tests` 32,885 / 0 strict (precon long pole excluded; goldens, pod digests and audit gates in it); the other crates (client excluded) 2,121 / 1, `GameState`'s size, fixed and the 222 cow / format / view / pod tests re-run; release-fast typecheck clean. Debug pods 34560-34564 and 34570-34573 with the run's cards dealt in, 2-6 seats: **0 panics, 0 stalls**; without Platinum Persecutor 48 of 48 decided (with it nobody can lose, so 1 game in 5 or so draws or runs to the action cap). Not run: clippy, the client, `--bench`.
 
-## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-fourth, `01WRuXc3d6` routine)
+## LANDED 2026-12-28 (`modern_decks` two-hundred-sixty-fourth, `01WRuXc3d6` routine) — the subrules nobody had named, team games first
 
-Pod seeds 37900-37999; tests `recent_b::{quill_*,playtest_za}`; `decks::playtest_za` (Mystery Booster 2 and Unknown Event cards that need one small thing each); judge questions on old, odd cards; an
-`ApplyToTargets` whose body is a `Seq`.
+Claimed: pod seeds 37900-37999; tests `recent_b::quill_{a..h}`, `core_rules::{cr_801_b,cr_805_b,cr_810}`. 💡 **`scripts/cr_coverage.py --uncited` against the CR text: a test for each subrule no test or comment names failed one time in
+four**, where a judge question on well-trodden cards failed one time in forty. What is left of the list: layers and timestamps (613.7m-n, 613.8c), copies (707.9c-g, 707.10e), merged and flip cards (731.2f-h, 731.3a-e), Two-Headed Giant Planechase (901.12).
+
+- ✅ **CR 810.8a-b: a Two-Headed Giant team loses with either of its players.** One who was decked, conceded or was told "you lose the game" left the other playing on; `award_win` put the winner's own teammate out. A Platinum
+  Angel, a Phyrexian Unlife and an Abyssal Persecutor are the team's (`pool_mates`).
+- ✅ **CR 810.9g-h, 810.10: "can't gain life", "can't lose life", nor pay any, and "can't get poison counters" hold for the team**; poison is read (Leeches, corrupted, Chained Throatseeker, proliferate) and removed as the
+  team's (`effective_poison`, `take_poison`).
+- ✅ **CR 805.8: one effect that skips a turn or a combat for both teammates skips one** (`one_a_turn`), and who controls a player's turn or combat (Mindslaver) controls the team's.
+- ✅ **CR 801.8-801.15: a limited range of influence** (the Emperor) stops statics, "your opponents" locks (`reaches_foe`), attachments, the world rule, "you win the game" and "the game is a draw" (`game/range.rs`). **OPEN:** a
+  static that says "players" or "each player" and is no layer effect (Rule of Law, Leyline of Punishment) still reaches the whole table.
+- ✅ **CR 614.10: "skip your draw step"** (Necropotence, Colfenor's Plans), a skipped next draw step and Fasting's skip the step: a Howling Mine heard it begin, and players got priority in it. CR 614.10a: "skip your next turn"
+  (Meditate, Chronatog) is spent on an extra turn, which is the next one.
+- ✅ **CR 702.179d: speed goes up by a trigger**, once a turn, that waits on the stack and can be countered.
+- ✅ **CR 615.12: what can't be prevented still costs the counter** (Oathsworn Knight, Polukranos, Unchained, the Phantoms).
+- ✅ **CR 702.1c: "if it has hexproof" hands on the variant it has** (Soulflayer, Urborg Scavengers: `GainKeywordsOfCards`).
+- ✅ **CR 731.2i: a mutated pile transforms by its double-faced cards**, wherever in it they are. CR 702.22i: an effect that blocks one of a band blocks the band. CR 116.2e: discarding a Circling Vultures is a special action.
+- 🔎 Dry: 27 questions on counters and locks, 24 on Eye of the Storm, Shared Fate and their like, 24 on hands, worlds, orbs and who wins; a census of cards sharing a line and not its encoding (all of its real rows are in
+  `commander_texts`); the client's boards, menu and lobby on a software-rendered screen.
 
 ## CLAIMED 2026-12-28 (`modern_decks` two-hundred-sixty-third, `01WRuXc5Pi` routine)
 

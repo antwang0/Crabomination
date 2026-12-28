@@ -25942,6 +25942,14 @@ impl GameState {
                 }
                 Ok(())
             }
+            Effect::IncreaseSpeed => {
+                let p = ctx.controller;
+                if self.speed_can_increase(p) {
+                    self.players[p].speed += 1;
+                }
+                Ok(())
+            }
+
             Effect::ReduceSpeedIfFastest { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
                 let speed = self.players[p].speed;

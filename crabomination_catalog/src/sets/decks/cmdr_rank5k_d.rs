@@ -9,7 +9,6 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, sneak, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, Selector, ZoneDest};
-use crate::game::types::TurnStep;
 use crate::mana::{ManaCost, cost, generic, r, u, w};
 use std::sync::Arc;
 
@@ -316,15 +315,7 @@ pub fn pang_tong_young_phoenix() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            condition: Some(Predicate::All(vec![
-                Predicate::IsTurnOf(PlayerRef::You),
-                Predicate::Any(vec![
-                    Predicate::CurrentStepIs(TurnStep::Upkeep),
-                    Predicate::CurrentStepIs(TurnStep::Draw),
-                    Predicate::CurrentStepIs(TurnStep::PreCombatMain),
-                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
-                ]),
-            ])),
+            condition: Some(crate::sets::your_turn_before_attackers()),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Const(0),

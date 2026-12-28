@@ -206,7 +206,8 @@ fn yawgmoths_bargain_trades_the_draw_step_for_life() {
     g.turn_number = 3;
     g.step = TurnStep::Upkeep;
     g.advance_step(vec![]).expect("advance");
-    assert_eq!(g.step, TurnStep::Draw);
+    // CR 614.10 — the step never happens.
+    assert_eq!(g.step, TurnStep::PreCombatMain);
     assert!(g.players[0].hand.is_empty(), "the draw step was skipped");
     let life = g.players[0].life;
     activate(&mut g, bargain, 0, None);
