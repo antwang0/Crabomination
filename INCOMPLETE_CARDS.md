@@ -371,12 +371,10 @@ rounded off; no row here.
 
 ~95 wrong; about 60 put right (tests `recent_b::seated_rulings`). Open, each needing more than a swap:
 
-- 🟡 **A choice nobody is asked for**: 
-  Silent Hallcreeper (mode and target as the trigger goes on the stack);
-  Alms Collector ×2; Debt of Loyalty (which shield).
+- 🟡 **A choice nobody is asked for**: Alms Collector ×2; Debt of Loyalty (which shield).
 - 🟡 **A trigger or permission that is a flag**: Timothar ×2 with a token doubler;
   Fealty to the Realm.
-- 🟡 **Order and timing**: Tempt with Mayhem; Zndrsplt's Judgment and Divergent
+- 🟡 **Order and timing**: Zndrsplt's Judgment and Divergent
   Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider).
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.

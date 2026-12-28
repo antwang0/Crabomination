@@ -9777,8 +9777,9 @@ impl GameState {
         // dispatcher's hop) still owes its tax.
         let commander_hop = self.casting_hop == Some((card_id, crate::game::HopFrom::CommandZone));
         let (tax, tax_life) = if commander_hop { self.commander_tax_for(card) } else { (0, 0) };
-        // Morph is a creature cast: sorcery-speed timing.
-        if !self.can_cast_sorcery_speed(p) {
+        // A nameless creature spell (CR 708.4), to what lets spells be cast as though they had flash too.
+        let shown = Self::as_cast(card, &GameAction::CastFaceDown { card_id }).expect("a face-down spell");
+        if self.timing_bars(p, &shown) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if !self.cost_life_payable(p, tax_life) {
@@ -10064,9 +10065,7 @@ impl GameState {
         }
         let foretell_cost =
             self.foretold_cast_cost(&self.exile[pos]).ok_or(GameError::SorcerySpeedOnly)?;
-        let is_instant = self.exile[pos].definition.is_instant_speed() || self.flash_granted_for(p, &self.exile[pos]);
-        let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &self.exile[pos]) {
             return Err(GameError::SorcerySpeedOnly);
         }
         self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
@@ -10189,8 +10188,7 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed = !adv.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &adv.cost, &adv.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
@@ -10299,8 +10297,7 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed = !omen.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &omen.cost, &omen.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
@@ -10371,9 +10368,7 @@ impl GameState {
         let was_adventure = self.exile[pos].on_adventure;
         // Drannith Magistrate, and what forbids the spell wherever it is cast from (Meddling Mage, an even mana value).
         self.zone_cast_lock(p, card_id)?;
-        let is_instant = self.exile[pos].definition.is_instant_speed();
-        let must_be_sorcery_speed = !is_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &self.exile[pos]) {
             return Err(GameError::SorcerySpeedOnly);
         }
         self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
@@ -10469,21 +10464,9 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        // Sorcery-speed gate: the (fused) cast is instant-speed only when
-        // every half being cast can be cast at instant speed.
-        let left_instant = self.players[p]
-            .hand
-            .iter()
-            .find(|c| c.id == card_id)
-            .map(|c| c.definition.card_types.contains(&CardType::Instant))
-            .unwrap_or(false);
-        let all_instant = if fused {
-            left_instant && split.right.is_instant_speed()
-        } else {
-            split.right.is_instant_speed()
-        };
-        let must_be_sorcery_speed = !all_instant || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        // The (fused) cast is instant-speed only when every half being cast can be cast at instant speed.
+        let left_bars = fused && self.players[p].hand.iter().find(|c| c.id == card_id).is_some_and(|c| self.timing_bars(p, c));
+        if left_bars || self.half_timing_bars(p, card_id, &split.right.cost, &split.right.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // CR 702.102d — a fused spell's targets are the left half's, then the right's.
@@ -10587,9 +10570,7 @@ impl GameState {
         if self.players[p].cant_cast_noncreature_this_turn {
             return Err(GameError::CantCastNoncreature);
         }
-        let must_be_sorcery_speed =
-            !split.right.is_instant_speed() || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.half_timing_bars(p, card_id, &split.right.cost, &split.right.card_types) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if self.half_targets_violate(&split.right.effect, target.as_ref(), &additional_targets, mode, x_value, p, card_id) {
@@ -12189,75 +12170,8 @@ impl GameState {
             return Err(GameError::SelectionRequirementViolated);
         }
 
-        // "Cast only during combat after blockers are declared" (Flash
-        // Foliage).
-        if card.definition.cast_only_after_blockers
-            && !(self.step.is_combat_phase() && self.blockers_declared)
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // CR 205.4e — a legendary instant or sorcery (Jaya's Immolating
-        // Inferno) needs a legendary creature or planeswalker.
-        if !self.legendary_spell_castable(p, &card.definition) {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast this spell only during combat" (Cauldron Dance).
-        if card.definition.cast_only_during_combat && !self.step.is_combat_phase() {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only during combat before blockers are declared" (Blaze of
-        // Glory).
-        if card.definition.cast_only_before_blockers
-            && (!self.step.is_combat_phase() || self.blockers_declared)
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only before attackers are declared" (Master Warcraft) — legal
-        // any time up to and including the Declare Attackers step, until an
-        // attacker is actually on the board.
-        if card.definition.cast_only_before_attackers
-            && (!self.attacking.is_empty()
-                || !matches!(
-                    self.step,
-                    crate::TurnStep::Untap
-                        | crate::TurnStep::Upkeep
-                        | crate::TurnStep::Draw
-                        | crate::TurnStep::PreCombatMain
-                        | crate::TurnStep::BeginCombat
-                        | crate::TurnStep::DeclareAttackers
-                ))
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::SelectionRequirementViolated);
-        }
-
-        // "Cast only before combat or during combat before blockers are
-        // declared" (Berserker's Frenzy) — any step up to Declare Attackers.
-        if card.definition.cast_only_before_blockers_step
-            && (self.blockers_declared
-                || !matches!(
-                    self.step,
-                    crate::TurnStep::Untap
-                        | crate::TurnStep::Upkeep
-                        | crate::TurnStep::Draw
-                        | crate::TurnStep::PreCombatMain
-                        | crate::TurnStep::BeginCombat
-                        | crate::TurnStep::DeclareAttackers
-                ))
-        {
+        // CR 205.4e, 601.3 — "cast this spell only during combat", a legendary sorcery with no legend.
+        if !self.cast_window_open(p, &card.definition) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(GameError::SelectionRequirementViolated);
@@ -12837,33 +12751,6 @@ impl GameState {
             if has_convoke {
                 self.convoked_by.push((card_id, convoke_creatures.to_vec()));
             }
-        }
-        if self.players[p].next_spell_convoke_this_turn {
-            self.players[p].next_spell_convoke_this_turn = false;
-            self.convoke_granted_spells.push(card_id);
-        }
-        self.players[p].next_spell_improvise_this_turn = false;
-        if self.players[p].next_spell_flash_this_turn {
-            self.players[p].next_spell_flash_this_turn = false;
-        }
-        if self.players[p].next_creature_spell_flash_this_turn && self.computed_is_creature(&card) {
-            self.players[p].next_creature_spell_flash_this_turn = false;
-        }
-        if !self.players[p].next_matching_spell_flash.is_empty()
-            && let Some(i) = self.players[p]
-                .next_matching_spell_flash
-                .iter()
-                .position(|f| self.evaluate_requirement_on_card(f, &card, p))
-        {
-            self.players[p].next_matching_spell_flash.remove(i);
-        }
-        if !self.players[p].next_typed_spell_flash_this_turn.is_empty()
-            && let Some(i) = self.players[p]
-                .next_typed_spell_flash_this_turn
-                .iter()
-                .position(|t| def_is_creature_type(&card.definition, *t))
-        {
-            self.players[p].next_typed_spell_flash_this_turn.remove(i);
         }
         auto_events.push(GameEvent::SpellCast {
             player: p,
@@ -14208,6 +14095,32 @@ impl GameState {
     /// give priority back (CR 117.3c, `give_priority_after_action`).
     // Wide argument list: each path hands its payment-time scalars
     // (`x_value`, `converged_value`, `mana_spent`) straight in.
+    /// "The next spell you cast this turn has convoke", ".. can be cast as though it had flash" (Quicken): spent by the next one,
+    /// however and from wherever it is cast.
+    fn spend_next_spell_grants(&mut self, p: usize, card: &CardInstance) {
+        if self.players[p].next_spell_convoke_this_turn {
+            self.players[p].next_spell_convoke_this_turn = false;
+            self.convoke_granted_spells.push(card.id);
+        }
+        if self.players[p].next_spell_improvise_this_turn {
+            self.players[p].next_spell_improvise_this_turn = false;
+        }
+        if self.players[p].next_spell_flash_this_turn {
+            self.players[p].next_spell_flash_this_turn = false;
+        }
+        if self.players[p].next_creature_spell_flash_this_turn && self.computed_is_creature(card) {
+            self.players[p].next_creature_spell_flash_this_turn = false;
+        }
+        let spent = self.players[p].next_matching_spell_flash.iter().position(|f| self.evaluate_requirement_on_card(f, card, p));
+        if let Some(i) = spent {
+            self.players[p].next_matching_spell_flash.remove(i);
+        }
+        let spent = self.players[p].next_typed_spell_flash_this_turn.iter().position(|t| def_is_creature_type(&card.definition, *t));
+        if let Some(i) = spent {
+            self.players[p].next_typed_spell_flash_this_turn.remove(i);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn finalize_cast(
         &mut self,
@@ -14278,6 +14191,7 @@ impl GameState {
             }
         }
         self.consume_next_matching_spell_discounts(p, face.as_ref().unwrap_or(&card));
+        self.spend_next_spell_grants(p, face.as_ref().unwrap_or(&card));
         if let Some(i) = self.free_next_spell(p, face.as_ref().unwrap_or(&card)) {
             self.players[p].free_next_spells.remove(i);
         }
@@ -15133,7 +15047,7 @@ impl GameState {
         if card.definition.back_face.is_none() {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &super::cast_cost::disturb_probe(&card)) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // CR 101.2 / 712.6b — the locks and the target gate read the back face
@@ -15648,15 +15562,7 @@ impl GameState {
             }
         }
 
-        // Timing: instants can be cast at instant speed, others at sorcery
-        // speed. Honor Teferi-style opponent restriction.
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
 
@@ -15888,10 +15794,7 @@ impl GameState {
             .clone();
 
         // Timing: instants at instant speed, the rest at sorcery speed.
-        let must_be_sorcery_speed =
-            !(card.definition.is_instant_speed() || self.flash_granted_for(p, &card))
-                || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
 
@@ -16066,13 +15969,7 @@ impl GameState {
         if !self.effective_retrace(&card, p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // Additional cost: a land card in hand to discard. Reject before
@@ -16173,13 +16070,7 @@ impl GameState {
             .ok_or(GameError::SorcerySpeedOnly)?;
         let (exile_cards, escape_permanent) = self.split_escape_permanent(p, &card, exile_cards)?;
         let exile_cards = exile_cards.as_slice();
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
         // The exile set must be exactly N distinct *other* graveyard cards.
@@ -16317,13 +16208,7 @@ impl GameState {
             .definition
             .has_flashback_tap()
             .ok_or(GameError::FlashbackTapInvalid)?;
-        // Sigarda's Aid — a battlefield static can grant flash timing to
-        // matching spells (Auras + Equipment). Serpent of the Pass — a
-        // card-intrinsic `SelfFlashIf` condition on the spell being cast.
-        let flash_granted = self.flash_granted_for(p, &card);
-        let must_be_sorcery_speed = !(card.definition.is_instant_speed() || flash_granted)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        if self.timing_bars(p, &card) {
             return Err(GameError::SorcerySpeedOnly);
         }
         if tap_creatures.len() as u32 != required_taps {
@@ -16753,7 +16638,6 @@ impl GameState {
         self.announced_required_target(
             card_ref, &card_ref.definition.effect, target.as_ref(), mode, false, x_value,
         )?;
-        let is_instant = card_ref.definition.is_instant_speed();
         // A "miracle {N}"-style grant attaches an alternative cast cost to
         // the permission (Lorehold, the Historian). When present, the cast
         // isn't free — the controller pays this cost instead of the card's
@@ -16910,10 +16794,10 @@ impl GameState {
         // Defensive — the cleanup hook also clears expired permissions.
         // CR 702.94e — a Miracle cast happens inside the reveal trigger's
         // window, where the rules permit casting a sorcery; skip the gate.
-        let must_be_sorcery_speed = !aluren_flash
+        if !aluren_flash
             && !miracle_window
-            && (!is_instant || self.player_locked_to_sorcery_timing(p));
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+            && self.find_card_anywhere(card_id).is_some_and(|c| self.timing_bars(p, c))
+        {
             return Err(GameError::SorcerySpeedOnly);
         }
         // The ordinary pipeline does the rest: {X}, additional costs, colors
@@ -17601,9 +17485,12 @@ impl GameState {
 
         // Timing: sorcery-speed unless instant-speed (or the alt cost grants
         // flash — Rout), plus Teferi-style opponent restriction.
-        let must_be_sorcery_speed = (!card.definition.is_instant_speed() && !alt.flash)
-            || self.player_locked_to_sorcery_timing(p);
-        if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
+        let barred = if alt.flash {
+            self.player_locked_to_sorcery_timing(p) && !self.can_cast_sorcery_speed(p)
+        } else {
+            self.timing_bars(p, &card)
+        };
+        if barred {
             self.return_from_alt_cast(p, zone, card);
             return Err(GameError::SorcerySpeedOnly);
         }
@@ -19822,13 +19709,6 @@ impl GameState {
             })
     }
 
-    /// CR 702.8 — may `p` cast `card` at instant speed? `SelfFlashIf`, a
-    /// battlefield grant (Sigarda's Aid), a flash surcharge (Vedalken Orrery),
-    /// or Winding Canyons' turn permission; shared by the six cast entry points.
-    pub(crate) fn flash_granted_for(&self, p: usize, card: &crate::card::CardInstance) -> bool {
-        self.flash_granted_for_with(p, card, u32::MAX)
-    }
-
     /// CR 601.2 / 307.1 — does the sorcery-speed timing gate bar `p` from
     /// casting `card` right now? One expression, two call sites (PERF
     /// candidate (Q)): [`cast_spell_with_convoke`](Self::cast_spell_with_convoke)
@@ -19863,22 +19743,34 @@ impl GameState {
         // Time Raveler's static holds against any "as though it had flash".
         !self.can_cast_sorcery_speed(p)
             && (self.player_locked_to_sorcery_timing(p)
-                || must_be_sorcery_speed && !self.players[p].sorceries_as_flash)
+                || must_be_sorcery_speed && !(self.players[p].sorceries_as_flash && card.definition.is_sorcery()))
     }
 
-    /// [`flash_granted_for`](Self::flash_granted_for) with [`cast_cost_scan`]'s
-    /// mask: the board walk is skipped when nothing grants flash (the
-    /// intrinsic, surcharge and turn-scoped legs always run).
-    pub(crate) fn flash_granted_for_with(
-        &self,
-        p: usize,
-        card: &crate::card::CardInstance,
-        statics: u32,
-    ) -> bool {
-        self.flash_granted_for_at(p, card, statics, 0)
+    /// [`sorcery_timing_bars`](Self::sorcery_timing_bars) for a spell cast otherwise than from the hand for its mana cost. Its own
+    /// "as though it had flash if you pay" is no part of that.
+    pub(crate) fn timing_bars(&self, p: usize, spell: &CardInstance) -> bool {
+        !self.scratch.cast_midway
+            && !self.can_cast_sorcery_speed(p)
+            && (self.player_locked_to_sorcery_timing(p)
+                || !(spell.definition.is_instant_speed()
+                    || self.flash_granted_unpaid(p, spell, u32::MAX, 0)
+                    || self.players[p].sorceries_as_flash && spell.definition.is_sorcery()))
     }
 
-    /// [`Self::flash_granted_for_with`] with the cast's X for `SelfFlashIf`.
+    /// ... for the half of `card_id` with that cost and those types (CR 709.3b, 715.3b): the card's own flash isn't its.
+    fn half_timing_bars(&self, p: usize, card_id: CardId, cost: &crate::mana::ManaCost, types: &[CardType]) -> bool {
+        self.find_card_anywhere(card_id).is_some_and(|card| {
+            let mut half = super::cast_cost::half_spell_probe(card, None, cost, types);
+            half = half.view_with(|d| {
+                d.keywords.clear();
+                d.static_abilities.clear();
+            });
+            self.timing_bars(p, &half)
+        })
+    }
+
+    /// CR 702.8 — may `p` cast `card`, with `x`, at instant speed? `SelfFlashIf`, a battlefield grant (Sigarda's Aid) unless
+    /// [`cast_cost_scan`]'s mask rules one out, its own surcharge, or a turn's permission (Winding Canyons).
     fn flash_granted_for_at(
         &self,
         p: usize,

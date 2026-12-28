@@ -257,7 +257,6 @@ impl GameState {
             || self.player_locked_to_sorcery_timing(p)
             // "Cast this spell only if …" binds a free cast too (Invoke Calamity picked Take the Bait, pod 34751).
             || self.cast_condition_met(p, card).is_err()
-            || (card.definition.cast_only_during_combat && !self.step.is_combat_phase())
         {
             return true;
         }
@@ -290,9 +289,28 @@ impl GameState {
         self.face_cast_lock(p, card)
     }
 
+    /// When in the turn, and beside whom, `p` may cast `def` at all: "cast this spell only during combat" (Cauldron Dance), "..
+    /// before blockers are declared" (Blaze of Glory), ".. after" (Flash Foliage), ".. before attackers are declared" (Master
+    /// Warcraft: up to an attacker on the board), ".. before combat or during combat before blockers are declared" (Berserker's
+    /// Frenzy); CR 205.4e, a legendary instant or sorcery.
+    pub(crate) fn cast_window_open(&self, p: usize, def: &crate::card::CardDefinition) -> bool {
+        use crate::TurnStep as S;
+        let combat = self.step.is_combat_phase();
+        let early = || matches!(self.step, S::Untap | S::Upkeep | S::Draw | S::PreCombatMain | S::BeginCombat | S::DeclareAttackers);
+        !(def.cast_only_during_combat && !combat
+            || def.cast_only_after_blockers && !(combat && self.blockers_declared)
+            || def.cast_only_before_blockers && (!combat || self.blockers_declared)
+            || def.cast_only_before_attackers && !(self.attacking.is_empty() && early())
+            || def.cast_only_before_blockers_step && (self.blockers_declared || !early()))
+            && self.legendary_spell_castable(p, def)
+    }
+
     /// CR 601.3 — "cast this spell only if …" / "you can't cast this spell unless …" binds a cast from any zone,
     /// a free one too (Rakdos, Lord of Riots from the command zone; Twice Upon a Time from exile).
     pub(crate) fn cast_condition_met(&self, p: usize, card: &CardInstance) -> Result<(), GameError> {
+        if !self.cast_window_open(p, &card.definition) {
+            return Err(GameError::SelectionRequirementViolated);
+        }
         let Some(cond) = &card.definition.cast_condition else { return Ok(()) };
         // "You may cast this from your graveyard, but not from anywhere else" (Haakon).
         if card.definition.keywords.contains(&crate::card::Keyword::GraveyardCast)
