@@ -2176,14 +2176,14 @@ pub fn selfless_exorcist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
+                Effect::Move {
+                    what: target_filtered(R::InGraveyard.and(R::Creature)),
+                    to: ZoneDest::Exile,
+                },
                 Effect::DealDamageFrom {
                     source: Selector::Target(0),
                     to: Selector::This,
                     amount: Value::PowerOf(std::sync::Arc::new(Selector::Target(0))),
-                },
-                Effect::Move {
-                    what: target_filtered(R::InGraveyard.and(R::Creature)),
-                    to: ZoneDest::Exile,
                 },
             ]),
             ..Default::default()

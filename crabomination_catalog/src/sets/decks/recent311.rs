@@ -1223,12 +1223,12 @@ pub fn unforge() -> CardDefinition {
         cost(&[generic(2), r()]),
         false,
         Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::HasArtifactSubtype(ArtifactSubtype::Equipment)),
+            },
             Effect::DealDamage {
                 to: Selector::AttachedTo(std::sync::Arc::new(Selector::Target(0))),
                 amount: Value::Const(2),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::HasArtifactSubtype(ArtifactSubtype::Equipment)),
             },
         ]),
     )

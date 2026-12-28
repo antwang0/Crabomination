@@ -6499,6 +6499,10 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 0,
                 effect: Effect::Seq(vec![
+                    Effect::Move {
+                        what: Selector::Target(0),
+                        to: ZoneDest::Exile,
+                    },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -6524,10 +6528,6 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
                     // "That token gains haste": not copiable (CR 707.2).
                     Effect::GrantKeyword { what: Selector::LastCreatedTokens, keyword: Keyword::Haste, duration: Duration::Permanent },
                     Effect::ExileLastCreatedTokensAtNextEndStep,
-                    Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Exile,
-                    },
                 ]),
                 ..Default::default()
             },
@@ -6662,6 +6662,12 @@ pub fn kaya_intangible_slayer() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(
+                            SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
+                        ),
+                        to: ZoneDest::Exile,
+                    },
                     Effect::If {
                         cond: Predicate::Not(Box::new(Predicate::EntityMatches {
                             what: Selector::Target(0),
@@ -6686,12 +6692,6 @@ pub fn kaya_intangible_slayer() -> CardDefinition {
                             remove_keywords: vec![],
                         }),
                         else_: Box::new(Effect::Noop),
-                    },
-                    Effect::Move {
-                        what: target_filtered(
-                            SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
-                        ),
-                        to: ZoneDest::Exile,
                     },
                 ]),
                 ..Default::default()
@@ -7030,6 +7030,10 @@ pub fn kinzu_of_the_bleak_coven() -> CardDefinition {
                     description: "Pay 2 life to exile it for a 1/1 toxic copy?".into(),
                     amount: Value::Const(2),
                     body: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::TriggerSource,
+                            to: ZoneDest::Exile,
+                        },
                         Effect::CreateTokenCopyOf {
                             who: PlayerRef::You,
                             count: Value::ONE,
@@ -7045,10 +7049,6 @@ pub fn kinzu_of_the_bleak_coven() -> CardDefinition {
                             no_mana_cost: false,
                             enters_with_counters: None,
                             remove_keywords: vec![],
-                        },
-                        Effect::Move {
-                            what: Selector::TriggerSource,
-                            to: ZoneDest::Exile,
                         },
                     ])),
                     else_: None,

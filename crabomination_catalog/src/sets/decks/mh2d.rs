@@ -765,14 +765,14 @@ pub fn scour_the_desert() -> CardDefinition {
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(R::Creature.from_your_graveyard()),
+                to: ZoneDest::Exile,
+            },
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                 definition: std::sync::Arc::new(bird),
-            },
-            Effect::Move {
-                what: target_filtered(R::Creature.from_your_graveyard()),
-                to: ZoneDest::Exile,
             },
         ]),
         ..Default::default()

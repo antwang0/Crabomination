@@ -369,6 +369,11 @@ pub fn lazotep_quarry() -> CardDefinition {
                 sac_other_may_be_source: true,
                 sorcery_speed: true,
                 effect: Effect::Seq(vec![
+                    Effect::Exile {
+                        what: target_filtered(
+                            R::Creature.and(R::ManaValueExactlyXFromCost).from_your_graveyard(),
+                        ),
+                    },
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
@@ -388,11 +393,6 @@ pub fn lazotep_quarry() -> CardDefinition {
                     Effect::SetCopiableCreatureTypes {
                         what: Selector::LastCreatedToken,
                         creature_types: vec![CreatureType::Zombie],
-                    },
-                    Effect::Exile {
-                        what: target_filtered(
-                            R::Creature.and(R::ManaValueExactlyXFromCost).from_your_graveyard(),
-                        ),
                     },
                 ]),
                 ..Default::default()

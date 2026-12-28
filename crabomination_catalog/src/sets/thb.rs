@@ -5967,10 +5967,6 @@ pub fn lagonna_band_storyteller() -> CardDefinition {
             description: "Put an enchantment from your graveyard on top, gain its mana value?"
                 .into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(
                         SelectionRequirement::Enchantment
@@ -5980,6 +5976,10 @@ pub fn lagonna_band_storyteller() -> CardDefinition {
                         who: PlayerRef::You,
                         pos: crate::effect::LibraryPosition::Top,
                     },
+                },
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ])),
         })],

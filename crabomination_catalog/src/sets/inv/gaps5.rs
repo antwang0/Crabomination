@@ -759,11 +759,11 @@ pub fn spinal_embrace() -> CardDefinition {
                             filter: R::ControlledByYou,
                         },
                         then: Box::new(Effect::Seq(vec![
+                            Effect::SacrificePermanent { what: Selector::Target(0) },
                             Effect::GainLife {
                                 who: Selector::You,
                                 amount: Value::ToughnessOf(std::sync::Arc::new(Selector::Target(0))),
                             },
-                            Effect::SacrificePermanent { what: Selector::Target(0) },
                         ])),
                         else_: Box::new(Effect::Noop),
                     }),

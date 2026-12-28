@@ -642,6 +642,7 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Faerie Vandal", on_second_draw),
         ("Fanatic of Xenagos", tribute_as_it_enters),
+        ("Fading Hope", removal_first),
         ("Farhaven Elf", may_search),
         ("Fireball", |d| any_number(&mut d.effect)),
         ("Force of Vigor", |d| one_verb(&mut d.effect)),
@@ -1003,8 +1004,9 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
         }),
         ("Oracle of Bones", tribute_as_it_enters),
         ("Oust", |d| {
+            removal_first(d);
             if let Effect::Seq(steps) = &mut d.effect
-                && let Effect::GainLife { who, .. } = &mut steps[0]
+                && let Effect::GainLife { who, .. } = &mut steps[1]
             {
                 *who = Selector::Player(PlayerRef::ControllerOf(arc(Selector::Target(0))));
             }
@@ -1022,6 +1024,14 @@ pub fn commander_text_rows() -> &'static [(&'static str, Fix)] {
                         Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
                     );
                 }
+            }
+        }),
+        ("Paradoxical Outcome", |d| {
+            // They all go, then a card for each.
+            if let Effect::ApplyToTargets { effect, .. } = &mut d.effect
+                && let Effect::Seq(steps) = &mut **effect
+            {
+                steps.swap(0, 1);
             }
         }),
         ("Parallax Nexus", |d| {

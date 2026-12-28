@@ -733,6 +733,7 @@ fn will_scholar_of_frost() -> CardDefinition {
                     min_targets: 0,
                     filter: SelectionRequirement::Permanent,
                     effect: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::Target(0) },
                         Effect::CreateToken {
                             who: PlayerRef::ControllerOf(std::sync::Arc::new(Selector::Target(0))),
                             count: Value::ONE,
@@ -749,7 +750,6 @@ fn will_scholar_of_frost() -> CardDefinition {
                                 ..Default::default()
                             }),
                         },
-                        Effect::Exile { what: Selector::Target(0) },
                     ])),
                 },
                 ..Default::default()

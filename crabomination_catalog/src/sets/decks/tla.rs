@@ -2245,6 +2245,12 @@ pub fn boomerang_basics() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         subtypes: lesson(),
         effect: Effect::Seq(vec![
+            Effect::Move {
+                what: target_filtered(
+                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -2255,12 +2261,6 @@ pub fn boomerang_basics() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(
-                    SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
-                ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()

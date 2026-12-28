@@ -183,11 +183,11 @@ pub fn liliana_death_mage() -> CardDefinition {
                 x_cost: false,
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
+                    Effect::Destroy { what: Selector::Target(0) },
                     Effect::LoseLife {
                         who: Selector::Player(PlayerRef::ControllerOf(std::sync::Arc::new(target_filtered(R::Creature)))),
                         amount: Value::Const(2),
                     },
-                    Effect::Destroy { what: Selector::Target(0) },
                 ]),
             },
             LoyaltyAbility { condition: None,

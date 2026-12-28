@@ -22048,6 +22048,7 @@ impl GameState {
                 }
                 let turn = self.turn_number;
                 let mut exiled_any = false;
+                let batch = self.open_exile_batch(ids.iter().copied());
                 for cid in spells.iter().copied().chain(std::mem::take(&mut ids)) {
                     if !spells.contains(&cid) {
                         self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
@@ -22071,6 +22072,7 @@ impl GameState {
                             Some(crate::mana::ManaCost::new(vec![crate::mana::ManaSymbol::Generic(2)]));
                     }
                 }
+                self.close_exile_batch(batch);
                 // CR 701.65b — "whenever you airbend" triggers when one or
                 // more objects were exiled under the instruction.
                 if exiled_any {
@@ -31653,12 +31655,14 @@ impl GameState {
                         _ => None,
                     })
                     .collect();
+                let batch = self.open_exile_batch(ids.iter().copied());
                 for id in ids {
                     self.move_card_to(id, &ZoneDest::Exile, ctx, events);
                     if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
                         c.exiled_with = ctx.source;
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 

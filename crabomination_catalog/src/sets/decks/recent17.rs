@@ -349,8 +349,10 @@ pub fn cemetery_recruitment() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            // Read the Zombie rider while the target is still in the graveyard
-            // (after the Move, Target(0) points at a card that's left the zone).
+            Effect::Move {
+                what: target_filtered(SelectionRequirement::Creature.from_your_graveyard()),
+                to: ZoneDest::Hand(PlayerRef::You),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -361,10 +363,6 @@ pub fn cemetery_recruitment() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Creature.from_your_graveyard()),
-                to: ZoneDest::Hand(PlayerRef::You),
             },
         ]),
         ..Default::default()

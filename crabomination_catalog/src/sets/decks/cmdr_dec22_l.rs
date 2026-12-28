@@ -2062,6 +2062,9 @@ pub fn thermokarst() -> CardDefinition {
         cost(&[generic(1), g(), g()]),
         CardType::Sorcery,
         Effect::Seq(vec![
+            Effect::Destroy {
+                what: target_filtered(R::Land),
+            },
             Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::Target(0),
@@ -2072,9 +2075,6 @@ pub fn thermokarst() -> CardDefinition {
                     amount: Value::ONE,
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-            Effect::Destroy {
-                what: target_filtered(R::Land),
             },
         ]),
     )

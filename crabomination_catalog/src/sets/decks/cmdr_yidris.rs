@@ -441,13 +441,13 @@ pub fn volcanic_vision() -> CardDefinition {
             cost(&[generic(5), r(), r()]),
             CardType::Sorcery,
             Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
-                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
-                },
                 Effect::Move {
                     what: target_filtered(instant_or_sorcery().from_your_graveyard()),
                     to: ZoneDest::Hand(PlayerRef::You),
+                },
+                Effect::DealDamage {
+                    to: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
+                    amount: Value::ManaValueOf(std::sync::Arc::new(Selector::Target(0))),
                 },
             ]),
         )
