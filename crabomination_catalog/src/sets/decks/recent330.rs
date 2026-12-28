@@ -301,7 +301,7 @@ pub fn mangara_the_diplomat() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Lifelink],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::Attacks,
                     EventScope::ControllerAttackedByOpponent,
@@ -317,7 +317,7 @@ pub fn mangara_the_diplomat() -> CardDefinition {
                     then: Box::new(draw()),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
                     .with_filter(Predicate::SpellsCastThisTurnEquals {

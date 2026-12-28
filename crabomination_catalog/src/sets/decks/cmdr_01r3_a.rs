@@ -7,7 +7,7 @@ use crate::card::{
     MayPlayDuration, Prototype, SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype,
     TokenDefinition, TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     craft, craft_sharing_type, freerunning, magecraft, partner_with_search, support, target_filtered,
 };
 use crate::effect::{
@@ -816,7 +816,10 @@ pub fn symbol_of_unsummoning() -> CardDefinition {
 /// attackers step if you've been attacked this step. Return one or two target
 /// attacking creatures to their owner's hand.
 pub fn command_of_unsummoning() -> CardDefinition {
-    let attacker = |slot| Selector::TargetFiltered { slot, filter: R::Creature.and(R::IsAttacking).unlike_slots(0..slot) };
+    let attacker = |slot| Selector::TargetFiltered {
+        slot,
+        filter: R::Creature.and(R::IsAttacking).unlike_slots(0..slot),
+    };
     CardDefinition {
         name: "Command of Unsummoning",
         cost: cost(&[generic(2), u()]),
@@ -827,10 +830,10 @@ pub fn command_of_unsummoning() -> CardDefinition {
         ])),
         effect: Effect::OptionalTargets {
             min: 1,
-            body: Box::new(Effect::Seq(vec![
-                Effect::Move { what: attacker(0), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-                Effect::Move { what: attacker(1), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
-            ])),
+            body: Box::new(Effect::Move {
+                what: both(attacker(0), attacker(1)),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            }),
         },
         ..Default::default()
     }

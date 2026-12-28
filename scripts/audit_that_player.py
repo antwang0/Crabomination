@@ -11,18 +11,13 @@ import json, re, pathlib, sys
 
 import printed_name
 sys.path.insert(0, 'scripts')
+import rust_blocks
 root = pathlib.Path('crabomination_catalog/src')
 fn_re = re.compile(r'^pub fn (\w+)\(\) -> CardDefinition', re.M)
 name_re = re.compile(r'name:\s*"((?:[^"\\]|\\.)*)"')
 
 def body_of(src, start):
-    i = src.index("{", start); depth = 0
-    while i < len(src):
-        depth += {"{": 1, "}": -1}.get(src[i], 0)
-        if depth == 0:
-            return src[start:i + 1]
-        i += 1
-    return src[start:]
+    return rust_blocks.body(src, start)
 
 sc = json.load(open('scripts/.scryfall_cache.json'))
 def oracle(e):

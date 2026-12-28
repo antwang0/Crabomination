@@ -2898,6 +2898,8 @@ pub enum PreventionTarget {
     /// Every creature `.0` controls, read per damage event so later gains
     /// are covered (Surge of Salvation).
     CreaturesOf(usize),
+    /// Every planeswalker `.0` controls, likewise (Comeuppance).
+    PlaneswalkersOf(usize),
     /// A floating shield with no recipient restriction: "the next time a source
     /// of your choice would deal damage to any target this turn, prevent that
     /// damage" (Martyr's Cause). Pair with `source` + `one_event`.
@@ -3050,6 +3052,13 @@ pub struct PreventionShield {
     /// combat damage (CR 510.2).
     #[serde(default)]
     pub combat_only: bool,
+    /// A one-event shield that has soaked some of the event at hand: it takes
+    /// the rest of it, and goes with it (`GameState::drop_spent_one_shots`).
+    #[serde(default)]
+    pub spent: bool,
+    /// Shields and redirects of one "to this creature and/or you" go together.
+    #[serde(default)]
+    pub link: Option<CardId>,
 }
 
 /// CR 615.7 — a turn-long shield around one chosen damage *source*
@@ -3085,6 +3094,9 @@ pub struct PreventedSource {
     pub rider: Option<crate::effect::Effect>,
     #[serde(default)]
     pub rider_controller: usize,
+    /// As [`PreventionShield::spent`], for a `one_instance` shield.
+    #[serde(default)]
+    pub spent: bool,
 }
 
 impl PreventedSource {
@@ -3098,6 +3110,7 @@ impl PreventedSource {
             to_player: None,
             rider: None,
             rider_controller: 0,
+            spent: false,
         }
     }
 }

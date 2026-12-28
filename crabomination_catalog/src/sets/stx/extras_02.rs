@@ -6,6 +6,7 @@ use crate::card::{
     Effect, EventKind, EventScope, EventSpec, Keyword, Predicate, SelectionRequirement,
     Selector, Subtypes, TriggeredAbility, Value,
 };
+use crate::effect::shortcut::both;
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{Duration, PlayerRef, StaticAbility, StaticEffect, ZoneDest};
 use crate::mana::{
@@ -1617,19 +1618,16 @@ pub fn step_through() -> CardDefinition {
             cost(&[generic(2)]),
             SelectionRequirement::HasCreatureType(CreatureType::Wizard),
         )))],
-        effect: Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(SelectionRequirement::Creature),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(0)))),
-            },
-            Effect::Move {
-                what: Selector::TargetFiltered {
+        effect: Effect::Move {
+            what: both(
+                target_filtered(SelectionRequirement::Creature),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(std::sync::Arc::new(Selector::Target(1)))),
-            },
-        ]),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
         ..Default::default()
     }
 }

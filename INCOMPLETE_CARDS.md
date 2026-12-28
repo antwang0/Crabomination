@@ -364,8 +364,6 @@ rounded off; no row here.
 
 916 frozen cards that had rulings of their own; ~70 wrong, 66 put right (`commander_texts.rs`, tests `core_rules::frozen_rulings`). Open:
 
-- 🟡 **Sylvan Library**: "drawn this turn" is the last cards of the hand, not the cards drawn.
-- 🟡 **Comeuppance**: guards the planeswalkers there as it resolves, not a later one.
 
 ### Seated cards, second reading (450 with the longest rulings, 2026-12-26)
 
@@ -378,14 +376,14 @@ rounded off; no row here.
   Transformations (all choose, then all act, active player first); Stridehangar Automaton (its Thopter shares no rider).
 - 🟡 **Copies**: Muddle (myriad once a copy);
   Catch of the Day; Mindlink Mech crewed by a land; "this ability" of a Clone of Volrath; Skullbriar under Humility.
-- 🟡 **The rest**: Refraction Trap (the Trap is the source); Firesong and Sunspeaker (one
+- 🟡 **The rest**: Firesong and Sunspeaker (one
   trigger a life gain); Case of the Burning Masks and blinked sources; Conspiracy Unraveler outside the hand; Dark Impostor and noncreature cards; Wicker
   Picker ×2; Ice Cauldron and Illusionary Mask under a cost reduction; Warp World's Auras; The Masamune and emblems;
-  Celestial Mantle moved in response; Mechanized Production with its artifact gone; Adagia copying an Aura with no host.
+  Mechanized Production with only its artifact gone (a token is still made); Adagia copying an Aura with no host.
 
 ### Unseated cards, fifth reading (ranks 660-1355 by rulings length; 2026-12-26)
 
-- 🟡 **Stolen**: Stalking Leonin (the choice is the first controller's). **Per source**: Goblin Artisans, Lazier Goblin's motivate.
+- 🟡 **Per source**: Goblin Artisans, Lazier Goblin's motivate.
 
 ### Seated and unseated cards, fourth reading (seated ranks 2500-9885, the 660 longest unseated; 2026-12-26)
 
@@ -394,7 +392,7 @@ rounded off; no row here.
 - 🟡 **Missing primitive**: Spawnsire of Ulamog's {20}, Louvaq's "modified", Sovereign's Realm, Glamer Spinners' host for all of them, Sundering Stroke-shaped divisions
   with two totals (Shatterskull Smashing).
 - 🟡 **Look-back**: Alpha Brawl in a duel (one exchange at a time), Blaze Commando per "deals".
-- 🟡 **Small**: Glarecaster's two halves are two charges; Sage of Hours below five; Court of Locthwain; Mysterious Stranger may name fewer;
+- 🟡 **Small**: Sage of Hours below five; Court of Locthwain; Mysterious Stranger may name fewer;
   Barret with no Equipment.
 
 ### Seated cards, third reading (ranks 450-2500 by rulings length, 2026-12-26)
@@ -402,11 +400,11 @@ rounded off; no row here.
 About one in twenty wrong; most put right (tests `recent_b::seated_rulings_{b..d}`). Open, each needing more than a swap:
 
 - 🟡 **A choice nobody is asked for**: Raubahn (no Equipment).
-- 🟡 **A permission or trigger that is a flag**: Whispersteel Dagger (creatures that arrive later); Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
+- 🟡 **A permission or trigger that is a flag**: Court of Locthwain (free until end of turn, not in the upkeep); Grip of Chaos (uses the stack); Gilanra and Forger's Foundry (the mana's own trigger).
 - 🟡 **Exactly how many**: V.A.T.S. (toughness equal again as it resolves).
 - 🟡 **Look-back and simultaneity**: All Will Be One (one trigger a player for a combat's toxic); Dance of Many ×2;
 - 🟡 **The rest**: Chandra, Hope's Beacon and Adventure cards, Bilbo's Adventure half; Tyvar the Bellicose and mana abilities without {T};
-  Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; Stalking Leonin stolen;
+  Jester's Scepter; Land Equilibrium when an opponent's effect puts the land; 
   Night Shift of the Living Dead ×2.
 
 ## Pod-deck cards read against their oracle (2026-09-26) — what the fixes left
@@ -422,8 +420,7 @@ Bitter Triumph; Ursine Monstrosity; Finale of Devastation; Teferi's
 Protection; Comeuppance; Decree of Justice; Experiment Twelve; Guardian
 Project; Pteramander; Mobilized District; Dragonkin Berserker; Voracious Fell Beast; Lethal Scheme;
 Circuitous Route; Augur of Autumn; Imprisoned in the Moon; Serra Avenger;
-Smoke; Sylvan Library ("drawn this turn" read as the hand's tail — see
-`Effect::PayLifeOrPutBackDrawnThisTurn`); Master Biomancer's Mutant rider; Compulsive Research's target player;
+Smoke; Master Biomancer's Mutant rider; Compulsive Research's target player;
 Ajani's Chosen's Aura move (offered for an Aura on your own creature only);
 Comeuppance's reflection; Conduit of Worlds' {T} cast (cast as it resolves, per
 its ruling, since `01BaSouG`); Deep Analysis' target
@@ -1101,7 +1098,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 The Unluckiest Planeswalker | the +1's Gremlin rides your next Aura spell this turn, not the spending of that specific mana | `OnYourNextSpellMatchingThisTurn` |
 | 🟡 The Celestial Toymaker | the attack trigger's face-down pile is face down to no one: a headless defender reads its names when picking | a hidden-pile option in `run_separate_into_piles` |
 | 🟡 Phyrexian Portal | the opponent's two piles are face down, but the headless exile pick reads their names | the same hidden-pile option |
-| 🟡 Immortal Coil | its state trigger, like every `state_trigger`, re-arms only once the graveyard has been non-empty (ruling 2008-10-01: it re-triggers at once under Platinum Angel) | `state_trigger` |
 | 🟡 Vedalken Squirrel-Whacker | "you may exchange **one** result": when several d6s are rolled at once a person is asked about each | `roll_one_die` does not know its batch |
 | 🟡 Kor Dirge | a bot takes the first hostile source, not the one about to hit hardest (a person is asked) | a ranked source pick |
 | 🟡 Jester's Scepter | the exiled card is binned as the ability resolves, not as its cost, and is always one that names the target spell | a pick of an exiled card as a cost |
@@ -1218,7 +1214,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Romulan Bird-of-Prey | "as long as this Spacecraft isn't a creature, it has hexproof" | read as "fewer than eight charge counters" (its creature band): an effect that animates it below 8 keeps the hexproof (a `WhileCondition` reads printed types mid-gather); the charge trigger's intervening if reads computed types since 2026-12-12 |
 
 `decks::cmdr_nov27`:
 
@@ -1275,8 +1270,7 @@ What is left of "every card whose own comment admits a dropped clause" (some 100
 ## Unseated cards against their own rulings, still open (2026-12-25, `modern_decks` two-hundred-twenty-fifth, `01WRuXc4fC`)
 
 - 🟡 CR 601.2d outside Commander: the frozen duel pools still divide on resolution (`announced_division.rs`); inside a wrapper (`SlotGroups`, a may, an alternate half) everyone does.
-- 🟡 Discover the Impossible: a split card is judged as a card, not by the half cast.
-- 🟡 Time to Reflect: the Zombie is judged now, not as it blocked. Giant Oyster: untapped in the draw step.
+- 🟡 Giant Oyster: untapped in the draw step.
 
 - 🟡 The last ones (ranks 1356-3183, two-hundred-forty-fifth): Foul-Tongue Invocation (a Dragon in hand is always revealed).
 
@@ -1286,15 +1280,12 @@ All 9,884 seated cards that have rulings of their own are read.
 
 - 🟡 Counted or read too late: Show of Confidence (copies).
 - 🟡 Fixed set where later arrivals count, or the reverse: The Brothers' War II.
-- 🟡 Not simultaneous: Rescue from the Underworld.
 - 🟡 Craig Boone, Gaea's Blessing, Orcus's return, Valgavoth, Cut Short (abilities other than loyalty), Curie's copy, Dancer's Chakrams: a ruling's corner each.
 - 🟡 Several graveyard-card targets of an *ability* outside `ApplyToTargets`: one that left isn't a hole, as a spell's is.
-- 🟡 Damping Engine: may be paid twice, with an activated ability.
-- 🟡 Goblin Flectomancer: may change only some targets.
 - 🟡 Rod of Absorption: a static, not a trigger.
 - 🟡 Adeline (frozen): */4 is a 7c bonus (what her token attacks is right in Commander games). Jester's Scepter: the exiled card is no cost.
 
 ## Previewed cards, still open (2026-12-25, `modern_decks` two-hundred-twenty-ninth, `01WRuXc6ho`)
 
-- 🟡 Temple of Khonshu (MDD): not added. "Unless you control a Dimension": nothing printed says what kind of card a Dimension is.
+- 🟡 Temple of Khonshu (MDD): always enters tapped. "Unless you control a Dimension": no card is one yet, and nothing printed says what kind of card it is.
 - 🟡 Hela // Dark Tutor: the spell is called Hela on the stack.

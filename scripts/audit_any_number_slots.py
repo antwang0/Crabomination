@@ -47,6 +47,9 @@ def main():
         if not isinstance(card, dict) or name in REVIEWED or name in FROZEN:
             continue
         text = card.get("oracle_text") or "\n".join(f.get("oracle_text", "") for f in card.get("card_faces", []))
+        # (`PRINTED` starts at every letter of a sentence: only where it can hit.)
+        if "ny number of " not in text and "X target" not in text:
+            continue
         hits = [
             s for s in PRINTED.findall(text)
             if not SHARED.search(s) and not (re.search(r"divided|distribute", s, re.I) and FIXED_SPLIT.search(s))

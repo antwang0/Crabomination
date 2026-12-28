@@ -9,7 +9,7 @@ use crate::card::{
     PlaneswalkerSubtype, SelectionRequirement as R, Selector, SoulbondBonus, StaticAbility, Subtypes, TokenDefinition,
     TriggeredAbility,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     blocked_by_each, boast, bolster, choose_one_then, chosen_one, etb, exploit, intervening_if, on_attack, on_dies,
     on_exert, on_other_dies, target_any, target_filtered,
 };
@@ -1849,22 +1849,19 @@ pub fn guardian_of_the_great_conduit() -> CardDefinition {
 pub fn sea_drake() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::Move {
-                what: Selector::TargetFiltered {
+        triggered_abilities: vec![etb(Effect::Move {
+            what: both(
+                Selector::TargetFiltered {
                     slot: 0,
                     filter: yours(R::Land),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-            Effect::Move {
-                what: Selector::TargetFiltered {
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: yours(R::Land).and(R::OtherThanTargetSlot(0)),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-        ]))],
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        })],
         ..creature("Sea Drake", cost(&[generic(2), u()]), vec![CreatureType::Drake], 4, 3)
     }
 }

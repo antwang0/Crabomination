@@ -42,6 +42,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+import rust_blocks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "crabomination_catalog", "src")
@@ -194,15 +195,7 @@ def defs_in(path):
     src = open(path, encoding="utf-8").read()
     for m in re.finditer(r"pub fn (\w+)\(\) -> CardDefinition \{", src):
         start = m.end() - 1
-        depth, i = 0, start
-        while i < len(src):
-            if src[i] == "{":
-                depth += 1
-            elif src[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
+        i = rust_blocks.close(src, start)
         body = src[start : i + 1]
         fn = m.group(1)
         keyed = re.findall(r'name:\s*"((?:[^"\\]|\\.)*)"', body)

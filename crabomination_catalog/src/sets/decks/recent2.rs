@@ -1022,8 +1022,7 @@ pub fn lord_skitter_sewer_king() -> CardDefinition {
                 effect: crate::effect::shortcut::up_to_one(Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 0,
-                        filter: SelectionRequirement::InGraveyard
-                            .and(SelectionRequirement::ControlledByOpponent),
+                        filter: SelectionRequirement::InOpponentGraveyard,
                     },
                     to: ZoneDest::Exile,
                 }),

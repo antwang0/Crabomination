@@ -7,7 +7,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate, SelectionRequirement as R,
     Subtypes, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::{adapt, drain, etb, on_attack, on_cast, target_filtered, unearth};
+use crate::effect::shortcut::{both, adapt, drain, etb, on_attack, on_cast, target_filtered, unearth};
 use crate::effect::{LookPick, Duration, Effect, PlayerRef, Selector, StaticEffect, Value, ZoneDest};
 use crate::mana::{Color, b, colorless, cost, g, generic, r, u, w};
 
@@ -1811,19 +1811,16 @@ pub fn essence_reliquary() -> CardDefinition {
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
             // "… and all Auras you control attached to it" — the Auras first,
             // while the target still anchors them.
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::MatchingAmong {
+            effect: Effect::Move {
+                what: both(
+                    Selector::MatchingAmong {
                         inner: std::sync::Arc::new(Selector::AttachedToMe(std::sync::Arc::new(Selector::Target(0)))),
                         filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::ControlledByYou),
                     },
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::Move {
-                    what: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
+                    target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
+                ),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..Default::default()

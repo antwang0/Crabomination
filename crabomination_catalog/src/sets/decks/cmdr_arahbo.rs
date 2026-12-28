@@ -368,6 +368,8 @@ pub fn stalking_leonin() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             activate_once: true,
+            // "Reveal the player you chose": whoever took it chose nobody.
+            condition: Some(Predicate::YouChoseForSource),
             // Attacking creatures are the active player's (CR 506.2).
             effect: Effect::If {
                 cond: Predicate::IsTurnOf(PlayerRef::ChosenPlayerOfSource),

@@ -383,7 +383,7 @@ pub fn beamsplitter_mage() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                .with_filter(crate::effect::shortcut::cast_is_instant_or_sorcery()),
+                .with_filter(crate::effect::shortcut::cast_targets_only_this()),
             effect: Effect::CopyForChosenOtherTargetableCreature,
         }],
         ..Default::default()

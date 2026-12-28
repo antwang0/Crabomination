@@ -113,6 +113,12 @@ impl Effect {
             E::ExileIfWouldDieThisTurn { what } => format!("if {} would die this turn, exile it instead", self.on(what)),
             E::ExileIfLeavesBattlefield { what } => format!("if {} would leave the battlefield, exile it instead", self.on(what)),
             E::ExileAtNextEndStep { what } => format!("exile {} at the next end step", self.on(what)),
+            E::ToThoseStillThere { body, .. } => match **body {
+                E::SacrificePermanent { .. } => "sacrifice them".into(),
+                E::Destroy { .. } => "destroy them".into(),
+                E::Exile { .. } => "exile them".into(),
+                _ => "return them to their owners' hands".into(),
+            },
             E::DestroyAtNextEndStep { what } => format!("destroy {} at the next end step", self.on(what)),
             E::ReturnToOwnersHandAtNextEndStep { what } => format!("return {} to its owner's hand at the next end step", self.on(what)),
             E::SacrificeAtNextUpkeep { what, .. } => format!("sacrifice {} at the next upkeep", self.on(what)),
@@ -341,6 +347,9 @@ impl Effect {
             E::CastFromGraveyardsThisTurn { filter, any_graveyard, .. } => {
                 format!("you may cast {} from {} this turn", cards(filter).replace(" cards", " spells"), if *any_graveyard { "any graveyard" } else { "your graveyard" })
             }
+            E::CastOneFromGraveyardThisTurn { filter, .. } => {
+                format!("you may cast a {} from that player's graveyard this turn", cards(filter).replace(" cards", " spell"))
+            }
             E::PlayFromGraveyardThisTurn => "you may play lands and cast spells from your graveyard this turn".into(),
             E::ExileYourGraveyardBoundThisTurn => "cards that would go to your graveyard this turn are exiled instead".into(),
             E::GrantSpellsFlashThisTurn { .. } => "you may cast spells this turn as though they had flash".into(),
@@ -351,6 +360,7 @@ impl Effect {
             E::GrantExtraLandPlay { count, .. } => format!("you may play {} this turn", many(count, "an additional land", "additional lands")),
             E::ChangeSpellTarget { what } => format!("change the target of {}", self.on(what)),
             E::ChangeSpellTargetAmong { what, among } => format!("change the target of {} to another {}", self.on(what), noun(among)),
+            E::ChangeTargetsOfSpell { what } => format!("you may change the targets of {}", self.on(what)),
             E::ChooseNewTargetsForSpell { what } => format!("you may choose new targets for {}", self.on(what)),
             E::RedirectSpellTargetToSelf { what } => format!("change a target of {} to this", self.on(what)),
             E::CounterAbilityAndDestroySource { .. } => "counter target ability and destroy its source".into(),

@@ -3043,7 +3043,7 @@ pub fn captain_america_first_avenger() -> CardDefinition {
             condition: Some(Predicate::SelectorExists(Selector::EachPermanent(equipment().and(R::AttachedToThisSource)))),
             effect: Effect::DealDamageDivided {
                 total: Value::ExiledForCostManaValue,
-                filter: R::Creature.or(R::Planeswalker).or(R::Player),
+                filter: R::any_target(),
                 max_targets: 3,
                 retaliate_to_source: false,
             },

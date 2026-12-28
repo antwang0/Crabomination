@@ -9,7 +9,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{blocks, boast, etb, if_discarded, on_attack, on_dies, renown, target_filtered};
+use crate::effect::shortcut::{both, blocks, boast, etb, if_discarded, on_attack, on_dies, renown, target_filtered};
 use crate::effect::{Duration, Effect, LibraryPosition, PlayerRef, Predicate, Selector, Value, ZoneDest};
 use crate::mana::{Color, ManaCost, b, cost, generic, r, w};
 use std::sync::Arc;
@@ -54,11 +54,16 @@ fn white_token(name: &str, creature_type: CreatureType, flying: bool) -> TokenDe
 /// both creatures.
 pub fn alaborn_zealot() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![blocks(Effect::Seq(vec![
-            Effect::Destroy { what: Selector::BlockedAttacker },
-            Effect::Destroy { what: Selector::This },
-        ]))],
-        ..creature("Alaborn Zealot", cost(&[w()]), vec![CreatureType::Human, CreatureType::Soldier], 1, 1)
+        triggered_abilities: vec![blocks(Effect::Destroy {
+            what: both(Selector::BlockedAttacker, Selector::This),
+        })],
+        ..creature(
+            "Alaborn Zealot",
+            cost(&[w()]),
+            vec![CreatureType::Human, CreatureType::Soldier],
+            1,
+            1,
+        )
     }
 }
 

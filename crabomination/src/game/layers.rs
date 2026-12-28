@@ -878,6 +878,14 @@ impl ComputedPermanent {
         self.flags & CREATURE_TYPES_SET != 0
     }
 
+    /// CR 702.73a — of type `ct` now: a changeling is of every one, unless a later effect set its types.
+    pub fn is_type(&self, ct: crate::card::CreatureType) -> bool {
+        let changeling = |s: &Self| {
+            s.def.keywords.contains(&Keyword::Changeling) || s.keywords().contains(&Keyword::Changeling)
+        };
+        self.subtypes().creature_types.contains(&ct) || (!self.creature_types_set() && changeling(self))
+    }
+
     /// CR 113.10b — the strip behind `lost_all_abilities` is only Blood Sun's
     /// "except mana abilities": the printed mana abilities still activate.
     pub fn keeps_mana_abilities(&self) -> bool {
@@ -2511,9 +2519,7 @@ pub(crate) fn requirement_matches_card_typed(
         }
         R::HasLandType(lt) => reads.land_types.unwrap_or(def.subtypes.land_types.as_slice()).contains(lt),
         R::HasArtifactSubtype(a) => def.subtypes.artifact_subtypes.contains(a),
-        R::HasEnchantmentSubtype(e) => {
-            def.subtypes.enchantment_subtypes.contains(e) || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura
-        }
+        R::HasEnchantmentSubtype(e) => def.subtypes.enchantment_subtypes.contains(e) || card.bestowed && *e == crate::card::EnchantmentSubtype::Aura,
         R::IsObject(id) => card.id == *id,
         // CR 113 — granted keywords are abilities, and a strip leaves none.
         R::HasNoAbilities => match keywords {

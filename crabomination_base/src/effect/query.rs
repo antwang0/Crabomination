@@ -11,6 +11,9 @@ use super::*;
 /// `BecomeCreature` deliberately targets non-creatures and is excluded.)
 static IMPLICIT_CREATURE_TARGET: SelectionRequirement = SelectionRequirement::Creature;
 
+/// "Counter target spell" with a bare slot (CR 701.5a).
+static IMPLICIT_SPELL_TARGET: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
+
 /// Chef's Kiss, a variant of its own: "target spell that targets only a single permanent or player".
 static SINGLE_TARGET_SPELL: SelectionRequirement = SelectionRequirement::SpellTargetsSinglePermanentOrPlayer;
 
@@ -1028,6 +1031,7 @@ impl Effect {
             | Effect::ForEachPlayerTarget { body }
             | Effect::BindTargetSlot { body, .. }
             | Effect::BindTargetObjects { body, .. }
+            | Effect::ToThoseStillThere { body, .. }
             | Effect::OverTriggerBatch { body, .. }
             | Effect::BindScratch { body, .. }
             | Effect::PickLetterThen { then: body, .. }
@@ -1500,6 +1504,7 @@ impl Effect {
             Effect::AnteToGraveyard { who }
             | Effect::TakeAnteCardForLibraryTop { who }
             | Effect::MaySpendManaAsAnyTypeOnOneSpell { who }
+            | Effect::CastOneFromGraveyardThisTurn { who, .. }
             | Effect::MaySpendManaAsAnyColorThisTurn { who } => player_has_target(who),
             Effect::ExchangeOwnership { a, b, .. } => sel_has_target(a) || sel_has_target(b),
             Effect::PlayerMayPayLifeElse { who, else_, .. } => {
@@ -2977,6 +2982,7 @@ impl Effect {
             | Effect::ChooseBlocksThisCombat
             | Effect::OnlyTargetsCanAttackNextCombat
             | Effect::CantAttackThisCombatExcept { .. }
+            | Effect::ToThoseStillThere { .. }
             | Effect::SearchAndCastFree { .. }
             | Effect::FlickerHostWithAuras
             | Effect::ReturnLinkedExilesToBattlefieldAttached { .. }
@@ -3105,7 +3111,7 @@ impl Effect {
             | Effect::CopySpellAddingTypes { what, .. } => sel_has_target(what),
             Effect::CopySpellForPlayer { what, who } => sel_has_target(what) || player_has_target(who),
             Effect::Connive { what, amount } => sel_has_target(what) || value_has_target(amount),
-            Effect::ChooseNewTargetsForSpell { what } | Effect::GainControlOfSpell { what } => {
+            Effect::ChooseNewTargetsForSpell { what } | Effect::ChangeTargetsOfSpell { what } | Effect::GainControlOfSpell { what } => {
                 sel_has_target(what)
             }
             Effect::CopySpellUnlessPaid { what, count, .. } => {
@@ -5959,25 +5965,24 @@ impl Effect {
         /// A player ref's slot: a bare `Target(n)` is an implicit player target;
         /// one read out of a selector (`ControllerOf(TargetFiltered { .. })` —
         /// Tariel's "target opponent's graveyard") carries its own filter.
-        fn pref_find(p: &PlayerRef, slot: u8) -> Option<&SelectionRequirement> {
+        fn pref_find(p: &PlayerRef, slot: u8, named: bool) -> Option<&SelectionRequirement> {
             player_ref_selector(p)
-                .and_then(|s| sel_find(s, slot))
-                .or_else(|| implicit_player_for_ref_slot(p, slot))
+                .and_then(|s| sel_find(s, slot, named))
+                .or_else(|| implicit_player_for_ref_slot(p, slot).filter(|_| !named))
         }
-        fn sel_find(s: &Selector, slot: u8) -> Option<&SelectionRequirement> {
+        fn sel_find(s: &Selector, slot: u8, named: bool) -> Option<&SelectionRequirement> {
             // A `ControlledBy { who: Target(n) }` selector declares slot `n`
             // as a *player* target (How to Start a Riot's "creatures target
             // player controls get +2/+0"). Surface a Player filter so the
             // cast/auto-target walk prompts for that slot. `selector_player_ref`
             // is the shared list of selectors that read a player, so this walk
             // and `requires_target`'s census cannot disagree about which ones.
-            const PLAYER: SelectionRequirement = SelectionRequirement::Player;
             match s {
                 Selector::TargetFiltered { slot: s2, filter } if *s2 == slot => Some(filter),
                 Selector::GreatestManaValueControlledMatching {
                     who: PlayerRef::Target(s2),
                     ..
-                } if *s2 == slot => Some(&PLAYER),
+                } if *s2 == slot => (!named).then_some(&IMPLICIT_PLAYER_TARGET),
                 // "the controller/owner **of** X" declares whatever X does —
                 // Parallectric Feedback's slot 0 is the *spell*, reached
                 // through `Player(ControllerOf(TargetFiltered))`. Same one
@@ -5992,42 +5997,51 @@ impl Effect {
                     p.sels
                         .iter()
                         .flatten()
-                        .find_map(|i| sel_find(i, slot))
-                        .or_else(|| p.who.and_then(|w| pref_find(w, slot)))
-                        .or_else(|| p.val.and_then(|v| val_find(v, slot)))
+                        .find_map(|i| sel_find(i, slot, named))
+                        .or_else(|| p.who.and_then(|w| pref_find(w, slot, named)))
+                        .or_else(|| p.val.and_then(|v| val_find(v, slot, named)))
                 }
             }
         }
         // A target slot can hide inside a `Value` sub-tree — Rabid Bite
         // deals damage equal to `Value::PowerOf(TargetFiltered{slot:0})`.
         // Descend so slot 0's filter is discoverable for cast/auto-target.
-        fn val_find(v: &Value, slot: u8) -> Option<&SelectionRequirement> {
+        fn val_find(v: &Value, slot: u8, named: bool) -> Option<&SelectionRequirement> {
             // Rabid Bite's `PowerOf(slot 0)`, Polliwallop's `Times(..)`, Channeled
             // Force's "the chosen opponent's hand size" (a bare player ref) —
             // every node from the one exhaustive list, [`value_parts`].
             let p = value_parts(v);
             p.sel
-                .and_then(|s| sel_find(s, slot))
-                .or_else(|| p.who.and_then(|w| pref_find(w, slot)))
-                .or_else(|| p.vals.iter().copied().flatten().chain(p.list).find_map(|x| val_find(x, slot)))
+                .and_then(|s| sel_find(s, slot, named))
+                .or_else(|| p.who.and_then(|w| pref_find(w, slot, named)))
+                .or_else(|| p.vals.iter().copied().flatten().chain(p.list).find_map(|x| val_find(x, slot, named)))
         }
-        fn eff_find(
+        /// What a bare `Target(n)` stands for where the effect says no more.
+        fn assumed(f: &SelectionRequirement) -> bool {
+            [&IMPLICIT_PLAYER_TARGET, &IMPLICIT_CREATURE_TARGET, &IMPLICIT_SPELL_TARGET, &*IMPLICIT_PLAYER_OR_PLANESWALKER, &*IMPLICIT_ANY_TARGET]
+                .into_iter()
+                .any(|a| std::ptr::eq(f, a))
+        }
+        /// `how`: is the spell kicked, and are the assumed filters passed over?
+        fn eff_find(e: &Effect, slot: u8, mode: Option<usize>, how: (bool, bool)) -> Option<&SelectionRequirement> {
+            eff_says(e, slot, mode, how).filter(|f| !(how.1 && assumed(f)))
+        }
+        fn eff_says(
             e: &Effect,
             slot: u8,
             mode: Option<usize>,
-            kicked: bool,
+            how: (bool, bool),
         ) -> Option<&SelectionRequirement> {
             // "Counter target spell" with a bare slot names a spell (CR 701.5a).
-            const SPELL: SelectionRequirement = SelectionRequirement::IsSpellOnStack;
             match e {
-                Effect::StakeLife { against, won } => pref_find(against, slot).or_else(|| eff_find(won, slot, mode, kicked)),
+                Effect::StakeLife { against, won } => pref_find(against, slot, how.1).or_else(|| eff_find(won, slot, mode, how)),
                 Effect::CounterSpell { what: Selector::Target(s) }
                 | Effect::CounterSpellToZone { what: Selector::Target(s), .. }
                 | Effect::CounterSpellExileMayPlayFree { what: Selector::Target(s) }
                 | Effect::CounterUnlessPaid { what: Selector::Target(s), .. }
                     if *s == slot =>
                 {
-                    Some(&SPELL)
+                    Some(&IMPLICIT_SPELL_TARGET)
                 }
                 // CR 608.2b — the "target player <acts>" families
                 // `primary_target_filter` aims with an implicit `Player`: a
@@ -6131,10 +6145,10 @@ impl Effect {
                     Some(&*IMPLICIT_ANY_TARGET)
                 }
                 Effect::CreateTokenBlocking { filter, .. } if slot == 0 => Some(filter),
-                Effect::ExileUntilOpponentMonarch { what } => sel_find(what, slot),
-                Effect::Seq(v) => v.iter().find_map(|x| eff_find(x, slot, mode, kicked)),
+                Effect::ExileUntilOpponentMonarch { what } => sel_find(what, slot, how.1),
+                Effect::Seq(v) => v.iter().find_map(|x| eff_find(x, slot, mode, how)),
                 Effect::SlotGroups(v) => {
-                    Effect::slot_group_owner(v, slot).and_then(|(m, rel)| eff_find(m, rel, None, kicked))
+                    Effect::slot_group_owner(v, slot).and_then(|(m, rel)| eff_find(m, rel, None, how))
                 }
                 // `If(SpellWasKicked, …)` chooses the branch that will
                 // actually resolve so cast-time target legality matches it.
@@ -6143,18 +6157,18 @@ impl Effect {
                     then,
                     else_,
                 } => {
-                    if kicked {
-                        eff_find(then, slot, mode, kicked)
+                    if how.0 {
+                        eff_find(then, slot, mode, how)
                     } else {
-                        eff_find(else_, slot, mode, kicked)
+                        eff_find(else_, slot, mode, how)
                     }
                 }
-                Effect::If { then, else_, .. } => eff_find(then, slot, mode, kicked)
-                    .or_else(|| eff_find(else_, slot, mode, kicked)),
+                Effect::If { then, else_, .. } => eff_find(then, slot, mode, how)
+                    .or_else(|| eff_find(else_, slot, mode, how)),
                 // Grave Endeavor's reanimate target sits in one die branch.
                 Effect::RollTwoDiceAssign { first, second, .. }
-                | Effect::AssignTwoDieResults { first, second, .. } => eff_find(first, slot, mode, kicked)
-                    .or_else(|| eff_find(second, slot, mode, kicked)),
+                | Effect::AssignTwoDieResults { first, second, .. } => eff_find(first, slot, mode, how)
+                    .or_else(|| eff_find(second, slot, mode, how)),
                 // A death-watch that is its slot's only mention declares the
                 // filter itself (Melira's "another target creature or artifact").
                 Effect::WhenTargetDiesThisTurn {
@@ -6166,22 +6180,22 @@ impl Effect {
                 | Effect::WhenTargetDealsCombatDamageToPlayerThisTurn { slot: s, .. }
                     if *s as u8 == slot =>
                 {
-                    Some(&SelectionRequirement::Creature)
+                    Some(&IMPLICIT_CREATURE_TARGET)
                 }
                 Effect::ForEach { selector, body } | Effect::ForEachChosen { from: selector, body, .. } => {
-                    sel_find(selector, slot).or_else(|| eff_find(body, slot, mode, kicked))
+                    sel_find(selector, slot, how.1).or_else(|| eff_find(body, slot, mode, how))
                 }
-                Effect::Repeat { body, .. } => eff_find(body, slot, mode, kicked),
+                Effect::Repeat { body, .. } => eff_find(body, slot, mode, how),
                 // `EachPlayerDoes` only re-seats "you" for its body; the body
                 // is the same effect tree and its slots are the spell's own
                 // (Fractured Identity's "each player other than its
                 // controller creates a copy of *target* nonland permanent").
-                Effect::EachPlayerDoes { body, .. } => eff_find(body, slot, mode, kicked),
+                Effect::EachPlayerDoes { body, .. } => eff_find(body, slot, mode, how),
                 Effect::ChooseMode(modes) => match mode {
                     // Mode-aware path: only look in the chosen branch.
-                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, kicked),
+                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, how),
                     // Legacy path: first hit across all modes.
-                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, kicked)),
+                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, how)),
                 },
                 // ChooseN: each target-bearing picked mode occupies one
                 // cast-time slot in pick order — slot 0 = the first picked
@@ -6196,7 +6210,7 @@ impl Effect {
                             && m.requires_target()
                         {
                             if s == slot {
-                                return eff_find(m, 0, None, kicked);
+                                return eff_find(m, 0, None, how);
                             }
                             s += 1;
                         }
@@ -6208,15 +6222,15 @@ impl Effect {
                     // none (Confluence cycle, Defend the Campus).
                     modes
                         .iter()
-                        .find_map(|m| eff_find(m, slot.saturating_sub(s), None, kicked))
+                        .find_map(|m| eff_find(m, slot.saturating_sub(s), None, how))
                 }
                 // Escalate: cast-time slot 0 validates against the base mode
                 // (the cast-time `mode`), mirroring ChooseMode. Additional
                 // escalate modes are chosen at resolution, so their later
                 // slots aren't cast-validated (same approximation as ChooseN).
                 Effect::Escalate { modes, .. } => match mode {
-                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, kicked),
-                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, kicked)),
+                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, how),
+                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, how)),
                 },
                 // Spree slots belong to the chosen modes, which the single
                 // `mode` field doesn't carry (a mode-agnostic filter would
@@ -6230,13 +6244,13 @@ impl Effect {
                 // surfaces the slot, mirroring ChooseN).
                 Effect::ChooseModesCast { modes, .. }
                 | Effect::ChooseModesByPoints { modes, .. } => match mode {
-                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, kicked),
-                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, kicked)),
+                    Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, how),
+                    _ => modes.iter().find_map(|m| eff_find(m, slot, None, how)),
                 },
                 // See `primary_target_filter`'s note: the chooser is a slot
                 // of its own and the body's is the fallback.
-                Effect::MayDoBy { who, body, .. } => pref_find(who, slot)
-                    .or_else(|| eff_find(body, slot, None, kicked)),
+                Effect::MayDoBy { who, body, .. } => pref_find(who, slot, how.1)
+                    .or_else(|| eff_find(body, slot, None, how)),
                 Effect::Parley { then: body }
                 | Effect::ExileTopPushingLuck { then: body, .. }
                 | Effect::RevealAnyNumberFromHand { then: body, .. }
@@ -6261,28 +6275,28 @@ impl Effect {
                 | Effect::MayDiscard { then: body, .. }
                 | Effect::MayDiscardMatching { then: body, .. }
             | Effect::MayPayBy { body, .. } | Effect::PayAnyTime { unpaid: body, .. }
-                | Effect::MayPayLife { body, .. } => eff_find(body, slot, mode, kicked),
+                | Effect::MayPayLife { body, .. } => eff_find(body, slot, mode, how),
                 // Both run their chosen branch on the *outer* context, so the
                 // branch's slots are the enclosing ability's and have to be
                 // surfaced here (Dwarven Scorcher / Driller; Silent
                 // Hallcreeper). `ChooseUnchosenMode` picks at resolution, so
                 // every mode is searched — as `ChooseMode` does with no mode.
                 Effect::AnyPlayerMayAccept { accepted, otherwise, .. } => {
-                    eff_find(accepted, slot, mode, kicked)
-                        .or_else(|| eff_find(otherwise, slot, mode, kicked))
+                    eff_find(accepted, slot, mode, how)
+                        .or_else(|| eff_find(otherwise, slot, mode, how))
                 }
                 Effect::ChooseUnchosenMode { modes }
                 | Effect::ChooseUnchosenModeThisTurn { modes } | Effect::ChooseModeNotLastCombat { modes } => {
-                    modes.iter().find_map(|m| eff_find(m, slot, None, kicked))
+                    modes.iter().find_map(|m| eff_find(m, slot, None, how))
                 }
                 Effect::AnteTopOfLibrary { then, else_, .. } => then
                     .as_deref()
-                    .and_then(|t| eff_find(t, slot, mode, kicked))
+                    .and_then(|t| eff_find(t, slot, mode, how))
                     .or_else(|| {
-                        else_.as_deref().and_then(|e| eff_find(e, slot, mode, kicked))
+                        else_.as_deref().and_then(|e| eff_find(e, slot, mode, how))
                     }),
-                Effect::ExileThenBranchByController { what, theirs } => sel_find(what, slot)
-                    .or_else(|| eff_find(theirs, slot, mode, kicked)),
+                Effect::ExileThenBranchByController { what, theirs } => sel_find(what, slot, how.1)
+                    .or_else(|| eff_find(theirs, slot, mode, how)),
                 // Leaf effects whose selector had no arm at all: the slot was
                 // declared, never surfaced, and the effect resolved against an
                 // empty target list.
@@ -6292,52 +6306,52 @@ impl Effect {
                 | Effect::CopyBackupAbilityOn { what }
                 | Effect::WordOfCommand { what }
                 | Effect::GainAllActivatedAbilitiesOf { what, .. }
-                | Effect::LockOrUnlockRoomDoor { what } => sel_find(what, slot),
+                | Effect::LockOrUnlockRoomDoor { what } => sel_find(what, slot, how.1),
                 Effect::ExileFromHand { who, .. }
                 | Effect::ExileFromHandLinked { who, .. }
                 | Effect::ExileFromHandCopyCreature { who }
                 | Effect::ManifestFromHand { who, .. } => {
-                    sel_find(who, slot)
+                    sel_find(who, slot, how.1)
                 }
                 Effect::GrantProtectionFromColorsOf { what, of, .. } => {
-                    sel_find(what, slot).or_else(|| sel_find(of, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(of, slot, how.1))
                 }
                 Effect::SwapBlockAssignments { a, b } => {
-                    sel_find(a, slot).or_else(|| sel_find(b, slot))
+                    sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1))
                 }
                 // Halfdane / Sentinel: the only mention of the slot is inside
                 // the `Value::PowerOf` / `ToughnessOf` the base P/T is set from.
                 Effect::SetBasePT { what, power, toughness, .. }
-                | Effect::SetBasePtLive { what, power, toughness, .. } => sel_find(what, slot)
+                | Effect::SetBasePtLive { what, power, toughness, .. } => sel_find(what, slot, how.1)
                     .or_else(|| implicit_creature_for_slot(what, slot))
-                    .or_else(|| val_find(power, slot))
-                    .or_else(|| val_find(toughness, slot)),
+                    .or_else(|| val_find(power, slot, how.1))
+                    .or_else(|| val_find(toughness, slot, how.1)),
                 Effect::CollectEvidence { then, .. } | Effect::CollectEvidenceX { then } => {
-                    eff_find(then, slot, mode, kicked)
+                    eff_find(then, slot, mode, how)
                 }
-                Effect::IfRevealFromHand { then, else_, .. } => eff_find(then, slot, mode, kicked)
-                    .or_else(|| eff_find(else_, slot, mode, kicked)),
+                Effect::IfRevealFromHand { then, else_, .. } => eff_find(then, slot, mode, how)
+                    .or_else(|| eff_find(else_, slot, mode, how)),
                 Effect::FlipCoin {
                     on_heads, on_tails, ..
-                } => eff_find(on_heads, slot, mode, kicked)
-                    .or_else(|| eff_find(on_tails, slot, mode, kicked)),
+                } => eff_find(on_heads, slot, mode, how)
+                    .or_else(|| eff_find(on_tails, slot, mode, how)),
                 Effect::FlipCoinsUntilLoseOrStop { tiers } => tiers
                     .iter()
-                    .find_map(|(_, e)| eff_find(e, slot, mode, kicked)),
+                    .find_map(|(_, e)| eff_find(e, slot, mode, how)),
                 Effect::RollDie { results, .. } => results
                     .iter()
-                    .find_map(|(_, _, e)| eff_find(e, slot, mode, kicked)),
+                    .find_map(|(_, _, e)| eff_find(e, slot, mode, how)),
                 Effect::DealDamage { to, amount }
                 | Effect::EachControlledCreatureDealsDamage { to, amount }
                 | Effect::DealDamageExcessToController { to, amount } => {
-                    sel_find(to, slot).or_else(|| val_find(amount, slot))
+                    sel_find(to, slot, how.1).or_else(|| val_find(amount, slot, how.1))
                 }
                 Effect::MayExileSelfThen { body }
                 | Effect::MayExileFromYourGraveyard { then: body, .. } => {
-                    eff_find(body, slot, mode, kicked)
+                    eff_find(body, slot, mode, how)
                 }
                 Effect::AttachAuraFromGraveyardTo { aura, host } => {
-                    sel_find(aura, slot).or_else(|| sel_find(host, slot))
+                    sel_find(aura, slot, how.1).or_else(|| sel_find(host, slot, how.1))
                 }
                 Effect::ExileAllCopiesOfTargetName { what }
                 | Effect::ExileTokensSharingNameWith { what, .. }
@@ -6345,22 +6359,22 @@ impl Effect {
                 | Effect::ExileAndReturnToOwner { what }
                 | Effect::ExileAndReturnToOwnerTapped { what }
                 | Effect::ExileAndReturnUnderYourControl { what }
-                | Effect::ReselectAttackTarget { what, .. } => sel_find(what, slot),
+                | Effect::ReselectAttackTarget { what, .. } => sel_find(what, slot, how.1),
                 Effect::RedirectNextDamageBackAtSource { what, to } => {
-                    sel_find(what, slot).or_else(|| sel_find(to, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 Effect::PreventTargetingDamageThisTurn { what }
                 | Effect::RedirectSpellDamageToItsController { what }
                 | Effect::TapAndHoldWhileSourceTapped { what }
-                | Effect::ReplaceTargetLandManaWithColorless { what, .. } => sel_find(what, slot),
-                Effect::DealDamageExcessTo { to, amount, excess_to, .. } => sel_find(to, slot)
-                    .or_else(|| val_find(amount, slot))
-                    .or_else(|| sel_find(excess_to, slot)),
+                | Effect::ReplaceTargetLandManaWithColorless { what, .. } => sel_find(what, slot, how.1),
+                Effect::DealDamageExcessTo { to, amount, excess_to, .. } => sel_find(to, slot, how.1)
+                    .or_else(|| val_find(amount, slot, how.1))
+                    .or_else(|| sel_find(excess_to, slot, how.1)),
                 Effect::RadianceDamage { subject, amount }
                 | Effect::SameNameDamage { subject, amount } => {
-                    sel_find(subject, slot).or_else(|| val_find(amount, slot))
+                    sel_find(subject, slot, how.1).or_else(|| val_find(amount, slot, how.1))
                 }
-                Effect::PayAnyEnergyDealDamage { to } => sel_find(to, slot),
+                Effect::PayAnyEnergyDealDamage { to } => sel_find(to, slot, how.1),
                 // Each of slots 0..max_targets carries the divide filter, so
                 // the cast/auto-target machinery collects "up to N targets".
                 Effect::DealDamageDivided {
@@ -6443,100 +6457,100 @@ impl Effect {
                 | Effect::PreventCombatDamageToTargetThisTurn { target }
                 | Effect::PreventCombatDamageByTargetThisTurn { target }
                 | Effect::PreventCombatDamageExceptByTarget { target }
-            | Effect::PreventAllDamageByTargetThisTurn { target } => sel_find(target, slot),
+            | Effect::PreventAllDamageByTargetThisTurn { target } => sel_find(target, slot, how.1),
                 Effect::PreventOpposingDamageThisTurnReflecting { target, reflect_to } => {
-                    sel_find(target, slot).or_else(|| reflect_to.as_ref().and_then(|t| sel_find(t, slot)))
+                    sel_find(target, slot, how.1).or_else(|| reflect_to.as_ref().and_then(|t| sel_find(t, slot, how.1)))
                 }
                 Effect::PreventAllDamageBetweenThisTurn { from, to }
                 | Effect::RedirectAllDamageBetweenThisTurn { from, to, .. } => {
-                    sel_find(from, slot).or_else(|| sel_find(to, slot))
+                    sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
-                Effect::TapOrUntap { what } => sel_find(what, slot),
+                Effect::TapOrUntap { what } => sel_find(what, slot, how.1),
                 Effect::Vote { options, .. } | Effect::PlayerChoosesOne { options, .. } | Effect::ChooseAmongRandom { options, .. } => {
-                    options.iter().find_map(|o| eff_find(&o.effect, slot, mode, kicked))
+                    options.iter().find_map(|o| eff_find(&o.effect, slot, mode, how))
                 }
                 Effect::AtEndOfCombat { body } | Effect::AtNextTurnsUpkeep { body } => {
-                    eff_find(body, slot, mode, kicked)
+                    eff_find(body, slot, mode, how)
                 }
                 Effect::MayDoElse { body, else_, .. } => body
                     .target_filter_for_slot(slot)
                     .or_else(|| else_.target_filter_for_slot(slot)),
-                Effect::PlayerChoosesNumber { who, max, then, .. } => sel_find(who, slot)
-                    .or_else(|| val_find(max, slot))
+                Effect::PlayerChoosesNumber { who, max, then, .. } => sel_find(who, slot, how.1)
+                    .or_else(|| val_find(max, slot, how.1))
                     .or_else(|| then.target_filter_for_slot(slot)),
                 Effect::LifeBidding { then, .. }
                 | Effect::ExileTopBatchesUntilLandLast { then, .. } => {
                     then.target_filter_for_slot(slot)
                 }
-                Effect::PutIntoLibraryBeneathTop { what, .. } => sel_find(what, slot),
+                Effect::PutIntoLibraryBeneathTop { what, .. } => sel_find(what, slot, how.1),
                 Effect::Fight { attacker, defender } => {
-                    sel_find(attacker, slot).or_else(|| sel_find(defender, slot))
+                    sel_find(attacker, slot, how.1).or_else(|| sel_find(defender, slot, how.1))
                 }
                 Effect::DealDamageToEachOther { first, second, .. } => {
-                    sel_find(first, slot).or_else(|| sel_find(second, slot))
+                    sel_find(first, slot, how.1).or_else(|| sel_find(second, slot, how.1))
                 }
-                Effect::SwitchBlockers { first, second } => sel_find(first, slot).or_else(|| sel_find(second, slot)),
-                Effect::SearchCombine { host, .. } => sel_find(host, slot),
-                Effect::CombineWithHost { card, host } => sel_find(card, slot).or_else(|| sel_find(host, slot)),
-                Effect::MashTogether { a, b } | Effect::GainTextBoxOf { what: a, of: b } => sel_find(a, slot).or_else(|| sel_find(b, slot)),
-                Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_find(target, slot),
-                Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_find(what, slot),
+                Effect::SwitchBlockers { first, second } => sel_find(first, slot, how.1).or_else(|| sel_find(second, slot, how.1)),
+                Effect::SearchCombine { host, .. } => sel_find(host, slot, how.1),
+                Effect::CombineWithHost { card, host } => sel_find(card, slot, how.1).or_else(|| sel_find(host, slot, how.1)),
+                Effect::MashTogether { a, b } | Effect::GainTextBoxOf { what: a, of: b } => sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1)),
+                Effect::TapMatchingDealPowerAndTakeDivided { target, .. } => sel_find(target, slot, how.1),
+                Effect::Planar(crate::effect::PlanarAct::PraiseHim { what }) => sel_find(what, slot, how.1),
                 Effect::MustBlockTarget { blocker, attacker } => {
-                    sel_find(blocker, slot).or_else(|| sel_find(attacker, slot))
+                    sel_find(blocker, slot, how.1).or_else(|| sel_find(attacker, slot, how.1))
                 }
                 Effect::MustAttackPlayerThisTurn { attacker, defender }
                 | Effect::MustAttackPlayerFor { attacker, defender, .. } => {
-                    sel_find(attacker, slot).or_else(|| sel_find(defender, slot))
+                    sel_find(attacker, slot, how.1).or_else(|| sel_find(defender, slot, how.1))
                 }
                 // Two-slot effects whose slots carry their own filters:
                 // Crooked Scales picks an opponent's creature and one of
                 // yours, Phyrexian Splicer moves a keyword between two.
                 Effect::CoinFlipDestroyLoop { win, lose, .. } => {
-                    sel_find(win, slot).or_else(|| sel_find(lose, slot))
+                    sel_find(win, slot, how.1).or_else(|| sel_find(lose, slot, how.1))
                 }
                 Effect::MoveChosenKeyword { from, to, .. } => {
-                    sel_find(from, slot).or_else(|| sel_find(to, slot))
+                    sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 Effect::DealDamageEqualToPower { source, target } => {
-                    sel_find(source, slot).or_else(|| sel_find(target, slot))
+                    sel_find(source, slot, how.1).or_else(|| sel_find(target, slot, how.1))
                 }
                 Effect::DealDamageFrom { source, to, .. } => {
-                    sel_find(to, slot).or_else(|| sel_find(source, slot))
+                    sel_find(to, slot, how.1).or_else(|| sel_find(source, slot, how.1))
                 }
                 Effect::DealDamageEqualToPowerToEach {
                     source, targets, ..
-                } => sel_find(source, slot).or_else(|| sel_find(targets, slot)),
+                } => sel_find(source, slot, how.1).or_else(|| sel_find(targets, slot, how.1)),
                 Effect::EachDealsDamageEqualToPower { dealers, target } => {
-                    sel_find(dealers, slot).or_else(|| sel_find(target, slot))
+                    sel_find(dealers, slot, how.1).or_else(|| sel_find(target, slot, how.1))
                 }
-                Effect::EachDealsDamage { dealers, to, amount } => sel_find(dealers, slot)
-                    .or_else(|| sel_find(to, slot))
-                    .or_else(|| val_find(amount, slot)),
+                Effect::EachDealsDamage { dealers, to, amount } => sel_find(dealers, slot, how.1)
+                    .or_else(|| sel_find(to, slot, how.1))
+                    .or_else(|| val_find(amount, slot, how.1)),
                 Effect::ExchangeControl { a, b }
                 | Effect::ExchangeSpellAndCreatureControl { a, b }
                 | Effect::ExchangeTextBoxes { a, b, .. }
                 | Effect::ExchangePower { a, b, .. }
                 | Effect::WeldArtifacts { a, b } => {
-                    sel_find(a, slot).or_else(|| sel_find(b, slot))
+                    sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1))
                 }
                 Effect::MoveCounters { from, to, .. } => {
-                    sel_find(from, slot).or_else(|| sel_find(to, slot))
+                    sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
-                Effect::PutCountersOf { from, to } => sel_find(from, slot).or_else(|| sel_find(to, slot)),
+                Effect::PutCountersOf { from, to } => sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1)),
                 Effect::RedirectNextDamage { target, to, .. }
                 | Effect::PreventNextDamageAndDeal { target, to, .. } => {
-                    sel_find(target, slot).or_else(|| sel_find(to, slot))
+                    sel_find(target, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 Effect::PreventNextFromChosenSourceTo { what: to, .. }
                 | Effect::PreventNextFromChosenSourceToTeam { to, .. }
-                | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot),
-                Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot),
+                | Effect::ShieldTeamDealing { to, .. } => sel_find(to, slot, how.1),
+                Effect::ExchangeControlChoosing { with, .. } => sel_find(with, slot, how.1),
                 // `amount` may read a target's power (Soul's Grace gains life
                 // equal to target creature's power).
                 Effect::GainLife { who, amount } | Effect::LoseLife { who, amount } => {
-                    sel_find(who, slot).or_else(|| val_find(amount, slot))
+                    sel_find(who, slot, how.1).or_else(|| val_find(amount, slot, how.1))
                 }
-                Effect::SearchUpToN { who, count, .. } => pref_find(who, slot).or_else(|| val_find(count, slot)),
+                Effect::SearchUpToN { who, count, .. } => pref_find(who, slot, how.1).or_else(|| val_find(count, slot, how.1)),
                 Effect::LoseHalfLife { who, .. }
                 | Effect::LoseLifePerControlled { who, .. }
                 | Effect::MillHalf { who, .. }
@@ -6544,59 +6558,59 @@ impl Effect {
                 | Effect::DiscardHalf { who, .. }
                 | Effect::SacrificeHalf { who, .. }
                 | Effect::SacrificeAllButN { who, .. }
-                | Effect::SacrificeOneOfEach { who, .. } => sel_find(who, slot),
-                Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
+                | Effect::SacrificeOneOfEach { who, .. } => sel_find(who, slot, how.1),
+                Effect::SetLifeTotal { who, .. } => sel_find(who, slot, how.1),
                 Effect::LureCreaturesToSourceNextTurn { who, .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
-            | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot),
+            | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot, how.1),
                 Effect::Drain { from, to, .. } | Effect::DrainLifeLost { from, to, .. } => {
-                    sel_find(from, slot).or_else(|| sel_find(to, slot))
+                    sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 // `amount` may read a target's power/toughness (Soul's Majesty
                 // draws equal to target creature's power).
                 Effect::Draw { who, amount }
                 | Effect::Mill { who, amount }
                 | Effect::ExileTopOfLibrary { who, amount, .. } => {
-                    sel_find(who, slot).or_else(|| val_find(amount, slot))
+                    sel_find(who, slot, how.1).or_else(|| val_find(amount, slot, how.1))
                 }
                 Effect::MillUntilLands { who, .. }
                 | Effect::MillUntilMatching { who, .. }
                 | Effect::MillTwoRepeatSharing { who, .. } => {
-                    sel_find(who, slot)
+                    sel_find(who, slot, how.1)
                 }
                 Effect::ExileTopMintPerChosenColor { who, .. } => {
-                    sel_find(who, slot).or_else(|| implicit_player_for_bare_player_slot(who, slot))
+                    sel_find(who, slot, how.1).or_else(|| implicit_player_for_bare_player_slot(who, slot))
                 }
                 Effect::DestroyTargets { filter } => Some(filter),
-                Effect::Discard { who, .. } => sel_find(who, slot),
-                Effect::PlayerMayStampSourceTurn { who } => sel_find(who, slot),
-                Effect::DiscardAnyNumber { who, .. } => sel_find(who, slot),
+                Effect::Discard { who, .. } => sel_find(who, slot, how.1),
+                Effect::PlayerMayStampSourceTurn { who } => sel_find(who, slot, how.1),
+                Effect::DiscardAnyNumber { who, .. } => sel_find(who, slot, how.1),
                 Effect::DiscardChosen { from, .. }
                 | Effect::DiscardChosenFromRevealed { from, .. }
                 | Effect::ExileChosenFromHand { from, .. }
                 | Effect::ExileChosenUntilSourceLeaves { from, .. }
-                | Effect::ExileFromHandTaxed { from, .. } => sel_find(from, slot),
+                | Effect::ExileFromHandTaxed { from, .. } => sel_find(from, slot, how.1),
                 Effect::BottomChosenFromHandAndDraw { from, .. }
-                | Effect::TopChosenFromHand { from, .. } => sel_find(from, slot),
-                Effect::SearchSplitOpponentChooses { opponent, .. } => sel_find(opponent, slot),
-                Effect::RedirectSpellTargetToSelf { what } => sel_find(what, slot),
+                | Effect::TopChosenFromHand { from, .. } => sel_find(from, slot, how.1),
+                Effect::SearchSplitOpponentChooses { opponent, .. } => sel_find(opponent, slot, how.1),
+                Effect::RedirectSpellTargetToSelf { what } => sel_find(what, slot, how.1),
                 Effect::DoubleDamageFromSourceThisTurn { what }
                 | Effect::NextCombatDamageThisTurn { what, .. }
-                | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_find(what, slot),
-                Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot),
-                Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot),
+                | Effect::TripleCombatDamageToYourOpponentsUntilYourNextTurn { what } => sel_find(what, slot, how.1),
+                Effect::CounterSpellDiscardSplicedNames { what } => sel_find(what, slot, how.1),
+                Effect::ExchangeCreatureControlWith { who, .. } => sel_find(who, slot, how.1),
                 Effect::RedirectYourDamageToChosen { what, .. }
                 | Effect::BearYourCreaturesDamage { what }
                 | Effect::RedirectYourCombatDamageToTarget { what }
-                | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_find(what, slot),
-                Effect::ExileSpellWithDelayCounters { what, .. } => sel_find(what, slot),
+                | Effect::PreventAllDamageFromTargetThisTurn { what, .. } => sel_find(what, slot, how.1),
+                Effect::ExileSpellWithDelayCounters { what, .. } => sel_find(what, slot, how.1),
                 Effect::RedirectNextDamageTo { what, to, .. } => {
-                    sel_find(what, slot).or_else(|| sel_find(to, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 Effect::ExileUntilAnchorLeaves { what, anchor, .. } => {
-                    sel_find(what, slot).or_else(|| sel_find(anchor, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(anchor, slot, how.1))
                 }
-                Effect::ManaClash { opponent } => sel_find(opponent, slot),
+                Effect::ManaClash { opponent } => sel_find(opponent, slot, how.1),
                 // Variants that declare a target slot but had no arm here —
                 // `requires_target` saw them, so the cast path asked for a
                 // target and then resolved against an empty list.
@@ -6612,24 +6626,24 @@ impl Effect {
                 | Effect::CoffinExile { what, .. }
                 | Effect::ReturnSourceWhenTargetLeaves { what }
                 | Effect::GrantSuspendManaValueCounters { what }
-                | Effect::DealDamageToTargetAndTypeSharers { what, .. } => sel_find(what, slot),
+                | Effect::DealDamageToTargetAndTypeSharers { what, .. } => sel_find(what, slot, how.1),
                 Effect::ExchangeOwnership { a, b, .. } => {
-                    sel_find(a, slot).or_else(|| sel_find(b, slot))
+                    sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1))
                 }
                 Effect::PreventNextDamageFromChosenSource { to, redirect_to, .. } => to
                     .as_ref()
-                    .and_then(|t| sel_find(t, slot))
-                    .or_else(|| redirect_to.as_ref().and_then(|t| sel_find(t, slot))),
-                Effect::HauntCreature { what, .. } => sel_find(what, slot),
-                Effect::PlayerMayPayLifeElse { else_, .. } => eff_find(else_, slot, mode, kicked),
+                    .and_then(|t| sel_find(t, slot, how.1))
+                    .or_else(|| redirect_to.as_ref().and_then(|t| sel_find(t, slot, how.1))),
+                Effect::HauntCreature { what, .. } => sel_find(what, slot, how.1),
+                Effect::PlayerMayPayLifeElse { else_, .. } => eff_find(else_, slot, mode, how),
                 Effect::ReplaceYourNextDrawThisTurn { body, .. } => {
-                    eff_find(body, slot, mode, kicked)
+                    eff_find(body, slot, mode, how)
                 }
-                Effect::SetNoMaxHandSize { who } | Effect::NoMaxHandSizeUntilNextTurn { who } => sel_find(who, slot),
-                Effect::SetMaxHandSize { who, .. } => sel_find(who, slot),
+                Effect::SetNoMaxHandSize { who } | Effect::NoMaxHandSizeUntilNextTurn { who } => sel_find(who, slot, how.1),
+                Effect::SetMaxHandSize { who, .. } => sel_find(who, slot, how.1),
                 Effect::Move { what, .. }
                 | Effect::BottomInRandomOrder { what }
-                | Effect::MoveChosen { from: what, .. } => sel_find(what, slot),
+                | Effect::MoveChosen { from: what, .. } => sel_find(what, slot, how.1),
                 Effect::Destroy { what }
                 | Effect::DestroyAndRemember { what }
                 | Effect::DestroyNoRegen { what }
@@ -6682,16 +6696,16 @@ impl Effect {
                 | Effect::MakeSpellUncounterable { what }
                 | Effect::Suspect { what }
                 | Effect::ClearSuspected { what }
-                | Effect::ReplaceCreatureTypeText { what, .. } => sel_find(what, slot),
-                Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_find(a, slot).or_else(|| sel_find(b, slot)),
+                | Effect::ReplaceCreatureTypeText { what, .. } => sel_find(what, slot, how.1),
+                Effect::SacrificeEachWhenOtherLeavesThisTurn { a, b } => sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1)),
                 // `to: Target(n)` declares slot `n` as a player target — the
                 // recipient's only mention (Risky Move's "that opponent gains
                 // control of that creature").
                 // A recipient read out of a selector (`ControllerOf(TargetFiltered
                 // {..})`) carries its own filter — Crown of Doom's "target player
                 // other than this artifact's owner".
-                Effect::GainControl { what, to, .. } => sel_find(what, slot)
-                    .or_else(|| to.as_ref().and_then(player_ref_selector).and_then(|s| sel_find(s, slot)))
+                Effect::GainControl { what, to, .. } => sel_find(what, slot, how.1)
+                    .or_else(|| to.as_ref().and_then(player_ref_selector).and_then(|s| sel_find(s, slot, how.1)))
                     .or_else(|| {
                     to.as_ref()
                         .is_some_and(|p| matches!(p, PlayerRef::Target(n) if *n == slot))
@@ -6711,15 +6725,15 @@ impl Effect {
                 | Effect::ExileThenRevealUntilSharedType { what }
                 | Effect::CounterAbilityAndDestroySource { what }
                 | Effect::CounterAbilityAndStripSource { what }
-            | Effect::CounterAbilityAndLockSource { what } => sel_find(what, slot),
+            | Effect::CounterAbilityAndLockSource { what } => sel_find(what, slot, how.1),
                 Effect::RevealLibraryNamedCountPunish { who, .. }
-                | Effect::AlternatingExileFromHand { who } => sel_find(who, slot),
+                | Effect::AlternatingExileFromHand { who } => sel_find(who, slot, how.1),
                 Effect::ExileHandThenReclaimLinked => None,
                 Effect::LookExileAnyNumberRestBack { who, .. }
                 | Effect::PutTopOnBottom { who }
-                | Effect::LookAtHandCastFree { who, .. } => sel_find(who, slot),
+                | Effect::LookAtHandCastFree { who, .. } => sel_find(who, slot, how.1),
                 Effect::MayReturnSharingPermanentType { with: what }
-                | Effect::ChangeTargetOfAbility { what } => sel_find(what, slot),
+                | Effect::ChangeTargetOfAbility { what } => sel_find(what, slot, how.1),
                 Effect::WishToLibrary { .. }
                 | Effect::ChooseCombatThisTurn
                 | Effect::ChooseBlocksThisTurn
@@ -6741,14 +6755,14 @@ impl Effect {
                 | Effect::BounceStealAttachmentsReattach { what }
                 | Effect::AddMusicCounterGrantUpkeepToll { what }
                 | Effect::RemoveFromCombatUnblocking { what }
-            | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot),
+            | Effect::RemoveBlockerThenReblock { what, .. } => sel_find(what, slot, how.1),
                 Effect::ExileFromGraveyardBecomeCopy { what }
                 | Effect::BecomeCopyOfExiledCard { what, .. }
-                | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot),
-                Effect::UnlessPlayerPays { then, .. } => eff_find(then, slot, mode, kicked),
+                | Effect::ReturnSameNameFromAllGraveyards { what } => sel_find(what, slot, how.1),
+                Effect::UnlessPlayerPays { then, .. } => eff_find(then, slot, mode, how),
                 // Whirlpool Whelm's clash-won branch carries its target.
-                Effect::ClashWithOpponent { on_win, on_lose, with } => eff_find(on_win, slot, mode, kicked)
-                    .or_else(|| on_lose.as_ref().and_then(|e| eff_find(e, slot, mode, kicked)))
+                Effect::ClashWithOpponent { on_win, on_lose, with } => eff_find(on_win, slot, mode, how)
+                    .or_else(|| on_lose.as_ref().and_then(|e| eff_find(e, slot, mode, how)))
                     .or_else(|| with.as_ref().and_then(|p| implicit_player_for_ref_slot(p, slot))),
                 Effect::ExilePlayerGraveyard { who, .. }
                 | Effect::ExileLibraryCardsNamedLikeExiledThisResolution { who, .. }
@@ -6798,28 +6812,28 @@ impl Effect {
                 | Effect::SilencePlayersThisTurn { who }
                 | Effect::SilencePlayersUntilTheirNextTurn { who }
                 | Effect::NextDrawThisTurnBecomesImpulse { who }
-                | Effect::YouAndPlayerChooseTheirPermanentsToSacrifice { who, .. } => pref_find(who, slot),
+                | Effect::YouAndPlayerChooseTheirPermanentsToSacrifice { who, .. } => pref_find(who, slot, how.1),
                 // "Look at the top three cards of target player's library"
                 // (Dimir Charm's third mode).
-                Effect::LookTopKeepOneRestToGraveyard { who: Some(who), .. } => pref_find(who, slot),
+                Effect::LookTopKeepOneRestToGraveyard { who: Some(who), .. } => pref_find(who, slot, how.1),
                 // "Target player scries / surveils / looks at the top N"
                 // (Precognition, Bumi's second mode): `requires_target` counts
                 // the player ref, so the slot must answer here too.
                 Effect::Scry { who, amount }
                 | Effect::Surveil { who, amount }
-                | Effect::LookAtTop { who, amount } => pref_find(who, slot).or_else(|| val_find(amount, slot)),
+                | Effect::LookAtTop { who, amount } => pref_find(who, slot, how.1).or_else(|| val_find(amount, slot, how.1)),
                 // CR 701.66a — earthbend targets a land you control; the
                 // `primary_target_filter` arm's filter, so the two agree.
                 Effect::ChefsKiss if slot == 0 => Some(&SINGLE_TARGET_SPELL),
                 Effect::Earthbend { .. } if slot == 0 => Some(&EARTHBEND_TARGET),
                 Effect::WaiveShroudForPlayerThisTurn { player } => {
-                    pref_find(player, slot)
+                    pref_find(player, slot, how.1)
                 }
                 Effect::PlayersControlEachOthersNextTurn { first, second } => {
-                    pref_find(first, slot).or_else(|| pref_find(second, slot))
+                    pref_find(first, slot, how.1).or_else(|| pref_find(second, slot, how.1))
                 }
                 Effect::ExileUpToNFromGraveyards { of, .. } => {
-                    of.as_ref().and_then(|p| pref_find(p, slot))
+                    of.as_ref().and_then(|p| pref_find(p, slot, how.1))
                 }
                 Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
@@ -6846,18 +6860,18 @@ impl Effect {
                 | Effect::TapAndLockWhileSourcePresent { what, .. }
                 | Effect::TapBlockedByAndSkipUntap { what }
                 | Effect::Untap { what, .. } => {
-                    sel_find(what, slot).or_else(|| implicit_player_for_slot(what, slot))
+                    sel_find(what, slot, how.1).or_else(|| implicit_player_for_slot(what, slot))
                 }
                 Effect::PumpPT { what, .. }
                 | Effect::SwitchPT { what, .. }
                 | Effect::DoublePower { what, .. } => {
-                    sel_find(what, slot).or_else(|| implicit_creature_for_slot(what, slot))
+                    sel_find(what, slot, how.1).or_else(|| implicit_creature_for_slot(what, slot))
                 }
-                Effect::BecomeCreature { what, .. } => sel_find(what, slot),
-                Effect::AnimateAsCreature { what, .. } => sel_find(what, slot),
+                Effect::BecomeCreature { what, .. } => sel_find(what, slot, how.1),
+                Effect::AnimateAsCreature { what, .. } => sel_find(what, slot, how.1),
                 Effect::SetBaseToughness { what, toughness: power, .. }
                 | Effect::SetBasePower { what, power, .. } => {
-                    sel_find(what, slot).or_else(|| val_find(power, slot))
+                    sel_find(what, slot, how.1).or_else(|| val_find(power, slot, how.1))
                 }
                 Effect::GrantKeyword { what, .. }
                 | Effect::GrantKeywordThroughControllersNextCombat { what, .. }
@@ -6879,45 +6893,45 @@ impl Effect {
                 | Effect::AddCopiableStaticAbilities { what, .. }
                 | Effect::BecomeFoodArtifact { what }
                 | Effect::BecomeNamed { what, .. }
-                | Effect::SpellEntersWithCounters { what, .. } => sel_find(what, slot),
+                | Effect::SpellEntersWithCounters { what, .. } => sel_find(what, slot, how.1),
                 Effect::RedirectNextCombatDamageTo { what, to }
                 | Effect::MayDealPowerThenNoCombatDamage { dealer: what, to } => {
-                    sel_find(what, slot).or_else(|| sel_find(to, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
-                Effect::RedirectDamageToThisThisTurn { to } => sel_find(to, slot),
+                Effect::RedirectDamageToThisThisTurn { to } => sel_find(to, slot, how.1),
                 Effect::AddCounter { what, .. }
                 | Effect::AddCounterOfTriggerKind { what, .. }
-                | Effect::RemoveCounter { what, .. } => sel_find(what, slot),
+                | Effect::RemoveCounter { what, .. } => sel_find(what, slot, how.1),
                 Effect::RemoveAllCounters { what } | Effect::RemoveAnyCounter { what } => {
-                    sel_find(what, slot)
+                    sel_find(what, slot, how.1)
                 }
                 Effect::RemoveCountersUpTo { what, .. } | Effect::RemoveAnyNumberOfCounters { what } => {
-                    sel_find(what, slot)
+                    sel_find(what, slot, how.1)
                 }
                 Effect::AddKeywordCounter { what, .. }
                 | Effect::RemoveKeywordCounter { what, .. }
-                | Effect::AddRandomMissingCounter { what, .. } => sel_find(what, slot),
+                | Effect::AddRandomMissingCounter { what, .. } => sel_find(what, slot, how.1),
                 Effect::BecomeBasicLand { what, .. }
                 | Effect::LoseLandTypesAndAbilities { what, .. }
                 | Effect::LandsBecomeChosenBasicType { what, .. }
                 | Effect::GainLandType { what, .. }
                 | Effect::GainChosenBasicLandType { what, .. }
-                | Effect::ResetCreature { what, .. } => sel_find(what, slot),
+                | Effect::ResetCreature { what, .. } => sel_find(what, slot, how.1),
                 Effect::RevealUntilLandDamage { to, .. }
                 | Effect::RevealUntilNonlandDamage { to }
-                | Effect::RevealUntilNonlandDamageToHand { to } => sel_find(to, slot),
+                | Effect::RevealUntilNonlandDamageToHand { to } => sel_find(to, slot, how.1),
                 Effect::Attach { what, to }
                 | Effect::AttachAnyNumberTo { what, to }
-                | Effect::AttachDistinctToEach { what, to } => sel_find(what, slot).or_else(|| sel_find(to, slot)),
-                Effect::KeywordAttach { to } => sel_find(to, slot),
-                Effect::AttachEachToCreatureYouControl { what } => sel_find(what, slot),
+                | Effect::AttachDistinctToEach { what, to } => sel_find(what, slot, how.1).or_else(|| sel_find(to, slot, how.1)),
+                Effect::KeywordAttach { to } => sel_find(to, slot, how.1),
+                Effect::AttachEachToCreatureYouControl { what } => sel_find(what, slot, how.1),
                 Effect::TargetPlayerThen { filter, then } => (slot == 0)
                     .then_some(filter)
-                    .or_else(|| eff_find(then, slot, mode, kicked)),
+                    .or_else(|| eff_find(then, slot, mode, how)),
                 Effect::CreateTokenAttachedTo { target, .. }
                 | Effect::CreateTokenAttachedToEach { target, .. }
                 | Effect::ReturnDyingSubjectAttachmentsTo { host: target, .. }
-                | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_find(target, slot),
+                | Effect::AttachSourcesFormerEquipmentTo { host: target } => sel_find(target, slot, how.1),
                 Effect::CopySpell { what, .. }
                 | Effect::CopySpellWithRiders { what, .. }
                 | Effect::CopySpellAsOneOne { what, .. }
@@ -6929,11 +6943,12 @@ impl Effect {
                 | Effect::CopySpellUnlessPaid { what, .. }
                 | Effect::CopySpellForEachOtherTarget { what }
                 | Effect::ChooseNewTargetsForSpell { what }
-                | Effect::GainControlOfSpell { what } => sel_find(what, slot),
+                | Effect::ChangeTargetsOfSpell { what }
+                | Effect::GainControlOfSpell { what } => sel_find(what, slot, how.1),
                 Effect::Sacrifice { who, .. } | Effect::SacrificeGreatestMV { who, .. } => {
-                    sel_find(who, slot)
+                    sel_find(who, slot, how.1)
                 }
-                Effect::AddPoison { who, .. } => sel_find(who, slot),
+                Effect::AddPoison { who, .. } => sel_find(who, slot, how.1),
                 // Single-selector targeted effects (cast-time filter
                 // enforcement, CR 115.1a/601.2c). Keep in sync with
                 // `requires_target` / `primary_target_filter` — the
@@ -7028,48 +7043,48 @@ impl Effect {
                 | Effect::RememberNamedCard { what }
                 | Effect::LockTargetNameUntilYourNextTurn { what }
                 | Effect::Explore { who: what }
-                | Effect::ExploreAfterScry { who: what } => sel_find(what, slot),
-                Effect::CantBlockSourceThisTurn { target } => sel_find(target, slot),
-                Effect::SearchSameNameAs { subject, .. } => sel_find(subject, slot),
+                | Effect::ExploreAfterScry { who: what } => sel_find(what, slot, how.1),
+                Effect::CantBlockSourceThisTurn { target } => sel_find(target, slot, how.1),
+                Effect::SearchSameNameAs { subject, .. } => sel_find(subject, slot, how.1),
                 Effect::LandsDontUntapNextUntapStep { who }
                 | Effect::ArtifactsDontUntapNextUntapStep { who }
-                | Effect::CreaturesDontUntapNextUntapStep { who } => sel_find(who, slot),
+                | Effect::CreaturesDontUntapNextUntapStep { who } => sel_find(who, slot, how.1),
                 Effect::MoveAllCounters { from, to }
                 | Effect::MoveAnyNumberOfCounters { from, to, .. }
                 | Effect::MoveCounter { from, to, .. }
                 | Effect::MoveOneCounter { from, to }
                 | Effect::MoveOneOfEachAbsentKind { from, to }
                 | Effect::CopyCountersOnto { from, to } => {
-                    sel_find(from, slot).or_else(|| sel_find(to, slot))
+                    sel_find(from, slot, how.1).or_else(|| sel_find(to, slot, how.1))
                 }
                 Effect::BecomeCopyOf { what, source, .. }
                 | Effect::BecomeCopyKeepingIdentity { what, source }
                 | Effect::BecomeCopyKeepingColorAndThisAbility { what, source }
                 | Effect::BecomeCopyKeepingName { what, source, .. }
                 | Effect::BecomeCopyOfFor { what, source, .. } => {
-                    sel_find(what, slot).or_else(|| sel_find(source, slot))
+                    sel_find(what, slot, how.1).or_else(|| sel_find(source, slot, how.1))
                 }
-                Effect::NextEntriesEnterAsCopy { of } => sel_find(of, slot),
+                Effect::NextEntriesEnterAsCopy { of } => sel_find(of, slot, how.1),
                 // The token RECEIVER ("target player creates ...",
                 // Echocasting Symposium / Emeritus of Truce) is a player
                 // slot alongside the copied source's own slot.
                 Effect::CreateTokenCopyOf { who, source, .. } => {
-                    sel_find(source, slot).or_else(|| pref_find(who, slot))
+                    sel_find(source, slot, how.1).or_else(|| pref_find(who, slot, how.1))
                 }
-                Effect::CreateToken { who, .. } => pref_find(who, slot),
+                Effect::CreateToken { who, .. } => pref_find(who, slot, how.1),
                 // Excise the Imperfect: "its controller incubates" reads the
                 // spell's target through the receiver.
-                Effect::Incubate { who, .. } => pref_find(who, slot),
-                Effect::CreateTokenCopiesHasteSac { source, .. } => sel_find(source, slot),
-                Effect::Endure { target, .. } => sel_find(target, slot),
-                Effect::Perpetually { what, .. } => sel_find(what, slot),
-                Effect::ExchangeBasePowerPerpetually { a, b } => sel_find(a, slot).or_else(|| sel_find(b, slot)),
-                Effect::ForgePlaneswalker { from: what, .. } | Effect::LoseNonManaAbilities { what } => sel_find(what, slot),
+                Effect::Incubate { who, .. } => pref_find(who, slot, how.1),
+                Effect::CreateTokenCopiesHasteSac { source, .. } => sel_find(source, slot, how.1),
+                Effect::Endure { target, .. } => sel_find(target, slot, how.1),
+                Effect::Perpetually { what, .. } => sel_find(what, slot, how.1),
+                Effect::ExchangeBasePowerPerpetually { a, b } => sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1)),
+                Effect::ForgePlaneswalker { from: what, .. } | Effect::LoseNonManaAbilities { what } => sel_find(what, slot, how.1),
                 Effect::Conjure(c) => match &c.what {
-                    crate::effect::Conjured::DuplicateOf(s) => sel_find(s, slot),
-                    _ => pref_find(&c.who, slot),
+                    crate::effect::Conjured::DuplicateOf(s) => sel_find(s, slot, how.1),
+                    _ => pref_find(&c.who, slot, how.1),
                 },
-                Effect::Airbend { what } => sel_find(what, slot),
+                Effect::Airbend { what } => sel_find(what, slot, how.1),
                 Effect::LifeGainLockThisTurn { who }
                 | Effect::LifeLockThisTurn { who }
                 | Effect::PlayerHexproofThisTurn { who }
@@ -7080,27 +7095,27 @@ impl Effect {
                 | Effect::GrantCreatureSpellsUncounterableThisTurn { who }
                 | Effect::GrantHexproofFromColorThisTurn { who, .. }
                 | Effect::CantCastNoncreatureThisTurn { who }
-                | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_find(who, slot),
+                | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_find(who, slot, how.1),
                 Effect::ExchangeLifeTotals { a, b } | Effect::ExchangeCreaturesBetween { a, b } => {
-                    sel_find(a, slot).or_else(|| sel_find(b, slot))
+                    sel_find(a, slot, how.1).or_else(|| sel_find(b, slot, how.1))
                 }
-                Effect::DoubleLife { who } => sel_find(who, slot),
+                Effect::DoubleLife { who } => sel_find(who, slot, how.1),
                 Effect::GrantChosenTypeLandwalk { what, .. }
-                | Effect::BidLifeToCounterTargetSpell { what } => sel_find(what, slot),
+                | Effect::BidLifeToCounterTargetSpell { what } => sel_find(what, slot, how.1),
                 Effect::ChooseOneAmong { what, chooser, chosen, other }
-                | Effect::ChooseSomeAmong { what, chooser, chosen, other, .. } => sel_find(what, slot)
-                    .or_else(|| pref_find(chooser, slot))
-                    .or_else(|| eff_find(chosen, slot, mode, kicked))
-                    .or_else(|| eff_find(other, slot, mode, kicked)),
-                Effect::ChoosePerManaValue { what, .. } => sel_find(what, slot),
-                Effect::WithTargets { what, .. } => sel_find(what, slot),
-                Effect::OpponentVetoesOne { what, .. } => sel_find(what, slot),
-                Effect::SeparateIntoPiles { what, splitter, chooser, .. } => sel_find(what, slot)
-                    .or_else(|| pref_find(splitter, slot))
-                    .or_else(|| pref_find(chooser, slot)),
+                | Effect::ChooseSomeAmong { what, chooser, chosen, other, .. } => sel_find(what, slot, how.1)
+                    .or_else(|| pref_find(chooser, slot, how.1))
+                    .or_else(|| eff_find(chosen, slot, mode, how))
+                    .or_else(|| eff_find(other, slot, mode, how)),
+                Effect::ChoosePerManaValue { what, .. } => sel_find(what, slot, how.1),
+                Effect::WithTargets { what, .. } => sel_find(what, slot, how.1),
+                Effect::OpponentVetoesOne { what, .. } => sel_find(what, slot, how.1),
+                Effect::SeparateIntoPiles { what, splitter, chooser, .. } => sel_find(what, slot, how.1)
+                    .or_else(|| pref_find(splitter, slot, how.1))
+                    .or_else(|| pref_find(chooser, slot, how.1)),
                 // Wrappers that defer their target to an inner body.
                 Effect::Forage { then } | Effect::Process { then, .. } => {
-                    eff_find(then, slot, mode, kicked)
+                    eff_find(then, slot, mode, how)
                 }
                 Effect::WithSacrificedPt { body, .. }
                 | Effect::WithTappedPower { body, .. }
@@ -7130,38 +7145,38 @@ impl Effect {
                 | Effect::RepeatWhileClashWon { body }
                 | Effect::IfTriggerDamageNoncombat { body }
                 | Effect::WithRandomOpponent { body }
-                | Effect::DelayUntil { body, .. } => eff_find(body, slot, mode, kicked),
+                | Effect::DelayUntil { body, .. } => eff_find(body, slot, mode, how),
                 Effect::DelayUntilWithCapture { capture, body, .. } if sel_has_target(capture) => {
-                    eff_find(body, slot, mode, kicked)
+                    eff_find(body, slot, mode, how)
                 }
                 Effect::PayEnergy { then, .. }
                 | Effect::PayEnergyValue { then, .. }
-                | Effect::PayAnyEnergy { then } => eff_find(then, slot, mode, kicked),
+                | Effect::PayAnyEnergy { then } => eff_find(then, slot, mode, how),
                 Effect::PayEnergyOrElse { otherwise, .. }
                 | Effect::PayEnergyOrElseValue { otherwise, .. }
                 | Effect::PayManaOrElse { otherwise, .. } => {
-                    eff_find(otherwise, slot, mode, kicked)
+                    eff_find(otherwise, slot, mode, how)
                 }
-                Effect::Tribute { otherwise, .. } => eff_find(otherwise, slot, mode, kicked),
-                Effect::TemptingOffer { body, .. } => eff_find(body, slot, mode, kicked),
-                Effect::ForEachOpponent { body } => eff_find(body, slot, mode, kicked),
-                Effect::JoinForces { body, .. } => eff_find(body, slot, mode, kicked),
+                Effect::Tribute { otherwise, .. } => eff_find(otherwise, slot, mode, how),
+                Effect::TemptingOffer { body, .. } => eff_find(body, slot, mode, how),
+                Effect::ForEachOpponent { body } => eff_find(body, slot, mode, how),
+                Effect::JoinForces { body, .. } => eff_find(body, slot, mode, how),
                 Effect::PlayersMayAccept { if_any, otherwise, .. } => {
-                    eff_find(if_any, slot, mode, kicked)
-                        .or_else(|| eff_find(otherwise, slot, mode, kicked))
+                    eff_find(if_any, slot, mode, how)
+                        .or_else(|| eff_find(otherwise, slot, mode, how))
                 }
                 Effect::Punisher {
                     chooser,
                     options,
                     otherwise,
-                } => sel_find(chooser, slot)
-                    .or_else(|| options.iter().find_map(|e| eff_find(e, slot, mode, kicked)))
-                    .or_else(|| eff_find(otherwise, slot, mode, kicked)),
+                } => sel_find(chooser, slot, how.1)
+                    .or_else(|| options.iter().find_map(|e| eff_find(e, slot, mode, how)))
+                    .or_else(|| eff_find(otherwise, slot, mode, how)),
                 Effect::NthResolutionThisTurn { branches } => branches
                     .iter()
-                    .find_map(|e| eff_find(e, slot, mode, kicked)),
+                    .find_map(|e| eff_find(e, slot, mode, how)),
                 Effect::SacrificeAnyNumber { per_each, .. } => {
-                    eff_find(per_each, slot, mode, kicked)
+                    eff_find(per_each, slot, mode, how)
                 }
                 // ── The wrappers `requires_target` descends into. ──────────
                 // Each arm mirrors one in `requires_target`, a pairing
@@ -7173,25 +7188,25 @@ impl Effect {
                 // yet); ENGINE_BACKLOG rule 5c.
                 Effect::FlipCoinBy { on_heads, on_tails, .. }
                 | Effect::EachPlayerFlipsCoin { on_heads, on_tails, .. } => {
-                    eff_find(on_heads, slot, mode, kicked)
-                        .or_else(|| eff_find(on_tails, slot, mode, kicked))
+                    eff_find(on_heads, slot, mode, how)
+                        .or_else(|| eff_find(on_tails, slot, mode, how))
                 }
                 Effect::FlipCoinsChooseCount {
                     per_win,
                     per_loss,
                     all_won,
                     ..
-                } => eff_find(per_win, slot, mode, kicked)
-                    .or_else(|| eff_find(per_loss, slot, mode, kicked))
-                    .or_else(|| eff_find(all_won, slot, mode, kicked)),
-                Effect::FlipUntilLoss { per_win } => eff_find(per_win, slot, mode, kicked),
+                } => eff_find(per_win, slot, mode, how)
+                    .or_else(|| eff_find(per_loss, slot, mode, how))
+                    .or_else(|| eff_find(all_won, slot, mode, how)),
+                Effect::FlipUntilLoss { per_win } => eff_find(per_win, slot, mode, how),
                 Effect::EachPlayerChoosesNumberHighestLoses { on_you_win, .. } => {
-                    eff_find(on_you_win, slot, mode, kicked)
+                    eff_find(on_you_win, slot, mode, how)
                 }
                 Effect::MayPayRepeatedly { body, .. }
                 | Effect::AtNextEndStep { body }
                 | Effect::AtYourNextUpkeep { body }
-                | Effect::ChooseSector { body } => eff_find(body, slot, mode, kicked),
+                | Effect::ChooseSector { body } => eff_find(body, slot, mode, how),
                 Effect::PayPerCounterOrSacrifice { then, .. }
                 | Effect::RevealUntilNonlandThen { then, .. }
                 | Effect::ChooseCreatureTypeThen { then, .. }
@@ -7203,43 +7218,43 @@ impl Effect {
                 | Effect::RevealDrawnCardThenIf { then, .. }
                 | Effect::AnyPlayerMayExileFromGraveyard { then, .. }
                 | Effect::EachPlayerMayExileAnyNumberFromGraveyard { then } => {
-                    eff_find(then, slot, mode, kicked)
+                    eff_find(then, slot, mode, how)
                 }
                 Effect::LookTopMayBottomAllElse { then, else_, .. } => {
-                    eff_find(then, slot, mode, kicked)
-                        .or_else(|| eff_find(else_, slot, mode, kicked))
+                    eff_find(then, slot, mode, how)
+                        .or_else(|| eff_find(else_, slot, mode, how))
                 }
                 Effect::EscalatingThisTurn { modes } => modes
                     .iter()
-                    .find_map(|e| eff_find(e, slot, mode, kicked)),
+                    .find_map(|e| eff_find(e, slot, mode, how)),
                 // "Target player [does body]": `who` declares the slot.
                 Effect::AsPlayer { who, body } => {
-                    pref_find(who, slot).or_else(|| eff_find(body, slot, mode, kicked))
+                    pref_find(who, slot, how.1).or_else(|| eff_find(body, slot, mode, how))
                 }
                 Effect::DiscardUnlessPutCardOnTop { who, then } => {
-                    pref_find(who, slot)
-                        .or_else(|| eff_find(then, slot, mode, kicked))
+                    pref_find(who, slot, how.1)
+                        .or_else(|| eff_find(then, slot, mode, how))
                 }
                 Effect::MayExileFromGraveyardElse { who, otherwise } => {
-                    pref_find(who, slot)
-                        .or_else(|| eff_find(otherwise, slot, mode, kicked))
+                    pref_find(who, slot, how.1)
+                        .or_else(|| eff_find(otherwise, slot, mode, how))
                 }
                 Effect::RevealTopThenIf { who, then, else_, .. } => {
-                    pref_find(who, slot)
-                        .or_else(|| eff_find(then, slot, mode, kicked))
+                    pref_find(who, slot, how.1)
+                        .or_else(|| eff_find(then, slot, mode, how))
                         .or_else(|| {
                             else_
                                 .as_ref()
-                                .and_then(|e| eff_find(e, slot, mode, kicked))
+                                .and_then(|e| eff_find(e, slot, mode, how))
                         })
                 }
                 Effect::VillainousChoice {
                     who,
                     option_a,
                     option_b,
-                } => sel_find(who, slot)
-                    .or_else(|| eff_find(option_a, slot, mode, kicked))
-                    .or_else(|| eff_find(option_b, slot, mode, kicked)),
+                } => sel_find(who, slot, how.1)
+                    .or_else(|| eff_find(option_a, slot, mode, how))
+                    .or_else(|| eff_find(option_b, slot, mode, how)),
                 // The unit variants whose whole shape is "target player / target
                 // opponent <acts>": slot 0 is a player by construction, with no
                 // field to read it off. `primary_target_filter` carries the same
@@ -7265,7 +7280,13 @@ impl Effect {
                 _ => None,
             }
         }
-        eff_find(self, slot, mode, kicked)
+        // A bare `Target(0)` read before the slot is declared ("target creature you control gets +2/+0
+        // if .., then fights ..") says less than the declaration further on.
+        let first = eff_find(self, slot, mode, (kicked, false))?;
+        if !assumed(first) {
+            return Some(first);
+        }
+        eff_find(self, slot, mode, (kicked, true)).or(Some(first))
     }
 
     /// Mode-agnostic shorthand for `target_filter_for_slot_in_mode(slot, None)`.

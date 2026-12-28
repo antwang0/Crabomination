@@ -455,7 +455,7 @@ impl GameState {
 
     /// CR 601.2f — what a way to cast `spell` for `cost` is offered at: taxes, discounts and floors in it, X left standing. Nothing is
     /// aimed yet, so a target's own share isn't there.
-    pub(crate) fn cast_price(&self, seat: usize, spell: &crate::card::CardInstance, zone: Zone, cost: &ManaCost) -> ManaCost {
+    pub fn cast_price(&self, seat: usize, spell: &crate::card::CardInstance, zone: Zone, cost: &ManaCost) -> ManaCost {
         use crate::mana::ManaSymbol;
         let (xs, rest): (Vec<_>, Vec<_>) = cost.symbols.iter().copied().partition(|s| *s == ManaSymbol::X);
         let mut price = self.immediate_cast_bill(spell, seat, zone, &ManaCost { symbols: rest }, 0, (None, &[]), 0);

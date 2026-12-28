@@ -1,6 +1,8 @@
 //! Recent-set card tests (the newer half: new ones go here). Grouped into one integration-test binary to keep
 //! link time and `target/` size in check.
 
+mod bench_a;
+mod bench_b;
 mod cmdr_edhrec2;
 mod cmdr_edhrec3;
 mod cmdr_edhrec4;
@@ -298,6 +300,7 @@ mod bench_calls_f;
 mod cast_midway_a;
 mod playtest_w;
 mod playtest_y;
+mod playtest_z;
 mod states_a;
 mod thin_ice_a;
 mod thin_ice_b;
@@ -333,6 +336,10 @@ mod cmdr_dec25_d;
 mod cmdr_dec25_e;
 mod cmdr_dec25_f;
 mod cmdr_dec25_g;
+mod desk_a;
+mod desk_b;
+mod desk_c;
+mod desk_d;
 mod dropped_clauses;
 mod cmdr_nov26;
 mod cmdr_dune;

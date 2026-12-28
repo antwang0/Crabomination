@@ -53,6 +53,7 @@ question nobody has answered.
 import re
 import sys
 from pathlib import Path
+import rust_blocks
 
 ROOT = Path(__file__).resolve().parent.parent
 EFFECT = ROOT / "crabomination_base" / "src" / "effect.rs"
@@ -101,7 +102,7 @@ INNER = {
     "accepts_player_target": "accepts_player_target_by_body",
     # The cast-time slot walk is a private inner `fn` too: the public half
     # folds the kicker/mode arguments in before recursing.
-    "target_filter_for_slot_in_mode_kicked": "eff_find",
+    "target_filter_for_slot_in_mode_kicked": "eff_says",
 }
 
 # (walker, wrapper) pairs whose omission has been reviewed and is deliberate.
@@ -128,16 +129,7 @@ ALLOWED: dict[str, set[str]] = {
 
 def _brace_body(src: str, start: int) -> str:
     """The `{ … }` block starting at or after `start`, brace-matched."""
-    i = src.index("{", start)
-    depth = 0
-    for j in range(i, len(src)):
-        if src[j] == "{":
-            depth += 1
-        elif src[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[i : j + 1]
-    raise ValueError("unbalanced braces")
+    return rust_blocks.body(src, src.index("{", start))
 
 
 def _strip_comments(s: str) -> str:

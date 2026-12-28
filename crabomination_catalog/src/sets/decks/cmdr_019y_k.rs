@@ -7,7 +7,7 @@ use crate::card::{
     EnchantmentSubtype, EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate,
     SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{etb, on_dies, spell_mastery_gate, target_filtered};
+use crate::effect::shortcut::{both, etb, on_dies, spell_mastery_gate, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::TurnStep;
 use crate::mana::{Color, ManaCost, b, cost, g, generic, hybrid, r, u, w};
@@ -417,13 +417,10 @@ pub fn coastal_wizard() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             condition: Some(your_turn_before_attackers()),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::OtherThanSource)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) },
-            ]),
+            effect: Effect::Move {
+                what: both(target_filtered(R::Creature.and(R::OtherThanSource)), Selector::This),
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            },
             ..Default::default()
         }],
         ..creature("Coastal Wizard", cost(&[generic(2), u(), u()]), vec![CreatureType::Human, CreatureType::Wizard], 1, 1)

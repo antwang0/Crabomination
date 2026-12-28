@@ -2236,6 +2236,9 @@ pub enum Predicate {
     /// CR 103.1 — `who` took the first turn of the game (Radiant Smite's "if
     /// you weren't the starting player").
     WasStartingPlayer { who: PlayerRef },
+    /// "The player you chose": the ability's controller is who chose for the source (`Effect::RememberPlayerOnSource`), not one who took it
+    /// since, and it isn't a copy nobody chose for (Stalking Leonin).
+    YouChoseForSource,
     /// Arena's actualize: the triggering spell isn't from the starting deck of
     /// the player casting it.
     CastSpellNotFromStartingDeck,
@@ -7072,9 +7075,13 @@ pub enum Effect {
     /// "Exile those creatures at the beginning of your next upkeep" (Rally the
     /// Ancestors) — the exile twin of `SacrificeAtNextUpkeep`.
     ExileAtYourNextUpkeep { what: Selector },
+    /// **Runtime-only** — what one delayed trigger does to all of its objects
+    /// ("sacrifice them at the beginning of the next end step", CR 603.7):
+    /// `body`, written for target 0, to each `(object, entry stamp)` still the
+    /// object it was (CR 400.7).
+    ToThoseStillThere { objects: Vec<(crate::card::CardId, u64)>, body: Box<Effect> },
     /// "Sacrifice them at the beginning of the next end step" (Pull). The
-    /// selector is resolved now; each hit gets its own CR 603.7a delayed
-    /// trigger.
+    /// selector is resolved now; one CR 603.7a delayed trigger for them all.
     SacrificeAtNextEndStep { what: Selector },
     /// "Destroy it at the beginning of the next end step" (Old Hob, Alleycat
     /// Blues' Mutant) — the destroy twin of `SacrificeAtNextEndStep`, so an
@@ -7085,8 +7092,7 @@ pub enum Effect {
     /// Recruiter), the hand-bound sibling of `SacrificeAtNextEndStep`.
     ReturnToOwnersHandAtNextEndStep { what: Selector },
     /// "Exile it at the beginning of the next end step" (Shallow Grave) — the
-    /// exile twin of [`Effect::SacrificeAtNextEndStep`]. The selector is
-    /// resolved now; each hit gets its own CR 603.7a delayed trigger.
+    /// exile twin of [`Effect::SacrificeAtNextEndStep`].
     ExileAtNextEndStep { what: Selector },
     /// [`Effect::ExileAtNextEndStep`] with an intervening "unless": `unless`
     /// is read as each delayed trigger resolves (Tilonalli's Summoner's
@@ -9330,6 +9336,9 @@ pub enum Effect {
     /// graveyard" (The Great Work III): a turn permission, so later arrivals
     /// count. Own cost; `exile_after` exiles instead of the graveyard.
     CastFromGraveyardsThisTurn { any_graveyard: bool, filter: SelectionRequirement, exile_after: bool },
+    /// "You may cast a [filter] spell from that player's graveyard this turn,
+    /// for mana of any color" — one, whenever it got there (Whispersteel Dagger).
+    CastOneFromGraveyardThisTurn { who: PlayerRef, filter: SelectionRequirement },
     /// Gaea's Will — "If a card would be put into your graveyard from
     /// anywhere this turn, exile it instead" (turn-scoped Rest in Peace,
     /// own cards only).
@@ -10426,6 +10435,9 @@ pub enum Effect {
     /// controller (Redirect). Unlike `CopySpellMayChooseTargets`, mutates the
     /// original.
     ChooseNewTargetsForSpell { what: Selector },
+    /// CR 115.7a — "you may change the targets" of a spell: each to another
+    /// legal one, or none of them (Goblin Flectomancer).
+    ChangeTargetsOfSpell { what: Selector },
     /// "You may choose new targets for any number of other spells and/or
     /// abilities" (Boltbender, CR 115.7d): untargeted, so the controller's
     /// pick of which ones — `game/retarget_any.rs` names its policy.

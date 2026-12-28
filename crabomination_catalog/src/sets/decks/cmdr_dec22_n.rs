@@ -10,7 +10,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, SoulbondBonus, StaticAbility, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     blocks, boast, control_enchanted, etb, exploit, magecraft_self_untap, on_attack, target_filtered,
 };
 use crate::effect::{
@@ -368,15 +368,15 @@ pub fn eaten_by_spiders() -> CardDefinition {
         "Eaten by Spiders",
         cost(&[generic(2), g()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Destroy {
-                what: Selector::MatchingAmong {
+        Effect::Destroy {
+            what: both(
+                Selector::MatchingAmong {
                     inner: Arc::new(Selector::AttachedToMe(Arc::new(flier()))),
                     filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                 },
-            },
-            Effect::Destroy { what: flier() },
-        ]),
+                flier(),
+            ),
+        },
     )
 }
 

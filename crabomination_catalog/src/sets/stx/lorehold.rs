@@ -13,7 +13,7 @@ use crate::card::{
     EventScope, EventSpec, Keyword, SelectionRequirement, Selector, Subtypes, TokenDefinition,
     TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     dies_mint_token, dies_ping_any, each_your_creature, enrage, etb, etb_drain, etb_gain_life,
     etb_mint_token, magecraft, magecraft_drain_each_opp, magecraft_gain_life, magecraft_ping_any,
     magecraft_scry, magecraft_self_pump, mint_lorehold_spirits, on_attack, on_attack_drain,
@@ -246,8 +246,7 @@ pub fn storm_kiln_artist() -> CardDefinition {
 pub fn reconstruct_history() -> CardDefinition {
     let gy_slot = |slot: u8, card_type: CardType| Selector::TargetFiltered {
         slot,
-        filter: SelectionRequirement::HasCardType(card_type)
-            .and(SelectionRequirement::InYourGraveyard),
+        filter: SelectionRequirement::HasCardType(card_type).and(SelectionRequirement::InYourGraveyard),
     };
     CardDefinition {
         name: "Reconstruct History",
@@ -256,28 +255,19 @@ pub fn reconstruct_history() -> CardDefinition {
         exile_on_resolve: true,
         effect: Effect::OptionalTargets {
             min: 0,
-            body: Box::new(Effect::Seq(vec![
-                Effect::Move {
-                    what: gy_slot(0, CardType::Artifact),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: gy_slot(1, CardType::Enchantment),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: gy_slot(2, CardType::Instant),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: gy_slot(3, CardType::Sorcery),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-                Effect::Move {
-                    what: gy_slot(4, CardType::Planeswalker),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-            ])),
+            body: Box::new(Effect::Move {
+                what: both(
+                    both(
+                        both(
+                            both(gy_slot(0, CardType::Artifact), gy_slot(1, CardType::Enchantment)),
+                            gy_slot(2, CardType::Instant),
+                        ),
+                        gy_slot(3, CardType::Sorcery),
+                    ),
+                    gy_slot(4, CardType::Planeswalker),
+                ),
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
         },
         ..Default::default()
     }

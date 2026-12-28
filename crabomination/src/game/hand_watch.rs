@@ -44,7 +44,7 @@ impl GameState {
 
     /// Record what is new in each hand since the last dispatch; the cards that
     /// came from their owner's library, as events.
-    pub(super) fn note_hand_arrivals(&mut self, events: &[GameEvent]) -> Vec<GameEvent> {
+    pub(crate) fn note_hand_arrivals(&mut self, events: &[GameEvent]) -> Vec<GameEvent> {
         let Some(old) = self.hand_watch.take() else { return Vec::new() };
         let now = self.hand_snapshot();
         let mut out = Vec::new();

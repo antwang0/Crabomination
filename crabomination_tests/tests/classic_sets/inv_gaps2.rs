@@ -200,30 +200,22 @@ fn djinn_shrinks_on_a_tie() {
     assert_eq!((cp.power, cp.toughness), (4, 4), "green ties red at one each");
 }
 
-/// Barrin's Unmaking only targets a permanent of the leading colour.
+/// Barrin's Unmaking: any permanent may be named; one that isn't of the leading colour stays ("if that permanent
+/// shares a color ..", CR 608.2c).
 #[test]
-fn barrins_unmaking_targets_the_leading_color() {
+fn barrins_unmaking_returns_the_leading_color() {
     let mut g = main_phase();
     // Two green permanents lead; one blue trails.
     let green = g.add_card_to_battlefield(1, catalog::jade_leech());
     let _green2 = g.add_card_to_battlefield(1, catalog::utopia_tree());
     let blue = g.add_card_to_battlefield(1, catalog::sapphire_leech());
-    let spell = g.add_card_to_hand(0, catalog::barrins_unmaking());
-    mana(&mut g, 0);
-    g.priority.player_with_priority = 0;
-    assert!(
-        g.perform_action(GameAction::CastSpell {
-            card_id: spell,
-            target: Some(Target::Permanent(blue)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "blue is not the most common colour"
-    );
-    cast(&mut g, 0, spell, Some(Target::Permanent(green)));
-    assert!(g.players[1].hand.iter().any(|c| c.id == green), "bounced to hand");
+    for (at, returned) in [(blue, false), (green, true)] {
+        let spell = g.add_card_to_hand(0, catalog::barrins_unmaking());
+        mana(&mut g, 0);
+        g.priority.player_with_priority = 0;
+        cast(&mut g, 0, spell, Some(Target::Permanent(at)));
+        assert_eq!(g.players[1].hand.iter().any(|c| c.id == at), returned);
+    }
 }
 
 // ── Damage-threshold replacements ───────────────────────────────────────────
@@ -355,7 +347,7 @@ fn prohibit_respects_its_mana_value_gate() {
     cast(&mut g, 0, counter, Some(Target::Permanent(cheap)));
     assert!(g.players[1].graveyard.iter().any(|c| c.id == cheap), "Opt was countered");
 
-    // A mana value 4 spell is out of range for the unkicked half.
+    // A mana value 4 spell is countered by the kicked half alone ("counter target spell if ..").
     let mut g = main_phase();
     let big = g.add_card_to_hand(1, catalog::reviving_vapors());
     g.add_card_to_library(1, catalog::opt());
@@ -370,19 +362,9 @@ fn prohibit_respects_its_mana_value_gate() {
     })
     .expect("cast Reviving Vapors");
     let counter = g.add_card_to_hand(0, catalog::prohibit());
-    mana(&mut g, 0);
-    g.priority.player_with_priority = 0;
-    assert!(
-        g.perform_action(GameAction::CastSpell {
-            card_id: counter,
-            target: Some(Target::Permanent(big)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "unkicked Prohibit can't target a mana value 4 spell"
-    );
+    cast(&mut g, 0, counter, Some(Target::Permanent(big)));
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == counter));
+    assert!(!g.players[1].hand.is_empty(), "Reviving Vapors resolved");
 }
 
 // ── Utility ─────────────────────────────────────────────────────────────────

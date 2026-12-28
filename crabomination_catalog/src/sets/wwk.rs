@@ -6,7 +6,7 @@ use crate::card::{
     EquipBonus, Keyword, LandType, Predicate, SelectionRequirement as R, StaticAbility, Subtypes,
     Supertype, TokenDefinition, Value,
 };
-use crate::effect::shortcut::{
+use crate::effect::shortcut::{both, 
     etb, landfall, on_attack, rally, target_filtered,
 };
 use crate::effect::{
@@ -564,19 +564,16 @@ pub fn aether_tradewinds() -> CardDefinition {
         "Aether Tradewinds",
         cost(&[generic(2), u()]),
         CardType::Instant,
-        Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Permanent.and(R::ControlledByYou)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-            Effect::Move {
-                what: Selector::TargetFiltered {
+        Effect::Move {
+            what: both(
+                target_filtered(R::Permanent.and(R::ControlledByYou)),
+                Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Permanent.and(R::ControlledByOpponent),
                 },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
-        ]),
+            ),
+            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        },
     )
 }
 

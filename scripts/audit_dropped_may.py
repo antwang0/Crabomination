@@ -33,6 +33,7 @@ import json
 import os
 import re
 import sys
+import rust_blocks
 
 import printed_name
 
@@ -242,6 +243,10 @@ def is_hidden_zone_search(span: str, body: str) -> bool:
 
 # `..creature("Name", …)` — a struct-update base, the card's own helper.
 BASE_NAME = re.compile(r'\.\.\s*\w+\(\s*\n?\s*"([^"]+)"')
+TOKEN = re.compile(r"[\[({})\]]|[A-Za-z_]\w*")
+CALLED = re.compile(r'\s*\(\s*"([^"]+)"')
+
+
 def call_names(body):
     """Names from `ident("Name", …)` calls at the body's **own** depth.
 
@@ -253,23 +258,20 @@ def call_names(body):
     for "Construct", and an anchored one missed every body with a `let` in
     front of the call (126 factories).
     """
-    out, depth, i = [], 0, 0
-    while i < len(body):
-        c = body[i]
+    out, depth = [], 0
+    for t in TOKEN.finditer(body):
+        c = t.group()
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
-        elif depth == 1 and (c.isalpha() or c == "_"):
-            ident = re.match(r"[A-Za-z_]\w*", body[i:]).group(0)
-            j = i + len(ident)
-            m = re.match(r'\s*\(\s*\n?\s*"([^"]+)"', body[j:])
+        elif depth == 1 and (m := CALLED.match(body, t.end())):
+            i = t.start()
+            while i and body[i - 1].isspace():
+                i -= 1
             # `.method("…")` and `field: name("…")` are not the card's helper.
-            if m and not body[:i].rstrip().endswith((".", ":")):
+            if body[i - 1 : i] not in (".", ":"):
                 out.append(m.group(1))
-            i = j
-            continue
-        i += 1
     return out
 
 
@@ -286,16 +288,7 @@ def slug(name):
 
 def _brace_body(src, open_at):
     """The `{…}` block starting at `open_at`, by brace matching."""
-    depth, i = 0, open_at
-    while i < len(src):
-        if src[i] == "{":
-            depth += 1
-        elif src[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return src[open_at : i + 1]
-        i += 1
-    return src[open_at:]
+    return src[open_at : rust_blocks.close(src, open_at) + 1]
 
 
 # A card factory that builds its ability through a same-file helper carries

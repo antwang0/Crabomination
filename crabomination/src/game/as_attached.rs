@@ -10,11 +10,6 @@ use super::types::GameEvent;
 use crate::effect::{Effect, StaticEffect};
 use crate::game::effects::EffectContext;
 
-/// Is `c`, on the battlefield, an Aura? One by its printing, or a bestowed creature card (CR 702.103b).
-pub(crate) fn is_aura_now(c: &CardInstance) -> bool {
-    c.definition.is_aura() || c.bestowed
-}
-
 /// A creature card that is no creature just now by what became of it: bestowed (CR 702.103b), attached with reconfigure (CR 702.151b),
 /// impending (CR 702.176a). For a read made while the layers that say so are being gathered.
 pub(crate) fn set_aside_as_creature(c: &CardInstance) -> bool {
@@ -56,7 +51,7 @@ impl GameState {
             .iter()
             .filter_map(|e| match *e {
                 GameEvent::AttachmentMoved { attachment, attached_to: Some(host) }
-                    if self.battlefield_find(attachment).is_some_and(|c| is_aura_now(c)) =>
+                    if self.battlefield_find(attachment).is_some_and(|c| c.is_aura_now()) =>
                 {
                     Some(GameEvent::AuraAttached { aura: attachment, attached_to: host })
                 }

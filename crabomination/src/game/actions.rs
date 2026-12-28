@@ -2834,7 +2834,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 // `GameState::equip`).
                 StaticEffect::CostReductionTargetingHost { amount }
                     if src.controller == caster
-                        && super::as_attached::is_aura_now(card)
+                        && card.is_aura_now()
                         && src.attached_to.is_some()
                         && aims.iter().any(|t| matches!(t, Target::Permanent(pid) if Some(*pid) == src.attached_to)) =>
                 {
@@ -7531,7 +7531,7 @@ impl GameState {
                 && card.id == card_id
             {
                 card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
-                let def = card.definition_make_mut();
+                let def = card.bake_grant();
                 if !def.subtypes.creature_types.contains(&t) {
                     def.subtypes.creature_types.push(t);
                 }
@@ -17519,7 +17519,7 @@ impl GameState {
         // effect to the alternative version so it resolves with "each"
         // instead of "target" semantics (or whatever the override says).
         if let Some(override_effect) = alt.effect_override {
-            card.definition_make_mut().effect = override_effect;
+            card.bake_grant().effect = override_effect;
         }
 
         // CR 903.8 — a successful command-zone cast bumps the tax counter,
@@ -17972,7 +17972,7 @@ impl GameState {
             .iter()
             .filter(|c| {
                 self.computed_permanent_on(c)
-                    .is_some_and(|cp| cp.subtypes().creature_types.contains(&crate::card::CreatureType::Flagbearer))
+                    .is_some_and(|cp| cp.is_type(crate::card::CreatureType::Flagbearer))
             })
             .map(|c| Target::Permanent(c.id))
             .chain(self.battlefield.iter().filter(enrolled).map(|c| Target::Player(c.controller)))
@@ -18386,7 +18386,7 @@ impl GameState {
                 self.outside_commander_identity(tgt_controller, &src.colors)
             }
             Keyword::ProtectionFromCreatures => src_is_creature,
-            Keyword::ProtectionFromCreatureType(ty) => src.subtypes().creature_types.contains(ty),
+            Keyword::ProtectionFromCreatureType(ty) => src.is_type(*ty),
             Keyword::ProtectionFromMatching(f) => match lki {
                 Some(c) => self.evaluate_requirement_on_card(f, c, tgt_controller),
                 None => self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, None),
@@ -25503,7 +25503,9 @@ impl GameState {
                     return Ok(());
                 } else {
                     let n = *count as usize;
-                    let auto = self.auto_pick_lowest_power(&candidates, n);
+                    // An animated Food Chain feeds on something else if it can.
+                    let others: Vec<CardId> = candidates.iter().copied().filter(|&id| id != card_id).collect();
+                    let auto = self.auto_pick_lowest_power(if others.len() >= n { &others } else { &candidates }, n);
                     if n > 1 {
                         self.person_picks(p, Some(card_id), format!("Exile {n} permanents (cost)"), &candidates, (n, n), PickValue::Cost)
                             .unwrap_or(auto)
@@ -26404,6 +26406,13 @@ impl GameState {
             if have < *count {
                 return Err(GameError::SelectionRequirementViolated);
             }
+        }
+
+        // "They haven't already sacrificed a permanent to end the effect this turn" (Damping Engine).
+        if matches!(ability.effect, Effect::IgnoreStaticFromSourceThisTurn)
+            && self.players[p].statics_ignored_this_turn.contains(&card_id)
+        {
+            return Err(GameError::AbilityAlreadyUsedThisTurn);
         }
 
         if let Some(kw) = ability.remove_keyword_counter_cost.as_ref()
