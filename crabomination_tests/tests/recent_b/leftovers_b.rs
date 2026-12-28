@@ -1210,3 +1210,30 @@ fn a_flashback_does_not_aim_at_itself() {
     g.players[0].mana_pool.add(Color::Green, 2);
     assert!(g.compute_hand_affordances(0).castable_graveyard.contains(&parting));
 }
+
+/// CR 601.2b-c — "X target …" for as many as there are and can be paid for, by a pod's bot: By Force, one with a rider (Volcanic
+/// Eruption), and one its creatures help cast (Return to the Ranks).
+#[test]
+fn a_bot_counts_its_x_targets() {
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let plays = |card: CardDefinition, land: fn() -> CardDefinition, lands: usize, set: &dyn Fn(&mut GameState)| {
+        let mut g = super::cmdr_kit::edh(3);
+        g.step = TurnStep::PostCombatMain;
+        for _ in 0..lands { ready(&mut g, 0, land()); }
+        set(&mut g);
+        let id = g.add_card_to_hand(0, card);
+        match HeuristicBot::new().next_action(&g, 0) {
+            Some(
+                A::CastSpell { card_id, x_value, additional_targets, .. }
+                | A::CastSpellConvoke { card_id, x_value, additional_targets, .. },
+            ) if card_id == id => (x_value, additional_targets.len() + 1),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(plays(catalog::by_force(), catalog::mountain, 5, &|g| for _ in 0..2 { ready(g, 1, catalog::sol_ring()); }), (Some(2), 2));
+    assert_eq!(plays(catalog::volcanic_eruption(), catalog::island, 6, &|g| for _ in 0..5 { ready(g, 1, catalog::mountain()); }), (Some(3), 3));
+    assert_eq!(plays(catalog::return_to_the_ranks(), catalog::plains, 2, &|g| {
+        for _ in 0..3 { ready(g, 0, catalog::ornithopter()); }
+        for _ in 0..2 { bury(g, 0, catalog::grizzly_bears()); }
+    }), (Some(2), 2));
+}

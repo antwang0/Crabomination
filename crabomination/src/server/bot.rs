@@ -7433,6 +7433,23 @@ fn effect_counters_spells(eff: &Effect) -> bool {
     }
 }
 
+/// The part of `effect` that takes X targets, if that is all it takes: the whole of it, or in a pod "destroy X target …" and one
+/// with something untargeted besides (Volcanic Eruption, Suffer the Past), which no bot cast.
+fn x_targets_body<'a>(state: &GameState, effect: &'a Effect) -> Option<&'a Effect> {
+    match effect {
+        Effect::TargetsExactlyX { body } => Some(body),
+        Effect::DestroyTargets { .. } if state.commander_game() => Some(effect),
+        Effect::Seq(steps) if state.commander_game() => {
+            let mut aimed = steps.iter().filter(|e| e.requires_target());
+            match (aimed.next(), aimed.next()) {
+                (Some(Effect::TargetsExactlyX { body }), None) => Some(body),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Slot targets for "each of X targets" (`TargetsExactlyX` over
 /// `ApplyToTargets`): distinct legal targets on the side the body wants —
 /// the biggest permanents, then the players — at most `x_max` of them.
@@ -7450,6 +7467,7 @@ fn exactly_x_targets(
         Effect::ApplyToTargets { max_targets, filter, .. } | Effect::DealDamageDivided { max_targets, filter, .. } => {
             (max_targets, filter)
         }
+        Effect::DestroyTargets { filter } => (&20, filter),
         _ => return None,
     };
     let friendly = friendly.unwrap_or_else(|| body.prefers_friendly_target_for_slot(0, None));
@@ -7974,7 +7992,8 @@ pub(super) fn casts_plain_permanent(state: &GameState, seat: usize, a: &GameActi
 
 /// `c` cast as the spell on its back, aimed; `None` for a land back or no legal target.
 fn back_cast(state: &GameState, seat: usize, c: &crate::card::CardInstance) -> Option<GameAction> {
-    let back = c.definition.back_face.as_deref().filter(|b| !b.is_land())?;
+    // A transforming back has no cost to cast it for (CR 712.4).
+    let back = c.definition.back_face.as_deref().filter(|b| !b.is_land() && !b.cost.symbols.is_empty())?;
     let (target, additional_targets) = if back.effect.requires_target() {
         let (t, extras) = state.auto_targets_for_effect_all_slots(&back.effect, seat, None);
         t.as_ref()?;
@@ -12952,7 +12971,7 @@ fn cast_candidates_all<'a>(
         }
         // "Each of X targets" (Meteor Blast, Doppelgang): the slot walker
         // fills every slot, so X — the target count — is picked here.
-        if let Effect::TargetsExactlyX { body } = &c.definition.effect {
+        if let Some(body) = x_targets_body(state, &c.definition.effect) {
             if let Some(x) = x_value
                 && let Some((t, extras)) = exactly_x_targets(state, seat, c.id, body, x, None)
             {
@@ -12984,7 +13003,7 @@ fn cast_candidates_all<'a>(
             // A mode that is "X target …" (Reality Spasm) picks X like the
             // whole-card shape above.
             if mode.is_some()
-                && let Effect::TargetsExactlyX { body } = mode_effect
+                && let Some(body) = x_targets_body(state, mode_effect)
             {
                 if let Some(x) = x_value
                     && let Some((t, extras)) = exactly_x_targets(state, seat, c.id, body, x, None)
@@ -13375,7 +13394,9 @@ fn cast_candidates_all<'a>(
         // mana value, not just the generic part. Rank candidates so the least
         // useful bodies tap first: summoning-sick creatures (which can't attack
         // anyway) before healthy ones, then by ascending power.
-        let cap = c.definition.cost.cmc() as usize;
+        // "X target …" (Return to the Ranks): the helpers pay for the X too.
+        let x_body = state.commander_game().then(|| x_targets_body(state, &c.definition.effect)).flatten();
+        let cap = c.definition.cost.cmc() as usize + if x_body.is_some() { 20 } else { 0 };
         let mut candidates: Vec<(bool, i32, CardId)> = state
             .battlefield
             .iter()
@@ -13391,6 +13412,31 @@ fn cast_candidates_all<'a>(
         candidates.truncate(cap);
         let ranked: Vec<CardId> = candidates.into_iter().map(|(_, _, id)| id).collect();
         if ranked.is_empty() {
+            continue;
+        }
+        if let Some(body) = x_body {
+            let most = max_affordable_x(state, seat, c, w) + ranked.len() as u32;
+            let Some((t, mut extras)) = exactly_x_targets(state, seat, c.id, body, most.min(8), None) else { continue };
+            // The most of them its helpers and lands pay for.
+            'fewer: loop {
+                for n in 1..=ranked.len() {
+                    let action = GameAction::CastSpellConvoke {
+                        card_id: c.id,
+                        target: Some(t.clone()),
+                        additional_targets: extras.clone(),
+                        mode: None,
+                        x_value: Some(extras.len() as u32 + 1),
+                        convoke_creatures: ranked[..n].to_vec(),
+                    };
+                    if state.would_accept(action.clone()) {
+                        castable.push((action, true));
+                        break 'fewer;
+                    }
+                }
+                if extras.pop().is_none() {
+                    break;
+                }
+            }
             continue;
         }
         let effect = &c.definition.effect;
